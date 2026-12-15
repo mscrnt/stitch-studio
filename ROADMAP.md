@@ -6,8 +6,8 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
 | Ticket | Priority | Complete vertical slice | Dependencies | Target | State |
 |---|---|---|---|---|---|
-| ST-001 | P0 | Pinned foundation runs as Stitch Studio: authenticated import/view/start project/counter persistence; safe local container; baseline tests | None | Dec 15 | Approved; finalizing |
-| ST-002 | P0 | Independent project instances, immutable pattern revision pinning, project-specific workbench counters/events, undo/redo and exact resume | ST-001 | Dec 16–17 | Planned |
+| ST-001 | P0 | Pinned foundation runs as Stitch Studio: authenticated import/view/start project/counter persistence; safe local container; baseline tests | None | Dec 15 | Complete: 27428c2 |
+| ST-002 | P0 | Independent project instances, immutable pattern revision pinning, project-specific workbench counters/events, undo/redo and exact resume | ST-001 | Dec 16–17 | Ready to assign |
 | ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Planned |
 | ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Planned |
 | ST-005 | P0 | PDF/image/text/Markdown library, original preservation, search/tags/favorites, revisions, printable views | ST-002 | Dec 19–20 | Planned |

@@ -6,7 +6,7 @@ function getCookie(name) {
     .find(row => row.startsWith(`${name}=`))
     ?.split('=')[1] || '';
 }
-function authHeaders() {
+export function authHeaders() {
   const headers = {};
   const legacyToken = getToken();
   if (legacyToken) headers['X-Session-Token'] = legacyToken;
@@ -140,7 +140,7 @@ export async function updateRecipe(id, formData) {
 }
 export async function deleteRecipe(id) {
   const res = await fetch(`${API_BASE}/recipes/${id}`, { method:'DELETE', headers: authHeaders() });
-  if (!res.ok) throw new Error('Delete failed');
+  if (!res.ok) throw Object.assign(new Error('Delete failed'), { status: res.status });
   return res.json();
 }
 export async function fetchCategories() {
@@ -658,20 +658,6 @@ export async function finalizeRecipeUpload(recipeId) {
 }
 
 // Project sessions
-export async function startProject(recipeId, yarnId = null, yarnColourId = null, inventoryItemId = null, skeinsUsed = 0) {
-  const res = await fetch(`${API_BASE}/recipes/${recipeId}/start`, {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      yarn_id: yarnId,
-      yarn_colour_id: yarnColourId,
-      inventory_item_id: inventoryItemId,
-      skeins_used: skeinsUsed,
-    }),
-  });
-  if (!res.ok) throw new Error('Failed to start project');
-  return res.json();
-}
 export async function finishProject(recipeId, sessionId = null) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/finish`, {
     method: 'POST',

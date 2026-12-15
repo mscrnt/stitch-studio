@@ -16,6 +16,7 @@ from PIL import Image
 
 from app.main import app
 from app.core import foundation
+from app.db import upgrade
 from app.ai import jobs, chatgpt_connection as connection, chatgpt_protocol as protocol
 from app.service_registry import SERVICE_MODULES
 
@@ -27,7 +28,7 @@ class SubscriptionScenarios(unittest.TestCase):
         self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))
         self.root.joinpath('recipes').mkdir()
         self.root.joinpath('yarns').mkdir()
-        for name in SERVICE_MODULES:
+        for name in [*SERVICE_MODULES, upgrade.__name__]:
             module = importlib.import_module(name)
             for key, value in {'DB_PATH': self.root / 'test.db', 'DATA_DIR': self.root / 'recipes',
                                'YARN_DIR': self.root / 'yarns', 'DATA_ROOT': self.root}.items():
@@ -35,7 +36,7 @@ class SubscriptionScenarios(unittest.TestCase):
                     self.stack.enter_context(patch.object(module, key, value))
         self.stack.enter_context(patch.object(connection, 'DATA_ROOT', self.root))
         self.stack.enter_context(patch.object(jobs, '_ensure_ai_queue_processor', lambda: None))
-        foundation.init_db()
+        upgrade.start(foundation.init_db)   # app.main does this at startup
         self.owner = TestClient(app)
         response = self.owner.post('/api/setup/admin', json={'username': 'owner', 'password': 'subscription-test-password'})
         self.assertEqual(response.status_code, 200)

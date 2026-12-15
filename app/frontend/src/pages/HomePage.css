@@ -739,3 +739,12 @@
     font-size: 12px;
   }
 }
+
+/* Continue the latest project */
+.home-continue {
+  width: min(100%, 560px);
+  margin: 22px auto;
+}
+@media (min-width: 900px) {
+  .home-continue { margin-inline: 0; }
+}

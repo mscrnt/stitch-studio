@@ -65,7 +65,7 @@ let browser;
       return { buttons, left: rect.left, right: rect.right, height: rect.height, contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
     });
     assert.equal(result.height, 64);
-    assert.equal(result.buttons.length, 5);
+    assert.equal(result.buttons.length, 6);
     assert(result.contrast >= 4.5, 'selected tab contrast ' + result.contrast);
     assert.equal(result.buttons.filter(button => button.active).length, 1);
     assert(result.buttons[selectedIndex].active);
@@ -83,7 +83,7 @@ let browser;
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('.surface-view[data-user="QA"]'), theme);
       for (const width of [320, 390, 768, 844]) {
         await page.setViewportSize({ width, height: width > 768 ? 430 : 844 });
-        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'inventory', 3]]) {
+        for (const [index, view, selected] of [[0, 'home', 0], [1, 'projects', 1], [2, 'recipes', 2], [3, 'inventory', 4]]) {
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
@@ -100,9 +100,9 @@ let browser;
     await main.last().click();
     await page.locator('.app-menu-item').nth(index).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
-    await verify(4);
+    await verify(5);
   }
-  await main.nth(1).click();
+  await main.nth(2).click();
   const headerAdd=page.locator('.collection-toolbar-heading .collection-primary-action');
   await headerAdd.waitFor();
   assert(await headerAdd.evaluate(el=>el.getBoundingClientRect().width>=44 && el.getBoundingClientRect().height>=44));
@@ -133,9 +133,9 @@ let browser;
   await nav.waitFor();
   await nav.locator('.mobile-nav-collapse').click();
   await page.locator('.mobile-nav-peek').click();
-  await verify(1);
+  await verify(2);
   assert.deepEqual(errors, []);
-  console.log('PASS contextual Add recipe in header and compact search, five consistent navigation actions, six locales, light/dark themes, global Add menu, Tools and collapse');
+  console.log('PASS contextual Add recipe in header and compact search, six consistent navigation actions, six locales, light/dark themes, global Add menu, Tools and collapse');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await browser?.close(); server.kill();
 });

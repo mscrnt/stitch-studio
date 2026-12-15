@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as startup_db, patch.object(Path, "mkdir"), p
     side_effect=lambda *_args, **_kwargs: _real_sqlite_connect(str(Path(startup_db) / "startup.db")),
 ):
     from app.core import foundation
+    from app.db import upgrade
     from app.recipes import files as recipe_files, repository
 
 
@@ -34,12 +35,13 @@ class RecipeTagTests(unittest.TestCase):
         self.data_dir.mkdir()
         for target, name, value in (
             (foundation, "DB_PATH", root / "recipes.db"),
+            (upgrade, "DB_PATH", root / "recipes.db"),
             (repository, "DATA_DIR", self.data_dir),
         ):
             patcher = patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        foundation.init_db()
+        upgrade.start(foundation.init_db)   # app.main does this at startup
         self.user = {"id": "tag-tester", "username": "tag-tester", "is_admin": True}
         with closing(foundation.get_db()) as conn, conn:
             conn.executemany(

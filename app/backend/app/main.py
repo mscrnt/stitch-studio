@@ -12,13 +12,18 @@ from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
 from app.review.routes import router as review_router
+from app.projects.routes import router as projects_router
 from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
-from app.core import config, features, security, static
+from app.core import config, features, foundation, security, static
 from app.ai import service as ai_service
+from app.db import upgrade
+from app.projects import revisions
 
 
 wire_services()
+upgrade.start(foundation.init_db)
+revisions.clear_staging()
 
 
 def create_app() -> FastAPI:
@@ -45,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router)
     app.include_router(core_router)
     app.include_router(recipes_router)
+    app.include_router(projects_router)
     app.include_router(ai_router)
     app.include_router(chatgpt_router)
     app.include_router(review_router)

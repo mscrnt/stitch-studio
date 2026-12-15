@@ -10,6 +10,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { isSupportedLanguage, useT } from './translations';
 import { fetchBranding } from './api';
+import { forgetDrafts } from '../projects/sync';
 
 const AppContext = createContext(null);
 const DEFAULT_BRANDING = {
@@ -52,6 +53,7 @@ function clearResumeStorage() {
     Object.keys(localStorage)
       .filter(key => key.startsWith('knitting_app_resume_v1_') || key.startsWith('knitting_recipe_viewer_state_v1_'))
       .forEach(key => localStorage.removeItem(key));
+    forgetDrafts(localStorage);
   } catch (_) {}
 }
 

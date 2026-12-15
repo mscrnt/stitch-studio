@@ -1,0 +1,141 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { Play, X } from 'lucide-react';
+import { useApp } from './app.ts';
+import { fetchRecipes } from '../utils/api.js';
+import { ApiError, createProject, listRevisions, newId } from './api.ts';
+import { fill, formatDate } from './text.ts';
+import type { Project, RevisionSummary } from './types.ts';
+import './projects.css';
+
+interface Pattern { id: string; title: string }
+
+export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }: {
+  pattern?: Pattern; onClose: () => void; onCreated: (project: Project) => void;
+}) {
+  const { t, language } = useApp();
+  const id = useId();
+  const [pattern, setPattern] = useState<Pattern | null>(fixed ?? null);
+  const [search, setSearch] = useState('');
+  const [found, setFound] = useState<Pattern[] | null>(null);
+  const [revisions, setRevisions] = useState<RevisionSummary[]>([]);
+  const [revisionId, setRevisionId] = useState('');
+  const [name, setName] = useState('');
+  const [later, setLater] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  // One key for this dialog: pressing the button again after a lost answer finds the same project.
+  const creationKey = useRef(newId());
+  const dialog = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    dialog.current?.querySelector<HTMLElement>('input')?.focus();
+    return () => before?.focus?.();
+  }, []);
+
+  useEffect(() => {
+    if (fixed) return undefined;
+    let current = true;
+    const timer = setTimeout(() => {
+      fetchRecipes({ search, per_page: 30 })
+        .then((answer: { recipes: Pattern[] }) => { if (current) setFound(answer.recipes); })
+        .catch(() => { if (current) setError(t('projectActionFailed')); });
+    }, 200);
+    return () => { current = false; clearTimeout(timer); };
+  }, [fixed, search]);
+
+  useEffect(() => {
+    setRevisions([]);
+    setRevisionId('');
+    if (!pattern) return undefined;
+    let current = true;
+    listRevisions(pattern.id).then(answer => {
+      // The one that matches the pattern today is already offered as "As it is now".
+      if (current) setRevisions(answer.revisions.filter(item => item.id !== answer.current_revision_id));
+    }, () => { /* the server checks the choice again when the project is created */ });
+    return () => { current = false; };
+  }, [pattern]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!pattern || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      onCreated(await createProject({
+        recipe_id: pattern.id, name, status: later ? 'planned' : 'active', creation_key: creationKey.current,
+        ...(revisionId ? { revision_id: revisionId } : {}),
+      }));
+    } catch (reason) {
+      const code = reason instanceof ApiError ? reason.code : '';
+      setError(t(code === 'pattern_files_missing' ? 'projectPatternFilesMissing' : 'projectActionFailed'));
+      setBusy(false);
+    }
+  };
+
+  return createPortal(
+    <div className="modal-overlay" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <form ref={dialog} className="project-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+        onSubmit={submit} onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }}>
+        <header>
+          <h2 id={`${id}-title`}>{t('projectNew')}</h2>
+          <button type="button" className="project-icon-button" onClick={onClose} disabled={busy} aria-label={t('close')}><X size={20} /></button>
+        </header>
+        <div className="project-dialog-body">
+          {fixed ? <p className="project-dialog-pattern">{t('projectPattern')}: <strong>{fixed.title}</strong></p> : (
+            <fieldset className="project-field">
+              <legend>{t('projectPattern')}</legend>
+              <input type="search" value={search} placeholder={t('projectPatternSearch')} aria-label={t('projectPatternSearch')}
+                onChange={event => setSearch(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
+              <div className="project-choices">
+                {pattern && !found?.some(item => item.id === pattern.id) && (
+                  <label><input type="radio" name={`${id}-pattern`} checked readOnly /><span>{pattern.title}</span></label>
+                )}
+                {found?.map(item => (
+                  <label key={item.id}>
+                    <input type="radio" name={`${id}-pattern`} checked={pattern?.id === item.id} onChange={() => setPattern(item)} />
+                    <span>{item.title}</span>
+                  </label>
+                ))}
+                {found?.length === 0 && <p>{t('projectPatternNone')}</p>}
+              </div>
+            </fieldset>
+          )}
+          <label className="project-field">
+            <span>{t('projectName')}</span>
+            <input value={name} maxLength={200} onChange={event => setName(event.target.value)} placeholder={pattern?.title} aria-describedby={`${id}-name`} />
+            <small id={`${id}-name`}>{t('projectNameHint')}</small>
+          </label>
+          {revisions.length > 0 && (
+            <label className="project-field">
+              <span>{t('projectVersion')}</span>
+              <select value={revisionId} onChange={event => setRevisionId(event.target.value)}>
+                <option value="">{t('projectVersionCurrent')}</option>
+                {revisions.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {fill(t('projectVersionSaved'), { n: item.number, date: formatDate(item.captured_at, language) })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p className="project-hint">{t('projectVersionHint')}</p>
+          <label className="project-check">
+            <input type="checkbox" checked={later} onChange={event => setLater(event.target.checked)} />
+            <span>{t('projectStartLater')}</span>
+          </label>
+          {error && <p className="project-error" role="alert">{error}</p>}
+        </div>
+        <footer>
+          <button type="button" className="project-button" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+          <button type="submit" className="project-button project-button--main" disabled={!pattern || busy}>
+            <Play size={16} /> {later ? t('projectNew') : t('startProject')}
+          </button>
+        </footer>
+      </form>
+    </div>,
+    document.body,
+  );
+}

@@ -1,26 +1,25 @@
 /**
  * ProjectStatus.js
- * Shows start/finish button, yarn picker on start, session history.
+ * The projects made from one pattern: start another, open, finish, history.
  */
 
 import React, { useState, useEffect } from 'react';
-import { Play, CheckCircle, Clock, RotateCcw, Trash2, X, Search, Minus, Plus, Settings, Save } from 'lucide-react';
+import { Play, CheckCircle, Clock, RotateCcw, Trash2, X, Search, Settings, Save } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { getLanguageLocale } from '../utils/translations';
 import {
-  startProject,
   finishProject,
   clearSessions,
   fetchYarns,
   yarnImageUrl,
   yarnColourImageUrl,
-  fetchInventory,
   saveFeedback,
   updateProjectSession,
   reopenProjectSession,
   deleteProjectSession,
 } from '../utils/api';
 import FeedbackModal from './FeedbackModal';
+import NewProjectDialog from '../projects/NewProjectDialog';
 import './ProjectStatus.css';
 
 function formatDuration(seconds, t) {
@@ -387,17 +386,11 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
 }
 
 // ── Main component ───────────────────────────────────────────────────────────
-export default function ProjectStatus({ recipe, onUpdated, enableExternalControls = false, controlsOnly = false }) {
+export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enableExternalControls = false, controlsOnly = false }) {
   const { t, language, user } = useApp();
   const [loading, setLoading]         = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [showYarnPicker, setShowYarnPicker] = useState(false);
-  // Inventory step — shown after yarn is picked
-  const [showInventoryPicker, setShowInventoryPicker] = useState(false);
-  const [pendingYarn, setPendingYarn]   = useState(null);   // { yarn, colour }
-  const [inventoryItems, setInventoryItems] = useState([]);
-  const [selectedInvItem, setSelectedInvItem] = useState(null);
-  const [skeinsToUse, setSkeinsToUse]   = useState(1);
+  const [creating, setCreating] = useState(false);
   // Feedback modal
   const [feedbackMode, setFeedbackMode] = useState(null);      // 'submit' | 'view' | null
   const [feedbackSession, setFeedbackSession] = useState(null); // session object for view mode
@@ -409,80 +402,18 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
   const total    = totalSeconds(sessions);
   const isAdmin = !!user?.is_admin;
 
-  // Find the active session selected by the backend; admins can see several.
-  const activeSession = sessions.find(s => s.id === recipe.active_session_id)
-    || [...sessions].reverse().find(s => !s.finished_at);
-
-  const handleStartClick = () => setShowYarnPicker(true);
+  const isOwn = session => session.user_id === user?.id;
 
   useEffect(() => {
     if (!enableExternalControls) return undefined;
-    const handleProjectAction = () => {
-      if ((recipe.project_status || 'none') === 'active') return;
-      setShowYarnPicker(true);
-    };
-    window.addEventListener('knitting-recipe-start-project', handleProjectAction);
-    return () => window.removeEventListener('knitting-recipe-start-project', handleProjectAction);
-  }, [enableExternalControls, recipe.project_status]);
+    const start = () => setCreating(true);
+    window.addEventListener('knitting-recipe-start-project', start);
+    return () => window.removeEventListener('knitting-recipe-start-project', start);
+  }, [enableExternalControls]);
 
-  // Called when yarn (and optional colour) is chosen in the yarn picker
-  const handleYarnSelected = async (yarn, colour) => {
-    setShowYarnPicker(false);
-    // Load matching inventory items for this yarn+colour
-    try {
-      const allItems = await fetchInventory({ type: 'yarn' });
-      const matching = allItems.filter(i =>
-        (!yarn || i.yarn_id === yarn?.id) &&
-        (!colour || i.yarn_colour_id === colour?.id)
-      );
-      if (matching.length > 0) {
-        setPendingYarn({ yarn, colour });
-        setInventoryItems(matching);
-        setSelectedInvItem(null);
-        setSkeinsToUse(1);
-        setShowInventoryPicker(true);
-        return;
-      }
-    } catch {}
-    // No matching inventory — start directly
-    await doStartProject(yarn, colour, null, 0);
-  };
-
-  const doStartProject = async (yarn, colour, invItemId, skeins) => {
-    setLoading(true);
-    try {
-      const result = await startProject(
-        recipe.id,
-        yarn?.id || null,
-        colour?.id || null,
-        invItemId || null,
-        skeins || 0
-      );
-      onUpdated(result);
-    } catch (e) { alert(e.message); }
-    finally { setLoading(false); }
-  };
-
-  const handleInventoryConfirm = async () => {
-    setShowInventoryPicker(false);
-    await doStartProject(
-      pendingYarn?.yarn,
-      pendingYarn?.colour,
-      selectedInvItem?.id || null,
-      selectedInvItem ? skeinsToUse : 0
-    );
-    setPendingYarn(null);
-  };
-
-  const handleInventorySkip = async () => {
-    setShowInventoryPicker(false);
-    await doStartProject(pendingYarn?.yarn, pendingYarn?.colour, null, 0);
-    setPendingYarn(null);
-  };
-
-  // Finish button clicked → find the active session ID, show feedback modal first
-  const handleFinish = () => {
-    setPendingFinishSessionId(activeSession?.id || null);
+  // Finish button clicked → show the feedback modal first
+  const handleFinish = (session) => {
+    setPendingFinishSessionId(session.id);
     setFeedbackMode('submit');
   };
 
@@ -533,76 +464,12 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
 
   const modals = (
     <>
-      {showYarnPicker && (
-        <YarnPickerModal
-          t={t}
-          onSelect={handleYarnSelected}
-          onSkip={() => handleYarnSelected(null, null)}
-          onClose={() => setShowYarnPicker(false)}
+      {creating && (
+        <NewProjectDialog
+          pattern={recipe}
+          onClose={() => setCreating(false)}
+          onCreated={project => { setCreating(false); onOpenProject?.(project.id); }}
         />
-      )}
-
-      {showInventoryPicker && (
-        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && handleInventorySkip()}>
-          <div className="inv-use-modal">
-            <div className="inv-use-header">
-              <h3>{t('useFromInventory')}</h3>
-              <button className="inv-modal-close" onClick={handleInventorySkip}><X size={18} /></button>
-            </div>
-            <p className="inv-use-sub">
-              {pendingYarn?.yarn
-                ? `${pendingYarn.yarn.name}${pendingYarn.colour ? ` — ${pendingYarn.colour.name}` : ''}`
-                : ''}
-            </p>
-
-            <div className="inv-use-items">
-              <button
-                className={`inv-use-item ${!selectedInvItem ? 'inv-use-item--selected' : ''}`}
-                onClick={() => setSelectedInvItem(null)}
-              >
-                <span className="inv-use-item-name">{t('noInventoryItem')}</span>
-              </button>
-
-              {inventoryItems.map(item => (
-                <button
-                  key={item.id}
-                  className={`inv-use-item ${selectedInvItem?.id === item.id ? 'inv-use-item--selected' : ''}`}
-                  onClick={() => setSelectedInvItem(item)}
-                >
-                  <div className="inv-use-item-info">
-                    <span className="inv-use-item-name">{item.name}</span>
-                    <span className="inv-use-item-stock">{t('currentStock')}: <strong>{item.quantity}</strong> {t('skeinCount')}</span>
-                    {item.purchase_price && <span className="inv-use-item-price">💰 {item.purchase_price}</span>}
-                  </div>
-                  {selectedInvItem?.id === item.id && <span className="inv-use-check">✓</span>}
-                </button>
-              ))}
-            </div>
-
-            {selectedInvItem && (
-              <div className="inv-use-skeins">
-                <span className="inv-use-skeins-label">{t('skeinsToUse')}</span>
-                <div className="inv-qty-row">
-                  <button className="inv-qty-btn" onClick={() => setSkeinsToUse(s => Math.max(1, s - 1))}><Minus size={14} /></button>
-                  <span className="inv-qty-value">{skeinsToUse}<span className="inv-qty-unit">{t('skeinCount')}</span></span>
-                  <button className="inv-qty-btn" onClick={() => setSkeinsToUse(s => Math.min(selectedInvItem.quantity, s + 1))}><Plus size={14} /></button>
-                </div>
-                {skeinsToUse > 0 && (
-                  <p className="inv-use-remaining">
-                    → {Math.max(0, selectedInvItem.quantity - skeinsToUse)} {t('skeinCount')} {t('currentStock').toLowerCase()}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="inv-use-footer">
-              <button className="inv-modal-cancel" onClick={handleInventorySkip}>{t('noInventoryItem')}</button>
-              <button className="inv-modal-save" onClick={handleInventoryConfirm}>
-                {t('startProject')}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {feedbackMode && (
@@ -641,42 +508,10 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
           {status === 'none'     && <><Clock size={12} /> {t('projectNone')}</>}
         </span>
 
-        {status === 'none' || status === 'finished' ? (
-          <button className="ps-btn ps-btn--start" onClick={handleStartClick} disabled={loading}>
-            <Play size={15} /> {t('startProject')}
-          </button>
-        ) : (
-          <button className="ps-btn ps-btn--finish" onClick={handleFinish} disabled={loading}>
-            <CheckCircle size={15} /> {t('finishProject')}
-          </button>
-        )}
+        <button className="ps-btn ps-btn--start" onClick={() => setCreating(true)} disabled={loading}>
+          <Play size={15} /> {sessions.some(isOwn) ? t('projectStartAnother') : t('startProject')}
+        </button>
       </div>
-
-      {/* ── Active session yarn + start time ──────────────────────── */}
-      {status === 'active' && (
-        <div className="ps-active-info">
-          {activeSession?.yarn_name && (
-            <div className="ps-active-yarn">
-              <span className="ps-active-yarn-label">{t('yarnForProject')}</span>
-              <YarnPill
-                name={activeSession.yarn_name}
-                colour={activeSession.yarn_colour}
-                imageId={activeSession.yarn_id}
-                colourId={activeSession.yarn_colour_id}
-              />
-            </div>
-          )}
-          {recipe.active_started_at && (
-            <div className="ps-time-row" style={{ marginTop: 4 }}>
-              <Clock size={13} />
-              <span>{t('startedAt')}: {formatDateTime(recipe.active_started_at, language)}</span>
-            </div>
-          )}
-          <div className="ps-time-row" style={{ marginTop: 4 }}>
-            <span>{t('startedBy')}: {activeSession?.username || recipe.active_username || t('unknownUser')}</span>
-          </div>
-        </div>
-      )}
 
       {/* ── Summary stats ─────────────────────────────────────────── */}
       {sessions.length > 0 && (
@@ -709,8 +544,8 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
                 style={s.finished_at ? { cursor: 'pointer' } : {}}
               >
                 <div className="ps-session-header">
-                  <span className="ps-session-num">{t('session')} {i + 1}</span>
-                  {!s.finished_at && <span className="ps-session-live">● {t('projectActive')}</span>}
+                  <span className="ps-session-num">{s.name || `${t('session')} ${i + 1}`}</span>
+                  <span className={s.finished_at ? 'ps-session-ended' : 'ps-session-live'}>{t(`project_${s.status}`)}</span>
                   {s.finished_at && s.feedback?.length > 0 && (
                     <span className="ps-session-has-feedback" title={t('feedbackViewTitle')}>
                       ★ {((s.feedback.reduce((a, f) => a + f.rating_recipe + f.rating_difficulty + f.rating_result, 0)) / (s.feedback.length * 3)).toFixed(1)}
@@ -752,6 +587,16 @@ export default function ProjectStatus({ recipe, onUpdated, enableExternalControl
                     </div>
                   )}
                 </div>
+                {(isOwn(s) || !s.finished_at) && (
+                  <div className="ps-session-actions">
+                    {isOwn(s) && onOpenProject && (
+                      <button onClick={e => { e.stopPropagation(); onOpenProject(s.id); }}><Play size={14} /> {t('projectOpen')}</button>
+                    )}
+                    {!s.finished_at && (
+                      <button onClick={e => { e.stopPropagation(); handleFinish(s); }} disabled={loading}><CheckCircle size={14} /> {t('finishProject')}</button>
+                    )}
+                  </div>
+                )}
                 {dur !== null && total > 0 && (
                   <div className="ps-session-bar">
                     <div className="ps-session-bar-fill" style={{ width: `${Math.round((dur / total) * 100)}%` }} />

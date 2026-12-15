@@ -98,3 +98,40 @@ inventory, authentication, backups and Unraid packaging. Aim for December 25,
 requires actual browser, persistence, restore and container evidence. Deployment
 to the owner's host, publication, push and final acceptance require owner action
 or explicit authorization.
+
+## ADR-005: ST-002 project and progress contract
+
+Extend upstream `project_sessions` into the single project identity; retain its
+existing IDs and links. Add explicit planned/active/paused/completed/abandoned/
+frogged status and immutable pattern revision references. New focused project
+services/routes own this behavior; legacy start/status routes delegate or remain
+explicit compatibility surfaces, not a second project database. New projects
+never consume stock automatically.
+
+An initial revision is a versioned metadata/source-asset snapshot with hashes and
+immutable bytes under `/data`. It is not the P1 canonical stitch representation.
+New projects may select an existing revision or capture the current source as a
+new snapshot. Identical source snapshots can be reused. Pattern changes cannot
+alter old snapshots, and project revision IDs are not silently changed by PATCH.
+Project asset routes authorize access and resolve only recorded opaque assets.
+
+Project-scoped counters are persisted event operations, not whole tools-JSON
+overwrites. Unique event IDs and immutable request fingerprints provide retry
+idempotency inside the same transaction as the counter projection. Undo/redo
+append records referencing an eligible prior delta, with exactly-once state
+transitions. Reject mismatched ID reuse and invalid reversals. Return current
+server state/revision so a retry cannot roll the UI backward. This backend
+contract supports the later offline queue; ST-002 does not claim offline delivery.
+
+Reading position and notes are project-scoped and use server-issued revisions
+for conflict detection. Metadata saves cannot overwrite counter history. Scope
+client caches/resume keys to user and project; ignore stale asynchronous responses
+after switching projects. Home Continue Project selects the exact project.
+
+Run ordered/checksummed project migrations once at startup, with a consistent
+database recovery snapshot before upgrading an existing database. Retain legacy
+source tables and original assets. A legacy pattern/user tools blob is assigned
+only to its attributable current project, never copied as fabricated history to
+all past projects. Report ambiguity and retain original data. Historical revision
+content cannot be inferred: label snapshots captured during migration honestly.
+Failure/retry must preserve the old database and originals.

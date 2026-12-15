@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CheckCircle2, CircleHelp, Github, Home, Images, Import, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Wrench, X,
+  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import WorkQueueDock from './WorkQueueDock';
@@ -319,6 +319,15 @@ function MobileNav({
         <span>{t('navHomeShort')}</span>
       </button>
       <button
+        className={`mobile-nav-item-main ${activeView === 'projects' ? 'active' : ''}`}
+        onClick={() => onNavigate('projects')}
+        aria-label={t('tabProjects')}
+        aria-current={activeView === 'projects' ? 'page' : undefined}
+      >
+        <FolderHeart size={21} />
+        <span>{t('navProjectsShort')}</span>
+      </button>
+      <button
         className={`mobile-nav-item-main ${activeView === 'recipes' ? 'active' : ''}`}
         onClick={() => onNavigate('recipes')}
         aria-label={t('tabRecipes')}
@@ -358,6 +367,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
   const { t, branding } = useApp();
   const primary = [
     { key: 'home', icon: <Home size={19} />, label: t('navHome') },
+    { key: 'projects', icon: <FolderHeart size={19} />, label: t('tabProjects') },
     { key: 'recipes', icon: <BookOpen size={19} />, label: t('tabRecipes') },
     { key: 'inventory', icon: <Boxes size={19} />, label: t('tabInventory') },
   ];

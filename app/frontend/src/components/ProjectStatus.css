@@ -87,18 +87,6 @@
   .ps-btn--finish:hover:not(:disabled) { background: rgba(109, 191, 109, 0.3); }
 }
 
-/* ── Active session info ─────────────────────────────────────────────────── */
-.ps-active-info {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #4e9af4;
-  padding: 6px 10px;
-  background: rgba(78, 154, 244, 0.08);
-  border-radius: var(--radius-sm);
-}
-
 /* ── Stats row ───────────────────────────────────────────────────────────── */
 .ps-stats {
   display: flex;
@@ -140,11 +128,12 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 280px;
+  max-height: max(280px, 60dvh);
   overflow-y: auto;
 }
 
 .ps-session {
+  flex-shrink: 0;
   padding: 10px;
   background: var(--bg-primary);
   border-radius: var(--radius-sm);
@@ -207,18 +196,17 @@
 }
 
 .ps-session-num {
-  font-size: 11px;
+  min-width: 0;
+  font-size: 15px;
   font-weight: 700;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .ps-session-live {
-  font-size: 11px;
-  color: #4e9af4;
+  font-size: 12px;
+  color: var(--accent);
   font-weight: 600;
-  animation: pulse 1.5s ease-in-out infinite;
 }
 
 @keyframes pulse {
@@ -385,22 +373,6 @@
 }
 /* Remove the old dot prefix since it's now on its own line */
 .ps-yarn-pill-colour::before { content: none; }
-
-/* Active session yarn row */
-.ps-active-yarn {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-}
-.ps-active-yarn-label {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-light);
-}
 
 /* Session yarn row */
 .ps-session-yarn {
@@ -699,73 +671,6 @@
   font-weight: 700;
 }
 
-/* ── Inventory use modal ─────────────────────────────────────────────────── */
-.inv-use-modal {
-  background: var(--card-bg);
-  border-radius: 16px;
-  width: min(420px, 94vw);
-  max-height: 80dvh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.18);
-}
-.inv-use-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.inv-use-header h3 { font-size: 16px; font-weight: 700; margin: 0; color: var(--text); }
-.inv-use-sub { font-size: 13px; color: var(--text-muted); padding: 8px 18px 0; margin: 0; flex-shrink: 0; }
-.inv-use-items {
-  overflow-y: auto;
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-}
-.inv-use-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-  cursor: pointer;
-  text-align: left;
-  width: 100%;
-}
-.inv-use-item--selected { border-color: var(--terracotta); background: var(--card-bg); }
-.inv-use-item-info { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.inv-use-item-name { font-size: 14px; font-weight: 600; color: var(--text); }
-.inv-use-item-stock { font-size: 12px; color: var(--text-muted); }
-.inv-use-item-price { font-size: 12px; color: var(--text-muted); }
-.inv-use-check { color: var(--terracotta); font-weight: 700; font-size: 16px; }
-.inv-use-skeins {
-  padding: 12px 18px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
-  flex-shrink: 0;
-}
-.inv-use-skeins-label { font-size: 13px; font-weight: 600; color: var(--text); }
-.inv-use-remaining { font-size: 12px; color: var(--text-muted); margin: 0; }
-.inv-use-footer {
-  display: flex;
-  gap: 10px;
-  padding: 12px 18px;
-  border-top: 1px solid var(--border);
-  flex-shrink: 0;
-  justify-content: flex-end;
-}
-
 .ps-session--active {
   border-color: rgba(78, 154, 244, 0.4);
   background: rgba(78, 154, 244, 0.05);
@@ -936,4 +841,13 @@
 .ps-edit-modal button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Open or finish one project */
+.ps-session-ended { font-size: 12px; color: var(--text-secondary); }
+.ps-session-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ps-session-actions button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg);
+  color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }

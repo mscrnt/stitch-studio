@@ -5,6 +5,9 @@ import SetupPage from './pages/SetupPage';
 import HomePage from './pages/HomePage';
 import Library from './pages/Library';
 import RecipeViewer from './pages/RecipeViewer';
+import ProjectsPage from './projects/ProjectsPage';
+import ProjectWorkbench from './projects/ProjectWorkbench';
+import { closeProjects, resumeWaitingCounts, sendWaiting } from './projects/api';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import InventoryPage from './pages/InventoryPage';
@@ -47,6 +50,7 @@ function AppInner() {
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
+  const [viewingProjectId, setViewingProjectId] = useState(null);
   const [yarnUploadOpen, setYarnUploadOpen]   = useState(false);
   const [importOpen, setImportOpen]           = useState(false);
   const [importCount, setImportCount]         = useState(0);
@@ -61,6 +65,7 @@ function AppInner() {
   const [recipeInitialView, setRecipeInitialView] = useState('original');
   const [globalToolsOpen, setGlobalToolsOpen] = useState(false);
   const resumeCheckedRef = useRef(false);
+  const navigatedRef = useRef(false);
 
   const checkImport = useCallback(() => {
     getImportQueue().then(r => setImportCount(r.count || 0)).catch(() => {});
@@ -78,11 +83,13 @@ function AppInner() {
 
   const persistAppLocation = useCallback((data) => {
     if (!user || !data?.activeView) return;
+    navigatedRef.current = true;
     const payload = {
       activeView: data.activeView,
       recipeId: data.recipeId || '',
       initialViewMode: data.initialViewMode || 'original',
       yarnId: data.yarnId || '',
+      projectId: data.projectId || '',
     };
     saveAppResume(user, payload);
     saveNavigationProgress(payload).catch(() => {});
@@ -100,8 +107,18 @@ function AppInner() {
     return () => clearInterval(timer);
   }, [user, refreshWorkQueue]);
 
+  // Counter clicks that an earlier visit could not deliver belong to this user only.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return undefined;
+    resumeWaitingCounts(userId);
+    window.addEventListener('online', sendWaiting);
+    return () => { window.removeEventListener('online', sendWaiting); closeProjects(); };
+  }, [userId]);
+
   const handleNavigate = (view) => {
     setActiveView(view);
+    setViewingProjectId(null);
     setViewingRecipeId(null);
     setViewingYarnId(null);
     setRecipeInitialView('original');
@@ -153,6 +170,17 @@ function AppInner() {
     persistAppLocation({ activeView: 'recipes', recipeId: id, initialViewMode: initialView });
   };
 
+  const openProject = (id) => {
+    setActiveView('projects');
+    setGlobalToolsOpen(false);
+    setShowSettings(false);
+    setShowStats(false);
+    setShowHelp(false);
+    setViewingRecipeId(null);
+    setViewingProjectId(id);
+    persistAppLocation({ activeView: 'projects', projectId: id });
+  };
+
   const openYarn = (id) => {
     setActiveView('yarnDatabase');
     setViewingYarnId(id);
@@ -192,13 +220,15 @@ function AppInner() {
   useEffect(() => {
     if (!user) {
       resumeCheckedRef.current = false;
+      navigatedRef.current = false;
       return;
     }
     if (resumeCheckedRef.current) return;
     resumeCheckedRef.current = true;
     let cancelled = false;
     const applySaved = (saved) => {
-      if (!saved?.activeView || cancelled) return;
+      // Whoever already went somewhere stays there when the saved place arrives late.
+      if (!saved?.activeView || cancelled || navigatedRef.current) return;
       setShowSettings(saved.activeView === 'settings');
       setShowStats(saved.activeView === 'stats');
       setShowHelp(saved.activeView === 'help');
@@ -210,6 +240,7 @@ function AppInner() {
       setActiveView(saved.activeView);
       setViewingRecipeId(saved.activeView === 'recipes' && saved.recipeId ? saved.recipeId : null);
       setViewingYarnId(saved.activeView === 'yarnDatabase' && saved.yarnId ? saved.yarnId : null);
+      setViewingProjectId(saved.activeView === 'projects' && saved.projectId ? saved.projectId : null);
       setRecipeInitialView(saved.initialViewMode || 'original');
     };
     fetchNavigationProgress()
@@ -336,6 +367,7 @@ function AppInner() {
         {activeView === 'home' && (
           <HomePage
             onOpenRecipe={openRecipe}
+            onOpenProject={openProject}
             onNavigate={navigateApp}
             onAddRecipe={handleImportRecipe}
             workQueueDock={(
@@ -351,6 +383,20 @@ function AppInner() {
           />
         )}
 
+        {/* ── Projects ── */}
+        {activeView === 'projects' && (
+          viewingProjectId ? (
+            <ProjectWorkbench
+              key={viewingProjectId}
+              projectId={viewingProjectId}
+              onBack={() => handleNavigate('projects')}
+              onOpenPattern={(id) => openRecipe(id)}
+            />
+          ) : (
+            <ProjectsPage onOpen={openProject} />
+          )
+        )}
+
         {/* ── Recipes ── */}
         {activeView === 'recipes' && (
           viewingRecipeId ? (
@@ -360,6 +406,10 @@ function AppInner() {
               onBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
               onDeleted={() => { setViewingRecipeId(null); setRefreshKey(k => k + 1); persistAppLocation({ activeView: 'recipes' }); }}
               onTextJobQueued={refreshWorkQueue}
+              onOpenProject={openProject}
+              toolOpen={globalToolsOpen}
+              onOpenTools={() => setGlobalToolsOpen(true)}
+              onCloseTools={() => setGlobalToolsOpen(false)}
             />
           ) : (
             <Library

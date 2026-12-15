@@ -1,0 +1,537 @@
+"""Project workbench rules, run by test_projects.py in a fresh process with disposable storage."""
+import hashlib
+import io
+import sqlite3
+import threading
+import time
+import unittest
+import uuid
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.core.paths import DATA_DIR, DB_PATH
+from app.main import app
+from app.projects import revisions, service
+from test_stitch_foundation import tiny_pdf
+
+PASSWORD = "a-disposable-password"
+
+
+def picture(colour):
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 80), colour).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def new_id():
+    return str(uuid.uuid4())
+
+
+class ProjectScenarios(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.admin = cls.sign_in("/api/setup/admin", "admin")
+        for name in ("ana", "ben"):
+            assert cls.admin.post("/api/admin/users", json={"username": name, "password": PASSWORD}).status_code == 200
+        cls.ana, cls.ben = (cls.sign_in("/api/auth/login", name) for name in ("ana", "ben"))
+        cls.ana_user = cls.ana.get("/api/auth/me").json()
+
+    @staticmethod
+    def sign_in(path, username):
+        client = TestClient(app)
+        response = client.post(path, json={"username": username, "password": PASSWORD})
+        assert response.status_code == 200, response.text
+        client.headers["X-CSRF-Token"] = client.cookies["knitting_csrf"]
+        return client
+
+    # ── helpers ──
+    def ok(self, response):
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def refused(self, response, status, code):
+        self.assertEqual(response.status_code, status, response.text)
+        self.assertEqual(response.json()["detail"]["code"], code)
+        return response.json()["detail"]
+
+    def pattern(self, *files, title="Tiny ball"):
+        files = files or [("ball.pdf", tiny_pdf(new_id()), "application/pdf")]
+        return self.ok(self.ana.post("/api/recipes", data={"title": title}, files=[("files", item) for item in files]))["id"]
+
+    def project(self, recipe_id, client=None, **fields):
+        return self.ok((client or self.ana).post("/api/projects", json={"recipe_id": recipe_id, **fields}))
+
+    def read(self, project_id):
+        return self.ok(self.ana.get(f"/api/projects/{project_id}"))
+
+    def count(self, project_id, counter="row", delta=1, event_id=None, client=None):
+        return (client or self.ana).post(f"/api/projects/{project_id}/counter-events", json={
+            "event_id": event_id or new_id(), "kind": "delta", "counter": counter, "delta": delta})
+
+    def reverse(self, project_id, kind, target, event_id=None):
+        return self.ana.post(f"/api/projects/{project_id}/counter-events", json={
+            "event_id": event_id or new_id(), "kind": kind, "target_event_id": target})
+
+    def values(self, counters):
+        return {item["key"]: item["value"] for item in counters["items"]}
+
+    def rows(self, sql, *params):
+        with closing(sqlite3.connect(DB_PATH)) as conn:
+            return conn.execute(sql, params).fetchall()
+
+    def assert_ledger(self, project_id):
+        """Values equal the event log, and every event has exactly one server revision."""
+        for key, initial, value in self.rows(
+                "SELECT key, initial_value, value FROM project_counters WHERE project_id=?", project_id):
+            total = self.rows("SELECT COALESCE(SUM(delta), 0) FROM project_counter_events WHERE project_id=? AND counter_key=?",
+                              project_id, key)[0][0]
+            self.assertEqual(value, initial + total, key)
+        events = self.rows("SELECT revision FROM project_counter_events WHERE project_id=? ORDER BY id", project_id)
+        self.assertEqual([row[0] for row in events], list(range(1, len(events) + 1)))
+
+    # ── projects ──
+    def test_two_projects_of_one_pattern_share_nothing_but_the_pattern(self):
+        recipe = self.pattern(title="Shared bear")
+        first, second = self.project(recipe), self.project(recipe)
+        self.assertEqual((first["name"], second["name"]), ("Shared bear", "Shared bear (2)"))
+        self.assertEqual(first["revision_id"], second["revision_id"])
+        self.ok(self.count(first["id"], "round", 5))
+        self.ok(self.count(second["id"], "stitch", 12))
+        self.ok(self.ana.put(f"/api/projects/{first['id']}/notes", json={"base_revision": 0, "body": "green yarn"}))
+        self.ok(self.ana.put(f"/api/projects/{second['id']}/position", json={
+            "base_revision": 0, "source": "pdf", "page": 1, "page_offset": 0.25, "zoom": 1.5, "section": "Left ear"}))
+        first, second = self.read(first["id"]), self.read(second["id"])
+        self.assertEqual(self.values(first["counters"]), {"row": 0, "round": 5, "stitch": 0, "repeat": 0})
+        self.assertEqual(self.values(second["counters"]), {"row": 0, "round": 0, "stitch": 12, "repeat": 0})
+        self.assertEqual((first["notes"]["body"], second["notes"]["body"]), ("green yarn", ""))
+        self.assertEqual((first["position"]["section"], second["position"]["section"]), ("", "Left ear"))
+        self.assertEqual((second["position"]["page"], second["position"]["page_offset"]), (1, 0.25))
+        listed = self.ok(self.ana.get("/api/projects", params={"recipe_id": recipe, "status": "active"}))["projects"]
+        self.assertEqual({item["id"] for item in listed}, {first["id"], second["id"]})
+
+    def test_repeated_create_requests_make_one_project(self):
+        recipe, key = self.pattern(), new_id()
+        with ThreadPoolExecutor(8) as pool:
+            ids = set(pool.map(lambda _: service.start(self.ana_user, recipe, creation_key=key), range(8)))
+        self.assertEqual(len(ids), 1)
+        self.assertEqual(self.project(recipe, creation_key=key)["id"], ids.pop())
+        self.refused(self.ana.post("/api/projects", json={"recipe_id": self.pattern(), "creation_key": key}),
+                     409, "creation_key_reused")
+
+    def test_status_and_name_changes_are_versioned(self):
+        project = self.project(self.pattern(), status="planned")
+        url = f"/api/projects/{project['id']}"
+        active = self.ok(self.ana.put(url, json={"version": 1, "status": "active"}))
+        self.assertGreater(active["started_at"], project["started_at"])
+        self.assertEqual(self.refused(self.ana.put(url, json={"version": 1, "name": "Old tab"}), 409, "stale")
+                         ["current"]["status"], "active")
+        for status in ("paused", "completed", "abandoned", "frogged", "active"):
+            current = self.ok(self.ana.put(url, json={"version": self.read(project["id"])["version"], "status": status}))
+            self.assertEqual(current["status"], status)
+            self.assertEqual(current["finished_at"] is not None, status in service.ENDED_STATUSES)
+        for body in ({"version": 1, "revision_id": "x"}, {"version": 7, "status": "done"}, {"version": 7, "name": " "},
+                     {"name": "No version"}):
+            self.refused(self.ana.put(url, json=body), 400, "invalid_request")
+
+    def test_ended_projects_do_not_count_and_old_routes_agree_on_status(self):
+        recipe = self.pattern()
+        project, event = self.project(recipe)["id"], new_id()
+        self.ok(self.count(project, event_id=event))
+        self.ok(self.ana.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}))
+        self.assertEqual(self.read(project)["status"], "completed")
+        self.refused(self.count(project), 409, "project_ended")
+        self.assertTrue(self.ok(self.count(project, event_id=event))["replayed"])   # a late retry is still answered
+        self.project(recipe)   # another open project does not stop this one from being reopened
+        self.ok(self.ana.post(f"/api/recipes/{recipe}/sessions/{project}/reopen"))
+        self.assertEqual((self.read(project)["status"], self.read(project)["finished_at"]), ("active", None))
+        self.ok(self.count(project))
+
+    def test_abandoned_projects_are_not_reported_as_finished_patterns(self):
+        recipe = self.pattern()
+        project = self.project(recipe)
+        self.ok(self.ana.put(f"/api/projects/{project['id']}", json={"version": 1, "status": "frogged"}))
+        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{recipe}"))["project_status"], "none")
+        finished = self.ok(self.ana.get("/api/recipes", params={"status": "finished", "per_page": 200}))["recipes"]
+        self.assertNotIn(recipe, [item["id"] for item in finished])
+
+    def test_starting_a_project_never_changes_stock(self):
+        item = self.ok(self.ana.post("/api/inventory", json={"type": "yarn", "name": "Wool", "quantity": 5}))
+        before = self.rows("SELECT id, quantity FROM inventory_items"), self.rows("SELECT * FROM inventory_log")
+        self.assertTrue(before[0])
+        recipe = self.pattern()
+        self.project(recipe)
+        self.ok(self.ana.post(f"/api/recipes/{recipe}/start", json={}))
+        refused = self.ana.post(f"/api/recipes/{recipe}/start",
+                                json={"inventory_item_id": item.get("id") or before[0][0][0], "skeins_used": 2})
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(len(self.read_all(recipe)), 2)
+        self.assertEqual(before, (self.rows("SELECT id, quantity FROM inventory_items"), self.rows("SELECT * FROM inventory_log")))
+
+    def read_all(self, recipe):
+        return self.ok(self.ana.get("/api/projects", params={"recipe_id": recipe}))["projects"]
+
+    def test_a_draft_import_cannot_start_a_project(self):
+        draft = self.ok(self.ana.post("/api/import/upload-group", data={"group_name": "draft.pdf"},
+                                      files=[("files", ("draft.pdf", tiny_pdf("draft"), "application/pdf"))]))["recipe_id"]
+        self.refused(self.ana.post("/api/projects", json={"recipe_id": draft}), 409, "pattern_not_ready")
+
+    # ── revisions ──
+    def test_a_project_keeps_its_files_when_the_pattern_changes(self):
+        original, changed = tiny_pdf("Round 1 original"), tiny_pdf("Round 1 rewritten")
+        recipe = self.pattern(("bear.pdf", original, "application/pdf"), title="Bear")
+        old = self.project(recipe)
+        library = DATA_DIR / recipe / "recipe.pdf"
+        asset = old["revision"]["sources"][0]["original"]
+        stored = revisions.blob_path(asset["sha256"])
+        self.assertFalse(stored.samefile(library))
+        self.assertEqual(stored.stat().st_nlink, 1)
+        with library.open("r+b") as handle:   # change the same file in place, as a hard link would share
+            handle.truncate(0)
+            handle.write(changed)
+        self.ok(self.ana.put(f"/api/recipes/{recipe}", data={"title": "Bear, second edition"}))
+
+        url = f"/api/projects/{old['id']}/assets/{asset['id']}"
+        answer = self.ana.get(url)
+        self.assertEqual((answer.status_code, sha(answer.content)), (200, sha(original)))
+        self.assertEqual(answer.headers["cache-control"], "private, no-cache")
+        self.assertEqual(self.ana.get(url, headers={"If-None-Match": answer.headers["etag"]}).status_code, 304)
+        saved = self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions"))
+        self.assertIsNone(saved["current_revision_id"])   # the changed pattern is not captured yet
+
+        new = self.project(recipe)
+        self.assertEqual((old["revision"]["title"], old["revision_number"]), ("Bear", 1))
+        self.assertEqual((new["revision"]["title"], new["revision_number"]), ("Bear, second edition", 2))
+        self.assertEqual(new["revision"]["sources"][0]["original"]["sha256"], sha(changed))
+        self.assertEqual(self.read(old["id"])["revision"], {**old["revision"], "latest_number": 2})
+        chosen = self.project(recipe, revision_id=old["revision_id"])   # the earlier one can still be chosen
+        self.assertEqual(chosen["revision"]["sources"][0]["original"]["sha256"], sha(original))
+        self.refused(self.ana.post("/api/projects", json={"recipe_id": self.pattern(), "revision_id": old["revision_id"]}),
+                     404, "revision_not_found")
+
+    def test_image_patterns_keep_their_order_and_files(self):
+        images = [picture(colour) for colour in ("red", "green")]
+        recipe = self.pattern(("1.png", images[0], "image/png"), ("2.png", images[1], "image/png"))
+        names = self.ok(self.ana.get(f"/api/recipes/{recipe}"))["images"]
+        expected = [sha((DATA_DIR / recipe / name).read_bytes()) for name in names]
+        old = self.project(recipe)
+        self.ok(self.ana.put(f"/api/recipes/{recipe}/image-order", json={"order": names[::-1]}))
+        self.ok(self.ana.delete(f"/api/recipes/{recipe}/images/{names[0]}"))
+
+        def pinned(project):
+            source = next(item for item in project["revision"]["sources"] if item["source"] == "images")
+            return [sha(self.ana.get(f"/api/projects/{project['id']}/assets/{page['id']}").content) for page in source["pages"]]
+        self.assertEqual(pinned(self.read(old["id"])), expected)
+        self.assertEqual(pinned(self.project(recipe)), expected[1:])
+
+    def test_capturing_an_unchanged_pattern_reuses_the_revision(self):
+        recipe = self.pattern()
+        first = self.ok(self.ana.post(f"/api/recipes/{recipe}/revisions"))
+        self.assertEqual(first, self.ok(self.ana.post(f"/api/recipes/{recipe}/revisions")))
+        self.assertEqual(self.project(recipe)["revision_id"], first["id"])
+        listed = self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions"))
+        self.assertEqual((listed["current_revision_id"], len(listed["revisions"])), (first["id"], 1))
+
+    def test_missing_and_damaged_files_are_errors_not_fallbacks(self):
+        project = self.project(self.pattern())
+        asset = project["revision"]["sources"][0]["original"]
+        url, stored = f"/api/projects/{project['id']}/assets/{asset['id']}", revisions.blob_path(asset["sha256"])
+        data = stored.read_bytes()
+        stored.unlink()
+        self.refused(self.ana.get(url), 410, "asset_missing")
+        self.assertFalse(self.read(project["id"])["revision"]["sources"][0]["original"]["available"])
+        stored.write_bytes(b"x" * len(data))
+        self.refused(self.ana.get(url), 409, "asset_changed")
+        empty = self.pattern()
+        (DATA_DIR / empty / "recipe.pdf").unlink()
+        self.refused(self.ana.post("/api/projects", json={"recipe_id": empty}), 409, "pattern_files_missing")
+        self.assertEqual(self.read_all(empty), [])
+
+    def test_pages_are_rendered_from_the_pinned_pdf(self):
+        recipe = self.pattern()
+        project = self.project(recipe)
+        (DATA_DIR / recipe / "recipe.pdf").write_bytes(tiny_pdf("not this one"))
+        first = self.ok(self.ana.post(f"/api/projects/{project['id']}/render-pages"))["revision"]["sources"][0]["pages"]
+        self.assertEqual(len(first), 1)
+        self.assertEqual(self.ana.get(f"/api/projects/{project['id']}/assets/{first[0]['id']}").status_code, 200)
+        again = self.ok(self.ana.post(f"/api/projects/{project['id']}/render-pages"))["revision"]["sources"][0]["pages"]
+        self.assertEqual(first, again)
+
+    def test_the_database_refuses_to_rewrite_history(self):
+        project = self.project(self.pattern())
+        other = self.project(self.pattern())
+        self.ok(self.count(project["id"]))
+        with closing(sqlite3.connect(DB_PATH)) as conn:
+            for sql, params in (
+                ("UPDATE pattern_revisions SET title='x' WHERE id=?", (project["revision_id"],)),
+                ("UPDATE pattern_revision_assets SET sha256=sha256 WHERE revision_id=?", (project["revision_id"],)),
+                ("UPDATE project_counter_events SET delta=9 WHERE project_id=?", (project["id"],)),
+                ("UPDATE project_sessions SET revision_id=? WHERE id=?", (other["revision_id"], project["id"])),
+            ):
+                with self.assertRaises(sqlite3.IntegrityError, msg=sql):
+                    conn.execute(sql, params)
+
+    # ── counters ──
+    def test_a_retried_event_counts_once_and_a_reused_id_conflicts(self):
+        project, event = self.project(self.pattern())["id"], new_id()
+        first = self.ok(self.count(project, "row", 3, event))
+        self.ok(self.count(project, "row", 1))
+        again = self.ok(self.count(project, "row", 3, event))
+        self.assertEqual((first["replayed"], again["replayed"], again["applied_revision"]), (False, True, 1))
+        self.assertEqual((self.values(again["counters"])["row"], again["counters"]["revision"]), (4, 2))
+        for counter, delta in (("row", 4), ("round", 3)):
+            detail = self.refused(self.count(project, counter, delta, event), 409, "event_id_reused")
+            self.assertEqual(self.values(detail["current"])["row"], 4)
+        self.refused(self.reverse(project, "undo", event, event_id=event), 409, "event_id_reused")
+        self.assert_ledger(project)
+
+    def test_concurrent_requests_on_separate_connections(self):
+        project = self.project(self.pattern())["id"]
+        same, barrier = new_id(), threading.Barrier(24)
+
+        def send(number):
+            barrier.wait()
+            event = same if number < 12 else new_id()
+            return service.add_counter_event(project, {"event_id": event, "kind": "delta", "counter": "row", "delta": 1},
+                                             self.ana_user)
+        with ThreadPoolExecutor(24) as pool:
+            answers = list(pool.map(send, range(24)))
+        self.assertEqual(sum(answer["replayed"] for answer in answers), 11)
+        self.assertEqual(self.values(self.read(project)["counters"])["row"], 13)   # one shared event, twelve distinct
+        self.assert_ledger(project)
+
+        target, barrier = new_id(), threading.Barrier(8)
+        self.ok(self.count(project, "round", 1, target))
+
+        def undo(_):
+            barrier.wait()
+            try:
+                service.add_counter_event(project, {"event_id": new_id(), "kind": "undo", "target_event_id": target}, self.ana_user)
+                return "done"
+            except HTTPException as error:
+                return error.detail["code"]
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(sorted(pool.map(undo, range(8))), ["done"] + ["not_undoable"] * 7)
+        self.assertEqual(self.values(self.read(project)["counters"])["round"], 0)
+        self.assert_ledger(project)
+
+    def test_undo_and_redo_reverse_each_change_exactly_once(self):
+        project, first, second = self.project(self.pattern())["id"], new_id(), new_id()
+
+        def counter(key="row"):
+            return next(item for item in self.read(project)["counters"]["items"] if item["key"] == key)
+        self.ok(self.count(project, "row", 2, first))
+        self.ok(self.count(project, "row", 5, second))
+        self.ok(self.count(project, "round", 1))
+        self.assertEqual((counter()["undo"], counter()["redo"]), (second, None))
+        undo_event = new_id()
+        self.ok(self.reverse(project, "undo", second, undo_event))
+        self.assertTrue(self.ok(self.reverse(project, "undo", second, undo_event))["replayed"])
+        self.assertEqual((counter()["value"], counter()["undo"], counter()["redo"]), (2, first, second))
+        self.refused(self.reverse(project, "undo", second), 409, "not_undoable")
+        self.ok(self.reverse(project, "undo", first))
+        self.assertEqual((counter()["value"], counter()["undo"], counter()["redo"]), (0, None, first))
+        self.refused(self.reverse(project, "redo", second), 409, "not_redoable")   # redo follows reverse order
+        self.ok(self.reverse(project, "redo", first))
+        self.ok(self.reverse(project, "redo", second))
+        self.refused(self.reverse(project, "redo", second), 409, "not_redoable")
+        self.assertEqual((counter()["value"], counter()["undo"], counter()["redo"]), (7, second, None))
+        self.ok(self.reverse(project, "undo", second))   # undo, redo, undo again
+        self.ok(self.count(project, "row", 10))          # counting on ends the redo
+        self.assertIsNone(counter()["redo"])
+        self.refused(self.reverse(project, "redo", second), 409, "not_redoable")
+        self.assertEqual((counter()["value"], counter("round")["value"]), (12, 1))
+        other = self.project(self.pattern())["id"]
+        for target in (first, new_id(), undo_event):
+            self.refused(self.reverse(other, "undo", target), 409, "not_undoable")
+        self.refused(self.reverse(project, "undo", undo_event), 409, "not_undoable")   # an undo is not a change
+        self.assert_ledger(project)
+
+    def test_counters_are_bounded_whole_numbers(self):
+        project = self.project(self.pattern())["id"]
+        self.refused(self.count(project, "row", -1), 409, "out_of_range")
+        self.ok(self.count(project, "row", 999_999))
+        self.refused(self.count(project, "row", 1), 409, "out_of_range")
+        drop = new_id()
+        up = new_id()
+        self.ok(self.count(project, "stitch", 5, up))
+        self.ok(self.count(project, "stitch", -5, drop))
+        self.refused(self.reverse(project, "undo", up), 409, "out_of_range")   # would go below zero
+        self.ok(self.reverse(project, "undo", drop))
+        for delta in (0, 1.5, "1", True, None, 10**30, [1]):
+            self.refused(self.count(project, "row", delta), 400, "invalid_request")
+        self.refused(self.count(project, "sleeves"), 409, "unknown_counter")
+        self.refused(self.count(project, event_id="short"), 400, "invalid_request")
+        for body in ({}, {"event_id": new_id(), "kind": "set", "value": 3},
+                     {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1, "user_id": "someone"},
+                     {"event_id": new_id(), "kind": "undo", "target_event_id": up, "delta": 5}):
+            self.refused(self.ana.post(f"/api/projects/{project}/counter-events", json=body), 400, "invalid_request")
+        self.assert_ledger(project)
+
+    def test_extra_counters(self):
+        project, key = self.project(self.pattern())["id"], f"extra-{new_id()}"
+        url = f"/api/projects/{project}/counters"
+        for _ in range(2):   # the same request twice adds one counter
+            counters = self.ok(self.ana.post(url, json={"key": key, "label": "Sleeve decreases"}))["counters"]
+        self.assertEqual((len(counters["items"]), counters["items"][-1]["label"]), (5, "Sleeve decreases"))
+        self.refused(self.ana.post(url, json={"key": key, "label": "Other"}), 409, "counter_key_reused")
+        self.refused(self.ana.post(url, json={"key": "row", "label": "Other"}), 400, "invalid_request")
+        self.ok(self.count(project, key, 4))
+        self.refused(self.ana.delete(f"{url}/row"), 400, "invalid_request")
+        for _ in range(2):
+            self.assertEqual(len(self.ok(self.ana.delete(f"{url}/{key}"))["counters"]["items"]), 4)
+        self.refused(self.count(project, key), 409, "unknown_counter")
+        self.assertEqual(len(self.rows("SELECT 1 FROM project_counter_events WHERE project_id=?", project)), 1)
+
+    # ── notes and position ──
+    def test_stale_notes_and_positions_return_the_newer_version(self):
+        project = self.project(self.pattern())["id"]
+        place = {"source": "pdf", "page": 2, "page_offset": 0.5, "zoom": 1.25, "section": "Body"}
+        for name, mine, theirs in (("notes", {"body": "mine"}, {"body": "theirs"}),
+                                   ("position", place, {**place, "page": 3})):
+            url = f"/api/projects/{project}/{name}"
+            self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": 0, **mine}))["revision"], 1)
+            # The same save again (its answer was lost) succeeds without a new revision.
+            self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": 0, **mine}))["revision"], 1)
+            detail = self.refused(self.ana.put(url, json={"base_revision": 0, **theirs}), 409, "stale")
+            self.assertEqual(detail["current"]["revision"], 1)
+            self.assertEqual({key: detail["current"][key] for key in mine}, mine)
+            self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": 1, **theirs}))["revision"], 2)
+        state = self.read(project)
+        self.assertEqual((state["notes"]["body"], state["position"]["page"]), ("theirs", 3))
+        for name, body in (("notes", {"body": "no base"}), ("notes", {"base_revision": 2, "body": 5}),
+                           ("notes", {"base_revision": 2, "body": "x" * 100_001}),
+                           ("position", {"base_revision": 2, "page": -1}), ("position", {"base_revision": 2, "zoom": 99}),
+                           ("position", {"base_revision": 2, "source": "file"}),
+                           ("position", {"base_revision": 2, "client_time": 1})):
+            self.refused(self.ana.put(f"/api/projects/{project}/{name}", json=body), 400, "invalid_request")
+
+    def test_concurrent_note_saves_accept_one_and_report_the_rest(self):
+        project, barrier = self.project(self.pattern())["id"], threading.Barrier(8)
+
+        def save(number):
+            barrier.wait()
+            try:
+                return service.save_notes(project, {"base_revision": 0, "body": f"from tab {number}"}, self.ana_user)["body"]
+            except HTTPException as error:
+                return error.detail["code"]
+        with ThreadPoolExecutor(8) as pool:
+            answers = list(pool.map(save, range(8)))
+        self.assertEqual(answers.count("stale"), 7)
+        self.assertIn(self.read(project)["notes"]["body"], answers)
+
+    # ── access ──
+    def test_nobody_else_can_reach_a_project_not_even_an_administrator(self):
+        recipe = self.pattern()
+        project = self.project(recipe, name="Surprise gift")
+        self.ok(self.ana.put(f"/api/projects/{project['id']}/notes", json={"base_revision": 0, "body": "private words"}))
+        asset = project["revision"]["sources"][0]["original"]["id"]
+        event = {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1}
+        requests = [
+            ("GET", "", None), ("PUT", "", {"version": 1, "status": "paused"}), ("GET", f"/assets/{asset}", None),
+            ("POST", "/render-pages", None), ("POST", "/earlier-progress", None), ("POST", "/counter-events", event),
+            ("POST", "/counters", {"key": f"extra-{new_id()}", "label": "x"}), ("DELETE", "/counters/row", None),
+            ("PUT", "/notes", {"base_revision": 1, "body": "x"}), ("PUT", "/position", {"base_revision": 0, "page": 1}),
+        ]
+        covered = {(method, route.path) for route in app.routes for method in getattr(route, "methods", ())
+                   if getattr(route, "path", "").startswith("/api/projects/{project_id}")}
+        self.assertEqual(len(requests), len(covered), "a project route is missing from this test")
+        before = self.read(project["id"])
+        for client, status in ((self.ben, 404), (self.admin, 404), (TestClient(app), 401)):
+            for method, path, body in requests:
+                answer = client.request(method, f"/api/projects/{project['id']}{path}", json=body)
+                self.assertEqual(answer.status_code, status, f"{method} {path}: {answer.text}")
+                self.assertNotIn("private words", answer.text)
+            if status == 404:
+                self.assertNotIn(project["id"], client.get("/api/projects").text)
+        self.assertEqual(self.read(project["id"]), before)
+        # A file id only works inside the project that pins it, for its own owner.
+        bens = self.project(recipe, client=self.ben)
+        self.assertEqual(self.ben.get(f"/api/projects/{project['id']}/assets/{asset}").status_code, 404)
+        other = self.project(self.pattern())
+        self.refused(self.ana.get(f"/api/projects/{other['id']}/assets/{asset}"), 404, "asset_not_found")
+        self.assertEqual(bens["revision_id"], project["revision_id"])
+
+        # Other members see no trace in the library; administrators see the record, never its progress.
+        for params in ({}, {"project_scope": "global", "status": "active"}):
+            self.assertNotIn("Surprise gift", self.ben.get("/api/recipes", params=params).text)
+            self.assertNotIn('"ana"', self.ben.get("/api/recipes", params=params).text)
+        self.assertNotIn("Surprise gift", self.ben.get(f"/api/recipes/{recipe}").text)
+        self.assertNotIn("Surprise gift", self.ben.put(f"/api/recipes/{recipe}", data={"title": "Renamed"}).text)
+        seen = self.admin.get(f"/api/recipes/{recipe}").text
+        self.assertIn("Surprise gift", seen)
+        self.assertNotIn("private words", seen)
+
+    def test_administrators_maintain_records_only_through_the_old_routes(self):
+        recipe = self.pattern()
+        project = self.project(recipe)["id"]
+        base = f"/api/recipes/{recipe}/sessions/{project}"
+        self.assertEqual(self.ben.put(base, json={}).status_code, 404)
+        self.assertEqual(self.ben.delete(base).status_code, 404)
+        self.ok(self.admin.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}))
+        self.ok(self.admin.post(f"{base}/reopen"))
+        self.ok(self.admin.delete(base))
+        self.refused(self.ana.get(f"/api/projects/{project}"), 404, "project_not_found")
+
+    def test_writes_need_the_csrf_token(self):
+        project = self.project(self.pattern())["id"]
+        for method, path, body in (("PUT", "/notes", {"base_revision": 0, "body": "x"}),
+                                   ("POST", "/counter-events", {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1}),
+                                   ("DELETE", "/counters/row", None)):
+            answer = self.ana.request(method, f"/api/projects/{project}{path}", json=body, headers={"X-CSRF-Token": "wrong"})
+            self.assertEqual(answer.status_code, 403)
+
+    # ── deleting and export ──
+    def test_a_pattern_with_projects_cannot_be_deleted_and_shared_files_survive(self):
+        data = tiny_pdf("shared bytes")
+        first, second = (self.pattern((name, data, "application/pdf")) for name in ("a.pdf", "b.pdf"))
+        gone, kept = self.project(first), self.project(second)
+        self.ok(self.count(gone["id"]))
+        stored = revisions.blob_path(sha(data))
+        self.assertEqual(self.ben.delete(f"/api/recipes/{first}").status_code, 409)
+        self.assertTrue((DATA_DIR / first / "recipe.pdf").is_file())
+        self.ok(self.ana.delete(f"/api/recipes/{first}/sessions/{gone['id']}"))
+        for table in ("project_counters", "project_counter_events", "project_notes", "project_positions"):
+            self.assertEqual(self.rows(f"SELECT 1 FROM {table} WHERE project_id=?", gone["id"]), [])
+        self.ok(self.ana.delete(f"/api/recipes/{first}"))
+        self.assertEqual(self.rows("SELECT 1 FROM pattern_revisions WHERE recipe_id=?", first), [])
+        self.assertTrue(stored.is_file())
+        self.assertEqual(self.read(kept["id"])["id"], kept["id"])
+        self.ok(self.ana.delete(f"/api/recipes/{second}/sessions"))
+        self.ok(self.ana.delete(f"/api/recipes/{second}"))
+        self.assertFalse(stored.exists())
+
+    def test_export_is_complete_and_for_administrators_only(self):
+        project = self.project(self.pattern())
+        self.ok(self.count(project["id"], "row", 8))
+        self.assertEqual(self.ana.get("/api/export").status_code, 403)
+        answer = self.admin.get("/api/export")
+        self.assertEqual(answer.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+            digest = project["revision"]["sources"][0]["original"]["sha256"]
+            self.assertEqual(sha(archive.read(f"revisions/blobs/{digest[:2]}/{digest}")), digest)
+            copy = Path(DB_PATH).with_name("exported.db")
+            copy.write_bytes(archive.read("recipes.db"))
+        with closing(sqlite3.connect(copy)) as conn:
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(conn.execute("SELECT value FROM project_counters WHERE project_id=? AND key='row'",
+                                          (project["id"],)).fetchone()[0], 8)
+        copy.unlink()
+
+    def test_the_place_to_resume_includes_the_project(self):
+        self.ok(self.ana.put("/api/auth/navigation-progress", json={"activeView": "projects", "projectId": "p1"}))
+        saved = self.ok(self.ana.get("/api/auth/navigation-progress"))
+        self.assertEqual((saved["activeView"], saved["projectId"]), ("projects", "p1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

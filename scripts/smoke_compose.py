@@ -4,8 +4,8 @@
 
 Builds the image and runs docker-compose.yml under a throwaway project name,
 environment file and volume; the repository's own .env is never read. Drives a
-browser through setup, import, project and counter, restarts and then recreates
-the container, and checks everything survived. Needs Docker, `npm ci` in
+browser through setup, import and two projects from one pattern, restarts and then
+recreates the container, and checks everything survived and stays private. Needs Docker, `npm ci` in
 app/frontend and `npx playwright install chromium`.
 """
 import argparse
@@ -41,7 +41,8 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
 
     (work / "smoke.env").write_text(f"STITCH_PORT={options.port}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
-    (work / "pattern.pdf").write_bytes(tiny_pdf("Round 1: 6 sc in magic ring (6)"))
+    (work / "pattern.pdf").write_bytes(tiny_pdf(
+        "Round 1: 6 sc in magic ring", "Round 2: 2 sc in each st", "Round 3: sc, inc, repeat", "Border: sc around"))
     # Shell variables would override the file, so drop any that Compose reads.
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS"))}
@@ -98,7 +99,8 @@ def main():
         assert root_run.returncode == 1
         evidence["result"] = "PASS"
     finally:
-        (output / "session.json").unlink(missing_ok=True)
+        for name in ("session.json", "facts.json"):
+            (output / name).unlink(missing_ok=True)
         if not options.keep:
             run(*compose, "down", "-v", "--remove-orphans", check=False, env=clean)
     text = json.dumps(evidence, indent=2)

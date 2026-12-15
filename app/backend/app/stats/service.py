@@ -105,7 +105,7 @@ def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_us
     yarns  = scalar("SELECT COUNT(*) as value FROM yarns")
     users  = scalar("SELECT COUNT(*) as value FROM users")
     active = scalar("SELECT COUNT(*) as value FROM project_sessions WHERE finished_at IS NULL")
-    finished = scalar("SELECT COUNT(*) as value FROM project_sessions WHERE finished_at IS NOT NULL")
+    finished = scalar("SELECT COUNT(*) as value FROM project_sessions WHERE status='completed'")
     categories = scalar("SELECT COUNT(*) as value FROM categories")
     tags = scalar("SELECT COUNT(*) as value FROM tags")
     items = scalar("SELECT COUNT(*) as value FROM inventory_items")

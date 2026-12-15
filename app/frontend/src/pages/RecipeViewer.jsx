@@ -7,7 +7,6 @@ import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
 import ProjectStatus from '../components/ProjectStatus';
 import RecipeToolbar from '../components/RecipeToolbar';
 import { readingViewSelection } from '../utils/recipeToolbar.mjs';
-import KnittingToolbar from '../components/KnittingToolbar';
 import CropModal from '../components/CropModal';
 import ReorderModal from '../components/ReorderModal';
 import ImageAdjustPanel from '../components/ImageAdjustPanel';
@@ -17,7 +16,7 @@ import TaxonomyField from '../components/TaxonomyManager';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
 
-export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onTextJobQueued }) {
+export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onTextJobQueued, onOpenProject, toolOpen = false, onOpenTools, onCloseTools }) {
   const { t, language, user, theme } = useApp();
   const initialResume = readViewerResume(user, recipeId);
   const initialState = normalizeViewerResume(initialResume, initialViewMode);
@@ -83,7 +82,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   // Mobile bottom sheet: null = closed, 'info' | 'actions' = open panel.
   // The global AppShell mobile nav dispatches events to open these panels.
   const [mobilePanel, setMobilePanel] = useState(null);
-  const [toolOpen, setToolOpen] = useState(false);
+  const openToolsRef = useRef(onOpenTools);
+  const closeToolsRef = useRef(onCloseTools);
+  openToolsRef.current = onOpenTools;
+  closeToolsRef.current = onCloseTools;
   const [mobileImageEditing, setMobileImageEditing] = useState(false);
   const [mobileImagesVisible, setMobileImagesVisible] = useState(initialState.mobileImagesVisible);
   const [panelDragY, setPanelDragY] = useState(0);
@@ -111,7 +113,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     const openPanel = (event) => {
       setPanelDragY(0);
       setMobileImageEditing(false);
-      setToolOpen(false);
+      closeToolsRef.current?.();
       setMobilePanel(prev => prev === event.detail ? null : event.detail);
     };
     const openTools = () => {
@@ -119,7 +121,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       setMobileImageEditing(false);
       setMobilePanel(null);
       setMobileImagesVisible(false);
-      setToolOpen(true);
+      openToolsRef.current?.();
     };
     window.addEventListener('knitting-recipe-mobile-panel', openPanel);
     window.addEventListener('knitting-recipe-open-tools', openTools);
@@ -137,14 +139,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       }
       setPanelDragY(0);
       setMobileImageEditing(false);
-      setToolOpen(false);
+      closeToolsRef.current?.();
       setMobileImagesVisible(false);
       setMobilePanel(panel => panel === 'info' ? null : 'info');
     };
     const handleImageToggle = () => {
       if (recipe?.file_type !== 'images' || (recipe.images || []).length <= 1) return;
       setMobileImageEditing(false);
-      setToolOpen(false);
+      closeToolsRef.current?.();
       setMobilePanel(null);
       setMobileImagesVisible(visible => !visible);
     };
@@ -844,7 +846,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
   const handleDelete = async () => {
     try { await deleteRecipe(recipeId); onDeleted(); }
-    catch (e) { alert('Failed to delete recipe.'); }
+    catch (e) { setDeleteConfirm(false); alert(e.status === 409 ? t('patternHasProjects') : 'Failed to delete recipe.'); }
   };
 
   if (loading) return (
@@ -899,7 +901,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             </button>
             <button
               className="viewer-action-btn"
-              onClick={() => setToolOpen(true)}
+              onClick={onOpenTools}
               title={t('toolbarTitle')}
               aria-label={t('toolbarTitle')}
             >
@@ -1258,6 +1260,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               thumbCacheBust={thumbCacheBust}
               thumbSet={thumbSet}
               onUpdated={setRecipe}
+              onOpenProject={onOpenProject}
             />
           </div>{/* end sidebar-content */}
         </aside>
@@ -1342,13 +1345,11 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         />
       )}
 
-      <KnittingToolbar scope="recipe" recipeId={recipeId} t={t} open={toolOpen} onClose={() => setToolOpen(false)} />
-
-
       {!toolOpen && mobilePanel !== 'info' && (
         <ProjectStatus
           recipe={recipe}
           onUpdated={setRecipe}
+          onOpenProject={onOpenProject}
           enableExternalControls
           controlsOnly
         />
@@ -1378,6 +1379,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               thumbCacheBust={thumbCacheBust}
               thumbSet={thumbSet}
               onUpdated={setRecipe}
+              onOpenProject={onOpenProject}
               showCover={false}
               enableExternalProjectControls
             />
@@ -2399,7 +2401,7 @@ function GenerationAuditBar({ audit, t }) {
 }
 
 /* ─── Sidebar info content — shared between desktop sidebar and mobile Info panel ── */
-function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpdated, showCover = true, enableExternalProjectControls = false }) {
+function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpdated, onOpenProject, showCover = true, enableExternalProjectControls = false }) {
   const { t, language } = useApp();
   return (
     <>
@@ -2418,7 +2420,7 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
       <h1 className="viewer-title">{recipe.title}</h1>
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
 
-      <ProjectStatus recipe={recipe} onUpdated={onUpdated} enableExternalControls={enableExternalProjectControls} />
+      <ProjectStatus recipe={recipe} onUpdated={onUpdated} onOpenProject={onOpenProject} enableExternalControls={enableExternalProjectControls} />
 
       {recipe.categories.length > 0 && (
         <div className="viewer-meta-group">

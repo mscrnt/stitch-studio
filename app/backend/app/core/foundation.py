@@ -75,6 +75,7 @@ _ALLOWED_ORIGINS = [o.strip() for o in _ALLOWED_ORIGINS if o.strip()]
 
 
 from app.core.paths import DATA_ROOT, DATA_DIR, YARN_DIR, DB_PATH, BRANDING_DIR, LOG_DIR, STATIC_DIR, ensure_data_directories
+from app.db import upgrade
 
 ensure_data_directories()
 
@@ -343,7 +344,7 @@ def _user_dict(u: dict) -> dict:
 # ── Database ──────────────────────────────────────────────────────────────────
 
 def get_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = upgrade.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")   # required for Windows Docker bind mounts
     conn.execute("PRAGMA temp_store=MEMORY")
@@ -1257,7 +1258,7 @@ def init_db():
     conn.close()
 
 
-init_db()
+# app.main runs init_db() inside upgrade.start(), so a failed start changes nothing.
 
 def _log_user_action(
     conn,

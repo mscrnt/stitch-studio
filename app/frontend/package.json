@@ -16,8 +16,11 @@
     "remark-gfm": "4.0.1"
   },
   "devDependencies": {
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "4.7.0",
     "playwright": "^1.65.1",
+    "typescript": "5.9.3",
     "vite": "6.4.5"
   },
   "resolutions": {
@@ -28,6 +31,8 @@
     "validate:locales": "node scripts/validate-locales.mjs",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:projects": "node --experimental-strip-types --test src/projects/sync.test.mjs",
     "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs",
     "test:viewer:browser": "node scripts/test-recipe-toolbar-browser.cjs",
     "test:navigation:browser": "node scripts/test-mobile-navigation-browser.cjs"
