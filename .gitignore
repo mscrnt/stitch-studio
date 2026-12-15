@@ -1,0 +1,8 @@
+# Secrets
+/.env
+/.secrets
+
+# Local agent configuration and chat-handoff runtime
+/.claude/
+/.codex/
+/.agent-handoff/
