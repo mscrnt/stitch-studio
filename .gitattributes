@@ -1,0 +1,3 @@
+# Keep every file byte-for-byte. Imported upstream files are verified by hash
+# (scripts/import_manifest.py), and entrypoint.sh must keep LF endings.
+* -text

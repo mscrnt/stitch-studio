@@ -1,0 +1,1729 @@
+{
+ "source": {
+  "repository": "https://github.com/ZeetLex/knitting-library",
+  "commit": "86eb5ee58ceaee98a5e48274c916bf1bead776bb",
+  "license": "MIT",
+  "license_file": "LICENSE"
+ },
+ "excluded": [
+  {
+   "path": "screenshots/",
+   "reason": "upstream marketing screenshots; not used by the application"
+  },
+  {
+   "path": "templates/",
+   "reason": "upstream Unraid template; ours is ST-007"
+  },
+  {
+   "path": "ca_profile.xml",
+   "reason": "upstream Community Applications publisher profile"
+  },
+  {
+   "path": "icon.svg",
+   "reason": "upstream product icon; not referenced by the application"
+  },
+  {
+   "path": "tools/",
+   "reason": "optional ChatGPT subscription helper and AI benchmarks; AI is out of ST-001 scope"
+  },
+  {
+   "path": ".gitignore",
+   "reason": "merged by hand into the existing .gitignore (upstream ignores AGENTS.md and CHANGELOG.md)"
+  }
+ ],
+ "summary": {
+  "imported": 211,
+  "modified": 43,
+  "removed": 0
+ },
+ "files": [
+  {
+   "source": ".dockerignore",
+   "blob": "d3040badecb6a8881c1ecb4578020cc80deb7828",
+   "destination": ".dockerignore",
+   "source_sha256": "9fe37a1ca69a21c882e5aedf1c40261eda63d698bccd522cbdbfccc9593e9653",
+   "local_sha256": "85012677c88c668f56bfcbaac28a7b4339773a7620568a29aa2a9e7d1580cf06",
+   "status": "modified"
+  },
+  {
+   "source": ".env.example",
+   "blob": "ec41a1d8205edea9968d19eab05c8ce5b03bdf0e",
+   "destination": ".env.example",
+   "source_sha256": "768cfa7f1b14b3a770b887b5345584afaa67231d8aa27b7e34d3adf7ce4ccd6a",
+   "local_sha256": "9eafcdf8723495d661ce84dcb8ad953998a6a8b68d640d0d080a9aaae900a7ff",
+   "status": "modified"
+  },
+  {
+   "source": "CODE_OF_CONDUCT.md",
+   "blob": "80408a13f9372e2cb073f5764a2faa3000524b97",
+   "destination": "docs/upstream/CODE_OF_CONDUCT.md",
+   "source_sha256": "4ab254a0f08f131e7b842c609fb713f7aa411e58a88aab285d1822461be542cd",
+   "local_sha256": "4ab254a0f08f131e7b842c609fb713f7aa411e58a88aab285d1822461be542cd",
+   "status": "unmodified"
+  },
+  {
+   "source": "CONTRIBUTING.md",
+   "blob": "1a76b19cd8759b69eb0df6f002330a4145aaac0f",
+   "destination": "docs/upstream/CONTRIBUTING.md",
+   "source_sha256": "f81fea44baa4aba2b8c826d530dc5d5f068e5d9eeeaeb2121716e360c8e91851",
+   "local_sha256": "f81fea44baa4aba2b8c826d530dc5d5f068e5d9eeeaeb2121716e360c8e91851",
+   "status": "unmodified"
+  },
+  {
+   "source": "Dockerfile",
+   "blob": "e203e111fd0f92caab32b6849f80b06f9a5adfa9",
+   "destination": "Dockerfile",
+   "source_sha256": "aa0bf8e8596d7b1bcb375ba0b95347ac6ec0d4aaaa90375fffd37e39395646b8",
+   "local_sha256": "e66babe53fb5b769ffb8cf0e283a339b722fa5cf8a7cc442bcb7d5f8473b73d8",
+   "status": "modified"
+  },
+  {
+   "source": "GUIDE.md",
+   "blob": "1606d3f0ba1e79e46c7b34f3d08a48ddeb14e6da",
+   "destination": "docs/upstream/GUIDE.md",
+   "source_sha256": "e0a41137a6100ba2d012186e1e05640ee820ff116a7ba0852239ae870f529451",
+   "local_sha256": "e0a41137a6100ba2d012186e1e05640ee820ff116a7ba0852239ae870f529451",
+   "status": "unmodified"
+  },
+  {
+   "source": "LICENSE",
+   "blob": "bb0df9b35789be10698787166ecc0ca64692f371",
+   "destination": "LICENSE",
+   "source_sha256": "ccfe4829a055c8253c09c6c2979a493052c0c4b2a551bd01355cbbfabe425ba1",
+   "local_sha256": "ccfe4829a055c8253c09c6c2979a493052c0c4b2a551bd01355cbbfabe425ba1",
+   "status": "unmodified"
+  },
+  {
+   "source": "README.md",
+   "blob": "76043968a3a14b5f9b15ed6f58c87842180e21b3",
+   "destination": "docs/upstream/README.md",
+   "source_sha256": "1f66b7b4e7c524e3558f1665b2712649e10ca17ec4273f953c833d76d80a8c9a",
+   "local_sha256": "1f66b7b4e7c524e3558f1665b2712649e10ca17ec4273f953c833d76d80a8c9a",
+   "status": "unmodified"
+  },
+  {
+   "source": "SECURITY.md",
+   "blob": "e45d71d8f59bbb31e36b925fc406b4ba9ea48a05",
+   "destination": "docs/upstream/SECURITY.md",
+   "source_sha256": "3a54248d3fdd973db8dc7f261c9b659b0ae5f1c72517deb30d414ac3d294b66a",
+   "local_sha256": "3a54248d3fdd973db8dc7f261c9b659b0ae5f1c72517deb30d414ac3d294b66a",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/BACKEND_STRUCTURE.md",
+   "blob": "ba28c588c49c08f408ef16c379725c88a895a819",
+   "destination": "app/BACKEND_STRUCTURE.md",
+   "source_sha256": "3577f3244a460d304a1d4a6159fe961fe8f960582afde097b0810c97a40c7463",
+   "local_sha256": "3577f3244a460d304a1d4a6159fe961fe8f960582afde097b0810c97a40c7463",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/admin/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/admin/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/admin/routes.py",
+   "blob": "dd2fe59c493266b106a5f1e3d226ab2d13f8884a",
+   "destination": "app/backend/app/admin/routes.py",
+   "source_sha256": "6647eb68bfbedfb894cfadde6d99ee7bd2da0bcdbd7c082958037c44f8a26cb3",
+   "local_sha256": "6647eb68bfbedfb894cfadde6d99ee7bd2da0bcdbd7c082958037c44f8a26cb3",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/admin/service.py",
+   "blob": "618ac740f10a61bf75a33d2f668220defd82c70d",
+   "destination": "app/backend/app/admin/service.py",
+   "source_sha256": "d0363fcc6afa59dc3010403e6ea4eb8093477c6ec4533688d8673dc9428b799e",
+   "local_sha256": "0c3b016507691db0b6136eec6fb6e8d09e082209ad7e2904360653e929da7208",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/ai/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/ai/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/chatgpt_connection.py",
+   "blob": "56f1808f4a7da4f8fb4047f5f79f2c4250b31fb9",
+   "destination": "app/backend/app/ai/chatgpt_connection.py",
+   "source_sha256": "ebdc20da36b0842ba73edcd06268d221aa94d0a2fb64f2de5b5eabd7ff6e3411",
+   "local_sha256": "ebdc20da36b0842ba73edcd06268d221aa94d0a2fb64f2de5b5eabd7ff6e3411",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/chatgpt_protocol.py",
+   "blob": "af2d6c00dedb783e44d653ed6a00ed10b85dcb46",
+   "destination": "app/backend/app/ai/chatgpt_protocol.py",
+   "source_sha256": "6e98997b3ab01403e897ae30b9a2eb5008a1b99610aec2928c01520b54e97645",
+   "local_sha256": "6e98997b3ab01403e897ae30b9a2eb5008a1b99610aec2928c01520b54e97645",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/chatgpt_routes.py",
+   "blob": "5658d5bfaca99cb2abb34005a8e909dda080534d",
+   "destination": "app/backend/app/ai/chatgpt_routes.py",
+   "source_sha256": "16ee703b0f0128017dafed56fa19afdf00a7371aef752798cf6878ccf4014b31",
+   "local_sha256": "16ee703b0f0128017dafed56fa19afdf00a7371aef752798cf6878ccf4014b31",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/jobs.py",
+   "blob": "337078a3c21e7150f27d54a46537d9b46f7c472a",
+   "destination": "app/backend/app/ai/jobs.py",
+   "source_sha256": "b4d90429b2104b79a90731825642588e824d559a52de62468f3e9295c988c1e4",
+   "local_sha256": "0d821c2bb1c4d65862b2772acbcecc07bdb62f984f1b5481387158cf70f66b63",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/ai/ocr.py",
+   "blob": "6fc15a27fd272b19d60cf20b296983fa889f29b5",
+   "destination": "app/backend/app/ai/ocr.py",
+   "source_sha256": "6dad63a4e6a398630f91b911f6bdfa5f92e6e3524c94dbad0af643bc925b68c0",
+   "local_sha256": "6dad63a4e6a398630f91b911f6bdfa5f92e6e3524c94dbad0af643bc925b68c0",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/prompts.py",
+   "blob": "b076ff25a33da26d198f85f1a860be19a52598af",
+   "destination": "app/backend/app/ai/prompts.py",
+   "source_sha256": "858510f0396a949e8ffd1e296cba0dd5d6269354c179dedd651d57e856b363bc",
+   "local_sha256": "858510f0396a949e8ffd1e296cba0dd5d6269354c179dedd651d57e856b363bc",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/request_metrics.py",
+   "blob": "44c5807b6dd070982e33ca9b77d854a4b56a08bc",
+   "destination": "app/backend/app/ai/request_metrics.py",
+   "source_sha256": "54029ed91b932f28354bd94be885c5f918bde6aff20b24a09e36b326fe6ff7fb",
+   "local_sha256": "54029ed91b932f28354bd94be885c5f918bde6aff20b24a09e36b326fe6ff7fb",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/routes.py",
+   "blob": "5323ee941f87e66b303ac731e1c19c09406ac4e9",
+   "destination": "app/backend/app/ai/routes.py",
+   "source_sha256": "56a5890e524a71e4359536a86bc2fee489991e828c7051642922273534e855cd",
+   "local_sha256": "56a5890e524a71e4359536a86bc2fee489991e828c7051642922273534e855cd",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/service.py",
+   "blob": "be5e77509c99aedf7b381724210c8d21bbfab01b",
+   "destination": "app/backend/app/ai/service.py",
+   "source_sha256": "69d0471baada43bca8b8534fd2e13eb1ed30f748ef46d6dcaf3d562ce1cf5cea",
+   "local_sha256": "69d0471baada43bca8b8534fd2e13eb1ed30f748ef46d6dcaf3d562ce1cf5cea",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/ai/transcription.py",
+   "blob": "c8eeb880cbbce5afd4497febc46c8a877549361e",
+   "destination": "app/backend/app/ai/transcription.py",
+   "source_sha256": "842b37c57c38fbb60bada48410101977cce7bbd542b533b01fb3bdf0c452c93d",
+   "local_sha256": "842b37c57c38fbb60bada48410101977cce7bbd542b533b01fb3bdf0c452c93d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/auth/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/auth/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/auth/dependencies.py",
+   "blob": "c6015a3c2f52182a19eeea10a49ee316b40fcaad",
+   "destination": "app/backend/app/auth/dependencies.py",
+   "source_sha256": "4cfed45ef1d9f5ba23640120cf24ea6b356e3018857824db49eb8dc58dc1fd93",
+   "local_sha256": "4cfed45ef1d9f5ba23640120cf24ea6b356e3018857824db49eb8dc58dc1fd93",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/auth/routes.py",
+   "blob": "0508bf3f447b791437a165c36a38262495d352bc",
+   "destination": "app/backend/app/auth/routes.py",
+   "source_sha256": "bdc357d7d0179a1a657f8bbb618a1b48bdd4dc256b7bcf533a55dd3a51e6e251",
+   "local_sha256": "bdc357d7d0179a1a657f8bbb618a1b48bdd4dc256b7bcf533a55dd3a51e6e251",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/auth/service.py",
+   "blob": "112841926d35dedfb8a99bf357f1cddf8a4fcc6d",
+   "destination": "app/backend/app/auth/service.py",
+   "source_sha256": "bcd0d01536fc94f887e356e98df6b3fba7dafc59eba6425a8209034780e69474",
+   "local_sha256": "8482037a5596a2b4c0a868c6d75610ac0336397d6678e63b89be07d35396060c",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/cli.py",
+   "blob": "388c107a315d91c616364fbac8b2e35e4e0b027a",
+   "destination": "app/backend/app/cli.py",
+   "source_sha256": "2ef1ebac7214cbacc385ecb18fbe43f0b6a7fbb8854588a29bbfb4a7e0dd48ab",
+   "local_sha256": "2ef1ebac7214cbacc385ecb18fbe43f0b6a7fbb8854588a29bbfb4a7e0dd48ab",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/core/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/branding.py",
+   "blob": "f12f9a7f0bc38959613605977d2893fe7499e8b8",
+   "destination": "app/backend/app/core/branding.py",
+   "source_sha256": "a958d821878b787d5be4a20cfd8c247eb5730092af43247946e4ebe6ce99f811",
+   "local_sha256": "437645d85535ba06ff0556f226c6be2d53a446b4e80269e9e1e15aaa1244d672",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/core/config.py",
+   "blob": "b7533100a84f3fe0a97577142d76303e3659d891",
+   "destination": "app/backend/app/core/config.py",
+   "source_sha256": "b029fe2e35a42a6938ffaa95cf700268864d1609418d4436d12f6b5748e17aa8",
+   "local_sha256": "b029fe2e35a42a6938ffaa95cf700268864d1609418d4436d12f6b5748e17aa8",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/foundation.py",
+   "blob": "fba4b9dfcadb795c71acd64c2f8ef5ca6e7d5f77",
+   "destination": "app/backend/app/core/foundation.py",
+   "source_sha256": "6b54a371eb6e7ed699773c3400f7ee261ecf811a72f2642765e2d54af84ab111",
+   "local_sha256": "d9d2ade04cc8d7a09fbcbe329b56ea2f9b148097a3dd8180a5f16eb9641ab1b7",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/core/logging.py",
+   "blob": "5b018cf2623770bacb45d45a5203f2ea0496f282",
+   "destination": "app/backend/app/core/logging.py",
+   "source_sha256": "ac779b2cecb82def67eacb245d5b3522a01e53febf0d5c902618f75ec970ceef",
+   "local_sha256": "ac779b2cecb82def67eacb245d5b3522a01e53febf0d5c902618f75ec970ceef",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/mail.py",
+   "blob": "1b107315a77c83abfede27c053a66c31c3ceddf2",
+   "destination": "app/backend/app/core/mail.py",
+   "source_sha256": "13cce42e5991dafcd62f5b9dc907983f5a23820f3b6d1c574b079f56ab7d6392",
+   "local_sha256": "13cce42e5991dafcd62f5b9dc907983f5a23820f3b6d1c574b079f56ab7d6392",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/paths.py",
+   "blob": "70cfb3db7d1af3d2f3c7913f95098b46fd2e1b0b",
+   "destination": "app/backend/app/core/paths.py",
+   "source_sha256": "a422cf588a4b661100d64ab36dcbb5de91169911684d1902f25e33934ced9ccb",
+   "local_sha256": "a422cf588a4b661100d64ab36dcbb5de91169911684d1902f25e33934ced9ccb",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/routes.py",
+   "blob": "81fe0d448b15a12f489e3a0aa6e8309616fc546a",
+   "destination": "app/backend/app/core/routes.py",
+   "source_sha256": "b6d2073a95e6d2a5ba8984320a91f4509a56a337d8e4f6202728b211ef08b65e",
+   "local_sha256": "b6d2073a95e6d2a5ba8984320a91f4509a56a337d8e4f6202728b211ef08b65e",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/core/security.py",
+   "blob": "b2ca4631e35b6aa93aea8944d51bd530c00edb37",
+   "destination": "app/backend/app/core/security.py",
+   "source_sha256": "425835080c2579cdbf357410d687c03f19ef12197ff88aae0b00eb02b36e4928",
+   "local_sha256": "af69ddd072eea2941cb74b9ac16f7f195566abebaacf309f2c6c5744a6269900",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/core/service.py",
+   "blob": "3345b5858fb4b47544ffa88d71a8f3eee3c40b77",
+   "destination": "app/backend/app/core/service.py",
+   "source_sha256": "762aed86e738948fdcec790394f5bb725ba0a0196eebc95922cbfa827c8f3e6a",
+   "local_sha256": "279bb4eb281bcbae63116188b0e4ebc8edd6dd78a232fbb2f2a33264d6f06c88",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/core/static.py",
+   "blob": "fda47950fe537353652f9573b3565bda1792691f",
+   "destination": "app/backend/app/core/static.py",
+   "source_sha256": "8d6fd3affac05dc246b18be2874053295ba5edc4377b6d522ca90cd3b7af2677",
+   "local_sha256": "8d6fd3affac05dc246b18be2874053295ba5edc4377b6d522ca90cd3b7af2677",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/db/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/db/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/db/connection.py",
+   "blob": "becd48bbf9326badbbc4a713ec00bf263105dbd9",
+   "destination": "app/backend/app/db/connection.py",
+   "source_sha256": "be682ece3cafb028f7472e795fac2aea995d8600176338eb6d914f05eddfef29",
+   "local_sha256": "be682ece3cafb028f7472e795fac2aea995d8600176338eb6d914f05eddfef29",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/db/migrations.py",
+   "blob": "d281f0e5333b6941587425c9399a8d817da2a13e",
+   "destination": "app/backend/app/db/migrations.py",
+   "source_sha256": "82f400054872010d28f11f411cd60d06ff50c06fd87e823498197b208b38efd3",
+   "local_sha256": "82f400054872010d28f11f411cd60d06ff50c06fd87e823498197b208b38efd3",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/db/schema.py",
+   "blob": "5670cd6195c149008c0e68486561221a1d412d41",
+   "destination": "app/backend/app/db/schema.py",
+   "source_sha256": "9d189e889782dd664236311848f0daeb4ad4bfa51a5d816b5711ed8dbf4a87cf",
+   "local_sha256": "9d189e889782dd664236311848f0daeb4ad4bfa51a5d816b5711ed8dbf4a87cf",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/inventory/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/inventory/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/inventory/routes.py",
+   "blob": "9f55af2b1f6f3c13b8b8d5ff7ee691d84b1fc531",
+   "destination": "app/backend/app/inventory/routes.py",
+   "source_sha256": "5e65177e3b8cb2ad7907d2867301651501b949b81b35dac532ebedf05fc7cf48",
+   "local_sha256": "5e65177e3b8cb2ad7907d2867301651501b949b81b35dac532ebedf05fc7cf48",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/inventory/service.py",
+   "blob": "e30f6df25ebfaaa8a1a48d893e54a8bee90d376b",
+   "destination": "app/backend/app/inventory/service.py",
+   "source_sha256": "dfe51b58d6d0c236455afe2bb8a6292af80cae81512817c93252bad2c29ad5d2",
+   "local_sha256": "dfe51b58d6d0c236455afe2bb8a6292af80cae81512817c93252bad2c29ad5d2",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/main.py",
+   "blob": "921354029a5fd9b26401c3d8787c914742444eb2",
+   "destination": "app/backend/app/main.py",
+   "source_sha256": "218836630e433e5c981d386c86c859d32e4bbe647e9cc88d53fddbe47fbc90d9",
+   "local_sha256": "6ba13796a292784e7483e65aa597489e5bce9b5aedec81de1d1473ff0a9ae78f",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/recipes/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/recipes/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/recipes/files.py",
+   "blob": "b3941ad6c4a4e667786cdd282e24a10605577fe9",
+   "destination": "app/backend/app/recipes/files.py",
+   "source_sha256": "d2b695778553356f351d6ad4172fdb7e0062c0ed7f2688aa1c645ea4f460b604",
+   "local_sha256": "ef72ae79f88f1f88eaca685cdabc7f0c9987b5919e39d28e27b91b453e4871fe",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/recipes/repository.py",
+   "blob": "646cc3ff4e5de81f86ddd522e26f52c174380813",
+   "destination": "app/backend/app/recipes/repository.py",
+   "source_sha256": "331a63fe986279976d308f3fe6a21398f354037ac436d564a60b8dcca639bf87",
+   "local_sha256": "b9919d3e0260e3b9f32b8879a9d2685f82f2cf6166a94c6a7586fd9b9d0d5a5c",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/app/recipes/routes.py",
+   "blob": "384bf90a75040acebc036f885524ca4978f90b41",
+   "destination": "app/backend/app/recipes/routes.py",
+   "source_sha256": "b05299475fd7df4f054a19ad8ff5d2d4b1f4d4c69ec5d5bf8059ae6fa54bdf8f",
+   "local_sha256": "b05299475fd7df4f054a19ad8ff5d2d4b1f4d4c69ec5d5bf8059ae6fa54bdf8f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/recipes/service.py",
+   "blob": "a56f6187e94d304fec651aedad536b07730c7657",
+   "destination": "app/backend/app/recipes/service.py",
+   "source_sha256": "2ca9147ed705243285879b2b5e7a725fd7df87d44ad018fa78d4ad87202f31a0",
+   "local_sha256": "2ca9147ed705243285879b2b5e7a725fd7df87d44ad018fa78d4ad87202f31a0",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/releases/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/releases/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/releases/routes.py",
+   "blob": "dc2807573dfa5c9240f3fba7e2b5decbbb066e50",
+   "destination": "app/backend/app/releases/routes.py",
+   "source_sha256": "0158f51b46dae7ecdba822ed2991749cc48d9978d51ba6d1a5a4d510012b051d",
+   "local_sha256": "0158f51b46dae7ecdba822ed2991749cc48d9978d51ba6d1a5a4d510012b051d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/releases/service.py",
+   "blob": "e53e4aa5581c65eacf35419bf23a2c682783a176",
+   "destination": "app/backend/app/releases/service.py",
+   "source_sha256": "63789fafd6d36371631baf7e15339e767d1830cfe53a0348a8c7d7c86b4c6840",
+   "local_sha256": "63789fafd6d36371631baf7e15339e767d1830cfe53a0348a8c7d7c86b4c6840",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/releases/sync.py",
+   "blob": "d60e22161907fd0d40b42c58bf628de7193774a4",
+   "destination": "app/backend/app/releases/sync.py",
+   "source_sha256": "a5e9f91d98bf2e88e8af020587f777f3821287d292dfc081c770b21669ad271b",
+   "local_sha256": "a5e9f91d98bf2e88e8af020587f777f3821287d292dfc081c770b21669ad271b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/review/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/review/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/review/routes.py",
+   "blob": "fbf7115b7775065b8be25ceb4cd0df819ba44b71",
+   "destination": "app/backend/app/review/routes.py",
+   "source_sha256": "06074bf7273fc88cbbd2a44256dd0d636ba92071fc15c2f25789f68f13479032",
+   "local_sha256": "06074bf7273fc88cbbd2a44256dd0d636ba92071fc15c2f25789f68f13479032",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/review/service.py",
+   "blob": "f30b75755b01716cf1848a04ffd3ac10bfb6cffb",
+   "destination": "app/backend/app/review/service.py",
+   "source_sha256": "cdd75aa2557b0e6eda8840be2b447d1c85a42773fe2bef654ec9fe98902acad0",
+   "local_sha256": "cdd75aa2557b0e6eda8840be2b447d1c85a42773fe2bef654ec9fe98902acad0",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/service_registry.py",
+   "blob": "033d54a0db16d1af88737a9df4392813f430b680",
+   "destination": "app/backend/app/service_registry.py",
+   "source_sha256": "153ac6ccf5951b65be44dd2527a04fa6ecffa6269c0aaf9fa399df2329abcae6",
+   "local_sha256": "153ac6ccf5951b65be44dd2527a04fa6ecffa6269c0aaf9fa399df2329abcae6",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/services.py",
+   "blob": "4f26754a6cfccdba85841d67a59fedcf6631a842",
+   "destination": "app/backend/app/services.py",
+   "source_sha256": "e76068beb84cca754826d3cc79baea645d83a05a7cbaf42e6c5b0580a16f545b",
+   "local_sha256": "e76068beb84cca754826d3cc79baea645d83a05a7cbaf42e6c5b0580a16f545b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/stats/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/stats/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/stats/routes.py",
+   "blob": "f69082af1925ec9796161e19bfdecccfc26a7bb9",
+   "destination": "app/backend/app/stats/routes.py",
+   "source_sha256": "a00711b23aa7ccf09813ace2c04dfcde8a83b4fe4165eb8aff6537c7c95d54f8",
+   "local_sha256": "a00711b23aa7ccf09813ace2c04dfcde8a83b4fe4165eb8aff6537c7c95d54f8",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/stats/service.py",
+   "blob": "f6c3977473ed7938bf015a73148a112cf76a9ca3",
+   "destination": "app/backend/app/stats/service.py",
+   "source_sha256": "892248cc13eab4370f7305b5799cbbb40623bcd93a74c74e85bd05736e670375",
+   "local_sha256": "892248cc13eab4370f7305b5799cbbb40623bcd93a74c74e85bd05736e670375",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/yarns/__init__.py",
+   "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+   "destination": "app/backend/app/yarns/__init__.py",
+   "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "local_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/yarns/repository.py",
+   "blob": "ed36ce3ccf071a1bef02b53a09124bdd19c63144",
+   "destination": "app/backend/app/yarns/repository.py",
+   "source_sha256": "254a53ad41142e408adcdc6284ae1b1e4846dc5e509aa7c8928628c6bcae1d43",
+   "local_sha256": "254a53ad41142e408adcdc6284ae1b1e4846dc5e509aa7c8928628c6bcae1d43",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/yarns/routes.py",
+   "blob": "2bc4d5f9ce6559e231a0da64c8f6f1984e536a8a",
+   "destination": "app/backend/app/yarns/routes.py",
+   "source_sha256": "92f458b4e320e6f112ab4b122bf56f80bc82eb2f7cdbfe5c5ea802992b8c242e",
+   "local_sha256": "92f458b4e320e6f112ab4b122bf56f80bc82eb2f7cdbfe5c5ea802992b8c242e",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/app/yarns/service.py",
+   "blob": "1b73f602f8cdf6dd2db61f1d00c8e6df8132d6d3",
+   "destination": "app/backend/app/yarns/service.py",
+   "source_sha256": "8ac5a43b2e890653d6ac7d0ecb3575a41e5d849adadd11992479c5ce0e7c206c",
+   "local_sha256": "8ac5a43b2e890653d6ac7d0ecb3575a41e5d849adadd11992479c5ce0e7c206c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/assets/README.md",
+   "blob": "f16551db6e536214cab7674d497301b5335ae18b",
+   "destination": "app/backend/assets/README.md",
+   "source_sha256": "9aef4e5a349032731f976140243dcbb9e45c02fe13a6f52e6795c42e074a296c",
+   "local_sha256": "9aef4e5a349032731f976140243dcbb9e45c02fe13a6f52e6795c42e074a296c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/main.py",
+   "blob": "b6943ba61102c86e012b19581b0193a6c56509b0",
+   "destination": "app/backend/main.py",
+   "source_sha256": "22a672f0ec1fd364b5ec0e80d3deb8c8819a7dec4370cc1cc6a52962edf1a597",
+   "local_sha256": "22a672f0ec1fd364b5ec0e80d3deb8c8819a7dec4370cc1cc6a52962edf1a597",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/requirements.lock",
+   "blob": "79103b87760e9a1c399ba6f49b32258b825d131d",
+   "destination": "app/backend/requirements.lock",
+   "source_sha256": "90e4598768a7e27c8d045174d09439cb381b73764b8ebadb30896dd61bd0902b",
+   "local_sha256": "90e4598768a7e27c8d045174d09439cb381b73764b8ebadb30896dd61bd0902b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/requirements.txt",
+   "blob": "6efbb1e8148bb247e0bf07e1fdaf730ad7704544",
+   "destination": "app/backend/requirements.txt",
+   "source_sha256": "ef31e6c44832670f0bffdc4fd4bdece27edf4467b21ce6ce44862b7ed40341b8",
+   "local_sha256": "ef31e6c44832670f0bffdc4fd4bdece27edf4467b21ce6ce44862b7ed40341b8",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/fixtures/transcription_reference.json",
+   "blob": "8935fa26bb675bc110f8a919145f3913b7099217",
+   "destination": "app/backend/tests/fixtures/transcription_reference.json",
+   "source_sha256": "b500010360f268c592eb11acc2e0cf349ac6de70bfe49b800f409e138fff7240",
+   "local_sha256": "b500010360f268c592eb11acc2e0cf349ac6de70bfe49b800f409e138fff7240",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/subscription_scenarios.py",
+   "blob": "80499cf70e84c8a1fe89741df77fd45c075f1840",
+   "destination": "app/backend/tests/subscription_scenarios.py",
+   "source_sha256": "1de167a8cbd84f1866a8dba848a652cae52f6c3f09a76dc7a58c70e97662ec34",
+   "local_sha256": "1de167a8cbd84f1866a8dba848a652cae52f6c3f09a76dc7a58c70e97662ec34",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_chatgpt_integration.py",
+   "blob": "03f98afe171021253c73ceaf2c6affce5861eabf",
+   "destination": "app/backend/tests/test_chatgpt_integration.py",
+   "source_sha256": "f7500b72443cf8ebfcf98e2bb46a31b4fc34999559c65a5bbf8130c13a7d5017",
+   "local_sha256": "d198b7e113c9e3ce71377d92b41fc3f0baefb9d04f82dbf8d782c17b50f988ea",
+   "status": "modified"
+  },
+  {
+   "source": "app/backend/tests/test_chatgpt_protocol.py",
+   "blob": "79d835678090ab7de7836d8bb67480efb4eae9ba",
+   "destination": "app/backend/tests/test_chatgpt_protocol.py",
+   "source_sha256": "be616134c79aba7658e1769f39487305e82a6df697f98f7cd30d2c5ac0298d9a",
+   "local_sha256": "be616134c79aba7658e1769f39487305e82a6df697f98f7cd30d2c5ac0298d9a",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_cli.py",
+   "blob": "6a8983368cdebdb479f821ebf7cead595ca8e959",
+   "destination": "app/backend/tests/test_cli.py",
+   "source_sha256": "6989839f3eb18d20fe78a2a4eac3eef5a6fb91617e620d23af7b3312bd117204",
+   "local_sha256": "6989839f3eb18d20fe78a2a4eac3eef5a6fb91617e620d23af7b3312bd117204",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_deployment_paths.py",
+   "blob": "7ebaf524c3b84925bffd4be5812bdc4c8da32e17",
+   "destination": "app/backend/tests/test_deployment_paths.py",
+   "source_sha256": "bbbbeac8f9b199116a2881bd81afdb97b374192f46fff44aeed980496097f350",
+   "local_sha256": "bbbbeac8f9b199116a2881bd81afdb97b374192f46fff44aeed980496097f350",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_mail_admin.py",
+   "blob": "8f72d86b19d92bdeadcc2f1f17b122d834aaee8e",
+   "destination": "app/backend/tests/test_mail_admin.py",
+   "source_sha256": "6781c9b31ea8e015da1beb1e1712cf2f2a861d96125ca510c6673c15160b8446",
+   "local_sha256": "6781c9b31ea8e015da1beb1e1712cf2f2a861d96125ca510c6673c15160b8446",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_mail_config.py",
+   "blob": "5436ddfbeb055a1bf42b1780c66f3adfd8562fed",
+   "destination": "app/backend/tests/test_mail_config.py",
+   "source_sha256": "955fa1322c3f4ca42e1fc787e3da3d0fbdc01e5c09c92a6799a08cdd9c5cfef8",
+   "local_sha256": "955fa1322c3f4ca42e1fc787e3da3d0fbdc01e5c09c92a6799a08cdd9c5cfef8",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_recipe_pdf_conversion.py",
+   "blob": "4fb5a2083b4780cb13cf948f7085aa597ccb0e45",
+   "destination": "app/backend/tests/test_recipe_pdf_conversion.py",
+   "source_sha256": "8f163bc1e94e3cffe2db7fcf6d806f0ed4c067bef64ca4bca694159df36f3b6c",
+   "local_sha256": "8f163bc1e94e3cffe2db7fcf6d806f0ed4c067bef64ca4bca694159df36f3b6c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_recipe_tags.py",
+   "blob": "0c03976bd0c98677531aa9ac90fa6d3e7dfc77e6",
+   "destination": "app/backend/tests/test_recipe_tags.py",
+   "source_sha256": "b2963fde491c219e8d77b0e6e3f592e074eee8ea38caa83d406cf2ba62cea296",
+   "local_sha256": "b2963fde491c219e8d77b0e6e3f592e074eee8ea38caa83d406cf2ba62cea296",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_recipe_viewer_progress.py",
+   "blob": "5a69dd597fbb00b0a7b66bddbb2163004f0ef52b",
+   "destination": "app/backend/tests/test_recipe_viewer_progress.py",
+   "source_sha256": "cd45dbaf047fb86d4d632106a3a38610ace0c4fa1fa5903674a6b33cbd698839",
+   "local_sha256": "cd45dbaf047fb86d4d632106a3a38610ace0c4fa1fa5903674a6b33cbd698839",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/backend/tests/test_text_version_visibility.py",
+   "blob": "d24e4c68a6aa63bf64c89f04f65aecc144c33619",
+   "destination": "app/backend/tests/test_text_version_visibility.py",
+   "source_sha256": "f128be337603dccf73b2e4f2e3f89515f80b1ccb702de7e5d37db0d9d8bab7dd",
+   "local_sha256": "4155810f8e9a7b317e14e190f3290056b79a82bc003d3b8db9d7ed458c6f8641",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/index.html",
+   "blob": "dfb8801a98de66c6ad103502251c8e0ac46e5619",
+   "destination": "app/frontend/index.html",
+   "source_sha256": "b785d9857da94b107c7e70a98a0701d90ec19ac6aa774744ac437cbc62a857b1",
+   "local_sha256": "c2c86548064b0dd3bc021c7af06a1d14a3e66f6b5fbefb9839111c76d9290ebd",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/package-lock.json",
+   "blob": "1ea5dcf79d53190c72d4626a28ebc2f7d5c0e427",
+   "destination": "app/frontend/package-lock.json",
+   "source_sha256": "a61b247dba7f7135a60b3829b7d54ed67b40ed6ab3d4dd716e0234752bd4802f",
+   "local_sha256": "a61b247dba7f7135a60b3829b7d54ed67b40ed6ab3d4dd716e0234752bd4802f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/package.json",
+   "blob": "a84157eea226ce448ebf2cfd77933caaea885e90",
+   "destination": "app/frontend/package.json",
+   "source_sha256": "5f11629ef67300c8f7cf2f752aef2525b88a6b7f59141c808eb104cb7964ee52",
+   "local_sha256": "5f11629ef67300c8f7cf2f752aef2525b88a6b7f59141c808eb104cb7964ee52",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/apple-touch-icon.png",
+   "blob": "8cb3597708ec1dd450f7f5f06c2b31da0f7eb1fc",
+   "destination": "app/frontend/public/apple-touch-icon.png",
+   "source_sha256": "816b50c798cafaa3e23f1b7254490c0e09bee3b2d23548697fe55f8771625f7c",
+   "local_sha256": "816b50c798cafaa3e23f1b7254490c0e09bee3b2d23548697fe55f8771625f7c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/floral-portrait-dark.png",
+   "blob": "1f2a252774895d4f236fd0ec89e55c8c14eb6568",
+   "destination": "app/frontend/public/backgrounds/floral-portrait-dark.png",
+   "source_sha256": "9b08dbd33ff2c4c30c2709bd7d293e06c83a09e6ba68448cdc0b1b919212abe6",
+   "local_sha256": "9b08dbd33ff2c4c30c2709bd7d293e06c83a09e6ba68448cdc0b1b919212abe6",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/floral-portrait-light.png",
+   "blob": "aff082d213fba0606f998e793f5e1c85319cc9ab",
+   "destination": "app/frontend/public/backgrounds/floral-portrait-light.png",
+   "source_sha256": "fe1df2dbe206ed99980df70293581a6c2abcda934888d8d13a283cf3a0ef9b67",
+   "local_sha256": "fe1df2dbe206ed99980df70293581a6c2abcda934888d8d13a283cf3a0ef9b67",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/floral-square-dark.png",
+   "blob": "27501aa97c5fbae80da64ad0b6c89af7a6e834db",
+   "destination": "app/frontend/public/backgrounds/floral-square-dark.png",
+   "source_sha256": "330627074796d96bd6e25185cb9fb8aec167913f8ce17043633142b5be191f57",
+   "local_sha256": "330627074796d96bd6e25185cb9fb8aec167913f8ce17043633142b5be191f57",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/floral-square-light.png",
+   "blob": "2b57beedd0f6ffedbfb2ae2485e398b15d77075e",
+   "destination": "app/frontend/public/backgrounds/floral-square-light.png",
+   "source_sha256": "2a5f86c6da5865900516e7375fb3c504af3ddad468accba98e55b7e45c641458",
+   "local_sha256": "2a5f86c6da5865900516e7375fb3c504af3ddad468accba98e55b7e45c641458",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/floral-wide-dark.png",
+   "blob": "63a58e796f1924ba668bb610b39385f7d661b17f",
+   "destination": "app/frontend/public/backgrounds/floral-wide-dark.png",
+   "source_sha256": "06578b7f49d2f4404d15416ed93a1ec974ace7b60cb9a995b35f2b8c6154bdd7",
+   "local_sha256": "06578b7f49d2f4404d15416ed93a1ec974ace7b60cb9a995b35f2b8c6154bdd7",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/floral-wide-light.png",
+   "blob": "411d5af0efe1cf306d6104fd94c11837f3044357",
+   "destination": "app/frontend/public/backgrounds/floral-wide-light.png",
+   "source_sha256": "fb010e815ba9df0f63dec17a43434a7317b1a191deb8032f3cc4e9a41ae1702f",
+   "local_sha256": "fb010e815ba9df0f63dec17a43434a7317b1a191deb8032f3cc4e9a41ae1702f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/realistic-portrait-dark.png",
+   "blob": "e531e857ee7b3eb0b2b031cbe90c0f301021d869",
+   "destination": "app/frontend/public/backgrounds/realistic-portrait-dark.png",
+   "source_sha256": "98d357ee0df2faa6feafa47876be2aa3cd5b7f69e4dbb253b83428c85fca8818",
+   "local_sha256": "98d357ee0df2faa6feafa47876be2aa3cd5b7f69e4dbb253b83428c85fca8818",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/realistic-portrait-light.png",
+   "blob": "f90a115b84a2e88d5bc702bfb3981f7ef59baff3",
+   "destination": "app/frontend/public/backgrounds/realistic-portrait-light.png",
+   "source_sha256": "9fe1ddd097921dbafabedc872ceea6e9d358f4a6fad2648876459e8999e78fac",
+   "local_sha256": "9fe1ddd097921dbafabedc872ceea6e9d358f4a6fad2648876459e8999e78fac",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/realistic-square-dark.png",
+   "blob": "aa42cdd88f8eb9fdf3c925bdac7b4ccfa1fb8363",
+   "destination": "app/frontend/public/backgrounds/realistic-square-dark.png",
+   "source_sha256": "cb9666e8d7fdf72cd6b4fd0056db61d38b730b2b466d34937d3590189b69b45f",
+   "local_sha256": "cb9666e8d7fdf72cd6b4fd0056db61d38b730b2b466d34937d3590189b69b45f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/realistic-square-light.png",
+   "blob": "e902f970c2119093ccdafbe7f811fa1357e29e1f",
+   "destination": "app/frontend/public/backgrounds/realistic-square-light.png",
+   "source_sha256": "87099caae502268045c58dfbb9d303e7b3c7ada4058e6d570f18b844b547a60b",
+   "local_sha256": "87099caae502268045c58dfbb9d303e7b3c7ada4058e6d570f18b844b547a60b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/realistic-wide-dark.png",
+   "blob": "1133c2bec1deb328b7c16430862dfc43001bb968",
+   "destination": "app/frontend/public/backgrounds/realistic-wide-dark.png",
+   "source_sha256": "816d80d3b36aa8c11fa5faf49e037abcec44925f3d36d1a092aa91eb7b08c842",
+   "local_sha256": "816d80d3b36aa8c11fa5faf49e037abcec44925f3d36d1a092aa91eb7b08c842",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/backgrounds/realistic-wide-light.png",
+   "blob": "d8abddbb0a4da689b32d1a9b6932b034177a5519",
+   "destination": "app/frontend/public/backgrounds/realistic-wide-light.png",
+   "source_sha256": "526c85a7085348305fbbd6dbbfa24985c2cfc65492ffd22aa5af703b874325ce",
+   "local_sha256": "526c85a7085348305fbbd6dbbfa24985c2cfc65492ffd22aa5af703b874325ce",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/brand-logo.png",
+   "blob": "e12427dbb9a75f4f5db81fd97b026e2b1f5969e6",
+   "destination": "app/frontend/public/brand-logo.png",
+   "source_sha256": "e674e2ba6297ffcb2d40617b917022cc6f7ba4e218c947f8d042d45f24e673ca",
+   "local_sha256": "e674e2ba6297ffcb2d40617b917022cc6f7ba4e218c947f8d042d45f24e673ca",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/favicon-192.png",
+   "blob": "2ec2bb8ef78ebc54f4097e15597729985d588754",
+   "destination": "app/frontend/public/favicon-192.png",
+   "source_sha256": "67e3225fa84e154a07a462804bbe00e3fd36459a29cdc6f8045acb23e9040adf",
+   "local_sha256": "67e3225fa84e154a07a462804bbe00e3fd36459a29cdc6f8045acb23e9040adf",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/favicon-32.png",
+   "blob": "6940e3caa8f53980eb2342910a9cb83b15d86307",
+   "destination": "app/frontend/public/favicon-32.png",
+   "source_sha256": "6ab024bce624ec0cf8de9573ca4491de079fbd793f3d939930a189148bb89164",
+   "local_sha256": "6ab024bce624ec0cf8de9573ca4491de079fbd793f3d939930a189148bb89164",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/favicon.svg",
+   "blob": "4a0e61a7eec6d0947066b7eaf9589e868fec4a88",
+   "destination": "app/frontend/public/favicon.svg",
+   "source_sha256": "48ecfb6e15c991328766720e64b585a436800bf92f66f3e1b330ab2ac8c340a5",
+   "local_sha256": "48ecfb6e15c991328766720e64b585a436800bf92f66f3e1b330ab2ac8c340a5",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/fonts/fonts.css",
+   "blob": "938f833476925b48730540d427c88f4c5d69a263",
+   "destination": "app/frontend/public/fonts/fonts.css",
+   "source_sha256": "5b749ee52134deab267d9e70efee9f947592d593ad6aeacd8ed01f1b1ee15627",
+   "local_sha256": "5b749ee52134deab267d9e70efee9f947592d593ad6aeacd8ed01f1b1ee15627",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/public/manifest.json",
+   "blob": "da3258a8baa32b5649b046fc9fcfbc8d76c84e16",
+   "destination": "app/frontend/public/manifest.json",
+   "source_sha256": "888a03a0b2652d9011b46d83b30a1cf7b69246a3c5766f3084d1e1c5bf48aae2",
+   "local_sha256": "888f068053f25928c9105dd2d488d7d26130d3d7e65a000e491207591578fa2e",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/scripts/test-mobile-navigation-browser.cjs",
+   "blob": "e6e13743dd0e6d4b25c84135f0c2db3431de222b",
+   "destination": "app/frontend/scripts/test-mobile-navigation-browser.cjs",
+   "source_sha256": "c978704ce24957e850cb7ecc63c2ddbde9dcc5fa6f138afc0814ea9ed35a440b",
+   "local_sha256": "c978704ce24957e850cb7ecc63c2ddbde9dcc5fa6f138afc0814ea9ed35a440b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/scripts/test-recipe-markdown.mjs",
+   "blob": "e34fc5bd13b8439d08d120a74359bc646480aba6",
+   "destination": "app/frontend/scripts/test-recipe-markdown.mjs",
+   "source_sha256": "44c1de6e45b680a3812b58c80af9e262f473c88ec121ba181a0953364bc6a6c6",
+   "local_sha256": "44c1de6e45b680a3812b58c80af9e262f473c88ec121ba181a0953364bc6a6c6",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/scripts/test-recipe-toolbar-browser.cjs",
+   "blob": "e3b81f0841bbadfae74f67ad2da242e6840aef54",
+   "destination": "app/frontend/scripts/test-recipe-toolbar-browser.cjs",
+   "source_sha256": "3e436845dbfb8fa84102285cb20af59fbd80651f976f19b5390ce031b8d547f0",
+   "local_sha256": "d8515903a8182e4fa55d3697d9efdf4f5d1e2290419a5c77de218825a3f1c5be",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/scripts/validate-locales.mjs",
+   "blob": "b7d1c04b72aabaaf47dac07efdd129a50a2bc620",
+   "destination": "app/frontend/scripts/validate-locales.mjs",
+   "source_sha256": "2d5a70a2769388c8893c2cd0b4754b99420ec65960cc2fb8e2a96dc41e551e2d",
+   "local_sha256": "2d5a70a2769388c8893c2cd0b4754b99420ec65960cc2fb8e2a96dc41e551e2d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/App.css",
+   "blob": "0d6e22380f8572a93673b11e5fc3e88b46a1087e",
+   "destination": "app/frontend/src/App.css",
+   "source_sha256": "327603b2703b79d096412d380d82aebba1b58eac193e5d49b350690a4bfa5d0d",
+   "local_sha256": "327603b2703b79d096412d380d82aebba1b58eac193e5d49b350690a4bfa5d0d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/App.jsx",
+   "blob": "1cf4200b3442a1b092e9864769ebe32f3e4f3991",
+   "destination": "app/frontend/src/App.jsx",
+   "source_sha256": "fbf80b317b20e42ebabeb9003149b6bc7a792077d5c8b0e61624b7d917453c42",
+   "local_sha256": "f476ff6a4b817fe6436d16fcc1fd246d879aa27ca402f8f4d965860f1d40d5c1",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/AIJobDiagnostics.jsx",
+   "blob": "3516f29af6c9a23d85d5d6b349a2b77e4f288559",
+   "destination": "app/frontend/src/components/AIJobDiagnostics.jsx",
+   "source_sha256": "0492adc6eef20b3c245fa2388f8ea44d9b18ed101ebd7081912fb19642c6e4ac",
+   "local_sha256": "0492adc6eef20b3c245fa2388f8ea44d9b18ed101ebd7081912fb19642c6e4ac",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AnnotationCanvas.css",
+   "blob": "0cf4a96dc3f320eb355dffe1c9dfdba2c58ecd40",
+   "destination": "app/frontend/src/components/AnnotationCanvas.css",
+   "source_sha256": "f2e0cb712350dc2bb75f9621cb6a65edd03cb44d42a264d3d8e28a0cd237d65f",
+   "local_sha256": "f2e0cb712350dc2bb75f9621cb6a65edd03cb44d42a264d3d8e28a0cd237d65f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AnnotationCanvas.jsx",
+   "blob": "90678f93ec17d67425e80fdf6134c75816c596e4",
+   "destination": "app/frontend/src/components/AnnotationCanvas.jsx",
+   "source_sha256": "34b84ac3c993c4826e30386f8c3428814bd3d3c8c6b43262b80a6781f678ce68",
+   "local_sha256": "34b84ac3c993c4826e30386f8c3428814bd3d3c8c6b43262b80a6781f678ce68",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AnnouncementModal.css",
+   "blob": "cd40bf354af29b1738241b4c8f1d7d5f50b6f246",
+   "destination": "app/frontend/src/components/AnnouncementModal.css",
+   "source_sha256": "16066dbd54cd64e5d95565cae24ea0eeeec9d74e244e97522c0e1340349a16ba",
+   "local_sha256": "16066dbd54cd64e5d95565cae24ea0eeeec9d74e244e97522c0e1340349a16ba",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AnnouncementModal.jsx",
+   "blob": "d5be57f4b1b8d230d90502e42579d3b357964938",
+   "destination": "app/frontend/src/components/AnnouncementModal.jsx",
+   "source_sha256": "ec8f3f08c017a1f860705f4e1b525c45354534364e40bfcc0403eaa7adcb0a01",
+   "local_sha256": "ec8f3f08c017a1f860705f4e1b525c45354534364e40bfcc0403eaa7adcb0a01",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AppBrand.css",
+   "blob": "80f7d63af0de4af7aeea30b20515143ace4de861",
+   "destination": "app/frontend/src/components/AppBrand.css",
+   "source_sha256": "fe710621c88de177ffe05377d27b9ce3fc88dc4bbd9f5e782d8311ddc530833f",
+   "local_sha256": "fe710621c88de177ffe05377d27b9ce3fc88dc4bbd9f5e782d8311ddc530833f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AppBrand.jsx",
+   "blob": "10b8c7384db0476cfce6e292614fcbf8b9ac79fb",
+   "destination": "app/frontend/src/components/AppBrand.jsx",
+   "source_sha256": "e2c7d2f644a7f94067f912a4bfbe0f951548c2af57708277654ff8c27c79afb7",
+   "local_sha256": "ce64c79ce9c50e1c4ff6672254bc1502572a2db5f0eff062609126d6001802a1",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/AppErrorBoundary.jsx",
+   "blob": "e5e5b25836bc2fb5c290f180a515ffd2f696662e",
+   "destination": "app/frontend/src/components/AppErrorBoundary.jsx",
+   "source_sha256": "8de46e43dbf45216a9dcde7a24d326cfa0700aebcd3717c44781c390dd50719f",
+   "local_sha256": "8de46e43dbf45216a9dcde7a24d326cfa0700aebcd3717c44781c390dd50719f",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/AppShell.css",
+   "blob": "3c7e8f68401911e271d0594d4b57f7160d55074b",
+   "destination": "app/frontend/src/components/AppShell.css",
+   "source_sha256": "d9a02f457a5a3390496f37f44bacf3ca6919aba64998cb7b58c46804c542fee3",
+   "local_sha256": "5848dd3a66fe7fdb8c6718157d086cb0814905ec54cb3ef31c570f0664788617",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/AppShell.jsx",
+   "blob": "bb92d03dd20266313b7fee306db033ce019bbcca",
+   "destination": "app/frontend/src/components/AppShell.jsx",
+   "source_sha256": "08362e9160f131d5de0355347148c90e4872450ef1186a18f00336425e2b55f3",
+   "local_sha256": "950b3d52c93e6c364c2c77f012f457b2f92fdfd52bb0efd668f87be8b93593fd",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/CategoryManager.css",
+   "blob": "294eed22cce7cbdbc2f2a5d56d5858c205946da6",
+   "destination": "app/frontend/src/components/CategoryManager.css",
+   "source_sha256": "1c9dc21c7694ce5320ecd49ab9d71bc9c1ec89ed583fa8afc1cf33504ff0eab6",
+   "local_sha256": "1c9dc21c7694ce5320ecd49ab9d71bc9c1ec89ed583fa8afc1cf33504ff0eab6",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CategoryManager.jsx",
+   "blob": "f728f79473b89d82946070d52fe8d6896b89dd88",
+   "destination": "app/frontend/src/components/CategoryManager.jsx",
+   "source_sha256": "f46db4a71e1b75ca8e7f106b6f56fcde2f94a0deeb09e1836cbb97df59f99468",
+   "local_sha256": "f46db4a71e1b75ca8e7f106b6f56fcde2f94a0deeb09e1836cbb97df59f99468",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ChatGPTConnectionPanel.jsx",
+   "blob": "7b362fa893206b75ae54ac22b521978cb11bdf8c",
+   "destination": "app/frontend/src/components/ChatGPTConnectionPanel.jsx",
+   "source_sha256": "e28282709fff511351f821321664bbf811672b2cb809ebf4b190a78478dd5adf",
+   "local_sha256": "e28282709fff511351f821321664bbf811672b2cb809ebf4b190a78478dd5adf",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CollectionToolbar.css",
+   "blob": "da536b10b7af5ffa65cc185df040ebb7f81db7c3",
+   "destination": "app/frontend/src/components/CollectionToolbar.css",
+   "source_sha256": "b5e6a6d46b57b2818175912799f2b60c58002ea1dd6bf2e292c7d88dfbd84791",
+   "local_sha256": "b5e6a6d46b57b2818175912799f2b60c58002ea1dd6bf2e292c7d88dfbd84791",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CollectionToolbar.jsx",
+   "blob": "21eb0179c69572b4a7df37bca3ffa2b82ef50322",
+   "destination": "app/frontend/src/components/CollectionToolbar.jsx",
+   "source_sha256": "3a78ce5cc80d0b31fcd8e10e2a2eafd3089d1bbac5c9623d79cbca24626e4510",
+   "local_sha256": "3a78ce5cc80d0b31fcd8e10e2a2eafd3089d1bbac5c9623d79cbca24626e4510",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CropModal.css",
+   "blob": "f109bb3ab9c05e0e685bdb0865ff3476155dcdc9",
+   "destination": "app/frontend/src/components/CropModal.css",
+   "source_sha256": "96ebace344ade024964b1cb94adf0a6f28593b7326f02ec9d59c8724fa6599bb",
+   "local_sha256": "96ebace344ade024964b1cb94adf0a6f28593b7326f02ec9d59c8724fa6599bb",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CropModal.jsx",
+   "blob": "542c37fa309bec7f7e0d5e496b475e1acf6249e0",
+   "destination": "app/frontend/src/components/CropModal.jsx",
+   "source_sha256": "421210191922aa3327ea767bc678af164b5ff9f74082693315fddf76ab00b8fb",
+   "local_sha256": "421210191922aa3327ea767bc678af164b5ff9f74082693315fddf76ab00b8fb",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CurrencyInput.css",
+   "blob": "5e103deb0b0cdde28889adca4d747bcf93d3831d",
+   "destination": "app/frontend/src/components/CurrencyInput.css",
+   "source_sha256": "0905c47f82b786e2cc102461ce71bb21746fcd26317149e49f6147a0d7d91cf4",
+   "local_sha256": "0905c47f82b786e2cc102461ce71bb21746fcd26317149e49f6147a0d7d91cf4",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/CurrencyInput.jsx",
+   "blob": "a5e9cca6bcc26f3af79c7327fe358d2b57d8be09",
+   "destination": "app/frontend/src/components/CurrencyInput.jsx",
+   "source_sha256": "1206c57f60050fcb857e5c7620753d5cf7fb7e78f8d9393ad98d61c626c33e6a",
+   "local_sha256": "1206c57f60050fcb857e5c7620753d5cf7fb7e78f8d9393ad98d61c626c33e6a",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/FeedbackModal.css",
+   "blob": "722c7c7f5f76b40d5a88aa28a5e936f8fafb527a",
+   "destination": "app/frontend/src/components/FeedbackModal.css",
+   "source_sha256": "5cce02e91b9302189c68e7b8865b61e91e734514da50b9ed6b44e384cc804e54",
+   "local_sha256": "5cce02e91b9302189c68e7b8865b61e91e734514da50b9ed6b44e384cc804e54",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/FeedbackModal.jsx",
+   "blob": "88df892a1674dc65f830973ce8d90ef80958e524",
+   "destination": "app/frontend/src/components/FeedbackModal.jsx",
+   "source_sha256": "2cad01a984047b4a0ad92a5df1ca5f192eba98f013c5b4e27a5928e995396b99",
+   "local_sha256": "2cad01a984047b4a0ad92a5df1ca5f192eba98f013c5b4e27a5928e995396b99",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/Header.css",
+   "blob": "4b5105d724947a07348c49dedee5c3b2d16d4659",
+   "destination": "app/frontend/src/components/Header.css",
+   "source_sha256": "7d450ca668a86648de549b6419ee8ae9ae1d0962639685c4fd90998de009688b",
+   "local_sha256": "7d450ca668a86648de549b6419ee8ae9ae1d0962639685c4fd90998de009688b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/Header.jsx",
+   "blob": "45dc4a1d3399a5fa739f22ba5541f3db84b0a978",
+   "destination": "app/frontend/src/components/Header.jsx",
+   "source_sha256": "e36f7943ef0cab6e0454542fa4c5b89aadb03f831819d8d05673bd2cb2ba4f83",
+   "local_sha256": "e36f7943ef0cab6e0454542fa4c5b89aadb03f831819d8d05673bd2cb2ba4f83",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ImageAdjustPanel.jsx",
+   "blob": "b64f28b629551c8ce1f10741d5a93f913e17256e",
+   "destination": "app/frontend/src/components/ImageAdjustPanel.jsx",
+   "source_sha256": "d32e448e58b3a9c1d204a6678bdeda80ab541e78e8f360446be0c2289a90ae6c",
+   "local_sha256": "d32e448e58b3a9c1d204a6678bdeda80ab541e78e8f360446be0c2289a90ae6c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ImportWizard.css",
+   "blob": "6b856e52c84139ec39e0df13f527b072d89f2098",
+   "destination": "app/frontend/src/components/ImportWizard.css",
+   "source_sha256": "bbf93e2b6f189a2231dfc58b6aadfc1e22016fb5837d627243571adee880ac3d",
+   "local_sha256": "bbf93e2b6f189a2231dfc58b6aadfc1e22016fb5837d627243571adee880ac3d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ImportWizard.jsx",
+   "blob": "0a70083a67fa5fcd53ad1956de534c3dcc92d660",
+   "destination": "app/frontend/src/components/ImportWizard.jsx",
+   "source_sha256": "ac248629e4ce5aed4837a0b93ae506e788bc536ab79a0adb6c0773b9d6a72154",
+   "local_sha256": "878e4adc2bed9da352847003910ec4b722cbfa8ed345f674d172bf4997e6397a",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/KnittingToolbar.css",
+   "blob": "4d3996ffe5d4ecb6fa69cd4d42c286dc4d6198e0",
+   "destination": "app/frontend/src/components/KnittingToolbar.css",
+   "source_sha256": "902394b042a9f9af4c824d0f5475dde2ce8a7d7fe47125c8984c9f45d2346f23",
+   "local_sha256": "77aff387dab7bb42dbff6ac436d94f089ad530c2fd662d3de23567dc866a3661",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/KnittingToolbar.jsx",
+   "blob": "6f1af7e8febedff4615a83ff699ce4639b2faaf3",
+   "destination": "app/frontend/src/components/KnittingToolbar.jsx",
+   "source_sha256": "fdd41f1dbce9ef32bb46931dd069aa3c27f430d589316801425917bd0569c73d",
+   "local_sha256": "fdd41f1dbce9ef32bb46931dd069aa3c27f430d589316801425917bd0569c73d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ProjectStatus.css",
+   "blob": "95840793ec2a683aa768e8618370b276bb6a082c",
+   "destination": "app/frontend/src/components/ProjectStatus.css",
+   "source_sha256": "bf0981a90a3a6e603ec1b9c1c0a175e92a83d2cfcb539e08d2b67d11a4efb4cb",
+   "local_sha256": "bf0981a90a3a6e603ec1b9c1c0a175e92a83d2cfcb539e08d2b67d11a4efb4cb",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ProjectStatus.jsx",
+   "blob": "5b7c7a094999c6a4c499d6c3fa8fe957d51d5bb1",
+   "destination": "app/frontend/src/components/ProjectStatus.jsx",
+   "source_sha256": "f20d61d716b397075c5311bee00400efbb1cef4ff8460cc72b2f843754a66547",
+   "local_sha256": "f20d61d716b397075c5311bee00400efbb1cef4ff8460cc72b2f843754a66547",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RecipeCard.css",
+   "blob": "84bcf51c7299deb7d9e5674e1dfc4c79c8750c8b",
+   "destination": "app/frontend/src/components/RecipeCard.css",
+   "source_sha256": "6f8ccda30f4ed11723016e4906a330450b01b694f14a85e81093c3cd46340238",
+   "local_sha256": "6f8ccda30f4ed11723016e4906a330450b01b694f14a85e81093c3cd46340238",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RecipeCard.jsx",
+   "blob": "69c5565c3ba2ddc855d8125f69e419ff5eead8f3",
+   "destination": "app/frontend/src/components/RecipeCard.jsx",
+   "source_sha256": "d38532a1dadf0330d196263ec22e98da00715e4f57220b5e85e6acfda1c592ab",
+   "local_sha256": "e9c0f4e1398e045dd75b6e3e2cd2f9c22059a36901116a2bbec8a244d8011885",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/RecipeReader.css",
+   "blob": "533372137a2f6146ca485c1cd7950ebf11ba6a58",
+   "destination": "app/frontend/src/components/RecipeReader.css",
+   "source_sha256": "e07f90256dd60b634b53060f5c97110a5edf094f75114215b9c074312609a63a",
+   "local_sha256": "e07f90256dd60b634b53060f5c97110a5edf094f75114215b9c074312609a63a",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RecipeReader.jsx",
+   "blob": "dc4e0e58c72df298d34ed987f3db7db0486121ef",
+   "destination": "app/frontend/src/components/RecipeReader.jsx",
+   "source_sha256": "1eaf9c5901363a2ff9316d99cd3cd2355e3ea0d6f88e8a1f94bd61840f711915",
+   "local_sha256": "1eaf9c5901363a2ff9316d99cd3cd2355e3ea0d6f88e8a1f94bd61840f711915",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RecipeToolbar.css",
+   "blob": "85b6f0c0a68036ab131925fe4ea9bf953e6c074b",
+   "destination": "app/frontend/src/components/RecipeToolbar.css",
+   "source_sha256": "4e10fd1a189ce31782ef3b7e76b39f06fb8e56aea7ae02cb5834599b1c0a7817",
+   "local_sha256": "4e10fd1a189ce31782ef3b7e76b39f06fb8e56aea7ae02cb5834599b1c0a7817",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RecipeToolbar.jsx",
+   "blob": "9452cb059865f428e9b314029c6622a5b6e98fbb",
+   "destination": "app/frontend/src/components/RecipeToolbar.jsx",
+   "source_sha256": "34991d0f7d199f293f5e85fb47983c9db465013a9c0c22cba6e0467d5e4c6de8",
+   "local_sha256": "34991d0f7d199f293f5e85fb47983c9db465013a9c0c22cba6e0467d5e4c6de8",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/ReorderModal.jsx",
+   "blob": "cc29f35b3b469ee34ba0c32f63e5aa0161294880",
+   "destination": "app/frontend/src/components/ReorderModal.jsx",
+   "source_sha256": "6aa1c7851172a0f3a9170c1e3fc352018e63b442eac37b1bec2bd6661037ddfe",
+   "local_sha256": "6aa1c7851172a0f3a9170c1e3fc352018e63b442eac37b1bec2bd6661037ddfe",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RepairPdfModal.css",
+   "blob": "af8f0f5e17c4b02c9d230fa42bf668709d82cedf",
+   "destination": "app/frontend/src/components/RepairPdfModal.css",
+   "source_sha256": "79babbc8c0913b0259d1ef57693d8a6f552615d3727e169e618bb21901bbf877",
+   "local_sha256": "79babbc8c0913b0259d1ef57693d8a6f552615d3727e169e618bb21901bbf877",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/RepairPdfModal.jsx",
+   "blob": "de65b09c1fa9bb2a2e8c55722e9f697b49487255",
+   "destination": "app/frontend/src/components/RepairPdfModal.jsx",
+   "source_sha256": "a22aed7dfe980f807ac0ccee91df92a2a2dbffc685fd5e06415c6b14faa8a4ad",
+   "local_sha256": "a22aed7dfe980f807ac0ccee91df92a2a2dbffc685fd5e06415c6b14faa8a4ad",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/TaxonomyManager.css",
+   "blob": "e1f01bf9c24cba6fdc1f8d47f26d4964f59df050",
+   "destination": "app/frontend/src/components/TaxonomyManager.css",
+   "source_sha256": "cb82387c44248822f03f905a7f9f1115036597994429079e6c40faaa3f09ada4",
+   "local_sha256": "cb82387c44248822f03f905a7f9f1115036597994429079e6c40faaa3f09ada4",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/TaxonomyManager.jsx",
+   "blob": "a1fd0634fd65e46e3c0f8b93c8bdbbb8b246ff61",
+   "destination": "app/frontend/src/components/TaxonomyManager.jsx",
+   "source_sha256": "a1c5981e6b941cb88f036f24b960b51cc74022b79eb1bf2a48bf4ead460daf91",
+   "local_sha256": "a1c5981e6b941cb88f036f24b960b51cc74022b79eb1bf2a48bf4ead460daf91",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/TranscriptionControls.jsx",
+   "blob": "e9bc916888d94a96068ac8a5294d4034beee49c9",
+   "destination": "app/frontend/src/components/TranscriptionControls.jsx",
+   "source_sha256": "16bfe973ed4f34cb55c0b3578485c32e52f18c337cc76a36a9e093a95f1e7a3b",
+   "local_sha256": "16bfe973ed4f34cb55c0b3578485c32e52f18c337cc76a36a9e093a95f1e7a3b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/UploadModal.css",
+   "blob": "bb94a8058de3964a7a37e717364edaf457f3ec96",
+   "destination": "app/frontend/src/components/UploadModal.css",
+   "source_sha256": "42f71896c54a21f9bebb02e3e3068d879771294c674d6d44d4547de28f1a6c5d",
+   "local_sha256": "42f71896c54a21f9bebb02e3e3068d879771294c674d6d44d4547de28f1a6c5d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/UploadModal.jsx",
+   "blob": "9deadb5c7ab7607cb5988cdbc945d33a885d5323",
+   "destination": "app/frontend/src/components/UploadModal.jsx",
+   "source_sha256": "1d9168ddb127a299ce8024e0d5355f1765d1a97f5eb7881d0b506de057615636",
+   "local_sha256": "d9d6a7fc5d071b0d8ccd1d5e39d981f2a6d03fc95dd4e54b2715c7fa6360decc",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/components/WorkQueueDock.css",
+   "blob": "b4c26f718792513e18bd26e6835ec7f56899dd3f",
+   "destination": "app/frontend/src/components/WorkQueueDock.css",
+   "source_sha256": "734c1513d357ea9ec97db2bba6bcc92d0f9a5ca8e6c22b47f4e2e57a22fb1ea5",
+   "local_sha256": "734c1513d357ea9ec97db2bba6bcc92d0f9a5ca8e6c22b47f4e2e57a22fb1ea5",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/WorkQueueDock.jsx",
+   "blob": "60d26974932ff98d00d75af17462bc557021e84e",
+   "destination": "app/frontend/src/components/WorkQueueDock.jsx",
+   "source_sha256": "ca6f14d4f643b34a55ff983fc3e40724c7fe11dabdc8996fa380d7a142685f87",
+   "local_sha256": "ca6f14d4f643b34a55ff983fc3e40724c7fe11dabdc8996fa380d7a142685f87",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/YarnUploadModal.css",
+   "blob": "24e534866d846395a909278b6c88167a80891170",
+   "destination": "app/frontend/src/components/YarnUploadModal.css",
+   "source_sha256": "c6b850b1fca3aeb57fcd5c536198bfe96c1efcc970160ac78af6ab11a597710e",
+   "local_sha256": "c6b850b1fca3aeb57fcd5c536198bfe96c1efcc970160ac78af6ab11a597710e",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/components/YarnUploadModal.jsx",
+   "blob": "5e1413bd16a40ebb8aa13965d4817fb05595dd98",
+   "destination": "app/frontend/src/components/YarnUploadModal.jsx",
+   "source_sha256": "59f0bdf3ba52428d757678a5f58422f6a7890fc0752982856be37ee93061d61c",
+   "local_sha256": "59f0bdf3ba52428d757678a5f58422f6a7890fc0752982856be37ee93061d61c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/index.css",
+   "blob": "c97003170d7f711342bc00605664083fa50427cd",
+   "destination": "app/frontend/src/index.css",
+   "source_sha256": "b047b54b8ed4ccaaa136a5fa9b8f2ffad2e6fa69d7e8dfff029355dc66066de3",
+   "local_sha256": "ae8ab949adf8326dc118c0d0aa783054c3084bac73b077e8076c279bd5ad5bce",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/index.jsx",
+   "blob": "d5a6ba87e0cf903d0ec7c083c28130d01824131a",
+   "destination": "app/frontend/src/index.jsx",
+   "source_sha256": "d71fbfcee812a7a9f1778a4712adb4706c8533f5264808f06d2514f600841e6b",
+   "local_sha256": "d71fbfcee812a7a9f1778a4712adb4706c8533f5264808f06d2514f600841e6b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/locales/README.md",
+   "blob": "5dc7d6ce9b962b1c196d6f918d7f4fa99d028baa",
+   "destination": "app/frontend/src/locales/README.md",
+   "source_sha256": "af915305fd4cb24f10d99840e621b540d32e56b31a20c719c5d6bbe804c450a7",
+   "local_sha256": "af915305fd4cb24f10d99840e621b540d32e56b31a20c719c5d6bbe804c450a7",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/locales/_template.js",
+   "blob": "ddcf3c45cf094e3d77344add216c6a495167a429",
+   "destination": "app/frontend/src/locales/_template.js",
+   "source_sha256": "18d7f132ab8d1ade8daf69c8c2c644b780b4c33661d394aa8c2bb644c7fe5182",
+   "local_sha256": "9b094f7c456ae34aafbf760121b3133f5b94cba3270378321679b288f7174379",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/locales/de.js",
+   "blob": "7cc9f6409ffe3cd98f8b132a82e54f75a969ae8b",
+   "destination": "app/frontend/src/locales/de.js",
+   "source_sha256": "3559010b78fd70f64c98541aefd16a67509ce3ceb850afd0cf927b3d8acaa786",
+   "local_sha256": "0071e184d98a59d8eaa047f95c09f38226f422cd9cb52fbe11417ca7a6ff8233",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/locales/en.js",
+   "blob": "35ea1ba3da04d35e96888943798113a767966fed",
+   "destination": "app/frontend/src/locales/en.js",
+   "source_sha256": "db23860e0182c7252c1114a5f78f42353a401ea10b805b069198d1fd38bda1e4",
+   "local_sha256": "f39abfe19e8b74ccc7077ae8487428a116cc9b8b1e6daf922d92b861e790c1c8",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/locales/es.js",
+   "blob": "91b2b66397127834ed6873e25a1517e6b34c815b",
+   "destination": "app/frontend/src/locales/es.js",
+   "source_sha256": "aa59a086c9957095de75548ec80560d7b5c46c54b8cf5b4d3c2173f172222e8d",
+   "local_sha256": "11d63631aa692c579763beb45aa24d1588389db74c7e362f42131c40fc498c18",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/locales/fr.js",
+   "blob": "3a97f694dc136b49a7fe8ae715bf9a7604b1b1be",
+   "destination": "app/frontend/src/locales/fr.js",
+   "source_sha256": "e7d45348fd832a34bdd6029e68b66c63ebf595c72b528ad2a7d2ff681d2a98c2",
+   "local_sha256": "bb6a556d5927ba61aee16219c7719d4dd14ceddd56155c1aab84e630d0a71099",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/locales/hu.js",
+   "blob": "42f2b58357b50414fffb492f0fb686de12d06125",
+   "destination": "app/frontend/src/locales/hu.js",
+   "source_sha256": "90a75bad794db725cb5320801a420507cae81a2580a985c51d8b81862db16328",
+   "local_sha256": "7a719a775170f34aeec8e8e1fefcf8efd8110052451383dc8e353d050736a71d",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/locales/no.js",
+   "blob": "02787a3a74088ab42310b92f4c4e703cfcdf8ab6",
+   "destination": "app/frontend/src/locales/no.js",
+   "source_sha256": "7a02c5647a0c0a61342884559f7abd69243ce4d656c2080cb30cf5f9d6e60884",
+   "local_sha256": "ddd1efebb0aebffe5e405ec6660cc9607a8ee9b95838b510fc4bceee4b622b84",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/pages/HelpPage.css",
+   "blob": "2acd58c823327da531ccf99fcc67cd2a3eab94b7",
+   "destination": "app/frontend/src/pages/HelpPage.css",
+   "source_sha256": "98c13bd63ed1f701c902e692e3a284dc218ff125eece9a58321b35153da581d1",
+   "local_sha256": "98c13bd63ed1f701c902e692e3a284dc218ff125eece9a58321b35153da581d1",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/HelpPage.jsx",
+   "blob": "7bae84a819f121bcebc5be13521bc537e256cfbf",
+   "destination": "app/frontend/src/pages/HelpPage.jsx",
+   "source_sha256": "680311a4f288c58f6c9221e2db3f00424b99ecb7d8feb7789034d332cc7b12d1",
+   "local_sha256": "0df2241cf68ab2c36c2e32fe7fa561413db4b9e86cf741b12c7f8da5c6c828a8",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/pages/HomePage.css",
+   "blob": "292aeb0649030cae511a17771860a025adbe453e",
+   "destination": "app/frontend/src/pages/HomePage.css",
+   "source_sha256": "05474692314c602e8d67ca592085f4bc63b2051fe7c0fdbbd8d260f488268a71",
+   "local_sha256": "ebee93471ecd5db1f1826313b9db97219ddd7801563cc0eee91c7d000d5e4a06",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/pages/HomePage.jsx",
+   "blob": "b756e10bcdf04def4d7136739813bb0922f55091",
+   "destination": "app/frontend/src/pages/HomePage.jsx",
+   "source_sha256": "d2f617ff607f19eaeeb0100b55e20c8cdf0b0a1f1758bace4999065bf91ef797",
+   "local_sha256": "d2f617ff607f19eaeeb0100b55e20c8cdf0b0a1f1758bace4999065bf91ef797",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/InventoryPage.css",
+   "blob": "6e3992be1c88b36c2162c8639bba74caae6f660a",
+   "destination": "app/frontend/src/pages/InventoryPage.css",
+   "source_sha256": "cc0904600de137eef5ae069ea5272ce170df5e76901ec5cb59ba3f14630ff54b",
+   "local_sha256": "cc0904600de137eef5ae069ea5272ce170df5e76901ec5cb59ba3f14630ff54b",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/InventoryPage.jsx",
+   "blob": "5841c2cc15427e16205d70be940c1d66124fd6c9",
+   "destination": "app/frontend/src/pages/InventoryPage.jsx",
+   "source_sha256": "16606e91332a1ffb003e2c2a2fb099cd22dd2fa1bdbefe1c95b5b402e66d28d5",
+   "local_sha256": "16606e91332a1ffb003e2c2a2fb099cd22dd2fa1bdbefe1c95b5b402e66d28d5",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/Library.css",
+   "blob": "3e6161795d4b9dd8a59ea5257eb75c515125b7ae",
+   "destination": "app/frontend/src/pages/Library.css",
+   "source_sha256": "42fbe13d431afb52ad912dce3bd4b0a07f560c6a94103bbd01bccbea9d002b51",
+   "local_sha256": "42fbe13d431afb52ad912dce3bd4b0a07f560c6a94103bbd01bccbea9d002b51",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/Library.jsx",
+   "blob": "f714bbcd1c6fa8a371130181060c0d55e1c26ebd",
+   "destination": "app/frontend/src/pages/Library.jsx",
+   "source_sha256": "c136bb8fe2d2bf8a0f6c020866d05b3fa2c7e446a470b441ae18d29d25c9d97d",
+   "local_sha256": "c136bb8fe2d2bf8a0f6c020866d05b3fa2c7e446a470b441ae18d29d25c9d97d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/LoginPage.css",
+   "blob": "6d8ad19e3b3351b58857e4c42457674c0347cd30",
+   "destination": "app/frontend/src/pages/LoginPage.css",
+   "source_sha256": "e92a655f8c4036ba9ddd8a11e0cdbb0f3726d18a9a10b37ced9228f4e7793b2d",
+   "local_sha256": "e92a655f8c4036ba9ddd8a11e0cdbb0f3726d18a9a10b37ced9228f4e7793b2d",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/LoginPage.jsx",
+   "blob": "c2e68df98ab58787d4f6502c713fe2a423518bbc",
+   "destination": "app/frontend/src/pages/LoginPage.jsx",
+   "source_sha256": "7876357b2548f74d0b50e75acb4691918b8f75666545034f54e115a7fa4651fb",
+   "local_sha256": "7876357b2548f74d0b50e75acb4691918b8f75666545034f54e115a7fa4651fb",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/RecipeViewer.css",
+   "blob": "d816b87383a52b93a1f4f241373dbe41384b1977",
+   "destination": "app/frontend/src/pages/RecipeViewer.css",
+   "source_sha256": "3c951a89b7e62058044bd7920de00eb321f2067793117af3169298ee6641c83a",
+   "local_sha256": "3c951a89b7e62058044bd7920de00eb321f2067793117af3169298ee6641c83a",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/RecipeViewer.jsx",
+   "blob": "19defee8426308482625829dd1507b04f8d3053a",
+   "destination": "app/frontend/src/pages/RecipeViewer.jsx",
+   "source_sha256": "663f5d329677939204ff632a572fe644a83c9ddf34847915a960d2a5a7764a24",
+   "local_sha256": "352629cfc9341fbd3ec84c8d651b2ef86d8697cf08448ab63bc52bf8e51e12b9",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/pages/SettingsPage.css",
+   "blob": "8a22963a38394a8f629d1d8df90c16559fadfa77",
+   "destination": "app/frontend/src/pages/SettingsPage.css",
+   "source_sha256": "8d20304e28f266d5fd8a0808aadbb1f0a9ca3f926ef4c2daa5c6abc1c8f572e0",
+   "local_sha256": "8d20304e28f266d5fd8a0808aadbb1f0a9ca3f926ef4c2daa5c6abc1c8f572e0",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/SettingsPage.jsx",
+   "blob": "05a3985328629387c3a4a58605a54644c0fc43db",
+   "destination": "app/frontend/src/pages/SettingsPage.jsx",
+   "source_sha256": "68f5abb28ceeb1b02e51b40ad093f3ce040f8f299c616d4851484b56e4bb292f",
+   "local_sha256": "e507d323b22f027279d77c6596a23cde143d7cd73c9c78c519f31d32a2f1cb64",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/pages/SetupPage.jsx",
+   "blob": "7f3e7383321b3e941ceed84473d42de47e8c6219",
+   "destination": "app/frontend/src/pages/SetupPage.jsx",
+   "source_sha256": "014fc0780b8276b5ecb8c5a98d3bb1a5c519777ebf2f34a8385d139ca624904e",
+   "local_sha256": "014fc0780b8276b5ecb8c5a98d3bb1a5c519777ebf2f34a8385d139ca624904e",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/StatisticsPage.css",
+   "blob": "e52c136c85aec76e79cd1d5893d214b0891f43a4",
+   "destination": "app/frontend/src/pages/StatisticsPage.css",
+   "source_sha256": "3696976bd278570505c8266a2a94d9220235be777040cd947c0bee1645585b8c",
+   "local_sha256": "3696976bd278570505c8266a2a94d9220235be777040cd947c0bee1645585b8c",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/StatisticsPage.jsx",
+   "blob": "dcd430630cd3a3cce6ad6a46743781536a7ab7b2",
+   "destination": "app/frontend/src/pages/StatisticsPage.jsx",
+   "source_sha256": "e92b3cdfb6a72612a9b52bd661d5de256291a58d97aada0a885ceccf4571354e",
+   "local_sha256": "e92b3cdfb6a72612a9b52bd661d5de256291a58d97aada0a885ceccf4571354e",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/YarnLibrary.css",
+   "blob": "feab856b71f30d069e38e8f7f591ea08aea9fec8",
+   "destination": "app/frontend/src/pages/YarnLibrary.css",
+   "source_sha256": "52bd4db59ffadb2ced6facefbbec32304bd2a7143578ec00cb4f1ae948003490",
+   "local_sha256": "52bd4db59ffadb2ced6facefbbec32304bd2a7143578ec00cb4f1ae948003490",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/YarnLibrary.jsx",
+   "blob": "49df75348919aa1da16c5d3c9f35656a7b34e079",
+   "destination": "app/frontend/src/pages/YarnLibrary.jsx",
+   "source_sha256": "0aed20878db67381ceb22b03b7ae079cc876260d3308929be686cb6d9c00a301",
+   "local_sha256": "0aed20878db67381ceb22b03b7ae079cc876260d3308929be686cb6d9c00a301",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/YarnViewer.css",
+   "blob": "aa82018bf012af22d11c3317d15caf77930c9249",
+   "destination": "app/frontend/src/pages/YarnViewer.css",
+   "source_sha256": "01d9844f31b75090ea3ef8ac71ddbb89cd9904961ca7a5b077daaff52c990fbe",
+   "local_sha256": "01d9844f31b75090ea3ef8ac71ddbb89cd9904961ca7a5b077daaff52c990fbe",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/pages/YarnViewer.jsx",
+   "blob": "cc60bfc0076122950809e4e799841c4f5b921b31",
+   "destination": "app/frontend/src/pages/YarnViewer.jsx",
+   "source_sha256": "7b849e48b7395642110fd9c22accb45e024cad481db17b8562d108d55625b4ea",
+   "local_sha256": "7b849e48b7395642110fd9c22accb45e024cad481db17b8562d108d55625b4ea",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/recipeSurface.css",
+   "blob": "040f762b4cfb340abca61c2616e73b263464eca7",
+   "destination": "app/frontend/src/recipeSurface.css",
+   "source_sha256": "ff57b4d297523e72c88507b4db6f14a385c1a2010a8ee9546735636667271cd7",
+   "local_sha256": "ff57b4d297523e72c88507b4db6f14a385c1a2010a8ee9546735636667271cd7",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/safeAreas.css",
+   "blob": "9ba629b7b6a113a87900bdc85aeb89b65f010a58",
+   "destination": "app/frontend/src/safeAreas.css",
+   "source_sha256": "c36a095d5e53fcb0c6113863053b8aaba224a9d757ea0264ced68617f32ca8ce",
+   "local_sha256": "c36a095d5e53fcb0c6113863053b8aaba224a9d757ea0264ced68617f32ca8ce",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/AppContext.jsx",
+   "blob": "f8f0c2e76af23bc833cf253137b2e7b4699202ee",
+   "destination": "app/frontend/src/utils/AppContext.jsx",
+   "source_sha256": "3bcae67a03786a6f9e0d515e7fbc0a207e59c7e14dc5f92dcde0d3625a557364",
+   "local_sha256": "940af4048a6b94697e907f6fef6a8f0a5c17198aab86fa03e05f93dda0006c52",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/utils/api.js",
+   "blob": "7b1668680922d07af8607a62725f3f50f179538c",
+   "destination": "app/frontend/src/utils/api.js",
+   "source_sha256": "8402f7cfd96f6b7c674f0fe78130e1b54b33e3d7c83d6c44803950652fe7579e",
+   "local_sha256": "add0c277a608b361cb05bbbb19173d307013bfa501b9e38b0b1913bc44aba56b",
+   "status": "modified"
+  },
+  {
+   "source": "app/frontend/src/utils/readerPolicy.mjs",
+   "blob": "2106bd9a0aaa3a0dcce14ea251e397e67242830b",
+   "destination": "app/frontend/src/utils/readerPolicy.mjs",
+   "source_sha256": "bcd7af3708bd2374785dd07d0ee9bdff326b7fb16bad0656f6c6be93b8bb35e5",
+   "local_sha256": "bcd7af3708bd2374785dd07d0ee9bdff326b7fb16bad0656f6c6be93b8bb35e5",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/readerPolicy.test.mjs",
+   "blob": "2845969bc73981aad30bba9b93ce5f47bff70610",
+   "destination": "app/frontend/src/utils/readerPolicy.test.mjs",
+   "source_sha256": "3e01d69d4439f4e5d966501d85094314354fd4378f98c486cacdf196cfb149d8",
+   "local_sha256": "3e01d69d4439f4e5d966501d85094314354fd4378f98c486cacdf196cfb149d8",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/recipeToolbar.mjs",
+   "blob": "fc190bb11945578ac6582df2f89d5dbb17006dae",
+   "destination": "app/frontend/src/utils/recipeToolbar.mjs",
+   "source_sha256": "e4dd2d5c61cb5d9b2c69c69699747427d55ffc2c33f23cade3aa2243c69ca90a",
+   "local_sha256": "e4dd2d5c61cb5d9b2c69c69699747427d55ffc2c33f23cade3aa2243c69ca90a",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/recipeToolbar.test.mjs",
+   "blob": "a6c82e35b85631bd7c6c2a0b51ee6697996e5419",
+   "destination": "app/frontend/src/utils/recipeToolbar.test.mjs",
+   "source_sha256": "26ec605270c0fd9df41b4e610c9a964632f77cb13fe7b4f6729f27f255911158",
+   "local_sha256": "26ec605270c0fd9df41b4e610c9a964632f77cb13fe7b4f6729f27f255911158",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/translations.js",
+   "blob": "168b85d53a1514d58efc238296665ee99747d38d",
+   "destination": "app/frontend/src/utils/translations.js",
+   "source_sha256": "1ce211ff120e70626e2f3e9e96ac7327674416663a9a430bc2f33352248cf895",
+   "local_sha256": "1ce211ff120e70626e2f3e9e96ac7327674416663a9a430bc2f33352248cf895",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/viewerResume.mjs",
+   "blob": "9badac4547ff951af536b34b2b16d1edf5f1078d",
+   "destination": "app/frontend/src/utils/viewerResume.mjs",
+   "source_sha256": "7e76f3d01147f2284198d7892cebcc158aaa0565968046404aa366ecd44a6cbc",
+   "local_sha256": "7e76f3d01147f2284198d7892cebcc158aaa0565968046404aa366ecd44a6cbc",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/src/utils/viewerResume.test.mjs",
+   "blob": "2ec083ff625dc869cfee6fa37a8a113c232c2a14",
+   "destination": "app/frontend/src/utils/viewerResume.test.mjs",
+   "source_sha256": "55fe7d1d683ee0e59092eecc61f3eb1f327a149637a3ec8427358b6dc1aa7769",
+   "local_sha256": "55fe7d1d683ee0e59092eecc61f3eb1f327a149637a3ec8427358b6dc1aa7769",
+   "status": "unmodified"
+  },
+  {
+   "source": "app/frontend/vite.config.js",
+   "blob": "67e8ef3cb9867885b2dedcce4e4304b0269f1bbc",
+   "destination": "app/frontend/vite.config.js",
+   "source_sha256": "d92c25ae5c3b3e93b15ab976d5f5e571fd9ca4396a34db66eb489d6a9e188486",
+   "local_sha256": "8b5bdaa51f87874b3febabfe1c4ff3cd649eb91a5f98d749c94f3c8bb3cdc35c",
+   "status": "modified"
+  },
+  {
+   "source": "docker-compose.yml",
+   "blob": "c8ecff0b41b2888cfe9922bbf9b947cbad92c3b5",
+   "destination": "docker-compose.yml",
+   "source_sha256": "ce89d8522a7b8930e5b9ada7456ff16108c8ee457ca1fe055ed668f41bc526ee",
+   "local_sha256": "ea8e586f276673a6af12a7522ff5668188fedecef365815c13c9162dba17d474",
+   "status": "modified"
+  },
+  {
+   "source": "docs/beta-security-2026-10-21.md",
+   "blob": "49a66258b7d7611554d42c04d3dbceca57df75ef",
+   "destination": "docs/upstream/docs/beta-security-2026-10-21.md",
+   "source_sha256": "59232f1bc6b822be1cffde363cd403cdcb8f7c6ed9a78c77395c5c900450b286",
+   "local_sha256": "59232f1bc6b822be1cffde363cd403cdcb8f7c6ed9a78c77395c5c900450b286",
+   "status": "unmodified"
+  },
+  {
+   "source": "docs/beta-transcription-reader-2026-10-22.md",
+   "blob": "a0b8aac3e4ea6c4245bd076081f1f514a84b91c5",
+   "destination": "docs/upstream/docs/beta-transcription-reader-2026-10-22.md",
+   "source_sha256": "32ac2097e880b0a2df29379cfe80b4a02cba6e5c7488e3849bd6a4c433504fdc",
+   "local_sha256": "32ac2097e880b0a2df29379cfe80b4a02cba6e5c7488e3849bd6a4c433504fdc",
+   "status": "unmodified"
+  },
+  {
+   "source": "docs/mobile-safe-area-audit.md",
+   "blob": "f0dcc9db95858affa18d50dce7722959865a25f7",
+   "destination": "docs/upstream/docs/mobile-safe-area-audit.md",
+   "source_sha256": "5b19d9d652ec2a7a3a368eae3aeda26cfa91c6c19cc063644f959d36f8621181",
+   "local_sha256": "5b19d9d652ec2a7a3a368eae3aeda26cfa91c6c19cc063644f959d36f8621181",
+   "status": "unmodified"
+  },
+  {
+   "source": "docs/security-release-2026-11-05.md",
+   "blob": "01603853f36ec82436485a7df6836dc302b3df74",
+   "destination": "docs/upstream/docs/security-release-2026-11-05.md",
+   "source_sha256": "0fcb42bf2a652a3af93c56630d3c5546287e9c0696c35dcc3ba055c4c5d9a232",
+   "local_sha256": "0fcb42bf2a652a3af93c56630d3c5546287e9c0696c35dcc3ba055c4c5d9a232",
+   "status": "unmodified"
+  },
+  {
+   "source": "entrypoint.sh",
+   "blob": "b1bf513b39839894c3fa90de9843cdc694018487",
+   "destination": "entrypoint.sh",
+   "source_sha256": "26fdcf5ff869830c99dcebfd92b35a4599b986bf43e4b044ad9b29f0ef6c7f2a",
+   "local_sha256": "c0b28332467bb5dfa3259fbe9cb5726431fb03af3b8b5254b99d9aca1d70d812",
+   "status": "modified"
+  }
+ ]
+}

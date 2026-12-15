@@ -1,0 +1,47 @@
+# Start closed: only send files required by Dockerfile COPY commands.
+*
+
+!Dockerfile
+!entrypoint.sh
+!LICENSE
+
+!app/
+!app/backend/
+!app/backend/**
+!app/frontend/
+!app/frontend/**
+
+# Frontend build artifacts and dependencies are rebuilt fresh inside Docker.
+app/frontend/node_modules/
+app/frontend/build/
+app/frontend/dist/
+app/backend/tests/
+
+# Python cache
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+
+# One-off local maintenance scripts — not part of the shipped image
+app/backend/fix_oversized_pdf_thumbnails.py
+
+# Local and generated files that should never enter the Docker context.
+data/
+data-test/
+logs/
+logs-test/
+*.log
+**/.env
+**/.env.*
+**/.secrets
+.git/
+.gitignore
+.claude/
+*.bat
+docker-compose.test*.yml
+docker-compose.test*.yaml
+CHANGELOG.md
+changelog.md
+CHANGES-unreleased.md
+changes-unreleased.md

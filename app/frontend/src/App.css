@@ -1,0 +1,7 @@
+.app {
+  min-height: 100dvh;
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+.app-main { display: contents; }

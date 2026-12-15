@@ -1,0 +1,30 @@
+# Local Compose setup. See README.md. Settings come from your own .env file, or
+# from an explicit file: docker compose --env-file path/to/file up -d --build
+services:
+  app:
+    build: .
+    image: stitch-studio:local
+    restart: unless-stopped
+    # Numeric UID:GID the process really runs as; there is no root startup step.
+    user: "${STITCH_UID:-99}:${STITCH_GID:-100}"
+    ports:
+      # Reachable only from this computer unless STITCH_BIND is changed.
+      - "${STITCH_BIND:-127.0.0.1}:${STITCH_PORT:-8080}:8080"
+    environment:
+      - STITCH_AI_ENABLED=${STITCH_AI_ENABLED:-false}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+    volumes:
+      # A named volume by default, or an absolute host folder owned by the UID:GID above.
+      - "${STITCH_DATA:-stitch-data}:/data"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+
+volumes:
+  stitch-data:

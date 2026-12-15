@@ -1,0 +1,35 @@
+{
+  "name": "knitting-library",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@fontsource/dm-sans": "^5.0.0",
+    "@fontsource/playfair-display": "^5.0.0",
+    "ajv": "^8.11.0",
+    "lucide-react": "^0.379.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-dropzone": "^14.2.3",
+    "react-markdown": "10.1.0",
+    "react-pdf": "10.4.1",
+    "remark-breaks": "4.0.0",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "playwright": "^1.65.1",
+    "vite": "6.4.5"
+  },
+  "resolutions": {
+    "ajv": "^8.11.0"
+  },
+  "scripts": {
+    "start": "vite",
+    "validate:locales": "node scripts/validate-locales.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs",
+    "test:viewer:browser": "node scripts/test-recipe-toolbar-browser.cjs",
+    "test:navigation:browser": "node scripts/test-mobile-navigation-browser.cjs"
+  }
+}

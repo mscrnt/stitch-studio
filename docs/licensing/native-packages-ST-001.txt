@@ -1,0 +1,7 @@
+poppler-utils: GPL-2.0-or-later
+poppler: GPL-2.0-or-later
+font-liberation: OFL-1.1
+libjpeg-turbo: BSD-3-Clause AND IJG AND Zlib
+cairo: LGPL-2.1-or-later OR MPL-1.1
+nss: MPL-2.0
+musl: MIT
