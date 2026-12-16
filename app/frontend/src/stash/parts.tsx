@@ -5,6 +5,7 @@ import { Package, Scissors, X } from 'lucide-react';
 import { yarnColourImageUrl, yarnImageUrl } from '../utils/api.js';
 import { getLanguageLocale } from '../utils/translations.js';
 import { useDialog } from '../components/dialog.tsx';
+import { EndedNotice } from '../offline/Ended.tsx';
 import { useStatus } from '../offline/Offline.tsx';
 import type { Translate } from '../projects/text.ts';
 import { pictureUrl, type Amount, type Basis, type Lot, type Unit } from './api.ts';
@@ -105,6 +106,7 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
     <div className="modal-overlay" {...backdrop}>
       <form ref={dialog} className={`project-dialog ${wide ? 'stash-dialog--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
         tabIndex={-1} onSubmit={submit}>
+        <EndedNotice />
         <header>
           <h2 id={`${id}-title`}>{title}</h2>
           <button type="button" className="project-icon-button" onClick={request} disabled={busy} aria-label={t('close')}><X size={20} /></button>

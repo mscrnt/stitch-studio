@@ -1089,6 +1089,7 @@ const fr = {
     changeRedo: "rétablissement",
     offlineBar: "Pas de connexion. Les projets conservés sur cet appareil fonctionnent ; le reste doit attendre.",
     sessionEnded: "Votre session a pris fin. Vos modifications restent sur cet appareil jusqu’à votre reconnexion.",
+    sessionEndedHere: "Votre session a pris fin. Laissez cette page ouverte et reconnectez-vous pour enregistrer votre travail.",
     signInAgain: "Se reconnecter",
     reload: "Recharger",
     storageFull: "Il n’y a plus de place sur cet appareil. Les nouveaux comptages attendent dans cette fenêtre et seront envoyés dès qu’ils pourront être enregistrés. Gardez cette page ouverte, puis libérez de l’espace ou supprimez une copie hors ligne.",

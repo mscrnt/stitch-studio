@@ -4,6 +4,7 @@
 
 ### Added
 
+- [A walkthrough](docs/OWNER_WALKTHROUGH.md) to try everything once, and [what is ready and what is not](docs/RELEASE_READINESS.md).
 - **Community patterns**: six crochet patterns to start with, written for Stitch Studio in English with US terms. Read one in full
   and choose **Add to my library** for a copy of your own. Nobody has made them by hand from these texts yet, and the app says so.
 - Patterns of your own: a copy from Community is seen only by you, in every list, search, label, count, file and address, and
@@ -138,6 +139,8 @@
 
 ### Fixed
 
+- A pattern page says when the sign-in has ended or the connection is lost, also in full screen and in every window over
+  it, and the same person signs in again on top of it. Before, it said nothing, and saving failed without a way back.
 - A question such as "Delete this yarn?" disappears when somebody signs out or in, also in another window, or when the
   library is restored. Before, it stayed, and a Yes was carried out for whoever was signed in by then.
 - Places, counters and drawings that were still to be saved are no longer saved into the account of the next person,

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Play, X } from 'lucide-react';
 import { useApp } from './app.ts';
 import { useDialog } from '../components/dialog.tsx';
+import { EndedNotice } from '../offline/Ended.tsx';
 import { fetchRecipes } from '../utils/api.js';
 import { ApiError, createProject, listRevisions, newId } from './api.ts';
 import { fill, formatDate } from './text.ts';
@@ -75,6 +76,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
     <div className="modal-overlay" {...backdrop}>
       <form ref={dialog} className="project-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
         tabIndex={-1} onSubmit={submit}>
+        <EndedNotice />
         <header>
           <h2 id={`${id}-title`}>{t('projectNew')}</h2>
           <button type="button" className="project-icon-button" onClick={request} disabled={busy} aria-label={t('close')}><X size={20} /></button>

@@ -4,8 +4,10 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation, projects, offline use, stash, library, accounts and backups (ST-001 to ST-006), packaging (ST-007), interface (ST-008) and Community patterns (ST-008A), in development.** Not yet released, not
-deployed, and not approved for public exposure. See [limitations](#current-limitations).
+**Status: being prepared for one household, not complete.** Some [project and workbench features](docs/RELEASE_READINESS.md#still-to-be-built-before-the-release)
+are still to be built. What exists was tested in containers, not yet on real phones or a server. It is not
+released, deployed or approved for public exposure. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
+[walkthrough](docs/OWNER_WALKTHROUGH.md) to try it, and the [limitations](#current-limitations).
 
 ## Run it
 
@@ -336,7 +338,8 @@ The status next to the project tells you where your work is:
   stays closed, and removal is tried again at every start. Other people's unsent work
   in the same browser is never touched.
 - When your sign-in expires, unsent changes wait until you sign in again. Nobody
-  else who signs in on that browser can see or send them.
+  else who signs in on that browser can see or send them. What you are typing or drawing on a pattern page also stays
+  while you sign in again, but only as long as that page is open: closing or reloading it loses the text.
 - A new app version waits until you choose **Update now**, and keeps unsent changes.
 
 ## Scan barcodes and use shop links
@@ -419,7 +422,7 @@ pattern, restarts and recreates the container in a real browser. It uses
 throwaway storage and its own image name, and never reads your `.env`. The second
 command does the same for the stash, materials, shopping list and calculators. The third
 checks offline use: lost connections and answers, two windows and devices,
-expired sign-ins, signing out, full storage and app updates. The fourth checks barcodes and
+expired sign-ins also on a pattern page, signing out, full storage and app updates. The fourth checks barcodes and
 shop links, with a film instead of a camera and a pretend shop on a closed network. The fifth
 imports, finds, edits and exports patterns of every kind, with a pretend website. The sixth manages
 accounts and backups, restores one into a second volume and compares the two. The seventh opens and leaves
@@ -526,5 +529,5 @@ and the notices; [licenses/README.md](licenses/README.md) explains them.
 
 [Specification](docs/PROJECT_SPEC.md) · [Architecture](ARCHITECTURE.md) ·
 [Roadmap](ROADMAP.md) · [Checkpoint](docs/PROJECT_STATE.md) ·
-[Install and publish](docs/DEPLOYMENT.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
+[Install and publish](docs/DEPLOYMENT.md) · [Walkthrough](docs/OWNER_WALKTHROUGH.md) · [Release readiness](docs/RELEASE_READINESS.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
 [Third-party licensing](THIRD_PARTY_LICENSES.md)

@@ -33,7 +33,7 @@
  ],
  "summary": {
   "imported": 211,
-  "modified": 114,
+  "modified": 115,
   "removed": 4
  },
  "files": [
@@ -946,7 +946,7 @@
    "blob": "1cf4200b3442a1b092e9864769ebe32f3e4f3991",
    "destination": "app/frontend/src/App.jsx",
    "source_sha256": "fbf80b317b20e42ebabeb9003149b6bc7a792077d5c8b0e61624b7d917453c42",
-   "local_sha256": "1b1e4cb1a49966013a3bd6d5a0efde67102c101c4b7fc1497fd195aa002dd204",
+   "local_sha256": "bd5325c1872f9e482cdafc0dac19cf6a448250c77e423f98e121c7033ef63a44",
    "status": "modified"
   },
   {
@@ -1170,7 +1170,7 @@
    "blob": "6f1af7e8febedff4615a83ff699ce4639b2faaf3",
    "destination": "app/frontend/src/components/KnittingToolbar.jsx",
    "source_sha256": "fdd41f1dbce9ef32bb46931dd069aa3c27f430d589316801425917bd0569c73d",
-   "local_sha256": "d6273d2698bb4bacb6f7e217432267ad8902459da099ee19433256b6c9edbf04",
+   "local_sha256": "d983448b5dc27b1c608b25f7cfae3299c0fde51d780179ccf826b0b8b9abf21d",
    "status": "modified"
   },
   {
@@ -1218,7 +1218,7 @@
    "blob": "dc4e0e58c72df298d34ed987f3db7db0486121ef",
    "destination": "app/frontend/src/components/RecipeReader.jsx",
    "source_sha256": "1eaf9c5901363a2ff9316d99cd3cd2355e3ea0d6f88e8a1f94bd61840f711915",
-   "local_sha256": "445fa6b92c14aaeed8a7f75f54775c19c11990a511641654999a17bc3eae1a9b",
+   "local_sha256": "a137cea413367ed952c867b6b27956f50df1bb81c79c11d1debe604395f198e4",
    "status": "modified"
   },
   {
@@ -1226,8 +1226,8 @@
    "blob": "85b6f0c0a68036ab131925fe4ea9bf953e6c074b",
    "destination": "app/frontend/src/components/RecipeToolbar.css",
    "source_sha256": "4e10fd1a189ce31782ef3b7e76b39f06fb8e56aea7ae02cb5834599b1c0a7817",
-   "local_sha256": "4e10fd1a189ce31782ef3b7e76b39f06fb8e56aea7ae02cb5834599b1c0a7817",
-   "status": "unmodified"
+   "local_sha256": "2ccd3f6440dc74a3872e6beb94325b80ccb0b4808c62a2a603c9e822e9a2b4be",
+   "status": "modified"
   },
   {
    "source": "app/frontend/src/components/RecipeToolbar.jsx",
@@ -1370,7 +1370,7 @@
    "blob": "7cc9f6409ffe3cd98f8b132a82e54f75a969ae8b",
    "destination": "app/frontend/src/locales/de.js",
    "source_sha256": "3559010b78fd70f64c98541aefd16a67509ce3ceb850afd0cf927b3d8acaa786",
-   "local_sha256": "87ae936cbf6b93a142dd988c88268ab0672b39bed5a74904f13ccce82157653b",
+   "local_sha256": "9f2b699a2824e5cd855e75e5489bbf2bcc1b414035421d5e0ae99f97ae01b634",
    "status": "modified"
   },
   {
@@ -1378,7 +1378,7 @@
    "blob": "35ea1ba3da04d35e96888943798113a767966fed",
    "destination": "app/frontend/src/locales/en.js",
    "source_sha256": "db23860e0182c7252c1114a5f78f42353a401ea10b805b069198d1fd38bda1e4",
-   "local_sha256": "86f2b939cf2765c536ec066cae8f1f45f6ba407f49a0bf564000be9635e6be7b",
+   "local_sha256": "35ac7e373e32165ba9534e53c39131e14ce435b3f2ea72411d81083a470d8e09",
    "status": "modified"
   },
   {
@@ -1386,7 +1386,7 @@
    "blob": "91b2b66397127834ed6873e25a1517e6b34c815b",
    "destination": "app/frontend/src/locales/es.js",
    "source_sha256": "aa59a086c9957095de75548ec80560d7b5c46c54b8cf5b4d3c2173f172222e8d",
-   "local_sha256": "27095a74b7f1b6b5d83b60d7d82731a54185379d3d864e352bebddf5ee5df41f",
+   "local_sha256": "7c07ccc951d67e5852ddc3d1eec71b8bc52ae3d890b16be89c5313515188e3a0",
    "status": "modified"
   },
   {
@@ -1394,7 +1394,7 @@
    "blob": "3a97f694dc136b49a7fe8ae715bf9a7604b1b1be",
    "destination": "app/frontend/src/locales/fr.js",
    "source_sha256": "e7d45348fd832a34bdd6029e68b66c63ebf595c72b528ad2a7d2ff681d2a98c2",
-   "local_sha256": "03468d920d5b3a16bf738d956e577cbe1b329d181bfe9f08f760d3a64e2e3e8b",
+   "local_sha256": "baeb1f0add3888f7a112594894ba5708e3b404fceda1a5de8ca02af49120f2cc",
    "status": "modified"
   },
   {
@@ -1402,7 +1402,7 @@
    "blob": "42f2b58357b50414fffb492f0fb686de12d06125",
    "destination": "app/frontend/src/locales/hu.js",
    "source_sha256": "90a75bad794db725cb5320801a420507cae81a2580a985c51d8b81862db16328",
-   "local_sha256": "c2b12453f99e13ae1121f24c970b640d25555d2153597265f80d99aba29b5294",
+   "local_sha256": "ab362ef74bfe785f03774c879035cc6035e957139a4423e6e1feb7f3363b19ad",
    "status": "modified"
   },
   {
@@ -1410,7 +1410,7 @@
    "blob": "02787a3a74088ab42310b92f4c4e703cfcdf8ab6",
    "destination": "app/frontend/src/locales/no.js",
    "source_sha256": "7a02c5647a0c0a61342884559f7abd69243ce4d656c2080cb30cf5f9d6e60884",
-   "local_sha256": "cbd0c4f7b9d164caaff97114db23dedad8c69fc349daf92c6ed5b6e4ad4a357a",
+   "local_sha256": "978acef341c639c321a0c0b25bee30283d3eea05d0906b7e999351101390bbee",
    "status": "modified"
   },
   {
@@ -1498,7 +1498,7 @@
    "blob": "d816b87383a52b93a1f4f241373dbe41384b1977",
    "destination": "app/frontend/src/pages/RecipeViewer.css",
    "source_sha256": "3c951a89b7e62058044bd7920de00eb321f2067793117af3169298ee6641c83a",
-   "local_sha256": "6b911e10f4fd54d3d96dc07e947fe9d82192c61160353fb02cf459a4d6c08ab3",
+   "local_sha256": "0ef980b2e381e6c94c6cd9ed21dcd8944e3cf7d7949615232225afb62fbddb75",
    "status": "modified"
   },
   {

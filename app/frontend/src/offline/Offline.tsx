@@ -6,6 +6,7 @@ import { useApp } from '../projects/app.ts';
 import { deliver, discardWork, sendWaiting, unsentWork, type UnsentReport } from '../projects/api.ts';
 import { fill, type Translate } from '../projects/text.ts';
 import type { ProjectSummary } from '../projects/types.ts';
+import { askSignIn } from './Ended.tsx';
 import { cancelKeep, keepOffline, obstacle, removeKept, useKeepState, type KeepState } from './keep.ts';
 import { checkConnection, removeUnreadable, status, type Status } from './session.ts';
 import { shell, updateApp } from './shell.ts';
@@ -37,11 +38,16 @@ const STORAGE_TEXT = {
   full: 'storageFull', blocked: 'storageBlocked', failed: 'storageBlocked', outdated: 'storageOutdated', signed_out: 'storageBlocked',
 } as const;
 
-/** `onReload`: called first, so that this window comes back to its own place and not to that of another window. */
-export function NoticeBar({ onSignIn, onReload }: { onSignIn: () => void; onReload: () => void }) {
+/**
+ * `onReload`: called first, so that this window comes back to its own place and not to that of another window.
+ * `connectionOnly`: for the pattern page, which fills the window. Whatever can wait is said on the next page, and unlike
+ * the work on a project, what is being typed there is only on that page.
+ */
+export function NoticeBar({ onReload, connectionOnly = false }: { onReload: () => void; connectionOnly?: boolean }) {
   const { t } = useApp();
-  const { online, ended, storage, unreadable } = useStatus();
-  const { update } = useSyncExternalStore(shell.subscribe, shell.get);
+  const { online, ended, ...device } = useStatus();
+  const app = useSyncExternalStore(shell.subscribe, shell.get);
+  const { storage, unreadable, update } = connectionOnly ? { storage: null, unreadable: [], update: 'none' as const } : { ...device, update: app.update };
   const [later, setLater] = useState('');
   const [details, setDetails] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
@@ -59,9 +65,9 @@ export function NoticeBar({ onSignIn, onReload }: { onSignIn: () => void; onRelo
 
   if (!shown) return null;
   return (
-    <div ref={bar} className="notice-bar" role="status">
+    <div ref={bar} className={`notice-bar ${connectionOnly ? 'notice-bar--window' : ''}`} role="status">
       {!online && <p><WifiOff size={16} /> <span>{t('offlineBar')}</span></p>}
-      {ended && <p><CloudOff size={16} /> <span>{t('sessionEnded')}</span> <button type="button" onClick={onSignIn}>{t('signInAgain')}</button></p>}
+      {ended && <p><CloudOff size={16} /> <span>{t(connectionOnly ? 'sessionEndedHere' : 'sessionEnded')}</span> <button type="button" onClick={() => askSignIn()}>{t('signInAgain')}</button></p>}
       {storage && <p><TriangleAlert size={16} /> <span>{t(STORAGE_TEXT[storage])}</span>
         {storage !== 'outdated' && <button type="button" onClick={() => { sendWaiting(); void checkConnection(); }}>{t('saveRetryNow')}</button>}
         {storage === 'outdated' && <button type="button" onClick={() => { onReload(); window.location.reload(); }}>{t('reload')}</button>}</p>}

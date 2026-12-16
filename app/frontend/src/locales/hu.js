@@ -1129,6 +1129,7 @@ const hu = {
     changeRedo: "mégis",
     offlineBar: "Nincs kapcsolat. Az ezen az eszközön megőrzött projektek működnek, minden másnak várnia kell.",
     sessionEnded: "A bejelentkezésed lejárt. A módosításaid ezen az eszközön maradnak, amíg újra be nem jelentkezel.",
+    sessionEndedHere: "A bejelentkezésed lejárt. Hagyd nyitva ezt az oldalt, és jelentkezz be újra, hogy elmenthesd, amin dolgozol.",
     signInAgain: "Bejelentkezés újra",
     reload: "Újratöltés",
     storageFull: "Nincs több hely ezen az eszközön. Az új számlálások ebben az ablakban várnak, és akkor küldődnek el, amikor már tárolhatók. Hagyd nyitva ezt az oldalt, és szabadíts fel helyet, vagy törölj egy offline másolatot.",

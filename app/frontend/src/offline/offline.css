@@ -1,9 +1,15 @@
 /* Offline use: notices above the pages, the "Keep offline" control and its dialogs. */
+/* .ended-notice: the same inside a window that covers the bar. */
 .notice-bar { position: sticky; z-index: 30; top: 0; padding: 4px 14px; border-bottom: 1px solid var(--border); background: var(--card-bg); color: var(--text-primary); font-size: 14px; line-height: 1.4; }
-.notice-bar p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 28px; margin: 0; }
-.notice-bar p > span { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 28px); }
-.notice-bar svg { flex: none; }
-.notice-bar button { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ended-notice { flex: none; padding: 4px 14px; border-bottom: 1px solid var(--border); background: var(--card-bg); color: var(--text-primary); font-size: 14px; line-height: 1.4; text-align: left; }
+:is(.notice-bar, .ended-notice) p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 28px; margin: 0; }
+:is(.notice-bar, .ended-notice) p > span { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 28px); }
+:is(.notice-bar, .ended-notice) svg { flex: none; }
+:is(.notice-bar, .ended-notice) button { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+/* The pattern page begins below it, and so does its full screen, which then needs no space for the notch of its own. */
+.notice-bar--window { padding-top: calc(4px + env(safe-area-inset-top, 0px)); }
+.notice-bar--window ~ * { --safe-top: 0px; }
+.app:has(.pdf-container.pdf-fullscreen, .image-viewer.fullscreen) .notice-bar--window { position: fixed; z-index: 210; right: 0; left: 0; }
 .needs-connection h1 { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 26px; color: var(--text-primary); }
 .needs-connection p { max-width: 46ch; margin: 0; }
 

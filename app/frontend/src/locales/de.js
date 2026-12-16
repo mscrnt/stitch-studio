@@ -1089,6 +1089,7 @@ const de = {
     changeRedo: "wiederholen",
     offlineBar: "Keine Verbindung. Auf diesem Gerät behaltene Projekte funktionieren weiter; alles andere muss warten.",
     sessionEnded: "Ihre Anmeldung ist abgelaufen. Ihre Änderungen bleiben auf diesem Gerät, bis Sie sich wieder anmelden.",
+    sessionEndedHere: "Ihre Anmeldung ist abgelaufen. Lassen Sie diese Seite offen und melden Sie sich wieder an, um Ihre Arbeit zu speichern.",
     signInAgain: "Wieder anmelden",
     reload: "Neu laden",
     storageFull: "Auf diesem Gerät ist kein Platz mehr. Neue Zählungen warten in diesem Fenster und werden gesendet, sobald sie gespeichert werden können. Lassen Sie diese Seite offen und schaffen Sie Platz oder entfernen Sie eine Offline-Kopie.",

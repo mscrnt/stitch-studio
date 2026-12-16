@@ -10,6 +10,7 @@ import './KnittingToolbar.css';
 import { shapingText } from '../stash/shapingText.ts';
 import { useApp } from '../utils/AppContext';
 import { Dialog, useDialog, useDirty, useQuestions } from './dialog.tsx';
+import { EndedNotice } from '../offline/Ended.tsx';
 
 const clamp0 = value => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
 
@@ -442,6 +443,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
           <span className="kt-panel-title"><Wrench size={16} />{panelTitle}</span>
           <button className="kt-close" onClick={request} aria-label={t('close')}><X size={18} /></button>
         </div>
+        {open && <EndedNotice />}
 
         <div className="kt-tabs" role="tablist">
           <TabBtn id="counter" label={t('toolCounter') || t('toolRow')} icon={<Minus size={15} />} active={tab} setTab={setTab} />

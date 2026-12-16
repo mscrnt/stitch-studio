@@ -56,5 +56,6 @@ sessions and unfinished second-factor sign-ins. No server can delete what a brow
 No public vulnerability-reporting address has been established. Report findings
 privately to the repository owner; do not publish credentials, private patterns or
 unreviewed security claims. No upstream or local audit has certified this app.
-The finished image has not been scanned for known vulnerabilities yet. That is planned for ST-008 or ST-009,
-before a release: a scan of the image itself, not of the base images it starts from, with every finding judged.
+The finished image was scanned for known vulnerabilities in ST-008. 20 entries remained, and each was judged: none is known to
+be reachable by a visitor. This is not a clean scan. [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md#known-findings) has the limits.
+Scan the image itself again before a release with other packages, not only the base images it starts from.

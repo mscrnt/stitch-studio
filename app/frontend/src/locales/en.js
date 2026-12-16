@@ -1124,6 +1124,7 @@ const en = {
     changeRedo: "redo",
     offlineBar: "No connection. Projects kept on this device still work; everything else has to wait.",
     sessionEnded: "Your sign-in has ended. Your changes stay on this device until you sign in again.",
+    sessionEndedHere: "Your sign-in has ended. Keep this page open and sign in again to save what you are working on.",
     signInAgain: "Sign in again",
     reload: "Reload",
     storageFull: "This device has no room left. New counts wait in this window and are sent once they can be stored. Keep this page open, and free some space or remove an offline copy.",

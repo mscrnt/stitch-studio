@@ -1836,6 +1836,270 @@ async function main() {
       await other.close();
     });
 
+    // ── The same on a pattern page, which fills the window and so had no notice ──
+    part('viewer');
+    const ended = tab => tab.locator('.notice-bar:visible, .ended-notice:visible').filter({ hasText: 'Your sign-in has ended' }).last();
+    const renew = async (tab, change = false, who = owner) => {
+      await ended(tab).getByRole('button', { name: 'Sign in again' }).click();
+      await signIn(tab, who);
+      if (change) {
+        owner.password = `chosen-${renewed += 1}-password`;
+        await tab.locator('.login-form input[autocomplete="new-password"]').first().waitFor();
+        for (const field of await tab.locator('.login-form input[autocomplete="new-password"]').all()) await field.fill(owner.password);
+        await tab.locator('.login-form .login-btn').click();
+      }
+      await ended(tab).waitFor({ state: 'detached' });
+    };
+    const viewer = async (tab, id = recipe) => {
+      await menu(tab, 'Patterns').click();
+      await tab.locator('.recipe-card', { hasText: titleOf(id) }).first().click();
+      await tab.locator('.viewer').waitFor();
+      await tab.evaluate(() => { document.querySelector('.viewer').dataset.same = 'yes'; });   // gone when the page is built anew
+    };
+    const titleOf = id => database('SELECT title FROM recipes WHERE id=?', id)[0][0];
+    const stayed = async tab => assert.equal(await tab.locator('.viewer[data-same="yes"]').count(), 1, 'the pattern stayed open');
+    const inView = async item => {   // not only on the page, but in reach: nothing lies over it
+      await item.waitFor();
+      assert(await item.evaluate(element => { const { left, top, width, height } = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(left + width / 2, top + height / 2)); }), 'nothing covers it');
+    };
+    const ways = [['the sign-in ended', endSignIn, false], ['the password has to be changed', demandChange, true]];
+
+    for (const [how, end, change] of ways) {
+      await scenario(`${how}: the pattern page says so, and keeps what is typed in the window over it`, async () => {
+        await viewer(page);
+        await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+        const edit = page.locator('.edit-modal'), before = titleOf(recipe), title = `Offline square, ${how}`;
+        await edit.locator('#edit-title').fill(title);
+        await edit.locator('#edit-notes').fill('Typed before it ended');
+        end();
+        await inView(ended(page).getByRole('button', { name: 'Sign in again' }));
+        await shot(page, `viewer-01-window-${change ? 'change' : 'ended'}`);
+        await edit.locator('#edit-notes').fill('Typed before and after it ended');
+        await edit.getByRole('button', { name: 'Save Changes' }).click();
+        await edit.locator('[role="alert"]').waitFor();   // refused, and still all there
+        assert.equal(titleOf(recipe), before);
+        const since = proxy.log.length;
+        await renew(page, change);
+        await stayed(page);
+        assert.deepEqual([await edit.locator('#edit-title').inputValue(), await edit.locator('#edit-notes').inputValue()], [title, 'Typed before and after it ended']);
+        await sleep(1_000);
+        assert.deepEqual(changes(since).filter(entry => !entry.endsWith('/viewer-progress')), [], 'nothing but the place in the pattern is sent by itself');
+        await edit.getByRole('button', { name: 'Save Changes' }).click();
+        await edit.waitFor({ state: 'detached' });
+        assert.deepEqual(database('SELECT title, description FROM recipes WHERE id=?', recipe)[0], [title, 'Typed before and after it ended']);
+        await stayed(page);
+      });
+    }
+
+    await scenario('text that is being written in the page is not given up to sign in', async () => {
+      const made = await page.request.post(`${base}/api/recipes`, { headers: await token(context), multipart: {
+        title: 'Written shawl', files: { name: 'shawl.txt', mimeType: 'text/plain', buffer: Buffer.from('Row 1: ch 20\n') },
+      } });
+      assert.equal(made.status(), 200, await made.text());
+      ids.text = (await made.json()).id;
+      await page.reload();
+      await viewer(page, ids.text);
+      await page.locator('[data-reader-panel="document"]').click();
+      await page.locator('.recipe-reader-document').getByRole('button', { name: 'Edit', exact: true }).click();
+      const field = page.locator('textarea.text-version-editor');
+      await field.fill('Row 1: ch 20\nRow 2: written while signed in\n');
+      endSignIn();
+      await inView(ended(page).getByRole('button', { name: 'Sign in again' }));
+      assert.match(await ended(page).innerText(), /Keep this page open/);
+      await field.fill('Row 1: ch 20\nRow 2: written while signed in, and after\n');
+      await renew(page);
+      assert.equal(await question(page).count(), 0, 'nobody is asked to give it up');
+      await stayed(page);
+      assert.equal(await field.inputValue(), 'Row 1: ch 20\nRow 2: written while signed in, and after\n');
+      await page.locator('.text-version-panel').getByRole('button', { name: 'Save Changes' }).click();
+      await field.waitFor({ state: 'detached' });
+      assert.match(database('SELECT content_markdown FROM recipe_text_versions WHERE recipe_id=?', ids.text)[0][0], /signed in, and after/);
+    });
+
+    await scenario('full screen: the notice is in reach, and a drawing is saved afterwards', async () => {
+      await viewer(page);
+      await page.locator('.pdf-open-btn').click();
+      await page.locator('.pdf-fullscreen .iac-canvas').first().waitFor();
+      const drawn = () => JSON.parse(database('SELECT data FROM annotations WHERE user_id=? AND recipe_id=?', idOf(owner), recipe)[0]?.[0] ?? '[]');
+      const draw = async y => {
+        if (!await page.locator('.iac-canvas.drawing').count()) await page.locator('.annotation-toggle').first().click();
+        const { x, width } = await page.locator('.iac-canvas').first().boundingBox();
+        await page.mouse.move(x + width / 4, y);
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2, y + 60, { steps: 4 });
+        await page.mouse.up();
+      };
+      await draw(260);
+      await poll(() => drawn().length === 1, 'the first line is saved');
+      endSignIn();
+      await inView(ended(page).getByRole('button', { name: 'Sign in again' }));
+      await inView(page.locator('.pdf-open-btn'));   // and the way out of full screen as well
+      await draw(380);
+      await shot(page, 'viewer-02-full-screen');
+      assert.equal(drawn().length, 1);
+      await renew(page);
+      await poll(() => drawn().length === 2, 'the second line is saved, beside the first');
+      await stayed(page);
+      assert.equal(await page.locator('.pdf-fullscreen').count(), 1, 'it is still full screen');
+      await page.locator('.pdf-open-btn').click();
+    });
+
+    await scenario('tools over the pattern: counted on while the sign-in is over, saved once afterwards', async () => {
+      const rounds = () => database('SELECT data_json FROM app_knitting_tools WHERE user_id=?', idOf(owner)).map(([text]) => JSON.parse(text).currentRow)[0] ?? 0;
+      const first = rounds();
+      await viewer(page);
+      await page.locator('.viewer-action-btn[aria-label="Crochet tools"]').click();
+      const count = page.locator('.kt-panel--open .kt-counter-side').last();
+      await count.click();
+      await poll(() => rounds() === first + 1, 'one row is saved');
+      endSignIn();
+      await inView(ended(page).getByRole('button', { name: 'Sign in again' }));
+      await count.click();
+      await count.click();
+      await shot(page, 'viewer-03-tools');
+      assert.equal(rounds(), first + 1);
+      await renew(page);
+      await poll(() => rounds() === first + 3, 'both rows are saved');
+      await stayed(page);
+      await page.keyboard.press('Escape');
+    });
+
+    await scenario('a late answer does not ask to delete the pattern after signing in again', async () => {
+      await viewer(page);
+      const { release } = late(entry => entry.method === 'GET' && entry.url.includes(`/api/recipes/${ids.text}/`) && entry.url.includes('project'), 'content');
+      await viewer(page, ids.text);
+      await page.locator('.viewer-action-btn.danger').click();
+      await poll(() => proxy.log.some(entry => entry.begun && entry.url.includes(ids.text)), 'the first lines of the answer');
+      endSignIn();
+      await renew(page);
+      const since = proxy.log.length;
+      release();
+      await sleep(1_500);
+      assert.equal(await question(page).count(), 0, 'nobody asks');
+      assert.deepEqual(changes(since).filter(entry => entry.startsWith('DELETE')), []);
+      await page.locator('.viewer-action-btn.danger').click();
+      await question(page).waitFor();   // asked anew, it works
+      await page.keyboard.press('Escape');
+      await stayed(page);
+    });
+
+    await scenario('another window, and starting anew while the sign-in is over', async () => {
+      await viewer(page);
+      await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+      await page.locator('.edit-modal #edit-notes').fill('Typed in the first window');
+      other = await visit(context);
+      await other.locator('.app-shell').waitFor();
+      endSignIn();
+      await inView(ended(page).getByRole('button', { name: 'Sign in again' }));
+      await other.reload();   // here nothing was open that could stay
+      await other.locator('.login-page', { hasText: 'ended' }).waitFor();
+      await signIn(other, owner);
+      await other.locator('.viewer').waitFor();   // back on the pattern, where this person was last
+      await ended(page).waitFor({ state: 'detached' });
+      await stayed(page);
+      assert.equal(await page.locator('.edit-modal #edit-notes').inputValue(), 'Typed in the first window');
+      await other.close();
+      await page.locator('.edit-modal').getByRole('button', { name: 'Save Changes' }).click();
+      await page.locator('.edit-modal').waitFor({ state: 'detached' });
+    });
+
+    await scenario('no connection is something else, and nothing typed is lost there either', async () => {
+      await viewer(page);
+      await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+      await page.locator('.edit-modal #edit-notes').fill('Typed without a connection');
+      await disconnect(context);
+      await page.locator('.notice-bar', { hasText: 'No connection' }).waitFor();
+      assert.equal(await ended(page).count(), 0, 'the sign-in has not ended');
+      await connect(context);
+      await page.locator('.notice-bar', { hasText: 'No connection' }).waitFor({ state: 'detached' });
+      await stayed(page);
+      await page.locator('.edit-modal').getByRole('button', { name: 'Save Changes' }).click();
+      await page.locator('.edit-modal').waitFor({ state: 'detached' });
+      assert.equal(database('SELECT description FROM recipes WHERE id=?', recipe)[0][0], 'Typed without a connection');
+    });
+
+    await scenario('every window over a pattern says so, with its own way out still in reach', async () => {
+      const made = await page.request.post(`${base}/api/recipes`, { headers: await token(context), multipart: {
+        title: 'Photographed shawl', files: { name: 'photo.png', mimeType: 'image/png', buffer: await page.screenshot() },
+      } });
+      assert.equal(made.status(), 200, await made.text());
+      ids.photo = (await made.json()).id;
+      await page.reload();
+      const top = name => page.locator(`.viewer-action-btn[aria-label="${name}"]`), button = name => page.getByRole('button', { name, exact: true }).locator('visible=true').first();
+      const windows = [
+        [recipe, 'history', top('Originals and versions')], [recipe, 'export', top('Export')], [recipe, 'project', button('Start another project')],
+        [ids.text, 'reader', button('Focus reading')], [ids.photo, 'crop', button('Crop')], [ids.photo, 'adjust', button('Adjust image')],
+      ];
+      for (const [id, name, opener] of windows) {
+        await viewer(page, id);
+        await opener.click();
+        const box = page.locator('[role="dialog"][aria-modal="true"]:not([inert])').last();
+        await box.waitFor();
+        await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { detail: 'ended' } }));
+        await page.route('**/api/work-queue', route => route.fulfill({ status: 401, json: { detail: 'ended' } }));
+        for (const [width, height] of [[1280, 800], [390, 844], [320, 640]]) {
+          await page.setViewportSize({ width, height });
+          await inView(box.locator('.ended-notice button'));
+          await inView(box.locator('button[aria-label="Close"], button[aria-label="Exit focus"]').first());
+          const last = box.locator('footer button, .modal-footer button, .review-asset-footer button').last();
+          if (await last.count()) await inView(last);
+          if (width !== 320) await shot(page, `viewer-05-${name}-${width}`);
+        }
+        await page.unroute('**/api/auth/me');
+        await page.unroute('**/api/work-queue');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.reload();
+        await page.locator('.viewer').waitFor();
+      }
+    });
+
+    await scenario('on a phone, dark, in every language', async () => {
+      const sizes = [[390, 844], [320, 640]], csrf = await token(context), cases = [];
+      for (const language of ['en', 'no', 'de', 'fr', 'es', 'hu']) {
+        await page.request.put(`${base}/api/auth/settings`, { headers: csrf, data: { theme: 'dark', language, currency: 'EUR' } }).then(answer => assert(answer.ok(), 'settings'));
+        await page.reload();
+        await page.locator('.viewer').waitFor();
+        Object.assign(csrf, await token(context));
+        // Only this page hears that the sign-in has ended, so that one account does for all languages.
+        await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { detail: 'ended' } }));
+        await page.route('**/api/work-queue', route => route.fulfill({ status: 401, json: { detail: 'ended' } }));
+        const action = page.locator('.notice-bar button');
+        await action.waitFor();
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          await inView(action);
+          const found = await action.evaluate(element => ({ high: element.getBoundingClientRect().height, wide: document.documentElement.scrollWidth - innerWidth, text: element.textContent }));
+          assert(found.high >= 44 && found.wide <= 0, `${language} ${width}: ${JSON.stringify(found)}`);
+          cases.push(`${language} ${width}: ${found.text}`);
+          if (language === 'de' || language === 'en') await shot(page, `viewer-04-phone-${language}-${width}`);
+        }
+        await page.unroute('**/api/auth/me');
+        await page.unroute('**/api/work-queue');
+        await page.setViewportSize({ width: 1280, height: 800 });
+      }
+      assert.equal(new Set(cases.map(text => text.split(': ')[1])).size, 6, cases.join());
+      evidence.languages = cases;
+      await page.request.put(`${base}/api/auth/settings`, { headers: csrf, data: { theme: 'light', language: 'en', currency: 'EUR' } });
+      await page.reload();
+      await page.locator('.viewer').waitFor();
+    });
+
+    await scenario('somebody else signs in there: nothing of the first person stays or is saved', async () => {
+      await viewer(page);
+      await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+      await page.locator('.edit-modal #edit-notes').fill('Only for the owner to see');
+      endSignIn();
+      const since = proxy.log.length, before = navigation(owner);
+      await renew(page, false, member);
+      await page.locator('.edit-modal').waitFor({ state: 'detached' });
+      await page.locator('.viewer').waitFor({ state: 'detached' });
+      await sleep(1_000);
+      assert.equal(await page.getByText('Only for the owner to see').count(), 0);
+      assert.deepEqual(changes(since).filter(entry => !entry.includes('navigation-progress')), []);
+      assert.deepEqual(navigation(owner), before);
+      assert.notEqual(database('SELECT description FROM recipes WHERE id=?', recipe)[0][0], 'Only for the owner to see');
+    });
+
     assert(evidence.scenarios.length > 2, `there is no part "${wanted}"`);
     assert.deepEqual(problems, []);
     evidence.browser = `Chromium ${elsewhere.version()}`;

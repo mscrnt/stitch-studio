@@ -21,7 +21,7 @@
   .recipe-reading-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .recipe-reading-controls .recipe-reading-fullscreen { flex: 0 0 44px; padding: 0; }
   .recipe-reading-compact {
-    display: block; position: fixed; top: calc(var(--safe-top) + 8px);
+    display: block; position: fixed; top: calc(var(--safe-top) + var(--notice-height, 0px) + 8px);
     left: calc(var(--safe-left) + 10px); right: calc(var(--safe-right) + 10px);
     z-index: 170; pointer-events: none;
   }

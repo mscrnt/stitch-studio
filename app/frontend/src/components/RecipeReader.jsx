@@ -7,6 +7,7 @@ import { useApp } from '../utils/AppContext';
 import PatternText from '../library/PatternText.tsx';
 import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection } from '../utils/readerPolicy.mjs';
 import { useDialog, useQuestions } from './dialog.tsx';
+import { EndedNotice } from '../offline/Ended.tsx';
 import './RecipeReader.css';
 
 /** `below`: how many levels of headings the page around it already has. */
@@ -49,6 +50,7 @@ export default function RecipeReader({ content, formatVersion = 'legacy', legacy
         setPanel(null);
       }
     }}>
+      {focus && <EndedNotice />}
       <div className="recipe-reader-bar">
         <span className="recipe-reader-title">{t('textVersion')}</span>
         {outdated && <button type="button" className="recipe-reader-stale" title={t('textVersionOutdated')} aria-label={t('textVersionOutdated')}
@@ -92,8 +94,9 @@ export function RecipeTextEditor({ value, onChange, className = '', dirty = fals
     if (!dirty) return undefined;
     const beforeUnload = e => { e.preventDefault(); e.returnValue = ''; };
     const confirmNavigation = e => {
+      // Signing in again happens on top of this page, so it is no way out of it.
       const target = e.target.closest('button,a,[role="button"]');
-      if (!navigationAllowed.current && target && (target.hasAttribute('data-recipe-leave') || !target.closest('[data-recipe-editor-scope], [role="alertdialog"]'))) {
+      if (!navigationAllowed.current && target && (target.hasAttribute('data-recipe-leave') || !target.closest('[data-recipe-editor-scope], [role="alertdialog"], .notice-bar, .ended-notice, .sign-in-again'))) {
         e.preventDefault(); e.stopImmediatePropagation();
         void ask({ discard: true, text: t('readerUnsaved') }).then(leave => {
           navigationAllowed.current = leave;

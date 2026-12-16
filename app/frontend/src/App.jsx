@@ -9,6 +9,7 @@ import ProjectsPage from './projects/ProjectsPage';
 import ProjectWorkbench from './projects/ProjectWorkbench';
 import { closeProjects, resumeWaiting, sendWaiting } from './projects/api';
 import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/Offline';
+import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import YarnLibrary from './pages/YarnLibrary';
@@ -73,7 +74,7 @@ function AppInner() {
   const { user, visit, loading, setupRequired, signingOut, cancelLogout, finishLogout, t } = useApp();
   const { online } = useStatus();
   const [needsConnection, setNeedsConnection] = useState(false);
-  const [signingIn, setSigningIn]             = useState(false);
+  const signingIn                             = useSigningIn();
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -133,7 +134,7 @@ function AppInner() {
 
   useEffect(() => { if (online) setNeedsConnection(false); }, [online]);
   const { ended } = useStatus();
-  useEffect(() => { if (!ended) setSigningIn(false); }, [ended]);
+  useEffect(() => { if (!ended) askSignIn(false); }, [ended]);
 
   // Only poll import queue once user is confirmed logged in.
   useEffect(() => { if (user && online) { checkImport(); refreshWorkQueue(); } }, [user, online, checkImport, refreshWorkQueue]);
@@ -337,12 +338,13 @@ function AppInner() {
     onOpenTools: () => (online ? setGlobalToolsOpen(true) : setNeedsConnection(true)),
     toolsOpen: globalToolsOpen,
   };
-  const notices = <NoticeBar onReload={() => saveAppResume(user, placeRef.current)} onSignIn={() => setSigningIn(true)} />;
+  const inPattern = activeView === 'recipes' && Boolean(viewingRecipeId);
+  const notices = <NoticeBar onReload={() => saveAppResume(user, placeRef.current)} connectionOnly={inPattern && !needsConnection && !showSettings && !showStats && !showHelp} />;
   const dialogs = (
     <>
       {signingOut && <SignOutDialog onDone={finishLogout} onCancel={cancelLogout} />}
       {signingIn && (
-        <Dialog label={t('signIn')} overlay="sign-in-again" className="sign-in-again-box" onClose={() => setSigningIn(false)}>
+        <Dialog label={t('signIn')} overlay="sign-in-again" className="sign-in-again-box" onClose={() => askSignIn(false)}>
           {close => <><button type="button" className="project-button" onClick={close}>{t('cancel')}</button><LoginPage /></>}
         </Dialog>
       )}
@@ -398,12 +400,11 @@ function AppInner() {
       <AppShell
         key={user.library}
         activeView={activeView}
-        recipeMode={activeView === 'recipes' && Boolean(viewingRecipeId)}
+        recipeMode={inPattern}
         onRecipeBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
         {...shellProps}
       >
-        {/* The pattern viewer fills the window itself. */}
-        {!(activeView === 'recipes' && viewingRecipeId) && notices}
+        {notices}
 
         {activeView === 'home' && (
           <HomePage

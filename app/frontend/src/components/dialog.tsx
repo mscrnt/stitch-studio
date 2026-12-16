@@ -5,6 +5,7 @@
 import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type MouseEvent as PressEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { currentVisit, isCurrent, onVisitEnd } from '../offline/visit.ts';
+import { EndedNotice } from '../offline/Ended.tsx';
 import { useApp } from '../projects/app.ts';
 import '../projects/projects.css';
 import './dialog.css';
@@ -161,7 +162,10 @@ export function Dialog({ label, labelledBy, className, overlay = 'modal-overlay'
   const { request, backdrop } = useDialog(box, options);
   return createPortal(
     <div className={overlay} {...backdrop}>
-      <div ref={box} className={className} role={role} aria-modal="true" aria-label={label} aria-labelledby={labelledBy} tabIndex={-1}>{children(request)}</div>
+      <div ref={box} className={className} role={role} aria-modal="true" aria-label={label} aria-labelledby={labelledBy} tabIndex={-1}>
+        {role === 'dialog' && <EndedNotice />}
+        {children(request)}
+      </div>
     </div>,
     document.body,
   );

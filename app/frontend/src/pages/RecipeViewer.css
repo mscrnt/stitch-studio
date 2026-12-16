@@ -4,17 +4,17 @@
 .viewer {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--notice-height, 0px));
   overflow-x: hidden;
 }
 
 @media (min-width: 641px) {
-  .viewer { min-height: 100dvh; }
+  .viewer { min-height: calc(100dvh - var(--notice-height, 0px)); }
 }
 
 @media (min-width: 900px) {
   .viewer {
-    height: 100dvh;
+    height: calc(100dvh - var(--notice-height, 0px));
     overflow: hidden;
   }
 }
@@ -1201,9 +1201,9 @@ a.viewer-action-btn { text-decoration: none; }
 /* PDF fullscreen — covers entire screen, annotation canvas works inside it */
 .pdf-container.pdf-fullscreen {
   position: fixed;
-  inset: 0;
+  inset: var(--notice-height, 0px) 0 0;
   z-index: 200;
-  height: 100dvh;
+  height: calc(100dvh - var(--notice-height, 0px));
   background: #111;
   border-radius: 0;
 }
@@ -1307,9 +1307,9 @@ a.viewer-action-btn { text-decoration: none; }
 
 .image-viewer.fullscreen {
   position: fixed;
-  inset: 0;
+  inset: var(--notice-height, 0px) 0 0;
   z-index: 200;
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--notice-height, 0px));
   background: #111;
   overflow-y: auto;
 }
@@ -1341,7 +1341,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .fullscreen-exit-btn {
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top, 0px));
+  top: calc(12px + var(--notice-height, 0px) + var(--safe-top, 0px));
   left: calc(12px + env(safe-area-inset-left, 0px));
   z-index: 230;
   display: inline-flex;
@@ -2461,24 +2461,24 @@ a.viewer-action-btn { text-decoration: none; }
 /* ── Suppress old mobile chrome on mobile ─────────────────────────────────── */
 @media (max-width: 899px) {
   .viewer {
-    --mobile-recipe-viewer-height: calc(100dvh - var(--app-mobile-nav-space, 0px));
+    --mobile-recipe-viewer-height: calc(100dvh - var(--notice-height, 0px) - var(--app-mobile-nav-space, 0px));
     --review-mobile-page-nav-height: 44px;
     --review-mobile-footer-space: calc(var(--app-mobile-nav-space, 0px) + var(--review-mobile-page-nav-height) + 12px);
-    height: 100dvh;
-    min-height: 100dvh;
+    height: calc(100dvh - var(--notice-height, 0px));
+    min-height: calc(100dvh - var(--notice-height, 0px));
     overflow: hidden;
   }
 
   .viewer--review-active {
-    --mobile-recipe-viewer-height: calc(100dvh - var(--review-mobile-footer-space));
+    --mobile-recipe-viewer-height: calc(100dvh - var(--notice-height, 0px) - var(--review-mobile-footer-space));
   }
 
   .viewer--mobile-editing {
-    --mobile-recipe-viewer-height: calc(100dvh - var(--app-mobile-nav-space, 0px) - 148px);
+    --mobile-recipe-viewer-height: calc(100dvh - var(--notice-height, 0px) - var(--app-mobile-nav-space, 0px) - 148px);
   }
 
   .viewer--mobile-images-visible {
-    --mobile-recipe-viewer-height: calc(100dvh - var(--app-mobile-nav-space, 0px) - 88px);
+    --mobile-recipe-viewer-height: calc(100dvh - var(--notice-height, 0px) - var(--app-mobile-nav-space, 0px) - 88px);
   }
 
   .viewer-topbar { display: none; }
@@ -2537,8 +2537,8 @@ a.viewer-action-btn { text-decoration: none; }
 
   .image-viewer.fullscreen,
   .image-viewer.fullscreen .image-viewer-main {
-    height: 100dvh;
-    flex-basis: 100dvh;
+    height: calc(100dvh - var(--notice-height, 0px));
+    flex-basis: calc(100dvh - var(--notice-height, 0px));
     background: #111;
   }
 
@@ -2756,7 +2756,7 @@ a.viewer-action-btn { text-decoration: none; }
 
   .viewer--review-active .review-mobile-diagram-btn {
     position: fixed;
-    top: calc(10px + env(safe-area-inset-top, 0px));
+    top: calc(10px + var(--notice-height, 0px) + var(--safe-top, 0px));
     right: max(10px, env(safe-area-inset-right, 10px));
     z-index: 142;
     display: inline-flex;
@@ -2850,7 +2850,7 @@ a.viewer-action-btn { text-decoration: none; }
     right: 0;
     z-index: 125;
     border-radius: 18px 18px 0 0;
-    max-height: min(82dvh, calc(100dvh - var(--app-mobile-nav-space, 0px) - 18px));
+    max-height: min(82dvh, calc(100dvh - var(--notice-height, 0px) - var(--app-mobile-nav-space, 0px) - 18px));
     overflow: hidden;
     /* GPU-accelerated — transform instead of max-height for buttery performance */
     transform: translateY(calc(100% + var(--app-mobile-nav-space, 0px) + 96px));
@@ -2862,8 +2862,8 @@ a.viewer-action-btn { text-decoration: none; }
   }
 
   .mobile-panel--info {
-    height: calc(100dvh - var(--app-mobile-nav-space, 0px) - max(8px, env(safe-area-inset-top, 0px)));
-    max-height: calc(100dvh - var(--app-mobile-nav-space, 0px) - max(8px, env(safe-area-inset-top, 0px)));
+    height: calc(100dvh - var(--notice-height, 0px) - var(--app-mobile-nav-space, 0px) - max(8px, env(safe-area-inset-top, 0px)));
+    max-height: calc(100dvh - var(--notice-height, 0px) - var(--app-mobile-nav-space, 0px) - max(8px, env(safe-area-inset-top, 0px)));
   }
 
   .mobile-panel--open {
@@ -3287,6 +3287,6 @@ a.viewer-action-btn { text-decoration: none; }
   .viewer--review-active .viewer-content, .viewer--review-active .review-panel { height: 100%; flex: 1; min-height: 0; }
   .viewer .pdf-fullscreen { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
   .viewer .pdf-fullscreen .pdf-controls { flex-wrap: nowrap; }
-  .viewer .image-viewer.fullscreen { height: 100dvh; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+  .viewer .image-viewer.fullscreen { height: calc(100dvh - var(--notice-height, 0px)); padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
   .viewer .image-viewer.fullscreen .image-viewer-main { height: auto; flex: 1; }
 }

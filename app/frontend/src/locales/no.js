@@ -1123,6 +1123,7 @@ const no = {
     changeRedo: "gjør om",
     offlineBar: "Ingen tilkobling. Prosjekter som er lagret på enheten, virker fortsatt; alt annet må vente.",
     sessionEnded: "Innloggingen din er utløpt. Endringene dine blir på denne enheten til du logger inn igjen.",
+    sessionEndedHere: "Innloggingen din er utløpt. La denne siden stå åpen og logg inn igjen for å lagre det du holder på med.",
     signInAgain: "Logg inn igjen",
     reload: "Last på nytt",
     storageFull: "Det er ikke mer plass på enheten. Nye tellinger venter i dette vinduet og sendes når de kan lagres. Hold siden åpen, og frigjør plass eller fjern en frakoblet kopi.",

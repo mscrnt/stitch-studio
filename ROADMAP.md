@@ -15,8 +15,10 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Complete: 2648b40 |
 | ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Complete: c6db863 (combined with ST-008) |
 | ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Complete: c6db863 (combined with ST-007) |
-| ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Revision 2 reviewed; local finalization pending; ADR-012 |
-| ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008 | Dec 24–25 | Planned |
+| ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Complete: acb57ff; one correction round |
+| ST-009A | P0 original scope | Private project components, progress photos, working-time timer and in-app reminders | ST-008A; after ST-009 preparation commit | Before final acceptance | Queued; original section 7 gap |
+| ST-009B | P0 original scope | Row/step crafting views, bookmarks, project full screen, abbreviation lookup, counting keys/wake lock, Home shopping and menu preferences | ST-009A | Before final acceptance | Queued; original sections 6/7 gaps |
+| ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008A, ST-009A, ST-009B | Dec 24–25 | Preparation approved for local commit; acceptance after core follow-ups |
 | ST-108 | P1 | Private household yarn barcode reference, admin CSV preview/import and editable scan suggestions; invented fixtures only | ST-004A, ST-006, ST-009 | First post-core-release inventory feature | Reviewed backlog; no real data in Git/image |
 | ST-101 | P1 | Versioned canonical representation, supported parsing and StitchProof deterministic-core evaluation/QA benchmark | ST-009 | After P0 | Planned; not integrated |
 | ST-102 | P1 | Optional provider adapters/OCR/retrieval with privacy consent, bounded correction drafts and AI-outage resilience | ST-101 | After P0 | Planned |
@@ -25,6 +27,7 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-105 | P1 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006 | After P0 | Planned |
 | ST-106 | P1 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable core, ST-004A | After core release | Feasibility recorded; no iOS build yet |
 | ST-107 | P1 owner idea | Opt-in profiles, crafting/photo posts, following feed and follow/unfollow on existing server accounts | ST-008A, stable privacy | After Community/core release | Backlog; requested Dec 16 |
+| ST-109 | P1 optional | Opt-in voice counting and spoken instructions with permission, privacy and offline-capability review | ST-009B, stable input/session guards | After core release | Backlog; original optional capability |
 | ST-201 | P2 | Revisioned structured editor, terminology-aware exports and printable PDFs | ST-101 | After P1 | Planned |
 | ST-202 | P2 | Deterministic image/colorwork chart conversion, gauge/palette/yarn mapping and supported-technique exports | ST-201 | After P1 | Planned |
 | ST-203 | P2 | Optional ComfyUI concept art/branding and explicitly labeled generated imagery | ST-102 | After P1 | Planned |

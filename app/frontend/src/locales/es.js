@@ -1089,6 +1089,7 @@ const es = {
     changeRedo: "rehacer",
     offlineBar: "Sin conexión. Los proyectos guardados en este dispositivo funcionan; lo demás tiene que esperar.",
     sessionEnded: "Tu sesión ha terminado. Tus cambios se quedan en este dispositivo hasta que vuelvas a iniciar sesión.",
+    sessionEndedHere: "Tu sesión ha terminado. Deja esta página abierta e inicia sesión de nuevo para guardar lo que estás haciendo.",
     signInAgain: "Iniciar sesión de nuevo",
     reload: "Recargar",
     storageFull: "No queda espacio en este dispositivo. Los conteos nuevos esperan en esta ventana y se envían cuando se puedan guardar. Deja esta página abierta y libera espacio o elimina una copia sin conexión.",

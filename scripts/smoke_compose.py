@@ -42,7 +42,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "stitch-studio:smoke"   # not the name that an owner's own installation runs from
-PARTS = ("use", "decisions", "storage", "downloads", "unsent", "versions", "visits", "recovery")   # of test-offline-browser.cjs
+PARTS = ("use", "decisions", "storage", "downloads", "unsent", "versions", "visits", "recovery", "viewer")   # of test-offline-browser.cjs
 sys.path.insert(0, str(ROOT / "app/backend/tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from test_stitch_foundation import tiny_pdf  # noqa: E402  (the same original fixture)
