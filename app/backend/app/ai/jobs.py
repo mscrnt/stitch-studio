@@ -1033,14 +1033,16 @@ async def approve_subscription_job(job_id: str, data: dict = Body(default={}), c
 
 
 def get_work_queue(current_user: dict = Depends(get_current_user)):
+    from app.recipes.visibility import in_library
+
     conn = get_db()
     _cleanup_stale_import_queue(conn)
     conn.commit()
     job_rows = conn.execute(
         "SELECT * FROM ai_text_jobs "
-        "WHERE dismissed=0 AND (status IN ('queued','running','awaiting_approval','blocked_auth','blocked_usage','interrupted') OR finished_at > datetime('now', '-7 days')) "
+        f"WHERE dismissed=0 AND {in_library('recipe_id')} AND (status IN ('queued','running','awaiting_approval','blocked_auth','blocked_usage','interrupted') OR finished_at > datetime('now', '-7 days')) "
         "ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'failed' THEN 2 WHEN 'finished' THEN 3 ELSE 4 END, "
-        "CASE WHEN status IN ('running','queued') THEN created_at END ASC, created_at DESC"
+        "CASE WHEN status IN ('running','queued') THEN created_at END ASC, created_at DESC", (current_user["id"],)
     ).fetchall()
     import_rows = conn.execute(
         "SELECT iq.recipe_id, iq.group_name, r.title, r.file_type "

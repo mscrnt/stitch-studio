@@ -1,0 +1,62 @@
+/** The catalog of Community patterns: looking around, taking a copy, and looking after it. Online only. */
+import { ApiError, isOver, isUnreachable, request } from '../projects/api.ts';
+import { fill, type Translate } from '../projects/text.ts';
+import type { TextFormat } from '../projects/types.ts';
+import type { Details } from '../library/api.ts';
+
+export const CRAFTS = ['crochet', 'knitting', 'other'] as const;
+export const LANGUAGES = ['en', 'no', 'de', 'fr', 'es', 'hu'] as const;
+
+export interface Mine { recipe_id: string; version: number }
+/** What a list shows of a version. */
+export interface Facts {
+  id: string; version: number; title: string; summary: string; craft: typeof CRAFTS[number]; language: string; attribution: string; terms_name: string;
+  tested: boolean; difficulty: string; terminology: string;
+}
+export interface Entry extends Facts { mine: Mine | null }
+export interface Full { content: string; format: TextFormat; details: Details; permission: string; terms: string }
+export type Preview = Entry & Full;
+
+/** An entry as administrators see it, with its newest version. */
+export interface Managed extends Facts {
+  origin: 'shipped' | 'curated'; state: 'draft' | 'published' | 'archived'; revision: number; published_version: number | null; updated_at: string;
+}
+export type ManagedFull = Managed & Full & { versions: { number: number; seed_version: number | null; title: string; created_at: string; created_by: string }[] };
+export interface Written {
+  title: string; summary: string; content: string; format: 'plain' | 'markdown'; craft: string; language: string; details: Details; tested: boolean;
+  attribution: string; permission: string; terms_name: string; terms: string;
+}
+/** Never empty: a pattern without one of these is not offered to anybody. */
+export const NEEDED = ['title', 'summary', 'content', 'attribution', 'permission', 'terms_name', 'terms'] as const;
+
+const at = (id: string) => id.split('/').map(encodeURIComponent).join('/');
+
+export const browse = () => request<{ entries: Entry[] }>('GET', '/community').then(answer => answer.entries);
+export const preview = (id: string) => request<Preview>('GET', `/community/entries/${at(id)}`);
+/** The same `operation_id` again never makes a second copy. `version` is the one the person has looked at. */
+export const adopt = (operation_id: string, entry_id: string, version: number) =>
+  request<Mine & { created: boolean }>('POST', '/community/adoptions', { operation_id, entry_id, version }, 60_000);
+
+export const manageAll = () => request<{ entries: Managed[] }>('GET', '/admin/community').then(answer => answer.entries);
+export const manageOne = (id: string) => request<ManagedFull>('GET', `/admin/community/entries/${at(id)}`);
+/** `key` names the new entry, so that sending it again after a lost answer makes one. */
+export const create = (key: string, written: Written) => request<ManagedFull>('POST', '/admin/community', { key, ...written }, 60_000);
+export const edit = (id: string, revision: number, written: Written) =>
+  request<ManagedFull>('PUT', `/admin/community/entries/${at(id)}`, { revision, ...written }, 60_000);
+export const setState = (id: string, body: { revision: number; action: 'publish' | 'archive' | 'restore'; version?: number }) =>
+  request<ManagedFull>('PUT', `/admin/community/state/${at(id)}`, body);
+
+/** Nobody knows whether the server did it. Asking again is safe. */
+export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
+const OWN = new Set(['community_not_found', 'community_changed', 'community_copy_deleted', 'community_stale', 'community_full', 'operation_reused']);
+
+/** What went wrong, in words for the person. */
+export function explain(error: unknown, t: Translate, unsure = 'communityUnsure'): string {
+  if (isUnsure(error)) return t(unsure);
+  if (!(error instanceof ApiError)) return t('projectActionFailed');
+  if (error.code === 'community_incomplete' && Array.isArray(error.detail.fields)) {
+    return fill(t('communityError_incomplete'), { fields: error.detail.fields.map(field => t(`communityField_${field}`)).join(', ') });
+  }
+  if (['text_too_large', 'unreadable_text', 'invalid_details', 'invalid_url'].includes(error.code)) return t(`libraryError_${error.code}`);
+  return t(OWN.has(error.code) ? `communityError_${error.code}` : 'projectActionFailed');
+}

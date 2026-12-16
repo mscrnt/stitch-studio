@@ -12,7 +12,7 @@ export type TextState = TextOrigin | 'none' | 'pending' | 'failed';
 export interface PatternText { content: string; format: TextFormat; origin: TextOrigin; language: string; unreadable: number }
 export interface Original {
   id: string; position: number; kind: 'pdf' | 'image' | 'text' | 'markdown' | 'page'; filename: string; media_type: string; sha256: string; size: number;
-  origin: 'upload' | 'paste' | 'website' | 'found'; source_url: string; added_at: string;
+  origin: 'upload' | 'paste' | 'website' | 'found' | 'community'; source_url: string; added_at: string;
 }
 interface Pattern { id: string; title: string; file_type: 'pdf' | 'images' | 'text'; images: string[]; thumbnail_path?: string }
 

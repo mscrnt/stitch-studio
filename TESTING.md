@@ -51,6 +51,13 @@ and refusals, stopping, updates from older versions, recovery from a backup, and
 behind a proxy. It takes the container options from `templates/stitch-studio.xml`; the browser
 suites of `scripts/smoke_compose.py` take them from `docker-compose.yml`. README has the commands.
 
+Starter patterns: `tests/test_starters.py` counts the stitches of each instruction with its own arithmetic and
+compares them with the text. A new or changed starter needs a new version and its own count there. Whether a pattern
+can really be made is known only after somebody made it; until then its `tested` stays `false`.
+Privacy of personal patterns: `tests/community_scenarios.py` asks every route that takes a pattern, page session or
+job id, from the app's own list, as another member and as an administrator. A new route is included by itself.
+Removing a label is checked with one that is on household patterns, copies and waiting imports of several people.
+
 Codex independently inspects actual diffs/untracked files and evidence. Keep
 review checks read-only against implementation files; ask Claude for checks that
 create build outputs, caches or fixtures. Durable detailed outputs belong in

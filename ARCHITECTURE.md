@@ -387,3 +387,73 @@ is requested until the combined reviewed state receives a specific finalization
 assignment. Owner acceptance, production changes and publishing stay separate.
 A verified local scanner/public database is normal authorized QA; the denied
 source collector remains a distinct pending permission.
+
+Subsequent resolution: the owner explicitly authorized that collector, it ran
+through an allowed normal permission prompt, and source/notice corrections were
+reviewed in ST-008 revision 3. The combined ST-007/ST-008 local commit c6db863
+was independently verified against all 916 approved file hashes. Distribution
+limitations and owner release approval remain separate from implementation.
+
+## ADR-012: curated Community and personal pattern adoptions
+
+ST-008A adds a local, authenticated Community catalog and an explicit Add to my
+library action. It is not a public social network, federation service or retail
+scraper. The existing household pattern collection keeps its IDs, access and
+behavior. Previously confirmed uploads remain household patterns; this ticket
+does not silently privatize them or make all future imports personal.
+
+There are three distinct concepts: shared household patterns, curated Community
+entries with immutable versions, and a person's independent adopted pattern.
+Keep catalog entry/version/provenance records separate from ordinary recipes.
+Adoption materializes a normal recipe and immutable revision through existing
+library services, with an explicit personal owner. Do not use an unconfirmed
+import as a permanent ownership flag or expose catalog originals as ordinary
+shared recipes. A reader can preview the catalog without adopting it.
+
+Store the catalog in the same SQLite database; use the existing content-addressed
+revision store if assets are needed. Include catalog references in backup
+validation/capture and cleanup. The first shipped collection is original text
+content with local previews; it does not need a new asset directory, remote
+requests or fetched imagery. Migrate additively after v0005, preserving all
+released migration files/checksums and existing household/project records.
+
+Personal adoptions are visible/editable only by their owner, including when the
+other reader is an administrator. Apply a common policy to list/search/results,
+counts, direct paths, request-body IDs, bulk actions, compatibility/review/chart
+routes, exports, labels and background work. An inaccessible pattern must look
+missing and cannot leak its title, body, assets or private-label names through
+shared lists/logs/statistics. Validate all IDs before a bulk write. Existing
+staged-import privacy and project ownership remain in force. Explicit managed
+administrator backups may still contain all household data, as documented;
+ordinary browsing and bulk maintenance do not gain that capability. Refuse
+account deletion while its personal patterns remain rather than reclassifying
+or orphaning them. Do not let global label removal edit somebody else's copy.
+
+Adoption is atomic, durable and idempotent per person and entry, even for two
+windows and a lost reply. Keep entry ID, adopted version and attribution with
+the copy. Edits and projects belong to that independent copy; catalog updates,
+other adoptions or administrator edits never replace them. Keep the version used
+by existing projects immutable. A later catalog version may be previewed with
+its version difference; automatic updating/merging of personal copies is outside
+this slice. Deleting a personal copy follows existing in-use refusal rules.
+An explicit later Add may create a new copy after deletion; replaying a previous
+adoption operation cannot silently recreate it.
+
+Administrators create/edit/publish/archive curated entries through this server.
+Edits publish new immutable versions with concurrency protection. Archival hides
+future discovery/adoption without invalidating existing copies or provenance.
+Stable shipped entry IDs/versions are seeded once; restart, upgrade and restore
+must preserve admin edits/archive decisions and avoid duplicate entries/copies.
+Content provenance and redistribution terms travel with previews, copies,
+supported exports and backups. The starter patterns use newly written wording
+under the repository's MIT terms; they contain no owner files or scraped text.
+They are English, US crochet terminology, and explicitly not physically tested.
+Interface localization does not imply translated pattern content. ST-107 social
+features and ST-108 private yarn-reference data remain outside this boundary.
+
+Review clarification: when a later app supplies a newer version, an untouched,
+unarchived shipped catalog entry may advance to that version automatically.
+Once an administrator authors a version, later shipped content waits instead;
+archival is always preserved. This changes the catalog default only, never a
+person's adopted copy or pinned project. The common label policy must preserve
+other people's private waiting imports as well as their personal adoptions.

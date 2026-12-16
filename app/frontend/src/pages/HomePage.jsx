@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, BookOpen, CheckCircle, Dice5,
-  FolderOpen, Github, Package, Plus, Sparkles,
+  FolderOpen, Github, LibraryBig, Package, Plus, Sparkles,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
@@ -202,6 +202,7 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
           <h1>{t('homeFirstTitle')}</h1>
           <p>{t('homeFirstText')}</p>
           <button type="button" className="project-button project-button--main" onClick={onAddRecipe}><Plus size={18} /> {t('addFirstRecipe')}</button>
+          <button type="button" className="project-button" onClick={() => onNavigate('community')}><LibraryBig size={18} /> {t('communityBrowse')}</button>
         </section>
       )}
 

@@ -46,7 +46,7 @@ function readLibraryReturnState(user) {
   }
 }
 
-export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
+export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCommunity }) {
   const { t, user, visit } = useApp();
   const { ask, tell } = useQuestions();
   const [returnState] = useState(() => readLibraryReturnState(user));
@@ -235,6 +235,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
 
   // Derived: cards are selectable if the explicit toggle is on OR ≥1 card is already checked
   const selectionMode = selectionModeActive || selectedIds.size > 0;
+  // A new word for one's own copies only is not the household's business.
+  const onlyPersonal = selectedIds.size > 0 && [...selectedIds].every(id => recipes.find(recipe => recipe.id === id)?.personal);
 
   // ── Load categories & tags ────────────────────────────────────────────────
   useEffect(() => {
@@ -649,6 +651,11 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 {t('addFirstRecipe')}
               </button>
             )}
+            {!hasActiveFilters && (
+              <button className="library-empty-btn secondary" onClick={onCommunity}>
+                {t('communityBrowse')}
+              </button>
+            )}
             {hasActiveFilters && (
               <button className="library-empty-btn secondary" onClick={clearFilters}>
                 {t('clearFiltersBtn')}
@@ -734,6 +741,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 label={t('tagsLabel')}
                 values={bulkTags}
                 onChange={setBulkTags}
+                personal={onlyPersonal}
                 onChanged={refreshTaxonomy}
               />
               <TaxonomyField
@@ -741,6 +749,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 label={t('category')}
                 values={bulkCats}
                 onChange={setBulkCats}
+                personal={onlyPersonal}
                 onChanged={refreshTaxonomy}
               />
               {bulkError && <p className="project-error" role="alert">{bulkError}</p>}

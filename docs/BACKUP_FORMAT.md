@@ -18,6 +18,9 @@ compression, so a checker never has to unpack anything that could grow.
 | `files/stock/…` | Pictures in the stash, named after their hash |
 | `files/branding/…` | The household's own icon |
 
+The database holds the Community catalog with all its versions and terms, and whose the personal copies are. After a
+restore they are private again, and the app does not add or change anything in the catalog that is already there.
+
 The database and the files are from one moment: files that the library changes are
 copied under the same locks that every change takes.
 

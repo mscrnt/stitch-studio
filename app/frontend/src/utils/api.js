@@ -173,8 +173,8 @@ export async function fetchTagDetails() {
   if (!res.ok) throw new Error('Failed to load tags');
   return res.json();
 }
-export async function addCategory(name) {
-  const res = await fetch(`${API_BASE}/categories`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({name}) });
+export async function addCategory(name, personal = false) {
+  const res = await fetch(`${API_BASE}/categories`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({ name, ...(personal ? { personal } : {}) }) });
   if (!res.ok) throw new Error('Failed to add category');
   return res.json();
 }
@@ -184,8 +184,8 @@ export async function deleteCategory(name) {
   if (!res.ok) throw new Error('Failed to delete category');
   return res.json();
 }
-export async function addTag(name) {
-  const res = await fetch(`${API_BASE}/tags`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({name}) });
+export async function addTag(name, personal = false) {
+  const res = await fetch(`${API_BASE}/tags`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({ name, ...(personal ? { personal } : {}) }) });
   if (!res.ok) throw new Error('Failed to add tag');
   return res.json();
 }

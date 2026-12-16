@@ -104,25 +104,25 @@ def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_us
     def scalar(sql: str, params: tuple = ()):
         return conn.execute(sql, params).fetchone()["value"]
 
-    # An import that is still waiting is private, and so are the words only it uses.
-    shared = "NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')"
-    recipes = scalar(f"SELECT COUNT(*) as value FROM recipes WHERE id {shared}")
+    from app.recipes import labels
+    from app.recipes.visibility import in_library
+
+    # The same patterns and labels that this person finds in the library. What is somebody else's alone is not even counted.
+    mine = (current_user["id"],)
+    recipes = scalar(f"SELECT COUNT(*) as value FROM recipes WHERE {in_library('id')}", mine)
     yarns  = scalar("SELECT COUNT(*) as value FROM yarns")
     users  = scalar("SELECT COUNT(*) as value FROM users")
     projects = dict.fromkeys((*OPEN_STATUSES, *ENDED_STATUSES), 0)
     projects.update({row["status"]: row["value"] for row in conn.execute(
         "SELECT status, COUNT(*) AS value FROM project_sessions WHERE user_id=? GROUP BY status", (current_user["id"],))})
     total_projects = sum(projects.values())
-    categories, tags = (scalar(
-        f"SELECT COUNT(*) as value FROM {table} x WHERE NOT EXISTS (SELECT 1 FROM {links} l WHERE l.{column}=x.id) "
-        f"OR EXISTS (SELECT 1 FROM {links} l WHERE l.{column}=x.id AND l.recipe_id {shared})")
-        for table, links, column in (("categories", "recipe_categories", "category_id"), ("tags", "recipe_tags", "tag_id")))
+    categories, tags = (len(labels.listed(conn, kind, current_user)) for kind in ("category", "tag"))
     items = scalar("SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL")
     recipes_with_categories = scalar(
-        f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_categories WHERE recipe_id {shared}"
+        f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_categories WHERE {in_library('recipe_id')}", mine
     )
     recipes_with_tags = scalar(
-        f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_tags WHERE recipe_id {shared}"
+        f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_tags WHERE {in_library('recipe_id')}", mine
     )
     yarn_colours = scalar("SELECT COUNT(*) as value FROM yarn_colours")
     inventory_yarn_items = scalar(

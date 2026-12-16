@@ -20,7 +20,7 @@ from app.projects.service import _fields, _text
 
 # What belongs to a person and is gone with the account. Everything else keeps the account from being deleted.
 PERSONAL = ("sessions", "recipe_viewer_progress", "app_navigation_progress", "recipe_knitting_tools", "app_knitting_tools",
-            "github_release_reads", "announcement_reads", "product_drafts")
+            "github_release_reads", "announcement_reads", "product_drafts", "community_requests", "community_adoptions")
 
 
 def _public(row) -> dict:
@@ -135,18 +135,18 @@ def _keeps(conn, user_id: str) -> bool:
     """Whether something in the library still belongs to this person or tells what they did."""
     return any(conn.execute(f"SELECT 1 FROM {table} WHERE {column}=?", (user_id,)).fetchone() for table, column in (
         ("project_sessions", "user_id"), ("project_feedback", "user_id"), ("annotations", "user_id"), ("project_legacy_state", "user_id"), ("stock_movements", "actor_id"),
-        ("stock_operations", "actor_id")))
+        ("stock_operations", "actor_id"), ("pattern_owners", "user_id")))
 
 
 def delete_user(user_id: str, admin: dict = Depends(require_admin)):
-    """Only an account that was turned off first, and only when no project, note or stock history belongs to it."""
-    from app.recipes import importing
+    """Only an account that was turned off first, and only when no project, personal pattern, note or stock history belongs to it."""
+    from app.recipes import importing, labels
 
     def check(conn, target):
         if target["disabled_at"] is None:
             fail(409, "still_active", "Turn this account off first")
         if _keeps(conn, user_id):
-            fail(409, "has_history", "This account has projects, notes or stock history. Leave it turned off instead.")
+            fail(409, "has_history", "This account has patterns, projects, notes or stock history of its own. Leave it turned off instead.")
 
     with _change(admin, "account_deleted", user_id, only_check=True) as (conn, target):
         check(conn, target)
@@ -155,5 +155,6 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
         check(conn, target)
         for table in PERSONAL:
             conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+        labels.forget(conn, user_id)
         conn.execute("DELETE FROM users WHERE id=?", (user_id,))
     return {"message": "User deleted"}

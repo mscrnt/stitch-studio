@@ -327,10 +327,10 @@ def create_project(data: dict = Body(...), current_user: dict = Depends(get_curr
         fail(400, "invalid_request", "A new project is either planned or active")
     revision_id, creation_key = data.get("revision_id"), data.get("creation_key")
     recipe_id = _text(data.get("recipe_id"), "recipe_id", 200, required=True)
-    from app.recipes import importing
+    from app.recipes import visibility
 
     with database() as conn:
-        importing.require_confirmed(conn, [recipe_id], current_user)
+        visibility.require_confirmed(conn, [recipe_id], current_user)
     project_id = start(
         current_user, recipe_id,
         revision_id=None if revision_id is None else _text(revision_id, "revision_id", 64),

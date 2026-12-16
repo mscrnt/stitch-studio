@@ -20,6 +20,7 @@ import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
 import { Dialog, useDialog, useDirty, useQuestions } from '../components/dialog.tsx';
 import { isCurrent } from '../offline/visit.ts';
 import TaxonomyField from '../components/TaxonomyManager';
+import { CopyOrigin } from '../community/Pattern.tsx';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
 
@@ -1309,7 +1310,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       </div>
 
       {exporting && (
-        <ExportDialog subject={exporting} title={recipe.title} kind={recipe.file_type}
+        <ExportDialog subject={exporting} terms={!!recipe.community} title={recipe.title} kind={recipe.file_type}
           hasText={exporting.hasText ?? hasText} onClose={() => setExporting(null)} />
       )}
       {historyOpen && !exporting && (
@@ -2470,6 +2471,7 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
 
       <h2 className="viewer-title">{recipe.title}</h2>
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
+      {recipe.personal && <CopyOrigin origin={recipe.community} />}
       {recipe.details && <DetailsList value={recipe.details} />}
       {recipe.missing_fonts?.length > 0 && <p className="project-note">{fill(t('missingFonts'), { names: recipe.missing_fonts.join(', ') })}</p>}
       {(recipe.text_state === 'none' || recipe.text_state === 'failed') && (
@@ -2562,6 +2564,7 @@ function EditModal({ t, recipe, onClose, onSaved }) {
             label={t('categoryLabel')}
             values={selCats}
             onChange={setSelCats}
+            personal={recipe.personal}
           />
 
           <TaxonomyField
@@ -2569,6 +2572,7 @@ function EditModal({ t, recipe, onClose, onSaved }) {
             label={t('tagsLabel')}
             values={selTags}
             onChange={setSelTags}
+            personal={recipe.personal}
           />
           {stated && <details className="iw-details" open={Object.values(stated).some(Boolean)}>
             <summary>{t('detailsTitle')}</summary>

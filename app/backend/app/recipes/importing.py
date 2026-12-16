@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from anyio import from_thread
-from fastapi import BackgroundTasks, Body, Depends, File, Form, Request, UploadFile
+from fastapi import BackgroundTasks, Body, Depends, File, Form, UploadFile
 
 from app.auth.service import get_current_user
 from app.core import outbound, webdata
@@ -31,6 +31,7 @@ from app.projects.service import _fields, _text, database
 from app.recipes import details, originals, search, texts, webpage
 from app.recipes import files as library
 from app.recipes.repository import _get_recipe_full, _save_cats_tags, _unique_recipe_dir
+from app.recipes.visibility import in_library
 
 NOTE = ".import.json"
 TEXT_TYPES = {".txt": ("text", "text/plain"), ".md": ("markdown", "text/markdown"), ".markdown": ("markdown", "text/markdown")}
@@ -157,37 +158,6 @@ def _staged(conn, recipe_id: str, user: dict) -> dict:
     if not row:
         fail(404, "import_not_found", "This import is no longer waiting")
     return dict(row)
-
-
-def private_until_confirmed(request: Request) -> None:
-    """For every route about one pattern: somebody else's waiting import does not exist, administrators included."""
-    recipe_id = request.path_params.get("recipe_id")
-    if not recipe_id or request.url.path.startswith("/api/import/"):   # those find only the person's own anyway
-        return
-    with database() as conn:
-        row = conn.execute("SELECT user_id FROM import_queue WHERE recipe_id=? AND status='staged' AND user_id<>''", (recipe_id,)).fetchone()
-    if row and get_current_user(request)["id"] != row["user_id"]:
-        fail(404, "pattern_not_found", "Pattern not found")
-
-
-def require_confirmed(conn, recipe_ids: list[str], user: dict) -> None:
-    """For patterns that a request names in its body. Call this before the first change, with all of them.
-
-    Somebody else's waiting import gets the answer of a pattern that does not exist. The person's own
-    is refused as well: it can be changed where it waits, and belongs to the household once confirmed.
-    """
-    gone, waiting = [], []
-    for recipe_id in recipe_ids:
-        row = conn.execute("SELECT q.user_id AS importer FROM recipes r LEFT JOIN import_queue q ON q.recipe_id=r.id AND q.status='staged' "
-                           "WHERE r.id=?", (recipe_id,)).fetchone()
-        if not row or row["importer"] not in (None, "", user["id"]):
-            gone.append(recipe_id)
-        elif row["importer"] is not None:
-            waiting.append(recipe_id)
-    if gone:
-        fail(404, "pattern_not_found", "Pattern not found", recipe_ids=gone)
-    if waiting:
-        fail(409, "pattern_not_ready", "Finish importing this pattern first", recipe_ids=waiting)
 
 
 _PROPOSALS = {
@@ -357,10 +327,10 @@ def queue(current_user: dict = Depends(get_current_user)):
     return {"items": items, "count": len(items)}
 
 
-def _duplicates(conn, recipe_id: str, content_hash: str, title: str, address: str = "") -> dict:
-    """Patterns in the library with the same files, the same source address or the same name."""
-    visible = "id<>? AND id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')"
-    rows = lambda where, *values: [dict(row) for row in conn.execute(f"SELECT id, title FROM recipes WHERE {visible} AND {where}", (recipe_id, *values))]
+def _duplicates(conn, user: dict, recipe_id: str, content_hash: str, title: str, address: str = "") -> dict:
+    """Patterns in this person's library with the same files, the same source address or the same name."""
+    rows = lambda where, *values: [dict(row) for row in conn.execute(
+        f"SELECT id, title FROM recipes WHERE id<>? AND {in_library('id')} AND {where}", (recipe_id, user["id"], *values))]
     return {"content_duplicates": rows("content_hash<>'' AND content_hash=?", content_hash),
             "source_duplicates": rows("id IN (SELECT recipe_id FROM pattern_details WHERE source_url=?)", address) if address else [],
             "title_duplicates": rows("LOWER(title)=LOWER(?)", title.strip()) if title.strip() else []}
@@ -372,13 +342,13 @@ async def check_duplicate(files: list[UploadFile] = File(...), title: str = Form
 
     received = await _received(files)
     with database() as conn:
-        return _duplicates(conn, "", originals.content_hash([hashlib.sha256(data).hexdigest() for _, data in received]), title)
+        return _duplicates(conn, current_user, "", originals.content_hash([hashlib.sha256(data).hexdigest() for _, data in received]), title)
 
 
 def staged_duplicates(recipe_id: str, title: str = "", current_user: dict = Depends(get_current_user)):
     with database() as conn:
         staged = _staged(conn, recipe_id, current_user)
-        return _duplicates(conn, recipe_id, staged["content_hash"], title, details.read(conn, recipe_id)["source_url"])
+        return _duplicates(conn, current_user, recipe_id, staged["content_hash"], title, details.read(conn, recipe_id)["source_url"])
 
 
 def confirm(recipe_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):

@@ -1,7 +1,8 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access] [--part NAME] [--port 18188]
-                                    [--image NAME] [--no-build] [--output DIR] [--keep]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community]
+                                    [--part NAME] [--port 18188] [--image NAME] [--no-build]
+                                    [--upgrade-from IMAGE] [--output DIR] [--keep]
 
 Builds the image, or with --no-build tests the one that is there, and runs
 docker-compose.yml under a throwaway project name, image name, environment file and volume;
@@ -18,7 +19,11 @@ installations and goes on working in the restored one. "offline" checks projects
 answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
 time, each with its own container on the next port; --part runs only the named one and can
 be repeated. "access" uses every dialog with the keyboard alone and measures all pages as
-they are drawn: contrast in every palette, sizes on a phone, and all six languages. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
+they are drawn: contrast in every palette, sizes on a phone, and all six languages. "community"
+reads and adds starter patterns, looks after the catalog, and restores a backup with two
+personal copies into an empty volume; with --upgrade-from it begins on an older image and
+compares every record and file after the upgrade. Needs Docker, `npm ci` in app/frontend and
+`npx playwright install chromium`.
 """
 import argparse
 import hashlib
@@ -146,10 +151,11 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
+    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the community suite begins with this older image")
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
@@ -165,7 +171,13 @@ def main():
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS")) and key != "TZ"}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
-    (work / "image.yml").write_text(f"services:\n  app:\n    image: {options.image}\n", encoding="utf-8")
+    if options.upgrade_from and options.suite != "community":
+        parser.error("--upgrade-from belongs to the community suite")
+
+    def use(image):
+        (work / "image.yml").write_text(f"services:\n  app:\n    image: {image}\n", encoding="utf-8")
+
+    use(options.image)
     compose = ["docker", "compose", "--env-file", str(work / "smoke.env"), "-p", project,
                "-f", str(ROOT / "docker-compose.yml"), "-f", str(work / "image.yml")]
     container = f"{project}-app-1"
@@ -176,10 +188,61 @@ def main():
 
     def browser(phase, port=None):
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
-                  "access": "test-access-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / ("library" if options.suite == "library" else "pattern.pdf")), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
+
+    def restore_into(into, file):
+        """The documented command, for the empty volume of another project name."""
+        result = subprocess.run([*into, "run", "--rm", "--no-deps", "-T", "-v", f"{file.as_posix()}:/backup.zip:ro", "--entrypoint", "python", "app",
+                                 "-m", "app.cli", "restore-backup", "/backup.zip"], capture_output=True, text=True, encoding="utf-8", env=clean, stdin=subprocess.DEVNULL)
+        return {"exit": result.returncode, "said": [line for line in (result.stdout + result.stderr).splitlines() if not line.lstrip().startswith(("Container", "Network", "Volume"))]}
+
+    def look(name):
+        return json.loads(run("docker", "exec", "-i", name, "python", "-", input=INVENTORY))
+
+    def upgrade():
+        """A household on the older image, then the new one on the same volume, started three times."""
+        use(options.upgrade_from)
+        run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+        evidence["upgraded_from"] = run("docker", "inspect", "-f", "{{.Image}}", container)
+        browser("earlier")
+        run(*compose, "stop", "app", env=clean)   # the browser has left, and nothing is written any more
+        run(*compose, "start", "app", env=clean)
+        run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+        before = look(container)
+        use(options.image)
+        run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+        after = look(container)
+        different = {name for name in before["tables"] if before["tables"][name] != after["tables"][name]}
+        assert different == {"schema_migrations"} and before["files"] == after["files"] and before["library"] == after["library"], different
+        new = {name: count for name, (count, _) in after["tables"].items() if name not in before["tables"]}
+        assert new == {"community_entries": 6, "community_versions": 6, "pattern_owners": 0, "label_owners": 0, "community_adoptions": 0, "community_requests": 0}, new
+        for _ in range(2):
+            run(*compose, "restart", env=clean)
+            run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+            assert look(container) == after, "another start changed something"
+        evidence["upgrade"] = {"schema": [before["schema"], after["schema"]], "same_tables": len(before["tables"]) - 1, "same_files": len(before["files"]), "new_tables": new}
+
+    def restore_community():
+        """The backup with the catalog and two personal copies, in a volume that was empty."""
+        saved = output / "community-backup.zip"
+        (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+        second = ["docker", "compose", "--env-file", str(work / "restored.env"), "-p", f"{project}-restored", *compose[compose.index("-f"):]]
+        try:
+            evidence["restore"] = restore_into(second, saved)
+            assert evidence["restore"]["exit"] == 0, evidence["restore"]
+            run(*second, "up", "-d", "--no-build", "--wait", env=clean)
+            before, restored = look(container), look(f"{project}-restored-app-1")
+            different = [name for part in ("tables", "files") for name in {**before[part], **restored[part]} if before[part].get(name) != restored[part].get(name)]
+            assert set(different) <= {"app_navigation_progress"} and before["library"] != restored["library"], different
+            evidence["same_in_both"] = {"tables": {name: count for name, (count, _) in restored["tables"].items()}, "files": len(restored["files"])}
+            browser("restored", options.port + 1)
+        finally:
+            saved.unlink(missing_ok=True)   # made-up people, but a backup all the same
+            if not options.keep:
+                run(*second, "down", "-v", "--remove-orphans", check=False, env=clean)
 
     def restore_elsewhere():
         """The steps of the README, with the file that the browser downloaded. The second project name gives a second, empty volume."""
@@ -187,27 +250,19 @@ def main():
         (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
         second, third = (["docker", "compose", "--env-file", str(work / "restored.env"), "-p", name, *compose[compose.index("-f"):]] for name in (other, f"{other}-again"))
 
-        def restore(file, into=second):
-            result = subprocess.run([*into, "run", "--rm", "--no-deps", "-T", "-v", f"{file.as_posix()}:/backup.zip:ro", "--entrypoint", "python", "app",
-                                     "-m", "app.cli", "restore-backup", "/backup.zip"], capture_output=True, text=True, encoding="utf-8", env=clean, stdin=subprocess.DEVNULL)
-            return {"exit": result.returncode, "said": [line for line in (result.stdout + result.stderr).splitlines() if not line.lstrip().startswith(("Container", "Network", "Volume"))]}
-
-        def look(name):
-            return json.loads(run("docker", "exec", "-i", name, "python", "-", input=INVENTORY))
-
         def written(name):
             return run("docker", "logs", name) + run("docker", "exec", name, "sh", "-c", "cat /data/logs/*.log")
 
         try:
             before = look(container)
             evidence["check_in_running_app"] = run("docker", "exec", container, "sh", "-c", "python -m app.cli check-backup \"$(ls -d /data/backups/full/*.zip | tail -1)\"").splitlines()
-            evidence["restore_damaged"] = restore(damaged)
+            evidence["restore_damaged"] = restore_into(second, damaged)
             assert evidence["restore_damaged"]["exit"] == 1, evidence["restore_damaged"]
             evidence["left_by_damaged"] = run("docker", "run", "--rm", "--entrypoint", "ls", "-v", f"{other}_stitch-data:/data", options.image, "-A", "/data")
             assert evidence["left_by_damaged"] == "", evidence["left_by_damaged"]
-            evidence["restore"] = restore(saved)
+            evidence["restore"] = restore_into(second, saved)
             assert evidence["restore"]["exit"] == 0, evidence["restore"]
-            evidence["restore_again"] = restore(saved)
+            evidence["restore_again"] = restore_into(second, saved)
             assert evidence["restore_again"]["exit"] == 1 and "not empty" in "".join(evidence["restore_again"]["said"]), evidence["restore_again"]
             run(*second, "up", "-d", "--no-build", "--wait", env=clean)
             restored = look(f"{other}-app-1")
@@ -231,7 +286,7 @@ def main():
             run(*second, "up", "-d", "--no-build", "--wait", env=clean)
             browser("moved")
             logs += written(f"{other}-app-1")
-            evidence["restore_third"] = restore(saved, third)["exit"]
+            evidence["restore_third"] = restore_into(third, saved)["exit"]
             run(*second, "stop", "app", env=clean)
             run(*third, "up", "-d", "--no-build", "--wait", env=clean)
             third_name = look(f"{other}-again-app-1")["library"]
@@ -317,8 +372,12 @@ networks:
             return
         if not options.no_build:
             run(*compose, "build", "app", env=clean)
+        if options.upgrade_from:
+            upgrade()
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
+        if options.suite == "community" and not options.upgrade_from:
+            browser("earlier")
         browser("before")
         if options.suite == "household":
             restore_elsewhere()
@@ -346,6 +405,8 @@ networks:
             evidence["exports"] = check_exports(output / "downloads", json.loads((output / "facts.json").read_text("utf-8")), lambda data: subprocess.run(
                 ["docker", "exec", "-i", container, "pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=data, capture_output=True, check=True).stdout.decode("utf-8"))
         browser("after")
+        if options.suite == "community":
+            restore_community()
         evidence["health"] = run("docker", "inspect", "-f", "{{.State.Health.Status}}", container)
         evidence["integrity_check"] = inside(
             "python -c \"import sqlite3; print(sqlite3.connect('file:/data/recipes.db?mode=ro', uri=True)"

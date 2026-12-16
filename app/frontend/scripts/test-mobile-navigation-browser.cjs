@@ -96,7 +96,7 @@ let browser;
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [index, view] of [[0, 'stats'], [1, 'help'], [2, 'settings']]) {
+  for (const [index, view] of [[0, 'community'], [1, 'stats'], [2, 'help'], [3, 'settings']]) {
     await main.last().click();
     await page.locator('.app-menu-item').nth(index).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
@@ -120,7 +120,7 @@ let browser;
   await page.locator('.surface-view[data-uploads="2"]').waitFor();
   assert(await page.locator('.collection-compact-search-inner').evaluate(el=>el.scrollWidth<=el.clientWidth),'compact search and Add fit together');
   await page.evaluate(()=>window.scrollTo(0,0));
-  for (const [index, action] of [[0, 'import'], [1, 'yarn'], [2, 'tool']]) {
+  for (const [index, action] of [[0, 'import'], [2, 'yarn'], [3, 'tool']]) {
     await main.last().click();
     await page.locator('.app-menu-create').click();
     await page.locator('.add-menu-item').nth(index).click();

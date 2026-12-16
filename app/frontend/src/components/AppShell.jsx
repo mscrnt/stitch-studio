@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Wrench, X,
+  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, LibraryBig, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import WorkQueueDock from './WorkQueueDock';
@@ -11,7 +11,7 @@ import './AppShell.css';
 
 const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
 
-function AddActionMenu({ open, variant, onClose, onImportRecipe, onAddYarn, onAddTool }) {
+function AddActionMenu({ open, variant, onClose, onImportRecipe, onCommunity, onAddYarn, onAddTool }) {
   const { t } = useApp();
   const ref = useRef(null);
   useDialog(ref, { open, onClose, modal: false });
@@ -20,6 +20,7 @@ function AddActionMenu({ open, variant, onClose, onImportRecipe, onAddYarn, onAd
 
   const actions = [
     { icon: <Import size={18} />, label: t('importRecipe') || t('importWizardTitle'), sub: t('importRecipeHint') || t('workThroughFolder'), onClick: onImportRecipe },
+    { icon: <LibraryBig size={18} />, label: t('communityTitle'), sub: t('navCommunityHint'), onClick: onCommunity },
     { icon: <PackagePlus size={18} />, label: t('addYarn'), sub: t('navAddYarnHint'), onClick: onAddYarn },
     { icon: <Wrench size={18} />, label: t('addToolToInventory'), sub: t('navAddToolHint'), onClick: onAddTool },
   ];
@@ -57,6 +58,7 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
   if (!open) return null;
 
   const items = [
+    { key: 'community', icon: <LibraryBig size={18} />, label: t('communityTitle') },
     { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
     { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
     { key: 'settings', icon: <Settings size={18} />, label: t('settings') },
@@ -342,7 +344,7 @@ function MobileNav({
         {items[2].icon}
         <span>{t('navInventoryShort')}</span>
       </button>
-      <button className={`mobile-nav-item-main ${['settings', 'stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
+      <button className={`mobile-nav-item-main ${['community', 'settings', 'stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
         <Menu size={21} />
         <span>{t('navMenu')}</span>
       </button>
@@ -356,6 +358,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
     { key: 'home', icon: <Home size={19} />, label: t('navHome') },
     { key: 'projects', icon: <FolderHeart size={19} />, label: t('tabProjects') },
     { key: 'recipes', icon: <BookOpen size={19} />, label: t('tabRecipes') },
+    { key: 'community', icon: <LibraryBig size={19} />, label: t('navCommunity') },
     { key: 'inventory', icon: <Boxes size={19} />, label: t('tabInventory') },
   ];
   const secondary = [
@@ -592,6 +595,7 @@ export default function AppShell({
         variant="responsive"
         onClose={() => setAddOpen(false)}
         onImportRecipe={onImportRecipe || onImportFolder || onAddRecipe}
+        onCommunity={() => onNavigate('community')}
         onAddYarn={onAddYarn}
         onAddTool={onAddTool}
       />

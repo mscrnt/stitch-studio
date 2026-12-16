@@ -67,7 +67,7 @@ const settled = page => page.evaluate(() => Promise.all(document.getAnimations()
 const viewsOf = facts => ({
   home: {}, projects: {}, workbench: { activeView: 'projects', projectId: facts.project }, recipes: {},
   pattern: { activeView: 'recipes', recipeId: facts.recipes[0] }, photo: { activeView: 'recipes', recipeId: facts.recipes[1] },
-  inventory: {}, yarnDatabase: {}, shopping: {}, calculators: {}, settings: {}, stats: {}, help: {},
+  community: {}, inventory: {}, yarnDatabase: {}, shopping: {}, calculators: {}, settings: {}, stats: {}, help: {},
 });
 
 const found = {};

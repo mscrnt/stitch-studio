@@ -1,0 +1,33 @@
+/* Community patterns. Page, buttons, fields and dialogs come from projects.css and stash.css. */
+.community-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 12px; margin: 20px 0; }
+.community-filters > :first-child { grid-column: 1 / -1; }
+.community-page > .project-error { margin-bottom: 14px; }
+.community-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.community-list li { display: grid; min-width: 0; }
+.community-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--card-bg); color: var(--text-secondary); box-shadow: var(--shadow-sm); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.community-card strong { color: var(--text-primary); font: 600 20px/1.25 'Playfair Display', Georgia, serif; }
+.community-card small { font-size: 14px; }
+.community-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; font-size: 13px; }
+.community-mine { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; }
+.community-new { margin-top: 20px; }
+@media (max-width: 899px) { .community-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 400px) { .community-filters .project-field > span { font-size: 14px; } }
+@media (hover: hover) { .community-card:hover { border-color: var(--accent); } }
+
+.community-untested { display: flex; align-items: flex-start; gap: 10px; }
+.community-untested svg { flex: none; margin-top: 2px; }
+.project-dialog-body .project-note:not(.community-untested) > svg, .project-dialog-body .project-hint > svg { display: inline; vertical-align: -3px; }
+.community-terms p { margin: 10px 0 0; overflow-wrap: anywhere; }
+.community-terms .community-terms-text { white-space: pre-wrap; font-size: 14px; }
+.community-text { min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.community-text .recipe-markdown { --reader-size: 16px; }
+.community-other > :not(summary) { margin-top: 12px; }
+.community-versions { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+
+.copy-origin { display: grid; gap: 6px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 14px; }
+.copy-origin p { margin: 0; overflow-wrap: anywhere; }
+.copy-origin > p:first-child { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-weight: 600; }
+.recipe-card-own { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; color: var(--text-secondary); font-size: 12px; font-weight: 600; }

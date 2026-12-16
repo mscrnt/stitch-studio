@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "craft": "crochet",
+  "language": "en",
+  "attribution": "Stitch Studio starter collection",
+  "terms_name": "MIT License",
+  "terms_file": "TERMS.txt",
+  "permission": "Original instructions written for Stitch Studio and offered under the MIT License. No text or picture comes from another pattern.",
+  "details": {
+    "source_name": "Stitch Studio starter collection",
+    "designer": "Stitch Studio starter collection",
+    "terminology": "us"
+  },
+  "entries": [
+    {
+      "id": "stitch-studio/sc-mug-rug",
+      "version": 1,
+      "title": "Single Crochet Mug Rug",
+      "summary": "A small rectangle to practise counted rows, straight edges and a simple border.",
+      "file": "mug-rug.md",
+      "sha256": "5bbd21a3aa8f003ed419292a186d3fab92d0a36b50df08b6c3c904fa0b571049",
+      "tested": false,
+      "details": {
+        "difficulty": "beginner",
+        "materials": "Medium weight (worsted) cotton yarn, yarn needle, 2 stitch markers",
+        "hook_sizes": "5 mm (US H-8), or what suits your yarn",
+        "gauge": "No gauge to match. Measure your own first rows.",
+        "dimensions": "16 stitches by 18 rows plus border; the size depends on your yarn, hook and gauge"
+      }
+    },
+    {
+      "id": "stitch-studio/moss-dishcloth",
+      "version": 1,
+      "title": "Moss Stitch Dishcloth",
+      "summary": "A soft cloth of single crochets and chain spaces, with one row that repeats.",
+      "file": "moss-dishcloth.md",
+      "sha256": "5acb357f4f846e8248ca384a27b722802be4cc128388d440332ba7501ea9383e",
+      "tested": false,
+      "details": {
+        "difficulty": "beginner",
+        "materials": "Medium weight (worsted) cotton yarn, yarn needle",
+        "hook_sizes": "5 mm (US H-8), or what suits your yarn",
+        "gauge": "No gauge to match. Measure the width after about 10 rows.",
+        "dimensions": "15 sc by 30 rows plus border; the size depends on your yarn, hook and gauge"
+      }
+    },
+    {
+      "id": "stitch-studio/granny-square",
+      "version": 1,
+      "title": "Classic Granny Square",
+      "summary": "Joined rounds of three-stitch groups with clear corners and a repeat you can continue.",
+      "file": "granny-square.md",
+      "sha256": "3ae86b3bb8c6cc788e59fd7452558a1bb25a114fd2832ca203a90280044eef6b",
+      "tested": false,
+      "details": {
+        "difficulty": "easy",
+        "materials": "Any yarn, in one or more colours; yarn needle",
+        "hook_sizes": "The size on the yarn's label, for example 5 mm (US H-8) for worsted yarn",
+        "gauge": "No gauge for one square. Squares that you join need the same yarn and hook.",
+        "dimensions": "4 rounds plus edge, 17 sc on each side; the size depends on your yarn, hook and gauge"
+      }
+    },
+    {
+      "id": "stitch-studio/ribbed-headband",
+      "version": 1,
+      "title": "Ribbed Headband",
+      "summary": "Stretchy ribs in the back loop, fitted to your own head and joined with a seam.",
+      "file": "ribbed-headband.md",
+      "sha256": "d7a381a75dc55f8f41d64c651be2bdbe7b9a3588e92d6a377cb86a4a8d81e010",
+      "tested": false,
+      "details": {
+        "difficulty": "easy",
+        "materials": "Soft, springy medium weight (worsted) yarn, yarn needle, tape measure, 2 stitch markers",
+        "hook_sizes": "5 mm (US H-8), or what suits your yarn",
+        "gauge": "No gauge to match. You fit the length on your head.",
+        "dimensions": "12 stitches wide, as long as fits you"
+      }
+    },
+    {
+      "id": "stitch-studio/drawstring-pouch",
+      "version": 1,
+      "title": "Drawstring Pouch",
+      "summary": "Two panels, a seam on three sides, an open top and a cord through a row of holes.",
+      "file": "drawstring-pouch.md",
+      "sha256": "ceb75b37b063ebe68b70e1d457d514e3b8ce7483bfb6c6c6fc273c0152444e56",
+      "tested": false,
+      "details": {
+        "difficulty": "easy",
+        "materials": "Medium weight (worsted) yarn, yarn needle, 4 stitch markers",
+        "hook_sizes": "4.5 mm (US 7), or what suits your yarn",
+        "gauge": "No gauge to match. Both panels need the same tension.",
+        "dimensions": "20 stitches by 24 rows for each panel; the size depends on your yarn, hook and gauge"
+      }
+    },
+    {
+      "id": "stitch-studio/amigurumi-ball",
+      "version": 1,
+      "title": "Amigurumi Practice Ball",
+      "summary": "Counted increase, even and decrease rounds, stuffing and a neatly closed hole.",
+      "file": "amigurumi-ball.md",
+      "sha256": "a3edfb1813db730106d2f922d94ee3e4ef15eec6856b5fb6752fe4c997ab315b",
+      "tested": false,
+      "details": {
+        "difficulty": "easy",
+        "materials": "Smooth light yarn, washable toy stuffing, stitch marker, yarn needle",
+        "hook_sizes": "1 or 2 sizes smaller than the yarn's label, for example 3.5 mm (US E-4) with worsted yarn",
+        "gauge": "Gauge does not matter, but the fabric must be dense.",
+        "dimensions": "30 stitches around at the widest; the size depends on your yarn, hook and gauge"
+      }
+    }
+  ]
+}

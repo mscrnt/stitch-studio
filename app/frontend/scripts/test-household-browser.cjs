@@ -333,7 +333,7 @@ async function before(browser) {
     await refused(tablet, 'account is turned off');
     const box = await manage(admin, 'nora', 'Delete account');
     await button(box, 'Delete account').click();
-    await box.getByText('has projects, notes or stock history').waitFor();
+    await box.getByText('has patterns of its own, projects, notes or stock history').waitFor();
     await fits(admin, 'delete');
     await shot(admin, 'desktop-05-delete-refused');
     await button(box, 'Cancel').click();

@@ -601,13 +601,10 @@ class ProjectScenarios(Household):
         shared = ("recipes", "categories", "tags", "recipes_with_categories", "recipes_with_tags", "uncategorized_recipes")
         # Somebody's import that is still waiting is nobody else's business, and no pattern of the household yet.
         waiting = self.ok(self.ana.post("/api/import/text", json={"title": "Secret hat", "text": "Round 1: 6 sc"}))["recipe_id"]
-        for table, links, column in (("categories", "recipe_categories", "category_id"), ("tags", "recipe_tags", "tag_id")):
-            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                made = conn.execute(f"INSERT INTO {table} (name) VALUES (?)", (new_id(),)).lastrowid
-                conn.execute(f"INSERT INTO {links} (recipe_id, {column}) VALUES (?,?)", (waiting, made))
-        for client in (cleo, self.admin, self.ana):
+        self.ok(self.ana.put(f"/api/recipes/{waiting}", data={"title": "Secret hat", "categories": new_id(), "tags": new_id()}))
+        for client, words in ((cleo, 0), (self.admin, 0), (self.ana, 1)):   # only she knows the new category and the new tag
             now = self.ok(client.get("/api/stats"))
-            self.assertEqual([now[key] for key in shared], [empty[key] for key in shared])
+            self.assertEqual([now[key] for key in shared], [empty[key] + words * (key in ("categories", "tags")) for key in shared])
 
     def test_writes_need_the_csrf_token(self):
         project = self.project(self.pattern())["id"]

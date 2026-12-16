@@ -671,7 +671,9 @@ def check_move(image, options, port):
                "-v", f"{RUN}-next:/data", *handed_over, "--entrypoint", "python", image, "-m", "app.cli", action, "/backup.zip")
     new = Box(image, "next", port).start()   # at the address of the old one
     after = new.stored()
-    same_rows(rows, after, except_for=("sessions", "app_settings", "user_action_log", "backup_runs", "product_drafts"))
+    same_rows(rows, after, except_for=("sessions", "app_settings", "user_action_log", "backup_runs", "product_drafts", "schema_migrations"))
+    steps = [stored["tables"]["schema_migrations"] for stored in (rows, after)]   # the new version may add its own after those of the backup
+    equal(steps[1][:len(steps[0])], steps[0], "the upgrades that the backup had")
 
     def library(stored):
         return next(row["value"] for row in stored["tables"]["app_settings"] if row["key"] == "'library_id'")

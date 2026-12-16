@@ -19,6 +19,7 @@ from fastapi import Depends
 from fastapi.responses import Response, StreamingResponse
 
 from app.auth.service import get_current_user
+from app.community import adoption
 from app.core.paths import DATA_DIR
 from app.projects import revisions
 from app.projects import service as projects
@@ -72,7 +73,7 @@ def pattern(conn, recipe_id: str) -> dict:
             "details": details.read(conn, recipe_id), **_labels(conn, recipe_id), "originals": originals.available(conn, recipe_id),
             "images": [{"filename": name, "media_type": library.IMAGE_TYPES[Path(name).suffix.lower()], "path": folder / name,
                         "sha256": library._file_sha256(folder / name), "size": (folder / name).stat().st_size} for name in names],
-            "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id)}
+            "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id), "community": adoption.provenance(conn, recipe_id)}
 
 
 def revision(conn, recipe_id: str, revision_id: str) -> dict:
@@ -99,7 +100,8 @@ def revision(conn, recipe_id: str, revision_id: str) -> dict:
     return {"id": recipe_id, "title": row["title"], "description": row["description"], "kind": row["file_type"],
             "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")},
             "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **_labels(conn, recipe_id),
-            "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none"}
+            "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
+            "community": adoption.provenance(conn, recipe_id)}
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -177,10 +179,27 @@ def _numbered(items: list[dict]) -> list[str]:
     return [f"{index:0{digits}d}-{safe_name(item['filename'])}" for index, item in enumerate(items, 1)]
 
 
+def _terms(community: dict) -> str:
+    """Whose a starter pattern is, and what people may do with it."""
+    return "\n".join([community["attribution"], community["terms_name"], "", community["terms"].strip(), ""])
+
+
+def _with_terms(subject: dict) -> dict:
+    """A copy from the Community catalog does not leave without its terms, also when somebody took them out of the text."""
+    community, text = subject["community"], subject["text"]
+    if not community or not text or community["terms"].strip() in text["content"]:
+        return subject
+    terms = _terms(community)
+    ending = f"\n\n---\n\n{terms if text['format'] == 'plain' else _markdown({'format': 'plain', 'content': terms})}"
+    return {**subject, "text": {**text, "content": text["content"].rstrip("\n") + ending}}
+
+
 def originals_answer(subject: dict) -> Response:
     items = subject["originals"]
     if not items:
         fail(404, "no_originals", "This pattern has no files")
+    if (community := subject["community"]) and not any(community["terms"].strip().encode("utf-8") in _bytes(item) for item in items):
+        return _zip([*zip(_numbered(items), items), ("terms.txt", _terms(community).encode("utf-8"))], _titled(subject, ".zip"))
     if len(items) == 1:
         return _file(_bytes(items[0]), safe_name(items[0]["filename"]), items[0]["media_type"])
     return _zip(list(zip(_numbered(items), items)), _titled(subject, ".zip"))
@@ -220,6 +239,8 @@ def _text_pdf(subject: dict, language: str) -> bytes:
     text, words = _text(subject), WORDS.get(language, WORDS["en"])
     stated = {**subject["details"], "terminology": subject["details"]["terminology"].upper()}
     about = [f"{words[key]}: {value}" for key, value in stated.items() if value]
+    if subject["community"]:
+        about.append(f"{subject['community']['attribution']} · {subject['community']['terms_name']}")
     return printing.pdf_of_text(subject["title"], about, text["content"], text["format"], words)
 
 
@@ -244,10 +265,14 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         add("text", f"text/pattern{texts.SUFFIX[text['format']]}", {"filename": f"pattern{texts.SUFFIX[text['format']]}", "sha256": hashlib.sha256(data).hexdigest(),
             "media_type": "text/plain" if text["format"] == "plain" else "text/markdown", "size": len(data)}, origin=text["origin"])
         entries[-1] = (entries[-1][0], data)
+    if subject["community"] and with_files:
+        data = _terms(subject["community"]).encode("utf-8")
+        add("terms", "terms.txt", {"filename": "terms.txt", "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+        entries[-1] = (entries[-1][0], data)
     manifest = {
         "schema": SCHEMA, "version": VERSION, "exported_at": revisions.now(),
         "pattern": {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
-                    "details": {key: value or None for key, value in subject["details"].items()}},
+                    "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"]},
         "revision": subject["revision"],
         "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
                  "content": text["content"] if text else None},
@@ -263,6 +288,8 @@ def _answer(subject: dict, wanted: str, language: str, project: dict | None = No
     name = lambda suffix: _titled(subject, suffix)
     if wanted == "original":
         return originals_answer(subject)
+    if wanted in ("text", "markdown", "textpdf", "pdf"):
+        subject = _with_terms(subject)
     if wanted == "text":
         text = _text(subject)
         return _file(printing.plain_text(text["content"], text["format"]).encode("utf-8"), name(".txt"), "text/plain")

@@ -39,6 +39,7 @@ function useSections(t) {
       items: [
         { key: 'helpS2Intro' },
         { labelKey: 'helpLabelAddingRecipes', key: 'helpS2Add' },
+        { labelKey: 'communityTitle',         key: 'communityIntro' },
         { labelKey: 'helpLabelSearchFilters', key: 'helpS2Search' },
         { labelKey: 'helpLabelGridSizes',     key: 'helpS2Grid' },
         { labelKey: 'categories',             key: 'helpS2Categories' },

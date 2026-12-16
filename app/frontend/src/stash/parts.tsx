@@ -87,8 +87,9 @@ export function BasisSelect({ value, onChange, t }: { value: Basis; onChange: (b
  * A dialog with one form. While nobody knows whether a change arrived, its fields stay as they were sent, because
  * only the same change again is sure to count once. `dirty`: something was typed or chosen that closing would lose.
  */
-export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, wide = false, onSubmit, onClose, children, footer }: {
-  title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
+export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, wide = false, done = false, onSubmit, onClose, children, footer }: {
+  /** There is nothing to cancel any more, although there is still a button to press. */
+  done?: boolean; title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
   onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode;
 }) {
   const id = useId();
@@ -112,7 +113,7 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
         {(error || !online) && <p className="project-error stash-dialog-error" role="alert">{error || t('stockNeedsConnection')}</p>}
         <footer>
           {footer}
-          <button type="button" className="project-button" onClick={request} disabled={busy}>{t(onSubmit ? 'cancel' : 'close')}</button>
+          <button type="button" className="project-button" onClick={request} disabled={busy}>{t(onSubmit && !done ? 'cancel' : 'close')}</button>
           {onSubmit && <button type="submit" className="project-button project-button--main" disabled={busy || disabled || !online}>{unsure ? t('saveRetryNow') : action}</button>}
         </footer>
       </form>

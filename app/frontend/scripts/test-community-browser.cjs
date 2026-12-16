@@ -1,0 +1,616 @@
+// Community patterns in a real browser: looking around, taking a copy that nobody else sees, working with it, and looking
+// after the catalog. Started by scripts/smoke_compose.py --suite community, which owns the disposable server. It can begin
+// with an older image and upgrade it ("earlier" runs there), recreates the container before "after", and restores the
+// backup of that phase into an empty volume for "restored".
+//   node scripts/test-community-browser.cjs <earlier|before|after|restored> <base url> <fixture.pdf> <output dir>
+// COMMUNITY_STEPS=text runs only the steps of "before" whose name has that text, after the first one.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { setUp, addMember, token } = require('./accounts.cjs');
+const { measure } = require('./measure-page.cjs');
+
+const [phase, base, fixture, output] = process.argv.slice(2);
+const owner = { username: 'community-owner', password: 'disposable-smoke-password' };
+const ana = { username: 'ana', password: 'disposable-ana-password' };
+const ben = { username: 'ben', password: 'disposable-ben-password' };
+const factsFile = path.join(output, 'facts.json');
+const SIZES = { desktop: { width: 1280, height: 860 }, phone: { width: 390, height: 844 }, narrow: { width: 320, height: 640 } };
+const STARTERS = {
+  'stitch-studio/amigurumi-ball': /ball/i, 'stitch-studio/drawstring-pouch': /pouch/i, 'stitch-studio/granny-square': /granny/i,
+  'stitch-studio/moss-dishcloth': /dishcloth/i, 'stitch-studio/ribbed-headband': /headband/i, 'stitch-studio/sc-mug-rug': /mug rug/i,
+};
+const RUG = 'stitch-studio/sc-mug-rug', SQUARE = 'stitch-studio/granny-square', BALL = 'stitch-studio/amigurumi-ball', CLOTH = 'stitch-studio/moss-dishcloth';
+const steps = [];
+const problems = [];
+
+async function step(name, work) {
+  if (process.env.COMMUNITY_STEPS && phase === 'before' && steps.length && !name.includes(process.env.COMMUNITY_STEPS)) return;
+  const started = Date.now();
+  let result;
+  try { result = await work(); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
+  steps.push({ name, ms: Date.now() - started, ...result });
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+async function open(browser, who, size = 'desktop') {
+  const small = size !== 'desktop';
+  const context = await browser.newContext({ viewport: SIZES[size], isMobile: small, hasTouch: small, reducedMotion: 'reduce', acceptDownloads: true });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(base);
+  if (who) await signIn(page, who);
+  return page;
+}
+function watch(page) {
+  page.setDefaultTimeout(12_000);
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('dialog', box => { problems.push(`the browser's own ${box.type()}: ${box.message()}`); void box.dismiss(); });
+  page.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith(base)) problems.push(`external request: ${request.url()}`); });
+}
+async function signIn(page, who) {
+  await page.locator('.login-page #username').fill(who.username);
+  await page.locator('.login-page #password').fill(who.password);
+  await page.locator('.login-btn').click();
+  await page.locator('.app-shell').waitFor();
+}
+const shot = async (page, name) => { await page.waitForTimeout(250); await page.screenshot({ path: path.join(output, `community-${name}.png`), animations: 'disabled' }); };
+const send = async (page, method, url, data) => page.request.fetch(base + url, { method, data, headers: await token(page.context()) });
+async function api(page, method, url, data) {
+  const answer = await send(page, method, url, data);
+  assert(answer.ok(), `${method} ${url}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+}
+const button = (box, name) => box.getByRole('button', { name, exact: typeof name === 'string' });
+const card = (page, entry) => page.locator(`.community-card[data-entry="${entry}"]`);
+const box = page => page.locator('.project-dialog[role=dialog]:not([inert])').last();
+const submit = page => box(page).locator('footer button[type=submit]');
+const closeBox = async page => { await box(page).locator('header .project-icon-button').click(); await page.locator('.project-dialog').waitFor({ state: 'detached' }); };
+const copies = async page => (await api(page, 'GET', '/api/recipes?per_page=200')).recipes.filter(item => item.personal);
+const focused = page => page.evaluate(() => { const at = document.activeElement; return `${at.tagName} ${at.className} ${at.dataset.entry ?? ''}`.trim(); });
+
+/** By the menu, and not by the place that was saved last. */
+async function community(page) {
+  await page.locator('.app-shell').waitFor();
+  if (await page.locator('.viewer').count()) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
+  if (page.viewportSize().width < 900) {
+    await page.locator('.mobile-nav-item-main').last().click();
+    await page.locator('.app-menu-item').first().click();
+  } else await page.locator('.desktop-nav-item', { hasText: /^Community$/ }).click();
+  await page.locator('.community-page').waitFor();
+}
+async function look(page, entry) {
+  await card(page, entry).click();
+  await box(page).locator('.community-text').waitFor();
+}
+async function poll(check, what, seconds = 10) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise(resolve => { setTimeout(resolve, 80); })) if (await check()) return;
+  assert.fail(`waited in vain: ${what}`);
+}
+/** The reader has always shown the main heading of a text as one, below the one of the page. `besides` names that. */
+async function measured(page, label, phone, besides = '') {
+  await page.waitForTimeout(150);   // and until what fades in is there
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
+  const lines = Object.entries(await page.evaluate(measure, { phone })).filter(([kind]) => kind !== 'onPicture' && kind !== besides).flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
+  assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
+}
+
+// ── On the version before, if there is one ─────────────────────────────────
+
+async function earlier(browser) {
+  const page = await open(browser);
+  await step('a household with a pattern that everybody sees', async () => {
+    await setUp(page, owner);
+    await page.locator('.login-btn').click();
+    await page.locator('.app-shell').waitFor();
+    for (const who of [ana, ben]) await addMember(page, base, who);
+    const made = await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
+      title: 'Single Crochet Mug Rug', tags: 'household', categories: 'Home', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
+    assert(made.ok(), await made.text());
+    const member = await open(browser, ana);
+    const project = await api(member, 'POST', '/api/projects', { recipe_id: (await made.json()).id, name: 'An older project', status: 'active', creation_key: crypto.randomUUID() });
+    await api(member, 'POST', `/api/projects/${project.id}/counter-events`, { event_id: crypto.randomUUID(), kind: 'delta', counter: 'row', delta: 7 });
+  });
+}
+
+// ── Before the container is recreated ──────────────────────────────────────
+
+async function before(browser) {
+  const facts = {};
+  const admin = await open(browser, owner);
+  const page = await open(browser, ana);
+  const other = await open(browser, ben);
+
+  await step('nobody got a copy by itself, and the household pattern is there for everybody', async () => {
+    for (const who of [admin, page, other]) {
+      const { recipes } = await api(who, 'GET', '/api/recipes');
+      assert.deepEqual(recipes.map(item => [item.title, item.personal]), [['Single Crochet Mug Rug', false]]);
+    }
+  });
+
+  await step('somebody with an empty library is shown the way', async () => {
+    await page.route('**/api/stats*', async route => { const answer = await route.fetch(); await route.fulfill({ response: answer, json: { ...await answer.json(), recipes: 0 } }); });
+    await page.route('**/api/projects*', async route => { const answer = await route.fetch(); await route.fulfill({ response: answer, json: { projects: [] } }); });
+    await page.reload();
+    await page.locator('.home-first').waitFor();
+    await measured(page, 'first use', false);
+    await shot(page, 'desktop-01-first-use');
+    await page.unroute('**/api/stats*');
+    await page.unroute('**/api/projects*');
+    await button(page.locator('.home-first'), 'Browse Community patterns').click();
+    await page.locator('.community-page').waitFor();
+  });
+
+  await step('six starters, found by words and by kind', async () => {
+    await community(page);
+    for (const [entry, name] of Object.entries(STARTERS)) assert.match(await card(page, entry).innerText(), name);
+    assert.equal(await page.locator('.community-card').count(), 6);
+    assert.equal(await page.locator('.community-card', { hasText: 'Not physically tested' }).count(), 6);
+    assert.equal(await page.locator('[data-manage]').count(), 0, 'a member does not look after the catalog');
+    await shot(page, 'desktop-02-all');
+    const shown = count => page.waitForFunction(number => document.querySelectorAll('.community-card').length === number, count);
+    await page.locator('.community-filters input').fill('MUG rug');
+    await shown(1);
+    await page.locator('.community-filters input').fill('there is no such thing');
+    await shown(0);
+    await shot(page, 'desktop-03-nothing-found');
+    await button(page, 'Clear Filters').click();
+    await shown(6);
+    await page.locator('[data-filter=difficulty]').selectOption('beginner');
+    await page.waitForFunction(() => { const at = document.querySelectorAll('.community-card').length; return at > 0 && at < 6; });
+    for (const filter of ['craft', 'language', 'terminology']) assert.equal(await page.locator(`[data-filter=${filter}] option`).count(), 2, filter);
+    await page.locator('[data-filter=difficulty]').selectOption('');
+    await measured(page, 'the list', false);
+  });
+
+  await step('each starter can be read in full before anything is added', async () => {
+    for (const entry of Object.keys(STARTERS)) {
+      await look(page, entry);
+      const text = await box(page).innerText();
+      for (const words of ['Not physically tested', 'depends on your yarn, hook and gauge', 'Stitch Studio starter collection', 'US terms', 'English', 'Crochet', 'Terms of use: MIT License']) assert(text.includes(words), `${entry}: ${words}`);
+      assert(await box(page).locator('.community-text').evaluate(item => item.textContent.length) > 900, entry);
+      await shot(page, `desktop-04-${entry.split('/')[1]}`);
+      if (entry === RUG) {
+        await box(page).locator('.community-terms summary').click();
+        await box(page).locator('.community-terms-text', { hasText: 'Permission is hereby granted' }).waitFor();
+        await measured(page, 'the preview', false);
+      }
+      await closeBox(page);
+    }
+    assert.equal((await copies(page)).length, 0, 'looking adds nothing');
+  });
+
+  await step('keyboard alone: open, add, and go on to the copy', async () => {
+    await page.locator('.community-filters input').focus();
+    for (let at = 0; at < 30 && !(await focused(page)).includes(RUG); at += 1) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await box(page).locator('.community-text').waitFor();
+    assert(await box(page).evaluate(item => item.contains(document.activeElement)));
+    await page.keyboard.press('Escape');
+    await page.locator('.project-dialog').waitFor({ state: 'detached' });
+    assert((await focused(page)).includes(RUG), 'the keyboard is back where it was');
+    await page.keyboard.press('Enter');
+    await box(page).locator('.community-text').waitFor();
+    await page.keyboard.press('Shift+Tab');
+    for (let at = 0; at < 8 && !await submit(page).evaluate(item => item === document.activeElement); at += 1) await page.keyboard.press('Shift+Tab');
+    assert.equal(await submit(page).innerText(), 'Add to my library');
+    await page.keyboard.press('Enter');
+    await box(page).getByRole('status').filter({ hasText: 'This copy is yours alone' }).waitFor();
+    assert.equal(await submit(page).innerText(), 'Open my copy');
+    assert((await focused(page)).startsWith('P project-note'), 'what happened is read out first');
+    await shot(page, 'desktop-05-added');
+    await closeBox(page);
+    await card(page, RUG).getByText('In your library').waitFor();
+    [{ id: facts.rug }] = await copies(page);
+  });
+
+  await step('a lost answer and a second try make one copy, also after closing the dialog', async () => {
+    const asked = [];
+    await page.route('**/api/community/adoptions', async route => {
+      asked.push(route.request().postDataJSON().operation_id);
+      if (asked.length === 1) { await route.fetch(); await route.abort(); } else await route.continue();
+    });
+    await look(page, SQUARE);
+    await submit(page).click();
+    await box(page).getByRole('alert').filter({ hasText: 'it will count only once' }).waitFor();
+    assert.equal((await copies(page)).length, 2, 'the server did it');
+    await shot(page, 'desktop-06-no-answer');
+    await closeBox(page);
+    // Losing the answer looks like losing the connection, and the page loads its list again when that is back.
+    await look(page, SQUARE);
+    const action = await submit(page).innerText();
+    if (action !== 'Open my copy') { await submit(page).click(); await box(page).getByRole('status').filter({ hasText: 'You have a copy' }).or(box(page).getByText('This copy is yours alone')).waitFor(); }
+    assert.equal(new Set(asked).size, 1, 'the second try is the same request');
+    assert.equal((await copies(page)).length, 2);
+    await page.unroute('**/api/community/adoptions');
+    await closeBox(page);
+    return { requests: asked.length };
+  });
+
+  await step('two windows, and two clicks at once', async () => {
+    const second = await page.context().newPage();
+    watch(second);
+    await second.goto(base);
+    await community(second);
+    for (const who of [page, second]) await look(who, BALL);
+    await Promise.all([page, second].map(who => submit(who).evaluate(item => { item.click(); item.click(); })));
+    for (const who of [page, second]) await poll(async () => await submit(who).innerText() === 'Open my copy', 'added');
+    const mine = (await copies(page)).filter(item => /ball/i.test(item.title));
+    assert.equal(mine.length, 1);
+    await second.close();
+    await closeBox(page);
+    await api(page, 'DELETE', `/api/recipes/${mine[0].id}`);
+    await page.reload();
+    await community(page);
+    assert.equal(await card(page, BALL).getByText('In your library').count(), 0, 'it can be added again');
+  });
+
+  await step('the copy is an ordinary pattern that nobody else sees', async () => {
+    await look(page, RUG);
+    await submit(page).click();
+    await page.locator('.viewer').waitFor();
+    const origin = page.locator('.copy-origin:visible').first();
+    await origin.getByText('Only you can see this copy').waitFor();
+    await origin.getByText('version 1').waitFor();
+    await origin.getByText('Not physically tested').waitFor();
+    await measured(page, 'the copy', false, 'headings');
+    await shot(page, 'desktop-07-my-copy');
+    await button(page.locator('.recipe-reader'), 'Text actions').click();
+    await button(page.locator('.recipe-reader-document'), 'Edit').click();
+    const text = await page.locator('.text-version-editor').inputValue();
+    await page.locator('.text-version-editor').fill(`${text}\nMy own border: crab stitch around.\n`);
+    await button(page.locator('.text-version-actions'), 'Save Changes').click();
+    await page.locator('.text-version-panel .recipe-markdown', { hasText: 'My own border: crab stitch' }).waitFor();
+    // A new word for it stays one's own, also while it is only typed.
+    await button(page.locator('.viewer-topbar'), /Edit/).first().click();
+    await page.locator('.edit-modal .taxonomy-open-btn').last().click();
+    await page.locator('.taxonomy-search').fill('surprise for ben');
+    await page.locator('.taxonomy-search').press('Enter');
+    await page.locator('.taxonomy-card-check').waitFor();
+    assert(!(await (await send(other, 'GET', '/api/tags?all=true')).text()).includes('surprise'));
+    await page.locator('.taxonomy-done').click();
+    await button(page.locator('.edit-modal'), 'Save Changes').click();
+    await page.locator('.edit-modal').waitFor({ state: 'detached' });
+    await page.locator('.viewer-sidebar .meta-pill', { hasText: 'surprise for ben' }).waitFor();
+
+    await page.locator('.viewer-back:visible').click();
+    await page.locator('.recipe-card', { hasText: 'Only you' }).first().waitFor();
+    assert.equal(await page.locator('.recipe-card').count(), 3);
+    await measured(page, 'the library', false);
+    await shot(page, 'desktop-08-library');
+    for (const who of [other, admin]) {
+      const name = who === admin ? 'an administrator' : 'a member';
+      await who.reload();
+      await who.locator('.desktop-nav-item', { hasText: /^Patterns$/ }).click();
+      await who.locator('.recipe-card').first().waitFor();
+      assert.equal(await who.locator('.recipe-card').count(), 1, name);
+      for (const url of ['/api/recipes?search=crab', '/api/recipes?search=surprise', '/api/tags?all=true&details=true', '/api/work-queue', ...(who === admin ? ['/api/admin/user-actions?limit=1000', '/api/admin/community'] : [])]) {
+        const answer = await (await send(who, 'GET', url)).text();
+        for (const secret of [facts.rug, 'surprise', 'crab']) assert(!answer.includes(secret), `${name}: ${secret} in ${url}`);
+      }
+      for (const [method, url] of [['GET', ''], ['PUT', ''], ['DELETE', ''], ['GET', '/export?format=zip'], ['PUT', '/text-version'], ['GET', '/originals'], ['GET', '/revisions'], ['PUT', '/favorite']]) {
+        const [hidden, missing] = await Promise.all([facts.rug, 'never-there'].map(id => send(who, method, `/api/recipes/${id}${url}`, method === 'GET' ? undefined : {})));
+        assert.deepEqual([hidden.status(), await hidden.text()], [404, await missing.text()], `${name}: ${method} ${url}`);
+      }
+      const { recipes: [shared] } = await api(who, 'GET', '/api/recipes');
+      const mixed = await send(who, 'PUT', '/api/recipes/bulk-update', { ids: [shared.id, facts.rug], tags: ['bulk'], categories: [] });
+      assert.deepEqual([mixed.status(), (await mixed.json()).detail.recipe_ids], [404, [facts.rug]], name);
+      assert(!(await api(who, 'GET', `/api/recipes/${shared.id}`)).tags.includes('bulk'), 'all of them or none');
+    }
+  });
+
+  await step('a project from the copy: kept on the device, worked on without a connection, sent once', async () => {
+    await page.locator('.recipe-card', { hasText: 'Only you' }).filter({ hasText: /mug rug/i }).click();
+    await page.locator('.ps-btn--start:visible').click();
+    await page.locator('.project-dialog input').first().fill('Rugs for the market');
+    await page.locator('.project-dialog button[type=submit]').click();
+    await page.locator('.workbench-title h1', { hasText: 'Rugs for the market' }).waitFor();
+    await page.locator('.pattern-list--text .recipe-markdown', { hasText: 'crab stitch' }).waitFor();
+    await page.locator('.offline-control').click();
+    await button(box(page), 'Keep offline').click();
+    await page.locator('.offline-control[data-keep=ready]').waitFor({ timeout: 45_000 });
+    await button(box(page), 'Close').last().click();
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.locator('.pattern-list--text .recipe-markdown', { hasText: 'crab stitch' }).waitFor();
+    for (let clicks = 0; clicks < 3; clicks += 1) await page.locator('.workbench-counters [data-counter=row] .counter-step--add').click();
+    await page.locator('.workbench-notes textarea').fill('Written without a connection');
+    await page.locator('.save-state[data-save=device]').waitFor();
+    await shot(page, 'desktop-09-offline');
+    await page.locator('.desktop-nav-item', { hasText: /^Community$/ }).click();
+    await page.locator('.needs-connection').waitFor();
+    await page.context().setOffline(false);
+    await page.locator('.community-page .community-card').first().waitFor({ timeout: 30_000 });
+    const project = (await api(page, 'GET', '/api/projects')).projects.find(item => item.name === 'Rugs for the market');
+    facts.project = project.id;
+    const state = () => api(page, 'GET', `/api/projects/${facts.project}`);
+    await poll(async () => (await state()).notes.body === 'Written without a connection', 'the note arrives', 30);
+    assert.equal((await state()).counters.items.find(item => item.key === 'row').value, 3, 'counted once');
+    // Changing the copy afterwards leaves the project with the text it began with.
+    const { updated_at } = await api(page, 'GET', `/api/recipes/${facts.rug}/text-version`);
+    await api(page, 'PUT', `/api/recipes/${facts.rug}/text-version`, { content_markdown: '# My rug\n\nRow 1: all of it rewritten.\n', base_updated_at: updated_at });
+  });
+
+  await step('losing the connection in the middle of reading', async () => {
+    await look(page, CLOTH);
+    await page.context().setOffline(true);
+    await box(page).getByRole('alert').filter({ hasText: 'needs a connection' }).waitFor({ timeout: 30_000 });
+    assert(await submit(page).isDisabled());
+    await page.context().setOffline(false);
+    await poll(async () => !await submit(page).isDisabled(), 'it goes on', 30);
+    await closeBox(page);
+  });
+
+  await step('terms and origin are in an exported file', async () => {
+    await look(page, RUG);
+    await submit(page).click();
+    await page.locator('.viewer').waitFor();
+    await button(page.locator('.viewer-topbar'), 'Export').click();
+    await box(page).getByText('The terms of use go along with the file').waitFor();
+    for (const [format, words] of [['markdown', ['all of it rewritten', 'Permission is hereby granted', 'Stitch Studio starter collection']], ['json', [RUG, 'MIT License', 'Permission is hereby granted']]]) {
+      await box(page).locator(`[data-format="${format}"] input`).check();
+      const [file] = await Promise.all([page.waitForEvent('download'), button(box(page), 'Save file').click()]);
+      const text = fs.readFileSync(await file.path(), 'utf8');
+      for (const part of words) assert(text.includes(part), `${format}: ${part}`);
+    }
+    await shot(page, 'desktop-10-export');
+    await closeBox(page);
+  });
+
+  await step('somebody else signs in while an Add is on its way, or the sign-in ends', async () => {
+    const tab = await open(browser, ana);
+    await community(tab);
+    await look(tab, CLOTH);
+    let go;
+    const held = new Promise(resolve => { go = resolve; });
+    let arrived;
+    const reached = new Promise(resolve => { arrived = resolve; });
+    await tab.route('**/api/community/adoptions', async route => { arrived(); await held; await route.continue(); });
+    const before = (await copies(page)).length;
+    await submit(tab).click();
+    await reached;
+    const next = await tab.context().newPage();
+    watch(next);
+    await next.goto(base);
+    await next.evaluate(() => fetch('/api/auth/me'));
+    await next.request.post(`${base}/api/auth/logout`, { headers: await token(tab.context()), data: {} });
+    await next.reload();
+    await signIn(next, ben);
+    go();
+    await next.waitForTimeout(1500);
+    assert.equal((await copies(other)).length, 0, 'the next person has nothing from it');
+    assert((await copies(page)).length <= before + 1);
+    await community(next);
+    assert.equal(await next.getByText('In your library').count(), 0);
+    await poll(async () => !await tab.getByText('This copy is yours alone').count(), 'nothing is told to the wrong person');
+    for (const copy of (await copies(page)).filter(item => /dishcloth/i.test(item.title))) await api(page, 'DELETE', `/api/recipes/${copy.id}`);
+    await tab.context().close();
+
+    const late = await open(browser, ana);
+    await community(late);
+    await look(late, CLOTH);
+    await late.context().clearCookies();
+    await submit(late).click();
+    await late.locator('.notice-bar', { hasText: 'Sign in again' }).waitFor();
+    assert.equal((await copies(page)).length, before, 'a sign-in that is over adds nothing');
+    await closeBox(late);
+    await button(late.locator('.notice-bar'), 'Sign in again').click();
+    const again = late.locator('.sign-in-again-box');
+    await again.locator('#username').fill(ana.username);
+    await again.locator('#password').fill(ana.password);
+    await again.locator('.login-btn').click();
+    await again.waitFor({ state: 'detached' });
+    await look(late, CLOTH);
+    await submit(late).click();
+    await box(late).getByText('This copy is yours alone').waitFor();
+    const mine = (await copies(page)).filter(item => /dishcloth/i.test(item.title));
+    assert.equal(mine.length, 1);
+    await api(page, 'DELETE', `/api/recipes/${mine[0].id}`);
+    await late.context().close();
+  });
+
+  await step('an administrator writes a pattern, offers it, changes it and archives another', async () => {
+    const fillIn = async values => { for (const [name, value] of Object.entries(values)) await box(admin).locator(`[data-field="${name}"]`).fill(value); };
+    await community(admin);
+    await admin.locator('[data-manage]').click();
+    await admin.locator('.community-new').click();
+    await fillIn({ title: 'Shell edging', summary: 'A row of shells for any blanket.', content: 'Row 1: *sk 2, 5 dc in next st, sk 2, sc* repeat.' });
+    assert(await submit(admin).isDisabled(), 'whose it is and on which terms has to be said');
+    await fillIn({ attribution: 'Nora Example', permission: 'She wrote it and allowed it.', terms_name: 'Household use', terms: 'Only for this household. Do not sell it.' });
+    await measured(admin, 'the form', false);
+    await shot(admin, 'desktop-11-new-entry');
+    await submit(admin).click();
+    await box(admin).locator('.project-badge', { hasText: 'Draft' }).waitFor();
+    await community(other);
+    await card(other, RUG).waitFor();
+    assert.equal(await other.getByText('Shell edging').count(), 0, 'a draft is not offered');
+    await shot(admin, 'desktop-12-draft');
+    await submit(admin).click();
+    await box(admin).locator('.project-badge', { hasText: 'Offered' }).waitFor();
+    await closeBox(admin);
+    facts.edging = await admin.locator('.community-card', { hasText: 'Shell edging' }).getAttribute('data-entry');
+    const at = `/api/admin/community/entries/${facts.edging}`;
+
+    await other.reload();
+    await community(other);
+    await look(other, facts.edging);
+    assert((await box(other).innerText()).includes('Row 1: *sk 2, 5 dc'), 'plain text is shown as it was written');
+
+    // Two administrators: the second one is told, sees the other text, and nothing gets lost.
+    await card(admin, facts.edging).click();
+    await button(box(admin), 'Edit').click();
+    await box(admin).locator('[data-field=content]').fill('Row 1: *sk 2, 7 dc in next st, sk 2, sc* repeat.');
+    const current = await api(admin, 'GET', at);
+    const written = Object.fromEntries(['title', 'summary', 'content', 'craft', 'language', 'details', 'tested', 'attribution', 'permission', 'terms_name', 'terms'].map(key => [key, current[key]]));
+    await api(admin, 'PUT', at, { ...written, format: 'plain', content: 'Row 1: the other administrator was here.', revision: current.revision });
+    await submit(admin).click();
+    await box(admin).getByRole('alert').filter({ hasText: 'Another administrator has changed this' }).waitFor();
+    await box(admin).locator('.community-other', { hasText: 'the other administrator was here' }).waitFor();
+    await shot(admin, 'desktop-13-two-administrators');
+    await submit(admin).click();
+    await box(admin).getByText('Version 1 is offered. Version 3 is waiting.').waitFor();
+    await measured(admin, 'the entry', false);
+    await shot(admin, 'desktop-14-waiting-version');
+    await submit(admin).click();
+    await box(admin).getByText('is waiting').waitFor({ state: 'detached' });
+    await closeBox(admin);
+
+    // Who has the older one on the screen is shown the newer one before anything is added.
+    await submit(other).click();
+    await box(other).getByRole('alert').filter({ hasText: 'There is a newer version' }).waitFor();
+    assert.equal((await copies(other)).length, 0);
+    await box(other).getByText('7 dc in next st').waitFor();
+    await submit(other).click();
+    await box(other).getByText('This copy is yours alone').waitFor();
+    [{ id: facts.bens }] = await copies(other);
+    await closeBox(other);
+
+    const square = await api(admin, 'GET', `/api/admin/community/entries/${SQUARE}`);
+    await api(admin, 'PUT', `/api/admin/community/entries/${SQUARE}`, { ...Object.fromEntries(Object.keys(written).map(key => [key, square[key]])), format: 'markdown', title: 'Granny Square, shorter', revision: square.revision });
+    await api(admin, 'PUT', `/api/admin/community/state/${SQUARE}`, { revision: square.revision + 1, action: 'publish', version: 2 });
+    await card(admin, RUG).click();
+    await admin.locator('[data-archive]').click();
+    await button(admin.getByRole('alertdialog'), 'Archive').click();
+    await box(admin).locator('.project-badge', { hasText: 'Archived' }).waitFor();
+    await closeBox(admin);
+    await shot(admin, 'desktop-15-manage');
+    await page.reload();
+    await community(page);
+    await card(page, facts.edging).waitFor();
+    assert.equal(await card(page, RUG).count(), 0, 'archived entries are not offered');
+    assert((await copies(page)).some(item => item.id === facts.rug), 'and copies stay');
+    await look(page, SQUARE);
+    await box(page).getByText('Yours is from version 1, and this is version 2').waitFor();
+    await shot(page, 'desktop-16-newer-version');
+    await closeBox(page);
+  });
+
+  await step('six languages, light and dark, on 390 and 320 px', async () => {
+    const small = await open(browser, ana, 'phone');
+    const narrow = await open(browser, owner, 'narrow');
+    for (const [language, theme] of [['en', 'dark'], ['no', 'light'], ['de', 'dark'], ['fr', 'light'], ['es', 'dark'], ['hu', 'light']]) {
+      for (const who of [small, narrow]) {
+        const label = `${language} ${theme} ${who === small ? 390 : 320}`;
+        await api(who, 'PUT', '/api/auth/settings', { language, theme });
+        await who.reload();
+        await community(who);
+        await card(who, CLOTH).waitFor();
+        await measured(who, label, true);
+        if (['en', 'de'].includes(language)) await shot(who, `${who === small ? 'phone' : 'narrow'}-${language}-${theme}-list`);
+        await look(who, CLOTH);
+        await box(who).locator('.community-terms summary').click();
+        await measured(who, `${label} preview`, true);
+        if (['en', 'hu'].includes(language)) await shot(who, `${who === small ? 'phone' : 'narrow'}-${language}-${theme}-preview`);
+        await closeBox(who);
+        if (who === small) continue;
+        await who.locator('[data-manage]').click();
+        await card(who, facts.edging).waitFor();
+        await measured(who, `${label} manage`, true);
+        await card(who, facts.edging).click();
+        await box(who).locator('.community-text').waitFor();
+        await measured(who, `${label} entry`, true);
+        if (language === 'de') await shot(who, 'narrow-de-dark-entry');
+        await closeBox(who);
+        await who.locator('.community-new').click();
+        await measured(who, `${label} form`, true);
+        if (language === 'de') await shot(who, 'narrow-de-dark-form');
+        await closeBox(who);
+      }
+    }
+    for (const who of [small, narrow]) await api(who, 'PUT', '/api/auth/settings', { language: 'en', theme: 'light' });
+    // The copy and the library on a phone.
+    await small.reload();
+    await small.locator('.mobile-nav-item-main[aria-label="Patterns"]').click();
+    await small.locator('.recipe-card', { hasText: 'Only you' }).first().waitFor();
+    await measured(small, 'phone library', true);
+    await shot(small, 'phone-library');
+    await small.locator('.recipe-card', { hasText: /mug rug/i }).filter({ hasText: 'Only you' }).click();
+    await small.locator('.viewer').waitFor();
+    await small.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'info' })));
+    await small.locator('.mobile-panel--info .copy-origin').waitFor();
+    await measured(small, 'phone copy', true, 'headings');
+    await shot(small, 'phone-copy');
+    await small.context().close();
+    await narrow.context().close();
+  });
+  fs.writeFileSync(factsFile, JSON.stringify(facts));
+}
+
+// ── After the container was recreated, and again after a restore ───────────
+
+async function same(browser, facts, prefix) {
+  const page = await open(browser, ana), other = await open(browser, ben), admin = await open(browser, owner);
+  await step('both copies, the project, the catalog and its terms are as they were', async () => {
+    assert((await copies(page)).some(item => item.id === facts.rug));
+    assert.deepEqual((await copies(other)).map(item => item.id), [facts.bens]);
+    assert.equal((await copies(admin)).length, 0);
+    for (const [who, hidden] of [[page, facts.bens], [other, facts.rug], [admin, facts.rug], [admin, facts.bens]]) assert.equal((await send(who, 'GET', `/api/recipes/${hidden}`)).status(), 404);
+    const copy = await api(page, 'GET', `/api/recipes/${facts.rug}`);
+    assert.equal(copy.community.entry_id, RUG);
+    assert(copy.community.terms.includes('Permission is hereby granted'));
+    assert.deepEqual(copy.tags, ['surprise for ben']);
+    assert((await api(page, 'GET', `/api/recipes/${facts.rug}/text-version`)).content_markdown.includes('all of it rewritten'));
+    const bens = await api(other, 'GET', `/api/recipes/${facts.bens}`);
+    assert.deepEqual([bens.community.version, bens.community.terms], [3, 'Only for this household. Do not sell it.']);
+    const state = Object.fromEntries((await api(admin, 'GET', '/api/admin/community')).entries.map(item => [item.id, [item.state, item.version, item.title]]));
+    assert.deepEqual([state[RUG][0], state[SQUARE], state[facts.edging]], ['archived', ['published', 2, 'Granny Square, shorter'], ['published', 3, 'Shell edging']]);
+    await community(page);
+    await card(page, facts.edging).waitFor();
+    assert.equal(await card(page, RUG).count(), 0, 'what was archived stays archived');
+    await page.locator('.desktop-nav-item', { hasText: /^Projects$/ }).click();
+    await page.locator('.projects-page .project-card', { hasText: 'Rugs for the market' }).click();
+    await page.locator('.pattern-list--text .recipe-markdown', { hasText: 'crab stitch' }).waitFor();   // the version it began with
+    await page.locator('.workbench-counters [data-counter=row] .counter-value', { hasText: /^3$/ }).waitFor();
+    await shot(page, `${prefix}-project`);
+  });
+  return { page, other, admin };
+}
+
+async function after(browser) {
+  const facts = JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+  const { admin } = await same(browser, facts, 'after');
+  await step('a backup to take away', async () => {
+    const before = (await api(admin, 'GET', '/api/admin/backups')).runs.length;
+    await api(admin, 'POST', '/api/admin/backups', {});
+    let newest;
+    await poll(async () => { const { runs } = await api(admin, 'GET', '/api/admin/backups'); newest = runs[0]; return runs.length > before && newest.status === 'succeeded'; }, 'the backup', 60);
+    const file = await admin.request.get(`${base}/api/admin/backups/${newest.id}/download`);
+    assert.equal(file.status(), 200);
+    fs.writeFileSync(path.join(output, 'community-backup.zip'), await file.body());
+  });
+}
+
+async function restored(browser) {
+  const facts = JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+  const { page } = await same(browser, facts, 'restored');
+  await step('deleting the copy waits for its project, and afterwards it can be added anew', async () => {
+    const square = (await copies(page)).find(item => item.id !== facts.rug);
+    assert.equal((await send(page, 'DELETE', `/api/recipes/${facts.rug}`)).status(), 409);
+    await api(page, 'DELETE', `/api/recipes/${square.id}`);
+    await community(page);
+    await look(page, SQUARE);
+    await submit(page).click();
+    await box(page).getByText('This copy is yours alone').waitFor();
+    const again = (await copies(page)).find(item => item.id !== facts.rug);
+    assert(again.id !== square.id && again.title === 'Granny Square, shorter');
+  });
+}
+
+(async () => {
+  fs.mkdirSync(output, { recursive: true });
+  const browser = await chromium.launch();
+  try {
+    await { earlier, before, after, restored }[phase](browser);
+    assert.deepEqual(problems, []);
+    console.log(JSON.stringify({ phase, steps }));
+  } catch (error) {
+    for (const [index, context] of browser.contexts().entries()) {
+      for (const page of context.pages()) await page.screenshot({ path: path.join(output, `failure-${phase}-${index}.png`) }).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

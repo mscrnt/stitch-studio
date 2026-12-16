@@ -41,63 +41,11 @@ def _prune_orphan_categories(conn):
     return
 
 
-def _taxonomy_rows(conn, table: str, link_table: str, link_column: str, assigned_only: bool = False):
-    join_type = "JOIN" if assigned_only else "LEFT JOIN"
-    query = f"""
-        SELECT x.name, COUNT(l.recipe_id) AS usage_count
-        FROM {table} x
-        {join_type} {link_table} l ON l.{link_column}=x.id
-        GROUP BY x.id, x.name
-        ORDER BY x.name
-    """
-    return conn.execute(query).fetchall()
-
-
-def _taxonomy_names(conn, table: str, link_table: str, link_column: str, assigned_only: bool = False):
-    return [r["name"] for r in _taxonomy_rows(conn, table, link_table, link_column, assigned_only)]
-
-
-def _taxonomy_details(conn, table: str, link_table: str, link_column: str, assigned_only: bool = False):
-    return [
-        {"name": r["name"], "usage_count": int(r["usage_count"] or 0)}
-        for r in _taxonomy_rows(conn, table, link_table, link_column, assigned_only)
-    ]
-
-
-def _add_taxonomy_item(conn, table: str, name: str):
-    conn.execute(f"INSERT OR IGNORE INTO {table} (name) VALUES (?)", (name,))
-    row = conn.execute(f"SELECT id, name FROM {table} WHERE name=?", (name,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=500, detail="Could not save taxonomy item")
-    return row
-
-
-def _delete_taxonomy_item(conn, table: str, link_table: str, link_column: str, name: str, label: str):
-    row = conn.execute(f"SELECT id FROM {table} WHERE name=?", (name,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail=f"{label} not found")
-    usage = conn.execute(
-        f"SELECT COUNT(DISTINCT recipe_id) AS value FROM {link_table} WHERE {link_column}=?",
-        (row["id"],)
-    ).fetchone()["value"]
-    used_by = [link[0] for link in conn.execute(f"SELECT recipe_id FROM {link_table} WHERE {link_column}=?", (row["id"],)).fetchall()]
-    conn.execute(f"DELETE FROM {link_table} WHERE {link_column}=?", (row["id"],))
-    conn.execute(f"DELETE FROM {table} WHERE id=?", (row["id"],))
-    _reindex(conn, used_by)
-    return int(usage or 0)
-
-
 def _save_cats_tags(conn, recipe_id: str, categories: str, tags: str):
-    for name in [c.strip() for c in categories.split(",") if c.strip()]:
-        conn.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (name,))
-        row = conn.execute("SELECT id FROM categories WHERE name=?", (name,)).fetchone()
-        if row:
-            conn.execute("INSERT OR IGNORE INTO recipe_categories (recipe_id,category_id) VALUES (?,?)", (recipe_id, row["id"]))
-    for name in [t.strip() for t in tags.split(",") if t.strip()]:
-        conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (name,))
-        row = conn.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()
-        if row:
-            conn.execute("INSERT OR IGNORE INTO recipe_tags (recipe_id,tag_id) VALUES (?,?)", (recipe_id, row["id"]))
+    from app.recipes import labels
+
+    labels.attach(conn, recipe_id, categories, tags)
+
 
 def _project_owner_filter(current_user: Optional[dict], alias: str = "ps") -> tuple[str, list]:
     """Projects and their ratings belong to one person. Nobody else sees them, administrators included; without a person there are none."""
@@ -148,8 +96,11 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
     recipe["has_images"] = bool(recipe["images"])
     recipe["has_pdf"] = (recipe_dir / "recipe.pdf").is_file()
     recipe["pdf_generated"] = _pdf_is_app_generated(recipe_dir)
-    from app.recipes import details, texts
+    from app.community import adoption
+    from app.recipes import details, texts, visibility
 
+    recipe["personal"] = visibility.owner(conn, recipe_id) is not None
+    recipe["community"] = adoption.provenance(conn, recipe_id)
     recipe["details"] = details.read(conn, recipe_id)
     recipe["text_state"] = texts.state(conn, recipe_id)
     recipe["favorite"] = bool(current_user and conn.execute(
@@ -364,8 +315,10 @@ def _get_recipes_summary(
 
     favorites = {row[0] for row in conn.execute(
         "SELECT recipe_id FROM pattern_favorites WHERE user_id=?", (current_user["id"] if current_user else "",))}
+    personal = {row[0] for row in conn.execute("SELECT recipe_id FROM pattern_owners")}
     for rid, item in by_id.items():
         item["favorite"] = rid in favorites
+        item["personal"] = rid in personal
         item["text_state"] = texts.state(conn, rid)
         if search:
             item["found_in_text"] = index.excerpt(conn, rid, search)
@@ -387,6 +340,8 @@ def list_recipes(
     per_page: int = _RECIPES_PER_PAGE,
     current_user: dict = Depends(get_current_user)
 ):
+    from app.recipes.visibility import in_library
+
     # Clamp per_page to a safe range so one request can't load the whole DB
     per_page = max(1, min(per_page, 200))
     page     = max(1, page)
@@ -441,9 +396,8 @@ def list_recipes(
             GROUP BY recipe_id
         ) rating ON rating.recipe_id = r.id
         LEFT JOIN pattern_search s ON s.recipe_id = r.id
-        WHERE r.id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')
-    """
-    params = [mine] * 4
+    """ + f" WHERE {in_library('r.id')}"
+    params = [mine] * 5
     if search:
         from app.recipes.search import condition
 
@@ -709,7 +663,7 @@ def bulk_update_recipes(data: dict = Body(...), current_user: dict = Depends(get
     """Add tags and/or categories to multiple recipes (additive — never removes existing ones).
     If one of them cannot be changed, none is."""
     from app.projects.service import database, fail
-    from app.recipes.importing import require_confirmed
+    from app.recipes.visibility import owner, require_confirmed
 
     ids, tags, categories = (data.get(key) or [] for key in ("ids", "tags", "categories"))
     if not all(isinstance(items, list) and all(isinstance(item, str) for item in items) for items in (ids, tags, categories)):
@@ -723,7 +677,11 @@ def bulk_update_recipes(data: dict = Body(...), current_user: dict = Depends(get
             # _save_cats_tags uses INSERT OR IGNORE so existing links are preserved
             _save_cats_tags(conn, recipe_id, ",".join(categories), ",".join(tags))
         _reindex(conn, ids)
-        _log_user_action(conn, current_user, "recipes_labelled", metadata={"patterns": len(ids), "tags": len(tags), "categories": len(categories)})
+        # What somebody does with personal patterns is not for the household's activity, not even as a number.
+        own = [recipe_id for recipe_id in ids if owner(conn, recipe_id)]
+        for action, changed in (("recipes_labelled", len(ids) - len(own)), ("personal_patterns_labelled", len(own))):
+            if changed:
+                _log_user_action(conn, current_user, action, metadata={"patterns": changed, "tags": len(tags), "categories": len(categories)})
     return {"status": "ok", "updated": len(ids)}
 
 
@@ -773,7 +731,7 @@ def _project_use(conn, recipe_id: str, user: dict) -> dict:
 
 def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_user)):
     from app.core.database import database
-    from app.recipes.importing import require_confirmed
+    from app.recipes.visibility import require_confirmed
 
     with database() as conn:
         require_confirmed(conn, [recipe_id], current_user)
@@ -782,6 +740,7 @@ def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_use
 
 def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)):
     from app.projects import revisions
+    from app.recipes.visibility import private_to
 
     with revisions.SOURCE_LOCK:
         conn = get_db()
@@ -801,8 +760,11 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
                 conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
             conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
             stored = revisions.delete_revisions(conn, recipe_id)
+            personal = private_to(conn, recipe_id) is not None
+            if personal:   # afterwards nothing says any more that its name is nobody else's business
+                conn.execute("UPDATE ai_text_jobs SET recipe_title='', dismissed=1 WHERE recipe_id=?", (recipe_id,))
             conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
-            _log_user_action(conn, current_user, "recipe_deleted", recipe_id=recipe_id, recipe_title=found["title"])
+            _log_user_action(conn, current_user, "personal_pattern_deleted" if personal else "recipe_deleted", recipe_id=recipe_id, recipe_title=found["title"])
             _prune_orphan_categories(conn)
             conn.commit()
             revisions.discard_unused(conn, stored)
@@ -814,76 +776,63 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
     return {"message": "Recipe deleted"}
 
 
-def list_categories(
-    all: bool = False,
-    details: bool = False,
-    current_user: dict = Depends(get_current_user)
-):
-    conn = get_db()
-    assigned_only = not all
-    result = (
-        _taxonomy_details(conn, "categories", "recipe_categories", "category_id", assigned_only)
-        if details else
-        _taxonomy_names(conn, "categories", "recipe_categories", "category_id", assigned_only)
-    )
-    conn.close()
-    return result
+def _list_labels(kind: str, user: dict, everything: bool, details: bool):
+    from app.core.database import database
+    from app.recipes import labels
+
+    with database() as conn:
+        found = labels.listed(conn, kind, user, assigned_only=not everything)
+    return found if details else [item["name"] for item in found]
+
+
+def _add_label(kind: str, data: dict, user: dict):
+    """Body: name and, for a label that is about to go on a personal pattern, personal. The household does not hear of that one."""
+    from app.core.database import database
+    from app.recipes import labels
+
+    name = str(data.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name required")
+    with database(write=True) as conn:
+        labels.add(conn, kind, name, user["id"] if data.get("personal") is True else None)
+    return {"message": f"{kind.title()} '{name}' added"}
+
+
+def _delete_label(kind: str, name: str, user: dict):
+    from app.core.database import database
+    from app.recipes import labels
+
+    with database(write=True) as conn:
+        changed, usage, shared = labels.delete(conn, kind, name, user)
+        _reindex(conn, changed)
+        own = [recipe_id for recipe_id in changed if conn.execute("SELECT 1 FROM pattern_owners WHERE recipe_id=?", (recipe_id,)).fetchone()]
+        _log_user_action(conn, user, f"{kind}_deleted" if shared else f"personal_{kind}_deleted", metadata={"patterns": usage - len(own) if shared else usage})
+    return {"message": f"{kind.title()} '{name}' deleted", "usage_count": usage}
+
+
+def list_categories(all: bool = False, details: bool = False, current_user: dict = Depends(get_current_user)):
+    return _list_labels("category", current_user, all, details)
 
 
 def add_category(data: dict, current_user: dict = Depends(get_current_user)):
-    name = data.get("name", "").strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Name required")
-    conn = get_db()
-    _add_taxonomy_item(conn, "categories", name)
-    conn.commit()
-    conn.close()
-    return {"message": f"Category '{name}' added"}
+    return _add_label("category", data, current_user)
 
 
 def delete_category(name: str, current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    usage = _delete_taxonomy_item(conn, "categories", "recipe_categories", "category_id", name, "Category")
-    _log_user_action(conn, current_user, "category_deleted", metadata={"patterns": usage})
-    conn.commit()
-    conn.close()
-    return {"message": f"Category '{name}' deleted", "usage_count": usage}
+    return _delete_label("category", name, current_user)
 
 
-def list_tags(
-    all: bool = False,
-    details: bool = False,
-    current_user: dict = Depends(get_current_user)
-):
-    conn = get_db()
-    assigned_only = not all
-    result = (
-        _taxonomy_details(conn, "tags", "recipe_tags", "tag_id", assigned_only)
-        if details else
-        _taxonomy_names(conn, "tags", "recipe_tags", "tag_id", assigned_only)
-    )
-    conn.close()
-    return result
+def list_tags(all: bool = False, details: bool = False, current_user: dict = Depends(get_current_user)):
+    return _list_labels("tag", current_user, all, details)
 
 
 def add_tag(data: dict, current_user: dict = Depends(get_current_user)):
-    name = data.get("name", "").strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Name required")
-    conn = get_db()
-    _add_taxonomy_item(conn, "tags", name)
-    conn.commit()
-    conn.close()
-    return {"message": f"Tag '{name}' added"}
+    return _add_label("tag", data, current_user)
 
 
 def delete_tag(name: str, current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    usage = _delete_taxonomy_item(conn, "tags", "recipe_tags", "tag_id", name, "Tag")
-    _log_user_action(conn, current_user, "tag_deleted", metadata={"patterns": usage})
-    conn.commit()
-    conn.close()
-    return {"message": f"Tag '{name}' deleted", "usage_count": usage}
+    return _delete_label("tag", name, current_user)
+
 
 # ── File serving ──────────────────────────────────────────────────────────────
 

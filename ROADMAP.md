@@ -13,9 +13,9 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-004A | P0 | Phone barcode scanning, existing-stash lookup and reviewed retailer product/link imports | ST-004 | Dec 19 | Complete: 928419e |
 | ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Complete: 907daab |
 | ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Complete: 2648b40 |
-| ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Reviewed with ST-008; local finalization pending |
-| ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Revision 3 reviewed; local finalization pending; ADR-011 |
-| ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Queued; owner requested Dec 16 |
+| ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Complete: c6db863 (combined with ST-008) |
+| ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Complete: c6db863 (combined with ST-007) |
+| ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Revision 2 reviewed; local finalization pending; ADR-012 |
 | ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008 | Dec 24–25 | Planned |
 | ST-108 | P1 | Private household yarn barcode reference, admin CSV preview/import and editable scan suggestions; invented fixtures only | ST-004A, ST-006, ST-009 | First post-core-release inventory feature | Reviewed backlog; no real data in Git/image |
 | ST-101 | P1 | Versioned canonical representation, supported parsing and StitchProof deterministic-core evaluation/QA benchmark | ST-009 | After P0 | Planned; not integrated |

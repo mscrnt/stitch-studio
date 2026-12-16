@@ -10,6 +10,7 @@ import ProjectWorkbench from './projects/ProjectWorkbench';
 import { closeProjects, resumeWaiting, sendWaiting } from './projects/api';
 import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/Offline';
 import { renewKept } from './offline/keep';
+import CommunityPage from './community/CommunityPage';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import StashPage from './stash/StashPage';
@@ -456,9 +457,12 @@ function AppInner() {
               refreshKey={refreshKey}
               onRecipeClick={(id) => openRecipe(id, 'original')}
               onUploadClick={handleImportRecipe}
+              onCommunity={() => navigateApp('community')}
             />
           )
         )}
+
+        {activeView === 'community' && <CommunityPage onOpenRecipe={openRecipe} />}
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (

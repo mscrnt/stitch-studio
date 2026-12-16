@@ -558,7 +558,7 @@ class Backups(Household):
         seen = self.ok(self.admin.post("/api/admin/backups/validate", content=data))
         manifest = json.loads(contents(good)["manifest.json"])
         self.assertEqual((seen["captured_at"], seen["size"], seen["files"], seen["schema_version"], seen["can_restore"]),
-                         (manifest["captured_at"], len(data), len(manifest["files"]), 5, True))
+                         (manifest["captured_at"], len(data), len(manifest["files"]), len(upgrade.available()), True))
         with database() as conn:
             for key, table in (("accounts", "users"), ("patterns", "recipes"), ("projects", "project_sessions"), ("stock_movements", "stock_movements")):
                 self.assertEqual(seen[key], conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])

@@ -8,6 +8,8 @@ from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
 from app.auth.routes import router as auth_router
+from app.community import catalog
+from app.community.routes import router as community_router
 from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
@@ -20,11 +22,12 @@ from app.ai import service as ai_service
 from app.backups import service as backups
 from app.db import upgrade
 from app.projects import revisions
-from app.recipes import importing, search
+from app.recipes import importing, search, visibility
 
 
 wire_services()
 upgrade.start(foundation.init_db)
+catalog.reconcile()
 revisions.clear_staging()
 importing.recover()
 search.fill()
@@ -55,12 +58,13 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(core_router)
-    own_imports = [Depends(importing.private_until_confirmed)]
-    app.include_router(recipes_router, dependencies=own_imports)
-    app.include_router(projects_router, dependencies=own_imports)
-    app.include_router(ai_router, dependencies=own_imports)
-    app.include_router(chatgpt_router)
-    app.include_router(review_router, dependencies=own_imports)
+    only_visible = [Depends(visibility.only_visible)]
+    app.include_router(recipes_router, dependencies=only_visible)
+    app.include_router(community_router)
+    app.include_router(projects_router, dependencies=only_visible)
+    app.include_router(ai_router, dependencies=only_visible)
+    app.include_router(chatgpt_router, dependencies=only_visible)
+    app.include_router(review_router, dependencies=only_visible)
     app.include_router(yarns_router)
     app.include_router(inventory_router)
     app.include_router(stats_router)

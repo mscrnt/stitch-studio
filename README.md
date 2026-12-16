@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation, projects, offline use, stash, library, accounts and backups (ST-001 to ST-006), packaging (ST-007) and interface (ST-008), in development.** Not yet released, not
+**Status: foundation, projects, offline use, stash, library, accounts and backups (ST-001 to ST-006), packaging (ST-007), interface (ST-008) and Community patterns (ST-008A), in development.** Not yet released, not
 deployed, and not approved for public exposure. See [limitations](#current-limitations).
 
 ## Run it
@@ -84,8 +84,9 @@ would keep wrong copies without noticing.
 The first account is an administrator. Under **Settings → User Management** an administrator
 adds people, makes them administrators or members, and turns accounts off and on.
 
-- **Everybody shares** the patterns, the stock and the shopping list. **Projects, notes and
-  imports that are still waiting are private**, also from administrators.
+- **Everybody shares** the patterns, the stock and the shopping list. **Projects, notes,
+  imports that are still waiting and your copies of [Community patterns](#community-patterns) are
+  private**, also from administrators.
 - A new person gets a temporary password. It is shown once, works for 24 hours, and opens
   only the page to choose an own password. Give it to the person directly. The app never
   sends a password by email.
@@ -96,7 +97,7 @@ adds people, makes them administrators or members, and turns accounts off and on
   sign-in end that person's sign-ins everywhere.
 - Nobody can turn off, demote or delete their own account, and there is always an
   administrator who can sign in.
-- Only an account without projects, notes or stock history can be deleted. Others stay
+- Only an account without projects, notes, patterns of its own or stock history can be deleted. Others stay
   turned off, so the history of the stock stays complete.
 - After several wrong passwords, sign-in pauses for up to 15 minutes.
 
@@ -227,6 +228,25 @@ giving up leaves nothing behind.
 print, or everything in one JSON or ZIP file with hashes. A project's export has your counters,
 notes and place as the server has them, and only you can make it. The format is described in
 [docs/EXPORT_FORMAT.md](docs/EXPORT_FORMAT.md). An export is not a backup.
+
+### Community patterns
+
+**Community** offers patterns to read and, if you like one, to add. Six starters come with the app:
+a mug rug, a dishcloth, a granny square, a headband, a ball and a pouch, in English with US crochet terms.
+Nothing is in anybody's library until that person adds it.
+
+- **Nobody has made the starters from these texts yet.** The app says so on each of them. Their stitch counts
+  were calculated and checked. How big they get depends on your yarn, hook and gauge.
+- **Add to my library** makes one copy that belongs to you. You can edit it, start projects and export
+  it like any other pattern. Nobody else sees it, also not administrators, and it cannot be shared with the
+  household yet. The library marks it **Only you**. Labels that you invent for it are yours alone, too.
+- **Pressing twice, or again after a lost answer, adds one copy.** After you delete it you can add it anew.
+- **A newer version never changes your copy.** Community shows which version you have and which one is there now.
+- **The terms go along.** Every export names who the pattern is from and contains the terms in full.
+- **Administrators** choose **Manage** there to write patterns, offer them, change them and archive them. Each needs
+  a source, the reason why it may be offered, and its terms. Every change is a new version, and if two administrators
+  change the same pattern, the second one sees both versions first. Updates of the app do not undo their changes.
+- This is a list inside your own app. Nothing is sent to or fetched from other people's installations.
 
 ## Projects
 
@@ -404,7 +424,9 @@ shop links, with a film instead of a camera and a pretend shop on a closed netwo
 imports, finds, edits and exports patterns of every kind, with a pretend website. The sixth manages
 accounts and backups, restores one into a second volume and compares the two. The seventh opens and leaves
 every kind of dialog with the keyboard alone, and measures all pages as they are drawn: contrast in eight
-palettes, light and dark, sizes on a phone, and all six languages. Run the fourth
+palettes, light and dark, sizes on a phone, and all six languages. The eighth reads and adds Community patterns
+as three people, works on one without a connection, and restores a backup with two personal copies. With
+`--upgrade-from` and the name of an older image it starts there and compares everything after the upgrade. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -415,6 +437,7 @@ python scripts/smoke_compose.py --suite scan --output smoke-output
 python scripts/smoke_compose.py --suite library --output smoke-output
 python scripts/smoke_compose.py --suite household --output smoke-output
 python scripts/smoke_compose.py --suite access --output smoke-output
+python scripts/smoke_compose.py --suite community --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -459,8 +482,12 @@ python scripts/check_package.py stitch-studio:local --before stitch-studio:st005
   originals. Whether they were edited earlier is unknown, and they are labelled that way.
 - The PDF made from a text names the characters its font lacks, such as most emoji, by their number.
 - An export cannot be imported again yet.
-- Any signed-in household member can see, edit and delete every pattern. There are only two roles,
+- Any signed-in household member can see, edit and delete every pattern of the household. Only copies of Community
+  patterns belong to one person, and they cannot be shared or handed over. There are only two roles,
   administrator and member.
+- The starter patterns were not made by hand yet, only calculated. They are in English, and the app says so in the
+  other five languages.
+- An administrator does not see other people's copies, but the total number of patterns in the list of backups counts them.
 - A backup needs about three times the database and twice the pattern pages as free space while it is
   made, and copies everything each time. Backups are not encrypted and are not sent anywhere.
 - Restoring works only on the server and only into empty storage. The preview in the browser
@@ -489,6 +516,8 @@ listed with its source and hash in
 python scripts/import_manifest.py check      # verify
 python scripts/import_manifest.py refresh    # after editing an imported file
 ```
+
+The starter patterns in `app/backend/app/community/seeds` were written for Stitch Studio and are under the MIT License, too.
 
 The image also contains software under other licenses, among them Poppler under the GPL. Its folder `/licenses` has the list
 and the notices; [licenses/README.md](licenses/README.md) explains them.

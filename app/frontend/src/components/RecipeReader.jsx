@@ -9,12 +9,13 @@ import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelect
 import { useDialog, useQuestions } from './dialog.tsx';
 import './RecipeReader.css';
 
-export function RecipeMarkdown({ content, prefix = 'recipe' }) {
+/** `below`: how many levels of headings the page around it already has. */
+export function RecipeMarkdown({ content, prefix = 'recipe', below = 0 }) {
   const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
   const headings = {};
   for (let level = 1; level <= 6; level++) {
-    const Tag = `h${level}`;
-    headings[Tag] = ({ node, children }) => <Tag id={`${prefix}-${node.position?.start.line}`}>{children}</Tag>;
+    const Tag = `h${Math.min(6, level + below)}`;
+    headings[`h${level}`] = ({ node, children }) => <Tag id={`${prefix}-${node.position?.start.line}`}>{children}</Tag>;
   }
   return <div className="recipe-markdown"><ReactMarkdown skipHtml
     remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkBreaks, preserveInstructionNumbers]}

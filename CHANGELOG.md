@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Community patterns**: six crochet patterns to start with, written for Stitch Studio in English with US terms. Read one in full
+  and choose **Add to my library** for a copy of your own. Nobody has made them by hand from these texts yet, and the app says so.
+- Patterns of your own: a copy from Community is seen only by you, in every list, search, label, count, file and address, and
+  not by administrators. Patterns of the household stay shared as they were.
+- Administrators write, offer, change and archive Community patterns. Every change is a new version, and copies never change.
+- Exports of such a copy name its source and contain its terms.
+- `scripts/smoke_compose.py --suite community`, which can begin on an older image and compare everything after the upgrade.
 - Windows and menus work with the keyboard alone: it starts inside, stays inside, Escape closes, and it returns to the
   button that opened them. A link at the start of every page skips the menu.
 - Closing a form in which something was typed asks **Keep editing** or **Discard**, also after a tap beside it.
@@ -75,6 +82,7 @@
 
 ### Changed
 
+- An account that still has patterns of its own cannot be deleted, only turned off.
 - **Projects are private from administrators too.** They no longer see, finish, edit or delete the projects of other people,
   also not through the older addresses (`/api/recipes/…/sessions`, `/api/admin/…`), which answer as if the project did not exist.
   Clearing projects clears only one's own. Accounts, recovery, backups and the shared library are still theirs to manage.

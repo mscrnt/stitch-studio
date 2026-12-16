@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Play, CheckCircle, FileText, Heart } from 'lucide-react';
+import { Play, CheckCircle, FileText, Heart, UserRound } from 'lucide-react';
 import { thumbnailUrl } from '../utils/api';
 import { useApp } from '../utils/AppContext';
 import './RecipeCard.css';
 import '../library/library.css';
+import '../community/community.css';
 
 export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card' }) {
   const { t } = useApp();
@@ -32,7 +33,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
       ].join(' ')}
       onClick={handleCardClick}
       style={style}
-      aria-label={[recipe.title, statusLabel, recipe.favorite && t('favorite')].filter(Boolean).join(', ')}
+      aria-label={[recipe.title, statusLabel, recipe.favorite && t('favorite'), recipe.personal && t('onlyYou')].filter(Boolean).join(', ')}
       aria-pressed={selectionMode ? Boolean(selected) : undefined}
     >
       <div className="recipe-card-thumb">
@@ -83,6 +84,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
 
       <div className="recipe-card-info">
         <h3 className="recipe-card-title">{recipe.title}</h3>
+        {recipe.personal && <p className="recipe-card-own"><UserRound size={12} /> {t('onlyYou')}</p>}
         {recipe.categories.length > 0 && (
           <p className="recipe-card-categories">
             {recipe.categories.join(' · ')}

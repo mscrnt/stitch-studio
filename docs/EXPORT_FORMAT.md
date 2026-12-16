@@ -21,6 +21,7 @@ ignore the ones you do not know.
 | `originals/01-<name>` … | The files exactly as they arrived, in their order |
 | `images/01-<name>` … | The pictures as they are now. Only there when pages were turned, cropped, reordered or removed |
 | `text/pattern.txt` or `text/pattern.md` | The readable text, when there is one |
+| `terms.txt` | Whose pattern it is and its terms in full. Only there for a copy of a Community pattern |
 
 Names are made safe for any computer. `filename` in the manifest is the original name.
 To check a file, compare its SHA-256 with the manifest:
@@ -35,19 +36,27 @@ print(all(hashlib.sha256(z.read(f['path'])).hexdigest() == f['sha256'] for f in 
 | Field | Meaning |
 |---|---|
 | `exported_at` | When the export was made |
-| `pattern` | `id`, `title`, `description`, `kind` (`pdf`, `images` or `text`), `categories`, `tags`, `details` |
+| `pattern` | `id`, `title`, `description`, `kind` (`pdf`, `images` or `text`), `categories`, `tags`, `details`, `community` |
 | `pattern.details` | `source_name`, `source_url`, `designer`, `difficulty`, `materials`, `gauge`, `hook_sizes`, `dimensions`, `terminology` (`us` or `uk`). `null` means that nobody stated it |
+| `pattern.community` | `null`, except for a copy of a Community pattern: `entry_id`, `version`, `adopted_at`, `title`, `attribution`, `permission`, `terms_name`, `terms`, `tested` (`false` means that nobody has confirmed making it) and `language`. They describe the version that was copied, whatever was edited since |
 | `revision` | `id`, `number`, `origin` and `captured_at` of the version that was exported, or `null` for the pattern as it is today |
 | `text.state` | Where the text comes from: `original`, `website`, `edited`, `extracted` (read from a PDF) or `generated` (by AI recognition). With `none` (a scan), `pending` (not read yet) or `failed` there is no text, and `content` is `null` |
 | `text.format` | `plain`, `gfm-v1` (Markdown) or `legacy` (Markdown from an earlier version) |
 | `text.unreadable_characters` | Letters whose meaning the PDF does not give |
-| `files[]` | `role` (`original`, `edited_image` or `text`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
+| `files[]` | `role` (`original`, `edited_image`, `text` or `terms`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
 | `files[]` of an original | Also `origin` (`upload`, `paste`, `website`, or `found` for files from before originals were recorded), `source_url` and `added_at` |
 | `project` | The project below, or `null` |
 | `included`, `excluded` | What is in this export and what is deliberately not |
 
 Labels (`categories` and `tags`) are today's, also for an older version, because versions do
 not record them.
+
+## Copies of Community patterns
+
+Their terms go along with every export, also when somebody took them out of the text: the JSON has them in
+`pattern.community`, the ZIP also as `terms.txt`, and text, Markdown and PDF end with them if they do not contain them
+already. The original files stay byte for byte as they were. If none of them contains the terms, the download is a ZIP
+with the files and a `terms.txt`.
 
 ## A project
 

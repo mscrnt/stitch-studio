@@ -1,0 +1,15 @@
+"""Routes of the Community catalog. The ids of entries have a slash in them."""
+from fastapi import APIRouter
+
+from app.community import adoption, catalog
+
+router = APIRouter()
+
+router.add_api_route("/api/community", catalog.browse, methods=["GET"])
+router.add_api_route("/api/community/adoptions", adoption.add, methods=["POST"])
+router.add_api_route("/api/community/entries/{entry_id:path}", catalog.preview, methods=["GET"])
+router.add_api_route("/api/admin/community", catalog.manage, methods=["GET"])
+router.add_api_route("/api/admin/community", catalog.create, methods=["POST"])
+router.add_api_route("/api/admin/community/entries/{entry_id:path}", catalog.manage_one, methods=["GET"])
+router.add_api_route("/api/admin/community/entries/{entry_id:path}", catalog.edit, methods=["PUT"])
+router.add_api_route("/api/admin/community/state/{entry_id:path}", catalog.set_state, methods=["PUT"])
