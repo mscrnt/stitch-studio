@@ -36,7 +36,7 @@ function MiniRecipeCard({ recipe, onOpen }) {
             onError={() => setImgError(true)}
           />
         ) : (
-          <span>{recipe.file_type === 'pdf' ? 'PDF' : 'IMG'}</span>
+          <span>{{ pdf: 'PDF', text: 'TXT' }[recipe.file_type] || 'IMG'}</span>
         )}
       </div>
       <div className="home-recipe-copy">

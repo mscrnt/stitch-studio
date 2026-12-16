@@ -4,24 +4,18 @@ Read are schema.org products in JSON-LD and, failing that, the OpenGraph product
 tags. Page scripts are never run and nothing is guessed from the visible text: what
 the page does not state, or states in two ways, stays unknown.
 """
-import html
-import json
 import re
-import unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qsl, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, SoupStrainer
 
+from app.core.webdata import load_json, stopped, text
 from app.inventory import barcodes
 
 PRODUCTS = {"Product", "ProductGroup", "ProductModel", "IndividualProduct", "SomeProducts"}
-MOST_NODES, MOST_CHOICES, DEEPEST = 50_000, 200, 100
-BLOCKED = (401, 403, 405, 407, 429, 503)
-BLOCK_TITLES = ("robot check", "captcha", "access denied", "access to this page", "are you a human", "just a moment", "attention required",
-                "pardon our interruption")
-BLOCK_MARKS = (b"validatecaptcha", b"px-captcha", b"captcha-delivery.com", b"cf-chl")
+MOST_NODES, MOST_CHOICES = 50_000, 200
 GRAMS = {"g": 1, "gr": 1, "gram": 1, "grams": 1, "kg": 1000, "grm": 1, "kgm": 1000,
          "oz": Decimal("28.349523125"), "ounce": Decimal("28.349523125"), "ounces": Decimal("28.349523125"), "onz": Decimal("28.349523125")}
 METRES = {"m": 1, "meter": 1, "meters": 1, "metre": 1, "metres": 1, "mtr": 1, "yd": Decimal("0.9144"), "yds": Decimal("0.9144"),
@@ -38,33 +32,7 @@ FIBRE = ("fiber", "fibre", "fiber content", "fibre content", "material", "materi
 WEIGHT_CLASS = ("yarn weight", "weight class", "yarn weight category", "yarn weight class")
 
 
-def load_json(source):
-    """JSON from a stranger. Python's own reader can crash the whole server on thousands of nested lists."""
-    source, depth = source.decode("utf-8") if isinstance(source, bytes) else source, 0
-    for mark in re.finditer(r'"(?:[^"\\]|\\.)*"|[\[\]{}]', source, re.S):
-        depth += {"[": 1, "{": 1, "]": -1, "}": -1}.get(mark[0], 0)
-        if depth > DEEPEST:
-            raise ValueError("Nested too deeply")
-    return json.loads(source, strict=False)
-
-
 # ── Single values ────────────────────────────────────────────────────────────
-
-def text(value, limit: int = 200) -> str:
-    """Plain text of a value. Markup, control characters and invisible direction marks are left out."""
-    for _ in range(3):
-        if isinstance(value, list):
-            value = value[0] if value else ""
-        elif isinstance(value, dict):
-            value = value.get("name") or value.get("@value") or value.get("value") or ""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        value = str(value)
-    if not isinstance(value, str):
-        return ""
-    plain = re.sub(r"<[^<>]{0,1000}>", " ", html.unescape(value[:20_000]))
-    plain = "".join(char if unicodedata.category(char)[0] != "C" else " " if char in "\t\r\n" else "" for char in plain)
-    return " ".join(plain.split())[:limit].strip()
-
 
 def price(value) -> str | None:
     """An exact amount, or None. "1,299" can be two different prices, so it is none."""
@@ -304,16 +272,12 @@ def read(body: bytes, url: str, asked: str = "", charset: str | None = None) -> 
     result = {"url": url, "site": (urlsplit(url).hostname or "").removeprefix("www."), "read_at": datetime.now(timezone.utc).isoformat()}
     if not choices:
         title = text(soup.title.get_text() if soup.title else "")
-        stopped = any(words in title.lower() for words in BLOCK_TITLES) or any(mark in body[:300_000].lower() for mark in BLOCK_MARKS)
+        refused = stopped(title, body)
         # The title is no product data, so it is told apart from a suggestion: a person can still take it as a name.
-        return {**result, "outcome": "blocked" if stopped else "nothing", "choices": [], "chosen": None, "title": "" if stopped else title}
+        return {**result, "outcome": "blocked" if refused else "nothing", "choices": [], "chosen": None, "title": "" if refused else title}
     chosen = _chosen(choices, [address for address in (asked, url) if address], url)
     for choice in choices:
         link = choice.pop("url", None)
         if isinstance(link, str) and (full := picture_address(link, url)):   # the same rules as for a picture: web addresses only
             choice["url"] = full
     return {**result, "outcome": "found", "source": source, "choices": choices, "chosen": chosen}
-
-
-def refused(status: int) -> str:
-    return "blocked" if status in BLOCKED else "missing" if status in (404, 410) else "unavailable"

@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation, projects, offline use and stash (ST-001 to ST-004A), in development.** Not yet released, not
+**Status: foundation, projects, offline use, stash and library (ST-001 to ST-005), in development.** Not yet released, not
 deployed, and not approved for public exposure. See [limitations](#current-limitations).
 
 ## Run it
@@ -35,7 +35,7 @@ a phone, and scanning with its camera, also need [https](#use-without-a-connecti
 ### Storage and permissions
 
 Everything persistent is under `/data`: `recipes.db`, `recipes/` (original
-files), `revisions/` (the pattern versions that projects keep), `backups/`
+files), `revisions/` (the files as they arrived, and the pattern versions that projects keep), `backups/`
 (databases saved before an upgrade), `stock/` (pictures in the stash), `yarns/`,
 `branding/` and `logs/`. The rest of the container is read-only.
 
@@ -73,6 +73,35 @@ docker compose run --rm --entrypoint python app -c \
 ```
 
 These copies hold only the database, not the pattern files, so they are not a backup.
+
+## Patterns
+
+**Add** brings in patterns in three ways. Each one waits in your own list until you have
+looked at it, corrected its name and details, and saved it. Until then nobody else sees it, and
+giving up leaves nothing behind.
+
+| From | What | Limits |
+|---|---|---|
+| Files or a folder | PDF; JPEG, PNG and WebP pictures, which become the pages of one pattern in the order of their names; text and Markdown files (`.txt`, `.md`, UTF-8) | 50 MB per PDF, 20 MB per picture, 80 pictures, 1 MB per text |
+| Pasted text | Plain text or Markdown | 1 MB |
+| A web address | The text of one public page, or a file it points to directly | 5 MB per page, files as above |
+
+- **The file you added is kept exactly as it was.** Cropping, turning, reordering and editing
+  text change a copy. Each file has its SHA-256 hash, and **Export** gives it back byte for byte.
+- **Text is found, not guessed.** The text of a PDF is read from the file. A scan has none, and
+  the app says so; you can type it in. Details such as designer, gauge or hook size are empty
+  until you state them.
+- **The same file twice is noticed.** You can open the pattern that is there, keep both or go back.
+- **A web page is read once, by the server, when you ask.** Its text is suggested and the page
+  itself is kept. Pictures, scripts and links are not loaded. If the page refuses programs or
+  needs an account or payment, the app does not work around it: save the file, or copy the text.
+- **Search** looks in names, details, labels and the whole text. Favorites are your own.
+- **History** lists the versions of a pattern. A project keeps the version it was started with.
+
+**Export** on a pattern or a project gives the original files, the text, Markdown, a PDF to
+print, or everything in one JSON or ZIP file with hashes. A project's export has your counters,
+notes and place as the server has them, and only you can make it. The format is described in
+[docs/EXPORT_FORMAT.md](docs/EXPORT_FORMAT.md). An export is not a backup.
 
 ## Projects
 
@@ -193,8 +222,8 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
   first-time setup, sign-in, sign-out, password-reset requests, the health check
   and the app's name and icons answer.
 - The app makes no network connections on its own. Fonts and icons are bundled.
-- A shop's page and picture are fetched only when you ask for them. The shop sees the
-  server's internet address and the page you asked for, but no name, cookie or stock. Addresses
+- A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
+  other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
 - AI text recognition is off and hidden. `STITCH_AI_ENABLED=true` only reveals
   its settings; an administrator must still configure and enable a provider.
@@ -221,6 +250,7 @@ From `app/frontend`:
 npm run typecheck
 npm run test:projects
 npm run test:stash
+npm run test:library
 npm run test:viewer
 npm run validate:locales
 npm run build
@@ -242,13 +272,16 @@ throwaway storage and its own image name, and never reads your `.env`. The secon
 command does the same for the stash, materials, shopping list and calculators. The third
 checks offline use: lost connections and answers, two windows and devices,
 expired sign-ins, signing out, full storage and app updates. The fourth checks barcodes and
-shop links, with a film instead of a camera and a pretend shop on a closed network:
+shop links, with a film instead of a camera and a pretend shop on a closed network. The fifth
+imports, finds, edits and exports patterns of every kind, with a pretend website. Run the fourth
+and fifth one after the other, because they use the same network:
 
 ```sh
 python scripts/smoke_compose.py --output smoke-output
 python scripts/smoke_compose.py --suite stock --output smoke-output
 python scripts/smoke_compose.py --suite offline --output smoke-output
 python scripts/smoke_compose.py --suite scan --output smoke-output
+python scripts/smoke_compose.py --suite library --output smoke-output
 ```
 
 ## Current limitations
@@ -261,7 +294,7 @@ python scripts/smoke_compose.py --suite scan --output smoke-output
 - A browser that refuses to store anything can read and save notes online, but not count.
 - Changes that storage refused exist only in their own window, and are not listed when
   you sign out in another.
-- A project shows the pattern's pages. Drawings on the pages and recognised text
+- A project shows the pattern's pages, or its text when it has no pages. Drawings on the pages
   stay with the pattern and are not part of the project's version.
 - The old inventory addresses still work, with stricter rules: amounts are text such as
   `"2.5"`, an amount is changed only through a purchase, correction or use, taking more than
@@ -275,13 +308,21 @@ python scripts/smoke_compose.py --suite scan --output smoke-output
   that publish it another way or build it with scripts give little or nothing. Checked on
   2026-12-15 with four Michaels and three Amazon products: Michaels refuses programs, and
   Amazon's pages state no such data, so only the link is kept, with Amazon's page title.
+- Importing a web page was tested with a pretend website. How well the text of a real page is
+  recognised depends on the page, so look through it before you save. Pages that build their text
+  with scripts give nothing, and pages behind a login or payment are not imported.
+- The text of a PDF follows the order inside the file. Columns and tables can come out mixed up.
+- For patterns from before this version, the files found in the library are recorded as their
+  originals. Whether they were edited earlier is unknown, and they are labelled that way.
+- The PDF made from a text names the characters its font lacks, such as most emoji, by their number.
+- An export cannot be imported again yet.
 - Any signed-in household member can see, edit and delete every pattern. Finer
   permissions are ST-006.
-- The ZIP export holds every user's data, so only administrators can make it. It is
+- The library-wide ZIP export in Settings holds every user's data, so only administrators can make it. It is
   not a tested backup. Verified backup and restore is ST-006.
-- The viewer substitutes Helvetica, Times and Courier when a PDF does not embed
-  them. Symbol and ZapfDingbats are not supported, so a chart or key that relies
-  on them may be wrong or blank. The original file is always kept intact.
+- The viewer substitutes Helvetica, Times, Courier, Symbol and ZapfDingbats when a PDF does not
+  embed them, so letters can look a little different. Project versions saved before this keep their
+  old pages, where arrows and stars may be missing, and say so.
 - The 12-character minimum covers only the first owner account. Accounts an
   administrator adds, password changes and resets accept 8 (ST-006).
 - Crochet wording is complete in English. The other five languages still use
@@ -304,5 +345,5 @@ python scripts/import_manifest.py refresh    # after editing an imported file
 
 [Specification](docs/PROJECT_SPEC.md) · [Architecture](ARCHITECTURE.md) ·
 [Roadmap](ROADMAP.md) · [Checkpoint](docs/PROJECT_STATE.md) ·
-[Testing](TESTING.md) · [Security](SECURITY.md) ·
+[Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
 [Third-party licensing](THIRD_PARTY_LICENSES.md)

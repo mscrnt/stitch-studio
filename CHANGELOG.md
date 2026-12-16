@@ -4,6 +4,18 @@
 
 ### Added
 
+- Text and Markdown patterns, from files or pasted, next to PDFs and pictures.
+- Import from a web address: one public page or a direct file, with a preview to correct
+  before it is saved. Nothing is signed in to or worked around.
+- Every file is kept exactly as it arrived, with its hash. Edits change a copy.
+- Waiting imports are private, survive a restart and leave nothing behind when you give up.
+  Files that are already in the library are pointed out.
+- Search in the whole text of patterns, details such as designer, gauge and hook size, and
+  favorites of your own.
+- A pattern's history. Text patterns open in projects, keep the version they were started with
+  and work offline.
+- Export of a pattern or of your own project: original files, text, Markdown, PDF, JSON, or a ZIP
+  with a list of contents and hashes.
 - Scan EAN and UPC barcodes with the camera, a photo or by typing the number. The app
   looks in the stash first, and scanning never changes the stock. Pictures are read on the device.
 - Links to shop pages. On request the app reads a page and suggests the details and a picture;
@@ -43,6 +55,11 @@
 
 ### Changed
 
+- Files are checked completely before they appear anywhere, and broken, protected or too large
+  ones are named with the reason.
+- Saving a text that somebody else changed meanwhile asks instead of overwriting.
+- Labelling several patterns at once changes all of them or none, and names those that are gone.
+- The app has its own Export on patterns and projects. The library-wide export is still in Settings.
 - Taking more from the stash than there is, or than is free, is refused. It used to stop at
   zero while the history recorded the full amount.
 - Finishing or deleting a project releases the material it holds.
@@ -67,11 +84,13 @@
 
 ### Fixed
 
+- Creating a new tag for several selected patterns no longer clears the selection.
+- The original of a picture from an older library is saved before the picture can be deleted.
 - The old yarn import from a link works again and shows its picture. The server now connects only
   to the address it has checked, and a deliberately broken page can no longer stop it.
 - The calculator for even decreases gave instructions that did not add up.
 - PDFs that use Helvetica, Times or Courier without embedding them no longer show
-  blank pages. Symbol and ZapfDingbats remain unsupported.
+  blank pages, and arrows, stars and check marks from Symbol and ZapfDingbats are drawn.
 - Session tokens in old-style file links no longer reach the access log or the
   in-app log viewer, including when the parameter name is URL-encoded.
 - The closed tools panel no longer casts a shadow or takes keyboard focus.

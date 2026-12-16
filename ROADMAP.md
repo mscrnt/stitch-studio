@@ -10,7 +10,7 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-002 | P0 | Independent project instances, immutable pattern revision pinning, project-specific workbench counters/events, undo/redo and exact resume | ST-001 | Dec 16–17 | Complete: a870552 |
 | ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Complete: 73884a2 |
 | ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Complete: 5c50688 |
-| ST-004A | P0 | Phone barcode scanning, existing-stash lookup and reviewed retailer product/link imports | ST-004 | Dec 19 | Reviewed; local finalization pending |
+| ST-004A | P0 | Phone barcode scanning, existing-stash lookup and reviewed retailer product/link imports | ST-004 | Dec 19 | Complete: 928419e |
 | ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Planned |
 | ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Planned |
 | ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Planned |

@@ -244,6 +244,10 @@ class RecipePdfConversionTests(unittest.TestCase):
                 patch.object(recipe_files, "_generate_thumbnail", return_value="thumbnail.jpg"),
                 patch.object(recipe_files, "_remove_generated_pdf_unlocked", return_value=False),
                 patch("app.recipes.repository._get_recipe_full", return_value={"id": "recipe-1"}),
+                patch.object(recipe_files, "_keep_originals"),
+                patch("app.recipes.originals.listed", return_value=[]),
+                patch("app.recipes.originals.add"),
+                patch("app.recipes.search.update"),
             ):
                 result = asyncio.run(
                     recipe_files.add_images_to_recipe("recipe-1", [Upload()], {"id": "user-1"})
@@ -350,6 +354,10 @@ class RecipePdfConversionTests(unittest.TestCase):
                     patch.object(recipe_files, "_generate_thumbnail", return_value="thumbnail.jpg"),
                     patch.object(recipe_files, "_remove_generated_pdf_unlocked", return_value=False),
                     patch("app.recipes.repository._get_recipe_full", return_value={"id": "recipe-1"}),
+                    patch.object(recipe_files, "_keep_originals"),
+                    patch("app.recipes.originals.listed", return_value=[]),
+                    patch("app.recipes.originals.add"),
+                    patch("app.recipes.search.update"),
                 ):
                     elapsed = asyncio.run(exercise())
             finally:

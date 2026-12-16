@@ -5,6 +5,7 @@ import importlib
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import time
 import threading
@@ -18,7 +19,6 @@ from app.main import app
 from app.core import foundation
 from app.db import upgrade
 from app.ai import jobs, chatgpt_connection as connection, chatgpt_protocol as protocol
-from app.service_registry import SERVICE_MODULES
 
 
 class SubscriptionScenarios(unittest.TestCase):
@@ -28,7 +28,7 @@ class SubscriptionScenarios(unittest.TestCase):
         self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))
         self.root.joinpath('recipes').mkdir()
         self.root.joinpath('yarns').mkdir()
-        for name in [*SERVICE_MODULES, upgrade.__name__]:
+        for name in sorted(name for name in sys.modules if name.startswith('app.')):
             module = importlib.import_module(name)
             for key, value in {'DB_PATH': self.root / 'test.db', 'DATA_DIR': self.root / 'recipes',
                                'YARN_DIR': self.root / 'yarns', 'DATA_ROOT': self.root}.items():

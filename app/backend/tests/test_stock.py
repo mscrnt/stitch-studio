@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from test_projects import BACKEND, LEGACY, StorageCase
+from test_projects import BACKEND, LEGACY, NEWEST, StorageCase
 
 # A real database of the version before this one: its own startup with the one upgrade it knew, then real rows.
 BEFORE = LEGACY.replace("foundation.init_db()", """
@@ -107,7 +107,7 @@ class StockTests(StorageCase):
                 self.start()
                 after = self.dump()
                 self.assertEqual(len(after["stock_movements"]), 2)
-                self.assertEqual([row["snapshot"] for row in after["schema_migrations"]], ["", snapshot.name, snapshot.name])
+                self.assertEqual([row["snapshot"] for row in after["schema_migrations"]], ["", *[snapshot.name] * (NEWEST - 1)])
 
     def test_balances_survive_a_restart(self):
         saved = self.start("""

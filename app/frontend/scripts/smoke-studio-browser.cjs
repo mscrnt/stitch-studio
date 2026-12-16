@@ -225,7 +225,7 @@ async function before(browser) {
   await page.locator('input[type=file][accept]').first().setInputFiles({
     name: `${title}.pdf`, mimeType: 'application/pdf', buffer: fs.readFileSync(fixture),
   });
-  await page.locator('.iw-btn-primary', { hasText: 'Start import' }).click();
+  await page.getByRole('button', { name: 'Start import' }).click();
   await page.locator('.iw-btn-primary', { hasText: 'Save' }).click();
   await page.locator('.iw-btn-primary', { hasText: 'Close' }).or(page.getByRole('button', { name: 'Close', exact: true })).first().click();
   await page.locator('.recipe-card', { hasText: title }).click();

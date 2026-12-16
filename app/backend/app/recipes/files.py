@@ -12,6 +12,7 @@ from app.core import features
 GENERATED_PDF_MANIFEST = ".generated-pdf.json"
 PDF_PAGES_DIR = "pdf-pages"
 PDF_PAGES_MANIFEST = ".pdf-identity.json"
+PDF_PAGES_DRAWN = 2   # 2: with fonts for Symbol and ZapfDingbats. Pages drawn before miss some marks of such PDFs.
 MAX_IMAGE_PDF_PAGES = 80
 MAX_IMAGE_PDF_SOURCE_PIXELS = 50_000_000
 MAX_IMAGE_PDF_PIXELS = 80_000_000
@@ -165,8 +166,18 @@ def _pdf_page_dir_matches_pdf(recipe_dir: Path, pages_dir: Path) -> bool:
         return False
     try:
         expected = json.loads(manifest.read_text(encoding="utf-8"))
+        if isinstance(expected, dict):
+            expected.pop("drawn", None)
         return isinstance(expected, dict) and expected == _pdf_identity(pdf_path)
     except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
+
+def pages_drawn_without_symbols(recipe_dir: Path) -> bool:
+    pages = _discover_pdf_pages(recipe_dir)
+    try:
+        return bool(pages) and json.loads((pages[0].parent / PDF_PAGES_MANIFEST).read_text(encoding="utf-8")).get("drawn", 1) < PDF_PAGES_DRAWN
+    except (OSError, ValueError):
         return False
 
 
@@ -298,7 +309,7 @@ def _convert_pdf_to_pages_unlocked(recipe_dir: Path):
             raise ValueError("Rendered PDF pages exceed resource limits")
         if not pdf_path.is_file() or _pdf_identity(pdf_path) != source_identity:
             raise RuntimeError("PDF changed while pages were being rendered")
-        (temp_dir / PDF_PAGES_MANIFEST).write_text(json.dumps(source_identity), encoding="utf-8")
+        (temp_dir / PDF_PAGES_MANIFEST).write_text(json.dumps({**source_identity, "drawn": PDF_PAGES_DRAWN}), encoding="utf-8")
         old_output = recipe_dir / f".{PDF_PAGES_DIR}-{uuid.uuid4().hex}.old"
         if output_dir.exists():
             os.replace(output_dir, old_output)
@@ -499,7 +510,7 @@ def get_image(recipe_id: str, filename: str, request: Request, token: Optional[s
     _verify_token_param(request, token)
     safe = Path(filename).name          # strip any path traversal attempt
     path = DATA_DIR / recipe_id / safe
-    if path.exists():
+    if path.suffix.lower() in IMAGE_EXTS and path.is_file():   # nothing else in the folder is a picture
         return FileResponse(str(path))
     raise HTTPException(status_code=404, detail="Image not found")
 
@@ -720,50 +731,61 @@ def delete_recipe_image(recipe_id: str, filename: str, current_user: dict = Depe
         raise HTTPException(status_code=404, detail="Image not found")
 
     conn = get_db()
-    recipe = conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-    if not recipe:
+    try:
+        recipe = _ensure_image_recipe(recipe_id, conn)
+        # First make sure that the file as it arrived is recorded for good. If that fails, nothing has been touched;
+        # if the server stops afterwards, the original is still found.
+        _keep_originals(conn, recipe_id)
+        conn.commit()
+        recipe_dir = DATA_DIR / recipe_id
+        pdf_invalidated = _invalidate_generated_pdf(recipe_dir)
+        img_path.unlink(missing_ok=True)
+
+        # Remove from image_order if present
+        if recipe["image_order"]:
+            try:
+                new_order = [n for n in json.loads(recipe["image_order"]) if n != safe_name]
+                conn.execute("UPDATE recipes SET image_order=? WHERE id=?", (json.dumps(new_order), recipe_id))
+            except (TypeError, ValueError):
+                pass
+        conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
+
+        # Regenerate thumbnail from whatever images remain
+        new_version = None
+        if thumb := _generate_thumbnail(recipe_dir, "images"):
+            conn.execute("UPDATE recipes SET thumbnail_path=?, thumbnail_version=thumbnail_version+1 WHERE id=?", (thumb, recipe_id))
+            new_version = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()["thumbnail_version"]
+        conn.commit()
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Recipe not found")
-
-    if recipe["file_type"] != "images":
-        conn.close()
-        raise HTTPException(status_code=400, detail="Recipe is not an image-type recipe")
-
-    # Delete the image file
-    img_path.unlink(missing_ok=True)
-    pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
-
-    # Remove from image_order if present
-    image_order_json = recipe["image_order"] or ""
-    if image_order_json:
-        try:
-            saved_order = json.loads(image_order_json)
-            new_order = [n for n in saved_order if n != safe_name]
-            conn.execute("UPDATE recipes SET image_order=? WHERE id=?", (json.dumps(new_order), recipe_id))
-        except Exception:
-            pass
-
-    # Clear annotations for this image
-    conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
-
-    # Regenerate thumbnail from whatever images remain
-    recipe_dir = DATA_DIR / recipe_id
-    thumb = _generate_thumbnail(recipe_dir, "images")
-    new_version = None
-    if thumb:
-        conn.execute(
-            "UPDATE recipes SET thumbnail_path=?, thumbnail_version=thumbnail_version+1 WHERE id=?",
-            (thumb, recipe_id)
-        )
-        row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-        new_version = row["thumbnail_version"] if row else None
-
-    conn.commit()
-    conn.close()
     return {"status": "deleted", "filename": safe_name, "thumbnail_version": new_version, "pdf_invalidated": pdf_invalidated}
 
 
-def _commit_added_images(recipe_id: str, uploads: list[tuple[str, str, bytes]], current_user: dict):
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+def safe_file_name(filename: str, taken: set[str]) -> str:
+    """A name for the working copy that no other file of this pattern has or had. Adds it to `taken`."""
+    path = Path(filename.replace("\\", "/"))
+    extension = path.suffix.lower()
+    stem = re.sub(r"[^\w .()-]", "_", path.stem.lower()).strip(" .")[:80] or "image"
+    if stem.startswith(("thumbnail", "page-")):   # names the app uses for its own pictures
+        stem = f"image-{stem}"
+    name, number = f"{stem}{extension}", 1
+    while name in taken:
+        number += 1
+        name = f"{stem}-{number}{extension}"
+    taken.add(name)
+    return name
+
+
+def _keep_originals(conn, recipe_id: str) -> None:
+    from app.recipes import originals
+
+    originals.ensure(conn, recipe_id)
+
+
+def _commit_added_images(recipe_id: str, uploads: list[tuple[str, bytes]], current_user: dict):
     """Commit validated uploads in a worker thread under the conversion lock."""
     with IMAGE_PDF_CONVERSION_LOCK:
         conn = get_db()
@@ -776,23 +798,23 @@ def _commit_added_images(recipe_id: str, uploads: list[tuple[str, str, bytes]], 
                 raise HTTPException(status_code=400, detail="Recipe is not an image-type recipe")
 
             recipe_dir = DATA_DIR / recipe_id
-            existing_order: list = []
-            if recipe.get("image_order"):
-                try:
-                    existing_order = json.loads(recipe["image_order"])
-                except (TypeError, json.JSONDecodeError):
-                    existing_order = []
+            # The order shown so far, also when nobody ever saved one: new pages go behind it.
+            existing_order = _source_image_names(recipe_dir, recipe.get("image_order") or "")
+            _keep_originals(conn, recipe_id)
 
-            added = []
-            for base, ext, file_data in uploads:
-                dest = f"{base}{ext}"
-                counter = 1
-                while (recipe_dir / dest).exists():
-                    dest = f"{base}_{counter}{ext}"
-                    counter += 1
+            from app.recipes import originals, search
+
+            taken = {path.name for path in recipe_dir.iterdir()} | {item["stored_as"] for item in originals.listed(conn, recipe_id)}
+            added, arrived = [], []
+            for filename, file_data in uploads:
+                dest = safe_file_name(filename, taken)
                 with open(recipe_dir / dest, "wb") as handle:
                     handle.write(file_data)
                 added.append(dest)
+                arrived.append({"kind": "image", "filename": Path(filename).name[:200], "stored_as": dest, "data": file_data,
+                                "media_type": IMAGE_TYPES[Path(dest).suffix]})
+            originals.add(conn, recipe_id, arrived, "upload", user_id=current_user["id"])
+            search.update(conn, recipe_id)
 
             _remove_generated_pdf_unlocked(recipe_dir)
             new_order = existing_order + added
@@ -833,13 +855,23 @@ async def add_images_to_recipe(
             raise HTTPException(status_code=413, detail="Combined image total upload size is too large")
         if not _validate_file_magic(file_data, ext):
             raise HTTPException(status_code=400, detail=f"File content does not match extension: {filename}")
-        uploads.append((Path(filename).stem.lower(), ext, file_data))
+        uploads.append((filename, file_data))
 
     if not uploads:
         raise HTTPException(status_code=400, detail="No valid image files were uploaded")
 
     # Lock acquisition and all synchronous filesystem/SQLite work run off-loop.
     return await asyncio.to_thread(_commit_added_images, recipe_id, uploads, current_user)
+
+
+def _record_originals(recipe_id: str) -> None:
+    """For routes that change a file first and open the database afterwards."""
+    conn = get_db()
+    try:
+        _keep_originals(conn, recipe_id)
+        conn.commit()
+    finally:
+        conn.close()
 
 
 @_serialized_recipe_source_mutation
@@ -854,6 +886,7 @@ def rotate_image(recipe_id: str, data: dict = Body(...), current_user: dict = De
     img_path = DATA_DIR / recipe_id / filename
     if not img_path.exists():
         raise HTTPException(status_code=404, detail="Image not found")
+    _record_originals(recipe_id)
 
     try:
         from PIL import Image as PILImage, ImageOps
@@ -913,6 +946,7 @@ def crop_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), cur
         tl, tr, br, bl = [(float(p[0]), float(p[1])) for p in points]
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid point coordinates")
+    _record_originals(recipe_id)
 
     try:
         from PIL import Image as PILImage, ImageOps
@@ -975,6 +1009,8 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
     saturation = _clamped_float(data.get("saturation"), 0, -100, 100)
     warmth     = _clamped_float(data.get("warmth"), 0, -100, 100)
     sharpness  = _clamped_float(data.get("sharpness"), 0, -100, 100)
+    _keep_originals(conn, recipe_id)
+    conn.commit()
 
     try:
         from PIL import Image as PILImage, ImageOps, ImageEnhance
@@ -1018,15 +1054,18 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
 
 @_serialized_recipe_source_mutation
 def restore_original_recipe_image(recipe_id: str, filename: str, current_user: dict = Depends(get_current_user)):
-    """Restore an image from the original backup created by quality adjustments."""
+    """Put back an image as it arrived, whatever was done to it since."""
+    from app.recipes import originals
+
     img_path, safe_name = _image_file_for_recipe(recipe_id, filename)
-    backup_path = DATA_DIR / recipe_id / ".originals" / safe_name
-    if not backup_path.exists():
-        raise HTTPException(status_code=404, detail="Original backup not found")
     conn = get_db()
     try:
         _ensure_image_recipe(recipe_id, conn)
-        shutil.copy2(backup_path, img_path)
+        original = originals.restore(conn, recipe_id, safe_name)
+        if original is None:
+            raise HTTPException(status_code=404, detail="Original backup not found")
+        img_path.write_bytes(original)
+        conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
         pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
         new_version = _bump_recipe_thumbnail(conn, recipe_id)
         conn.commit()
@@ -1045,8 +1084,15 @@ def get_recipe_text_version(recipe_id: str, current_user: dict = Depends(get_cur
     audit = conn.execute("SELECT * FROM recipe_text_generation_audits WHERE recipe_id=?", (recipe_id,)).fetchone()
     ai_setting = conn.execute("SELECT value FROM app_settings WHERE key='ai_enabled'").fetchone()
     provider_setting = conn.execute("SELECT value FROM app_settings WHERE key='ai_provider'").fetchone()
+    from app.recipes import texts
+
+    text = texts.current(conn, recipe_id) or {}
+    text_state = texts.state(conn, recipe_id)
     conn.close()
     data = _text_version_dict(row, fingerprint)
+    if not data["exists"] and text:   # what the PDF itself contains, told apart from saved text
+        data.update(content_markdown=text["content"], format_version="plain")
+    data.update(text_state=text_state, unreadable=text.get("unreadable", 0))
     data["ai_enabled"] = bool(features.ai_enabled() and ai_setting and ai_setting["value"].lower() == "true")
     data["requires_owner_approval"] = bool(provider_setting and provider_setting["value"] == "chatgpt_subscription"
                                            and cg_connection.status().get("owner_id") != current_user.get("id"))
@@ -1055,34 +1101,44 @@ def get_recipe_text_version(recipe_id: str, current_user: dict = Depends(get_cur
 
 
 def save_recipe_text_version(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    content = str(data.get("content_markdown", ""))
-    language = str(data.get("language", "") or current_user.get("language", ""))
-    now = datetime.utcnow().isoformat()
-    conn = get_db()
-    if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Recipe not found")
-    fingerprint = _source_fingerprint(recipe_id, conn)
-    conn.execute(
-        "INSERT INTO recipe_text_versions (recipe_id,content_markdown,status,language,prompt,provider,model,source_fingerprint,generated_by,created_at,updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
-        "ON CONFLICT(recipe_id) DO UPDATE SET content_markdown=excluded.content_markdown,status=excluded.status,language=excluded.language,source_fingerprint=excluded.source_fingerprint,generated_by=excluded.generated_by,updated_at=excluded.updated_at",
-        (recipe_id, content, "ready", language, "", "manual", "", fingerprint, current_user["username"], now, now)
-    )
-    conn.execute("DELETE FROM recipe_text_generation_audits WHERE recipe_id=?", (recipe_id,))
-    if data.get("format_version") in {"legacy", "gfm-v1"}:
-        conn.execute("UPDATE recipe_text_versions SET format_version=? WHERE recipe_id=?", (data["format_version"], recipe_id))
-    conn.commit()
-    row = conn.execute("SELECT * FROM recipe_text_versions WHERE recipe_id=?", (recipe_id,)).fetchone()
-    conn.close()
-    return _text_version_dict(row, fingerprint)
+    """Save edited text as a new revision of the pattern. The text before it stays in the history.
 
+    base_updated_at names the version that was edited, so that two people cannot undo each other's work unseen.
+    """
+    from app.projects.revisions import fail
+    from app.projects.service import _require_pattern, database
+    from app.recipes import search, texts
+
+    content = str(data.get("content_markdown", ""))
+    if len(content.encode()) > MAX_TEXT_BYTES:
+        fail(413, "text_too_large", "The text is too long (max 1 MB)")
+    with IMAGE_PDF_CONVERSION_LOCK:
+        with database() as conn:
+            recipe_type = conn.execute("SELECT file_type FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+            _require_pattern(conn, recipe_id)
+            row = conn.execute("SELECT * FROM recipe_text_versions WHERE recipe_id=?", (recipe_id,)).fetchone()
+            fingerprint = _source_fingerprint(recipe_id, conn)
+        if "base_updated_at" in data and (data["base_updated_at"] or "") != (row["updated_at"] if row else ""):
+            fail(409, "stale", "Somebody else saved this text in the meantime", current=_text_version_dict(row, fingerprint))
+        if recipe_type["file_type"] == "text" and not content.strip():
+            fail(400, "text_empty", "A text pattern needs its text")
+        format_version = data.get("format_version") or (row["format_version"] if row else "gfm-v1")
+        if format_version not in texts.SUFFIX:
+            fail(400, "invalid_request", "Unknown text format")
+        texts.keep_revision(recipe_id, current_user)
+        with database(write=True) as conn:
+            texts.write(conn, recipe_id, content, format_version, "manual", current_user["username"],
+                        str(data.get("language", "") or current_user.get("language", ""))[:10], fingerprint)
+            conn.execute("DELETE FROM recipe_text_generation_audits WHERE recipe_id=?", (recipe_id,))
+            search.update(conn, recipe_id)
+        texts.keep_revision(recipe_id, current_user)
+    return get_recipe_text_version(recipe_id, current_user)
 
 
 def download_recipe(recipe_id: str, request: Request, token: Optional[str] = None):
     """Download the original recipe.
     PDF recipes → returns the PDF as a file attachment.
-    Image recipes → streams all images as a ZIP archive.
+    Everything else → the files as they arrived, as a ZIP archive when there are several.
     """
     _verify_token_param(request, token)
     conn = get_db()
@@ -1104,26 +1160,11 @@ def download_recipe(recipe_id: str, request: Request, token: Optional[str] = Non
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{safe_title}.pdf"'},
         )
-    else:
-        # Image recipe — bundle all images into a ZIP
-        # Use iterdir + suffix.lower() so files with uppercase extensions
-        # (e.g. .JPG, .PNG from cameras/scanners) are found on Linux where
-        # glob() is case-sensitive.
-        image_names = _source_image_names(recipe_dir)
-        images = [recipe_dir / name for name in image_names]
-        if not images:
-            raise HTTPException(status_code=404, detail="No images found")
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for img in images:
-                zf.write(str(img), img.name)
-        buf.seek(0)
-        zip_name = f"{safe_title}.zip"
-        return StreamingResponse(
-            buf,
-            media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
-        )
+    from app.projects.service import database
+    from app.recipes import exporting
+
+    with database() as conn:
+        return exporting.originals_answer(exporting.pattern(conn, recipe_id))
 
 
 # ── Project sessions ──────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline] [--part NAME] [--port 18188]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library] [--part NAME] [--port 18188]
                                     [--image NAME] [--no-build] [--output DIR] [--keep]
 
 Builds the image, or with --no-build tests the one that is there, and runs
@@ -10,12 +10,16 @@ through setup, import and two projects from one pattern, restarts and then recre
 container, and checks everything survived and stays private. "stock" does the same for the
 household stash, project materials, the shopping list and the calculators. "scan" reads
 drawn barcodes through a fake camera and imports from a pretend shop, which runs next to the
-app on an isolated network. "offline" checks projects kept on a device: no connection, lost
+app on an isolated network. "library" imports patterns from files, text and a pretend pattern
+site, finds, reads and edits them, keeps a text project offline, recreates the container and
+looks inside every exported file. "offline" checks projects kept on a device: no connection, lost
 answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
 time, each with its own container on the next port; --part runs only the named one and can
 be repeated. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
+import hashlib
+import io
 import json
 import os
 import subprocess
@@ -23,6 +27,7 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -51,6 +56,59 @@ def films(folder: Path) -> None:
                 scene(*held, angle=frame % 9 - 4, blur=0.7, noise=8, shade=50, seed=2).resize((1280, 720)).convert("RGB").save(film, "JPEG", quality=75)
 
 
+def library_files(folder: Path) -> None:
+    """Patterns to import: a PDF with text, a scan without, and photos whose names only sort right as numbers."""
+    from PIL import Image, ImageDraw
+    folder.mkdir()
+    photos = []
+    for name, colour in (("page-1.jpg", "#7a9"), ("page-2.webp", "#a97"), ("page-10.png", "#97a")):
+        photo = Image.new("RGB", (900, 700), colour)
+        ImageDraw.Draw(photo).text((60, 60), name, fill="black", font_size=90)
+        photo.save(folder / name)
+        photos.append(photo)
+    photos[0].save(folder / "scanned.pdf", save_all=True, append_images=photos[1:])
+    (folder / "pattern.pdf").write_bytes(tiny_pdf("Round 1: 6 sc in magic ring", "Round 2: 2 sc in each st", "Round 3: sc, inc, repeat"))
+
+
+def check_exports(folder: Path, facts: dict, words) -> dict:
+    """Opens the files that the browser saved. `words` reads the text of a PDF with an independent program."""
+    sha256 = lambda data: hashlib.sha256(data).hexdigest()
+    found = {}
+    for path in sorted(folder.glob("*.zip")):
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+            assert archive.testzip() is None and len(set(names)) == len(names), path.name
+            assert not any(name.startswith("/") or ".." in name or "\\" in name for name in names), names
+            found[path.name] = names
+            if "manifest.json" not in names:
+                continue
+            raw = archive.read("manifest.json").decode("utf-8")
+            manifest = json.loads(raw)
+            assert (manifest["schema"], manifest["version"]) == ("stitch-studio/export", 1), manifest["schema"]
+            assert [item["path"] for item in manifest["files"]] == names[1:], names
+            for item in manifest["files"]:
+                data = archive.read(item["path"])
+                assert (sha256(data), len(data)) == (item["sha256"], item["size"]), item["path"]
+            for secret in ("library-owner", "library-member", "password", "recipes.db", "knitting_session", "/data/"):
+                assert secret not in raw, f"{secret} in {path.name}"
+            assert ("Private: for Nora" in raw) == (path.name == "project.zip"), path.name
+            assert (manifest["project"] is not None) == (path.name == "project.zip"), path.name
+            title = {"whale.zip": "Tiny whale", "project.zip": "Tiny whale", "stocking.zip": "Stocking", "square.zip": "Square",
+                     "shawl.zip": "Photo shawl", "sunburst.zip": "Sunburst square"}[path.name]
+            assert [item["sha256"] for item in manifest["files"] if item["role"] == "original"] == facts["originals"][title], path.name
+    assert found["shawl-originals.zip"] == ["01-page-1.jpg", "02-page-2.webp", "03-page-10.png"], found
+    assert sum(name.startswith("images/") for name in found["shawl.zip"]) == 3, "the turned page is in the package beside the originals"
+    with zipfile.ZipFile(folder / "project.zip") as archive:
+        assert archive.read("text/pattern.txt").decode("utf-8").startswith("Tiny whale *US terms*"), "a project takes its own version along"
+    with zipfile.ZipFile(folder / "whale.zip") as archive:
+        assert archive.read("text/pattern.txt").decode("utf-8") == facts["edited"]
+    pdfs = {name: words((folder / name).read_bytes()) for name in ("whale.pdf", "stocking.pdf", "square.pdf", "square-print.pdf", "square-text.pdf", "shawl.pdf")}
+    assert "*sc 1, inc* × 6 – blå" in pdfs["whale.pdf"] and "Rnd 61: sc around" in pdfs["whale.pdf"] and "Strømpe" in pdfs["stocking.pdf"], pdfs
+    assert "window.stolen" not in pdfs["stocking.pdf"] or "<script>" in pdfs["stocking.pdf"], pdfs["stocking.pdf"]   # as harmless letters at most
+    assert pdfs["square.pdf"] == pdfs["square-print.pdf"] and "Round 3: sc, inc, repeat" in pdfs["square-text.pdf"], pdfs
+    return {"archives": found, "pdf_pages": {name: text.count("\f") for name, text in pdfs.items()}}
+
+
 def run(*command, check=True, **options):
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", **options)
     if check and result.returncode:
@@ -60,7 +118,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -89,9 +147,9 @@ def main():
         return run("docker", "exec", container, "sh", "-c", script)
 
     def browser(phase):
-        script = "test-stock-browser.cjs" if options.suite == "stock" else "smoke-studio-browser.cjs"
+        script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{options.port}",
-                   str(work / "pattern.pdf"), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
+                   str(work / ("library" if options.suite == "library" else "pattern.pdf")), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
 
     def offline(part, port):
@@ -129,8 +187,7 @@ def main():
             evidence["scenarios"] = len({item["name"] for result in results for item in result["scenarios"]})
             evidence["result"] = "PASS"
             return
-        if options.suite == "scan":
-            films(work / "films")
+        if options.suite in ("scan", "library"):
             (work / "image.yml").write_text(f"""services:
   app:
     image: {options.image}
@@ -140,13 +197,17 @@ def main():
     entrypoint: [python, /shop.py]
     healthcheck: {{test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 80), 2)"]}}
     read_only: true
-    volumes: [{json.dumps(f"{(ROOT / 'scripts/fixture_shop.py').as_posix()}:/shop.py:ro")}]
-    networks: {{shop: {{aliases: [shop.test, img.shop.test]}}}}
+    volumes: [{json.dumps(f"{(ROOT / 'scripts/fixture_shop.py').as_posix()}:/shop.py:ro")}, {json.dumps(f"{(work / 'pattern.pdf').as_posix()}:/cowl.pdf:ro")}]
+    networks: {{shop: {{aliases: [shop.test, img.shop.test, patterns.test]}}}}
 networks:
   shop:
     internal: true
     ipam: {{config: [{{subnet: {SHOP_NETWORK}}}]}}
 """, encoding="utf-8")
+        if options.suite == "library":
+            library_files(work / "library")
+        if options.suite == "scan":
+            films(work / "films")
             if not options.no_build:
                 run(*compose, "build", "app", env=clean)
             run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
@@ -159,7 +220,9 @@ networks:
             assert evidence["shop_saw_headers"] == ["accept", "accept-encoding", "accept-language", "connection", "host", "user-agent"], evidence
             evidence["result"] = "PASS"
             return
-        run(*compose, "up", "-d", "--no-build" if options.no_build else "--build", "--wait", env=clean)
+        if not options.no_build:
+            run(*compose, "build", "app", env=clean)
+        run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
         browser("before")
         evidence["effective_ids"] = inside("grep -E '^(Uid|Gid|CapEff|NoNewPrivs):' /proc/1/status").replace("\t", " ").splitlines()
@@ -172,14 +235,17 @@ networks:
         run(*compose, "restart", env=clean)
         run(*compose, "up", "-d", "--wait", env=clean)
         started = time.monotonic()
-        run(*compose, "stop", env=clean)
+        run(*compose, "stop", "app", env=clean)
         evidence["stop_seconds"] = round(time.monotonic() - started, 2)
         evidence["stop_exit_code"] = int(run("docker", "inspect", "-f", "{{.State.ExitCode}}", container))
         evidence["shutdown_log"] = [line for line in run("docker", "logs", "--tail", "6", container).splitlines() if "INFO" in line]
         assert evidence["stop_seconds"] < 8 and evidence["stop_exit_code"] in (0, 143), evidence
         # Recreate from the image: only the volume may carry state across.
-        run(*compose, "rm", "-f", env=clean)
+        run(*compose, "rm", "-f", "app", env=clean)
         run(*compose, "up", "-d", "--wait", env=clean)
+        if options.suite == "library":
+            evidence["exports"] = check_exports(output / "downloads", json.loads((output / "facts.json").read_text("utf-8")), lambda data: subprocess.run(
+                ["docker", "exec", "-i", container, "pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=data, capture_output=True, check=True).stdout.decode("utf-8"))
         browser("after")
         evidence["health"] = run("docker", "inspect", "-f", "{{.State.Health.Status}}", container)
         evidence["integrity_check"] = inside(
@@ -193,7 +259,7 @@ networks:
         evidence["redacted_log_lines"] = sorted({line.split('"')[1] for line in logs.splitlines() if "probe=1" in line})
         assert len(evidence["redacted_log_lines"]) == 3, evidence["redacted_log_lines"]
         evidence["image_id"] = run("docker", "inspect", "-f", "{{.Image}}", container)
-        root_run = subprocess.run(["docker", "run", "--rm", "--user", "0:0", "stitch-studio:local"], capture_output=True, text=True)
+        root_run = subprocess.run(["docker", "run", "--rm", "--user", "0:0", options.image], capture_output=True, text=True)
         evidence["refuses_root"] = [root_run.returncode, root_run.stderr.strip()]
         assert root_run.returncode == 1
         evidence["result"] = "PASS"

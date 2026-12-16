@@ -165,7 +165,7 @@ def _is_untouched(conn, project) -> bool:
 
 
 def _revision(conn, revision_id: str) -> dict:
-    row = conn.execute("""SELECT id, recipe_id, number, title, description, file_type, origin, captured_at,
+    row = conn.execute("""SELECT id, recipe_id, number, title, description, file_type, origin, captured_at, facts_json,
                           (SELECT MAX(number) FROM pattern_revisions WHERE recipe_id=r.recipe_id) AS latest_number
                           FROM pattern_revisions r WHERE id=?""", (revision_id,)).fetchone()
     assets = revisions.assets_of(conn, revision_id)
@@ -182,7 +182,21 @@ def _revision(conn, revision_id: str) -> dict:
     images = [public(item) for item in assets if item["role"] == "image"]
     if images:
         sources.append({"source": "images", "original": None, "pages": images})
-    return {**dict(row), "sources": sources}
+    facts = json.loads(row["facts_json"])
+    text = next((item for item in assets if item["role"] == "text"), None)
+    if text:
+        sources.append({"source": "text", "original": public(text), "pages": [], **facts["text"]})
+    return {**{key: row[key] for key in row.keys() if key != "facts_json"}, "sources": sources, "details": facts.get("details", {}),
+            "symbols_missing": bool(pdf) and _symbols_missing(conn, row, assets, pdf)}
+
+
+def _symbols_missing(conn, revision, assets: list[dict], pdf: dict) -> bool:
+    """Pages drawn before this server had the fonts for ZapfDingbats lack some marks. A revision keeps its pages, so say so."""
+    from app.recipes import texts
+
+    since = conn.execute("SELECT applied_at FROM schema_migrations WHERE version=4").fetchone()
+    return any(item["role"] == "page" for item in assets) and bool(since) and revision["captured_at"] < since["applied_at"] \
+        and texts.uses_dingbats(conn, pdf["sha256"])
 
 
 def _summary(conn, project) -> dict:
@@ -330,8 +344,13 @@ def create_project(data: dict = Body(...), current_user: dict = Depends(get_curr
     if status not in ("planned", "active"):
         fail(400, "invalid_request", "A new project is either planned or active")
     revision_id, creation_key = data.get("revision_id"), data.get("creation_key")
+    recipe_id = _text(data.get("recipe_id"), "recipe_id", 200, required=True)
+    from app.recipes import importing
+
+    with database() as conn:
+        importing.require_confirmed(conn, [recipe_id], current_user)
     project_id = start(
-        current_user, _text(data.get("recipe_id"), "recipe_id", 200, required=True),
+        current_user, recipe_id,
         revision_id=None if revision_id is None else _text(revision_id, "revision_id", 64),
         name=_text(data.get("name", ""), "name", MAX_NAME), status=status,
         creation_key=None if creation_key is None else _identifier(creation_key, "creation_key"))
@@ -375,7 +394,7 @@ def render_project_pages(project_id: str, current_user: dict = Depends(get_curre
             if not pages:
                 fail(422, "pages_unavailable", "This PDF could not be shown as pages. Open the original file instead.")
             with database(write=True) as conn:
-                revisions.add_pages(conn, revision_id, pages)
+                revisions.add_pages(conn, revision_id, lambda: pages)
     return get_project(project_id, current_user)
 
 
@@ -398,20 +417,24 @@ def adopt_earlier_progress(project_id: str, current_user: dict = Depends(get_cur
 
 # ── Pattern revisions ────────────────────────────────────────────────────────
 
+# Not who captured one: starting a project does that, and projects are private.
+_REVISIONS = """SELECT r.id, r.number, r.title, r.origin, r.captured_at,
+    EXISTS (SELECT 1 FROM pattern_revision_assets a WHERE a.revision_id=r.id AND a.role='text') AS has_text
+    FROM pattern_revisions r """
+
+
 def list_revisions(recipe_id: str, current_user: dict = Depends(get_current_user)):
     """Saved revisions, newest first, and which one matches the pattern right now."""
     with SOURCE_LOCK, database() as conn:
         _require_pattern(conn, recipe_id)
         current = revisions.current_revision(conn, revisions.read_source(conn, recipe_id))
-        rows = conn.execute("SELECT id, number, title, origin, captured_at FROM pattern_revisions "
-                            "WHERE recipe_id=? ORDER BY number DESC", (recipe_id,)).fetchall()
+        rows = conn.execute(_REVISIONS + "WHERE r.recipe_id=? ORDER BY number DESC", (recipe_id,)).fetchall()
         return {"current_revision_id": current, "revisions": [dict(row) for row in rows]}
 
 
 def capture_revision(recipe_id: str, current_user: dict = Depends(get_current_user)):
     def save(conn, source):
-        row = conn.execute("SELECT id, number, title, origin, captured_at FROM pattern_revisions WHERE id=?",
-                           (revisions.record(conn, source, user_id=current_user["id"]),)).fetchone()
+        row = conn.execute(_REVISIONS + "WHERE r.id=?", (revisions.record(conn, source, user_id=current_user["id"]),)).fetchone()
         return dict(row)
     return _capture(recipe_id, save)
 
@@ -559,8 +582,8 @@ def save_notes(project_id: str, data: dict = Body(...), current_user: dict = Dep
 
 def save_position(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section"})
-    if data.get("source", "") not in ("", "pdf", "images"):
-        fail(400, "invalid_request", "source must be pdf or images")
+    if data.get("source", "") not in ("", "pdf", "images", "text"):
+        fail(400, "invalid_request", "source must be pdf, images or text")
     return _save_versioned("project_positions", _position, project_id, data.get("base_revision"), {
         "source": data.get("source", ""),
         "page": _integer(data.get("page", 0), "page", 0, 9999),

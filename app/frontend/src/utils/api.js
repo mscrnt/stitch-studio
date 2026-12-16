@@ -40,12 +40,13 @@ export async function createFirstAdmin(username, password) {
   return data;
 }
 
-export async function fetchRecipes({ search='', category='', tags=[], status='', sort='default', project_scope='', page=1, per_page=60 }={}) {
+export async function fetchRecipes({ search='', category='', tags=[], status='', sort='default', project_scope='', favorites=false, page=1, per_page=60 }={}) {
   const params = new URLSearchParams();
   if (search) params.set('search', search);
   if (category) params.set('category', category);
   if (tags.length) params.set('tags', tags.join(','));
   if (status) params.set('status', status);
+  if (favorites) params.set('favorites', 'true');
   if (sort && sort !== 'default') params.set('sort', sort);
   if (project_scope) params.set('project_scope', project_scope);
   params.set('page', page);
@@ -116,11 +117,6 @@ export async function fetchRecipe(id) {
   if (!res.ok) throw new Error('Recipe not found');
   return res.json();
 }
-export async function checkImportDuplicate(recipeId, title) {
-  const res = await fetch(`${API_BASE}/import/check-duplicate/${recipeId}?title=${encodeURIComponent(title)}`, { headers: authHeaders() });
-  if (!res.ok) return { content_duplicates: [], title_duplicates: [] };
-  return res.json();
-}
 export async function checkDuplicate(files, title) {
   const fd = new FormData();
   fd.append('title', title);
@@ -132,11 +128,6 @@ export async function checkDuplicate(files, title) {
 export async function createRecipe(formData) {
   const res = await fetch(`${API_BASE}/recipes`, { method:'POST', headers: authHeaders(), body: formData });
   if (!res.ok) { const err = await res.json().catch(()=>({})); throw new Error(err.detail || 'Upload failed'); }
-  return res.json();
-}
-export async function updateRecipe(id, formData) {
-  const res = await fetch(`${API_BASE}/recipes/${id}`, { method:'PUT', headers: authHeaders(), body: formData });
-  if (!res.ok) throw new Error('Update failed');
   return res.json();
 }
 export async function deleteRecipe(id) {
@@ -383,16 +374,6 @@ export async function saveUserKnittingTools(data, { keepalive = false } = {}) {
   return response;
 }
 
-export async function saveTextVersion(recipeId, contentMarkdown, language, formatVersion) {
-  const res = await fetch(`${API_BASE}/recipes/${recipeId}/text-version`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ content_markdown: contentMarkdown, language, format_version: formatVersion }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Failed to save text version');
-  return data;
-}
 
 export async function fetchFormattedPrompt(language) {
   const res = await fetch(`${API_BASE}/admin/ai/chatgpt/prompt?language=${encodeURIComponent(language)}`, { headers: authHeaders() });
@@ -620,11 +601,6 @@ export async function setThumbnail(recipeId, source, filename) {
   return res.json();
 }
 
-// Download original recipe (PDF as attachment, images as ZIP)
-export function downloadUrl(recipeId) {
-  return `${API_BASE}/recipes/${recipeId}/download`;
-}
-
 // PDF page images
 export async function fetchPdfPages(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/pdf-pages`, { headers: authHeaders() });
@@ -823,47 +799,11 @@ export async function createInventoryItem(data) {
 
 // ── Bulk Import API ───────────────────────────────────────────────────────────
 
-/**
- * Upload one group of files (one recipe candidate) to the backend for staging.
- * groupName = the folder name or filename that identifies this recipe.
- * files = array of File objects belonging to this group.
- * Returns { recipe_id, recipe }
- */
-export async function uploadImportGroup(groupName, files) {
-  const form = new FormData();
-  form.append('group_name', groupName);
-  for (const file of files) {
-    form.append('files', file, file.name);
-  }
-  const res = await fetch(`${API_BASE}/import/upload-group`, {
-    method: 'POST',
-    headers: authHeaders(),   // no Content-Type — let browser set multipart boundary
-    body: form,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Upload failed');
-  }
-  // Returns { recipe_id, recipe, pdf_pages }
-  return res.json();
-}
-
 /** Return all currently staged (pending) items so the wizard can resume. */
 export async function getImportQueue() {
   const res = await fetch(`${API_BASE}/import/queue`, { headers: authHeaders() });
   if (!res.ok) throw new Error('Failed to fetch import queue');
   return res.json(); // { items: [...], count: N }
-}
-
-/** Save metadata onto a staged recipe and mark it done. */
-export async function confirmImportItem(recipeId, { title, categories, tags, description }) {
-  const res = await fetch(`${API_BASE}/import/confirm/${recipeId}`, {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, categories, tags, description }),
-  });
-  if (!res.ok) throw new Error('Failed to confirm import item');
-  return res.json();
 }
 
 /** Save a custom image order for an image-type recipe. */
@@ -874,16 +814,6 @@ export async function saveImageOrder(recipeId, order) {
     body: JSON.stringify({ order }),
   });
   if (!res.ok) throw new Error('Failed to save image order');
-  return res.json();
-}
-
-/** Discard a staged draft recipe — deletes it from the library entirely. */
-export async function discardImportItem(recipeId) {
-  const res = await fetch(`${API_BASE}/import/discard/${recipeId}`, {
-    method: 'POST',
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error('Failed to discard import item');
   return res.json();
 }
 
@@ -1123,18 +1053,6 @@ export async function resetAIStats(range = 'all') {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || 'Failed to reset AI stats');
-  return data;
-}
-
-// ── Bulk recipe actions ───────────────────────────────────────────────
-export async function bulkUpdateRecipes(ids, { tags = [], categories = [] } = {}) {
-  const res = await fetch(`${API_BASE}/recipes/bulk-update`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ ids, tags, categories }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Bulk update failed');
   return data;
 }
 

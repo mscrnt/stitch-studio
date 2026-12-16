@@ -1,7 +1,7 @@
 """Barcodes, shop pages and pictures of lots, and the upgrade that makes room for them."""
 import unittest
 
-from test_projects import BACKEND, StorageCase
+from test_projects import BACKEND, NEWEST, StorageCase
 from test_stock import BEFORE
 
 # A real database of the version before this one, with stock in it.
@@ -33,7 +33,7 @@ class ProductTests(StorageCase):
             self.assertEqual(after[table], before[1][table], table)
         for old, new in zip(before[1]["inventory_items"], after["inventory_items"], strict=True):
             self.assertEqual(new, {**old, "barcode_type": "", "picture": ""})
-        self.assertEqual([row["version"] for row in after["schema_migrations"]], [1, 2, 3])
+        self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual(after["schema_migrations"][:2], before[1]["schema_migrations"])
         [snapshot] = (self.data / "backups").glob("before-v0003-*.db")
         self.assertEqual(self.everything(snapshot), before)

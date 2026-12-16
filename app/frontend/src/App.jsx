@@ -506,6 +506,7 @@ function AppInner() {
         <ImportWizard
           onClose={() => { setImportOpen(false); checkImport(); refreshWorkQueue(); }}
           onRecipeAdded={() => { setRefreshKey(k => k + 1); checkImport(); refreshWorkQueue(); }}
+          onOpenRecipe={id => { setImportOpen(false); checkImport(); refreshWorkQueue(); openRecipe(id); }}
         />
       )}
 

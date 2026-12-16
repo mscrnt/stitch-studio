@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Play, CheckCircle } from 'lucide-react';
+import { Play, CheckCircle, FileText, Heart } from 'lucide-react';
 import { thumbnailUrl } from '../utils/api';
 import { useApp } from '../utils/AppContext';
 import './RecipeCard.css';
+import '../library/library.css';
 
 export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card' }) {
   const { t } = useApp();
@@ -47,7 +48,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
           />
         ) : (
           <div className="recipe-card-placeholder">
-            <span>{recipe.file_type === 'pdf' ? '📄' : '🖼️'}</span>
+            <span>{recipe.file_type === 'text' ? <FileText size={44} aria-hidden="true" /> : recipe.file_type === 'pdf' ? '📄' : '🖼️'}</span>
           </div>
         )}
 
@@ -70,8 +71,9 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
         </button>
 
         <span className="recipe-type-badge">
-          {recipe.file_type === 'pdf' ? 'PDF' : 'IMG'}
+          {{ pdf: 'PDF', text: 'TXT' }[recipe.file_type] || 'IMG'}
         </span>
+        {recipe.favorite && <span className="recipe-favorite-badge" role="img" aria-label={t('favorite')}><Heart size={14} fill="currentColor" /></span>}
         {status === 'active' && (
           <span className="recipe-status-badge recipe-status-badge--active">
             <Play size={10} /> {t('projectActive')}
@@ -101,6 +103,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
             {t('startedBy')}: {recipe.active_username || t('unknownUser')}
           </p>
         )}
+        {recipe.found_in_text && <p className="recipe-card-found">{recipe.found_in_text}</p>}
         {recipe.tags.length > 0 && (
           <div className="recipe-card-tags">
             {recipe.tags.slice(0, 3).map(tag => (

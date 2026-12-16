@@ -114,7 +114,9 @@ function useSections(t) {
       items: [
         { key: 'helpS8Intro' },
         { labelKey: 'helpLabelHowToImport', key: 'helpS8How' },
+        { labelKey: 'helpLabelLink',        key: 'helpS8Link' },
         { labelKey: 'helpLabelWizard',      key: 'helpS8Wizard' },
+        { labelKey: 'exportAction',         key: 'helpS8Export' },
       ],
     },
     {

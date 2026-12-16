@@ -482,7 +482,7 @@ class ProjectScenarios(Household):
             ("POST", "/render-pages", None), ("POST", "/earlier-progress", None), ("POST", "/counter-events", event),
             ("POST", "/counters", {"key": f"extra-{new_id()}", "label": "x"}), ("DELETE", "/counters/row", None),
             ("PUT", "/notes", {"base_revision": 1, "body": "x"}), ("PUT", "/position", {"base_revision": 0, "page": 1}),
-            ("GET", "/materials", None), ("GET", "/materials.csv", None),
+            ("GET", "/materials", None), ("GET", "/materials.csv", None), ("GET", "/export", None),
             ("PUT", "/materials/lot", {"operation_id": new_id(), "quantity": "1", "expected": "0"}),
             ("POST", "/materials/lot/use", {"operation_id": new_id(), "quantity": "1"}),
             ("POST", "/materials/lot/return", {"operation_id": new_id(), "quantity": "1"}),

@@ -308,6 +308,10 @@ def _complete_review_session(session_id: str, username: str) -> dict:
             title = legend["title"] or "Legend"
             parts.extend(["", f"### {title}", "", f"![{title}](/api/recipes/{recipe_id}/review-assets/{legend['image_path']})"])
     content = "\n\n".join(parts).strip()
+    from app.recipes import search, texts
+
+    reviewer = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+    texts.keep_revision(recipe_id, {"id": reviewer["id"] if reviewer else ""})   # the text it replaces stays in the pattern's history
     fingerprint = _source_fingerprint(recipe_id, conn)
     conn.execute(
         "INSERT INTO recipe_text_versions (recipe_id,content_markdown,status,language,prompt,provider,model,source_fingerprint,generated_by,created_at,updated_at) "
@@ -317,6 +321,7 @@ def _complete_review_session(session_id: str, username: str) -> dict:
     )
     conn.execute("UPDATE recipe_review_sessions SET status='completed', completed_at=?, updated_at=? WHERE id=?", (now, now, session_id))
     conn.execute("UPDATE recipe_text_versions SET format_version=? WHERE recipe_id=?", (session["format_version"], recipe_id))
+    search.update(conn, recipe_id)
     conn.execute("UPDATE ai_text_jobs SET status='finished',progress_stage='finished' WHERE id=? AND status='ready_to_review'", (session["job_id"],))
     conn.commit()
     row = conn.execute("SELECT * FROM recipe_review_sessions WHERE id=?", (session_id,)).fetchone()

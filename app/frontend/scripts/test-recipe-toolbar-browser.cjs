@@ -24,7 +24,7 @@ const assert = require('node:assert/strict');
   else if(p.endsWith('/pdf-pages')) data={pages:['one.jpg','two.jpg','three.jpg']};
   else if(p.endsWith('/annotations')) data=[];
   else if(p.includes('/annotations/')) data=[];
-  else if(p.endsWith('/text-version')) data={exists:fixtureText,ai_enabled:fixtureAI,is_outdated:true,format_version:'legacy',content_markdown:('# Pattern\n\nKnit every row.\n\n').repeat(80)};
+  else if(p.endsWith('/text-version')) data={exists:fixtureText===true,ai_enabled:fixtureAI,is_outdated:true,format_version:'legacy',content_markdown:fixtureText?('# Pattern\n\nKnit every row.\n\n').repeat(80):''};
   else if(p==='/api/auth/me') data={id:'1',username:'QA',language:fixtureLanguage,theme:fixtureTheme};
   else if(p.includes('work-queue')) data={jobs:[]};
   return route.fulfill({json:data});
@@ -176,7 +176,7 @@ const assert = require('node:assert/strict');
  }
  await page.locator('.viewer-mode-tab').first().click();
  await page.setViewportSize({width:390,height:844});
- for (const [source,saved,ai,count] of [['pdf',false,false,0],['images',false,false,0],['both',false,false,2],['pdf',true,false,2],['pdf',false,true,2]]) {
+ for (const [source,saved,ai,count] of [['pdf',false,false,0],['images',false,false,0],['both',false,false,2],['pdf',true,false,2],['pdf','inside the PDF',false,2],['pdf',false,true,2]]) {
   fixtureSource=source; fixtureText=saved; fixtureAI=ai;
   await page.reload(); await page.locator('.recipe-reading-expanded').waitFor({state:'visible'});
   await page.waitForFunction(expected=>document.querySelectorAll('.recipe-reading-expanded button[aria-pressed]').length===expected,count);

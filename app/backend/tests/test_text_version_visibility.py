@@ -19,7 +19,9 @@ class TextVersionVisibilityTests(unittest.TestCase):
                     conn.row_factory = sqlite3.Row
                     conn.executescript("""
                         CREATE TABLE recipes (id TEXT);
-                        CREATE TABLE recipe_text_versions (recipe_id TEXT, content_markdown TEXT);
+                        CREATE TABLE recipe_text_versions (recipe_id TEXT, content_markdown TEXT, format_version TEXT, provider TEXT, language TEXT);
+                        CREATE TABLE pattern_search (recipe_id TEXT, pdf_sha256 TEXT, pending INTEGER);
+                        CREATE TABLE pdf_facts (sha256 TEXT, state TEXT, content TEXT, unreadable INTEGER);
                         CREATE TABLE recipe_text_generation_audits (recipe_id TEXT);
                         CREATE TABLE app_settings (key TEXT, value TEXT);
                         INSERT INTO recipes VALUES ('recipe');
@@ -28,7 +30,7 @@ class TextVersionVisibilityTests(unittest.TestCase):
                     if enabled is not None:
                         conn.execute("INSERT INTO app_settings VALUES ('ai_enabled', ?)", (enabled,))
                     if content:
-                        conn.execute("INSERT INTO recipe_text_versions VALUES ('recipe', ?)", (content,))
+                        conn.execute("INSERT INTO recipe_text_versions VALUES ('recipe', ?, 'gfm-v1', 'manual', 'en')", (content,))
 
                     class Database:
                         execute = conn.execute

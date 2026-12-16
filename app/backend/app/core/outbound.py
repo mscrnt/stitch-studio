@@ -13,8 +13,8 @@ from dataclasses import dataclass
 
 import httpx
 
-# Says what this is. Shops that do not want to be read by programs can refuse it.
-AGENT = "StitchStudio/1.0 (reads one product page on request)"
+# Says what this is. Sites that do not want to be read by programs can refuse it.
+AGENT = "StitchStudio/1.0 (reads one page on request)"
 REDIRECTS = 5
 SECONDS = 12
 LONGEST_URL = 2000
@@ -92,7 +92,7 @@ async def _read(response: httpx.Response, limit: int) -> bytes:
     return bytes(body)
 
 
-async def _ask(url: httpx.URL, address: str, types: tuple[str, ...], limit: int) -> Answer | httpx.URL:
+async def _ask(url: httpx.URL, address: str, types: tuple[str, ...], limit: int | dict[str, int]) -> Answer | httpx.URL:
     global _tls
     if _tls is None:
         _tls = httpx.create_ssl_context()
@@ -110,14 +110,15 @@ async def _ask(url: httpx.URL, address: str, types: tuple[str, ...], limit: int)
             kind = response.headers.get("content-type", "").partition(";")[0].strip().lower()
             if kind not in types:
                 raise OutboundError("wrong_type", "The answer is of an unexpected type")
-            return Answer(str(url), 200, kind, response.charset_encoding, await _read(response, limit))
+            return Answer(str(url), 200, kind, response.charset_encoding, await _read(response, limit[kind] if isinstance(limit, dict) else limit))
 
 
-async def fetch(address: str, types: tuple[str, ...], limit: int) -> Answer:
-    """Reads one address, or raises OutboundError. An answer other than 200 has no body."""
+async def fetch(address: str, types: tuple[str, ...], limit: int | dict[str, int], seconds: float | None = None) -> Answer:
+    """Reads one address, or raises OutboundError. An answer other than 200 has no body.
+    limit is the most bytes to read, or one such number for each type."""
     url = web_address(address)
     try:
-        async with asyncio.timeout(SECONDS):
+        async with asyncio.timeout(seconds or SECONDS):
             for _ in range(REDIRECTS + 1):
                 places = await _destination(url)
                 for place in places[:3]:

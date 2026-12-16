@@ -13,7 +13,7 @@ from fastapi import Body, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 
 from app.auth.service import get_current_user
-from app.core import outbound
+from app.core import outbound, webdata
 from app.inventory import barcodes, links, pictures, productpage, stock
 from app.inventory.service import public
 from app.inventory.stock import fail, now
@@ -77,7 +77,7 @@ def read_page(body: dict = Body(...), current_user: dict = Depends(get_current_u
         page = {"site": site, "read_at": now(), "outcome": "unavailable", "choices": [], "chosen": None}
         answer = fetch(asked, PAGE_TYPES, MAX_PAGE)
         page = (productpage.read(answer.body, answer.url, asked, answer.charset) if answer.status == 200
-                else {**page, "outcome": productpage.refused(answer.status)})
+                else {**page, "outcome": webdata.refused(answer.status)})
     except outbound.OutboundError as exc:
         if exc.code in ("invalid_url", "not_allowed"):
             fail(400, exc.code, str(exc) if exc.code == "invalid_url" else "This address is not allowed")

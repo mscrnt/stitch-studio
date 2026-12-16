@@ -4,6 +4,7 @@ Asset bytes are copied (never linked) into files named by their SHA-256 under
 /data/revisions, so editing or replacing a library file cannot reach them.
 """
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -19,7 +20,7 @@ from app.recipes import files as library
 REVISION_DIR = DATA_ROOT / "revisions"
 _STAGING = REVISION_DIR / "staging"
 MEDIA_TYPES = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".png": "image/png", ".webp": "image/webp"}
+               ".png": "image/png", ".webp": "image/webp", ".md": "text/markdown", ".txt": "text/plain"}
 
 # The library takes this lock for every change to a pattern's files. Holding it
 # while copying gives one consistent snapshot, and keeps cleanup away from files
@@ -39,12 +40,12 @@ def blob_path(sha256: str) -> Path:
     return REVISION_DIR / "blobs" / sha256[:2] / sha256
 
 
-def _store(source: Path) -> tuple[str, int]:
+def store(source: Path | bytes) -> tuple[str, int]:
     _STAGING.mkdir(parents=True, exist_ok=True)
     staged = _STAGING / uuid.uuid4().hex
     digest, size = hashlib.sha256(), 0
     try:
-        with source.open("rb") as reader, staged.open("xb") as writer:
+        with (io.BytesIO(source) if isinstance(source, bytes) else source.open("rb")) as reader, staged.open("xb") as writer:
             while chunk := reader.read(1024 * 1024):
                 digest.update(chunk)
                 size += len(chunk)
@@ -60,10 +61,15 @@ def _store(source: Path) -> tuple[str, int]:
         staged.unlink(missing_ok=True)
 
 
-def _asset(role: str, position: int, path: Path) -> dict:
-    sha256, size = _store(path)
+def _asset(role: str, position: int, path: Path, data: bytes | None = None) -> dict:
+    sha256, size = store(path if data is None else data)
     return {"role": role, "position": position, "filename": path.name, "sha256": sha256, "size": size,
             "media_type": MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")}
+
+
+def _knows_text(conn) -> bool:
+    """False only while a database from before v0004 is being upgraded: v0001 takes snapshots with this code too."""
+    return any(row["name"] == "facts_json" for row in conn.execute("PRAGMA table_info(pattern_revisions)"))
 
 
 def read_source(conn, recipe_id: str) -> dict:
@@ -82,9 +88,21 @@ def read_source(conn, recipe_id: str) -> dict:
         assets.append(_asset("pdf", 0, pdf))
     identity = [recipe["title"], recipe["description"], recipe["file_type"],
                 [[item["role"], item["position"], item["filename"], item["sha256"]] for item in assets]]
+    facts = {}
+    if _knows_text(conn):
+        from app.recipes import details, texts
+
+        if stated := details.stated(conn, recipe_id):
+            facts["details"] = stated
+        if text := texts.saved(conn, recipe_id):
+            facts["text"] = {key: text[key] for key in ("format", "origin", "language")}
+            assets.append(_asset("text", 0, Path(f"pattern{texts.SUFFIX[text['format']]}"), text["content"].encode()))
+            identity.append({"text": [assets[-1]["sha256"], text["format"]], "details": stated})
+        elif stated:
+            identity.append({"details": stated})   # a pattern with neither keeps the fingerprint it always had
     return {
         "recipe_id": recipe_id, "title": recipe["title"] or "", "description": recipe["description"] or "",
-        "file_type": recipe["file_type"] or "", "assets": assets,
+        "file_type": recipe["file_type"] or "", "assets": assets, "facts": facts,
         "fingerprint": hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest(),
     }
 
@@ -97,27 +115,37 @@ def current_revision(conn, source: dict) -> str | None:
 
 def record(conn, source: dict, origin: str = "captured", user_id: str = "") -> str:
     """Save a source snapshot as a revision, or return the identical one. Hold SOURCE_LOCK."""
+    folder = DATA_DIR / source["recipe_id"]
     existing = current_revision(conn, source)
     if existing:
+        if any(item["role"] == "pdf" for item in source["assets"]):   # its pages may have been made since
+            add_pages(conn, existing, lambda: _pages(folder))
         return existing
     revision_id = str(uuid.uuid4())
     recipe_id = source["recipe_id"]
     number = conn.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM pattern_revisions WHERE recipe_id=?",
                           (recipe_id,)).fetchone()[0]
-    conn.execute(
-        "INSERT INTO pattern_revisions (id, recipe_id, number, fingerprint, title, description, file_type, origin, "
-        "captured_by, captured_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (revision_id, recipe_id, number, source["fingerprint"], source["title"], source["description"],
-         source["file_type"], origin, user_id, now()))
+    row = {"id": revision_id, "recipe_id": recipe_id, "number": number, "fingerprint": source["fingerprint"],
+           "title": source["title"], "description": source["description"], "file_type": source["file_type"],
+           "origin": origin, "captured_by": user_id, "captured_at": now()}
+    if source["facts"]:
+        row["facts_json"] = json.dumps(source["facts"], ensure_ascii=False, sort_keys=True)
+    conn.execute(f"INSERT INTO pattern_revisions ({', '.join(row)}) VALUES ({','.join('?' * len(row))})", tuple(row.values()))
     assets = list(source["assets"])
-    folder = DATA_DIR / recipe_id
     if any(item["role"] == "pdf" for item in assets):
-        pages = library._discover_pdf_pages(folder)
-        assets += [_asset("page", index, page) for index, page in enumerate(pages)]
+        assets += _pages(folder)
     if (folder / "thumbnail.jpg").is_file():
         assets.append(_asset("thumbnail", 0, folder / "thumbnail.jpg"))
+    if _knows_text(conn):
+        from app.recipes import originals
+
+        assets += [{**item, "role": "source"} for item in originals.ensure(conn, recipe_id)]
     _insert_assets(conn, revision_id, assets)
     return revision_id
+
+
+def _pages(folder: Path) -> list[dict]:
+    return [_asset("page", index, page) for index, page in enumerate(library._discover_pdf_pages(folder))]
 
 
 def _insert_assets(conn, revision_id: str, assets: list[dict]) -> None:
@@ -162,27 +190,32 @@ def render_pages(pdf_asset: dict) -> list[dict]:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def add_pages(conn, revision_id: str, pages: list[dict]) -> None:
+def add_pages(conn, revision_id: str, make) -> None:
+    """Add the pages that make() returns, unless the revision has pages. Those it has never change."""
     if not conn.execute("SELECT 1 FROM pattern_revision_assets WHERE revision_id=? AND role='page'",
                         (revision_id,)).fetchone():
-        _insert_assets(conn, revision_id, pages)
+        _insert_assets(conn, revision_id, make())
 
 
 def delete_revisions(conn, recipe_id: str) -> list[str]:
     """Remove a deleted pattern's revisions; returns file hashes to hand to discard_unused()."""
     hashes = [row[0] for row in conn.execute(
         "SELECT DISTINCT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id "
-        "WHERE r.recipe_id=?", (recipe_id,))]
+        "WHERE r.recipe_id=? UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
+        "UNION SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=? AND pdf_sha256<>''", (recipe_id,) * 3)]
     conn.execute("DELETE FROM pattern_revisions WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM project_legacy_state WHERE recipe_id=?", (recipe_id,))
     return hashes
 
 
 def discard_unused(conn, hashes: list[str]) -> None:
-    """Delete files no revision uses any more. Hold SOURCE_LOCK, after commit."""
+    """Delete files that nothing uses any more, and what was read from them. Hold SOURCE_LOCK, after commit."""
     for sha256 in hashes:
-        if not conn.execute("SELECT 1 FROM pattern_revision_assets WHERE sha256=?", (sha256,)).fetchone():
+        if not conn.execute("SELECT 1 FROM pattern_revision_assets WHERE sha256=? UNION SELECT 1 FROM pattern_originals "
+                            "WHERE sha256=? UNION SELECT 1 FROM pattern_search WHERE pdf_sha256=?", (sha256,) * 3).fetchone():
             blob_path(sha256).unlink(missing_ok=True)
+            conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
+    conn.commit()
 
 
 def clear_staging() -> None:

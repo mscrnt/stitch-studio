@@ -1,6 +1,6 @@
 """FastAPI application assembly for Stitch Studio."""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.service_registry import wire_services
@@ -19,11 +19,14 @@ from app.core import config, features, foundation, security, static
 from app.ai import service as ai_service
 from app.db import upgrade
 from app.projects import revisions
+from app.recipes import importing, search
 
 
 wire_services()
 upgrade.start(foundation.init_db)
 revisions.clear_staging()
+importing.recover()
+search.fill()
 
 
 def create_app() -> FastAPI:
@@ -49,11 +52,12 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(core_router)
-    app.include_router(recipes_router)
-    app.include_router(projects_router)
-    app.include_router(ai_router)
+    own_imports = [Depends(importing.private_until_confirmed)]
+    app.include_router(recipes_router, dependencies=own_imports)
+    app.include_router(projects_router, dependencies=own_imports)
+    app.include_router(ai_router, dependencies=own_imports)
     app.include_router(chatgpt_router)
-    app.include_router(review_router)
+    app.include_router(review_router, dependencies=own_imports)
     app.include_router(yarns_router)
     app.include_router(inventory_router)
     app.include_router(stats_router)
@@ -63,6 +67,7 @@ def create_app() -> FastAPI:
         ]
 
     app.on_event("startup")(ai_service._resume_ai_queue_on_startup)
+    app.on_event("startup")(search.start_reading)
     app.middleware("http")(static.spa_static_middleware)
     return app
 

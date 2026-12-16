@@ -443,6 +443,9 @@ async def _generate_text_version(recipe_id: str, language: str, current_user: di
     content = result["content"]
     result["duration_seconds"] = time.time() - start_ts
 
+    from app.recipes import search, texts
+
+    texts.keep_revision(recipe_id, current_user)   # the text it replaces stays in the pattern's history
     now = datetime.utcnow().isoformat()
     conn2 = get_db()
     conn2.execute(
@@ -451,6 +454,7 @@ async def _generate_text_version(recipe_id: str, language: str, current_user: di
         "ON CONFLICT(recipe_id) DO UPDATE SET content_markdown=excluded.content_markdown,status=excluded.status,language=excluded.language,prompt=excluded.prompt,provider=excluded.provider,model=excluded.model,source_fingerprint=excluded.source_fingerprint,generated_by=excluded.generated_by,updated_at=excluded.updated_at",
         (recipe_id, content, "ready", language, result["prompt"], result["provider"], result["model"], fingerprint, current_user["username"], now, now)
     )
+    search.update(conn2, recipe_id)
     conn2.commit()
     _record_generation_audit(recipe_id, result)
     row = conn2.execute("SELECT * FROM recipe_text_versions WHERE recipe_id=?", (recipe_id,)).fetchone()
@@ -1041,7 +1045,7 @@ def get_work_queue(current_user: dict = Depends(get_current_user)):
     import_rows = conn.execute(
         "SELECT iq.recipe_id, iq.group_name, r.title, r.file_type "
         "FROM import_queue iq JOIN recipes r ON r.id=iq.recipe_id "
-        "WHERE iq.status='staged' ORDER BY iq.rowid"
+        "WHERE iq.status='staged' AND iq.user_id IN (?, '') ORDER BY iq.rowid", (current_user["id"],)
     ).fetchall()
     ai_jobs = []
     current_subscription = cg_connection.status()

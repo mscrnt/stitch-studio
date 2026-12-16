@@ -1,0 +1,695 @@
+// Importing, finding, reading, editing, pinning and exporting patterns in a real browser against the built container.
+// Started by scripts/smoke_compose.py --suite library, which owns the disposable server, runs a pretend pattern site next
+// to it, recreates the server between the phases and looks inside the downloaded files afterwards.
+//   node scripts/test-library-browser.cjs <before|after> <base url> <fixture folder> <output dir>
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const [phase, base, fixtures, output] = process.argv.slice(2);
+const owner = { username: 'library-owner', password: 'disposable-smoke-password' };
+const member = { username: 'library-member', password: 'another-disposable-smoke-password' };
+const factsFile = path.join(output, 'facts.json');
+const downloads = path.join(output, 'downloads');
+const steps = [];
+const problems = [];
+const fixture = name => ({ name, mimeType: 'application/octet-stream', buffer: fs.readFileSync(path.join(fixtures, name)) });
+const sha = data => createHash('sha256').update(data).digest('hex');
+
+const WHALE = 'Tiny whale *US terms*\nHook size: 3,5 mm\n\nRnd 1: 6 sc in MR [6]\n   *sc 1, inc* × 6 – blå 🧶\n\n'
+  + Array.from({ length: 60 }, (_, index) => `Rnd ${index + 2}: sc around in jellyfish yarn (12)`).join('\n\n') + '\n';
+const HOSTILE = '# Strømpe\n\n<script>window.stolen = 1</script><img src=x onerror="window.stolen = 2">\n\n[go](javascript:window.stolen=3) ![p](http://10.0.0.5/y.png)\n\n'
+  + '| Rnd | Sts |\n|---|---|\n| 1 | 6 |\n\n1. Ch 4\n2. Turn\n';
+
+async function step(name, work) {
+  const started = Date.now();
+  try { await work(); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
+  steps.push({ name, ms: Date.now() - started });
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+async function open(browser, who, { mobile = false } = {}) {
+  const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 860 }, isMobile: mobile, hasTouch: mobile });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12_000);
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith(base)) problems.push(`external request: ${request.url()}`); });
+  await page.goto(base);
+  if (who) {
+    await page.locator('.login-page #username').fill(who.username);
+    await page.locator('.login-page #password').fill(who.password);
+    await page.locator('.login-btn').click();
+    await page.locator('.app-shell').waitFor();
+  }
+  return page;
+}
+const shot = async (page, name) => { await page.waitForTimeout(350); await page.screenshot({ path: path.join(output, `library-${name}.png`), animations: 'disabled' }); };
+async function fits(page, label) {
+  const wide = await page.evaluate(() => {
+    const boxes = [document.documentElement, ...document.querySelectorAll('.project-dialog, .project-dialog-body, .iw-modal, .iw-form, .add-patterns, .iw-text, .workbench, .pattern-scroll, .text-version-panel, .mobile-panel-body, .iw-footer')];
+    return boxes.filter(box => box.clientWidth && box.scrollWidth > box.clientWidth + 1).map(box => `${box.className || box.tagName} ${box.scrollWidth} > ${box.clientWidth}`);
+  });
+  assert.deepEqual(wide, [], `${label}: wider than the screen`);
+}
+async function send(page, method, url, data) {
+  const csrf = (await page.context().cookies()).find(cookie => cookie.name === 'knitting_csrf');
+  return page.request.fetch(base + url, { method, data, headers: csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf.value) } : {} });
+}
+async function api(page, method, url, data) {
+  const answer = await send(page, method, url, data);
+  assert(answer.ok(), `${method} ${url}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+}
+const button = (box, name) => box.getByRole('button', { name, exact: typeof name === 'string' });
+const dialog = (page, title) => page.getByRole('dialog', { name: title, exact: true });
+const menu = (page, label) => page.locator('.desktop-nav-item:visible', { hasText: label }).or(page.locator(`.mobile-nav-item-main[aria-label="${label}"]:visible`)).first();
+const card = (page, title) => page.locator('.recipe-card', { has: page.locator('.recipe-card-title', { hasText: new RegExp(`^${title}$`) }) });
+const wizard = page => page.locator('.iw-modal');
+const title = page => page.locator('#iw-title');
+const article = page => page.locator('.text-version-panel .recipe-markdown');
+
+/** On a phone an open pattern has its own bar in place of the menu. */
+async function leavePattern(page) {
+  if (await page.locator('.viewer').count()) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
+}
+async function library(page) {
+  await leavePattern(page);
+  await menu(page, 'Patterns').click();
+  await page.locator('.library-meta .recipe-count').waitFor();
+}
+async function pattern(page, name) {
+  await library(page);
+  await card(page, name).click();
+  await page.locator('.viewer').waitFor();
+}
+async function startImport(page) {
+  await library(page);
+  await page.locator('button:visible', { hasText: 'Add Pattern' }).first().click();
+  await wizard(page).waitFor();
+}
+/** Saves the item that is shown, whatever its place in the queue. */
+async function save(page, name) {
+  await page.waitForFunction(value => document.querySelector('#iw-title')?.value === value, name);
+  await button(wizard(page), /Save & next/).click();
+  await page.waitForFunction(value => document.querySelector('#iw-title')?.value !== value, name);
+}
+const finish = page => wizard(page).locator('.iw-btn-primary', { hasText: 'Close' }).click();
+
+async function openExport(page, mobile) {
+  if (mobile) { await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' }))); await page.locator('.mobile-panel--open .mobile-action-row', { hasText: 'Export' }).click(); }
+  else await button(page.locator('.viewer-topbar'), 'Export').click();
+  await dialog(page, 'Export').waitFor();
+}
+/** Downloads through the dialog and keeps the file under a name of our own. */
+async function download(page, format, as) {
+  const box = dialog(page, 'Export');
+  await box.locator(`[data-format="${format}"] input`).check();
+  const [file] = await Promise.all([page.waitForEvent('download'), button(box, 'Save file').click()]);
+  await box.getByText('The file was handed to your browser to save.').waitFor();
+  const target = path.join(downloads, as);
+  await file.saveAs(target);
+  return { name: file.suggestedFilename(), data: fs.readFileSync(target) };
+}
+const close = box => button(box.locator('footer'), /^(Close|Cancel)$/).click();
+
+// ── Before the container is recreated ──────────────────────────────────────
+
+async function before(browser) {
+  fs.mkdirSync(downloads, { recursive: true });
+  const page = await open(browser);
+  const facts = { whale: sha(WHALE), hostile: sha(HOSTILE) };
+
+  await step('setup: two people, no AI', async () => {
+    await page.locator('#setup-username').fill(owner.username);
+    await page.locator('#setup-password').fill(owner.password);
+    await page.locator('#setup-confirm').fill(owner.password);
+    await page.locator('.login-btn').click();
+    await page.locator('.app-shell').waitFor();
+    await api(page, 'POST', '/api/admin/users', member);
+  });
+
+  await step('choose files: kinds, limits and what is left out', async () => {
+    await startImport(page);
+    const input = wizard(page).locator('input[type=file][accept]').first();
+    await input.setInputFiles([
+      { name: 'whale.txt', mimeType: 'text/plain', buffer: Buffer.from(WHALE) },
+      { name: 'stocking.md', mimeType: 'text/markdown', buffer: Buffer.from(HOSTILE) },
+      fixture('pattern.pdf'), fixture('scanned.pdf'),
+      { name: 'huge.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1_100_000, 'sc ') },
+      { name: 'broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 nothing here') },
+      { name: 'letter.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') },
+    ]);
+    await wizard(page).getByText('Patterns found: 6').waitFor();
+    await wizard(page).getByRole('alert').filter({ hasText: 'letter.docx' }).waitFor();
+    await fits(page, 'chosen files');
+    await shot(page, 'desktop-01-files');
+    await button(wizard(page), 'Start import').click();
+    const failures = wizard(page).getByRole('alert').filter({ hasText: 'could not be added' });
+    await failures.waitFor({ timeout: 60_000 });
+    assert.deepEqual((await failures.locator('li').allInnerTexts()).map(text => text.split(':')[0]).sort(), ['broken.pdf', 'huge.txt']);
+    await shot(page, 'desktop-02-failures');
+    await button(failures, 'Continue').click();
+    await title(page).waitFor();
+    assert.equal(await page.locator('.iw-queue-item').count(), 4);
+  });
+
+  await step('nothing is in the library before it is confirmed, and another person cannot reach it', async () => {
+    assert.equal((await api(page, 'GET', '/api/recipes')).total, 0);
+    facts.waiting = (await api(page, 'GET', '/api/import/queue')).items.map(item => item.recipe_id);
+    const other = await open(browser, member);
+    for (const id of facts.waiting) for (const part of ['', '/text-version', '/export?format=json', '/originals', '/thumbnail']) {
+      assert.equal((await send(other, 'GET', `/api/recipes/${id}${part}`)).status(), 404, part);
+    }
+    assert.deepEqual((await api(other, 'GET', '/api/import/queue')).items, []);
+    await other.context().close();
+  });
+
+  await step('look through: drafts are kept, details are stated by the person', async () => {
+    await page.locator('.iw-queue-item', { hasText: 'whale' }).click();
+    await page.waitForFunction(() => document.querySelector('.iw-text .pattern-plain')?.textContent.includes('*sc 1, inc* × 6 – blå 🧶'));
+    assert.equal(await page.locator('[data-detail=hook_sizes]').inputValue(), '3,5 mm', 'proposed from the text');
+    assert.equal(await page.locator('[data-detail=designer]').inputValue(), '', 'unknown stays unknown');
+    await title(page).fill('Tiny whale');
+    await page.locator('[data-detail=designer]').fill('Ida Berg');
+    await page.locator('[data-detail=difficulty]').selectOption('easy');
+    await fits(page, 'text review');
+    await shot(page, 'desktop-03-review-text');
+    await page.locator('.iw-queue-item', { hasText: 'scanned' }).click();
+    await wizard(page).getByText('These pages are pictures.').waitFor();
+    await page.locator('.iw-queue-item', { hasText: 'Tiny whale' }).click();
+    assert.equal(await title(page).inputValue(), 'Tiny whale');
+    assert.equal(await page.locator('[data-detail=designer]').inputValue(), 'Ida Berg');
+    await save(page, 'Tiny whale');
+    for (const [at, name] of [['stocking', 'Stocking'], ['pattern', 'Square'], ['scanned', 'Old scan']]) {
+      await page.locator('.iw-queue-item', { hasText: at }).click();
+      await title(page).fill(name);
+      if (at === 'pattern') await wizard(page).getByText('The text in this PDF can be read and searched.').waitFor();
+      await save(page, name);
+    }
+    await wizard(page).getByText('All done!').waitFor();
+    await finish(page);
+    assert.equal((await api(page, 'GET', '/api/recipes')).total, 4);
+  });
+
+  await step('pictures become the ordered pages of one pattern', async () => {
+    await startImport(page);
+    await wizard(page).locator('input[type=file][accept]').first().setInputFiles(['page-10.png', 'page-2.webp', 'page-1.jpg'].map(fixture));
+    await wizard(page).getByText('page-1.jpg, page-2.webp, page-10.png').waitFor();
+    await button(wizard(page), 'Start import').click();
+    await title(page).waitFor();
+    await title(page).fill('Photo shawl');
+    await button(wizard(page), 'Rotate right').click();
+    await page.waitForLoadState('networkidle');
+    await save(page, 'Photo shawl');
+    await finish(page);
+  });
+
+  await step('paste text: the same content again is noticed', async () => {
+    await startImport(page);
+    await button(wizard(page), 'Paste text').click();
+    await wizard(page).getByLabel('Pattern name').fill('Pasted whale');
+    await wizard(page).getByLabel('Pattern text').fill(WHALE);
+    await shot(page, 'desktop-04-paste');
+    await button(wizard(page), 'Look at it first').click();
+    await title(page).waitFor();
+    await button(wizard(page), /Save & next/).click();
+    const question = page.locator('.iw-dup-warning');
+    await question.locator('[data-duplicate=content_duplicates]', { hasText: 'Tiny whale' }).waitFor();
+    await shot(page, 'desktop-05-duplicate');
+    await button(question, 'Open').click();
+    await page.locator('.viewer-title:visible', { hasText: 'Tiny whale' }).waitFor();
+    // The other one still waits, and can be given up or kept.
+    await startImport(page);
+    await page.waitForFunction(() => document.querySelector('#iw-title')?.value === 'Pasted whale');
+    await button(wizard(page), 'Skip').click();
+    await wizard(page).locator('.iw-skip-confirm .iw-btn-danger').click();
+    await wizard(page).getByText('All done!').waitFor();
+    await finish(page);
+    assert.equal((await api(page, 'GET', '/api/recipes')).total, 5);
+  });
+
+  await step('web address: blocked, login, empty, missing and unsupported pages import nothing', async () => {
+    await startImport(page);
+    await button(wizard(page), 'Web address').click();
+    const address = wizard(page).getByLabel('Address of a pattern page or file');
+    for (const [route, outcome] of [['robot', 'blocked'], ['members', 'login'], ['empty', 'no_text'], ['nothing', 'missing'], ['film.mp4', 'unsupported']]) {
+      await address.fill(`http://patterns.test/${route}`);
+      await button(wizard(page), 'Look at it first').click();
+      await wizard(page).locator(`[data-outcome=${outcome}]`).waitFor();
+      if (outcome === 'login') await shot(page, 'desktop-06-login-page');
+    }
+    await address.fill('http://127.0.0.1:8080/api/health');
+    await button(wizard(page), 'Look at it first').click();
+    await wizard(page).getByRole('alert').filter({ hasText: 'cannot be opened from your server' }).waitFor();
+    assert.deepEqual((await api(page, 'GET', '/api/import/queue')).items, []);
+  });
+
+  await step('web address: preview, edit, confirm', async () => {
+    await wizard(page).getByLabel('Address of a pattern page or file').fill('http://patterns.test/sunburst');
+    await button(wizard(page), 'Look at it first').click();
+    await title(page).waitFor();
+    assert.equal(await title(page).inputValue(), 'Sunburst square');
+    await wizard(page).getByText('Pictures on the page that are not copied: 2').waitFor();
+    assert.equal(await page.locator('[data-detail=designer]').inputValue(), 'Nora Lind');
+    assert.equal(await page.locator('[data-detail=source_url]').inputValue(), 'http://patterns.test/sunburst');
+    const text = await page.locator('.iw-text .recipe-markdown').innerText();
+    assert(text.includes('Round 3:') && !/window\.|Newsletter|hidden words/.test(text), text.slice(0, 400));
+    await shot(page, 'desktop-07-page-preview');
+    await button(wizard(page), 'Edit text').click();
+    const field = page.locator('.iw-text textarea');
+    await field.fill(`${await field.inputValue()}\nFasten off neatly.\n`);
+    await save(page, 'Sunburst square');
+    await finish(page);
+    // A direct file address takes the same path.
+    await startImport(page);
+    await button(wizard(page), 'Web address').click();
+    await wizard(page).getByLabel('Address of a pattern page or file').fill('http://patterns.test/files/cowl.pdf');
+    await button(wizard(page), 'Look at it first').click();
+    await title(page).waitFor();
+    await title(page).fill('Cowl');
+    await save(page, 'Cowl');
+    await finish(page);
+  });
+
+  for (const recipe of (await api(page, 'GET', '/api/recipes')).recipes) facts[recipe.title] = recipe.id;
+
+  await step('find by words inside the pattern, details and favorites', async () => {
+    await library(page);
+    const search = page.locator('.collection-search-input');
+    for (const [words, found] of [['JELLYFISH', ['Tiny whale']], ['ida berg', ['Tiny whale']], ['magic ring', ['Cowl', 'Square']], ['fasten neatly', ['Sunburst square']], ['strompe', ['Stocking']]]) {
+      await search.fill(words);
+      await page.waitForFunction(names => JSON.stringify([...document.querySelectorAll('.recipe-card-title')].map(item => item.textContent)) === names, JSON.stringify(found));
+    }
+    await search.fill('jellyfish');
+    await page.locator('.recipe-card-found', { hasText: 'jellyfish' }).waitFor();
+    await page.locator('.recipe-type-badge', { hasText: 'TXT' }).waitFor();
+    await shot(page, 'desktop-08-found');
+    await search.fill('');
+    await card(page, 'Tiny whale').click();
+    await button(page.locator('.viewer-topbar'), 'Favorite').click();
+    await page.locator('.viewer-action-btn--favorite[aria-pressed=true]').waitFor();
+    await library(page);
+    await page.locator('.collection-filter-btn').click();
+    await page.locator('.pill-favorites').click();
+    await page.waitForFunction(() => document.querySelectorAll('.recipe-card').length === 1 && document.querySelector('.recipe-favorite-badge'));
+    await page.locator('.pill-favorites').click();
+    await page.locator('.collection-filter-btn').click();
+  });
+
+  await step('read: every space and line break of plain text, and Markdown without its traps', async () => {
+    await pattern(page, 'Tiny whale');
+    assert(await page.locator('.text-origin').innerText().then(text => text.includes('Original text')));
+    const shown = await article(page).evaluate(box => [...box.children].map(item => item.textContent).join('\n\n'));
+    assert.equal(shown.replace(/\n+$/, ''), WHALE.replace(/\n+$/, ''));
+    assert.equal(await page.locator('.viewer-mode-tab').count(), 0, 'there are no pages to switch to');
+    assert.equal(await page.locator('.recipe-reading-fullscreen').count(), 0);
+    await page.locator('.pattern-details:visible', { hasText: 'Ida Berg' }).first().waitFor();
+    await shot(page, 'desktop-09-text-pattern');
+    await pattern(page, 'Stocking');
+    await article(page).locator('table').waitFor();
+    const traps = await article(page).evaluate(box => [box.querySelectorAll('script, iframe, [onerror], img').length, [...box.querySelectorAll('a')].filter(link => /^javascript/i.test(link.getAttribute('href') ?? '')).length, window.stolen ?? null]);
+    assert.deepEqual(traps, [0, 0, null]);
+  });
+
+  await step('PDF text is told apart from the pages, and a scan is not presented as text', async () => {
+    await pattern(page, 'Square');
+    await page.locator('.viewer-mode-tab', { hasText: 'Text version' }).click();
+    await page.locator('.text-origin[data-origin=extracted]').waitFor();
+    await article(page).getByText('Round 1: 6 sc in magic ring').waitFor();
+    await page.locator('.viewer-mode-tab', { hasText: 'Original' }).click();
+    await pattern(page, 'Old scan');
+    await page.locator('.pdf-page-block canvas, .pdf-page-block img').first().waitFor();
+    assert.equal(await page.locator('.viewer-mode-tab').count(), 0);
+    const note = page.locator('.viewer-sidebar [data-text-state=none]');
+    await note.waitFor();
+    await shot(page, 'desktop-10-scan');
+    await button(note, 'Type the text').click();
+    assert.equal(await page.getByText(/\bAI\b/).filter({ visible: true }).count(), 0, 'no AI is offered');
+    await page.locator('.text-version-editor').fill('Rnd 1: typed by hand, with a *star*');
+    await button(page.locator('.text-version-actions'), 'Save Changes').click();
+    await page.locator('.text-origin[data-origin=edited]').waitFor();
+    await article(page).getByText('with a *star*').waitFor();
+    await library(page);
+    await page.locator('.collection-search-input').fill('typed by hand');
+    await page.waitForFunction(() => document.querySelectorAll('.recipe-card').length === 1);
+    await card(page, 'Old scan').waitFor();
+    await page.locator('.collection-search-input').fill('');
+  });
+
+  await step('a project from the first version of a text', async () => {
+    await pattern(page, 'Tiny whale');
+    await page.locator('.ps-btn--start:visible').click();
+    await page.locator('.project-dialog input').first().fill('Blue whale');
+    await page.locator('.project-dialog button[type=submit]').click();
+    await page.locator('.workbench-title h1', { hasText: 'Blue whale' }).waitFor();
+    await page.locator('.pattern-list--text .recipe-markdown').waitFor();
+    await page.locator('.workbench-notes textarea').fill('Private: for Nora');
+    await page.locator('.pattern-scroll').hover();
+    await page.mouse.wheel(0, 2400);
+    await page.locator('.save-state[data-save=saved]').waitFor();
+    await page.waitForTimeout(900);
+    const { projects } = await api(page, 'GET', '/api/projects');
+    facts.project = projects[0].id;
+    const place = (await api(page, 'GET', `/api/projects/${facts.project}`)).position;
+    assert.equal(place.source, 'text');
+    assert(place.page > 10, `at paragraph ${place.page}`);
+    facts.place = place.page;
+    await shot(page, 'desktop-11-project');
+  });
+
+  await step('editing the text makes a new version; two people cannot undo each other unseen', async () => {
+    const other = await open(browser, member);
+    for (const who of [page, other]) {
+      await pattern(who, 'Tiny whale');
+      await button(who.locator('.recipe-reader'), 'Text actions').click();
+      await button(who.locator('.recipe-reader-document'), 'Edit').click();
+      await who.locator('.text-version-editor').waitFor();
+    }
+    facts.edited = WHALE.replace('Tiny whale', 'Tiny whale, corrected');
+    assert.equal(await page.locator('.text-version-editor').inputValue(), WHALE);
+    await page.locator('.text-version-editor').fill(facts.edited);
+    await button(page.locator('.text-version-actions'), 'Save Changes').click();
+    await page.locator('.text-origin[data-origin=edited]').waitFor();
+    await other.locator('.text-version-editor').fill('My version');
+    await button(other.locator('.text-version-actions'), 'Save Changes').click();
+    await other.getByRole('alert').filter({ hasText: 'Somebody else changed this text' }).waitFor();
+    await other.getByText('Show the other text').click();
+    await other.locator('.project-question pre', { hasText: 'Tiny whale, corrected' }).waitFor();
+    await shot(other, 'desktop-12-somebody-else');
+    await button(other, 'Use the other text').click();
+    await article(other).getByText('Tiny whale, corrected').waitFor();
+    assert.equal((await api(page, 'GET', `/api/recipes/${facts['Tiny whale']}/text-version`)).content_markdown, facts.edited);
+    assert.equal((await api(other, 'GET', `/api/recipes/${facts['Tiny whale']}`)).favorite, false, 'a favorite belongs to one person');
+    await other.context().close();
+  });
+
+  await step('history: the original and both versions', async () => {
+    await button(page.locator('.viewer-topbar'), 'Originals and versions').click();
+    const box = dialog(page, 'Originals and versions');
+    await box.locator('[data-revision="2"]', { hasText: 'As it is now' }).waitFor();
+    await box.getByText('whale.txt').waitFor();
+    await shot(page, 'desktop-13-history');
+    await button(box.locator('[data-revision="1"]'), 'Read text').click();
+    await box.locator('.pattern-plain', { hasText: 'Tiny whale *US terms*' }).waitFor();
+    assert(!(await box.innerText()).includes('corrected'));
+    await button(box, 'Back').click();
+    await button(box.locator('[data-revision="1"]'), 'Export').click();
+    const old = await download(page, 'text', 'whale-version-1.txt');
+    assert.equal(old.data.toString(), WHALE);
+    await close(dialog(page, 'Export'));
+    await close(box);
+  });
+
+  await step('exports through the dialog', async () => {
+    const names = {};
+    const take = async (name, formats) => {
+      await pattern(page, name);
+      await openExport(page);
+      for (const [format, as] of formats) names[as] = (await download(page, format, as)).name;
+      if (name === 'Tiny whale') await shot(page, 'desktop-14-export');
+      await close(dialog(page, 'Export'));
+    };
+    await take('Tiny whale', [['original', 'whale.txt'], ['text', 'whale-now.txt'], ['markdown', 'whale.md'], ['pdf', 'whale.pdf'], ['zip', 'whale.zip'], ['json', 'whale.json']]);
+    await take('Stocking', [['original', 'stocking.md'], ['pdf', 'stocking.pdf'], ['zip', 'stocking.zip']]);
+    await take('Square', [['original', 'square.pdf'], ['pdf', 'square-print.pdf'], ['text', 'square.txt'], ['textpdf', 'square-text.pdf'], ['zip', 'square.zip']]);
+    await take('Photo shawl', [['original', 'shawl-originals.zip'], ['pdf', 'shawl.pdf'], ['zip', 'shawl.zip']]);
+    await take('Sunburst square', [['original', 'sunburst.html'], ['zip', 'sunburst.zip']]);
+    assert.equal(sha(fs.readFileSync(path.join(downloads, 'whale.txt'))), facts.whale);
+    assert.equal(sha(fs.readFileSync(path.join(downloads, 'stocking.md'))), facts.hostile);
+    assert.equal(fs.readFileSync(path.join(downloads, 'whale-now.txt'), 'utf8'), facts.edited);
+    assert(fs.readFileSync(path.join(downloads, 'square.pdf')).equals(fs.readFileSync(path.join(fixtures, 'pattern.pdf'))));
+    assert.equal(names['whale.txt'], 'whale.txt');
+    assert.equal(names['whale.pdf'], 'Tiny whale (Stitch Studio).pdf');
+    facts.names = names;
+    // Pictures have no text to export, and say so.
+    await pattern(page, 'Photo shawl');
+    await openExport(page);
+    for (const format of ['text', 'markdown', 'textpdf']) assert(await page.locator(`[data-format=${format}] input`).isDisabled(), format);
+    await page.locator('[data-format=text]', { hasText: 'this pattern has no text' }).waitFor();
+    await close(dialog(page, 'Export'));
+  });
+
+  await step('text project: keep offline, work without a connection, send later, then export it', async () => {
+    const openProject = async () => {
+      await menu(page, 'Projects').click();
+      await page.locator('.projects-page .project-card', { hasText: 'Blue whale' }).click();
+      await page.locator('.pattern-list--text .recipe-markdown').waitFor();
+    };
+    await openProject();
+    assert((await page.locator('.pattern-list--text').innerText()).startsWith('Tiny whale *US terms*'), 'still the first version');
+    await page.getByText('This project uses saved version 1').or(page.locator('.workbench-messages .project-note')).first().waitFor();
+    await page.waitForFunction(at => {
+      const box = document.querySelector('.pattern-scroll'), item = document.querySelector('.pattern-list--text .recipe-markdown').children[at];
+      return Math.abs(item.offsetTop - box.scrollTop) < item.offsetHeight + 30;
+    }, facts.place);
+    await page.locator('.offline-control').click();
+    await button(dialog(page, 'Keep offline'), 'Keep offline').click();
+    await page.locator('.offline-control[data-keep=ready]').waitFor({ timeout: 45_000 });
+    await button(dialog(page, 'Keep offline'), 'Close').last().click();
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.locator('.workbench-title h1', { hasText: 'Blue whale' }).waitFor();
+    await page.locator('.pattern-list--text .recipe-markdown', { hasText: '*sc 1, inc* × 6 – blå 🧶' }).waitFor();
+    for (let clicks = 0; clicks < 3; clicks += 1) await page.locator('.workbench-counters [data-counter=round] .counter-step--add').click();
+    await page.locator('.save-state[data-save=device]').waitFor();
+    assert.equal(await page.locator('.workbench-title').getByRole('button', { name: 'Export' }).count(), 0, 'an export needs the server');
+    await shot(page, 'desktop-15-offline');
+    await page.context().setOffline(false);
+    await page.locator('.save-state[data-save=saved]').waitFor({ timeout: 30_000 });
+    // An unsent change is sent before the export, and named if that fails.
+    await page.route('**/counter-events', route => route.abort());
+    await page.locator('.workbench-counters [data-counter=round] .counter-step--add').click();
+    await button(page.locator('.workbench-title'), 'Export').click();
+    await dialog(page, 'Export').locator('[data-unsent="1"]').waitFor();
+    await shot(page, 'desktop-16-unsent');
+    await close(dialog(page, 'Export'));
+    await page.unroute('**/counter-events');
+    await button(page.locator('.workbench-title'), 'Export').click();
+    await dialog(page, 'Export').getByText('Includes the version this project was started with').waitFor();
+    await download(page, 'zip', 'project.zip');
+    await download(page, 'json', 'project.json');
+    await shot(page, 'desktop-17-project-export');
+    await close(dialog(page, 'Export'));
+    const saved = JSON.parse(fs.readFileSync(path.join(downloads, 'project.json'), 'utf8'));
+    assert.equal(saved.project.counters.find(item => item.key === 'round').value, 4);
+    assert.equal(saved.revision.number, 1);
+    assert.equal(saved.text.content, WHALE);
+    facts.round = 4;
+  });
+
+  await step('labels for several patterns: all of them or none, and what is gone is named', async () => {
+    const made = {};
+    for (const name of ['Coaster A', 'Coaster B']) {
+      const { recipe_id } = await api(page, 'POST', '/api/import/text', { text: `${name}: 6 sc`, title: name, format: 'plain' });
+      made[name] = (await api(page, 'POST', `/api/import/confirm/${recipe_id}`, { title: name })).recipe_id;
+    }
+    const tags = async name => (await api(page, 'GET', `/api/recipes/${made[name]}`)).tags;
+    await library(page);
+    await button(page, 'Select').click();
+    for (const name of Object.keys(made)) await card(page, name).click();
+    const bar = page.locator('.selection-toolbar');
+    await button(bar, 'Add tags').click();
+    await bar.locator('.taxonomy-open-btn').first().click();
+    await page.locator('.taxonomy-search').fill('coasters');
+    await page.locator('.taxonomy-search').press('Enter');
+    await page.locator('.taxonomy-card-check').waitFor();
+    await page.locator('.taxonomy-done').click();
+    await page.waitForTimeout(800);   // a new tag must not load the list again, which would clear the selection
+    await api(page, 'DELETE', `/api/recipes/${made['Coaster B']}`);   // as another person could, in the meantime
+    await button(bar, 'Apply').click();
+    await bar.getByRole('alert').getByText('Nothing was changed').waitFor();
+    assert.deepEqual(await tags('Coaster A'), []);
+    assert.match(await bar.locator('.selection-count').innerText(), /^\s*1 /);
+    await shot(page, 'desktop-18-labels-refused');
+    await button(bar, 'Apply').click();
+    await button(bar, 'Done!').waitFor();
+    assert.equal(await bar.getByRole('alert').count(), 0);
+    assert.deepEqual(await tags('Coaster A'), ['coasters']);
+    await button(bar, 'Cancel').first().click();
+    await api(page, 'DELETE', `/api/recipes/${made['Coaster A']}`);
+    await api(page, 'DELETE', '/api/tags/coasters');
+  });
+
+  // One import stays open on purpose: it must survive the new container.
+  await step('an import that is not finished', async () => {
+    await startImport(page);
+    await button(wizard(page), 'Paste text').click();
+    await wizard(page).getByLabel('Pattern name').fill('Unfinished');
+    await wizard(page).getByLabel('Pattern text').fill('Rnd 1: 6 sc\n');
+    await button(wizard(page), 'Look at it first').click();
+    await title(page).waitFor();
+  });
+  facts.originals = {};
+  for (const name of ['Tiny whale', 'Stocking', 'Square', 'Old scan', 'Photo shawl', 'Sunburst square', 'Cowl']) {
+    facts.originals[name] = (await api(page, 'GET', `/api/recipes/${facts[name]}/originals`)).originals.map(item => item.sha256);
+  }
+  assert.deepEqual(facts.originals['Photo shawl'], ['page-1.jpg', 'page-2.webp', 'page-10.png'].map(name => sha(fixture(name).buffer)), 'turning a page left the original alone');
+  fs.writeFileSync(factsFile, JSON.stringify(facts));
+}
+
+// ── After the container was recreated ──────────────────────────────────────
+
+async function after(browser) {
+  const facts = JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+  const page = await open(browser, owner, { mobile: true });
+
+  await step('phone: the unfinished import is still waiting, and goes on', async () => {
+    await startImport(page);
+    await title(page).waitFor();
+    assert.equal(await title(page).inputValue(), 'Unfinished');
+    await fits(page, 'phone review');
+    await shot(page, 'phone-01-review');
+    await page.locator('.iw-form [data-detail=source_url]').scrollIntoViewIfNeeded().catch(() => undefined);
+    await button(wizard(page), 'Skip').click();
+    await wizard(page).locator('.iw-skip-confirm .iw-btn-danger').click();
+    await finish(page);
+    assert.equal((await api(page, 'GET', '/api/recipes')).total, 7);
+  });
+
+  await step('phone: the three ways to add a pattern', async () => {
+    await startImport(page);
+    await fits(page, 'phone files');
+    await shot(page, 'phone-02-files');
+    await button(wizard(page), 'Paste text').click();
+    await fits(page, 'phone paste');
+    await button(wizard(page), 'Web address').click();
+    await wizard(page).getByLabel('Address of a pattern page or file').fill('http://patterns.test/members');
+    await button(wizard(page), 'Look at it first').click();
+    await wizard(page).locator('[data-outcome=login]').waitFor();
+    await fits(page, 'phone web address');
+    await shot(page, 'phone-03-web-address');
+    const small = await wizard(page).locator('button:visible').evaluateAll(items => items.filter(item => item.getBoundingClientRect().height < 40).map(item => item.textContent || item.getAttribute('aria-label')));
+    assert.deepEqual(small.filter(name => name !== 'Close' && name !== 'Add more'), [], 'large enough to touch');
+    await button(wizard(page), 'Close').click();
+  });
+
+  await step('phone: read, details, history and export after the new container', async () => {
+    await pattern(page, 'Tiny whale');
+    await article(page).getByText('Tiny whale, corrected').waitFor();
+    await fits(page, 'phone text');
+    await shot(page, 'phone-04-text');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'info' })));
+    await page.locator('.mobile-panel--info .pattern-details', { hasText: 'Ida Berg' }).waitFor();
+    await shot(page, 'phone-05-info');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' })));
+    await page.locator('.mobile-panel--open .mobile-action-row', { hasText: 'Originals and versions' }).click();
+    await dialog(page, 'Originals and versions').locator('[data-revision="1"]').waitFor();
+    await fits(page, 'phone history');
+    await shot(page, 'phone-06-history');
+    await close(dialog(page, 'Originals and versions'));
+    await openExport(page, true);
+    const again = await download(page, 'original', 'whale-after.txt');
+    assert.equal(sha(again.data), facts.whale);
+    await fits(page, 'phone export');
+    await shot(page, 'phone-07-export');
+    await close(dialog(page, 'Export'));
+    for (const [name, hashes] of Object.entries(facts.originals)) {
+      assert.deepEqual((await api(page, 'GET', `/api/recipes/${facts[name]}/originals`)).originals.map(item => item.sha256), hashes, name);
+    }
+  });
+
+  await step('phone: edit the details of a pattern', async () => {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' })));
+    await page.locator('.mobile-panel--open .mobile-action-row', { hasText: 'Edit pattern' }).click();
+    await page.locator('.edit-modal [data-detail=materials]').fill('Blue cotton\nWhite cotton');
+    await shot(page, 'phone-08-edit');
+    await button(page.locator('.edit-modal'), 'Save Changes').click();
+    await page.locator('.edit-modal').waitFor({ state: 'detached' });
+    const saved = await api(page, 'GET', `/api/recipes/${facts['Tiny whale']}`);
+    assert.equal(saved.details.materials, 'Blue cotton\nWhite cotton');
+    assert.equal(saved.details.designer, 'Ida Berg');
+  });
+
+  await step('phone: the project still has its version, place and counters', async () => {
+    await leavePattern(page);
+    await menu(page, 'Projects').click();
+    await page.locator('.projects-page .project-card', { hasText: 'Blue whale' }).click();
+    await page.locator('.pattern-list--text .recipe-markdown').waitFor();
+    assert((await page.locator('.pattern-list--text').innerText()).startsWith('Tiny whale *US terms*'));
+    await page.waitForFunction(at => {
+      const box = document.querySelector('.pattern-scroll'), item = document.querySelector('.pattern-list--text .recipe-markdown').children[at];
+      return Math.abs(item.offsetTop - box.scrollTop) < item.offsetHeight + 30;
+    }, facts.place);
+    await button(page, 'Zoom in').click();
+    await page.waitForTimeout(500);
+    await fits(page, 'phone project');
+    await shot(page, 'phone-09-project');
+    const state = await api(page, 'GET', `/api/projects/${facts.project}`);
+    assert.equal(state.counters.items.find(item => item.key === 'round').value, facts.round);
+    assert.equal(state.notes.body, 'Private: for Nora');
+  });
+
+  await step('another person, an administrator and a stranger', async () => {
+    const other = await open(browser, member);
+    const seen = [];
+    for (const url of [`/api/recipes/${facts['Tiny whale']}/export?format=json`, `/api/recipes/${facts['Tiny whale']}`, '/api/recipes?search=whale', '/api/recipes?search=nora', `/api/recipes/${facts['Tiny whale']}/originals`]) {
+      const answer = await send(other, 'GET', url);
+      assert.equal(answer.status(), 200, url);
+      seen.push(await answer.text());
+    }
+    for (const secret of ['Blue whale', 'Private: for Nora', facts.project]) assert(!seen.join('\n').includes(secret), `${secret} is private`);
+    assert.equal((await api(other, 'GET', '/api/recipes?favorites=true')).total, 0);
+    const theirs = await api(other, 'POST', '/api/projects', { recipe_id: facts.Stocking, name: 'Member socks', status: 'active', creation_key: 'creation-member-1' });
+    for (const format of ['zip', 'json', 'original', 'text']) {
+      assert.equal((await send(other, 'GET', `/api/projects/${facts.project}/export?format=${format}`)).status(), 404, format);
+      assert.equal((await send(page, 'GET', `/api/projects/${theirs.id}/export?format=${format}`)).status(), 404, `${format}, asked by an administrator`);
+    }
+    assert.equal((await send(other, 'GET', `/api/projects/${theirs.id}/export?format=json`)).status(), 200, 'their own');
+    const stranger = await browser.newContext();
+    for (const url of [`/api/recipes/${facts['Tiny whale']}/export?format=original`, `/api/projects/${facts.project}/export?format=zip`, '/api/import/queue', `/api/recipes/${facts['Tiny whale']}/originals`]) {
+      assert.equal((await stranger.request.get(base + url)).status(), 401, url);
+    }
+    await stranger.close();
+    await other.context().close();
+  });
+
+  // This changes the language of the account, so it comes last.
+  await step('six languages fit a phone', async () => {
+    for (const language of ['no', 'de', 'fr', 'es', 'hu']) {
+      await api(page, 'PUT', '/api/auth/settings', { language });
+      await leavePattern(page);   // an open pattern opens again after loading, which could be between two clicks
+      await page.locator('.viewer').waitFor({ state: 'detached' });
+      await page.reload();
+      await languageTour(page, language);
+    }
+  });
+}
+
+/** Opens what this ticket added, by its place and not by its words. */
+async function languageTour(page, language) {
+  await page.locator('.mobile-nav-item-main:visible, .mobile-nav-back:visible').first().waitFor();
+  await leavePattern(page);
+  const patterns = { no: 'Oppskrifter', de: 'Anleitungen', fr: 'Modèles', es: 'Patrones', hu: 'Minták' }[language];
+  await menu(page, patterns).click();
+  await page.locator('.recipe-card-title', { hasText: /^Tiny whale$/ }).click();
+  await article(page).waitFor();
+  await fits(page, `${language} text`);
+  for (const [row, name] of [[3, 'export'], [2, 'history']]) {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' })));
+    await page.locator('.mobile-panel--open .mobile-action-row').nth(row).click();
+    await page.locator('.project-dialog').waitFor();
+    await fits(page, `${language} ${name}`);
+    await shot(page, `phone-language-${language}-${name}`);
+    await page.locator('.project-dialog header .project-icon-button').click();
+  }
+}
+
+(async () => {
+  fs.mkdirSync(output, { recursive: true });
+  const browser = await chromium.launch();
+  try {
+    await (phase === 'before' ? before : after)(browser);
+    assert.deepEqual(problems, []);
+    console.log(JSON.stringify({ phase, steps }));
+  } catch (error) {
+    for (const [index, context] of browser.contexts().entries()) {
+      for (const page of context.pages()) await page.screenshot({ path: path.join(output, `failure-${phase}-${index}.png`) }).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

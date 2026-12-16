@@ -1,6 +1,7 @@
 """Route registrations for the recipes backend area."""
 from fastapi import APIRouter
 
+from app.recipes import details, exporting, importing
 from app.recipes import service as services
 
 router = APIRouter()
@@ -11,8 +12,8 @@ router.add_api_route('/api/recipes/{recipe_id}/viewer-progress', services.get_re
 router.add_api_route('/api/recipes/{recipe_id}/viewer-progress', services.save_recipe_viewer_progress, methods=['PUT'])  # legacy line 4362
 router.add_api_route('/api/recipes/{recipe_id}/knitting-tools', services.get_recipe_knitting_tools, methods=['GET'])
 router.add_api_route('/api/recipes/{recipe_id}/knitting-tools', services.save_recipe_knitting_tools, methods=['PUT'])
-router.add_api_route('/api/recipes/check-duplicate', services.check_duplicate, methods=['POST'])  # legacy line 4415
-router.add_api_route('/api/recipes', services.create_recipe, methods=['POST'])  # legacy line 4459
+router.add_api_route('/api/recipes/check-duplicate', importing.check_duplicate, methods=['POST'])  # legacy line 4415
+router.add_api_route('/api/recipes', importing.create_pattern, methods=['POST'])  # legacy line 4459
 router.add_api_route('/api/recipes/bulk-update', services.bulk_update_recipes, methods=['PUT'])  # legacy line 4525
 router.add_api_route('/api/recipes/{recipe_id}', services.update_recipe, methods=['PUT'])  # legacy line 4545
 router.add_api_route('/api/recipes/{recipe_id}', services.delete_recipe, methods=['DELETE'])  # legacy line 4569
@@ -52,9 +53,17 @@ router.add_api_route('/api/recipes/{recipe_id}/sessions', services.clear_session
 router.add_api_route('/api/recipes/{recipe_id}/annotations/{page_key}', services.get_annotations, methods=['GET'])  # legacy line 5747
 router.add_api_route('/api/recipes/{recipe_id}/annotations/{page_key}', services.save_annotations, methods=['PUT'])  # legacy line 5758
 router.add_api_route('/api/recipes/{recipe_id}/annotations/{page_key}', services.clear_annotations, methods=['DELETE'])  # legacy line 5771
-router.add_api_route('/api/import/upload-group', services.import_upload_group, methods=['POST'])  # legacy line 5784
-router.add_api_route('/api/import/queue', services.import_get_queue, methods=['GET'])  # legacy line 5835
-router.add_api_route('/api/import/check-duplicate/{recipe_id}', services.import_check_duplicate, methods=['GET'])  # legacy line 5850
-router.add_api_route('/api/import/confirm/{recipe_id}', services.import_confirm, methods=['POST'])  # legacy line 5883
-router.add_api_route('/api/import/discard/{recipe_id}', services.import_discard, methods=['POST'])  # legacy line 5934
+router.add_api_route('/api/import/upload-group', importing.upload_group, methods=['POST'])  # legacy line 5784
+router.add_api_route('/api/import/queue', importing.queue, methods=['GET'])  # legacy line 5835
+router.add_api_route('/api/import/check-duplicate/{recipe_id}', importing.staged_duplicates, methods=['GET'])  # legacy line 5850
+router.add_api_route('/api/import/confirm/{recipe_id}', importing.confirm, methods=['POST'])  # legacy line 5883
+router.add_api_route('/api/import/discard/{recipe_id}', importing.discard, methods=['POST'])  # legacy line 5934
 router.add_api_route('/api/export', services.export_library, methods=['GET'])  # legacy line 5950
+router.add_api_route('/api/import/text', importing.paste_text, methods=['POST'])
+router.add_api_route('/api/import/link', importing.read_link, methods=['POST'])
+router.add_api_route('/api/recipes/{recipe_id}/favorite', details.set_favorite, methods=['PUT'])
+router.add_api_route('/api/recipes/{recipe_id}/favorite', details.clear_favorite, methods=['DELETE'])
+router.add_api_route('/api/recipes/{recipe_id}/originals', exporting.list_originals, methods=['GET'])
+router.add_api_route('/api/recipes/{recipe_id}/revisions/{revision_id}/text', exporting.revision_text, methods=['GET'])
+router.add_api_route('/api/recipes/{recipe_id}/export', exporting.export_pattern, methods=['GET'])
+router.add_api_route('/api/projects/{project_id}/export', exporting.export_project, methods=['GET'])

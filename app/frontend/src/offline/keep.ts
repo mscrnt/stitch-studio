@@ -163,6 +163,23 @@ export function useKeepState(project: string): KeepState {
 
 export const obstacle = (): ShellObstacle => shellObstacle();
 
+/** A pinned text: from the copy on this device if there is one, otherwise from the server. `null` while neither answers. */
+export function usePinnedText(project: string, file: PinnedFile, online: boolean): { text: string | null; failed: boolean } {
+  const user = currentUser();
+  const [state, setState] = useState<{ text: string | null; failed: boolean }>({ text: null, failed: false });
+  useEffect(() => {
+    const control = new AbortController();
+    const load = async () => {
+      const copy = user ? await deviceStore.asset(user, project, file.id).catch(() => null) : null;
+      const { data } = copy ?? await fetchAsset(project, file.id, control.signal);
+      if (!control.signal.aborted) setState({ text: new TextDecoder().decode(data), failed: false });
+    };
+    load().catch(() => { if (!control.signal.aborted) setState(current => ({ ...current, failed: current.text === null })); });
+    return () => control.abort();
+  }, [user, project, file.id, online]);   // try again when the connection returns
+  return state;
+}
+
 /** The address to show a pinned file from: the copy on this device if there is one, otherwise the server. */
 export function usePinnedFile(project: string, asset: string | null): string | undefined {
   const user = currentUser();

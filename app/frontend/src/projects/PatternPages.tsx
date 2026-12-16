@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
-import { usePinnedFile } from '../offline/keep.ts';
+import { usePinnedFile, usePinnedText } from '../offline/keep.ts';
 import { useStatus } from '../offline/Offline.tsx';
+import PatternText from '../library/PatternText.tsx';
 import type { DraftSync } from './sync.ts';
 import { fill, type Translate } from './text.ts';
 import type { PinnedFile, PinnedSource, ReadingPlace } from './types.ts';
@@ -22,12 +23,20 @@ function PinnedPage({ projectId, file, number, t }: { projectId: string; file: P
   );
 }
 
+function PinnedText({ projectId, file, source, t }: { projectId: string; file: PinnedFile; source: PinnedSource; t: Translate }) {
+  const { online } = useStatus();
+  const { text, failed } = usePinnedText(projectId, file, online);
+  if (failed) return <p className="project-error" role="alert">{t(online ? 'projectFileMissing' : 'needsConnection')}</p>;
+  return text === null ? <p role="status">{t('loading')}</p> : <PatternText content={text} format={source.format ?? 'plain'} prefix="pinned" />;
+}
+
 /**
  * The pinned pages, kept at the reader's place.
  *
  * The place is a page plus a fraction of its height, so it means the same on
  * every screen and zoom. Until the reader moves, the place is applied again
- * whenever a page finishes loading and shifts the ones below it.
+ * whenever a page finishes loading and shifts the ones below it. The "pages"
+ * of a text are its paragraphs, headings, lists and tables.
  */
 export default function PatternPages({ projectId, sources, place, jump, t }: {
   projectId: string; sources: PinnedSource[]; place: DraftSync<ReadingPlace>; jump: number; t: Translate;
@@ -37,12 +46,17 @@ export default function PatternPages({ projectId, sources, place, jump, t }: {
   const moved = useRef(false);
   const saved = place.view().value!;
   const source = sources.find(item => item.source === saved.source) ?? sources[0]!;
+  const isText = source.source === 'text';
+  /** Nothing while a text is still loading. */
+  const parts = () => list.current ? Array.from((isText ? list.current.querySelector('.recipe-markdown')?.children : list.current.children) ?? []) as HTMLElement[] : [];
+  const partsNow = useRef(parts);
+  partsNow.current = parts;
   const zoom = saved.zoom;
   const anchor = useRef({ page: saved.page, offset: saved.page_offset, top: saved.scroll_y });
   const [page, setPage] = useState(saved.page);
 
   const align = useCallback(() => {
-    const target = list.current?.children[anchor.current.page] as HTMLElement | undefined;
+    const target = partsNow.current().at(anchor.current.page);
     if (!box.current || !target) return;
     const { page: index, offset, top } = anchor.current;
     box.current.scrollTop = index === 0 && offset === 0 ? top : target.offsetTop + offset * target.offsetHeight;
@@ -61,16 +75,18 @@ export default function PatternPages({ projectId, sources, place, jump, t }: {
     observer.observe(list.current!);
     observer.observe(box.current!);
     return () => observer.disconnect();
-  }, [align]);
+  }, [align, source.source]);
 
   const remember = (change: Partial<ReadingPlace>) => place.edit({ ...place.view().value!, source: source.source, ...change });
 
   const scrolled = () => {
     if (!moved.current || !box.current || !list.current) return;   // our own alignment, not the reader
     const top = box.current.scrollTop;
-    const pages = Array.from(list.current.children) as HTMLElement[];
+    const pages = parts();
+    if (!pages.length) return;
     const index = Math.max(0, pages.findLastIndex(item => item.offsetTop <= top + 1));
     const current = pages[index]!;
+    if (index > 9999) return;   // beyond what a place can name
     const offset = Math.round(Math.min(1, Math.max(0, (top - current.offsetTop) / current.offsetHeight)) * 1000) / 1000;
     if (index === anchor.current.page && Math.abs(offset - anchor.current.offset) < 0.004) return;
     anchor.current = { page: index, offset, top: 0 };
@@ -92,20 +108,21 @@ export default function PatternPages({ projectId, sources, place, jump, t }: {
             {sources.map(item => (
               <button type="button" key={item.source} aria-pressed={item === source}
                 onClick={() => { if (item !== source) remember({ source: item.source, page: 0, page_offset: 0, scroll_y: 0 }); }}>
-                {t(item.source === 'pdf' ? 'pdfView' : 'imagesView')}
+                {t(item.source === 'pdf' ? 'pdfView' : item.source === 'images' ? 'imagesView' : 'readingTextView')}
               </button>
             ))}
           </div>
         )}
-        <span className="pattern-count">{fill(t('projectPage'), { n: page + 1 })} / {source.pages.length}</span>
+        <span className="pattern-count">{isText ? t(`textState_${source.origin ?? 'original'}`) : `${fill(t('projectPage'), { n: page + 1 })} / ${source.pages.length}`}</span>
         <button type="button" className="project-icon-button" onClick={() => step(-1)} disabled={zoom <= ZOOMS[0]!} aria-label={t('projectZoomOut')}><ZoomOut size={18} /></button>
         <span className="pattern-zoom">{Math.round(zoom * 100)}%</span>
         <button type="button" className="project-icon-button" onClick={() => step(1)} disabled={zoom >= ZOOMS.at(-1)!} aria-label={t('projectZoomIn')}><ZoomIn size={18} /></button>
       </div>
       <div ref={box} className="pattern-scroll" tabIndex={0} onScroll={scrolled}
         onWheel={reader} onTouchStart={reader} onPointerDown={reader} onKeyDown={reader}>
-        <div ref={list} className="pattern-list" style={{ width: `calc(min(100%, 900px) * ${zoom})` }}>
-          {source.pages.map((file, index) => <PinnedPage key={file.id} projectId={projectId} file={file} number={index + 1} t={t} />)}
+        <div ref={list} key={source.source} className={`pattern-list ${isText ? 'pattern-list--text' : ''}`}
+          style={isText ? { '--reader-size': `${18 * zoom}px` } as CSSProperties : { width: `calc(min(100%, 900px) * ${zoom})` }}>
+          {isText ? <PinnedText projectId={projectId} file={source.original!} source={source} t={t} /> : source.pages.map((file, index) => <PinnedPage key={file.id} projectId={projectId} file={file} number={index + 1} t={t} />)}
         </div>
       </div>
     </section>

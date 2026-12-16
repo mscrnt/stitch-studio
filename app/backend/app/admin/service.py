@@ -80,6 +80,9 @@ def send_welcome_mail(user_id: str, data: dict, request: Request, admin: dict = 
 def delete_user(user_id: str, admin: dict = Depends(require_admin)):
     if user_id == admin["id"]:
         raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    from app.recipes import importing
+
+    importing.discard_all(user_id)   # nobody else could see or finish their waiting imports
     conn = get_db()
     conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
     conn.execute("DELETE FROM users    WHERE id=?",      (user_id,))
@@ -613,7 +616,8 @@ def _run_pdf_migration_job(job_id: str, admin_user: dict) -> None:
     conn = get_db()
     try:
         rows = conn.execute(
-            "SELECT id, title FROM recipes WHERE file_type='images' ORDER BY created_date"
+            "SELECT id, title FROM recipes WHERE file_type='images' "
+            "AND id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged') ORDER BY created_date"   # those are private until confirmed
         ).fetchall()
         recipes = [(r["id"], r["title"]) for r in rows]
         conn.execute("UPDATE recipe_pdf_migration_jobs SET total=? WHERE id=?", (len(recipes), job_id))

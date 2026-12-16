@@ -1,0 +1,76 @@
+# Export format
+
+This describes the JSON file and the ZIP package that Stitch Studio makes from one
+pattern or one project. The other exports are ordinary files: the original files, the
+text as `.txt` or `.md`, and a PDF.
+
+An export is for taking a pattern or your own work along. It is not a backup of the
+library, and Stitch Studio cannot read it back in yet.
+
+## Version
+
+`schema` is `"stitch-studio/export"` and `version` is `1`. The version goes up when the
+meaning of a field changes or a field is removed. New fields may appear without that, so
+ignore the ones you do not know.
+
+## The ZIP package
+
+| Path | Content |
+|---|---|
+| `manifest.json` | The description below. The JSON export is the same without the files |
+| `originals/01-<name>` … | The files exactly as they arrived, in their order |
+| `images/01-<name>` … | The pictures as they are now. Only there when pages were turned, cropped, reordered or removed |
+| `text/pattern.txt` or `text/pattern.md` | The readable text, when there is one |
+
+Names are made safe for any computer. `filename` in the manifest is the original name.
+To check a file, compare its SHA-256 with the manifest:
+
+```sh
+python -c "import hashlib, json, sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); \
+print(all(hashlib.sha256(z.read(f['path'])).hexdigest() == f['sha256'] for f in json.loads(z.read('manifest.json'))['files']))" pattern.zip
+```
+
+## The manifest
+
+| Field | Meaning |
+|---|---|
+| `exported_at` | When the export was made |
+| `pattern` | `id`, `title`, `description`, `kind` (`pdf`, `images` or `text`), `categories`, `tags`, `details` |
+| `pattern.details` | `source_name`, `source_url`, `designer`, `difficulty`, `materials`, `gauge`, `hook_sizes`, `dimensions`, `terminology` (`us` or `uk`). `null` means that nobody stated it |
+| `revision` | `id`, `number`, `origin` and `captured_at` of the version that was exported, or `null` for the pattern as it is today |
+| `text.state` | Where the text comes from: `original`, `website`, `edited`, `extracted` (read from a PDF) or `generated` (by AI recognition). With `none` (a scan), `pending` (not read yet) or `failed` there is no text, and `content` is `null` |
+| `text.format` | `plain`, `gfm-v1` (Markdown) or `legacy` (Markdown from an earlier version) |
+| `text.unreadable_characters` | Letters whose meaning the PDF does not give |
+| `files[]` | `role` (`original`, `edited_image` or `text`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
+| `files[]` of an original | Also `origin` (`upload`, `paste`, `website`, or `found` for files from before originals were recorded), `source_url` and `added_at` |
+| `project` | The project below, or `null` |
+| `included`, `excluded` | What is in this export and what is deliberately not |
+
+Labels (`categories` and `tags`) are today's, also for an older version, because versions do
+not record them.
+
+## A project
+
+Only its owner can export a project; administrators cannot. The pattern in it is the
+version the project keeps, not today's.
+
+`project` holds `id`, `name`, `status`, `started_at`, `finished_at`, `updated_at`, the
+visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and
+`reading_position`.
+
+This is what the server has saved. Counts and notes that still wait on a phone or in another
+browser are not in it. The app says so before you download when it knows of any on this device.
+
+## Never included
+
+| In `excluded` | Meaning |
+|---|---|
+| `page_pictures`, `thumbnails` | Pictures that the app draws from the files |
+| `drawings_and_bookmarks` | Drawings on the pages and bookmarks |
+| `other_revisions` | Other versions of the pattern |
+| `other_projects` | Other projects, yours and other people's |
+| `stock_and_materials` | The stash, what a project holds or used, and the shopping list |
+| `accounts_and_settings` | Accounts, sessions, passwords, settings and the database |
+| `text_not_available` | The pattern has no readable text, for example a scan |
+| `project_state` | A pattern was exported, not a project |
+| `file_contents` | The JSON export names the files but does not contain them |

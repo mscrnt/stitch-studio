@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
-import { fetchRecipe, deleteRecipe, updateRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, downloadUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, saveTextVersion, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
+import { fetchRecipe, deleteRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
 import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
 import ProjectStatus from '../components/ProjectStatus';
@@ -11,6 +11,11 @@ import CropModal from '../components/CropModal';
 import ReorderModal from '../components/ReorderModal';
 import ImageAdjustPanel from '../components/ImageAdjustPanel';
 import RepairPdfModal from '../components/RepairPdfModal';
+import DetailsFields, { DetailsList } from '../library/DetailsFields.tsx';
+import ExportDialog from '../library/ExportDialog.tsx';
+import HistoryDialog from '../library/HistoryDialog.tsx';
+import { explain, savePattern, saveText, setFavorite } from '../library/api.ts';
+import { fill } from '../projects/text.ts';
 import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
 import TaxonomyField from '../components/TaxonomyManager';
 import { getLanguageLocale } from '../utils/translations';
@@ -69,8 +74,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     };
   }, [viewMode, theme]);
   const [textVersion, setTextVersion] = useState(null);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const { showText: showTextView } = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists);
+  const [aiAllowed, setAiEnabled] = useState(false);
+  const [writing, setWriting] = useState(false);      // typing the text of a scan
+  const [exporting, setExporting] = useState(null);   // what the export dialog is about
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const textOnly = recipe?.file_type === 'text';
+  const aiEnabled = aiAllowed && !textOnly;           // there are no pages to scan
+  const hasText = !!(textVersion?.exists || textVersion?.content_markdown || writing);
+  const { showText: showTextView, showTabs } = recipeViewAvailability(viewMode, aiEnabled, hasText, textOnly);
   const [textLoading, setTextLoading] = useState(false);
   const [reviewSession, setReviewSession] = useState(null);
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -375,6 +386,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     setZoom(fallbackResume.zoom);
     setFullscreen(fallbackResume.fullscreen && fallbackResume.viewMode === 'original');
     setTextVersion(null);
+    setWriting(false);
+    setExporting(null);
+    setHistoryOpen(false);
     setAiEnabled(false);
     setReviewSession(null);
 
@@ -389,7 +403,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         const saved = mergeLocalViewerPresentation(resolveViewerResume(localSaved, serverSaved), localSaved);
         const resume = normalizeViewerResume(saved, initialViewMode);
         // A saved tab or queue link must not reopen a disabled AI view.
-        resume.viewMode = recipeViewAvailability(resume.viewMode, !!text.ai_enabled, !!text.exists).viewMode;
+        resume.viewMode = recipeViewAvailability(resume.viewMode, !!text.ai_enabled, !!(text.exists || text.content_markdown), r.file_type === 'text').viewMode;
         setAiEnabled(!!text.ai_enabled);
         setTextVersion(text);
         pendingScrollY.current = resume.scrollY;
@@ -430,7 +444,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           });
         }
       } catch (_) {
-        if (!cancelled) setError('Could not load this recipe.');
+        if (!cancelled) setError(t('projectActionFailed'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -453,9 +467,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
   useEffect(() => {
     if (loading) return;
-    const availableMode = recipeViewAvailability(viewMode, aiEnabled, !!textVersion?.exists).viewMode;
+    const availableMode = recipeViewAvailability(viewMode, aiEnabled, hasText, textOnly).viewMode;
     if (availableMode !== viewMode) setViewMode(availableMode);
-  }, [loading, aiEnabled, textVersion?.exists, viewMode]);
+  }, [loading, aiEnabled, hasText, textOnly, viewMode]);
 
   useEffect(() => {
     if (loading || !aiEnabled || viewMode !== 'review') return;
@@ -844,6 +858,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     };
   }, [recipe?.project_status, recipe?.file_type, recipe?.images?.length, mobileImagesVisible, toolOpen]);
 
+  const toggleFavorite = async () => {
+    const favorite = !recipe.favorite;
+    setRecipe(now => ({ ...now, favorite }));
+    try { await setFavorite(recipeId, favorite); }
+    catch (e) { setRecipe(now => ({ ...now, favorite: !favorite })); alert(explain(e, t)); }
+  };
+  const startWriting = () => { setWriting(true); setMobilePanel(null); updateViewMode('text'); };
+
   const handleDelete = async () => {
     try { await deleteRecipe(recipeId); onDeleted(); }
     catch (e) { setDeleteConfirm(false); alert(e.status === 409 ? t('patternHasProjects') : 'Failed to delete recipe.'); }
@@ -862,7 +884,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     </div>
   );
 
-  const readingToolbar = !fullscreen && viewMode !== 'review' ? (
+  const readingToolbar = !fullscreen && !textOnly && viewMode !== 'review' ? (
     <RecipeToolbar recipe={recipe} showText={showTextView}
       activeView={viewMode === 'text' ? 'text' : sourceMode || 'original'}
       onSelect={view => {
@@ -907,14 +929,15 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             >
               <Wrench size={18} />
             </button>
-            <a
-              className="viewer-action-btn"
-              href={downloadUrl(recipeId)}
-              download
-              title={recipe?.has_pdf || recipe?.file_type === 'pdf' ? t('downloadPdf') : t('downloadImages')}
-            >
+            <button className={`viewer-action-btn ${recipe.favorite ? 'viewer-action-btn--favorite' : ''}`} onClick={toggleFavorite} aria-pressed={!!recipe.favorite} title={t('favorite')} aria-label={t('favorite')}>
+              <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} />
+            </button>
+            <button className="viewer-action-btn" onClick={() => setHistoryOpen(true)} title={t('historyTitle')} aria-label={t('historyTitle')}>
+              <History size={18} />
+            </button>
+            <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
               <Download size={18} />
-            </a>
+            </button>
             <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')}>
               <Pencil size={18} />
             </button>
@@ -925,7 +948,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         </div>
       </div>
 
-      {showTextView && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
+      {showTabs && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
         <button
           className={`viewer-mode-tab ${viewMode === 'original' ? 'active' : ''}`}
           onClick={() => updateViewMode('original')}
@@ -983,7 +1006,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               language={language}
               aiEnabled={aiEnabled}
               textVersion={textVersion}
-              setTextVersion={setTextVersion}
+              setTextVersion={text => { setTextVersion(text); setRecipe(now => ({ ...now, text_state: text.text_state ?? now.text_state })); }}
               loading={textLoading}
               setLoading={setTextLoading}
               onTextJobQueued={onTextJobQueued}
@@ -1261,10 +1284,20 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               thumbSet={thumbSet}
               onUpdated={setRecipe}
               onOpenProject={onOpenProject}
+              onWrite={startWriting}
             />
           </div>{/* end sidebar-content */}
         </aside>
       </div>
+
+      {exporting && (
+        <ExportDialog subject={exporting} title={recipe.title} kind={recipe.file_type}
+          hasText={exporting.hasText ?? hasText} onClose={() => setExporting(null)} />
+      )}
+      {historyOpen && !exporting && (
+        <HistoryDialog recipe={recipe} onClose={() => setHistoryOpen(false)}
+          onExport={revision => setExporting({ recipe: recipeId, revision: revision.id, hasText: !!revision.has_text || recipe.file_type === 'pdf' && hasText })} />
+      )}
 
       {editing && (
         <EditModal t={t} recipe={recipe}
@@ -1381,6 +1414,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               onUpdated={setRecipe}
               onOpenProject={onOpenProject}
               showCover={false}
+              onWrite={startWriting}
               enableExternalProjectControls
             />
           )}
@@ -1421,15 +1455,18 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 <CheckCircle2 size={19} />
                 <span>{t('reviewOcrText') || t('reviewText') || 'Review AI scan'}</span>
               </button>}
-              <a
-                className="mobile-action-row"
-                href={downloadUrl(recipeId)}
-                download
-                onClick={() => setMobilePanel(null)}
-              >
+              <button className="mobile-action-row" aria-pressed={!!recipe.favorite} onClick={toggleFavorite}>
+                <Heart size={19} fill={recipe.favorite ? 'currentColor' : 'none'} />
+                <span>{t('favorite')}</span>
+              </button>
+              <button className="mobile-action-row" onClick={() => { setHistoryOpen(true); setMobilePanel(null); }}>
+                <History size={19} />
+                <span>{t('historyTitle')}</span>
+              </button>
+              <button className="mobile-action-row" onClick={() => { setExporting({ recipe: recipeId }); setMobilePanel(null); }}>
                 <Download size={19} />
-                <span>{recipe?.has_pdf || recipe?.file_type === 'pdf' ? t('downloadPdf') : t('downloadImages')}</span>
-              </a>
+                <span>{t('exportAction')}</span>
+              </button>
               {recipe.file_type === 'images' && recipe.has_pdf && recipe.images?.length > 0 && (
                 <button className="mobile-action-row" onClick={() => { setRepairOpen(true); setMobilePanel(null); }}>
                   <Wrench size={19} /><span>{t('repairPdf')}</span>
@@ -2164,20 +2201,25 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
   const [error, setError] = useState('');
   const [generationJob, setGenerationJob] = useState(null);
   const [readySession, setReadySession] = useState(null);
+  const [theirs, setTheirs] = useState(null);   // what somebody else saved while this text was being edited
 
   useEffect(() => {
     setDraft(textVersion?.content_markdown || '');
     setEditing(false);
+    setTheirs(null);
   }, [textVersion?.content_markdown]);
 
   const hasText = !!textVersion?.content_markdown;
+  const saved = !!textVersion?.exists;          // the text inside a PDF is readable without anybody having saved it
+  const format = textVersion?.format_version || (aiEnabled ? 'gfm-v1' : 'plain');
+  const origin = textVersion?.text_state ? t(`textState_${textVersion.text_state}`) : t('textVersionReadyHint');
   const jobStatus = generationJob?.status || '';
   const isGenerating = ['queued', 'running'].includes(jobStatus);
   const isWaitingForOwner = ['awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(jobStatus);
   const isReviewReady = !!readySession?.exists || jobStatus === 'ready_to_review';
 
   const refreshGenerationState = useCallback(async () => {
-    if (!aiEnabled || hasText) {
+    if (!aiEnabled || saved) {
       setGenerationJob(null);
       setReadySession(null);
       return;
@@ -2192,10 +2234,10 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
     const job = queue?.ai_jobs?.find(item => item.recipe_id === recipeId && ['queued', 'running', 'ready_to_review', 'awaiting_approval', 'blocked_auth', 'blocked_usage', 'interrupted'].includes(item.status));
     setGenerationJob(job || null);
     setReadySession(null);
-  }, [aiEnabled, hasText, recipeId]);
+  }, [aiEnabled, saved, recipeId]);
 
   useEffect(() => {
-    if (!aiEnabled || hasText) {
+    if (!aiEnabled || saved) {
       setGenerationJob(null);
       setReadySession(null);
       return undefined;
@@ -2211,7 +2253,7 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [aiEnabled, hasText, refreshGenerationState]);
+  }, [aiEnabled, saved, refreshGenerationState]);
 
   const generate = async () => {
     if (textVersion?.exists && !window.confirm(t('regenerateTextConfirm'))) return;
@@ -2228,14 +2270,15 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
     }
   };
 
-  const save = async () => {
+  const save = async (base = textVersion?.updated_at ?? '') => {
     setSaving(true); setError('');
     try {
-      const result = await saveTextVersion(recipeId, draft, language, textVersion?.format_version || 'gfm-v1');
-      setTextVersion(result);
+      setTextVersion(await saveText(recipeId, { content_markdown: draft, language, format_version: format, base_updated_at: base }));
       setEditing(false);
+      setTheirs(null);
     } catch (e) {
-      setError(e.message || t('textVersionSaveError'));
+      setError(explain(e, t));
+      setTheirs(e.code === 'stale' ? e.current : null);
     } finally {
       setSaving(false);
     }
@@ -2258,20 +2301,27 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
       {(!hasText || editing) && <div className="text-version-header">
         <div>
           <h2>{t('textVersion')}</h2>
-          <p>{hasText ? t('textVersionReadyHint') : t('textVersionEmptyHint')}</p>
+          <p>{hasText ? origin : t(aiEnabled ? 'textVersionEmptyHint' : 'textWriteHint')}</p>
         </div>
         <div className="text-version-actions">
           {hasText && !editing && <button className="btn-secondary btn-icon-label" onClick={() => setEditing(true)}><Pencil size={15} />{t('edit')}</button>}
-          {editing && <button className="btn-primary btn-icon-label" onClick={save} disabled={saving}><Save size={15} />{saving ? t('saving') : t('saveChanges')}</button>}
-          {editing && <button className="btn-secondary" onClick={() => { setDraft(textVersion?.content_markdown || ''); setEditing(false); }}>{t('cancel')}</button>}
+          {(editing || (!hasText && !aiEnabled)) && <button className="btn-primary btn-icon-label" onClick={() => save()} disabled={saving || !draft.trim()}><Save size={15} />{saving ? t('saving') : t('saveChanges')}</button>}
+          {editing && <button className="btn-secondary" onClick={() => { setDraft(textVersion?.content_markdown || ''); setEditing(false); setError(''); setTheirs(null); }}>{t('cancel')}</button>}
           {aiEnabled && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
             <Sparkles size={15} />{textVersion?.requires_owner_approval ? t('chatgptRequestOcr') : hasText ? t('regenerateTextVersion') : (t('queueTextVersion') || t('createTextVersion'))}
           </button>}
         </div>
       </div>}
       {textVersion?.is_outdated && editing && <p className="text-version-warning">{t('textVersionOutdated')}</p>}
-      {error && <p className="status-error">{error}</p>}
-      {!hasText && (isGenerating || isReviewReady || isWaitingForOwner) ? (
+      {error && <p className="status-error" role="alert">{error}</p>}
+      {theirs && <div className="project-question">
+        <details><summary>{t('textTheirs')}</summary><pre>{theirs.content_markdown}</pre></details>
+        <div>
+          <button type="button" className="btn-secondary" onClick={() => save(theirs.updated_at ?? '')} disabled={saving}>{t('textKeepMine')}</button>
+          <button type="button" className="btn-secondary" onClick={() => setTextVersion({ ...textVersion, ...theirs })} disabled={saving}>{t('textTakeTheirs')}</button>
+        </div>
+      </div>}
+      {!saved && (isGenerating || isReviewReady || isWaitingForOwner) ? (
         <div className="text-generation-state">
           <div className={`text-generation-state-icon ${isReviewReady ? 'text-generation-state-icon--ready' : ''}`}>
             {isReviewReady ? <CheckCircle2 size={34} /> : isWaitingForOwner ? <Clock3 size={34} /> : <div className="spinner" />}
@@ -2289,14 +2339,15 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
         </div>
       ) : null}
       {editing || !hasText ? (
-        (isGenerating || isReviewReady || isWaitingForOwner) ? null : (
-          <RecipeTextEditor className="text-version-editor" value={draft} onChange={setDraft}
+        !editing && (isGenerating || isReviewReady || isWaitingForOwner) ? null : (
+          <RecipeTextEditor className="text-version-editor" plain={format === 'plain'} value={draft} onChange={setDraft}
             initialPreview={false} navigationKey={recipeId} dirty={draft !== (textVersion?.content_markdown || '')} />
         )
       ) : (
         <RecipeReader content={textVersion.content_markdown} formatVersion={textVersion.format_version} outdated={textVersion.is_outdated}
+          note={textVersion.text_state && <p className="text-origin" data-origin={textVersion.text_state}>{origin}{textVersion.unreadable > 0 && ` ${fill(t('textUnreadable'), { n: textVersion.unreadable })}`}</p>}
           documentControls={<>
-            <p className="recipe-reader-hint">{t('textVersionReadyHint')}</p>
+            <p className="recipe-reader-hint">{t('textSharedHint')}</p>
             {textVersion.is_outdated && <p className="text-version-warning">{t('textVersionOutdated')}</p>}
             <div className="recipe-reader-document-actions">
               <button className="btn-secondary btn-icon-label" onClick={() => setEditing(true)}><Pencil size={15} />{t('edit')}</button>
@@ -2401,11 +2452,11 @@ function GenerationAuditBar({ audit, t }) {
 }
 
 /* ─── Sidebar info content — shared between desktop sidebar and mobile Info panel ── */
-function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpdated, onOpenProject, showCover = true, enableExternalProjectControls = false }) {
+function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpdated, onOpenProject, onWrite, showCover = true, enableExternalProjectControls = false }) {
   const { t, language } = useApp();
   return (
     <>
-      {showCover && (
+      {showCover && recipe.file_type !== 'text' && (
         <div className="viewer-cover-wrap">
           <img
             key={thumbCacheBust || recipe.thumbnail_version || 'initial'}
@@ -2419,6 +2470,14 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
 
       <h1 className="viewer-title">{recipe.title}</h1>
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
+      {recipe.details && <DetailsList value={recipe.details} />}
+      {recipe.missing_fonts?.length > 0 && <p className="project-note">{fill(t('missingFonts'), { names: recipe.missing_fonts.join(', ') })}</p>}
+      {(recipe.text_state === 'none' || recipe.text_state === 'failed') && (
+        <div className="project-note" data-text-state={recipe.text_state}>
+          <p>{t(`textState_${recipe.text_state}`)}</p>
+          <button type="button" className="project-button" onClick={onWrite}><Type size={16} /> {t('textWrite')}</button>
+        </div>
+      )}
 
       <ProjectStatus recipe={recipe} onUpdated={onUpdated} onOpenProject={onOpenProject} enableExternalControls={enableExternalProjectControls} />
 
@@ -2457,21 +2516,25 @@ function EditModal({ t, recipe, onClose, onSaved }) {
   const [description, setDesc]      = useState(recipe.description || '');
   const [selCats, setSelCats]       = useState(recipe.categories);
   const [selTags, setSelTags]       = useState(recipe.tags);
+  const [stated, setStated]         = useState(recipe.details);
+  const [error, setError]           = useState('');
   const [saving, setSaving]         = useState(false);
 
   const handleSave = async () => {
-    if (!title.trim()) return alert(t('recipeNameLabel') + ' is required.');
+    if (!title.trim()) return;
     setSaving(true);
+    setError('');
     try {
       const fd = new FormData();
       fd.append('title', title.trim());
       fd.append('description', description.trim());
       fd.append('categories', selCats.join(','));
       fd.append('tags', selTags.join(','));
-      const updated = await updateRecipe(recipe.id, fd);
+      if (stated) fd.append('details', JSON.stringify(stated));
+      const updated = await savePattern(recipe.id, fd);
       onSaved(updated);
     } catch (e) {
-      alert('Failed to save.');
+      setError(explain(e, t));
     } finally {
       setSaving(false);
     }
@@ -2506,10 +2569,15 @@ function EditModal({ t, recipe, onClose, onSaved }) {
             values={selTags}
             onChange={setSelTags}
           />
+          {stated && <details className="iw-details" open={Object.values(stated).some(Boolean)}>
+            <summary>{t('detailsTitle')}</summary>
+            <DetailsFields value={stated} onChange={setStated} />
+          </details>}
+          {error && <p className="project-error" role="alert">{error}</p>}
         </div>
         <div className="modal-footer">
           <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleSave} disabled={saving}>
+          <button className="btn-primary" onClick={handleSave} disabled={saving || !title.trim()}>
             {saving ? t('saving') : t('saveChanges')}
           </button>
         </div>

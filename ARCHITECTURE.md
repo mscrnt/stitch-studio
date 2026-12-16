@@ -228,3 +228,52 @@ Receipt, reservation, consumption and returns are separate actions. Calculators
 use declared inputs and deterministic arithmetic; estimates state assumptions and
 never change inventory automatically. Inventory writes are online-only in ST-004;
 preserve ST-003 offline project workflows and pending progress unchanged.
+
+## ADR-008: library originals, derived content and portable exports
+
+ST-005 extends the existing household pattern library, project revisions and
+asset store; it does not introduce a parallel pattern/project database. Preserve
+existing authenticated library visibility and enforce owner-only project data,
+including against administrator access through ordinary export routes.
+
+Record imported originals as immutable assets with stable identity, original
+filename/media type, byte hash, order and source attribution. Preserve exact PDF,
+image and text/Markdown bytes. Website imports retain their bounded response as
+source evidence separately from the selected plain text/Markdown representation.
+Never serve original HTML as an active same-origin document. For legacy records,
+snapshot only what is available and disclose that earlier versions are unknown.
+
+Mutable descriptions, searchable extracted text, rendered pages, thumbnails and
+editable interpretations are derived content, separate from originals. Editing
+content creates a new revision; preserve earlier source and interpreted content.
+Extend existing revision fingerprints/assets to include text and provenance as
+needed. Existing projects remain on their pinned revisions, including offline
+copies; an edit or export must not replace project files or reset progress.
+Display plain text/Markdown in the library and project workbench with safe links
+and no active HTML or remote resource loading. Keep the existing PDF/image reader.
+
+New imports use staged validation and explicit confirmation before publication;
+duplicate detection offers a choice and cannot silently overwrite another pattern.
+Reuse the reviewed public outbound fetcher for website/file imports, with explicit
+bounded limits and redirect/type checks. Public pattern page extraction must
+preview selected content/source; blocked or unsupported sites explain upload or
+paste alternatives. No retailer cookies, login/payment bypass, remote script
+execution or private-pattern transmission. Site-specific authenticated connectors
+remain later work. Image-only scans remain readable originals, with text marked
+unavailable unless actually extracted; OCR and semantic crochet parsing are not
+implied by full-text search or exports.
+
+Keep a rebuildable full-text index of authorized pattern metadata and available
+text. Do not index private project notes into household library search. Retain
+source/extraction status and revise the index when content changes.
+
+Ordinary user exports are separate from administrator recovery backups: original
+bytes, available text/Markdown, printable PDF and a documented versioned JSON/ZIP
+package for supported pattern revisions and the caller's selected projects.
+Export original and derived representations with explicit labels, hashes and
+source/revision metadata. Include only authorized assets and project fields;
+never the household database, other users' private progress, password hashes,
+session/reset tokens, configuration or credentials. Scans do not magically become
+text or structured crochet instructions. Exporting does not mutate revisions,
+stock, project progress or offline pending work. Full backup/restore remains
+ST-006, including stock pictures and strict preview-expiry follow-ups.

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { List, Maximize2, Minimize2, MoreHorizontal, AlertTriangle } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
+import PatternText from '../library/PatternText.tsx';
 import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection } from '../utils/readerPolicy.mjs';
 import './RecipeReader.css';
 
@@ -24,8 +25,9 @@ export function RecipeMarkdown({ content, prefix = 'recipe' }) {
     }}>{content || ''}</ReactMarkdown></div>;
 }
 
-export default function RecipeReader({ content, formatVersion = 'legacy', legacyView, documentControls, outdated = false }) {
+export default function RecipeReader({ content, formatVersion = 'legacy', legacyView, documentControls, note, outdated = false }) {
   const { t } = useApp();
+  const plain = formatVersion === 'plain';
   const prefix = useId().replace(/:/g, '');
   const [enhanced, setEnhanced] = useState(true);
   const [panel, setPanel] = useState(null);
@@ -33,7 +35,7 @@ export default function RecipeReader({ content, formatVersion = 'legacy', legacy
   const [spacing, setSpacing] = useState('1.75');
   const [focus, setFocus] = useState(false);
   const container = useRef(null);
-  const headings = useMemo(() => readerHeadings(content), [content]);
+  const headings = useMemo(() => plain ? [] : readerHeadings(content), [content, plain]);
   useEffect(() => { setEnhanced(true); setPanel(null); }, [content, formatVersion]);
   useEffect(() => {
     if (!focus) return undefined;
@@ -80,18 +82,19 @@ export default function RecipeReader({ content, formatVersion = 'legacy', legacy
         <label>{t('readerSpacing')} <select value={spacing} onChange={e => setSpacing(e.target.value)}>
           <option value="1.5">{t('readerCompact')}</option><option value="1.75">{t('readerComfortable')}</option><option value="2">{t('readerSpacious')}</option>
         </select></label>
-        {legacyView && formatVersion !== 'gfm-v1' && <button type="button" className="btn-secondary" aria-pressed={enhanced} onClick={() => setEnhanced(!enhanced)}>{t('readerEnhanced')}</button>}
+        {legacyView && formatVersion === 'legacy' && <button type="button" className="btn-secondary" aria-pressed={enhanced} onClick={() => setEnhanced(!enhanced)}>{t('readerEnhanced')}</button>}
       </div>
       {enhanced && headings.length > 1 && <nav hidden={panel !== 'contents'} id={`${prefix}-contents`} className="recipe-reader-contents" aria-label={t('readerContents')}>
         {headings.map(heading => <a key={heading.line} style={{ paddingInlineStart: `${(heading.depth - 1) * 12}px` }} href={`#${prefix}-${heading.line}`} onClick={() => setPanel(null)}>{heading.label}</a>)}
       </nav>}
       {documentControls && <div hidden={panel !== 'document'} id={`${prefix}-document`} className="recipe-reader-document">{documentControls}</div>}
     </div>
-    {enhanced || !legacyView ? <RecipeMarkdown content={content} prefix={prefix} /> : legacyView}
+    {note}
+    {plain ? <PatternText content={content} format="plain" /> : enhanced || !legacyView ? <RecipeMarkdown content={content} prefix={prefix} /> : legacyView}
   </section>;
 }
 
-export function RecipeTextEditor({ value, onChange, className = '', dirty = false, navigationKey, initialPreview = true }) {
+export function RecipeTextEditor({ value, onChange, className = '', dirty = false, navigationKey, initialPreview = true, plain = false }) {
   const { t } = useApp();
   const [preview, setPreview] = useState(initialPreview);
   const input = useRef(null);
@@ -150,9 +153,9 @@ export function RecipeTextEditor({ value, onChange, className = '', dirty = fals
     <div className="recipe-editor-toolbar" role="group" aria-label={t('readerEditor')}>
       <button type="button" className="btn-secondary" aria-pressed={preview} onClick={() => setPreview(true)}>{t('readerPreview')}</button>
       <button type="button" className="btn-secondary" aria-pressed={!preview} onClick={() => setPreview(false)}>{t('edit')}</button>
-      {!preview && ['heading', 'bold', 'list', 'table'].map(kind => <button type="button" className="btn-secondary" key={kind} onClick={() => apply(kind)}>{t(`readerFormat_${kind}`)}</button>)}
+      {!preview && !plain && ['heading', 'bold', 'list', 'table'].map(kind => <button type="button" className="btn-secondary" key={kind} onClick={() => apply(kind)}>{t(`readerFormat_${kind}`)}</button>)}
     </div>
-    {preview ? <RecipeMarkdown content={value} prefix="recipe-edit-preview" /> : <><p className="settings-row-sub">{t('readerSourceHint')}</p>
+    {preview ? <PatternText content={value} format={plain ? 'plain' : 'gfm-v1'} prefix="recipe-edit-preview" /> : <>{!plain && <p className="settings-row-sub">{t('readerSourceHint')}</p>}
       <textarea ref={input} className={className} aria-label={t('readerEditor')} value={value} onChange={e => onChange(e.target.value)} /></>}
   </div>;
 }

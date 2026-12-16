@@ -32,6 +32,11 @@ actual shipped packages and record native package versions/source packages.
 | lucide-react | 0.379.0 | ISC; retain copyright/permission notice |
 | DM Sans / Playfair Display (@fontsource) | 5.2.8 | OFL-1.1; retain font licenses and any reserved-name conditions |
 | font-liberation | image package snapshot | OFL-1.1; preserve font license |
+| font-dejavu | 2.37-r6 | Bitstream Vera license, with changes in the public domain; retain the notice. Embedded in part in the PDFs that the app makes from text |
+| Foxit Symbol and Dingbats fonts | from pdfjs-dist 5.4.296 | BSD-3-Clause (PDFium authors); `LICENSE_FOXIT` is shipped beside them |
+| reportlab | 5.1.3 | BSD; retain notice. Its sample fonts are removed from the image |
+| markdown-it-py / mdurl | 4.3.0 / 0.1.2 | MIT; retain notices |
+| charset-normalizer | 3.5.3 | MIT; needed by reportlab |
 | Poppler / poppler-utils | image package snapshot | GPL-2.0-or-later; native programs are actually shipped in the image |
 | cairo | image package snapshot | LGPL-2.1-or-later OR MPL-1.1, as declared by the package |
 | nss / certifi | image/environment snapshot | MPL-2.0, as declared by package metadata |

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { ArrowLeft, Check, CloudOff, FileText, HardDrive, Loader, Minus, Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, CloudOff, Download, FileText, HardDrive, Loader, Minus, Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
 import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
 import { useApp } from './app.ts';
 import {
@@ -7,6 +7,7 @@ import {
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages from './PatternPages.tsx';
+import ExportDialog from '../library/ExportDialog.tsx';
 import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
 import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
@@ -168,6 +169,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState<'' | 'busy' | 'failed'>('');
   const [jump, setJump] = useState(0);
+  const [exporting, setExporting] = useState(false);
   const dockKey = `stitch_project_v1:${user.id}:${project.id}:dock`;
   const [dock, setDock] = useState(() => { try { return localStorage.getItem(dockKey) ?? 'round'; } catch { return 'round'; } });
   const counters = useSyncExternalStore(sync.counters.subscribe, sync.counters.view);
@@ -230,7 +232,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   };
 
   const pdf = project.revision.sources.find(item => item.source === 'pdf');
-  const sources = project.revision.sources.filter(item => item.pages.length > 0);
+  const sources = project.revision.sources.filter(item => item.pages.length > 0 || (item.source === 'text' && item.original));
   const needsPages = online && Boolean(pdf?.original?.available && pdf.pages.length === 0);
   useEffect(() => {
     if (!needsPages) return;
@@ -248,6 +250,8 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     setPanel('notes');
     requestAnimationFrame(() => notesSection.current?.scrollIntoView({ block: 'nearest' }));
   };
+  const hasText = sources.some(item => item.source === 'text');
+  const kind = pdf ? 'pdf' : project.revision.sources.some(item => item.source === 'images') ? 'images' : 'text';
   const items = counters.counters?.items ?? [];
   const docked = items.find(item => item.key === dock) ?? items[0];
   const ended = isEnded(project.status);
@@ -263,6 +267,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             {project.name !== project.revision.title && <span>{project.revision.title}</span>}
             <span>{fill(t('projectPinned'), { n: project.revision.number })}</span>
             {online && <button type="button" onClick={() => onOpenPattern(project.recipe_id)}><FileText size={14} /> {t('projectOpenPattern')}</button>}
+            {online && <button type="button" onClick={() => setExporting(true)}><Download size={14} /> {t('exportAction')}</button>}
             <OfflineControl projectId={id} onRemoved={onForgotten} />
           </p>
         </div>
@@ -301,8 +306,11 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             <div><button type="button" className="project-button" onClick={() => void act(() => adoptEarlierProgress(id))}>{t('projectEarlierUse')}</button></div>
           </div>
         )}
+        {project.revision.symbols_missing && <p className="project-note">{t('symbolsMissing')}</p>}
         {project.revision.latest_number > project.revision.number && <p className="project-note">{fill(t('projectPinnedOlder'), { n: project.revision.number })}</p>}
       </div>
+
+      {exporting && <ExportDialog subject={{ project: id }} title={project.name} kind={kind} hasText={hasText} onClose={() => setExporting(false)} />}
 
       <div className="workbench-tabs" role="group" aria-label={project.name}>
         {tabs.map(([key, label]) => <button type="button" key={key} aria-pressed={panel === key} onClick={() => { setPanel(key); side.current?.scrollTo(0, 0); }}>{label}</button>)}

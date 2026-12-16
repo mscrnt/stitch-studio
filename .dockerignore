@@ -4,6 +4,7 @@
 !Dockerfile
 !entrypoint.sh
 !LICENSE
+!pdf-symbols.conf
 
 !app/
 !app/backend/

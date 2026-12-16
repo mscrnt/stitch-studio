@@ -18,6 +18,12 @@ test('AI disabled preserves saved text and original navigation, but excludes rev
   assert.equal(recipeViewAvailability('original', false, true).viewMode, 'original');
 });
 
+test('a text pattern has only its text, whatever was open or enabled before', () => {
+  for (const mode of ['original', 'text', 'review']) {
+    assert.deepEqual(recipeViewAvailability(mode, true, true, true), { showTabs: false, showText: true, showReview: false, viewMode: 'text' });
+  }
+});
+
 test('AI enabled retains all recipe views with or without saved text', () => {
   for (const saved of [false, true]) {
     for (const mode of ['original', 'text', 'review']) {

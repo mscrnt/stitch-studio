@@ -1,0 +1,324 @@
+"""Taking patterns and one's own projects along, in forms that other programs can read.
+
+Only the chosen pattern or project is read, and nothing is changed. A project can be exported
+by its owner alone, administrators included in "nobody else". The database, accounts, sessions,
+settings, stock and other people's projects are never part of an export; the administrator's
+backup of everything is a different thing (repository.export_library).
+
+The package is described in docs/EXPORT_FORMAT.md. Raise VERSION when its meaning changes.
+"""
+import hashlib
+import json
+import re
+import tempfile
+import zipfile
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import Depends
+from fastapi.responses import Response, StreamingResponse
+
+from app.auth.service import get_current_user
+from app.core.paths import DATA_DIR
+from app.projects import revisions
+from app.projects import service as projects
+from app.projects.revisions import SOURCE_LOCK, fail
+from app.projects.service import database
+from app.recipes import details, originals, printing, texts
+from app.recipes import files as library
+
+SCHEMA, VERSION = "stitch-studio/export", 1
+FORMATS = ("original", "text", "markdown", "pdf", "textpdf", "json", "zip")
+KINDS = {"application/pdf": "pdf", "text/plain": "text", "text/markdown": "markdown", "text/html": "page"}
+EXCLUDED = ["page_pictures", "thumbnails", "drawings_and_bookmarks", "other_revisions", "other_projects", "stock_and_materials", "accounts_and_settings"]
+# The few words a generated PDF needs. The screens have their own translations.
+WORDS = {
+    "en": {"made": "Made by Stitch Studio from the pattern's text. This is not the original document.", "page": "Page {n} of {total}",
+           "replaced": "Signs that this document cannot show appear as their Unicode number, for example [U+1F9F6].",
+           "designer": "Designer", "source_name": "Source", "source_url": "Address", "difficulty": "Difficulty", "materials": "Materials", "gauge": "Gauge",
+           "hook_sizes": "Hook sizes", "dimensions": "Finished size", "terminology": "Crochet terms"},
+    "no": {"made": "Laget av Stitch Studio fra oppskriftens tekst. Dette er ikke originaldokumentet.", "page": "Side {n} av {total}",
+           "replaced": "Tegn som dette dokumentet ikke kan vise, står som Unicode-nummer, for eksempel [U+1F9F6].",
+           "designer": "Designer", "source_name": "Kilde", "source_url": "Adresse", "difficulty": "Vanskelighetsgrad", "materials": "Materialer", "gauge": "Heklefasthet",
+           "hook_sizes": "Heklenåler", "dimensions": "Ferdig størrelse", "terminology": "Heklebegreper"},
+    "de": {"made": "Von Stitch Studio aus dem Text der Anleitung erstellt. Dies ist nicht das Originaldokument.", "page": "Seite {n} von {total}",
+           "replaced": "Zeichen, die dieses Dokument nicht darstellen kann, stehen als Unicode-Nummer da, zum Beispiel [U+1F9F6].",
+           "designer": "Design", "source_name": "Quelle", "source_url": "Adresse", "difficulty": "Schwierigkeit", "materials": "Material", "gauge": "Maschenprobe",
+           "hook_sizes": "Häkelnadeln", "dimensions": "Fertige Größe", "terminology": "Häkelbegriffe"},
+    "fr": {"made": "Créé par Stitch Studio à partir du texte du modèle. Ce n'est pas le document original.", "page": "Page {n} sur {total}",
+           "replaced": "Les signes que ce document ne peut pas afficher apparaissent sous leur numéro Unicode, par exemple [U+1F9F6].",
+           "designer": "Création", "source_name": "Source", "source_url": "Adresse", "difficulty": "Difficulté", "materials": "Matériel", "gauge": "Échantillon",
+           "hook_sizes": "Crochets", "dimensions": "Dimensions finies", "terminology": "Termes de crochet"},
+    "es": {"made": "Creado por Stitch Studio a partir del texto del patrón. No es el documento original.", "page": "Página {n} de {total}",
+           "replaced": "Los signos que este documento no puede mostrar aparecen con su número Unicode, por ejemplo [U+1F9F6].",
+           "designer": "Diseño", "source_name": "Fuente", "source_url": "Dirección", "difficulty": "Dificultad", "materials": "Materiales", "gauge": "Muestra",
+           "hook_sizes": "Ganchillos", "dimensions": "Medidas finales", "terminology": "Términos de ganchillo"},
+    "hu": {"made": "A Stitch Studio készítette a minta szövegéből. Ez nem az eredeti dokumentum.", "page": "{n}. oldal, összesen {total}",
+           "replaced": "Azok a jelek, amelyeket ez a dokumentum nem tud megjeleníteni, Unicode-számukkal szerepelnek, például [U+1F9F6].",
+           "designer": "Tervező", "source_name": "Forrás", "source_url": "Cím", "difficulty": "Nehézség", "materials": "Anyagok", "gauge": "Szempróba",
+           "hook_sizes": "Horgolótűk", "dimensions": "Kész méret", "terminology": "Horgolási kifejezések"},
+}
+
+
+# ── What is exported ─────────────────────────────────────────────────────────
+
+def pattern(conn, recipe_id: str) -> dict:
+    """The pattern as it is today."""
+    projects._require_pattern(conn, recipe_id)
+    recipe = conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+    folder = DATA_DIR / recipe_id
+    names = library._source_image_names(folder, recipe["image_order"] or "") if recipe["file_type"] == "images" else []
+    return {"id": recipe_id, "title": recipe["title"], "description": recipe["description"], "kind": recipe["file_type"], "revision": None,
+            "details": details.read(conn, recipe_id), **_labels(conn, recipe_id), "originals": originals.available(conn, recipe_id),
+            "images": [{"filename": name, "media_type": library.IMAGE_TYPES[Path(name).suffix.lower()], "path": folder / name,
+                        "sha256": library._file_sha256(folder / name), "size": (folder / name).stat().st_size} for name in names],
+            "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id)}
+
+
+def revision(conn, recipe_id: str, revision_id: str) -> dict:
+    """The pattern as one revision recorded it. Its labels are today's, because revisions do not record them."""
+    row = conn.execute("SELECT * FROM pattern_revisions WHERE id=? AND recipe_id=?", (revision_id, recipe_id)).fetchone()
+    if not row:
+        fail(404, "revision_not_found", "Pattern revision not found")
+    assets = [{**item, "path": revisions.blob_path(item["sha256"])} for item in revisions.assets_of(conn, revision_id)]
+    role = lambda *names: [item for item in assets if item["role"] in names]
+    facts = json.loads(row["facts_json"])
+    arrived = {item["sha256"]: item for item in originals.listed(conn, recipe_id)}
+    sources = []
+    for item in role("source") or role("pdf", "image"):   # revisions from before originals were recorded have the files as found
+        known = arrived.get(item["sha256"], {})
+        sources.append({**item, "kind": KINDS.get(item["media_type"], "image"), "origin": known.get("origin", "found"),
+                        "source_url": known.get("source_url", ""), "added_at": known.get("added_at", "")})
+    text, pdf = None, next(iter(role("pdf")), None)
+    if saved := role("text"):
+        text = {"content": revisions.read_asset(saved[0]).decode("utf-8"), "unreadable": 0, **facts["text"]}
+    elif pdf:
+        text = texts.extracted(conn, pdf["sha256"])
+        if not text and revisions.is_present(pdf) and (found := texts.read_pdf(pdf["path"]))["state"] == "text":
+            text = {"content": found["content"], "format": "plain", "origin": "extracted", "language": "", "unreadable": found["unreadable"]}
+    return {"id": recipe_id, "title": row["title"], "description": row["description"], "kind": row["file_type"],
+            "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")},
+            "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **_labels(conn, recipe_id),
+            "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none"}
+
+
+def _labels(conn, recipe_id: str) -> dict:
+    names = lambda table, link, column: [row[0] for row in conn.execute(
+        f"SELECT name FROM {table} JOIN {link} ON {column}=id WHERE recipe_id=? ORDER BY name", (recipe_id,))]
+    return {"categories": names("categories", "recipe_categories", "category_id"), "tags": names("tags", "recipe_tags", "tag_id")}
+
+
+def _own_state(conn, project) -> dict:
+    """The owner's progress as the server has it. Changes still waiting on a device are not here yet."""
+    position = projects._position(conn, project["id"])
+    return {
+        **{key: project[key] for key in ("id", "name", "status", "started_at", "finished_at", "updated_at")},
+        "counters": [dict(row) for row in conn.execute("SELECT key, label, value FROM project_counters WHERE project_id=? AND hidden=0 "
+                                                       "ORDER BY position, key", (project["id"],))],
+        "counter_revision": project["counter_revision"], "notes": projects._notes(conn, project["id"]), "reading_position": position}
+
+
+# ── Files ────────────────────────────────────────────────────────────────────
+
+def safe_name(name: str, longest: int = 120) -> str:
+    """A name that any computer accepts and that cannot leave the folder it is unpacked into."""
+    path = Path(name.replace("\\", "/").rsplit("/", 1)[-1])
+    clean = lambda part: re.sub(r'[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]', "_", part)
+    suffix = clean(path.suffix)[:12]
+    return (clean(path.stem).strip(" .")[:longest] or "pattern") + suffix
+
+
+def _titled(subject: dict, suffix: str) -> str:
+    return safe_name(re.sub(r"[./\\]", "_", subject["title"])) + suffix
+
+
+def _bytes(item: dict) -> bytes:
+    """Recorded files are checked against their hash, so a damaged file is never handed out as the original."""
+    if item["path"].is_relative_to(revisions.REVISION_DIR):
+        return revisions.read_asset(item)
+    return item["path"].read_bytes()
+
+
+def _headers(name: str, size: int | None = None) -> dict:
+    plain = re.sub(r'[^A-Za-z0-9 ._()-]', "_", name)
+    headers = {"Content-Disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}", "Cache-Control": "private, no-store"}
+    return {**headers, "Content-Length": str(size)} if size is not None else headers
+
+
+def _file(data: bytes, name: str, media_type: str) -> Response:
+    # A web page is handed out as a plain file: no browser may open it as a page of this server.
+    return Response(data, media_type="application/octet-stream" if media_type == "text/html" else media_type, headers=_headers(name))
+
+
+def _zip(entries: list[tuple[str, bytes | dict]], name: str) -> StreamingResponse:
+    """entries: path in the archive, and bytes or a file to read. Files are read one at a time."""
+    output = tempfile.TemporaryFile()
+    try:
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path, content in entries:
+                stored = not isinstance(content, bytes) and not content["media_type"].startswith("text/")   # pictures and PDFs are packed already
+                archive.writestr(path, content if isinstance(content, bytes) else _bytes(content), zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
+        size = output.tell()
+        output.seek(0)
+    except BaseException:
+        output.close()
+        raise
+
+    def read():
+        with output:
+            while chunk := output.read(256 * 1024):
+                yield chunk
+    return StreamingResponse(read(), media_type="application/zip", headers=_headers(name, size))
+
+
+def _numbered(items: list[dict]) -> list[str]:
+    """Names in order. The number keeps the order, and keeps two files of one name apart."""
+    digits = max(2, len(str(len(items))))
+    return [f"{index:0{digits}d}-{safe_name(item['filename'])}" for index, item in enumerate(items, 1)]
+
+
+def originals_answer(subject: dict) -> Response:
+    items = subject["originals"]
+    if not items:
+        fail(404, "no_originals", "This pattern has no files")
+    if len(items) == 1:
+        return _file(_bytes(items[0]), safe_name(items[0]["filename"]), items[0]["media_type"])
+    return _zip(list(zip(_numbered(items), items)), _titled(subject, ".zip"))
+
+
+def _markdown(text: dict) -> str:
+    """The text as Markdown. Plain text gets its marks escaped, so that an asterisk of the pattern stays an asterisk."""
+    if text["format"] != "plain":
+        return text["content"]
+    lines = []
+    for line in text["content"].split("\n"):
+        line = re.sub(r"([\\`*_\[\]<>|~#])", r"\\\1", line)
+        line = re.sub(r"^(\s*)([-+]|\d+(?=[.)]\s))", lambda mark: mark[1] + (f"\\{mark[2]}" if mark[2] in "-+" else mark[2] + "\\"), line)
+        lines.append(re.sub(r"^ {4,}|^\t+", lambda space: "\u00a0" * 4 * max(1, space[0].count("\t")) if "\t" in space[0] else "\u00a0" * len(space[0]), line))
+    return re.sub(r"(?<=[^\n])\n(?=[^\n])", "  \n", "\n".join(lines))
+
+
+def _text(subject: dict) -> dict:
+    if not subject["text"]:
+        fail(409, "text_unavailable", "This pattern has no readable text. A scan stays a picture until somebody types its text.", text_state=subject["text_state"])
+    return subject["text"]
+
+
+def _images_pdf(subject: dict) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
+        names = []
+        for index, item in enumerate(subject["images"], 1):
+            names.append(f"{index:03d}{Path(item['filename']).suffix.lower()}")
+            (Path(folder) / names[-1]).write_bytes(_bytes(item))
+        try:
+            return library._convert_images_to_pdf(Path(folder), names).read_bytes()
+        except ValueError as exc:
+            fail(422, "pdf_pictures", str(exc))
+
+
+def _text_pdf(subject: dict, language: str) -> bytes:
+    text, words = _text(subject), WORDS.get(language, WORDS["en"])
+    stated = {**subject["details"], "terminology": subject["details"]["terminology"].upper()}
+    about = [f"{words[key]}: {value}" for key, value in stated.items() if value]
+    return printing.pdf_of_text(subject["title"], about, text["content"], text["format"], words)
+
+
+def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dict, list]:
+    """The manifest, and the files it names when they go into the same archive."""
+    entries, files = [], []
+
+    def add(role: str, path: str, item: dict, **more):
+        entries.append((path, item))
+        files.append({"role": role, **({"path": path} if with_files else {}), "filename": item["filename"], "media_type": item["media_type"],
+                      "sha256": item["sha256"], "size": item["size"], **more})
+
+    for name, item in zip(_numbered(subject["originals"]), subject["originals"]):
+        add("original", f"originals/{name}", item, **{key: item.get(key, "") for key in ("origin", "source_url", "added_at")})
+    unchanged = [item["sha256"] for item in subject["originals"]]
+    if [item["sha256"] for item in subject["images"]] != unchanged:   # turned, cropped, reordered or removed since
+        for name, item in zip(_numbered(subject["images"]), subject["images"]):
+            add("edited_image", f"images/{name}", item)
+    text = subject["text"]
+    if text and with_files:
+        data = text["content"].encode("utf-8")
+        add("text", f"text/pattern{texts.SUFFIX[text['format']]}", {"filename": f"pattern{texts.SUFFIX[text['format']]}", "sha256": hashlib.sha256(data).hexdigest(),
+            "media_type": "text/plain" if text["format"] == "plain" else "text/markdown", "size": len(data)}, origin=text["origin"])
+        entries[-1] = (entries[-1][0], data)
+    manifest = {
+        "schema": SCHEMA, "version": VERSION, "exported_at": revisions.now(),
+        "pattern": {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
+                    "details": {key: value or None for key, value in subject["details"].items()}},
+        "revision": subject["revision"],
+        "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
+                 "content": text["content"] if text else None},
+        "files": files, "project": project,
+        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []), *(["own_project_state_saved_on_the_server"] if project else [])],
+        "excluded": [*EXCLUDED, *([] if text else ["text_not_available"]), *([] if project else ["project_state"]),
+                     *([] if with_files else ["file_contents"])],
+    }
+    return manifest, entries
+
+
+def _answer(subject: dict, wanted: str, language: str, project: dict | None = None) -> Response:
+    name = lambda suffix: _titled(subject, suffix)
+    if wanted == "original":
+        return originals_answer(subject)
+    if wanted == "text":
+        text = _text(subject)
+        return _file(printing.plain_text(text["content"], text["format"]).encode("utf-8"), name(".txt"), "text/plain")
+    if wanted == "markdown":
+        return _file(_markdown(_text(subject)).encode("utf-8"), name(".md"), "text/markdown")
+    if wanted == "textpdf" or (wanted == "pdf" and subject["kind"] == "text"):
+        return _file(_text_pdf(subject, language), name(" (Stitch Studio).pdf"), "application/pdf")
+    if wanted == "pdf":
+        pdf = next((item for item in subject["originals"] if item["kind"] == "pdf"), None)
+        if pdf:
+            return _file(_bytes(pdf), safe_name(pdf["filename"]), "application/pdf")
+        if not subject["images"]:
+            fail(404, "no_originals", "This pattern has no files")
+        return _file(_images_pdf(subject), name(" (Stitch Studio).pdf"), "application/pdf")
+    manifest, entries = _package(subject, project, wanted == "zip")
+    data = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    if wanted == "json":
+        return _file(data, name(".json"), "application/json")
+    return _zip([("manifest.json", data), *entries], name(".zip"))
+
+
+# ── Routes ───────────────────────────────────────────────────────────────────
+
+def _format(value: str) -> str:
+    if value not in FORMATS:
+        fail(400, "invalid_request", f"format must be one of {', '.join(FORMATS)}")
+    return value
+
+
+def export_pattern(recipe_id: str, format: str = "original", revision_id: str = "", current_user: dict = Depends(get_current_user)):
+    """A pattern of the household as it is now, or as one of its revisions."""
+    wanted = _format(format)
+    with SOURCE_LOCK, database() as conn:
+        projects._require_pattern(conn, recipe_id)
+        subject = revision(conn, recipe_id, revision_id) if revision_id else pattern(conn, recipe_id)
+        return _answer(subject, wanted, current_user.get("language") or "en")
+
+
+def export_project(project_id: str, format: str = "zip", current_user: dict = Depends(get_current_user)):
+    """The owner's project: the revision it is pinned to and, in a package, the progress the server has."""
+    wanted = _format(format)
+    with SOURCE_LOCK, database() as conn:
+        project = projects._own(conn, project_id, current_user)
+        subject = revision(conn, project["recipe_id"], project["revision_id"])
+        return _answer(subject, wanted, current_user.get("language") or "en", _own_state(conn, project))
+
+
+def list_originals(recipe_id: str, current_user: dict = Depends(get_current_user)):
+    with SOURCE_LOCK, database() as conn:
+        projects._require_pattern(conn, recipe_id)
+        return {"originals": [{key: item[key] for key in originals.PUBLIC} for item in originals.available(conn, recipe_id)]}
+
+
+def revision_text(recipe_id: str, revision_id: str, current_user: dict = Depends(get_current_user)):
+    """The text a revision recorded, for reading the pattern's history."""
+    with database() as conn:
+        projects._require_pattern(conn, recipe_id)
+        subject = revision(conn, recipe_id, revision_id)
+    return {"revision": subject["revision"], "title": subject["title"], "text": subject["text"]}

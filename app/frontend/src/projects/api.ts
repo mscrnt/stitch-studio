@@ -51,23 +51,38 @@ async function call(path: string, init: RequestInit & { timeout?: number } = {})
     known.message ?? (typeof detail === 'string' ? detail : response.statusText), known.current, known);
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, timeout = 20_000): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const response = await call(path, {
     method, body: text, headers: text ? { 'Content-Type': 'application/json' } : {},
-    timeout: path.endsWith('/render-pages') ? 180_000 : 20_000,
+    timeout: path.endsWith('/render-pages') ? 180_000 : timeout,
     keepalive: method !== 'GET' && (text?.length ?? 0) < 15_000,   // lets a save outlive a closing page
   });
   // Something between here and the server answered in its name.
   return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
 }
 
-/** Sends a picture. The server looks at the picture itself, whatever its name and type say. */
+/** Sends files. The server looks at the files themselves, whatever their names and types say. */
+export async function send<T>(path: string, body: FormData, timeout = 120_000, method = 'POST'): Promise<T> {
+  const response = await call(path, { method, body, timeout });
+  return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
+}
+
 export async function upload<T>(path: string, file: Blob): Promise<T> {
   const body = new FormData();
   body.append('file', file, 'photo');
-  const response = await call(path, { method: 'POST', body, timeout: 120_000 });
-  return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
+  return send<T>(path, body);
+}
+
+/** A file to save, with the name the server gives it. */
+export async function fetchFile(path: string): Promise<{ data: Blob; name: string }> {
+  const response = await call(path, { timeout: 300_000, cache: 'no-store' });
+  const name = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('content-disposition') ?? '')?.[1];
+  try {
+    return { data: await response.blob(), name: name ? decodeURIComponent(name) : 'pattern' };
+  } catch {
+    throw new ApiError(0, 'unreachable', 'The download was interrupted');
+  }
 }
 
 export async function fetchAsset(projectId: string, assetId: string, signal: AbortSignal) {

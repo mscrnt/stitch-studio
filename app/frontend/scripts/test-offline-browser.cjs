@@ -316,7 +316,8 @@ async function main() {
       await kept(page);
       const { assets, kept: rows } = await stored(page);
       assert.deepEqual(rows.map(row => [row.detail.name, row.state]).sort(), [['Blue', 'ready'], ['Green', 'ready']]);
-      const recorded = database('SELECT id, sha256, size, role FROM pattern_revision_assets');
+      // Files as they arrived are recorded too. The workbench does not show them, so they are not downloaded.
+      const recorded = database("SELECT id, sha256, size, role FROM pattern_revision_assets WHERE role<>'source'");
       for (const name of ['Blue', 'Green']) {
         const own = assets.filter(asset => asset.project === ids[name]);
         assert.deepEqual(own.map(asset => [asset.asset, asset.sha256, asset.data]).sort(), recorded.map(([id, sha256, size]) => [id, sha256, size]).sort(), `${name}: every pinned file, complete`);
@@ -905,7 +906,7 @@ async function main() {
       await keep(page);
       await kept(page);
       const fetched = proxy.log.filter(entry => entry.url.includes('/assets/') && entry.user !== null).length;
-      assert(fetched > 0 && fetched < database('SELECT COUNT(*) FROM pattern_revision_assets')[0][0], 'only what was missing is fetched again');
+      assert(fetched > 0 && fetched < database("SELECT COUNT(*) FROM pattern_revision_assets WHERE role<>'source'")[0][0], 'only what was missing is fetched again');
       const cancelled = { match: entry => entry.url.includes('/assets/') && entry.user !== null, times: 99, hold };
       await page.locator('.offline-control').click();
       await dialog(page, 'Keep offline').getByRole('button', { name: 'Remove from this device' }).click();

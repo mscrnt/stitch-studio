@@ -1,8 +1,9 @@
-"""Recipe persistence, taxonomy, project state, annotations, import, and export workflows."""
+"""Recipe persistence, taxonomy, project state, annotations, and the administrator's whole-library export."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, _discover_pdf_pages, _pdf_is_app_generated, _source_image_names
 import math
+from typing import Annotated
 
 MAX_VIEWER_PROGRESS_INTEGER = 9_007_199_254_740_991
 MAX_VIEWER_PROGRESS_REVISION = MAX_VIEWER_PROGRESS_INTEGER - 1_000_000
@@ -29,15 +30,6 @@ def _unique_recipe_dir(title: str):
         candidate = f"{base}-{counter}"
         counter += 1
     return candidate, DATA_DIR / candidate
-
-
-def _hash_files(file_data_list: list) -> str:
-    """SHA-256 fingerprint of a set of files (order-independent).
-    Same files always produce the same hash regardless of upload order.
-    """
-    individual = sorted(hashlib.sha256(data).hexdigest() for data in file_data_list)
-    combined = hashlib.sha256("".join(individual).encode()).hexdigest()
-    return combined
 
 
 def _prune_orphan_categories(conn):
@@ -88,8 +80,10 @@ def _delete_taxonomy_item(conn, table: str, link_table: str, link_column: str, n
         f"SELECT COUNT(DISTINCT recipe_id) AS value FROM {link_table} WHERE {link_column}=?",
         (row["id"],)
     ).fetchone()["value"]
+    used_by = [link[0] for link in conn.execute(f"SELECT recipe_id FROM {link_table} WHERE {link_column}=?", (row["id"],)).fetchall()]
     conn.execute(f"DELETE FROM {link_table} WHERE {link_column}=?", (row["id"],))
     conn.execute(f"DELETE FROM {table} WHERE id=?", (row["id"],))
+    _reindex(conn, used_by)
     return int(usage or 0)
 
 
@@ -165,6 +159,14 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
     recipe["has_images"] = bool(recipe["images"])
     recipe["has_pdf"] = (recipe_dir / "recipe.pdf").is_file()
     recipe["pdf_generated"] = _pdf_is_app_generated(recipe_dir)
+    from app.recipes import details, texts
+
+    recipe["details"] = details.read(conn, recipe_id)
+    recipe["text_state"] = texts.state(conn, recipe_id)
+    recipe["favorite"] = bool(current_user and conn.execute(
+        "SELECT 1 FROM pattern_favorites WHERE recipe_id=? AND user_id=?", (recipe_id, current_user["id"])).fetchone())
+    pdf = conn.execute("SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=?", (recipe_id,)).fetchone()
+    recipe["missing_fonts"] = texts.missing_fonts(conn, pdf["pdf_sha256"]) if pdf else []
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
     owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
     sessions = conn.execute(
@@ -289,6 +291,7 @@ def _get_recipes_summary(
     current_user: Optional[dict] = None,
     project_scope: str = "user",
     status_context: Optional[str] = None,
+    search: str = "",
 ) -> list[dict]:
     """Fetch lightweight recipe summaries for the grid view.
 
@@ -379,6 +382,16 @@ def _get_recipes_summary(
             by_id[rid]["avg_score"]      = row["avg_score"]
             by_id[rid]["feedback_count"] = row["feedback_count"]
 
+    from app.recipes import search as index, texts
+
+    favorites = {row[0] for row in conn.execute(
+        "SELECT recipe_id FROM pattern_favorites WHERE user_id=?", (current_user["id"] if current_user else "",))}
+    for rid, item in by_id.items():
+        item["favorite"] = rid in favorites
+        item["text_state"] = texts.state(conn, rid)
+        if search:
+            item["found_in_text"] = index.excerpt(conn, rid, search)
+
     # Return in the original order
     return [by_id[i] for i in ids if i in by_id]
 
@@ -390,6 +403,7 @@ def list_recipes(
     category: Optional[str] = None,
     tags:     Optional[str] = None,
     status:   Optional[str] = None,
+    favorites: bool = False,
     sort:     str = "default",
     project_scope: str = "user",
     page:     int = 1,
@@ -454,16 +468,22 @@ def list_recipes(
             WHERE 1=1{feedback_scope_sql}
             GROUP BY recipe_id
         ) rating ON rating.recipe_id = r.id
-        WHERE 1=1
+        LEFT JOIN pattern_search s ON s.recipe_id = r.id
+        WHERE r.id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')
     """.format(
         session_scope_sql=session_scope_sql,
         feedback_scope_sql=feedback_scope_sql,
     )
     params = [*session_scope_params, *session_scope_params, *session_scope_params, *feedback_scope_params]
     if search:
-        like = f"%{search}%"
-        id_query += " AND (r.title LIKE ? OR r.description LIKE ? OR t.name LIKE ?)"
-        params.extend([like, like, like])
+        from app.recipes.search import condition
+
+        words_sql, words = condition(search)
+        id_query += words_sql
+        params.extend(words)
+    if favorites:
+        id_query += " AND r.id IN (SELECT recipe_id FROM pattern_favorites WHERE user_id=?)"
+        params.append(current_user["id"])
     if category:
         id_query += " AND c.name=?"; params.append(category)
     if tags:
@@ -526,7 +546,7 @@ def list_recipes(
     offset   = (page - 1) * per_page
     page_ids = all_ids[offset : offset + per_page]
 
-    result = _get_recipes_summary(conn, page_ids, current_user, project_scope, status)
+    result = _get_recipes_summary(conn, page_ids, current_user, project_scope, status, search or "")
     conn.close()
 
     return {
@@ -726,130 +746,31 @@ def save_recipe_knitting_tools(recipe_id: str, data: dict = Body(default={}), cu
     return _knitting_tools_dict(row)
 
 
-async def check_duplicate(
-    files: List[UploadFile] = File(...),
-    title: str = Form(""),
-    current_user: dict = Depends(get_current_user)
-):
-    """Check uploaded files for duplicate content or title before saving.
-    Returns lists of content duplicates and title duplicates so the frontend
-    can warn the user and let them decide whether to proceed.
-    """
-    # Read all file data
-    file_data_list = []
-    for upload in files:
-        ext = Path(upload.filename.lower()).suffix
-        if ext in IMAGE_EXTS or ext == ".pdf":
-            data = await upload.read()
-            file_data_list.append(data)
+def _reindex(conn, recipe_ids: list[str]) -> None:
+    from app.recipes import search
 
-    results = {"content_duplicates": [], "title_duplicates": []}
-    if not file_data_list:
-        return results
-
-    conn = get_db()
-
-    # Content duplicate check — hash the uploaded files and compare to DB
-    upload_hash = _hash_files(file_data_list)
-    content_matches = conn.execute(
-        "SELECT id, title FROM recipes WHERE content_hash=? AND content_hash!=''",
-        (upload_hash,)
-    ).fetchall()
-    results["content_duplicates"] = [{"id": r["id"], "title": r["title"]} for r in content_matches]
-
-    # Title duplicate check — case-insensitive exact match
-    if title.strip():
-        title_matches = conn.execute(
-            "SELECT id, title FROM recipes WHERE LOWER(title)=LOWER(?)",
-            (title.strip(),)
-        ).fetchall()
-        results["title_duplicates"] = [{"id": r["id"], "title": r["title"]} for r in title_matches]
-
-    conn.close()
-    return results
-
-
-async def create_recipe(
-    background_tasks: BackgroundTasks,
-    title:       str = Form(...),
-    description: str = Form(""),
-    categories:  str = Form(""),
-    tags:        str = Form(""),
-    files:       List[UploadFile] = File(...),
-    current_user: dict = Depends(get_current_user)
-):
-    # Use slug-based folder name instead of UUID for clean, readable paths
-    recipe_id, recipe_dir = _unique_recipe_dir(title)
-    recipe_dir.mkdir(parents=True)
-
-    saved, file_type = [], "images"
-    all_file_data = []  # collect for hashing
-
-    for upload in files:
-        ext = Path(upload.filename.lower()).suffix
-        if ext not in IMAGE_EXTS and ext != ".pdf":
-            continue
-        file_data = await upload.read()
-        size_limit = MAX_PDF_BYTES if ext == ".pdf" else MAX_IMAGE_BYTES
-        if len(file_data) > size_limit:
-            shutil.rmtree(recipe_dir, ignore_errors=True)
-            raise HTTPException(status_code=413, detail=f"File too large: {upload.filename}")
-        if not _validate_file_magic(file_data, ext):
-            shutil.rmtree(recipe_dir, ignore_errors=True)
-            raise HTTPException(status_code=400, detail=f"File content does not match extension: {upload.filename}")
-        if ext == ".pdf":
-            file_type, dest_name = "pdf", "recipe.pdf"
-        else:
-            # Normalize to lowercase so the filesystem matches IMAGE_EXTS globs
-            # on case-sensitive Linux (e.g. .JPG → .jpg)
-            dest_name = Path(upload.filename).name.lower()
-        with open(recipe_dir / dest_name, "wb") as f:
-            f.write(file_data)
-        saved.append(dest_name)
-        all_file_data.append(file_data)
-
-    if not saved:
-        shutil.rmtree(recipe_dir)
-        raise HTTPException(status_code=400, detail="No valid files uploaded")
-
-    # Generate thumbnail synchronously — it only renders page 1 and is fast.
-    # Full PDF-to-pages conversion is slow (all pages at high DPI) so we
-    # defer it to a background task and return the response immediately.
-    # The individual page images will appear in the viewer within seconds.
-    thumb = _generate_thumbnail(recipe_dir, file_type)
-    if file_type == "pdf":
-        background_tasks.add_task(_convert_pdf_to_pages, recipe_dir)
-
-    content_hash = _hash_files(all_file_data)
-
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO recipes (id,title,description,file_type,thumbnail_path,created_date,content_hash) VALUES (?,?,?,?,?,?,?)",
-        (recipe_id, title, description, file_type, thumb, datetime.utcnow().isoformat(), content_hash)
-    )
-    _save_cats_tags(conn, recipe_id, categories, tags)
-    conn.commit()
-    recipe = _get_recipe_full(recipe_id, conn)
-    conn.close()
-    return recipe
+    for recipe_id in recipe_ids:
+        search.update(conn, recipe_id)
 
 
 def bulk_update_recipes(data: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    """Add tags and/or categories to multiple recipes (additive — never removes existing ones)."""
-    ids      = data.get("ids", [])
-    new_tags = [t.strip() for t in data.get("tags", []) if t.strip()]
-    new_cats = [c.strip() for c in data.get("categories", []) if c.strip()]
+    """Add tags and/or categories to multiple recipes (additive — never removes existing ones).
+    If one of them cannot be changed, none is."""
+    from app.projects.service import database, fail
+    from app.recipes.importing import require_confirmed
+
+    ids, tags, categories = (data.get(key) or [] for key in ("ids", "tags", "categories"))
+    if not all(isinstance(items, list) and all(isinstance(item, str) for item in items) for items in (ids, tags, categories)):
+        fail(400, "invalid_request", "ids, tags and categories must be lists of text")
+    ids = list(dict.fromkeys(ids))
     if not ids:
         raise HTTPException(status_code=400, detail="No recipe IDs provided")
-    conn = get_db()
-    for recipe_id in ids:
-        if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
-            continue
-        # _save_cats_tags uses INSERT OR IGNORE so existing links are preserved
-        _save_cats_tags(conn, recipe_id, ",".join(new_cats), ",".join(new_tags))
-    _prune_orphan_categories(conn)
-    conn.commit()
-    conn.close()
+    with database(write=True) as conn:
+        require_confirmed(conn, ids, current_user)
+        for recipe_id in ids:
+            # _save_cats_tags uses INSERT OR IGNORE so existing links are preserved
+            _save_cats_tags(conn, recipe_id, ",".join(categories), ",".join(tags))
+        _reindex(conn, ids)
     return {"status": "ok", "updated": len(ids)}
 
 
@@ -859,8 +780,19 @@ async def update_recipe(
     description: str = Form(""),
     categories:  str = Form(""),
     tags:        str = Form(""),
+    details:     Annotated[Optional[str], Form()] = None,
     current_user: dict = Depends(get_current_user)
 ):
+    """details is a JSON object; without it they stay as they are."""
+    from app.projects.revisions import fail
+    from app.recipes import details as pattern_details
+
+    stated = None
+    if details is not None:
+        try:
+            stated = pattern_details.check(json.loads(details))
+        except (ValueError, RecursionError):
+            fail(400, "invalid_details", "details must be a JSON object")
     conn = get_db()
     if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
         conn.close()
@@ -869,6 +801,9 @@ async def update_recipe(
     conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
     conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
     _save_cats_tags(conn, recipe_id, categories, tags)
+    if stated is not None:
+        pattern_details.save(conn, recipe_id, stated)
+    _reindex(conn, [recipe_id])
     _prune_orphan_categories(conn)
     conn.commit()
     recipe = _get_recipe_full(recipe_id, conn, current_user)
@@ -1270,167 +1205,6 @@ def clear_annotations(recipe_id: str, page_key: str, current_user: dict = Depend
     conn.commit()
     conn.close()
     return {"ok": True}
-
-# ── Bulk import ───────────────────────────────────────────────────────────────
-
-async def import_upload_group(
-    group_name:  str = Form(...),
-    files:       List[UploadFile] = File(...),
-    current_user: dict = Depends(get_current_user)
-):
-    recipe_id  = str(uuid.uuid4())
-    recipe_dir = DATA_DIR / recipe_id
-    recipe_dir.mkdir(parents=True)
-    saved, file_type = [], "images"
-    for upload in files:
-        ext = Path(upload.filename).suffix.lower()
-        if ext not in IMAGE_EXTS and ext != ".pdf":
-            continue
-        file_data = await upload.read()
-        size_limit = MAX_PDF_BYTES if ext == ".pdf" else MAX_IMAGE_BYTES
-        if len(file_data) > size_limit:
-            shutil.rmtree(recipe_dir, ignore_errors=True)
-            raise HTTPException(status_code=413, detail=f"File too large: {upload.filename}")
-        if not _validate_file_magic(file_data, ext):
-            shutil.rmtree(recipe_dir, ignore_errors=True)
-            raise HTTPException(status_code=400, detail=f"File content does not match extension: {upload.filename}")
-        if ext == ".pdf":
-            dest_name, file_type = "recipe.pdf", "pdf"
-        else:
-            # Normalize to lowercase so the filesystem matches IMAGE_EXTS globs
-            # on case-sensitive Linux (e.g. .JPG → .jpg)
-            dest_name = Path(upload.filename).name.lower()
-        with open(recipe_dir / dest_name, "wb") as f:
-            f.write(file_data)
-        saved.append(dest_name)
-    if not saved:
-        shutil.rmtree(recipe_dir)
-        raise HTTPException(status_code=400, detail="No valid files in group")
-    if file_type == "pdf":
-        _convert_pdf_to_pages(recipe_dir)
-    thumb         = _generate_thumbnail(recipe_dir, file_type)
-    default_title = Path(group_name).stem if group_name.lower().endswith(".pdf") else group_name
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO recipes (id,title,description,file_type,thumbnail_path,created_date) VALUES (?,?,?,?,?,?)",
-        (recipe_id, default_title, "", file_type, thumb, datetime.utcnow().isoformat())
-    )
-    conn.execute("INSERT INTO import_queue (recipe_id,group_name,status) VALUES (?,?,?)", (recipe_id, group_name, "staged"))
-    conn.commit()
-    recipe    = _get_recipe_full(recipe_id, conn)
-    pdf_pages = [path.name for path in _discover_pdf_pages(recipe_dir)]
-    conn.close()
-    return {"recipe_id": recipe_id, "recipe": recipe, "pdf_pages": pdf_pages, "group_name": group_name}
-
-
-def import_get_queue(current_user: dict = Depends(get_current_user)):
-    conn  = get_db()
-    _cleanup_stale_import_queue(conn)
-    conn.commit()
-    rows  = conn.execute("SELECT recipe_id, group_name FROM import_queue WHERE status='staged' ORDER BY rowid").fetchall()
-    items = []
-    for row in rows:
-        recipe = _get_recipe_full(row["recipe_id"], conn)
-        if recipe:
-            items.append({"recipe_id": row["recipe_id"], "group_name": row["group_name"], "recipe": recipe})
-    conn.close()
-    return {"items": items, "count": len(items)}
-
-
-def import_check_duplicate(recipe_id: str, title: str = "", current_user: dict = Depends(get_current_user)):
-    """Check a staged recipe for content/title duplicates before confirming."""
-    conn = get_db()
-    results = {"content_duplicates": [], "title_duplicates": []}
-
-    # Hash the staged files and compare against confirmed recipes
-    recipe_dir = DATA_DIR / recipe_id
-    if recipe_dir.exists():
-        file_data_list = []
-        for f in sorted(recipe_dir.iterdir()):
-            if f.is_file() and f.name not in ("thumbnail.jpg",) and not f.name.startswith("."):
-                file_data_list.append(f.read_bytes())
-        if file_data_list:
-            staged_hash = _hash_files(file_data_list)
-            matches = conn.execute(
-                "SELECT id, title FROM recipes WHERE content_hash=? AND content_hash!='' AND id!=?",
-                (staged_hash, recipe_id)
-            ).fetchall()
-            results["content_duplicates"] = [{"id": r["id"], "title": r["title"]} for r in matches]
-
-    # Title check
-    if title.strip():
-        title_matches = conn.execute(
-            "SELECT id, title FROM recipes WHERE LOWER(title)=LOWER(?) AND id!=?",
-            (title.strip(), recipe_id)
-        ).fetchall()
-        results["title_duplicates"] = [{"id": r["id"], "title": r["title"]} for r in title_matches]
-
-    conn.close()
-    return results
-
-
-def import_confirm(recipe_id: str, data: dict, current_user: dict = Depends(get_current_user)):
-    title = data.get("title", "").strip()
-    if not title:
-        raise HTTPException(status_code=400, detail="Title is required")
-    conn = get_db()
-    if not conn.execute("SELECT recipe_id FROM import_queue WHERE recipe_id=? AND status='staged'", (recipe_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Staged recipe not found")
-
-    # Rename folder from temporary UUID to slug-based name
-    new_id, new_dir = _unique_recipe_dir(title)
-    old_dir = DATA_DIR / recipe_id
-    if old_dir.exists() and not new_dir.exists():
-        old_dir.rename(new_dir)
-    else:
-        new_id = recipe_id  # fallback: keep original id if rename not possible
-        new_dir = old_dir
-
-    # Compute and store content hash
-    file_data_list = []
-    for f in sorted(new_dir.iterdir()):
-        if f.is_file() and f.name not in ("thumbnail.jpg",) and not f.name.startswith("."):
-            file_data_list.append(f.read_bytes())
-    content_hash = _hash_files(file_data_list) if file_data_list else ""
-
-    # Update recipe record with new id, title, and hash
-    conn.execute("UPDATE recipes SET id=?, title=?, description=?, content_hash=? WHERE id=?",
-                 (new_id, title, data.get("description", ""), content_hash, recipe_id))
-    conn.execute("UPDATE import_queue    SET recipe_id=?, status='done' WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE recipe_categories SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE recipe_tags       SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE project_sessions  SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE project_feedback  SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("UPDATE annotations       SET recipe_id=? WHERE recipe_id=?", (new_id, recipe_id))
-    conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (new_id,))
-    conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (new_id,))
-    _save_cats_tags(conn, new_id, data.get("categories", ""), data.get("tags", ""))
-    _log_user_action(
-        conn,
-        current_user,
-        "recipe_added",
-        recipe_id=new_id,
-        recipe_title=title,
-        metadata={"import_group": data.get("group_name", "")},
-    )
-    conn.commit()
-    conn.close()
-    return {"status": "confirmed", "recipe_id": new_id}
-
-
-def import_discard(recipe_id: str, current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    conn.execute("DELETE FROM recipe_categories WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM recipe_tags       WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM recipes           WHERE id=?",        (recipe_id,))
-    conn.execute("UPDATE import_queue SET status='discarded' WHERE recipe_id=?", (recipe_id,))
-    conn.commit()
-    conn.close()
-    recipe_dir = DATA_DIR / recipe_id
-    if recipe_dir.exists():
-        shutil.rmtree(recipe_dir)
-    return {"status": "discarded", "recipe_id": recipe_id}
 
 # ── Export ────────────────────────────────────────────────────────────────────
 

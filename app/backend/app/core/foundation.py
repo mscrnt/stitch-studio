@@ -194,6 +194,7 @@ def _auth_ok(request: Request, username: str) -> None:
 # Maximum file upload sizes
 MAX_PDF_BYTES   = 50  * 1024 * 1024   # 50 MB
 MAX_IMAGE_BYTES = 20  * 1024 * 1024   # 20 MB
+MAX_TEXT_BYTES  = 1024 * 1024         # 1 MB of text is several hundred pages
 
 # ── File magic-byte validation ─────────────────────────────────────────────────
 

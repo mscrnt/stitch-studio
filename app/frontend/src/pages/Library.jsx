@@ -3,14 +3,16 @@ import { createPortal } from 'react-dom';
 import {
   SlidersHorizontal, X, Grid2X2, LayoutGrid, Square, List,
   Play, CheckCircle, Trash2, CheckSquare, Square as SquareIcon, Settings2,
-  MousePointer2, Tag, ArrowUpDown, ChevronDown, Plus,
+  MousePointer2, Tag, ArrowUpDown, ChevronDown, Plus, Heart,
 } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
 import CollectionToolbar from '../components/CollectionToolbar';
 import TaxonomyField, { TaxonomyManagerModal } from '../components/TaxonomyManager';
 
 import { useApp } from '../utils/AppContext';
-import { fetchRecipes, fetchCategories, fetchTags, deleteRecipe, bulkUpdateRecipes } from '../utils/api';
+import { fetchRecipes, fetchCategories, fetchTags, deleteRecipe } from '../utils/api';
+import { explain, labelPatterns } from '../library/api.ts';
+import { fill } from '../projects/text.ts';
 import './Library.css';
 
 const LIBRARY_RETURN_PREFIX = 'library_return_state_v1';
@@ -31,6 +33,7 @@ function readLibraryReturnState(user) {
         ? saved.activeTags.filter(tag => typeof tag === 'string')
         : [],
       statusFilter: typeof saved.statusFilter === 'string' ? saved.statusFilter : '',
+      favorites: Boolean(saved.favorites),
       filtersOpen: Boolean(saved.filtersOpen),
       currentPage: Math.max(1, Number.parseInt(saved.currentPage, 10) || 1),
       scrollY: Math.max(0, Number(saved.scrollY) || 0),
@@ -66,6 +69,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
   const [category, setCategory]       = useState(() => returnState?.category || '');
   const [activeTags, setActiveTags]   = useState(() => returnState?.activeTags || []);
   const [statusFilter, setStatusFilter] = useState(() => returnState?.statusFilter || '');
+  const [favorites, setFavorites]     = useState(() => returnState?.favorites || false);
   const [categories, setCategories]   = useState([]);
   const [allTags, setAllTags]         = useState([]);
   const sortStorageKey = `library_recipe_sort_${user?.id || user?.username || 'guest'}`;
@@ -180,7 +184,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     try {
       const nextTags = await fetchTags();
       setAllTags(nextTags);
-      setActiveTags(prev => prev.filter(tag => nextTags.includes(tag)));
+      // The same list if nothing is gone: another one would load the patterns again and clear the selection.
+      setActiveTags(prev => (prev.every(tag => nextTags.includes(tag)) ? prev : prev.filter(tag => nextTags.includes(tag))));
     } catch (e) { console.error(e); }
   }, []);
 
@@ -195,6 +200,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
         category,
         activeTags,
         statusFilter,
+        favorites,
         filtersOpen,
         currentPage,
         scrollY: window.scrollY,
@@ -207,6 +213,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     category,
     activeTags,
     statusFilter,
+    favorites,
     filtersOpen,
     currentPage,
     onRecipeClick,
@@ -235,6 +242,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
   const [bulkCats, setBulkCats]       = useState([]);
   const [bulkApplying, setBulkApplying] = useState(false);
   const [bulkDone, setBulkDone]       = useState(false);
+  const [bulkError, setBulkError]     = useState('');
 
   // Derived: cards are selectable if the explicit toggle is on OR ≥1 card is already checked
   const selectionMode = selectionModeActive || selectedIds.size > 0;
@@ -249,7 +257,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
   }, [refreshKey]);
 
   // ── Load recipes (debounced) ──────────────────────────────────────────────
+  const latestLoad = useRef(0);
   const loadRecipes = useCallback(async () => {
+    const load = ++latestLoad.current;   // the answer to an older search may come later
     setLoading(true);
     setError(null);
     // Reset to page 1 and clear selection whenever filters change
@@ -265,22 +275,24 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
             category,
             tags: activeTags,
             status: statusFilter,
+            favorites,
             sort: sortBy,
             page: index + 1,
           })
         ))
       );
+      if (load !== latestLoad.current) return;
       const firstPage = pageResults[0];
       setRecipes(pageResults.flatMap(result => result.recipes));
       setCurrentPage(Math.min(requestedPages, firstPage.pages));
       setTotalPages(firstPage.pages);
       setTotalCount(firstPage.total);
     } catch (e) {
-      setError('Could not load recipes. Make sure the server is running.');
+      if (load === latestLoad.current) setError(t('projectActionFailed'));
     } finally {
-      setLoading(false);
+      if (load === latestLoad.current) setLoading(false);
     }
-  }, [search, category, activeTags, statusFilter, sortBy, refreshKey]);
+  }, [search, category, activeTags, statusFilter, favorites, sortBy, refreshKey]);
 
   useEffect(() => {
     const timer = setTimeout(loadRecipes, 300);
@@ -290,9 +302,11 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
   // ── Load more (next page, appended to existing results) ──────────────────
   const loadMore = useCallback(async () => {
     const nextPage = currentPage + 1;
+    const load = latestLoad.current;
     setLoadingMore(true);
     try {
-      const data = await fetchRecipes({ search, category, tags: activeTags, status: statusFilter, sort: sortBy, page: nextPage });
+      const data = await fetchRecipes({ search, category, tags: activeTags, status: statusFilter, favorites, sort: sortBy, page: nextPage });
+      if (load !== latestLoad.current) return;
       setRecipes(prev => [...prev, ...data.recipes]);
       setCurrentPage(nextPage);
       setTotalPages(data.pages);
@@ -302,15 +316,15 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     } finally {
       setLoadingMore(false);
     }
-  }, [search, category, activeTags, statusFilter, sortBy, currentPage]);
+  }, [search, category, activeTags, statusFilter, favorites, sortBy, currentPage]);
 
   // ── Filter helpers ────────────────────────────────────────────────────────
   const toggleTag = (tag) => {
     setActiveTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
   };
 
-  const clearFilters = () => { setSearch(''); setCategory(''); setActiveTags([]); setStatusFilter(''); };
-  const hasActiveFilters = search || category || activeTags.length > 0 || statusFilter;
+  const clearFilters = () => { setSearch(''); setCategory(''); setActiveTags([]); setStatusFilter(''); setFavorites(false); };
+  const hasActiveFilters = search || category || activeTags.length > 0 || statusFilter || favorites;
 
   const recipeCountLabel = () => {
     if (totalCount === 0) return t('recipeCount_zero');
@@ -351,6 +365,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     setBulkTags([]);
     setBulkCats([]);
     setBulkDone(false);
+    setBulkError('');
   };
 
   const toggleSelectionMode = () => {
@@ -367,8 +382,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     const cats = bulkCats.map(s => s.trim()).filter(Boolean);
     if (!tags.length && !cats.length) return;
     setBulkApplying(true);
+    setBulkError('');
     try {
-      await bulkUpdateRecipes(Array.from(selectedIds), { tags, categories: cats });
+      await labelPatterns(Array.from(selectedIds), { tags, categories: cats });
       setBulkDone(true);
       setBulkTags([]);
       setBulkCats([]);
@@ -376,8 +392,15 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
       // Reload to reflect updated tags/categories on cards
       loadRecipes();
       setTimeout(() => setBulkDone(false), 2000);
-    } catch (_) {
-      // non-critical — leave modal open so user can retry
+    } catch (error) {
+      const gone = error.detail?.recipe_ids;
+      if (gone?.length) {   // deleted by somebody in the meantime; the others can still be changed
+        setSelectionModeActive(true);
+        setSelectedIds(now => new Set([...now].filter(id => !gone.includes(id))));
+        setRecipes(now => now.filter(recipe => !gone.includes(recipe.id)));   // loading them again would clear the selection
+        setTotalCount(now => now - gone.length);
+      }
+      setBulkError(gone?.length ? fill(t('bulkGone'), { n: gone.length }) : explain(error, t));
     } finally {
       setBulkApplying(false);
     }
@@ -501,6 +524,13 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                     onClick={() => setStatusFilter(statusFilter === 'finished' ? '' : 'finished')}
                   >
                     <CheckCircle size={11} /> {t('filterFinished')}
+                  </button>
+                  <button
+                    className={`pill pill-favorites ${favorites ? 'pill-active' : ''}`}
+                    aria-pressed={favorites}
+                    onClick={() => setFavorites(on => !on)}
+                  >
+                    <Heart size={11} /> {t('favorites')}
                   </button>
                 </div>
               </div>
@@ -747,6 +777,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 onChange={setBulkCats}
                 onChanged={refreshTaxonomy}
               />
+              {bulkError && <p className="project-error" role="alert">{bulkError}</p>}
               <div className="bulk-tag-actions">
                 <button
                   className="selection-btn selection-btn--ghost"
@@ -758,7 +789,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 <button
                   className="selection-btn selection-btn--primary"
                   onClick={handleBulkApply}
-                  disabled={bulkApplying || (!bulkTags.length && !bulkCats.length)}
+                  disabled={bulkApplying || !selectedIds.size || (!bulkTags.length && !bulkCats.length)}
                 >
                   {bulkDone ? t('bulkApplied') : bulkApplying ? t('bulkApplying') : t('bulkApply')}
                 </button>

@@ -23,7 +23,8 @@ with tempfile.TemporaryDirectory() as startup_db, patch.object(Path, "mkdir"), p
 ):
     from app.core import foundation
     from app.db import upgrade
-    from app.recipes import files as recipe_files, repository
+    from app.projects import revisions, service
+    from app.recipes import files as recipe_files, importing, originals, repository, search, texts
 
 
 class RecipeTagTests(unittest.TestCase):
@@ -36,7 +37,9 @@ class RecipeTagTests(unittest.TestCase):
         for target, name, value in (
             (foundation, "DB_PATH", root / "recipes.db"),
             (upgrade, "DB_PATH", root / "recipes.db"),
-            (repository, "DATA_DIR", self.data_dir),
+            (service, "DB_PATH", root / "recipes.db"),
+            (revisions, "REVISION_DIR", root / "revisions"), (revisions, "_STAGING", root / "revisions" / "staging"),
+            *((module, "DATA_DIR", self.data_dir) for module in (repository, recipe_files, revisions, importing, originals, search, texts)),
         ):
             patcher = patch.object(target, name, value)
             patcher.start()
@@ -104,20 +107,18 @@ class RecipeTagTests(unittest.TestCase):
         image = io.BytesIO()
         Image.new("RGB", (20, 20), "white").save(image, format="PNG")
         image.seek(0)
-        # The application service registry supplies this cross-module helper.
-        with patch.object(repository, "_generate_thumbnail", recipe_files._generate_thumbnail, create=True):
-            recipe = asyncio.run(repository.create_recipe(
-                BackgroundTasks(), title="Mittens", description="", categories="",
-                tags="existing,uploaded", files=[UploadFile(filename="page.png", file=image)],
-                current_user=self.user,
-            ))
+        recipe = asyncio.run(importing.create_pattern(
+            BackgroundTasks(), title="Mittens", description="", categories="",
+            tags="existing,uploaded", files=[UploadFile(filename="page.png", file=image)],
+            current_user=self.user,
+        ))
         self.assert_saved_tags(recipe["id"], {"existing", "uploaded"})
 
     def test_import_confirmation_persists_tags_after_recipe_rename(self):
         (self.data_dir / "socks").mkdir()
         with closing(foundation.get_db()) as conn, conn:
             conn.execute("INSERT INTO import_queue (recipe_id,group_name,status) VALUES ('socks','Socks','staged')")
-        result = repository.import_confirm(
+        result = importing.confirm(
             "socks", {"title": "Imported socks", "tags": "existing,imported"}, self.user,
         )
         self.assertEqual(result["recipe_id"], "imported-socks")

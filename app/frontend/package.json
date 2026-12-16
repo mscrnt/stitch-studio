@@ -34,6 +34,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:projects": "node --experimental-strip-types --test src/projects/sync.test.mjs",
+    "test:library": "node --experimental-strip-types --test src/library/files.test.mjs",
     "test:stash": "node --experimental-strip-types --test src/stash/calc.test.mjs src/stash/barcode.test.mjs",
     "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs",
     "test:viewer:browser": "node scripts/test-recipe-toolbar-browser.cjs",
