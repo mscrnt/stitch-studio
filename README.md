@@ -52,7 +52,7 @@ If it does not, the container stops and prints the `chown` command to run.
 ### Upgrades and recovery
 
 Before a new version changes the database, it saves a complete copy as
-`/data/backups/before-v0001-<time>.db`. All database changes of a start are then
+`/data/backups/`, for example `before-v0002-<time>.db`. All database changes of a start are then
 made together. If any of them fails, or the computer stops halfway, none of them
 remain: the database keeps its old structure and records, the container stops
 and the log says why. Solve the problem and start again. Never delete
@@ -96,6 +96,36 @@ The counters under Tools are general ones and belong to no project.
 Counts and notes kept per pattern by an earlier version move to the project they
 clearly belong to. When that is unclear, nothing is guessed: the project offers
 them, and you decide.
+
+## Stash, materials and shopping
+
+The stash under **Inventory** belongs to the household: yarn, hooks and tools, and
+supplies such as stuffing or safety eyes. Each dye lot is its own entry, with its
+amount in skeins, grams, metres or pieces.
+
+- **Holding is not using.** A project can hold yarn. It is then still in the house, but
+  not available to others. Recording use takes it out of the stash, and you can give back
+  what is left over. Finishing or deleting a project releases what it still holds.
+- **Nothing disappears quietly.** Every change is a new line in the history and can be
+  undone with another line. More than there is, or than others left free, is refused.
+  A change sent twice after a lost answer counts once.
+- **Others see amounts, not your project.** The household sees how much is held and used.
+  Only you see for which project, and only you can change it.
+- **Unknown stays unknown.** Grams and metres are compared with skeins only when you
+  recorded both for that lot. Similar yarn is suggested from its label data, with what
+  agrees, differs or is missing; make a swatch.
+- **The shopping list changes no stock** until you choose **Received** and say how much came.
+- All three lists can be downloaded as CSV.
+
+**Calculators** cover size from a swatch, changing gauge, even increases and decreases,
+yarn needed for simple shapes, and hook sizes with their sources. They use no AI, change
+nothing, and show how the result was worked out.
+
+Changing the stash, materials and shopping list needs a connection.
+
+When you upgrade, earlier yarn counts become skeins and other items become pieces. Old
+prices stay as text and are left out of totals. An entry whose old number was negative, was no
+number, or differs from its history is marked **Needs a look**. Nothing is deleted.
 
 ## Use without a connection
 
@@ -162,6 +192,7 @@ From `app/frontend`:
 ```sh
 npm run typecheck
 npm run test:projects
+npm run test:stash
 npm run test:viewer
 npm run validate:locales
 npm run build
@@ -180,11 +211,13 @@ docker run --rm --entrypoint sh -v "$PWD/app/backend:/src:ro" --tmpfs /work:mode
 End to end: builds the image, then sets up, imports, works on two projects from one
 pattern, restarts and recreates the container in a real browser. It uses
 throwaway storage and its own image name, and never reads your `.env`. The second
-command checks offline use: lost connections and answers, two windows and devices,
+command does the same for the stash, materials, shopping list and calculators. The third
+checks offline use: lost connections and answers, two windows and devices,
 expired sign-ins, signing out, full storage and app updates:
 
 ```sh
 python scripts/smoke_compose.py --output smoke-output
+python scripts/smoke_compose.py --suite stock --output smoke-output
 python scripts/smoke_compose.py --suite offline --output smoke-output
 ```
 
@@ -200,8 +233,12 @@ python scripts/smoke_compose.py --suite offline --output smoke-output
   you sign out in another.
 - A project shows the pattern's pages. Drawings on the pages and recognised text
   stay with the pattern and are not part of the project's version.
-- Starting a project does not touch your stock. Choose yarn afterwards with the gear
-  button on the pattern page; reservations are ST-004.
+- The old inventory addresses still work, with stricter rules: amounts are text such as
+  `"2.5"`, an amount is changed only through a purchase, correction or use, taking more than
+  there is is refused instead of stopping at zero, and an entry with a history is archived
+  instead of deleted. What a project uses is recorded at the project.
+- UK hook numbers are listed only where a readable source was found (2.25 to 6 mm). Yarn
+  estimates assume simple shapes and one even fabric. Barcodes are stored, not scanned.
 - Any signed-in household member can see, edit and delete every pattern. Finer
   permissions are ST-006.
 - The ZIP export holds every user's data, so only administrators can make it. It is

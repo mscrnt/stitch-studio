@@ -22,7 +22,6 @@ SERVICE_MODULES = [
     "app.ai.service",
     "app.review.service",
     "app.yarns.service",
-    "app.inventory.service",
     "app.stats.service",
     "app.releases.service",
 ]

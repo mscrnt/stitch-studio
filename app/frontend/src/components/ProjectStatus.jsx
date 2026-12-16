@@ -608,6 +608,8 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
         </div>
       )}
 
+      {sessions.some(s => isOwn(s) && !s.finished_at) && <p className="ps-finish-hint">{t('finishReleases')}</p>}
+
       {/* ── Clear sessions ─────────────────────────────────────────── */}
       {sessions.length > 0 && (
         <div className="ps-clear-wrap">

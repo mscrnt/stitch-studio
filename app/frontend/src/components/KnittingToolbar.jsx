@@ -7,6 +7,7 @@ import {
   fetchKnittingTools, saveKnittingTools, fetchUserKnittingTools, saveUserKnittingTools,
 } from '../utils/api';
 import './KnittingToolbar.css';
+import { shapingText } from '../stash/shapingText.ts';
 
 const clamp0 = value => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
 
@@ -53,40 +54,6 @@ function normalizeState(raw) {
             createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
           }))
       : [],
-  };
-}
-
-function buildEvenInstructions(current, target, t) {
-  const start = Math.max(0, Math.floor(Number(current) || 0));
-  const end = Math.max(0, Math.floor(Number(target) || 0));
-  const diff = Math.abs(end - start);
-  const action = end > start ? 'increase' : end < start ? 'decrease' : 'same';
-  if (!start || !end) return { action, summary: t('toolCalcEnterValues') || 'Enter stitch counts to calculate.' };
-  if (action === 'same') return { action, summary: t('toolCalcNoChange') || 'No increases or decreases needed.' };
-
-  const base = Math.floor(start / diff);
-  const extra = start % diff;
-  const intervals = Array.from({ length: diff }, (_, index) => base + (index < extra ? 1 : 0));
-  const grouped = intervals.reduce((acc, interval) => {
-    acc[interval] = (acc[interval] || 0) + 1;
-    return acc;
-  }, {});
-  const parts = Object.entries(grouped)
-    .sort((a, b) => Number(a[0]) - Number(b[0]))
-    .map(([interval, count]) => {
-      const key = action === 'increase' ? 'toolCalcIncreasePart' : 'toolCalcDecreasePart';
-      return (t(key) || '{count} times: work {interval} stitches, then change 1 stitch')
-        .replace('{count}', count)
-        .replace('{interval}', interval);
-    });
-  const summaryKey = action === 'increase' ? 'toolCalcIncreaseSummary' : 'toolCalcDecreaseSummary';
-  return {
-    action,
-    summary: (t(summaryKey) || '{diff} changes from {current} to {target} stitches.')
-      .replace('{diff}', diff)
-      .replace('{current}', start)
-      .replace('{target}', end),
-    parts,
   };
 }
 
@@ -428,7 +395,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
   };
 
   const calc = useMemo(
-    () => buildEvenInstructions(state.calculator.current, state.calculator.target, t),
+    () => shapingText(t, String(state.calculator.current), String(state.calculator.target)),
     [state.calculator.current, state.calculator.target, t]
   );
 
@@ -569,11 +536,12 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
                 <span>{t('toolCalcTarget')}</span>
                 <input type="number" min="0" value={state.calculator.target} onChange={event => update({ calculator: { ...state.calculator, target: event.target.value } })} />
               </label>
-              <div className={`kt-calc-result kt-calc-result--${calc.action}`}>
+              <div className="kt-calc-result">
                 <strong>{calc.summary}</strong>
-                {calc.parts?.map(part => <p key={part}>{part}</p>)}
+                {calc.ok && <p>{calc.steps}</p>}
+                {calc.ok && <p>{calc.check}</p>}
               </div>
-              <p className="kt-calc-help">{t('toolCalcManualHelp')}</p>
+              <p className="kt-calc-help">{t('calcShapingNote')}</p>
             </div>
           )}
 

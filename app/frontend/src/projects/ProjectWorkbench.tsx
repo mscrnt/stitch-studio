@@ -7,12 +7,13 @@ import {
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages from './PatternPages.tsx';
+import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
 import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Counter, type Project, type ProjectStatus } from './types.ts';
 import './projects.css';
 
-type Panel = 'pattern' | 'counters' | 'notes';
+type Panel = 'pattern' | 'counters' | 'notes' | 'materials';
 
 const STATUS_TEXT: Record<Exclude<SaveStatus['kind'], 'problem'>, string> = {
   unstored: 'saveUnstored', attention: 'saveAttention', device: 'saveDevice', saving: 'saveBusy', saved: 'saveDone',
@@ -160,7 +161,7 @@ function ProjectTitle({ project, t, onSave }: { project: Project; t: Translate; 
 function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }: {
   initial: Project; sync: ProjectSync; onBack: () => void; onOpenPattern: (id: string) => void; onGone: () => void; onForgotten: () => void;
 }) {
-  const { t, user } = useApp();
+  const { t, user, language } = useApp();
   const { online } = useStatus();
   const [project, setProject] = useState(initial);
   const [panel, setPanel] = useState<Panel>('pattern');
@@ -219,6 +220,15 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   };
   const save = (change: { name?: string; status?: ProjectStatus }) => act(() => updateProject(id, { version: project.version, ...change }));
 
+  // Ending a project frees what it holds, so say so first. The server does it in any case.
+  const changeStatus = async (status: ProjectStatus) => {
+    if (isEnded(status) && !isEnded(project.status)) {
+      const text = await endingText(id, status, t, language).catch(() => t('endingReleases'));
+      if (text && !window.confirm(text)) return;
+    }
+    await save({ status });
+  };
+
   const pdf = project.revision.sources.find(item => item.source === 'pdf');
   const sources = project.revision.sources.filter(item => item.pages.length > 0);
   const needsPages = online && Boolean(pdf?.original?.available && pdf.pages.length === 0);
@@ -241,7 +251,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const items = counters.counters?.items ?? [];
   const docked = items.find(item => item.key === dock) ?? items[0];
   const ended = isEnded(project.status);
-  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['counters', t('projectCounters')], ['notes', t('projectNotes')]];
+  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['counters', t('projectCounters')], ['notes', t('projectNotes')], ['materials', t('materialsTitle')]];
 
   return (
     <div className={`workbench workbench--${panel}`}>
@@ -257,7 +267,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           </p>
         </div>
         <select className="workbench-status" value={project.status} aria-label={t('projectStatus')} disabled={!online} title={online ? undefined : t('needsConnection')}
-          onChange={event => void save({ status: event.target.value as ProjectStatus })}>
+          onChange={event => void changeStatus(event.target.value as ProjectStatus)}>
           {[...OPEN_STATUSES, ...ENDED_STATUSES].map(status => <option key={status} value={status}>{t(`project_${status}`)}</option>)}
         </select>
         <SaveState sync={sync} t={t} onShowNotes={showNotes} onGone={onGone} />
@@ -329,6 +339,10 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
         <section ref={notesSection} className="workbench-notes" aria-label={t('projectNotes')}>
           <h2>{t('projectNotes')}</h2>
           <NotesPanel sync={sync.notes} t={t} />
+        </section>
+        <section className="workbench-materials" aria-label={t('materialsTitle')}>
+          <h2>{t('materialsTitle')}</h2>
+          <MaterialsPanel projectId={id} stamp={`${project.version}`} />
         </section>
       </aside>
     </div>

@@ -851,3 +851,5 @@
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg);
   color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
+
+.ps-finish-hint { margin: 8px 0 0; font-size: 13px; color: var(--text-muted); }

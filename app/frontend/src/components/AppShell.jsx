@@ -8,6 +8,8 @@ import WorkQueueDock from './WorkQueueDock';
 import AppBrand from './AppBrand';
 import './AppShell.css';
 
+const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
+
 function AddActionMenu({ open, variant, onClose, onImportRecipe, onAddYarn, onAddTool }) {
   const { t } = useApp();
   const ref = useRef(null);
@@ -347,10 +349,10 @@ function MobileNav({
         </button>
       </div>
       <button
-        className={`mobile-nav-item-main ${activeView === 'inventory' || activeView === 'yarnDatabase' ? 'active' : ''}`}
+        className={`mobile-nav-item-main ${STASH_VIEWS.includes(activeView) ? 'active' : ''}`}
         onClick={() => onNavigate('inventory')}
         aria-label={t('tabInventory')}
-        aria-current={activeView === 'inventory' || activeView === 'yarnDatabase' ? 'page' : undefined}
+        aria-current={STASH_VIEWS.includes(activeView) ? 'page' : undefined}
       >
         {items[2].icon}
         <span>{t('navInventoryShort')}</span>
@@ -403,7 +405,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
           <button
             key={item.key}
             className={`desktop-nav-item ${
-              activeView === item.key || (item.key === 'inventory' && activeView === 'yarnDatabase') ? 'active' : ''
+              activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView)) ? 'active' : ''
             }`}
             onClick={() => onNavigate(item.key)}
             title={collapsed ? item.label : undefined}

@@ -51,7 +51,7 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
 
   const handleDelete = async () => {
     try { await deleteYarn(yarnId); onDeleted(); }
-    catch (e) { alert(e.message); }
+    catch (e) { alert(e.code === 'yarn_in_use' ? t('yarnInUse') : e.message); }
   };
 
   const handleFileChange = (e) => {
@@ -106,7 +106,7 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
       const updated = await fetchYarn(yarnId);
       setYarn(updated);
       if (activeColour?.id === colourId) setActiveColour(null);
-    } catch (e) { alert(e.message); }
+    } catch (e) { alert(e.code === 'yarn_in_use' ? t('yarnInUse') : e.message); }
   };
 
   if (loading) return <div className="yv-loading"><div className="spinner" style={{ width: 32, height: 32 }} /></div>;

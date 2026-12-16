@@ -123,7 +123,9 @@ FAILURES = {
 }
 
 
-class ProjectTests(unittest.TestCase):
+class StorageCase(unittest.TestCase):
+    """Starts the real app against disposable storage and looks at what it left behind."""
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -153,6 +155,29 @@ class ProjectTests(unittest.TestCase):
             # ai/cleanup bookkeeping aside, startup must not touch anything
             return {name: [dict(row) for row in conn.execute(f'SELECT * FROM "{name}"')] for name in names}
 
+    def everything(self, path=None):
+        """The whole schema and every row, independent of how SQLite lays out its pages."""
+        with closing(sqlite3.connect(path or self.db)) as conn:
+            schema = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").fetchall()
+        return schema, self.dump(path)
+
+    def library_files(self):
+        return {path.relative_to(self.data): hashlib.sha256(path.read_bytes()).hexdigest()
+                for folder in ("recipes", "yarns") for path in sorted((self.data / folder).rglob("*")) if path.is_file()}
+
+    def fail_to_start(self, failure, version="v0001_projects"):
+        result = self.python("-c", textwrap.dedent(f"""
+            import os, sqlite3
+            from app.core import foundation
+            from app.db import upgrade
+            from app.db.versions import {version} as version
+            real = version.apply
+        """) + textwrap.dedent(FAILURES[failure]) + "import app.main")
+        self.assertNotEqual(result.returncode, 0)
+        return result
+
+
+class ProjectTests(StorageCase):
     def test_project_scenarios(self):
         result = self.python(str(BACKEND / "tests" / "project_scenarios.py"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -234,27 +259,6 @@ class ProjectTests(unittest.TestCase):
             assert lost['revision']['sources'] == [], lost
         """)
 
-    def everything(self, path=None):
-        """The whole schema and every row, independent of how SQLite lays out its pages."""
-        with closing(sqlite3.connect(path or self.db)) as conn:
-            schema = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").fetchall()
-        return schema, self.dump(path)
-
-    def library_files(self):
-        return {path.relative_to(self.data): hashlib.sha256(path.read_bytes()).hexdigest()
-                for path in sorted((self.data / "recipes").rglob("*")) if path.is_file()}
-
-    def fail_to_start(self, failure):
-        result = self.python("-c", textwrap.dedent("""
-            import os, sqlite3
-            from app.core import foundation
-            from app.db import upgrade
-            from app.db.versions import v0001_projects as version
-            real = version.apply
-        """) + textwrap.dedent(FAILURES[failure]) + "import app.main")
-        self.assertNotEqual(result.returncode, 0)
-        return result
-
     def test_a_failed_start_leaves_the_database_as_it_was(self):
         for fixture in (OWNERLESS, FIXTURE):
             for failure in FAILURES:
@@ -276,8 +280,7 @@ class ProjectTests(unittest.TestCase):
 
                     self.start()   # succeeds without help, from the same snapshot
                     after = self.everything()
-                    [applied] = after[1]["schema_migrations"]
-                    self.assertEqual(applied["snapshot"], snapshot.name)
+                    self.assertEqual({row["snapshot"] for row in after[1]["schema_migrations"]}, {snapshot.name})
                     self.assertEqual(self.everything(snapshot), before)
                     self.start()
                     self.assertEqual(self.everything(), after)
@@ -320,11 +323,11 @@ class ProjectTests(unittest.TestCase):
 
     def test_fresh_and_unknown_databases(self):
         self.start()
-        self.assertEqual([row["version"] for row in self.dump()["schema_migrations"]], [1])
+        self.assertEqual([row["version"] for row in self.dump()["schema_migrations"]], [1, 2])
         self.assertFalse((self.data / "backups").exists())
         for sql, message in (
             ("UPDATE schema_migrations SET checksum='edited'", "differs from the one already applied"),
-            ("INSERT INTO schema_migrations VALUES (2,'v0002_future','x','2027-01-01','','{}')", "newer Stitch Studio"),
+            ("INSERT INTO schema_migrations VALUES (3,'v0003_future','x','2027-01-01','','{}')", "newer Stitch Studio"),
         ):
             with closing(sqlite3.connect(self.db)) as conn, conn:
                 conn.execute(sql)

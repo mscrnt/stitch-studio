@@ -8,8 +8,9 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 |---|---|---|---|---|---|
 | ST-001 | P0 | Pinned foundation runs as Stitch Studio: authenticated import/view/start project/counter persistence; safe local container; baseline tests | None | Dec 15 | Complete: 27428c2 |
 | ST-002 | P0 | Independent project instances, immutable pattern revision pinning, project-specific workbench counters/events, undo/redo and exact resume | ST-001 | Dec 16–17 | Complete: a870552 |
-| ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Correction round 1 active; regression testing |
-| ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Planned |
+| ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Complete: 73884a2 |
+| ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Assigned: ST-004-START-001 |
+| ST-004A | P0 | Phone barcode scanning, existing-stash lookup and reviewed retailer product/link imports | ST-004 | Dec 19 | Next inventory follow-up |
 | ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Planned |
 | ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Planned |
 | ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Planned |
@@ -20,6 +21,7 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
 | ST-105 | P1 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006 | After P0 | Planned |
+| ST-106 | P1 | Packaged iPhone client reusing the web UI/backend, Mac/Xcode build and private-device delivery | Stable core, ST-004A | After core release | Feasibility recorded; no iOS build yet |
 | ST-201 | P2 | Revisioned structured editor, terminology-aware exports and printable PDFs | ST-101 | After P1 | Planned |
 | ST-202 | P2 | Deterministic image/colorwork chart conversion, gauge/palette/yarn mapping and supported-technique exports | ST-201 | After P1 | Planned |
 | ST-203 | P2 | Optional ComfyUI concept art/branding and explicitly labeled generated imagery | ST-102 | After P1 | Planned |

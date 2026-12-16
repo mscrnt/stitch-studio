@@ -754,11 +754,16 @@ export async function updateYarn(id, formData) {
   return res.json();
 }
 
+async function deletionError(res, message) {
+  const answer = await res.json().catch(() => null);
+  return Object.assign(new Error(message), { code: answer?.detail?.code });
+}
+
 export async function deleteYarn(id) {
   const res = await fetch(`${API_BASE}/yarns/${id}`, {
     method: 'DELETE', headers: authHeaders()
   });
-  if (!res.ok) throw new Error('Failed to delete yarn');
+  if (!res.ok) throw await deletionError(res, 'Failed to delete yarn');
   return res.json();
 }
 
@@ -785,7 +790,7 @@ export async function deleteYarnColour(yarnId, colourId) {
     method: 'DELETE',
     headers: authHeaders(),
   });
-  if (!res.ok) throw new Error('Failed to delete colour');
+  if (!res.ok) throw await deletionError(res, 'Failed to delete colour');
   return res.json();
 }
 
@@ -804,27 +809,6 @@ export async function scrapeYarnUrl(url) {
 
 // ── Inventory ─────────────────────────────────────────────────────────────────
 
-export async function fetchInventory({ type = '', search = '' } = {}) {
-  const params = new URLSearchParams();
-  if (type)   params.set('type', type);
-  if (search) params.set('search', search);
-  const res = await fetch(`${API_BASE}/inventory?${params}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to fetch inventory');
-  return res.json();
-}
-
-export async function fetchInventoryItem(id) {
-  const res = await fetch(`${API_BASE}/inventory/${id}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to fetch item');
-  return res.json();
-}
-
-export async function fetchInventoryLog(id) {
-  const res = await fetch(`${API_BASE}/inventory/${id}/log`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to fetch log');
-  return res.json();
-}
-
 export async function createInventoryItem(data) {
   const res = await fetch(`${API_BASE}/inventory`, {
     method: 'POST',
@@ -832,35 +816,6 @@ export async function createInventoryItem(data) {
     body: JSON.stringify(data),
   });
   if (!res.ok) throw new Error('Failed to create item');
-  return res.json();
-}
-
-export async function updateInventoryItem(id, data) {
-  const res = await fetch(`${API_BASE}/inventory/${id}`, {
-    method: 'PUT',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Failed to update item');
-  return res.json();
-}
-
-export async function adjustInventory(id, change, reason = 'manual', note = '', recipeId = null, sessionId = null) {
-  const res = await fetch(`${API_BASE}/inventory/${id}/adjust`, {
-    method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ change, reason, note, recipe_id: recipeId, session_id: sessionId }),
-  });
-  if (!res.ok) throw new Error('Failed to adjust inventory');
-  return res.json();
-}
-
-export async function deleteInventoryItem(id) {
-  const res = await fetch(`${API_BASE}/inventory/${id}`, {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error('Failed to delete item');
   return res.json();
 }
 

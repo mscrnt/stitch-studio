@@ -27,6 +27,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
   const [error, setError]         = useState('');
   const [dragOver, setDragOver]   = useState(false);
   const [stockQuantity, setStockQuantity] = useState(0);
+  const created = useRef('');
   const fileRef = useRef();
 
   // URL import state
@@ -72,21 +73,19 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
         if (k !== 'id' && k !== 'created_date' && k !== 'image_path' && k !== 'colour' && k !== 'colours') fd.append(k, v);
       });
       if (imageFile) fd.append('image', imageFile);
-      const result = isEdit ? await updateYarn(editYarn.id, fd) : await createYarn(fd);
+      // When only the answer about the stock is missing, the yarn exists already. Adding it again would count the stock twice.
+      const result = isEdit ? await updateYarn(editYarn.id, fd) : created.current ? await updateYarn(created.current, fd) : await createYarn(fd);
+      if (!isEdit) created.current = result.id;
       let stockItem = null;
       const quantity = Math.max(0, Number(stockQuantity) || 0);
       if (!isEdit && allowStockQuantity && quantity > 0) {
         stockItem = await createInventoryItem({
           type: 'yarn',
           name: result.name,
-          quantity,
-          category: '',
+          unit: 'skein',
+          quantity: String(quantity),
           yarn_id: result.id,
-          yarn_colour_id: null,
-          purchase_date: '',
-          purchase_price: '',
-          purchase_note: '',
-          notes: '',
+          operation_id: `label-${result.id}`,   // once per label, however often it is sent
         });
       }
       onSuccess(result, stockItem);

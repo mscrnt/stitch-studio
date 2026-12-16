@@ -1,13 +1,14 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|offline] [--part NAME] [--port 18188]
+    python scripts/smoke_compose.py [--suite everyday|stock|offline] [--part NAME] [--port 18188]
                                     [--image NAME] [--output DIR] [--keep]
 
 Builds the image and runs docker-compose.yml under a throwaway project name, image
 name, environment file and volume; the repository's own .env, data and image are
 never touched. "everyday" drives a browser through setup, import and two projects from
 one pattern, restarts and then recreates the container, and checks everything survived
-and stays private. "offline" checks projects kept on a device: no connection, lost
+and stays private. "stock" does the same for the household stash, project materials, the
+shopping list and the calculators. "offline" checks projects kept on a device: no connection, lost
 answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
 time, each with its own container on the next port; --part runs only the named one and can
 be repeated. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
@@ -39,7 +40,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "offline"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "offline"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--port", type=int, default=18188)
@@ -67,7 +68,8 @@ def main():
         return run("docker", "exec", container, "sh", "-c", script)
 
     def browser(phase):
-        line = run("node", "scripts/smoke-studio-browser.cjs", phase, f"http://127.0.0.1:{options.port}",
+        script = "test-stock-browser.cjs" if options.suite == "stock" else "smoke-studio-browser.cjs"
+        line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{options.port}",
                    str(work / "pattern.pdf"), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
 

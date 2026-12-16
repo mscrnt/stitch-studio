@@ -168,9 +168,21 @@ async def update_yarn(
     return result
 
 
+def _refuse_used_yarn(conn, column: str, value: str) -> None:
+    """Stock and projects keep pointing at their yarn, so it stays while they do."""
+    for table in ("inventory_items", "project_sessions"):
+        if conn.execute(f"SELECT 1 FROM {table} WHERE {column}=?", (value,)).fetchone():
+            conn.rollback()
+            conn.close()
+            raise HTTPException(status_code=409, detail={
+                "code": "yarn_in_use", "message": "This is used by your stock or by a project, so it cannot be deleted"})
+
+
 def delete_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
     conn     = get_db()
     yarn_dir = YARN_DIR / yarn_id
+    conn.execute("BEGIN IMMEDIATE")   # nothing can start using it in between
+    _refuse_used_yarn(conn, "yarn_id", yarn_id)
     conn.execute("DELETE FROM yarn_colours WHERE yarn_id=?", (yarn_id,))
     conn.execute("DELETE FROM yarns        WHERE id=?",      (yarn_id,))
     conn.commit()
@@ -232,10 +244,12 @@ def update_yarn_colour(yarn_id: str, colour_id: str, body: dict = Body(...), cur
 
 def delete_yarn_colour(yarn_id: str, colour_id: str, current_user: dict = Depends(get_current_user)):
     conn   = get_db()
+    conn.execute("BEGIN IMMEDIATE")
     colour = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
     if not colour:
         conn.close()
         raise HTTPException(status_code=404, detail="Colour not found")
+    _refuse_used_yarn(conn, "yarn_colour_id", colour_id)
     image_path = colour["image_path"]
     conn.execute("DELETE FROM yarn_colours WHERE id=?", (colour_id,))
     conn.commit()

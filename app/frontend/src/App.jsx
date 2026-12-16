@@ -11,7 +11,9 @@ import { closeProjects, resumeWaiting, sendWaiting } from './projects/api';
 import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/Offline';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
-import InventoryPage from './pages/InventoryPage';
+import StashPage from './stash/StashPage';
+import ShoppingPage from './stash/ShoppingPage';
+import CalculatorsPage from './stash/CalculatorsPage';
 import SettingsPage from './pages/SettingsPage';
 import StatisticsPage from './pages/StatisticsPage';
 import HelpPage from './pages/HelpPage';
@@ -31,7 +33,7 @@ function appResumeKey(user) {
 }
 
 // What works without a connection. Everything else says so instead of failing.
-const OFFLINE_VIEWS = new Set(['home', 'projects', 'help']);
+const OFFLINE_VIEWS = new Set(['home', 'projects', 'calculators', 'help']);
 
 // `unsent`: the server has not heard of this place yet, so its own older one does not count.
 function saveAppResume(user, data) {
@@ -451,13 +453,16 @@ function AppInner() {
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (
-          <InventoryPage
+          <StashPage
             onRequestAddYarn={handleAddYarn}
             addRequest={inventoryAddRequest}
             refreshKey={inventoryRefreshKey}
             onYarnClick={openYarn}
+            onNavigate={navigateApp}
           />
         )}
+        {activeView === 'shopping' && <ShoppingPage onNavigate={navigateApp} />}
+        {activeView === 'calculators' && <CalculatorsPage onNavigate={navigateApp} />}
 
         {/* ── Yarn/thread detail, opened from the merged Inventory ── */}
         {activeView === 'yarnDatabase' && (

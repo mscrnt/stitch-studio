@@ -180,3 +180,51 @@ Browser constraints verified 2026-12-15 against MDN:
 [service worker secure contexts](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API)
 and [storage quotas/persistence](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
 Unraid HTTPS/reverse-proxy deployment guidance remains a release deliverable.
+
+## ADR-007: household stock and project material transactions
+
+Retain inherited yarn/colour catalogue and inventory item IDs. Extend lots with
+explicit quantity units and structured label/storage metadata; do not invent
+weights or lengths from historical free text. Inventory is shared household
+stock, visible/manageable to authenticated members as before. Project material
+allocations and notes remain owner-scoped, including against administrators;
+shared stock views expose aggregate reserved/available amounts without leaking
+other people's project details. Finer role administration remains ST-006.
+
+Represent quantities as bounded scaled integers with three decimal places and an
+explicit base unit (g, m, skein or each); each counts must be whole. API quantities
+use decimal strings. Conversions require explicit known label measurements and
+cannot silently mix dimensions or dye lots. Unit changes on a used lot require
+a new lot, not reinterpretation of its history. Store monetary values as exact
+minor-unit integers with explicit currency, retaining historical text separately
+where unparseable. Never silently combine currencies or parse ambiguous prices.
+
+Maintain append-only stock movements and a transactional balance projection.
+Reservations allocate availability but do not reduce physical stock. Available
+equals on-hand minus active reservations and cannot be negative. Consumption
+explicitly reduces physical stock and, when used, the project's own reservation
+in the same transaction; it cannot spend another project's allocation. Record
+actor, operation ID/fingerprint, project linkage where authorized, reason and
+units. Identical retries apply once; mismatched ID reuse conflicts. Corrections
+append compensating movements, with exactly-once reversal semantics.
+
+Release unused allocations when a project enters a terminal state or is deleted,
+as one transaction with that transition. Pausing preserves them. Explain this in
+the UI; frogging never automatically puts yarn back into stock. Keep consumption
+history when projects or catalogue items are archived. Reject removing referenced
+catalogue records or lots with active holds; archive spent/history-bearing lots.
+All compatibility routes must obey the same services/invariants, including legacy
+admin project maintenance and stock adjustment. No reset/negative clamping.
+
+Add ordered migration v0002 (leave released v0001 unchanged), with the existing
+whole-startup transaction/recovery snapshot behavior. Preserve original rows/logs
+and migrate whole legacy stock quantities exactly into their disclosed units.
+Negative/ambiguous historical records require a visible reconciliation report;
+do not silently repair or discard them. Old quantity fields cannot remain a
+competing authority; document and adapt compatibility surfaces truthfully.
+
+Shopping lists track intended purchases and explicit estimates, not stock changes.
+Receipt, reservation, consumption and returns are separate actions. Calculators
+use declared inputs and deterministic arithmetic; estimates state assumptions and
+never change inventory automatically. Inventory writes are online-only in ST-004;
+preserve ST-003 offline project workflows and pending progress unchanged.

@@ -146,13 +146,15 @@
   .save-state { flex: 1 1 100%; min-height: 22px; padding-left: 12px; font-size: 13px; }
   .workbench-messages { max-height: 45%; overflow-y: auto; flex: none; }
   .workbench-tabs { display: flex; flex: none; border-bottom: 1px solid var(--border); background: var(--card-bg); }
-  .workbench-tabs button { flex: 1; min-height: 44px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
+  .workbench-tabs button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
   .workbench-tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--text-primary); }
   .workbench-pattern { flex: 1; }
   .workbench-side { display: none; flex: 1; padding-bottom: 32px; border: 0; }
-  .workbench--counters .workbench-pattern, .workbench--notes .workbench-pattern { display: none; }
-  .workbench--counters .workbench-side, .workbench--notes .workbench-side { display: flex; }
-  .workbench--counters .workbench-notes, .workbench--notes .workbench-counters { display: none; }
+  .workbench:not(.workbench--pattern) .workbench-pattern { display: none; }
+  .workbench:not(.workbench--pattern) .workbench-side { display: flex; }
+  .workbench-side > section { display: none; }
+  .workbench--counters .workbench-counters, .workbench--materials .workbench-materials { display: block; }
+  .workbench--materials .workbench-section { display: none; }
   .workbench--notes .workbench-notes { display: flex; flex: 1; flex-direction: column; }
   .workbench--notes .notes-panel { flex: 1; align-content: start; }
   .notes-panel textarea { min-height: 38dvh; }

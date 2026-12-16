@@ -11,12 +11,14 @@ export class ApiError extends Error {
   status: number;
   code: string;
   current: unknown;
+  detail: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, current?: unknown) {
+  constructor(status: number, code: string, message: string, current?: unknown, detail: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
     this.code = code;
     this.current = current;
+    this.detail = detail;
   }
 }
 
@@ -46,10 +48,10 @@ async function call(path: string, init: RequestInit & { timeout?: number } = {})
   const detail = (await response.json().catch(() => null))?.detail;
   const known = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : {};
   throw new ApiError(response.status, known.code ?? `http_${response.status}`,
-    known.message ?? (typeof detail === 'string' ? detail : response.statusText), known.current);
+    known.message ?? (typeof detail === 'string' ? detail : response.statusText), known.current, known);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const response = await call(path, {
     method, body: text, headers: text ? { 'Content-Type': 'application/json' } : {},

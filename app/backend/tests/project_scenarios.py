@@ -37,7 +37,9 @@ def new_id():
     return str(uuid.uuid4())
 
 
-class ProjectScenarios(unittest.TestCase):
+class Household(unittest.TestCase):
+    """An administrator and two members, with what every scenario needs to ask and check."""
+
     @classmethod
     def setUpClass(cls):
         cls.admin = cls.sign_in("/api/setup/admin", "admin")
@@ -89,6 +91,8 @@ class ProjectScenarios(unittest.TestCase):
         with closing(sqlite3.connect(DB_PATH)) as conn:
             return conn.execute(sql, params).fetchall()
 
+
+class ProjectScenarios(Household):
     def assert_ledger(self, project_id):
         """Values equal the event log, and every event has exactly one server revision."""
         for key, initial, value in self.rows(
@@ -166,16 +170,16 @@ class ProjectScenarios(unittest.TestCase):
 
     def test_starting_a_project_never_changes_stock(self):
         item = self.ok(self.ana.post("/api/inventory", json={"type": "yarn", "name": "Wool", "quantity": 5}))
-        before = self.rows("SELECT id, quantity FROM inventory_items"), self.rows("SELECT * FROM inventory_log")
-        self.assertTrue(before[0])
+        before = self.rows("SELECT * FROM stock_balances"), self.rows("SELECT * FROM stock_movements")
+        self.assertEqual(len(before[1]), 1)
         recipe = self.pattern()
         self.project(recipe)
         self.ok(self.ana.post(f"/api/recipes/{recipe}/start", json={}))
         refused = self.ana.post(f"/api/recipes/{recipe}/start",
-                                json={"inventory_item_id": item.get("id") or before[0][0][0], "skeins_used": 2})
+                                json={"inventory_item_id": item["id"], "skeins_used": 2})
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(len(self.read_all(recipe)), 2)
-        self.assertEqual(before, (self.rows("SELECT id, quantity FROM inventory_items"), self.rows("SELECT * FROM inventory_log")))
+        self.assertEqual(before, (self.rows("SELECT * FROM stock_balances"), self.rows("SELECT * FROM stock_movements")))
 
     def read_all(self, recipe):
         return self.ok(self.ana.get("/api/projects", params={"recipe_id": recipe}))["projects"]
@@ -478,6 +482,12 @@ class ProjectScenarios(unittest.TestCase):
             ("POST", "/render-pages", None), ("POST", "/earlier-progress", None), ("POST", "/counter-events", event),
             ("POST", "/counters", {"key": f"extra-{new_id()}", "label": "x"}), ("DELETE", "/counters/row", None),
             ("PUT", "/notes", {"base_revision": 1, "body": "x"}), ("PUT", "/position", {"base_revision": 0, "page": 1}),
+            ("GET", "/materials", None), ("GET", "/materials.csv", None),
+            ("PUT", "/materials/lot", {"operation_id": new_id(), "quantity": "1", "expected": "0"}),
+            ("POST", "/materials/lot/use", {"operation_id": new_id(), "quantity": "1"}),
+            ("POST", "/materials/lot/return", {"operation_id": new_id(), "quantity": "1"}),
+            ("POST", "/needs", {"operation_id": new_id(), "name": "x", "unit": "g", "quantity": "1"}),
+            ("PUT", "/needs/need", {"version": 1, "name": "x", "unit": "g", "quantity": "1"}), ("DELETE", "/needs/need", None),
         ]
         covered = {(method, route.path) for route in app.routes for method in getattr(route, "methods", ())
                    if getattr(route, "path", "").startswith("/api/projects/{project_id}")}

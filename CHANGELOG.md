@@ -4,6 +4,15 @@
 
 ### Added
 
+- Household stash for yarn lots, hooks, tools and supplies, with exact amounts, units, dye
+  lots, places, prices with currency, and a history in which every change can be undone.
+- Materials per project: hold yarn without using it, record use, give back leftovers, and
+  compare what the pattern needs with what is there.
+- Shopping list for the household. Only a recorded receipt changes the stash.
+- Suggestions for similar yarn, with the reasons and the missing label data.
+- Calculators for size from a swatch, another gauge, even increases and decreases, yarn
+  needed and hook sizes.
+- CSV downloads of the stash, a project's materials and the shopping list.
 - Offline use: keep chosen projects on a device, start the app and work without a
   connection, and send the changes later without counting anything twice.
 - The app can be installed from browsers that support it, and updates only when you agree.
@@ -29,6 +38,11 @@
 
 ### Changed
 
+- Taking more from the stash than there is, or than is free, is refused. It used to stop at
+  zero while the history recorded the full amount.
+- Finishing or deleting a project releases the material it holds.
+- Yarn, colours and stash entries that are in use or have a history cannot be deleted.
+- Statistics add amounts per unit and prices per currency, instead of mixing them.
 - Missing app files answer "not found" instead of the app's page, and personal data
   is marked so that browsers do not cache it.
 - Starting a project no longer deducts stock or asks for yarn. Requests to the old
@@ -48,6 +62,7 @@
 
 ### Fixed
 
+- The calculator for even decreases gave instructions that did not add up.
 - PDFs that use Helvetica, Times or Courier without embedding them no longer show
   blank pages. Symbol and ZapfDingbats remain unsupported.
 - Session tokens in old-style file links no longer reach the access log or the

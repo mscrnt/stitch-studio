@@ -23,6 +23,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
+import { amount } from '../stash/parts.tsx';
 import { fetchStats, resetAIStats } from '../utils/api';
 import { getLanguageLocale } from '../utils/translations';
 import './StatisticsPage.css';
@@ -77,7 +78,7 @@ function BreakdownBar({ label, value, max, tone = 'accent' }) {
 }
 
 export default function StatisticsPage() {
-  const { t, user, language, currencySymbol } = useApp();
+  const { t, user, language } = useApp();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [aiRange, setAiRange] = useState('all');
@@ -108,13 +109,10 @@ export default function StatisticsPage() {
       .format(Number(value) || 0)
   ), [locale]);
 
-  const fmtMoney = useCallback((value) => {
-    const amount = Number(value) || 0;
-    if (!amount) return `${currencySymbol}0`;
-    return `${currencySymbol}${new Intl.NumberFormat(locale, {
-      maximumFractionDigits: 0,
-    }).format(amount)}`;
-  }, [currencySymbol, locale]);
+  // Units and currencies are never added up: each one is shown by itself.
+  const stockTotals = Object.entries(stats?.inventory_totals || {}).map(([unit, value]) => amount(value, unit, t, language)).join(' · ');
+  const stockValues = (stats?.inventory_values || []).map(({ currency, amount }) =>
+    Number(amount).toLocaleString(getLanguageLocale(language), { style: 'currency', currency })).join(' · ');
 
   const toolBreakdown = useMemo(() => {
     const counts = stats?.tool_categories || {};
@@ -191,7 +189,7 @@ export default function StatisticsPage() {
               icon={<Package size={22} />}
               label={t('statsInventory')}
               value={fmtNum(stats.inventory_items)}
-              sub={`${fmtNum(stats.inventory_total_quantity)} ${t('statsTotalPieces')}`}
+              sub={stockTotals}
               tone="sage"
             />
             <StatTile
@@ -355,12 +353,13 @@ export default function StatisticsPage() {
                 <div>
                   <Wrench size={17} />
                   <strong>{fmtNum(stats.inventory_tool_items)}</strong>
-                  <span>{t('statsTools')}</span>
+                  <span>{t('statsToolMixTitle')}</span>
                 </div>
               </div>
               <div className="stats-inventory-strip">
                 <span>{t('statsLowStock')}: <strong>{fmtNum(stats.inventory_low_stock)}</strong></span>
-                <span>{t('statsValue')}: <strong>{fmtMoney(stats.inventory_value_estimate)}</strong></span>
+                <span>{t('statsValue')}: <strong>{stockValues || '–'}</strong></span>
+                {stats.inventory_without_value > 0 && <span>{t('statsWithoutValue')}: <strong>{fmtNum(stats.inventory_without_value)}</strong></span>}
               </div>
             </article>
 

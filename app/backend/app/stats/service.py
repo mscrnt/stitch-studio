@@ -1,6 +1,7 @@
 """Application and AI usage statistics endpoints."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.inventory.service import stock_summary
 
 AI_STATS_RANGES = {
     "24h": timedelta(hours=24),
@@ -120,27 +121,12 @@ def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_us
         "SELECT COUNT(*) as value FROM inventory_items WHERE type='yarn'"
     )
     inventory_tool_items = scalar(
-        "SELECT COUNT(*) as value FROM inventory_items WHERE type='tool'"
+        "SELECT COUNT(*) as value FROM inventory_items WHERE type<>'yarn'"
     )
-    inventory_total_quantity = scalar(
-        "SELECT COALESCE(SUM(quantity), 0) as value FROM inventory_items"
-    )
-    inventory_low_stock = scalar(
-        "SELECT COUNT(*) as value FROM inventory_items WHERE quantity <= 1"
-    )
-    inventory_value_estimate = scalar("""
-        SELECT COALESCE(SUM(
-            CASE
-                WHEN TRIM(purchase_price) = '' THEN 0
-                ELSE CAST(REPLACE(REPLACE(purchase_price, ',', '.'), ' ', '') AS REAL) * quantity
-            END
-        ), 0) as value
-        FROM inventory_items
-    """)
     tool_category_rows = conn.execute("""
         SELECT COALESCE(NULLIF(category, ''), 'other') as category, COUNT(*) as count
         FROM inventory_items
-        WHERE type='tool'
+        WHERE type<>'yarn'
         GROUP BY COALESCE(NULLIF(category, ''), 'other')
     """).fetchall()
     tool_categories = {row["category"]: row["count"] for row in tool_category_rows}
@@ -159,6 +145,7 @@ def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_us
         LIMIT 5
     """).fetchall()
     most_active_users = [dict(row) for row in active_user_rows]
+    inventory_summary = stock_summary(conn)
     ai = _ai_usage_stats(conn, ai_range)
     total_sessions = active + finished
     conn.close()
@@ -182,14 +169,12 @@ def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_us
         "yarn_colours": yarn_colours,
         "inventory_yarn_items": inventory_yarn_items,
         "inventory_tool_items": inventory_tool_items,
-        "inventory_total_quantity": inventory_total_quantity,
-        "inventory_low_stock": inventory_low_stock,
-        "inventory_value_estimate": round(float(inventory_value_estimate), 2),
+        **inventory_summary,
         "tool_categories": {
-            "needle": tool_categories.get("needle", 0),
-            "tool": tool_categories.get("tool", 0),
-            "notion": tool_categories.get("notion", 0),
-            "other": tool_categories.get("other", 0),
+            "needle": tool_categories.pop("needle", 0) + tool_categories.pop("hook", 0),
+            "tool": tool_categories.pop("tool", 0),
+            "notion": tool_categories.pop("notion", 0),
+            "other": sum(tool_categories.values()),
         },
         "most_active_users": most_active_users,
         "ai": ai,
