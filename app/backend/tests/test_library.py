@@ -41,7 +41,7 @@ class LibraryTests(StorageCase):
         self.start()
         after = self.dump()
         for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_revisions", "import_queue"}:
-            self.assertEqual(after[table], before[1][table], table)
+            self.assert_kept(after, before[1], table)
         for table, added in (("pattern_revisions", {"facts_json": "{}"}), ("import_queue", {"user_id": ""})):
             self.assertEqual(after[table], [{**row, **added} for row in before[1][table]], table)
         self.assertEqual(after["schema_migrations"][:3], before[1]["schema_migrations"])

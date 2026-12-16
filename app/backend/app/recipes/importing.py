@@ -7,7 +7,6 @@ that person has confirmed it, and giving up removes every trace.
 A pattern's folder has a note in it while it is being made or renamed. recover() uses the
 note at startup to finish or undo what a stopped server left behind.
 """
-import io
 import json
 import re
 import shutil
@@ -25,6 +24,7 @@ from app.auth.service import get_current_user
 from app.core import outbound, webdata
 from app.core.foundation import MAX_IMAGE_BYTES, MAX_PDF_BYTES, MAX_TEXT_BYTES, _log_user_action, _validate_file_magic
 from app.core.paths import DATA_DIR
+from app.inventory import pictures
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, fail
 from app.projects.service import _fields, _text, database
@@ -35,7 +35,6 @@ from app.recipes.repository import _get_recipe_full, _save_cats_tags, _unique_re
 NOTE = ".import.json"
 TEXT_TYPES = {".txt": ("text", "text/plain"), ".md": ("markdown", "text/markdown"), ".markdown": ("markdown", "text/markdown")}
 MAX_TITLE = 300
-MAX_IMAGE_PIXELS = 100_000_000
 WEB_TYPES = {"text/html": 5 * 1024 * 1024, "application/xhtml+xml": 5 * 1024 * 1024, "application/pdf": MAX_PDF_BYTES,
              "image/jpeg": MAX_IMAGE_BYTES, "image/png": MAX_IMAGE_BYTES, "image/webp": MAX_IMAGE_BYTES,
              "text/plain": MAX_TEXT_BYTES, "text/markdown": MAX_TEXT_BYTES}
@@ -47,18 +46,6 @@ _asked: dict[str, deque] = defaultdict(deque)
 
 
 # ── Checking ─────────────────────────────────────────────────────────────────
-
-def _check_image(data: bytes, name: str) -> None:
-    from PIL import Image
-
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            if image.width * image.height > MAX_IMAGE_PIXELS:
-                raise ValueError
-            image.verify()
-    except Exception:
-        fail(400, "unreadable_file", f"This picture cannot be read: {name}", file=name)
-
 
 def check(files: list[tuple[str, bytes]]) -> tuple[str, list[dict]]:
     """The kind of pattern these files make, and the files with their working names. Nothing is stored yet.
@@ -92,7 +79,7 @@ def check(files: list[tuple[str, bytes]]) -> tuple[str, list[dict]]:
         elif not _validate_file_magic(data, suffix):
             fail(400, "unreadable_file", f"File content does not match extension: {name}", file=name)
         elif kind == "image":
-            _check_image(data, name)
+            pictures.check(data, name)
         incoming.append({"kind": kind, "filename": name, "media_type": media_type, "data": data,
                          "stored_as": "recipe.pdf" if kind == "pdf" else library.safe_file_name(name, taken) if kind == "image" else ""})
     kinds = {"text" if item["kind"] == "markdown" else item["kind"] for item in incoming}

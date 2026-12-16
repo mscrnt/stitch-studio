@@ -12,8 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import HTTPException
-
+from app.core.errors import fail
 from app.core.paths import DATA_DIR, DATA_ROOT
 from app.recipes import files as library
 
@@ -30,10 +29,6 @@ SOURCE_LOCK = library.IMAGE_PDF_CONVERSION_LOCK
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def fail(status: int, code: str, message: str, **extra):
-    raise HTTPException(status_code=status, detail={"code": code, "message": message, **extra})
 
 
 def blob_path(sha256: str) -> Path:

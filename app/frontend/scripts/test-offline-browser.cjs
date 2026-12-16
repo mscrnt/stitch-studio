@@ -13,6 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { setUp, addMember } = require('./accounts.cjs');
 
 const [target, fixture, output, container, wanted] = process.argv.slice(2);
 const owner = { username: 'offline-owner', password: 'disposable-offline-password' };
@@ -277,9 +278,7 @@ async function main() {
 
   try {
     await scenario('setup: one pattern, three projects', async () => {
-      await page.locator('#setup-username').fill(owner.username);
-      await page.locator('#setup-password').fill(owner.password);
-      await page.locator('#setup-confirm').fill(owner.password);
+      await setUp(page, owner);
       await page.locator('.login-btn').click();
       await page.locator('.app-shell').waitFor();
       const csrf = decodeURIComponent((await context.cookies(base)).find(cookie => cookie.name === 'knitting_csrf').value);
@@ -291,7 +290,7 @@ async function main() {
       for (const name of ['Blue', 'Green', 'Red']) {
         ids[name] = (await api(page, 'POST', '/api/projects', { recipe_id: recipe, name, status: 'active', creation_key: `creation-${name}-key` })).id;
       }
-      await api(page, 'POST', '/api/admin/users', member);
+      await addMember(page, base, member);
       assert.equal(new Set(database('SELECT DISTINCT revision_id FROM project_sessions').flat()).size, 1, 'all pinned to one revision');
     });
 
@@ -544,6 +543,9 @@ async function main() {
       await dialog(page, 'Unreadable changes').locator('pre', { hasText: 'damaged-00001' }).waitFor();
       await dialog(page, 'Unreadable changes').getByRole('button', { name: 'Remove them' }).click();
       await connect(context);
+      // Nobody wrote down whether the library was restored since then, so a different text on the server is a question.
+      await openProject(page, 'Green');
+      await page.locator('.notes-panel').getByRole('button', { name: 'Keep mine' }).click();
       await poll(async () => (await stored(page)).outbox.length + (await stored(page)).drafts.length === 0, 'old work is sent');
       assert.deepEqual(assertLedger(ids.Green).slice(-3).map(event => event[0]), old.map(item => item.id));
       assert.equal(countersOf(ids.Green).stitch, 3);
@@ -587,6 +589,75 @@ async function main() {
       assert.deepEqual([notesOf(ids.Blue)[0], placeOf(ids.Blue)[0]], ['From the tablet\n\nFrom the train', 'On the train']);
       assertLedger(ids.Blue);
       await device.context().close();
+    });
+
+    await scenario('the library goes back to a backup under open pages and kept copies', async () => {
+      // What a restore does to the records, without its steps: scripts/smoke_compose.py --suite household takes those.
+      const green = ids.Blue, restored = { body: 'In the backup', section: 'Backup sleeve' };
+      const [library] = database("SELECT value FROM app_settings WHERE key='library_id'")[0];
+      const { row = 0 } = countersOf(green), [{ length }, [, notesAt]] = [eventsOf(green), notesOf(green)];
+      const at = database('SELECT counter_revision, version, name FROM project_sessions WHERE id=?', green)[0];
+      await page.locator('.offline-control[data-keep="ready"]').waitFor();
+      const second = await visit(context), deaf = await faulty(context, { deaf: true });   // the last one hears nothing from the others
+      await openProject(second, 'Blue');
+      await openProject(deaf, 'Blue');
+      await press(page, 'row', 'add one', 3);
+      for (const text of ['one', 'two', 'three']) { await notes(page).fill(text); await notes(page).blur(); await state(page, 'saved'); await poll(() => notesOf(green)[0] === text, text); }
+      await shows(second, 'row', row + 3);
+      await poll(async () => (await stored(page)).kept.find(item => item.project === green).detail?.notes.body === 'three', 'the kept copy is ahead');
+      database('DELETE FROM project_counter_events WHERE id IN (SELECT id FROM project_counter_events WHERE project_id=? ORDER BY id DESC LIMIT 3)', green);
+      database("UPDATE project_counters SET value=? WHERE project_id=? AND key='row'", row, green);
+      database('UPDATE project_sessions SET counter_revision=?, version=?, name=? WHERE id=?', ...at.slice(0, 2), 'Blue again', green);
+      // The same number that this browser has, and other words: only the name of the library tells them apart.
+      database('UPDATE project_notes SET body=? WHERE project_id=?', restored.body, green);
+      database('UPDATE project_positions SET section=? WHERE project_id=?', restored.section, green);
+      database("UPDATE app_settings SET value='another-library' WHERE key='library_id'");
+      assert.equal(eventsOf(green).length, length);
+
+      await notes(second).fill('Written over old words');
+      await notes(second).blur();
+      for (const tab of [second, page]) {
+        await heading(tab, 'Blue again').waitFor();
+        await shows(tab, 'row', row);
+        await tab.locator('.notes-panel .project-question', { hasText: restored.body }).waitFor();
+        assert.equal(await notes(tab).inputValue(), 'Written over old words');
+        assert.equal(await section(tab).inputValue(), restored.section);
+      }
+      assert.deepEqual([notesOf(green)[0], notesOf(green)[1]], [restored.body, notesAt + 3], 'nothing was saved over it');
+      await press(page, 'row', 'add one');
+      for (const tab of [second, page]) await shows(tab, 'row', row + 1);
+      await second.getByRole('button', { name: 'Keep both' }).click();
+      for (const tab of [second, page]) await state(tab, 'saved');
+      assert.equal(notesOf(green)[0], `${restored.body}\n\nWritten over old words`);
+      assertLedger(green);
+      await page.locator('.offline-control[data-keep="ready"]').waitFor();
+      await poll(async () => {
+        const { detail } = (await stored(page)).kept.find(item => item.project === green);
+        return detail?.name === 'Blue again' && detail.notes.body === notesOf(green)[0] && detail.counters.items.find(item => item.key === 'row').value === row + 1;
+      }, 'the kept copy is the restored project');
+      // It still shows the old place and has its number, which is also the number of the restored one.
+      await heading(deaf, /^Blue(?! again)/).waitFor();
+      await section(deaf).fill('Sleeve from before');
+      await section(deaf).blur();
+      await heading(deaf, 'Blue again').waitFor();
+      await deaf.locator('.workbench-messages .project-question', { hasText: restored.section }).waitFor();
+      assert.equal(placeOf(green)[0], restored.section);
+      await deaf.getByRole('button', { name: 'Stay here' }).click();
+      await poll(() => placeOf(green)[0] === 'Sleeve from before', 'the decision is saved');
+      await deaf.close();
+      await second.close();
+
+      // For what follows: the old name and count again. Going back is the same thing once more.
+      await counter(page, 'row').getByRole('button', { name: /undo/ }).click();
+      await state(page, 'saved');
+      await poll(() => countersOf(green).row === row, 'the click is undone');
+      const blue = await api2(page, 'GET', `/api/projects/${green}`);
+      await api2(page, 'PUT', `/api/projects/${green}`, { version: blue.version, name: 'Blue' });
+      database("UPDATE app_settings SET value=? WHERE key='library_id'", library);
+      await page.reload();
+      await heading(page, 'Blue').waitFor();
+      await page.locator('.offline-control[data-keep="ready"]').waitFor();
+      await state(page, 'saved');
     });
 
     await scenario('refused clicks wait for a decision and block nothing', async () => {

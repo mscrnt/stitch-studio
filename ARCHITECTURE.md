@@ -277,3 +277,54 @@ session/reset tokens, configuration or credentials. Scans do not magically becom
 text or structured crochet instructions. Exporting does not mutate revisions,
 stock, project progress or offline pending work. Full backup/restore remains
 ST-006, including stock pictures and strict preview-expiry follow-ups.
+
+## ADR-009: household recovery and consistent backups
+
+ST-006 reuses existing accounts, sessions and administrator screens. One shared
+new-password policy applies to setup/create/change/reset/local recovery (retain
+setup's minimum of 12 characters; accept existing passwords at login until they
+are changed). Handle the password hash's UTF-8 byte limit explicitly without
+silent truncation. Never retain or log plaintext temporary credentials.
+
+P0 recovery does not require SMTP. An administrator issues a temporary credential
+or expiring single-use reset grant, revokes the target's existing normal/challenge
+sessions and older reset grants, and requires a new permanent password before
+ordinary authenticated API/file access resumes. Audit actor/target/action without
+secrets. Password change and account disablement also revoke applicable sessions;
+last-admin protections and a local-server recovery CLI prevent accidental lockout.
+Do not turn an anonymous forgot-password request into a password change. Optional
+SMTP recovery remains ST-105; inherited unsafe flows must be disabled/replaced
+rather than left reachable behind a hidden screen.
+
+Authentication/authorization is enforced in services and all compatibility paths.
+Shared library/inventory remains household-visible; projects, offline work and
+staged imports retain their existing user boundaries. A revoked server session
+cannot synchronize until the same user reauthenticates and completes any required
+password change. Existing offline copies cannot be remotely erased; do not claim
+that server revocation removes data already on another browser profile.
+
+Verified recovery backups are separate from ordinary user exports. Capture one
+SQLite backup-API snapshot and every referenced irreplaceable asset under a
+reviewed consistency boundary shared with asset writers/deleters. Include exact
+originals, pinned revision blobs, legacy pattern files, yarn/stock pictures and
+branding plus persisted domain/settings data. Manifest schema/version, sizes and
+hashes identify the snapshot; temporary work/logs and recursive prior backups are
+excluded. Account hashes/TOTP/settings can make these archives sensitive: only
+administrators manage/download them. Never include host .env/.secrets, agent
+runtime or external service connection-session files. Document exact contents.
+
+Manual and scheduled local backups use the same bounded streaming implementation,
+with persisted configuration/retention and honest success/failure status. Retention
+runs only after success and affects only validated managed backup entries.
+
+P0 restore is an explicit offline CLI into a fresh empty data directory/volume,
+with an administrator validation/preview UI and clear cutover instructions. A
+restore validates a staged archive, database integrity/schema, entry paths/types,
+limits and all asset hashes before producing a ready target. Reject a populated
+or live target; do not implement a partly atomic in-place replacement. The old
+volume and a verified pre-cutover backup remain the recovery copy until the owner
+accepts the restored installation. On failure, the original installation is
+untouched and an incomplete new target is not presented as ready. Boot the new
+installation in isolation, invalidate restored sessions/challenges/reset grants,
+and require sign-in; document intentional exclusions requiring reconfiguration.
+Target-location changes and real restore/deployment still require owner approval.

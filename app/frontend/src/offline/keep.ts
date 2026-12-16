@@ -17,6 +17,8 @@ export interface KeepState {
 
 const NOTHING: KeepState = { state: 'none', reason: null, done: 0, total: 0, bytes: 0 };
 const running = new Map<string, AbortController>();
+/** Resolves when a download has ended, however it ended. */
+const ending = new Map<string, Promise<void>>();
 const lockName = (user: string, project: string) => `stitch-keep:${user}:${project}`;
 
 const sha256 = async (data: ArrayBuffer) =>
@@ -83,12 +85,34 @@ async function download(user: string, project: string, attempt: string, signal: 
   if (!await shellReady()) throw new KeepError('shell');
   signal.throwIfAborted();
   // Progress made during the download belongs in the copy as well.
-  await keep({ state: 'ready', detail: await loadProject(project).catch(() => detail), saved_at: Date.now() });
+  await keep({ state: 'ready', detail: await loadProject(project).catch(() => detail), saved_at: Date.now(), renew: false });
 }
 
-export async function keepOffline(project: string): Promise<void> {
+/** After the library was restored: fetch the kept projects again. What this browser has of their files is used where it is still the same. */
+export async function renewKept(user: string): Promise<void> {
+  const rows = await deviceStore.allKept(user).catch(() => []);
+  for (const { project } of rows.filter(row => row.renew && (row.state === 'downloading' || row.reason === 'network'))) {
+    if (currentUser() !== user) return;
+    try {
+      await loadProject(project);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) await removeKept(project).catch(() => undefined);   // it was made after the backup
+      continue;
+    }
+    await ending.get(project);
+    await keepOffline(project);
+  }
+}
+
+export function keepOffline(project: string): Promise<void> {
   const user = currentUser();
-  if (!user || running.has(project) || shellObstacle()) return;
+  if (!user || running.has(project) || shellObstacle()) return Promise.resolve();
+  const work = fetchAll(user, project);
+  ending.set(project, work);
+  return work;
+}
+
+async function fetchAll(user: string, project: string): Promise<void> {
   const control = new AbortController();
   running.set(project, control);
   failures.delete(project);

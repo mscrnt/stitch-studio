@@ -38,11 +38,12 @@ export interface Status {
 }
 export const status = new Signal<Status>({ online: true, ended: false, storage: null, unreadable: [] });
 
-export type SignInReason = 'ended' | 'offline' | 'sign_out_pending' | 'not_cleared' | null;
+export type SignInReason = 'change_password' | 'ended' | 'offline' | 'sign_out_pending' | 'not_cleared' | null;
 export type Identity =
   | { kind: 'user'; user: Profile; local: boolean }
   | { kind: 'setup' }
   | { kind: 'sign_in'; reason: SignInReason; waiting: boolean };
+export interface SignInNote { reason: SignInReason; waiting: boolean }
 
 const noteStorage = (error: unknown) => {
   const problem = error instanceof StoreError ? error.problem : 'failed';
@@ -66,6 +67,9 @@ async function ask(path: string, init: RequestInit = {}, timeout = 8_000): Promi
 }
 
 const isProfile = (data: unknown): data is Profile => typeof (data as Profile | null)?.id === 'string' && typeof (data as Profile).username === 'string';
+
+/** Signed in with a temporary password. Until it is replaced the server gives this person nothing, and neither does this device. */
+const mustChange = (data: unknown): boolean => (data as { must_change_password?: boolean } | null)?.must_change_password === true;
 
 // ── Signing out ────────────────────────────────────────────────────────────
 
@@ -174,16 +178,17 @@ export async function identify(): Promise<Identity> {
     const me = setup.kind === 'unreachable' ? setup
       : setup.kind === 'ok' && (setup.data as { setup_required?: boolean }).setup_required ? null : await ask('/auth/me');
     if (me === null) { status.set({ online: true }); return { kind: 'setup' }; }
-    if (me.kind === 'ok' && isProfile(me.data)) {
+    const temporary = me.kind === 'ok' && mustChange(me.data);
+    if (me.kind === 'ok' && !temporary && isProfile(me.data)) {
       if (await remember(me.data, asked)) return { kind: 'user', user: me.data, local: false };
       continue;   // signed out in another window while we asked
     }
-    if (me.kind === 'denied') {
+    if (me.kind === 'denied' || temporary) {
       status.set({ online: true });
-      try { localStorage.removeItem('knitting_token'); } catch { /* not stored */ }
+      if (!temporary) try { localStorage.removeItem('knitting_token'); } catch { /* not stored */ }
       // Unless somebody signed in while this answer was on the way: it was about the session before that.
       if (stored?.user && current === before) await deviceStore.deny().catch(noteStorage);
-      return { kind: 'sign_in', reason: reasonFor(stored?.user ? 'ended' : null), waiting: Boolean(stored?.waiting) };
+      return { kind: 'sign_in', reason: temporary ? 'change_password' : reasonFor(stored?.user ? 'ended' : null), waiting: Boolean(stored?.waiting) };
     }
     status.set({ online: false });
     again();   // the browser only reports its own connection, not that the server is back
@@ -209,6 +214,8 @@ let current: string | null = null;
 let probing: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let failures = 0;
+/** The library was restored from a backup, and the pages still show what was there before. */
+let restored = false;
 let report: (identity: Identity) => void = () => undefined;
 let returned: () => void = () => undefined;
 
@@ -238,7 +245,7 @@ async function probe(): Promise<void> {
   if (me.kind === 'unreachable') { status.set({ online: false }); again(); return; }
   failures = 0;
   const wasOffline = !status.get().online;
-  if (me.kind === 'denied') {
+  if (me.kind === 'denied' || mustChange(me.data)) {
     status.set({ online: true, ended: true });
     await deviceStore.deny().catch(() => undefined);
     return;
@@ -246,7 +253,8 @@ async function probe(): Promise<void> {
   if (!isProfile(me.data)) { status.set({ online: false }); again(); return; }
   const wasEnded = status.get().ended;
   if (!await remember(me.data, asked)) { report(await identify()); return; }
-  if (me.data.id !== user || wasOffline) report({ kind: 'user', user: me.data, local: false });
+  if (me.data.id !== user || wasOffline || restored) report({ kind: 'user', user: me.data, local: false });
+  restored = false;
   if (me.data.id === user && (wasOffline || wasEnded)) returned();
 }
 
@@ -266,6 +274,7 @@ export function watchSession(onIdentity: (identity: Identity) => void, onReturn:
   };
   const network = () => void checkConnection();
   const unwatch = deviceStore.watch(message => {
+    if (message.topic === 'library' && current !== null) { restored = true; void checkConnection(); }
     if (message.topic !== 'session') return;
     // Another window signed out, or somebody else signed in there.
     void deviceStore.session().catch(() => null).then(async stored => {

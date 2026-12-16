@@ -11,8 +11,8 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Complete: 73884a2 |
 | ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Complete: 5c50688 |
 | ST-004A | P0 | Phone barcode scanning, existing-stash lookup and reviewed retailer product/link imports | ST-004 | Dec 19 | Complete: 928419e |
-| ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Planned |
-| ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Planned |
+| ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Complete: 907daab |
+| ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Review approved; local finalization pending |
 | ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Planned |
 | ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Planned |
 | ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008 | Dec 24–25 | Planned |

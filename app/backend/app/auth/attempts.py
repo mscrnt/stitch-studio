@@ -1,0 +1,42 @@
+"""How often somebody may guess. Kept in memory: a restart forgets it, and each guess still costs a slow hash."""
+import ipaddress
+import threading
+import time
+
+WINDOW = 15 * 60
+MOST = 10
+_attempts: dict[str, list[tuple[float, str]]] = {}
+_lock = threading.Lock()
+
+
+def _place(ip: str) -> str:
+    """One household has a whole IPv6 network, so that counts as one place."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    return str(ipaddress.ip_network((address, 64), strict=False)) if address.version == 6 else ip
+
+
+def start(ip: str, username: str) -> bool:
+    """Counts before the password is looked at, so that many guesses at the same time do not slip through."""
+    now, place = time.time(), _place(ip)
+    with _lock:
+        for key in [key for key, items in _attempts.items() if items[-1][0] < now - WINDOW]:
+            del _attempts[key]
+        recent = [item for item in _attempts.get(place, []) if item[0] > now - WINDOW]
+        if len(recent) >= MOST:
+            return False
+        _attempts[place] = [*recent, (now, username.casefold())]
+        return True
+
+
+def succeeded(ip: str, username: str) -> None:
+    """Forgets the guesses for this account only: signing in to one's own gives no new guesses at somebody else's."""
+    place = _place(ip)
+    with _lock:
+        left = [item for item in _attempts.get(place, []) if item[1] != username.casefold()]
+        if left:
+            _attempts[place] = left
+        else:
+            _attempts.pop(place, None)

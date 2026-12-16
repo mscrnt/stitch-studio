@@ -1,8 +1,40 @@
 """Yarn catalogue, colour variants, yarn images, and URL scraping workflows."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
-from app.core import outbound
-from app.inventory import products
+from app.core import assets, outbound
+from app.core.database import database
+from app.inventory import pictures, products
+
+PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+def _photo(upload: UploadFile) -> tuple[str, bytes]:
+    """The extension and content of a photo that can be kept."""
+    ext = Path(upload.filename or "").suffix.lower()
+    if ext not in IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Only jpg, png, webp images are accepted")
+    data = upload.file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image file too large (max 20 MB)")
+    if not _validate_file_magic(data, ext):
+        raise HTTPException(status_code=400, detail="File content does not match its extension")
+    pictures.check(data, "photo")
+    return ext, data
+
+
+def _inside(yarn_id: str, recorded: str) -> Optional[Path]:
+    """Where a recorded photo is. Records are only followed into the folder of their own yarn."""
+    folder = (YARN_DIR / yarn_id).resolve()
+    path = (YARN_DIR / recorded).resolve()
+    return path if recorded and folder.parent == YARN_DIR.resolve() and path.is_relative_to(folder) and path != folder else None
+
+
+def _remove_others(kept: Path) -> None:
+    """A photo of another type that was there before. Hold PHOTOS, after the commit."""
+    for ext in IMAGE_EXTS:
+        if ext != kept.suffix:
+            kept.with_suffix(ext).unlink(missing_ok=True)
+
 
 def _yarn_to_dict(row, conn) -> dict:
     d = dict(row)
@@ -70,7 +102,32 @@ def get_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
     return result
 
 
-async def create_yarn(
+_TEXTS = ("name", "colour", "wool_type", "yardage", "needles", "tension", "origin", "seller", "price_per_skein", "product_info")
+
+
+def _save_yarn(yarn_id: Optional[str], values: dict, image: Optional[UploadFile]) -> dict:
+    photo = _photo(image) if image and image.filename else None
+    new, yarn_id = yarn_id is None, yarn_id or str(uuid.uuid4())
+    with assets.PHOTOS:
+        with database(write=True) as conn:
+            if not new and not conn.execute("SELECT 1 FROM yarns WHERE id=?", (yarn_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Yarn not found")
+            if photo:
+                dest = YARN_DIR / yarn_id / f"yarn{photo[0]}"
+                assets.replace(dest, photo[1])
+                values["image_path"] = f"{yarn_id}/{dest.name}"
+            if new:
+                values |= {"id": yarn_id, "created_date": datetime.utcnow().isoformat()}
+                conn.execute(f"INSERT INTO yarns ({','.join(values)}) VALUES ({','.join('?' * len(values))})", tuple(values.values()))
+            else:
+                conn.execute(f"UPDATE yarns SET {','.join(f'{key}=?' for key in values)} WHERE id=?", (*values.values(), yarn_id))
+            result = _yarn_to_dict(conn.execute("SELECT * FROM yarns WHERE id=?", (yarn_id,)).fetchone(), conn)
+        if photo:
+            _remove_others(dest)
+    return result
+
+
+def create_yarn(
     name:            str            = Form(...),
     colour:          str            = Form(""),
     wool_type:       str            = Form(""),
@@ -87,36 +144,11 @@ async def create_yarn(
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="name is required")
-    yarn_id  = str(uuid.uuid4())
-    img_path = ""
-    if image and image.filename:
-        ext = Path(image.filename).suffix.lower()
-        if ext not in IMAGE_EXTS:
-            raise HTTPException(status_code=400, detail="Only jpg, png, webp images are accepted")
-        file_data = await image.read()
-        if len(file_data) > MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=413, detail="Image file too large (max 20 MB)")
-        if not _validate_file_magic(file_data, ext):
-            raise HTTPException(status_code=400, detail="File content does not match its extension")
-        yarn_dir = YARN_DIR / yarn_id
-        yarn_dir.mkdir(parents=True, exist_ok=True)
-        dest = yarn_dir / f"yarn{ext}"
-        with open(dest, "wb") as fh:
-            fh.write(file_data)
-        img_path = f"{yarn_id}/yarn{ext}"
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO yarns (id,name,colour,wool_type,yardage,needles,tension,origin,seller,price_per_skein,product_info,image_path,created_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (yarn_id, name, colour, wool_type, yardage, needles, tension, origin,
-         seller, price_per_skein, product_info, img_path, datetime.utcnow().isoformat())
-    )
-    conn.commit()
-    result = _yarn_to_dict(conn.execute("SELECT * FROM yarns WHERE id=?", (yarn_id,)).fetchone(), conn)
-    conn.close()
-    return result
+    given = locals()
+    return _save_yarn(None, {key: given[key] for key in _TEXTS}, image)
 
 
-async def update_yarn(
+def update_yarn(
     yarn_id:         str,
     name:            str            = Form(""),
     colour:          str            = Form(""),
@@ -131,78 +163,42 @@ async def update_yarn(
     image:           Optional[UploadFile] = File(None),
     current_user:    dict           = Depends(get_current_user)
 ):
-    conn = get_db()
-    if not conn.execute("SELECT id FROM yarns WHERE id=?", (yarn_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Yarn not found")
-    if image and image.filename:
-        ext = Path(image.filename).suffix.lower()
-        if ext not in IMAGE_EXTS:
-            conn.close()
-            raise HTTPException(status_code=400, detail="Only jpg, png, webp images are accepted")
-        file_data = await image.read()
-        if len(file_data) > MAX_IMAGE_BYTES:
-            conn.close()
-            raise HTTPException(status_code=413, detail="Image file too large (max 20 MB)")
-        if not _validate_file_magic(file_data, ext):
-            conn.close()
-            raise HTTPException(status_code=400, detail="File content does not match its extension")
-        yarn_dir = YARN_DIR / yarn_id
-        yarn_dir.mkdir(parents=True, exist_ok=True)
-        dest = yarn_dir / f"yarn{ext}"
-        with open(dest, "wb") as fh:
-            fh.write(file_data)
-        img_path = f"{yarn_id}/yarn{ext}"
-        conn.execute(
-            "UPDATE yarns SET name=?,colour=?,wool_type=?,yardage=?,needles=?,tension=?,origin=?,seller=?,price_per_skein=?,product_info=?,image_path=? WHERE id=?",
-            (name, colour, wool_type, yardage, needles, tension, origin, seller,
-             price_per_skein, product_info, img_path, yarn_id)
-        )
-    else:
-        conn.execute(
-            "UPDATE yarns SET name=?,colour=?,wool_type=?,yardage=?,needles=?,tension=?,origin=?,seller=?,price_per_skein=?,product_info=? WHERE id=?",
-            (name, colour, wool_type, yardage, needles, tension, origin, seller,
-             price_per_skein, product_info, yarn_id)
-        )
-    conn.commit()
-    result = _yarn_to_dict(conn.execute("SELECT * FROM yarns WHERE id=?", (yarn_id,)).fetchone(), conn)
-    conn.close()
-    return result
+    given = locals()
+    return _save_yarn(yarn_id, {key: given[key] for key in _TEXTS}, image)
 
 
 def _refuse_used_yarn(conn, column: str, value: str) -> None:
     """Stock and projects keep pointing at their yarn, so it stays while they do."""
     for table in ("inventory_items", "project_sessions"):
         if conn.execute(f"SELECT 1 FROM {table} WHERE {column}=?", (value,)).fetchone():
-            conn.rollback()
-            conn.close()
             raise HTTPException(status_code=409, detail={
                 "code": "yarn_in_use", "message": "This is used by your stock or by a project, so it cannot be deleted"})
 
 
 def delete_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
-    conn     = get_db()
-    yarn_dir = YARN_DIR / yarn_id
-    conn.execute("BEGIN IMMEDIATE")   # nothing can start using it in between
-    _refuse_used_yarn(conn, "yarn_id", yarn_id)
-    conn.execute("DELETE FROM yarn_colours WHERE yarn_id=?", (yarn_id,))
-    conn.execute("DELETE FROM yarns        WHERE id=?",      (yarn_id,))
-    conn.commit()
-    conn.close()
-    if yarn_dir.exists():
-        shutil.rmtree(yarn_dir)
+    with assets.PHOTOS:
+        with database(write=True) as conn:   # nothing can start using it in between
+            if not conn.execute("SELECT 1 FROM yarns WHERE id=?", (yarn_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Yarn not found")
+            _refuse_used_yarn(conn, "yarn_id", yarn_id)
+            conn.execute("DELETE FROM yarn_colours WHERE yarn_id=?", (yarn_id,))
+            conn.execute("DELETE FROM yarns        WHERE id=?",      (yarn_id,))
+        shutil.rmtree(YARN_DIR / yarn_id, ignore_errors=True)
     return {"message": "Yarn deleted"}
 
 
 def get_yarn_image(yarn_id: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    yarn_dir = YARN_DIR / yarn_id
-    for name in ("thumbnail.jpg", "yarn.jpg", "yarn.jpeg", "yarn.png", "yarn.webp"):
-        p = yarn_dir / name
-        if p.exists():
-            mt = "image/jpeg" if name.endswith((".jpg",".jpeg")) else "image/png" if name.endswith(".png") else "image/webp"
-            return FileResponse(str(p), media_type=mt)
-    raise HTTPException(status_code=404, detail="No image")
+    with database() as conn:
+        row = conn.execute("SELECT image_path FROM yarns WHERE id=?", (yarn_id,)).fetchone()
+    return _photo_answer(yarn_id, row)
+
+
+def _photo_answer(yarn_id: str, row) -> FileResponse:
+    path = _inside(yarn_id, row["image_path"]) if row else None
+    if not path or not path.is_file():
+        raise HTTPException(status_code=404, detail="No image")
+    return FileResponse(str(path), media_type=PHOTO_TYPES.get(path.suffix.lower(), "application/octet-stream"))
 
 # ── Yarn colours ──────────────────────────────────────────────────────────────
 
@@ -221,7 +217,7 @@ def add_yarn_colour(yarn_id: str, body: dict = Body(...), current_user: dict = D
     conn      = get_db()
     conn.execute(
         "INSERT INTO yarn_colours (id,yarn_id,name,image_path,price,created_date) VALUES (?,?,?,?,?,?)",
-        (colour_id, yarn_id, name, body.get("image_path",""), body.get("price",""), datetime.utcnow().isoformat())
+        (colour_id, yarn_id, name, "", body.get("price",""), datetime.utcnow().isoformat())   # its photo arrives by upload only
     )
     conn.commit()
     result = dict(conn.execute("SELECT * FROM yarn_colours WHERE id=?", (colour_id,)).fetchone())
@@ -235,8 +231,7 @@ def update_yarn_colour(yarn_id: str, colour_id: str, body: dict = Body(...), cur
         conn.close()
         raise HTTPException(status_code=404, detail="Colour not found")
     conn.execute(
-        "UPDATE yarn_colours SET name=?, image_path=?, price=? WHERE id=?",
-        (body.get("name",""), body.get("image_path",""), body.get("price",""), colour_id)
+        "UPDATE yarn_colours SET name=?, price=? WHERE id=?", (body.get("name",""), body.get("price",""), colour_id)
     )
     conn.commit()
     result = dict(conn.execute("SELECT * FROM yarn_colours WHERE id=?", (colour_id,)).fetchone())
@@ -245,95 +240,55 @@ def update_yarn_colour(yarn_id: str, colour_id: str, body: dict = Body(...), cur
 
 
 def delete_yarn_colour(yarn_id: str, colour_id: str, current_user: dict = Depends(get_current_user)):
-    conn   = get_db()
-    conn.execute("BEGIN IMMEDIATE")
-    colour = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
-    if not colour:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Colour not found")
-    _refuse_used_yarn(conn, "yarn_colour_id", colour_id)
-    image_path = colour["image_path"]
-    conn.execute("DELETE FROM yarn_colours WHERE id=?", (colour_id,))
-    conn.commit()
-    conn.close()
-    if image_path:
-        p = Path(image_path) if Path(image_path).is_absolute() else YARN_DIR / image_path
-        p.unlink(missing_ok=True)
+    with assets.PHOTOS:
+        with database(write=True) as conn:
+            colour = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
+            if not colour:
+                raise HTTPException(status_code=404, detail="Colour not found")
+            _refuse_used_yarn(conn, "yarn_colour_id", colour_id)
+            conn.execute("DELETE FROM yarn_colours WHERE id=?", (colour_id,))
+        if path := _inside(yarn_id, colour["image_path"]):
+            path.unlink(missing_ok=True)
     return {"message": "Colour deleted"}
 
 
-async def upload_colour_image(
+def _save_photo(table: str, row_id: str, dest: Path, photo: tuple[str, bytes], missing: str, where: str = "", *more) -> dict:
+    with assets.PHOTOS:
+        with database(write=True) as conn:
+            if not conn.execute(f"SELECT 1 FROM {table} WHERE id=?{where}", (row_id, *more)).fetchone():
+                raise HTTPException(status_code=404, detail=missing)
+            assets.replace(dest, photo[1])
+            rel_path = dest.relative_to(YARN_DIR).as_posix()
+            conn.execute(f"UPDATE {table} SET image_path=? WHERE id=?", (rel_path, row_id))
+        _remove_others(dest)
+    return {"image_path": rel_path}
+
+
+def upload_colour_image(
     yarn_id:   str,
     colour_id: str,
     file:      UploadFile = File(...),
     current_user: dict = Depends(get_current_user)
 ):
-    conn = get_db()
-    if not conn.execute("SELECT id FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Colour not found")
-    colour_dir = YARN_DIR / yarn_id / "colours" / colour_id
-    colour_dir.mkdir(parents=True, exist_ok=True)
-    ext = Path(file.filename).suffix.lower()
-    if ext not in IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="Only jpg, png, webp images are accepted")
-    file_data = await file.read()
-    if len(file_data) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=413, detail="Image file too large (max 20 MB)")
-    if not _validate_file_magic(file_data, ext):
-        raise HTTPException(status_code=400, detail="File content does not match its extension")
-    dest = colour_dir / f"colour{ext}"
-    with open(dest, "wb") as f:
-        f.write(file_data)
-    rel_path = str(dest.relative_to(YARN_DIR))
-    conn.execute("UPDATE yarn_colours SET image_path=? WHERE id=?", (rel_path, colour_id))
-    conn.commit()
-    conn.close()
-    return {"image_path": rel_path}
+    photo = _photo(file)
+    return _save_photo("yarn_colours", colour_id, YARN_DIR / yarn_id / "colours" / colour_id / f"colour{photo[0]}", photo,
+                       "Colour not found", " AND yarn_id=?", yarn_id)
 
 
 def get_colour_image(yarn_id: str, colour_id: str, request: Request, token: Optional[str] = None):
     _verify_token_param(request, token)
-    conn   = get_db()
-    colour = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
-    conn.close()
-    if not colour or not colour["image_path"]:
-        raise HTTPException(status_code=404, detail="No image")
-    path = YARN_DIR / colour["image_path"]
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="Image file not found")
-    ext = path.suffix.lower()
-    mt  = "image/jpeg" if ext in (".jpg",".jpeg") else "image/png" if ext == ".png" else "image/webp"
-    return FileResponse(str(path), media_type=mt)
+    with database() as conn:
+        row = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
+    return _photo_answer(yarn_id, row)
 
 
-async def upload_yarn_image(
+def upload_yarn_image(
     yarn_id: str,
     file:    UploadFile = File(...),
     current_user: dict = Depends(get_current_user)
 ):
-    conn = get_db()
-    if not conn.execute("SELECT id FROM yarns WHERE id=?", (yarn_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Yarn not found")
-    yarn_dir = YARN_DIR / yarn_id
-    yarn_dir.mkdir(parents=True, exist_ok=True)
-    ext = Path(file.filename).suffix.lower()
-    if ext not in IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="Only jpg, png, webp images are accepted")
-    file_data = await file.read()
-    if len(file_data) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=413, detail="Image file too large (max 20 MB)")
-    if not _validate_file_magic(file_data, ext):
-        raise HTTPException(status_code=400, detail="File content does not match its extension")
-    dest = yarn_dir / f"yarn{ext}"
-    with open(dest, "wb") as f:
-        f.write(file_data)
-    rel_path = f"{yarn_id}/yarn{ext}"
-    conn.execute("UPDATE yarns SET image_path=? WHERE id=?", (rel_path, yarn_id))
-    conn.commit()
-    conn.close()
-    return {"image_path": rel_path}
+    photo = _photo(file)
+    return _save_photo("yarns", yarn_id, YARN_DIR / yarn_id / f"yarn{photo[0]}", photo, "Yarn not found")
 
 # ── Inventory ─────────────────────────────────────────────────────────────────
 

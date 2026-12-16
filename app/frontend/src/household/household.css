@@ -1,0 +1,33 @@
+/* Accounts and backups in the settings, and the rule under a new password. */
+.password-rule { color: var(--text-secondary); font-size: 13px; line-height: 1.4; }
+h1.login-subtitle { font-family: inherit; font-weight: 400; }
+.section-heading-row .section-heading { padding-bottom: 0; border-bottom: 0; }
+.household-list { margin: 16px 0; padding: 0; list-style: none; }
+.household-list > li { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.household-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; overflow-wrap: anywhere; }
+.household-who small { flex-basis: 100%; color: var(--text-secondary); font-size: 14px; }
+.household-off .household-who strong { color: var(--text-secondary); }
+.household-list summary, .backup-section summary { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--accent); cursor: pointer; font-weight: 600; }
+.household-list summary::before, .backup-section summary::before { content: '▸'; margin-right: 8px; }
+.household-list details[open] > summary::before, .backup-section details[open] > summary::before { content: '▾'; }
+.household-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.temporary-password { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.temporary-password code { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--input-bg); font-size: 18px; user-select: all; overflow-wrap: anywhere; }
+
+.backup-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
+.backup-now p { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 240px; margin: 0; }
+.backup-now svg, .backup-good svg { flex: none; margin-top: 2px; }
+.backup-section .subsection-heading { margin-top: 28px; }
+.backup-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.backup-settings > * { flex: 1 1 220px; }
+.backup-settings form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; }
+.backup-settings form label { grid-column: 1 / -1; }
+.backup-settings form input { min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--input-bg); color: var(--text-primary); font: inherit; font-size: 16px; }
+.backup-preview { margin: 12px 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.backup-good { display: flex; gap: 8px; margin: 0 0 8px; font-weight: 600; }
+.backup-preview dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 16px; margin: 0; }
+.backup-preview dt { color: var(--text-secondary); font-size: 14px; }
+.backup-preview dd { margin: 0; font-weight: 600; }
+.backup-problems code { overflow-wrap: anywhere; }
+.backup-section details ul { margin: 4px 0 12px; padding-left: 22px; line-height: 1.6; }
+.backup-section details h5 { margin: 8px 0 4px; font-size: 15px; }

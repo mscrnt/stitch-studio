@@ -1,5 +1,10 @@
-/** The parts of the app context that projects use, typed here because the context itself is still JavaScript. */
+/** The parts of the app context that TypeScript pages use, typed here because the context itself is still JavaScript. */
 import { useApp as useAppContext } from '../utils/AppContext.jsx';
+import type { SignInNote } from '../offline/session.ts';
+import type { Profile } from '../offline/store.ts';
 import type { Translate } from './text.ts';
 
-export const useApp = useAppContext as unknown as () => { t: Translate; language: string; user: { id: string }; logout: () => void };
+export const useApp = useAppContext as unknown as () => {
+  t: Translate; language: string; user: { id: string; username: string; is_admin?: boolean; two_factor?: boolean; library?: string };
+  signInNote: SignInNote; login: (user: Profile) => Promise<void>; logout: () => void;
+};

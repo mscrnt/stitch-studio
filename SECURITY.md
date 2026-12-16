@@ -33,9 +33,18 @@ Do not deploy privileged containers or mount the Docker socket. Non-root runtime
 and documented host volume permissions are required. New endpoints reuse domain
 authorization; a UI-hidden route is not an access control.
 
-Backups contain sensitive data and must have access/retention controls. Validate
-restore archives before touching live state and retain a rollback path. Document
-safe updates, recovery and limitations before release.
+A backup holds the whole library, including private notes, bcrypt records and two-factor
+secrets, and is not encrypted. Only administrators can make, download or check one, each is recorded,
+and it is stored readable only for the app's own user. Sign-ins, temporary passwords, the mail password
+and AI credentials are left out. Every archive is untrusted until `app/backups/archive.py` has checked its
+paths, sizes, hashes and database, also one that the app made itself. A restore writes only into empty
+storage, and the app does not start on storage where a restore did not finish. The hashes
+show damage, not who made the file.
+
+New passwords have at least 12 characters and at most 72 bytes, because bcrypt ignores the rest. A temporary
+password is made by the app, shown once, and works for 24 hours. The backend, not the screen, refuses
+everything else until it is replaced. A change, a reset and turning an account off delete the person's
+sessions and unfinished second-factor sign-ins. No server can delete what a browser kept offline.
 
 No public vulnerability-reporting address has been established. Report findings
 privately to the repository owner; do not publish credentials, private patterns or

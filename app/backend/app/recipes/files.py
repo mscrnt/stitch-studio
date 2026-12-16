@@ -7,7 +7,8 @@ import functools
 import asyncio
 from starlette.background import BackgroundTask
 from app.ai import chatgpt_connection as cg_connection
-from app.core import features
+from app.core import assets, features
+from app.inventory import pictures
 
 GENERATED_PDF_MANIFEST = ".generated-pdf.json"
 PDF_PAGES_DIR = "pdf-pages"
@@ -23,7 +24,7 @@ MAX_PDF_RENDER_OUTPUT_BYTES = 500 * 1024 * 1024
 MAX_PDF_RENDER_DECODED_PIXELS = 300_000_000
 MAX_PDF_RENDER_TEMP_BYTES = 1024 * 1024 * 1024
 MAX_PDF_RENDER_SECONDS = 120
-IMAGE_PDF_CONVERSION_LOCK = threading.RLock()
+IMAGE_PDF_CONVERSION_LOCK = assets.LIBRARY   # one lock for every change to these files
 
 
 def _serialized_recipe_source_mutation(func):
@@ -644,6 +645,7 @@ def get_pdf_page_image(recipe_id: str, filename: str, request: Request, token: O
     raise HTTPException(status_code=404, detail="Page not found")
 
 
+@_serialized_recipe_source_mutation
 def set_thumbnail(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Set a custom thumbnail from a specific PDF page or image file."""
     conn = get_db()
@@ -712,6 +714,7 @@ def set_image_order(recipe_id: str, data: dict = Body(...), current_user: dict =
     if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
         conn.close()
         raise HTTPException(status_code=404, detail="Recipe not found")
+    order = [name for name in order if Path(name).name == name and (DATA_DIR / recipe_id / name).is_file()]   # records name only files that are there
     conn.execute("UPDATE recipes SET image_order=? WHERE id=?", (json.dumps(order), recipe_id))
     conn.commit()
     conn.close()
@@ -847,7 +850,7 @@ async def add_images_to_recipe(
         ext = Path(filename).suffix.lower()
         if ext not in IMAGE_EXTS:
             continue
-        file_data = await upload.read()
+        file_data = await upload.read(MAX_IMAGE_BYTES + 1)
         if len(file_data) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=413, detail=f"File too large: {filename}")
         total_bytes += len(file_data)
@@ -855,6 +858,7 @@ async def add_images_to_recipe(
             raise HTTPException(status_code=413, detail="Combined image total upload size is too large")
         if not _validate_file_magic(file_data, ext):
             raise HTTPException(status_code=400, detail=f"File content does not match extension: {filename}")
+        await asyncio.to_thread(pictures.check, file_data, filename)
         uploads.append((filename, file_data))
 
     if not uploads:

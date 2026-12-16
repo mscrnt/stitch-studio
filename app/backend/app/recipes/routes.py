@@ -58,7 +58,6 @@ router.add_api_route('/api/import/queue', importing.queue, methods=['GET'])  # l
 router.add_api_route('/api/import/check-duplicate/{recipe_id}', importing.staged_duplicates, methods=['GET'])  # legacy line 5850
 router.add_api_route('/api/import/confirm/{recipe_id}', importing.confirm, methods=['POST'])  # legacy line 5883
 router.add_api_route('/api/import/discard/{recipe_id}', importing.discard, methods=['POST'])  # legacy line 5934
-router.add_api_route('/api/export', services.export_library, methods=['GET'])  # legacy line 5950
 router.add_api_route('/api/import/text', importing.paste_text, methods=['POST'])
 router.add_api_route('/api/import/link', importing.read_link, methods=['POST'])
 router.add_api_route('/api/recipes/{recipe_id}/favorite', details.set_favorite, methods=['PUT'])

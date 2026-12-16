@@ -1,4 +1,5 @@
 """AI text review sessions, review assets, diagrams, legends, and chart review endpoints."""
+from app.core import assets
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 
@@ -151,17 +152,20 @@ def _make_review_asset(
 
     asset_name = f"{kind}-{uuid.uuid4().hex[:12]}.jpg"
     rel = f"review_assets/{session_id}/{asset_name}"
-    path = _review_asset_dir(recipe_id, session_id) / asset_name
-    out.save(path, "JPEG", quality=92)
+    buffer = io.BytesIO()
+    out.save(buffer, "JPEG", quality=92)
+    with assets.LIBRARY:   # the file is there before the database names it
+        assets.replace(_review_asset_dir(recipe_id, session_id) / asset_name, buffer.getvalue())
     return rel
 
 
 def _review_image_path(recipe_id: str, rel_path: str) -> Path:
     safe = Path(rel_path)
-    if safe.is_absolute() or ".." in safe.parts:
+    folder = (DATA_DIR / recipe_id / "review_assets").resolve()
+    path = (DATA_DIR / recipe_id / safe).resolve()
+    if safe.is_absolute() or folder.parent.parent != DATA_DIR.resolve() or not path.is_relative_to(folder):
         raise HTTPException(status_code=400, detail="Invalid review asset path")
-    path = DATA_DIR / recipe_id / safe
-    if not path.exists():
+    if not path.is_file():
         raise HTTPException(status_code=404, detail="Review asset not found")
     return path
 
@@ -274,7 +278,7 @@ async def _create_review_session_from_ai_pages(
 
 def _delete_review_session_assets(recipe_id: str, session_id: str) -> None:
     asset_dir = DATA_DIR / recipe_id / "review_assets" / session_id
-    if asset_dir.exists():
+    with assets.LIBRARY:
         shutil.rmtree(asset_dir, ignore_errors=True)
 
 

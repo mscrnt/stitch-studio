@@ -1,5 +1,66 @@
 """Authentication endpoints and account security workflows."""
+from app.auth import attempts, passwords
+from app.core import library
+from app.core.database import database
+from app.core.errors import fail
 from app.core.foundation import *
+
+MAX_CODE_FAILURES = 5
+# All that an account can reach before its owner has replaced a temporary password.
+WHILE_PASSWORD_IS_TEMPORARY = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"}
+
+
+def _given(data, key: str, limit: int = 1024) -> str:
+    value = data.get(key) if isinstance(data, dict) else None
+    if value is not None and (not isinstance(value, str) or len(value) > limit):
+        fail(400, "invalid_request", f"{key} is not usable")
+    return value or ""
+
+
+def new_username(value) -> str:
+    """Names from before this rule stay as they are."""
+    name = value.strip() if isinstance(value, str) else ""
+    if not name or len(name) > 80 or not name.isprintable():
+        fail(400, "username_invalid", "Username must have 1 to 80 characters that can be read")
+    return name
+
+
+def new_password_hash(password) -> str:
+    try:
+        return passwords.make_hash(password)
+    except passwords.Refused as exc:
+        fail(400, exc.code, str(exc))
+
+
+def _open_session(conn, user_id: str, challenge: bool = False) -> str:
+    """Only for a transaction in which the account was just checked."""
+    now, token = datetime.utcnow(), secrets.token_hex(32)
+    lifetime = timedelta(minutes=CHALLENGE_LIFETIME_MINS) if challenge else timedelta(days=SESSION_LIFETIME_DAYS)
+    conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now.isoformat(),))
+    conn.execute("INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,?)",
+                 (token, user_id, now.isoformat(), (now + lifetime).isoformat(), int(challenge)))
+    return token
+
+
+def _about(user: dict) -> dict:
+    return {**_user_dict(user), "library": library.current()}
+
+
+def _signed_in(request: Request, token: str, user: dict) -> Response:
+    response = JSONResponse({"token": token, "user": _about(user)})
+    _set_auth_cookies(response, token, request)
+    _auth_ok(request, user["username"])
+    return response
+
+
+def _guess(request: Request, username: str) -> str:
+    """Counts one try at a password or code. Returns the place it came from."""
+    ip = _get_client_ip(request)
+    if not attempts.start(ip, username):
+        _auth_fail(request, reason="rate_limited", username=username)
+        fail(429, "too_many_attempts", "Too many failed attempts. Please wait 15 minutes.")
+    return ip
+
 
 def setup_status():
     conn = get_db()
@@ -9,57 +70,48 @@ def setup_status():
 
 
 def setup_admin(data: dict, request: Request):
-    username = data.get("username", "").strip()
-    password = data.get("password", "")
-    if not username or not password:
-        raise HTTPException(status_code=400, detail="Username and password required")
-    if len(password) < 12:
-        raise HTTPException(status_code=400, detail="Password must be at least 12 characters")
-    conn = get_db()
-    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] != 0:
-        conn.close()
-        raise HTTPException(status_code=409, detail="Setup has already been completed")
-    uid = str(uuid.uuid4())
-    now = datetime.utcnow().isoformat()
-    token = secrets.token_hex(32)
-    session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-    conn.execute(
-        "INSERT INTO users (id, username, password_hash, is_admin, created_date) VALUES (?,?,?,1,?)",
-        (uid, username, _hash_password(password), now)
-    )
-    conn.execute(
-        "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,0)",
-        (token, uid, now, session_exp)
-    )
-    conn.commit()
-    user = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-    conn.close()
-    response = JSONResponse({"token": token, "user": _user_dict(dict(user))})
-    _set_auth_cookies(response, token, request)
-    _auth_ok(request, username)
-    return response
+    username, password_hash = new_username(_given(data, "username")), None
+    if not setup_status()["setup_required"]:   # before the slow hash
+        fail(409, "setup_done", "Setup has already been completed")
+    password_hash = new_password_hash(data.get("password"))
+    with database(write=True) as conn:   # of two at the same time, one waits here and then finds the other's account
+        if conn.execute("SELECT 1 FROM users").fetchone():
+            fail(409, "setup_done", "Setup has already been completed")
+        uid = str(uuid.uuid4())
+        conn.execute("INSERT INTO users (id, username, password_hash, is_admin, created_date) VALUES (?,?,?,1,?)",
+                     (uid, username, password_hash, datetime.utcnow().isoformat()))
+        token = _open_session(conn, uid)
+        user = dict(conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
+    return _signed_in(request, token, user)
 
-def get_current_user(request: Request) -> dict:
-    token = _request_session_token(request)
+
+def _authenticate(request: Request, token: str) -> dict:
+    """The one place that decides whose request this is. Every route that is not public comes through here."""
     if not token:
         raise HTTPException(status_code=401, detail="Not logged in")
     conn = get_db()
     row = conn.execute(
-        "SELECT u.*, s.expires_at FROM users u JOIN sessions s ON u.id=s.user_id "
-        "WHERE s.token=? AND s.is_challenge=0", (token,)
+        "SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id "
+        "WHERE s.token=? AND s.is_challenge=0 AND s.expires_at > ? AND u.disabled_at IS NULL", (token, datetime.utcnow().isoformat())
     ).fetchone()
+    wanted = request.headers.get("X-Stitch-Library")
+    here = library.name(conn) if wanted else None
     conn.close()
     if not row:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
-    # Enforce session expiry
-    if row["expires_at"] and row["expires_at"] < datetime.utcnow().isoformat():
-        raise HTTPException(status_code=401, detail="Session expired — please log in again")
     # Work that waited offline names its owner, so it can never be taken for somebody else's.
     expected = request.headers.get("X-Stitch-User")
     if expected and expected != row["id"]:
-        raise HTTPException(status_code=401, detail={
-            "code": "different_user", "message": "Somebody else is signed in now"})
+        fail(401, "different_user", "Somebody else is signed in now")
+    if row["temporary_until"] and request.url.path not in WHILE_PASSWORD_IS_TEMPORARY:
+        fail(403, "password_change_required", "Choose a new password first")
+    if wanted != here:
+        fail(409, "library_restored", "The library was restored from a backup. Load this again")
     return dict(row)
+
+
+def get_current_user(request: Request) -> dict:
+    return _authenticate(request, _request_session_token(request))
 
 
 def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
@@ -71,79 +123,40 @@ def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
 def _verify_token_param(request: Request, token: Optional[str] = None) -> None:
     """Auth check for file-serving endpoints where the browser sends token as
     a query param instead of a header (used by <img> and <iframe> tags)."""
-    t = token or _request_session_token(request)
-    if not t:
-        raise HTTPException(status_code=401, detail="Not logged in")
-    conn = get_db()
-    row = conn.execute(
-        "SELECT u.id, s.expires_at FROM users u JOIN sessions s ON u.id=s.user_id "
-        "WHERE s.token=? AND s.is_challenge=0", (t,)
-    ).fetchone()
-    conn.close()
-    if not row:
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
-    if row["expires_at"] and row["expires_at"] < datetime.utcnow().isoformat():
-        raise HTTPException(status_code=401, detail="Session expired")
+    _authenticate(request, token or _request_session_token(request))
 
 # ── Auth routes ───────────────────────────────────────────────────────────────
 
 def login(data: dict, request: Request):
-    # Rate limit by IP to slow brute-force attempts
-    ip = _get_client_ip(request)
-    try:
-        _check_rate_limit(ip)
-    except HTTPException:
-        _auth_fail(request, reason="rate_limited")
-        raise
-
-    username = data.get("username", "").strip()
-    password = data.get("password", "")
+    username, password = _given(data, "username").strip(), _given(data, "password")
     if not username or not password:
         raise HTTPException(status_code=400, detail="Username and password required")
+    ip = _guess(request, username)
 
     conn = get_db()
     user = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-
-    if not user:
-        # Record failure even for unknown usernames (prevents username enumeration via timing)
-        _record_failed_attempt(ip)
-        _auth_fail(request, reason="unknown_user", username=username)
-        conn.close()
-        raise HTTPException(status_code=401, detail="Incorrect username or password")
-
-    if not _verify_password(password, user["password_hash"]):
-        _record_failed_attempt(ip)
-        _auth_fail(request, reason="bad_password", username=username)
-        conn.close()
-        raise HTTPException(status_code=401, detail="Incorrect username or password")
-
-    _clear_attempts(ip)
-
-    token = secrets.token_hex(32)
-    now   = datetime.utcnow().isoformat()
-
-    # If 2FA is enabled, issue a short-lived challenge token — not a real session yet
-    if user["totp_enabled"]:
-        challenge_exp = (datetime.utcnow() + timedelta(minutes=CHALLENGE_LIFETIME_MINS)).isoformat()
-        conn.execute(
-            "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,1)",
-            (token, user["id"], now, challenge_exp)
-        )
-        conn.commit()
-        conn.close()
-        return {"needs_2fa": True, "challenge_token": token}
-
-    session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-    conn.execute(
-        "INSERT INTO sessions (token, user_id, created_date, expires_at, is_challenge) VALUES (?,?,?,?,0)",
-        (token, user["id"], now, session_exp)
-    )
-    conn.commit()
     conn.close()
-    _auth_ok(request, username)
-    response = JSONResponse({"token": token, "user": _user_dict(dict(user))})
-    _set_auth_cookies(response, token, request)
-    return response
+    # An unknown name takes as long as a known one and gets the same answer.
+    if not passwords.matches(password, user["password_hash"] if user else None):
+        _auth_fail(request, reason="bad_password" if user else "unknown_user", username=username)
+        fail(401, "wrong_sign_in", "Incorrect username or password")
+
+    # From here on the person knows the password, so they may hear what is wrong with the account.
+    with database(write=True) as conn:
+        user = conn.execute("SELECT * FROM users WHERE id=? AND password_hash=?", (user["id"], user["password_hash"])).fetchone()
+        if not user:   # changed while the old one was being checked
+            fail(401, "wrong_sign_in", "Incorrect username or password")
+        if user["disabled_at"]:
+            _auth_fail(request, reason="account_disabled", username=username)
+            fail(403, "account_disabled", "This account is turned off. Ask an administrator of this Stitch Studio.")
+        if user["temporary_until"] and user["temporary_until"] < datetime.utcnow().isoformat():
+            _auth_fail(request, reason="temporary_password_expired", username=username)
+            fail(403, "temporary_password_expired", "This temporary password has expired. Ask an administrator for a new one.")
+        token = _open_session(conn, user["id"], challenge=bool(user["totp_enabled"]))
+    if user["totp_enabled"]:
+        return {"needs_2fa": True, "challenge_token": token}
+    attempts.succeeded(ip, username)
+    return _signed_in(request, token, dict(user))
 
 
 def logout(request: Request):
@@ -159,7 +172,7 @@ def logout(request: Request):
 
 
 def get_me(current_user: dict = Depends(get_current_user)):
-    return _user_dict(current_user)
+    return _about(current_user)
 
 
 def get_navigation_progress(current_user: dict = Depends(get_current_user)):
@@ -288,65 +301,37 @@ def update_settings(data: dict, current_user: dict = Depends(get_current_user)):
     return {"theme": theme, "language": language, "currency": currency, "colour_theme": colour_theme, "background": background}
 
 
-def change_password(data: dict, current_user: dict = Depends(get_current_user)):
-    old_pw = data.get("old_password", "")
-    new_pw = data.get("new_password", "")
-    if not old_pw or not new_pw:
-        raise HTTPException(status_code=400, detail="Both passwords required")
-    if len(new_pw) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    conn = get_db()
-    row  = conn.execute("SELECT password_hash FROM users WHERE id=?", (current_user["id"],)).fetchone()
-    stored = row["password_hash"] if row else ""
-    if not _verify_password(old_pw, stored):
-        conn.close()
-        raise HTTPException(status_code=401, detail="Current password is incorrect")
-    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (_hash_password(new_pw), current_user["id"]))
-    _log_user_action(conn, current_user, "password_updated", metadata={"method": "self_change"})
-    conn.commit()
-    conn.close()
-    return {"message": "Password changed"}
+def change_password(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
+    """Ends every sign-in of this person, on all devices, and answers with a fresh one for this device."""
+    old, new = _given(data, "old_password"), data.get("new_password")
+    ip = _guess(request, current_user["username"])
+    if not passwords.matches(old, current_user["password_hash"]):
+        _auth_fail(request, reason="bad_password", username=current_user["username"])
+        fail(400, "wrong_password", "Current password is incorrect")
+    password_hash = new_password_hash(new)
+    if new == old:
+        fail(400, "password_same", "Choose a password that is different from the one you have now")
+    with database(write=True) as conn:
+        # An administrator may have reset or disabled the account in the meantime. Then that counts, and not this.
+        changed = conn.execute("UPDATE users SET password_hash=?, temporary_until=NULL WHERE id=? AND password_hash=? AND disabled_at IS NULL "
+                               "AND (temporary_until IS NULL OR temporary_until > ?)",
+                               (password_hash, current_user["id"], current_user["password_hash"], datetime.utcnow().isoformat())).rowcount
+        if not changed:
+            fail(401, "session_ended", "This sign-in has ended")
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (current_user["id"],))
+        token = _open_session(conn, current_user["id"])
+        _log_user_action(conn, current_user, "password_updated",
+                         metadata={"method": "after_reset" if current_user["temporary_until"] else "self_change"})
+        user = dict(conn.execute("SELECT * FROM users WHERE id=?", (current_user["id"],)).fetchone())
+    attempts.succeeded(ip, current_user["username"])
+    return _signed_in(request, token, user)
 
 
-def forgot_password(data: dict, request: Request):
-    """Generate a temporary password and email it. Always returns the same response
-    to avoid leaking whether an account exists."""
-    username_or_email = data.get("username_or_email", "").strip().lower()
-    if not username_or_email:
-        raise HTTPException(status_code=400, detail="Username or email required")
-    conn = get_db()
-    user = conn.execute(
-        "SELECT id, username, email FROM users "
-        "WHERE lower(username)=? OR (email != '' AND lower(email)=?)",
-        (username_or_email, username_or_email)
-    ).fetchone()
-    _GENERIC = {"message": "If an account with that username or email exists and has an address on file, a new password has been sent."}
-    if not user or not user["email"]:
-        conn.close()
-        return _GENERIC
-    # Build email before committing the DB change so a send failure leaves the password intact
-    temp_pw  = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
-    base_url = str(request.base_url).rstrip("/")
-    cfg_rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'mail_tmpl_%'").fetchall()
-    cfg      = {r["key"]: r["value"] for r in cfg_rows}
-    subject  = cfg.get("mail_tmpl_forgot_subject", _DEFAULT_FORGOT_SUBJECT)
-    body     = cfg.get("mail_tmpl_forgot_body",    _DEFAULT_FORGOT_BODY)
-    tokens   = {"USERNAME": user["username"], "PASSWORD": temp_pw, "APP_URL": base_url}
-    try:
-        _send_app_mail(user["email"], _render_template(subject, tokens), _render_template(body, tokens))
-    except Exception as e:
-        conn.close()
-        raise HTTPException(status_code=502, detail=f"Could not send email: {e}")
-    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (_hash_password(temp_pw), user["id"]))
-    _log_user_action(
-        conn,
-        dict(user),
-        "password_updated",
-        metadata={"method": "forgot_password"},
-    )
-    conn.commit()
-    conn.close()
-    return _GENERIC
+def forgot_password():
+    """The same for everybody: nobody can change a password, or find out whether an account exists, from here."""
+    return {"code": "ask_administrator", "message": (
+        "An administrator of this Stitch Studio can give you a temporary password under Settings, Users. "
+        "Administrators who cannot sign in themselves use the command on the server that the README describes.")}
 
 
 # ── Admin: user management ────────────────────────────────────────────────────
@@ -355,6 +340,8 @@ def forgot_password(data: dict, request: Request):
 def setup_2fa(current_user: dict = Depends(get_current_user)):
     """Generate a new TOTP secret and return a QR code URI for the authenticator app."""
     import pyotp, qrcode, base64, io as _io
+    if current_user["totp_enabled"]:
+        fail(409, "two_factor_on", "Two-factor sign-in is already on. Turn it off first to set up another device.")
     secret = pyotp.random_base32()
     totp   = pyotp.TOTP(secret)
     uri    = totp.provisioning_uri(name=current_user["username"], issuer_name="Stitch Studio")
@@ -363,45 +350,36 @@ def setup_2fa(current_user: dict = Depends(get_current_user)):
     buf = _io.BytesIO()
     qr.save(buf, format="PNG")
     qr_b64 = base64.b64encode(buf.getvalue()).decode()
-    # Store the secret temporarily — it only becomes active after the user verifies
-    conn = get_db()
-    conn.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, current_user["id"]))
-    conn.commit()
-    conn.close()
+    # It becomes active after the user verifies. Until then it is kept apart, so stopping here locks nobody out.
+    with database(write=True) as conn:
+        conn.execute("UPDATE users SET totp_pending=? WHERE id=?", (secret, current_user["id"]))
     return {"secret": secret, "qr_code": f"data:image/png;base64,{qr_b64}"}
 
 
 def verify_2fa_setup(data: dict, current_user: dict = Depends(get_current_user)):
     """Confirm the user's authenticator is working, then enable 2FA."""
     import pyotp
-    code = data.get("code", "").strip()
-    conn = get_db()
-    row  = conn.execute("SELECT totp_secret FROM users WHERE id=?", (current_user["id"],)).fetchone()
-    if not row or not row["totp_secret"]:
-        conn.close()
-        raise HTTPException(status_code=400, detail="No 2FA setup in progress")
-    totp = pyotp.TOTP(row["totp_secret"])
-    if not totp.verify(code, valid_window=1):
-        conn.close()
-        raise HTTPException(status_code=400, detail="Incorrect code — check your authenticator app")
-    conn.execute("UPDATE users SET totp_enabled=1 WHERE id=?", (current_user["id"],))
-    conn.commit()
-    conn.close()
+    code = _given(data, "code", 20).strip()
+    with database(write=True) as conn:
+        secret = conn.execute("SELECT totp_pending FROM users WHERE id=?", (current_user["id"],)).fetchone()["totp_pending"]
+        if not secret:
+            raise HTTPException(status_code=400, detail="No 2FA setup in progress")
+        if not pyotp.TOTP(secret).verify(code, valid_window=1):
+            fail(400, "wrong_code", "Incorrect code — check your authenticator app")
+        conn.execute("UPDATE users SET totp_secret=?, totp_enabled=1, totp_pending=NULL WHERE id=?", (secret, current_user["id"]))
+        _log_user_action(conn, current_user, "two_factor_enabled", metadata={})
     return {"message": "2FA enabled successfully"}
 
 
-def disable_2fa(data: dict, current_user: dict = Depends(get_current_user)):
+def disable_2fa(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
     """User disables their own 2FA (requires password confirmation)."""
-    password = data.get("password", "")
-    conn = get_db()
-    row  = conn.execute("SELECT password_hash FROM users WHERE id=?", (current_user["id"],)).fetchone()
-    stored = row["password_hash"] if row else ""
-    if not _verify_password(password, stored):
-        conn.close()
-        raise HTTPException(status_code=401, detail="Incorrect password")
-    conn.execute("UPDATE users SET totp_secret=NULL, totp_enabled=0 WHERE id=?", (current_user["id"],))
-    conn.commit()
-    conn.close()
+    ip = _guess(request, current_user["username"])
+    if not passwords.matches(_given(data, "password"), current_user["password_hash"]):
+        fail(400, "wrong_password", "Incorrect password")
+    with database(write=True) as conn:
+        conn.execute("UPDATE users SET totp_secret=NULL, totp_pending=NULL, totp_enabled=0 WHERE id=?", (current_user["id"],))
+        _log_user_action(conn, current_user, "two_factor_disabled", metadata={})
+    attempts.succeeded(ip, current_user["username"])
     return {"message": "2FA disabled"}
 
 
@@ -409,46 +387,33 @@ def verify_2fa_login(data: dict, request: Request):
     """Second step of login when 2FA is enabled.
     The first login step returns needs_2fa=True and a temporary challenge token
     instead of a full session token. This endpoint exchanges the challenge + TOTP
-    code for a real session token."""
+    code for a real session token, once."""
     import pyotp
-    challenge = data.get("challenge_token", "")
-    code      = data.get("code", "").strip()
+    challenge, code = _given(data, "challenge_token"), _given(data, "code", 20).strip()
     if not challenge or not code:
         raise HTTPException(status_code=400, detail="challenge_token and code required")
-    conn = get_db()
-    row  = conn.execute(
-        "SELECT u.*, s.expires_at FROM users u JOIN sessions s ON u.id=s.user_id "
-        "WHERE s.token=? AND s.is_challenge=1",
-        (challenge,)
-    ).fetchone()
-    if not row:
-        conn.close()
-        _auth_fail(request, reason="invalid_2fa_challenge")
-        raise HTTPException(status_code=401, detail="Invalid or expired challenge")
-    # Check the challenge token hasn't expired
-    if row["expires_at"] and row["expires_at"] < datetime.utcnow().isoformat():
-        conn.execute("DELETE FROM sessions WHERE token=?", (challenge,))
-        conn.commit()
-        conn.close()
-        _auth_fail(request, reason="2fa_challenge_expired", username=row["username"])
-        raise HTTPException(status_code=401, detail="Challenge expired — please log in again")
-    totp = pyotp.TOTP(row["totp_secret"])
-    if not totp.verify(code, valid_window=1):
-        conn.close()
-        _auth_fail(request, reason="bad_2fa_code", username=row["username"])
-        raise HTTPException(status_code=401, detail="Incorrect 2FA code")
-    # Upgrade the challenge session to a real session with a full expiry
-    session_exp = (datetime.utcnow() + timedelta(days=SESSION_LIFETIME_DAYS)).isoformat()
-    conn.execute(
-        "UPDATE sessions SET is_challenge=0, expires_at=? WHERE token=?",
-        (session_exp, challenge)
-    )
-    conn.commit()
-    conn.close()
-    _auth_ok(request, row["username"])
-    response = JSONResponse({"token": challenge, "user": _user_dict(dict(row))})
-    _set_auth_cookies(response, challenge, request)
-    return response
+    token = problem = None
+    with database(write=True) as conn:
+        user = conn.execute("SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.is_challenge=1 AND s.expires_at > ? "
+                            "AND u.disabled_at IS NULL AND u.totp_enabled=1", (challenge, datetime.utcnow().isoformat())).fetchone()
+        if not user:
+            conn.execute("DELETE FROM sessions WHERE token=? AND is_challenge=1", (challenge,))
+            problem = "invalid_2fa_challenge"
+        elif not pyotp.TOTP(user["totp_secret"]).verify(code, valid_window=1):
+            problem = "bad_2fa_code"
+            conn.execute("UPDATE sessions SET failures=failures+1 WHERE token=?", (challenge,))
+            if conn.execute("DELETE FROM sessions WHERE token=? AND failures >= ?", (challenge, MAX_CODE_FAILURES)).rowcount:
+                problem = "too_many_2fa_codes"
+        else:
+            conn.execute("DELETE FROM sessions WHERE token=?", (challenge,))
+            token = _open_session(conn, user["id"])
+    if problem:
+        _auth_fail(request, reason=problem, username=user["username"] if user else "")
+        if problem == "bad_2fa_code":
+            fail(401, "wrong_code", "Incorrect 2FA code")
+        fail(401, "challenge_expired", "Challenge expired — please log in again")
+    attempts.succeeded(_get_client_ip(request), user["username"])
+    return _signed_in(request, token, dict(user))
 
 # ── GitHub release notes ──────────────────────────────────────────────────────
 

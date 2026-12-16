@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { setUp } = require('./accounts.cjs');
 
 const [base, films, output] = process.argv.slice(2);
 const owner = { username: 'scan-owner', password: 'disposable-smoke-password' };
@@ -90,9 +91,7 @@ const ids = {};
 async function setup() {
   const page = await phone();
   await step('setup: one person, two dye lots under one barcode', async () => {
-    await page.locator('#setup-username').fill(owner.username);
-    await page.locator('#setup-password').fill(owner.password);
-    await page.locator('#setup-confirm').fill(owner.password);
+    await setUp(page, owner);
     await page.locator('.login-btn').click();
     await page.locator('.app-shell').waitFor();
     session = await page.context().cookies();

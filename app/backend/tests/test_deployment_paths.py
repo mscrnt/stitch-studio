@@ -61,9 +61,9 @@ class DeploymentPathTests(unittest.TestCase):
                 assert not DATA_ROOT.exists()
                 assert 'app.core.foundation' not in sys.modules
                 with patch.object(cli.getpass, 'getpass', return_value='recovery-password'), \
-                     patch.object(cli, 'reset_password') as reset:
+                     patch.object(cli.sys, 'stdin'), patch.object(cli, 'reset_password') as reset:
                     assert cli.main(['reset-password', 'admin']) == 0
-                    reset.assert_called_once_with(cli.DEFAULT_DB_PATH, 'admin', 'recovery-password')
+                    reset.assert_called_once_with(cli.DEFAULT_DB_PATH, 'admin', 'recovery-password', reset_two_factor=False, enable=False)
             """, {'KNITTING_DATA_DIR': str(Path(directory) / 'not-created')})
             self.assert_success(result)
 
@@ -151,15 +151,15 @@ class DeploymentPathTests(unittest.TestCase):
                 assert client.get('/api/branding/icon/512.png').status_code == 200
                 assert (paths.BRANDING_DIR / 'icon-512.png').is_file()
 
-                response = client.get('/api/export')
-                assert response.status_code == 200, response.text
-                with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-                    assert 'recipes.db' in archive.namelist()
-                    assert archive.read('branding/icon-512.png') == (paths.BRANDING_DIR / 'icon-512.png').read_bytes()
-                    # ZIP entry separators remain platform-dependent in existing exports.
-                    names = [name.replace(chr(92), '/') for name in archive.namelist()]
-                    assert f'recipes/{recipe_id}/pattern.png' in names
-                    assert f'yarns/{yarn_id}/yarn.png' in names
+                from app.backups import service as backups
+                assert client.get('/api/export').status_code == 404   # what it left out made it no backup
+                assert backups._run(backups._begin('manual', None)) == 'succeeded'
+                [made] = (paths.DATA_ROOT / 'backups' / 'full').glob('*.zip')
+                with zipfile.ZipFile(made) as archive:
+                    assert 'database/recipes.db' in archive.namelist()
+                    assert archive.read('files/branding/icon-512.png') == (paths.BRANDING_DIR / 'icon-512.png').read_bytes()
+                    assert f'files/recipes/{recipe_id}/pattern.png' in archive.namelist()
+                    assert f'files/yarns/{yarn_id}/yarn.png' in archive.namelist()
 
                 foundation._auth_log.info('custom-path-test')
                 (paths.LOG_DIR / 'uvicorn.log').write_text('custom-server-output\\n', encoding='utf-8')

@@ -2,14 +2,14 @@
 import json
 
 from app.core import outbound
-from app.inventory import productpage
+from app.inventory import pictures, productpage
 from app.inventory.stock import fail
 from app.projects.service import _fields, _identifier, _integer, _text
 
 
 def draft(conn, user: dict, draft_id):
-    row = conn.execute("SELECT * FROM product_drafts WHERE id=? AND user_id=?",
-                       (_identifier(draft_id, "draft_id"), user["id"])).fetchone()
+    row = conn.execute("SELECT * FROM product_drafts WHERE id=? AND user_id=? AND created_at >= ?",
+                       (_identifier(draft_id, "draft_id"), user["id"], pictures.oldest_draft())).fetchone()
     if not row:
         fail(410, "draft_expired", "This page was read too long ago. Read it again.")
     return row

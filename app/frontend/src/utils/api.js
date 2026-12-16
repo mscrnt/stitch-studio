@@ -29,17 +29,6 @@ export async function fetchSetupStatus() {
   return res.json();
 }
 
-export async function createFirstAdmin(username, password) {
-  const res = await fetch(`${API_BASE}/setup/admin`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Setup failed');
-  return data;
-}
-
 export async function fetchRecipes({ search='', category='', tags=[], status='', sort='default', project_scope='', favorites=false, page=1, per_page=60 }={}) {
   const params = new URLSearchParams();
   if (search) params.set('search', search);
@@ -187,12 +176,6 @@ export async function deleteTag(name) {
   if (!res.ok) throw new Error('Failed to delete tag');
   return res.json();
 }
-export async function fetchUsers() {
-  const res = await fetch(`${API_BASE}/admin/users`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load users');
-  return res.json();
-}
-
 export async function fetchNavigationProgress() {
   const res = await fetch(`${API_BASE}/auth/navigation-progress`, { headers: authHeaders() });
   if (!res.ok) throw new Error('Failed to load navigation progress');
@@ -208,42 +191,6 @@ export async function saveNavigationProgress(progress) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || 'Failed to save navigation progress');
   return data;
-}
-export async function createUser(data) {
-  const res = await fetch(`${API_BASE}/admin/users`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify(data) });
-  if (!res.ok) { const err = await res.json().catch(()=>({})); throw new Error(err.detail || 'Failed to create user'); }
-  return res.json();
-}
-export async function deleteUser(id) {
-  const res = await fetch(`${API_BASE}/admin/users/${id}`, { method:'DELETE', headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to delete user');
-  return res.json();
-}
-export async function adminResetPassword(userId, newPassword) {
-  const res = await fetch(`${API_BASE}/admin/users/${userId}/reset-password`, { method:'PUT', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({new_password:newPassword}) });
-  if (!res.ok) throw new Error('Failed to reset password');
-  return res.json();
-}
-export async function updateUserEmail(userId, email) {
-  const res = await fetch(`${API_BASE}/admin/users/${userId}/email`, { method:'PUT', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({ email }) });
-  if (!res.ok) { const err = await res.json().catch(()=>({})); throw new Error(err.detail || 'Failed to update email'); }
-  return res.json();
-}
-export async function sendWelcomeMail(userId, password) {
-  const res = await fetch(`${API_BASE}/admin/users/${userId}/welcome-mail`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({ password }) });
-  if (!res.ok) { const err = await res.json().catch(()=>({})); throw new Error(err.detail || 'Failed to send welcome email'); }
-  return res.json();
-}
-export async function forgotPassword(usernameOrEmail) {
-  const res = await fetch(`${API_BASE}/auth/forgot-password`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username_or_email: usernameOrEmail }) });
-  const data = await res.json().catch(()=>({}));
-  if (!res.ok) throw new Error(data.detail || 'Request failed');
-  return data;
-}
-export async function changePassword(oldPassword, newPassword) {
-  const res = await fetch(`${API_BASE}/auth/change-password`, { method:'PUT', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({old_password:oldPassword, new_password:newPassword}) });
-  if (!res.ok) { const err = await res.json().catch(()=>({})); throw new Error(err.detail || 'Failed to change password'); }
-  return res.json();
 }
 // Browser media requests authenticate with the HttpOnly session cookie.
 export function thumbnailUrl(recipeId, cacheBust) {
@@ -530,31 +477,6 @@ export async function dismissAIJob(jobId) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || 'Failed to dismiss AI job');
   return data;
-}
-
-// Export — fetches the ZIP and triggers a browser download
-export async function exportLibrary() {
-  const token = getToken();
-  const response = await fetch(`${API_BASE}/export`, {
-    headers: token ? { "X-Session-Token": token } : {}
-  });
-  if (!response.ok) throw new Error("Export failed");
-
-  // Get filename from Content-Disposition header if available
-  const disposition = response.headers.get("Content-Disposition") || "";
-  const match = disposition.match(/filename="?([^"]+)"?/);
-  const filename = match ? match[1] : "stitch-studio-export.zip";
-
-  // Stream the blob and trigger download
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 // Annotations
@@ -983,55 +905,6 @@ export async function cancelPdfMigration() {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || 'Failed to cancel migration');
-  return data;
-}
-
-// ── Admin: 2FA management ─────────────────────────────────────────────────────
-export async function fetch2FAStatus() {
-  const res = await fetch(`${API_BASE}/admin/2fa/status`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load 2FA status');
-  return res.json();
-}
-export async function adminReset2FA(userId) {
-  const res = await fetch(`${API_BASE}/admin/2fa/${userId}`, { method: 'DELETE', headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to reset 2FA');
-  return res.json();
-}
-
-// ── User: 2FA self-service ────────────────────────────────────────────────────
-export async function setup2FA() {
-  const res = await fetch(`${API_BASE}/auth/2fa/setup`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to start 2FA setup');
-  return res.json();
-}
-export async function verify2FASetup(code) {
-  const res = await fetch(`${API_BASE}/auth/2fa/verify`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ code }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Verification failed');
-  return data;
-}
-export async function disable2FA(password) {
-  const res = await fetch(`${API_BASE}/auth/2fa/disable`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ password }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Failed to disable 2FA');
-  return data;
-}
-export async function verify2FAChallenge(challengeToken, code) {
-  const res = await fetch(`${API_BASE}/auth/2fa/challenge`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ challenge_token: challengeToken, code }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Invalid code');
   return data;
 }
 

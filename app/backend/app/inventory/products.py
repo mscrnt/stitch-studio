@@ -56,7 +56,6 @@ def find_barcode(barcode: str = "", type: str = "", current_user: dict = Depends
 # ── Reading a shop's page ────────────────────────────────────────────────────
 
 def _add_draft(conn, user: dict, url: str = "", page: dict | None = None, names: dict | None = None) -> str:
-    pictures.clean_up(conn)
     draft_id = uuid.uuid4().hex
     conn.execute("INSERT INTO product_drafts (id, user_id, url, page_json, pictures_json, created_at) VALUES (?,?,?,?,?,?)",
                  (draft_id, user["id"], url, json.dumps(page or {}, ensure_ascii=False), json.dumps(names or {}), now()))
@@ -82,6 +81,7 @@ def read_page(body: dict = Body(...), current_user: dict = Depends(get_current_u
         if exc.code in ("invalid_url", "not_allowed"):
             fail(400, exc.code, str(exc) if exc.code == "invalid_url" else "This address is not allowed")
         page["outcome"] = "unavailable" if exc.code == "unavailable" else "nothing"
+    pictures.clean_up()
     with database(write=True) as conn:
         numbers = {reading.number for choice in page["choices"] if choice.get("barcode")
                    for reading in barcodes.readings(choice["barcode"], choice["barcode_type"])}
@@ -120,6 +120,7 @@ def keep_picture(user: dict, data: bytes) -> str:
         name = pictures.store(data)
     except ValueError:
         fail(400, "invalid_picture", "This picture cannot be read. Use a JPEG, PNG or WebP file.")
+    pictures.clean_up()
     with database(write=True) as conn:
         _add_draft(conn, user, names={"": name})
     return name

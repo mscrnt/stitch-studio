@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { setUp, addMember } = require('./accounts.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'stock-owner', password: 'disposable-smoke-password' };
@@ -96,9 +97,7 @@ async function before(browser) {
   const ids = {};
 
   await step('setup: one pattern, two projects, two people', async () => {
-    await page.locator('#setup-username').fill(owner.username);
-    await page.locator('#setup-password').fill(owner.password);
-    await page.locator('#setup-confirm').fill(owner.password);
+    await setUp(page, owner);
     await page.locator('.login-btn').click();
     await page.locator('.app-shell').waitFor();
     const csrf = decodeURIComponent((await page.context().cookies()).find(cookie => cookie.name === 'knitting_csrf').value);
@@ -109,7 +108,7 @@ async function before(browser) {
     for (const name of ['Blue blanket', 'Green blanket']) {
       ids[name] = (await api(page, 'POST', '/api/projects', { recipe_id: recipe, name, status: 'active', creation_key: `creation-${name.split(' ')[0]}` })).id;
     }
-    await api(page, 'POST', '/api/admin/users', member);
+    await addMember(page, base, member);
   });
 
   await step('add two dye lots of one yarn, and a hook', async () => {

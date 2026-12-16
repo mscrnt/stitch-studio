@@ -20,6 +20,7 @@ DATA_DIR = DATA_ROOT / "recipes"
 YARN_DIR = DATA_ROOT / "yarns"
 DB_PATH = DATA_ROOT / "recipes.db"
 BRANDING_DIR = DATA_ROOT / "branding"
+UNFINISHED_RESTORE = DATA_ROOT / ".restore-incomplete"   # while this exists, the data here is not complete and the app does not start
 
 
 def ensure_data_directories() -> None:

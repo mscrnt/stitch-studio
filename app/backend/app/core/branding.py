@@ -1,7 +1,7 @@
 """Instance-wide app branding, public metadata, and icon file handling."""
 from app.core.foundation import *
 from app.auth.service import require_admin
-from app.core import features
+from app.core import assets, features
 
 DEFAULT_APP_TITLE = "Stitch Studio"
 BRANDING_TITLE_KEY = "branding_app_title"
@@ -128,18 +128,20 @@ def update_branding_title(data: dict = Body(...), admin: dict = Depends(require_
     return get_branding_payload()
 
 
-async def upload_branding_icon(
+def upload_branding_icon(
     icon: UploadFile = File(...),
     admin: dict = Depends(require_admin),
 ):
     if icon.content_type not in ALLOWED_BRANDING_IMAGE_TYPES:
         raise HTTPException(status_code=400, detail="Use a PNG, JPEG, or WebP image")
-    content = await icon.read(MAX_BRANDING_ICON_BYTES + 1)
+    content = icon.file.read(MAX_BRANDING_ICON_BYTES + 1)
     if len(content) > MAX_BRANDING_ICON_BYTES:
         raise HTTPException(status_code=413, detail="Icon must be 5 MB or smaller")
     try:
         from PIL import Image, ImageOps, UnidentifiedImageError
         source = Image.open(io.BytesIO(content))
+        if max(source.size) > 4096:   # before anything is unpacked
+            raise ValueError("Icon dimensions must be between 64 and 4096 pixels")
         source.load()
         if source.format not in {"PNG", "JPEG", "WEBP"}:
             raise ValueError("Unsupported image format")
@@ -150,27 +152,23 @@ async def upload_branding_icon(
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "Invalid image") from exc
 
-    BRANDING_DIR.mkdir(parents=True, exist_ok=True)
-    temporary_paths = []
-    try:
-        for size in BRANDING_ICON_SIZES:
-            resized = source if size == 512 else source.resize((size, size), Image.Resampling.LANCZOS)
-            temp_path = BRANDING_DIR / f".icon-{size}-{uuid.uuid4().hex}.tmp"
-            resized.save(str(temp_path), format="PNG", optimize=True)
-            temporary_paths.append((temp_path, BRANDING_DIR / f"icon-{size}.png"))
-        for temp_path, final_path in temporary_paths:
-            os.replace(temp_path, final_path)
+    icons = {}
+    for size in BRANDING_ICON_SIZES:
+        buffer = io.BytesIO()
+        (source if size == 512 else source.resize((size, size), Image.Resampling.LANCZOS)).save(buffer, format="PNG", optimize=True)
+        icons[size] = buffer.getvalue()
+    with assets.PHOTOS:
+        for size, data in icons.items():
+            assets.replace(BRANDING_DIR / f"icon-{size}.png", data)
         _set_branding_setting(BRANDING_ICON_VERSION_KEY, uuid.uuid4().hex)
-    finally:
-        for temp_path, _ in temporary_paths:
-            temp_path.unlink(missing_ok=True)
     return get_branding_payload()
 
 
 def delete_branding_icon(admin: dict = Depends(require_admin)):
-    for size in BRANDING_ICON_SIZES:
-        (BRANDING_DIR / f"icon-{size}.png").unlink(missing_ok=True)
-    _set_branding_setting(BRANDING_ICON_VERSION_KEY, "")
+    with assets.PHOTOS:
+        _set_branding_setting(BRANDING_ICON_VERSION_KEY, "")
+        for size in BRANDING_ICON_SIZES:
+            (BRANDING_DIR / f"icon-{size}.png").unlink(missing_ok=True)
     return get_branding_payload()
 
 

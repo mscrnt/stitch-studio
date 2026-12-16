@@ -30,7 +30,7 @@ class ProductTests(StorageCase):
         self.start()
         after = self.dump()
         for table in set(before[1]) - {"inventory_items", "schema_migrations", "sqlite_sequence"}:
-            self.assertEqual(after[table], before[1][table], table)
+            self.assert_kept(after, before[1], table)
         for old, new in zip(before[1]["inventory_items"], after["inventory_items"], strict=True):
             self.assertEqual(new, {**old, "barcode_type": "", "picture": ""})
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))

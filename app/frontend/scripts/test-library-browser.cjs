@@ -7,6 +7,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { setUp, addMember } = require('./accounts.cjs');
 
 const [phase, base, fixtures, output] = process.argv.slice(2);
 const owner = { username: 'library-owner', password: 'disposable-smoke-password' };
@@ -123,12 +124,10 @@ async function before(browser) {
   const facts = { whale: sha(WHALE), hostile: sha(HOSTILE) };
 
   await step('setup: two people, no AI', async () => {
-    await page.locator('#setup-username').fill(owner.username);
-    await page.locator('#setup-password').fill(owner.password);
-    await page.locator('#setup-confirm').fill(owner.password);
+    await setUp(page, owner);
     await page.locator('.login-btn').click();
     await page.locator('.app-shell').waitFor();
-    await api(page, 'POST', '/api/admin/users', member);
+    await addMember(page, base, member);
   });
 
   await step('choose files: kinds, limits and what is left out', async () => {

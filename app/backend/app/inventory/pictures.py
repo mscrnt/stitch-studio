@@ -9,21 +9,36 @@ import json
 import os
 import re
 import time
-import uuid
 import warnings
 from datetime import datetime, timedelta, timezone
 
 from PIL import Image, ImageOps
 
+from app.core import assets
+from app.core.database import database
+from app.core.errors import fail
 from app.core.paths import DATA_ROOT
-from app.inventory.stock import fail
 
 FOLDER = DATA_ROOT / "stock"
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 60_000_000   # more than phones take
+MAX_KEPT_PIXELS = 100_000_000   # scans are larger
 SIDE = 1600
 KEEP = timedelta(days=1)
 NAME = re.compile(r"[0-9a-f]{64}\.jpg")
+
+
+def check(data: bytes, name: str = "") -> None:
+    """For a picture that is kept exactly as it came: whether it can be read, and is not a small file that unpacks into a huge one."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)   # the limit below is stricter
+            with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "MPO")) as image:
+                if image.width * image.height > MAX_KEPT_PIXELS:
+                    raise ValueError
+                image.verify()
+    except Exception:
+        fail(400, "unreadable_file", f"This picture cannot be read: {name}".rstrip(": "), file=name)
 
 
 def store(data: bytes) -> str:
@@ -49,21 +64,22 @@ def store(data: bytes) -> str:
         raise ValueError("This is not a picture that can be read") from exc
     name = hashlib.sha256(buffer.getvalue()).hexdigest() + ".jpg"
     FOLDER.mkdir(mode=0o750, exist_ok=True)
-    if (FOLDER / name).is_file():
-        os.utime(FOLDER / name)
-        return name
-    staged = FOLDER / f"{uuid.uuid4().hex}.tmp"
-    try:
-        staged.write_bytes(buffer.getvalue())
-        os.replace(staged, FOLDER / name)
-    finally:
-        staged.unlink(missing_ok=True)
+    with assets.PHOTOS:
+        if (FOLDER / name).is_file():
+            os.utime(FOLDER / name)   # fresh again for clean_up()
+        else:
+            assets.replace(FOLDER / name, buffer.getvalue())
     return name
 
 
+def oldest_draft() -> str:
+    """Drafts from before this moment count as gone, also while their rows are still there."""
+    return (datetime.now(timezone.utc) - KEEP).isoformat()
+
+
 def in_drafts(conn, user_id: str, name: str) -> bool:
-    return any(name in json.loads(row["pictures_json"]).values()
-               for row in conn.execute("SELECT pictures_json FROM product_drafts WHERE user_id=?", (user_id,)))
+    return any(name in json.loads(row["pictures_json"]).values() for row in conn.execute(
+        "SELECT pictures_json FROM product_drafts WHERE user_id=? AND created_at >= ?", (user_id, oldest_draft())))
 
 
 def choose(conn, user: dict, name, current: str = "") -> str:
@@ -75,14 +91,17 @@ def choose(conn, user: dict, name, current: str = "") -> str:
     return name
 
 
-def clean_up(conn) -> None:
-    """Forget what was looked at more than a day ago. Runs inside the caller's write transaction."""
-    used = {row[0] for row in conn.execute("SELECT picture FROM inventory_items WHERE picture <> ''")}
-    for row in conn.execute("SELECT pictures_json FROM product_drafts"):
-        used.update(json.loads(row["pictures_json"]).values())
-    conn.execute("DELETE FROM product_drafts WHERE created_at < ?", ((datetime.now(timezone.utc) - KEEP).isoformat(),))
-    if FOLDER.is_dir():
-        for path in FOLDER.iterdir():
+def clean_up() -> None:
+    """Forget what was looked at more than a day ago. Not inside a transaction: the lock comes first."""
+    with assets.PHOTOS:
+        with database(write=True) as conn:
+            conn.execute("DELETE FROM product_drafts WHERE created_at < ?", (oldest_draft(),))
+            used = {row[0] for row in conn.execute("SELECT picture FROM inventory_items WHERE picture <> ''")}
+            for row in conn.execute("SELECT pictures_json FROM product_drafts"):
+                used.update(json.loads(row["pictures_json"]).values())
+        # From here on nobody can start using an unused file: that takes a draft, and a new draft
+        # takes store(), which waits for this lock and then makes the file again.
+        for path in FOLDER.iterdir() if FOLDER.is_dir() else ():
             # A fresh file can belong to a request that has not written its record yet.
-            if path.name not in used and path.stat().st_mtime < time.time() - KEEP.total_seconds():
+            if path.name not in used and path.lstat().st_mtime < time.time() - KEEP.total_seconds():
                 path.unlink(missing_ok=True)

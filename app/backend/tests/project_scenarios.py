@@ -6,7 +6,6 @@ import threading
 import time
 import unittest
 import uuid
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -23,9 +22,9 @@ from test_stitch_foundation import tiny_pdf
 PASSWORD = "a-disposable-password"
 
 
-def picture(colour):
+def picture(colour, kind="PNG", size=(60, 80)):
     buffer = io.BytesIO()
-    Image.new("RGB", (60, 80), colour).save(buffer, "PNG")
+    Image.new("RGB", size, colour).save(buffer, kind)
     return buffer.getvalue()
 
 
@@ -423,12 +422,17 @@ class ProjectScenarios(Household):
         for name, mine, theirs in (("notes", {"body": "mine"}, {"body": "theirs"}),
                                    ("position", place, {**place, "page": 3})):
             url = f"/api/projects/{project}/{name}"
+            other = f"/api/projects/{self.project(self.pattern())['id']}/{name}"
+            self.assertEqual(self.ok(self.ana.put(other, json={"base_revision": None, **mine}))["revision"], 1)   # over nothing
             self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": 0, **mine}))["revision"], 1)
             # The same save again (its answer was lost) succeeds without a new revision.
             self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": 0, **mine}))["revision"], 1)
             detail = self.refused(self.ana.put(url, json={"base_revision": 0, **theirs}), 409, "stale")
             self.assertEqual(detail["current"]["revision"], 1)
             self.assertEqual({key: detail["current"][key] for key in mine}, mine)
+            # Written on a version of which nobody knows any more whether it was this one.
+            self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": None, **mine}))["revision"], 1)
+            self.assertEqual(self.refused(self.ana.put(url, json={"base_revision": None, **theirs}), 409, "stale")["current"], detail["current"])
             self.assertEqual(self.ok(self.ana.put(url, json={"base_revision": 1, **theirs}))["revision"], 2)
         state = self.read(project)
         self.assertEqual((state["notes"]["body"], state["position"]["page"]), ("theirs", 3))
@@ -556,23 +560,6 @@ class ProjectScenarios(Household):
         self.ok(self.ana.delete(f"/api/recipes/{second}/sessions"))
         self.ok(self.ana.delete(f"/api/recipes/{second}"))
         self.assertFalse(stored.exists())
-
-    def test_export_is_complete_and_for_administrators_only(self):
-        project = self.project(self.pattern())
-        self.ok(self.count(project["id"], "row", 8))
-        self.assertEqual(self.ana.get("/api/export").status_code, 403)
-        answer = self.admin.get("/api/export")
-        self.assertEqual(answer.status_code, 200)
-        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
-            digest = project["revision"]["sources"][0]["original"]["sha256"]
-            self.assertEqual(sha(archive.read(f"revisions/blobs/{digest[:2]}/{digest}")), digest)
-            copy = Path(DB_PATH).with_name("exported.db")
-            copy.write_bytes(archive.read("recipes.db"))
-        with closing(sqlite3.connect(copy)) as conn:
-            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-            self.assertEqual(conn.execute("SELECT value FROM project_counters WHERE project_id=? AND key='row'",
-                                          (project["id"],)).fetchone()[0], 8)
-        copy.unlink()
 
     def test_the_place_to_resume_includes_the_project(self):
         self.ok(self.ana.put("/api/auth/navigation-progress", json={"activeView": "projects", "projectId": "p1"}))

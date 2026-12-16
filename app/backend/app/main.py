@@ -15,8 +15,9 @@ from app.review.routes import router as review_router
 from app.projects.routes import router as projects_router
 from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
-from app.core import config, features, foundation, security, static
+from app.core import config, features, foundation, limits, security, static
 from app.ai import service as ai_service
+from app.backups import service as backups
 from app.db import upgrade
 from app.projects import revisions
 from app.recipes import importing, search
@@ -27,6 +28,7 @@ upgrade.start(foundation.init_db)
 revisions.clear_staging()
 importing.recover()
 search.fill()
+backups.recover()
 
 
 def create_app() -> FastAPI:
@@ -39,13 +41,14 @@ def create_app() -> FastAPI:
         openapi_url=None,
     )
 
+    app.add_middleware(limits.LimitRequests)   # the innermost one: the others do not read what was sent
     app.middleware("http")(security.security_headers)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config._ALLOWED_ORIGINS,   # empty = same-origin only
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Session-Token", "X-CSRF-Token", "X-Stitch-User"],
+        allow_headers=["Content-Type", "X-Session-Token", "X-CSRF-Token", "X-Stitch-User", "X-Stitch-Library"],
     )
     app.middleware("http")(security.csrf_cookie_guard)
 
@@ -68,6 +71,7 @@ def create_app() -> FastAPI:
 
     app.on_event("startup")(ai_service._resume_ai_queue_on_startup)
     app.on_event("startup")(search.start_reading)
+    app.on_event("startup")(backups.start_clock)
     app.middleware("http")(static.spa_static_middleware)
     return app
 

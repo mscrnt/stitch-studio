@@ -9,6 +9,7 @@ import ProjectsPage from './projects/ProjectsPage';
 import ProjectWorkbench from './projects/ProjectWorkbench';
 import { closeProjects, resumeWaiting, sendWaiting } from './projects/api';
 import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/Offline';
+import { renewKept } from './offline/keep';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import StashPage from './stash/StashPage';
@@ -151,6 +152,10 @@ function AppInner() {
       closeProjects();
     };
   }, [userId]);
+
+  // Pages show another library after a restore (the key of AppShell), and so do the copies on this device.
+  const library = user?.library;
+  useEffect(() => { if (userId && online) renewKept(userId); }, [userId, library, online]);
 
   const handleNavigate = (view) => {
     setActiveView(view);
@@ -342,7 +347,7 @@ function AppInner() {
 
   if (needsConnection) return (
     <div className="app">
-      <AppShell activeView={showSettings ? 'settings' : showStats ? 'stats' : activeView} {...shellProps}>
+      <AppShell key={user.library} activeView={showSettings ? 'settings' : showStats ? 'stats' : activeView} {...shellProps}>
         {notices}
         <NeedsConnection onProjects={() => navigateApp('projects')} canSignOut={showSettings} />
       </AppShell>
@@ -353,7 +358,7 @@ function AppInner() {
 
   if (showSettings) return (
     <div className="app">
-      <AppShell activeView="settings" {...shellProps}>
+      <AppShell key={user.library} activeView="settings" {...shellProps}>
         {notices}
         <SettingsPage onBack={() => setShowSettings(false)} />
       </AppShell>
@@ -364,7 +369,7 @@ function AppInner() {
 
   if (showStats) return (
     <div className="app">
-      <AppShell activeView="stats" {...shellProps}>
+      <AppShell key={user.library} activeView="stats" {...shellProps}>
         {notices}
         <StatisticsPage />
       </AppShell>
@@ -375,7 +380,7 @@ function AppInner() {
 
   if (showHelp) return (
     <div className="app">
-      <AppShell activeView="help" {...shellProps}>
+      <AppShell key={user.library} activeView="help" {...shellProps}>
         {notices}
         <HelpPage onBack={() => setShowHelp(false)} />
       </AppShell>
@@ -387,6 +392,7 @@ function AppInner() {
   return (
     <div className="app">
       <AppShell
+        key={user.library}
         activeView={activeView}
         recipeMode={activeView === 'recipes' && Boolean(viewingRecipeId)}
         onRecipeBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}

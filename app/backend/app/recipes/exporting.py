@@ -3,7 +3,7 @@
 Only the chosen pattern or project is read, and nothing is changed. A project can be exported
 by its owner alone, administrators included in "nobody else". The database, accounts, sessions,
 settings, stock and other people's projects are never part of an export; the administrator's
-backup of everything is a different thing (repository.export_library).
+backup of everything is a different thing (app/backups).
 
 The package is described in docs/EXPORT_FORMAT.md. Raise VERSION when its meaning changes.
 """

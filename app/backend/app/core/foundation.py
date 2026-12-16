@@ -145,8 +145,8 @@ def _is_trusted_proxy(request: Request) -> bool:
 def _get_forwarded_proto(request: Request) -> str:
     if not _is_trusted_proxy(request):
         return request.url.scheme
-    proto = request.headers.get("X-Forwarded-Proto", "")
-    return proto.split(",")[0].strip().lower() or request.url.scheme
+    proto = request.headers.get("X-Forwarded-Proto", "").split(",")[-1].strip().lower()
+    return proto if proto in ("http", "https") else request.url.scheme
 
 def _is_secure_request(request: Request) -> bool:
     return _get_forwarded_proto(request) == "https"
@@ -156,7 +156,15 @@ def _get_client_ip(request: Request) -> str:
     if _is_trusted_proxy(request):
         forwarded = request.headers.get("X-Forwarded-For", "")
         if forwarded:
-            return forwarded.split(",")[0].strip()
+            # Each proxy adds the address it saw at the end. What stands before the first
+            # address that is not one of ours was written by the visitor and proves nothing.
+            for hop in reversed([item.strip() for item in forwarded.split(",")]):
+                try:
+                    address = str(ipaddress.ip_address(hop))
+                except ValueError:
+                    break
+                if not _ip_in_networks(address, _TRUSTED_PROXY_NETS):
+                    return address
     return request.client.host if request.client else "unknown"
 
 # ── Auth log — fail2ban and admin audit ──────────────────────────────────────
@@ -180,16 +188,20 @@ except OSError:
     # Log directory unavailable or unwritable — log to stderr instead.
     _auth_log.addHandler(logging.StreamHandler())
 
+def _one_line(name: str) -> str:
+    """Names come from anybody, so they must not be able to write lines of their own into the log."""
+    return "".join(char if char.isprintable() else "?" for char in name[:80])
+
 def _auth_fail(request: Request, reason: str, username: str = "") -> None:
     """Write one AUTH_FAIL line to auth.log. Extracts the real client IP."""
     ip = _get_client_ip(request)
-    user_part = f" user={username}" if username else ""
+    user_part = f" user={_one_line(username)}" if username else ""
     _auth_log.warning(f"AUTH_FAIL ip={ip}{user_part} reason={reason}")
 
 def _auth_ok(request: Request, username: str) -> None:
     """Write one AUTH_OK line to auth.log on successful login."""
     ip = _get_client_ip(request)
-    _auth_log.info(f"AUTH_OK   ip={ip} user={username}")
+    _auth_log.info(f"AUTH_OK   ip={ip} user={_one_line(username)}")
 
 # Maximum file upload sizes
 MAX_PDF_BYTES   = 50  * 1024 * 1024   # 50 MB
@@ -213,48 +225,11 @@ def _validate_file_magic(data: bytes, ext: str) -> bool:
         return False           # unknown extension — reject
     return any(data[:len(sig)] == sig for sig in signatures)
 
-# ── In-memory login rate limiter ───────────────────────────────────────────────
-# 10 failed attempts per IP per 15 minutes. Resets on container restart.
-
-_login_attempts: dict[str, list[float]] = defaultdict(list)
-_RATE_LIMIT_WINDOW  = 15 * 60   # 15 minutes in seconds
-_RATE_LIMIT_MAX     = 10        # max failures before lockout
-
-def _check_rate_limit(ip: str) -> None:
-    now  = time.time()
-    cutoff = now - _RATE_LIMIT_WINDOW
-    # Remove attempts older than the window
-    _login_attempts[ip] = [t for t in _login_attempts[ip] if t > cutoff]
-    if len(_login_attempts[ip]) >= _RATE_LIMIT_MAX:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed login attempts. Please wait 15 minutes."
-        )
-
-def _record_failed_attempt(ip: str) -> None:
-    _login_attempts[ip].append(time.time())
-
-def _clear_attempts(ip: str) -> None:
-    _login_attempts.pop(ip, None)
-
 # ── Session expiry ─────────────────────────────────────────────────────────────
 SESSION_LIFETIME_DAYS    = 30   # normal sessions
 CHALLENGE_LIFETIME_MINS  = 5    # 2FA challenge tokens expire quickly
 
-# ── Auth helpers ──────────────────────────────────────────────────────────────
-# Defined before init_db() so the admin seed at first-run can call _hash_password.
-
-import bcrypt
-
-def _hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12)).decode()
-
-def _verify_password(password: str, stored_hash: str) -> bool:
-    """Constant-time bcrypt comparison."""
-    try:
-        return bcrypt.checkpw(password.encode(), stored_hash.encode())
-    except Exception:
-        return False
+# ── Auth helpers (passwords themselves: app/auth/passwords.py) ────────────────
 
 def _set_auth_cookies(response: Response, token: str, request: Request) -> None:
     secure = _is_secure_request(request)
@@ -297,7 +272,7 @@ async def csrf_cookie_guard(request: Request, call_next):
         "/api/setup/admin",
     }
     if (
-        request.method.upper() in {"POST", "PUT", "DELETE"}
+        request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
         and request.url.path not in csrf_exempt
         and _uses_cookie_auth(request)
     ):
@@ -318,6 +293,8 @@ def _user_dict(u: dict) -> dict:
         "currency":     u["currency"]     or "NOK",
         "colour_theme": u["colour_theme"] or "studio",
         "background":   u["background"]   or "soft-paper",
+        "must_change_password": bool(u["temporary_until"]),
+        "two_factor":   bool(u["totp_enabled"]),
     }
 
 # ── Database ──────────────────────────────────────────────────────────────────

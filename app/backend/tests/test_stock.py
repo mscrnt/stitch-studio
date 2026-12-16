@@ -62,7 +62,7 @@ class StockTests(StorageCase):
         self.assertEqual({(row["item_id"], row["kind"], row["delta"], row["reason"]) for row in after["stock_movements"]},
                          {("wool", "opening", 7000, "migration"), ("hook", "opening", 2000, "migration")})
         for table in set(before[1]) - {"inventory_items", "schema_migrations", "sqlite_sequence"}:
-            self.assertEqual(after[table], before[1][table], table)
+            self.assert_kept(after, before[1], table)
 
         report = json.loads(after["schema_migrations"][1]["report_json"])
         self.assertEqual({row["item_id"]: (row["issue"], row["recorded"], row["log_total"]) for row in report["needs_review"]}, {

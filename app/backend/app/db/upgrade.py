@@ -21,7 +21,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.core.paths import DATA_ROOT, DB_PATH
+from app.core.paths import DATA_ROOT, DB_PATH, UNFINISHED_RESTORE
 
 BACKUP_DIR = DATA_ROOT / "backups"
 VERSIONS = Path(__file__).with_name("versions")
@@ -143,6 +143,10 @@ def _take_snapshot(version: int) -> Path:
 def start(initialize) -> None:
     """Run the inherited initialize() and all pending upgrades as one transaction."""
     global _starting
+    if UNFINISHED_RESTORE.exists():
+        raise UpgradeError(
+            f"A restore into {DATA_ROOT} did not finish, so this data is not complete. Restore the backup into a new, empty volume. "
+            "The installation that the backup came from was not changed.")
     conn = sqlite3.connect(DB_PATH, timeout=LOCK_SECONDS, isolation_level=None, factory=_OneTransaction)
     snapshot, reports = None, []
     try:

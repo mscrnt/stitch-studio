@@ -1,4 +1,4 @@
-"""Recipe persistence, taxonomy, project state, annotations, and the administrator's whole-library export."""
+"""Recipe persistence, taxonomy, project state, and annotations."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, _discover_pdf_pages, _pdf_is_app_generated, _source_image_names
@@ -1205,44 +1205,5 @@ def clear_annotations(recipe_id: str, page_key: str, current_user: dict = Depend
     conn.commit()
     conn.close()
     return {"ok": True}
-
-# ── Export ────────────────────────────────────────────────────────────────────
-
-def export_library(current_user: dict = Depends(require_admin)):
-    """Administrators only: the database holds every user's projects, notes and password hash."""
-    from app.projects.revisions import REVISION_DIR
-
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        if DB_PATH.exists():
-            # Copying the file alone would miss changes still in the write-ahead log.
-            with tempfile.TemporaryDirectory() as folder:
-                snapshot = Path(folder) / "recipes.db"
-                source, copy = sqlite3.connect(DB_PATH), sqlite3.connect(snapshot)
-                try:
-                    source.backup(copy)
-                    copy.execute("PRAGMA journal_mode=DELETE")
-                finally:
-                    copy.close()
-                    source.close()
-                zf.write(str(snapshot), arcname="recipes.db")
-        for directory, prefix in ((DATA_DIR, "recipes"), (YARN_DIR, "yarns"), (REVISION_DIR / "blobs", "revisions/blobs")):
-            if directory.exists():
-                for d in directory.iterdir():
-                    if d.is_dir():
-                        for file in d.rglob("*"):
-                            if file.is_file():
-                                zf.write(str(file), arcname=f"{prefix}/{file.relative_to(directory)}")
-        branding_dir = BRANDING_DIR
-        if branding_dir.exists():
-            for file in branding_dir.iterdir():
-                if file.is_file():
-                    zf.write(str(file), arcname=f"branding/{file.name}")
-    buf.seek(0)
-    filename = f"stitch-studio-export-{datetime.now().strftime('%Y-%m-%d')}.zip"
-    return StreamingResponse(
-        buf, media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-    )
 
 __all__ = [name for name in globals() if not name.startswith("__")]

@@ -21,9 +21,9 @@ with tempfile.TemporaryDirectory() as startup_db, patch.object(Path, "mkdir"), p
     "connect",
     side_effect=lambda *_args, **_kwargs: _real_sqlite_connect(str(Path(startup_db) / "startup.db")),
 ):
-    from app.core import foundation
+    from app.core import database, foundation
     from app.db import upgrade
-    from app.projects import revisions, service
+    from app.projects import revisions
     from app.recipes import files as recipe_files, importing, originals, repository, search, texts
 
 
@@ -37,7 +37,7 @@ class RecipeTagTests(unittest.TestCase):
         for target, name, value in (
             (foundation, "DB_PATH", root / "recipes.db"),
             (upgrade, "DB_PATH", root / "recipes.db"),
-            (service, "DB_PATH", root / "recipes.db"),
+            (database, "DB_PATH", root / "recipes.db"),
             (revisions, "REVISION_DIR", root / "revisions"), (revisions, "_STAGING", root / "revisions" / "staging"),
             *((module, "DATA_DIR", self.data_dir) for module in (repository, recipe_files, revisions, importing, originals, search, texts)),
         ):

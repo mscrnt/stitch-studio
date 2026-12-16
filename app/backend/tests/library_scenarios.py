@@ -236,6 +236,9 @@ class LibraryScenarios(Household):
         eve = self.ok(self.admin.post("/api/admin/users", json={"username": "eve", "password": "a-disposable-password"}))["id"]
         client = self.sign_in("/api/auth/login", "eve")
         self.ok(self.stage(("a.txt", b"waiting"), client=client))
+        self.assertEqual(self.admin.delete(f"/api/admin/users/{eve}").json()["detail"]["code"], "still_active")
+        self.ok(self.admin.put(f"/api/admin/users/{eve}", json={"active": False}))
+        self.assertNotEqual(self.traces(), before, "turning an account off removes nothing")
         self.ok(self.admin.delete(f"/api/admin/users/{eve}"))
         self.assertEqual(self.traces(), before)
 

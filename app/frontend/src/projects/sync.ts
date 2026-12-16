@@ -22,8 +22,8 @@ export interface WaitingChange {
 
 export interface DraftRow<T> {
   value: T;
-  /** The server version this text was written on. */
-  base: number;
+  /** The server version this text was written on. Unknown after the library was restored from a backup. */
+  base: number | null;
   token: string;
   window: string;
   /** Earlier states of this draft that were sent without an answer: finding one on the server is no conflict. */
@@ -32,6 +32,12 @@ export interface DraftRow<T> {
   theirs: { value: T; revision: number | null } | null;
   rejected: string | null;
 }
+
+/**
+ * The library was restored, so its versions are counted from another point and an old number says nothing any more.
+ * The text stays, and the server has to be asked whether it fits: without a base it never overwrites anything.
+ */
+export const withoutBase = <T>(row: DraftRow<T>): DraftRow<T> => ({ ...row, base: null, theirs: row.theirs && { ...row.theirs, revision: null } });
 
 export interface ServerState { counters?: Counters; notes?: Versioned<string>; place?: Versioned<ReadingPlace> }
 export type DraftName = 'notes' | 'place';
@@ -107,6 +113,8 @@ abstract class Sync<View> {
   protected abstract send(): Promise<void>;
   protected abstract reload(): Promise<unknown>;
   protected abstract heard(message: WorkMessage): void;
+  /** The library was restored from a backup. What the server says next counts, whatever number it has. Unsent work stays. */
+  abstract renew(): void;
 
   protected start(): void {
     this.#unwatch = this.#shared.store.watch(message => { if (!this.closed) this.heard(message); });
@@ -252,6 +260,7 @@ const inRange = (value: number) => value >= 0 && value <= MAX_VALUE;
 
 export class CounterSync extends Sync<CounterView> {
   #server: Counters | null = null;
+  #older = false;   // #server is from before a restore
   #items: Item[] = [];
   // What this window knows even when storage no longer accepts it.
   #settled = new Set<string>();
@@ -298,10 +307,14 @@ export class CounterSync extends Sync<CounterView> {
   restore(counters: Counters): void { if (this.#take(counters)) this.changed(); }
 
   #take(counters: Counters | undefined): boolean {
-    if (!counters || (this.#server && counters.revision < this.#server.revision)) return false;
+    if (!counters || (this.#server && !this.#older && counters.revision < this.#server.revision)) return false;
     this.#server = counters;
+    this.#older = false;
     return true;
   }
+
+  // Events keep their ids, so one that the backup already contains is recognised and the others count once.
+  renew(): void { this.#older = true; this.retry(); }
 
   readonly count = (counter: string, delta: number): void => {
     if (inRange((this.view().values[counter] ?? 0) + delta)) this.#add({ kind: 'delta', counter, delta });
@@ -445,7 +458,7 @@ export interface DraftView<T> {
 }
 
 export interface DraftPorts<T> extends SharedPorts {
-  save(base: number, value: T): Promise<Versioned<T>>;
+  save(base: number | null, value: T): Promise<Versioned<T>>;
   /** Turns the `current` part of a conflict answer into a version. */
   read(current: unknown): Versioned<T>;
   /** Puts two versions into one, so that a third never has to be thrown away. */
@@ -456,6 +469,8 @@ export interface DraftPorts<T> extends SharedPorts {
 export class DraftSync<T> extends Sync<DraftView<T>> {
   #saved: Versioned<T> | null = null;
   #draft: DraftRow<T> | null = null;
+  #older = false;   // #saved is from before a restore
+  #restores = 0;    // what was read or sent before the last one has a base that no longer counts
   #stored = true;
   /** The last stored draft that this window has shown. */
   #seen = '';
@@ -482,7 +497,7 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
 
   /** What the server has now. Whether unsaved text fits on top of it is decided by the server, when it is sent. */
   accept(current: Versioned<T>): void {
-    if (this.busy || !this.#take(current)) return;
+    if ((this.busy && !this.#older) || !this.#take(current)) return;
     this.changed();
     void this.ready.then(() => { if (this.#draft) this.retry(); });
   }
@@ -491,16 +506,25 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
   restore(current: Versioned<T>): void { if (this.#take(current)) this.changed(); }
 
   #take(current: Versioned<T> | undefined): boolean {
-    if (!current || (this.#saved && current.revision < this.#saved.revision)) return false;
+    if (!current || (this.#saved && !this.#older && current.revision < this.#saved.revision)) return false;
     this.#saved = current;
+    this.#older = false;
     return true;
+  }
+
+  renew(): void {
+    this.#older = true;
+    this.#restores += 1;
+    if (this.#draft) this.#draft = withoutBase(this.#draft);
+    this.changed();
+    this.retry();
   }
 
   readonly edit = (value: T): void => {
     if (same(value, this.view().value)) return;
     const draft = this.#draft;
     this.#write(value, {
-      base: draft?.base ?? this.#saved?.revision ?? 0, sent: draft?.sent ?? [], theirs: draft?.theirs ?? null,
+      base: draft ? draft.base : this.#older ? null : this.#saved?.revision ?? 0, sent: draft?.sent ?? [], theirs: draft?.theirs ?? null,
     });
     if (!this.problem) this.wake(this.#ports.delay);
   };
@@ -523,7 +547,7 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
   }
 
   async #store(draft: DraftRow<T>): Promise<void> {
-    const seen = this.#seen;
+    const seen = this.#seen, restores = this.#restores;
     const answer = await this.wrote(this.#ports.store.editDraft<T>(this.#topic, row => {
       if (!row || row.window === draft.window || row.token === seen || same(row.value, draft.value)) return draft;
       // Another window wrote something this one has not shown yet. Keep both and ask.
@@ -531,20 +555,21 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
       const value = others.reduce((all, other) => (same(all, other) ? all : this.#ports.combine(all, other)));
       return { ...draft, theirs: { value, revision: draft.theirs?.revision ?? row.theirs?.revision ?? null } };
     }));
-    if (answer && this.#draft?.token === draft.token) this.#show(answer.result);
+    if (answer && this.#draft?.token === draft.token) this.#show(answer.result, restores);
     this.changed();
   }
 
-  #show(row: DraftRow<T> | null): void {
-    this.#draft = row;
+  #show(row: DraftRow<T> | null, restores: number): void {
+    this.#draft = row && restores !== this.#restores ? withoutBase(row) : row;
     this.#stored = true;
     this.#seen = row?.token ?? '';
   }
 
   protected async reload(): Promise<void> {
     if (!this.#stored) return;   // this window's own text is on its way into storage and will meet the other one there
+    const restores = this.#restores;
     const answer = await this.stored(this.#ports.store.draft<T>(this.#topic));
-    if (answer && this.#stored) this.#show(answer.result);
+    if (answer && this.#stored) this.#show(answer.result, restores);
   }
 
   protected heard({ topic, server }: WorkMessage): void {
@@ -562,13 +587,14 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
       await this.#writing;
       if (this.#draft && !this.#stored) await (this.#writing = this.#store(this.#draft));   // storage may work again
       await this.reload();
-      const draft = this.#draft;
+      const draft = this.#draft, restores = this.#restores;
       if (!draft || draft.theirs || this.closed || this.leftElsewhere()) return;
 
       const sent = draft.sent.some(value => same(value, draft.value)) ? draft.sent
         : [...draft.sent.slice(0, MAX_SENT - 1), draft.value];
       await this.#change(row => (row.token === draft.token ? { ...row, sent } : row));
       if (this.closed) return;
+      if (restores !== this.#restores) continue;   // its base is from before that
       try {
         await this.#landed(draft, await this.#ports.save(draft.base, draft.value));
       } catch (error) {
@@ -601,11 +627,12 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
 
   /** Change the draft in this window and in storage alike. */
   async #change(edit: (row: DraftRow<T>) => DraftRow<T> | null, server?: Versioned<T>): Promise<void> {
+    const restores = this.#restores;
     if (this.#draft) this.#draft = edit(this.#draft);
     const answer = await this.stored(this.#ports.store.editDraft<T>(this.#topic, row => (row ? edit(row) : undefined),
       server && { [this.#topic]: server } as ServerState));
     // Text typed in the meantime is newer than what was just read back.
-    if (answer && this.#stored) this.#show(answer.result);
+    if (answer && this.#stored) this.#show(answer.result, restores);
     else if (this.#draft === null) { this.#stored = true; this.unwritten = null; }
   }
 

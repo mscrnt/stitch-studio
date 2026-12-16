@@ -6,8 +6,15 @@
  * person it works for is still the one who uses this browser. Signing out raises
  * the generation in the same transaction that deletes their data, so an answer
  * or a download that arrives later finds the door closed and can restore nothing.
+ *
+ * It also remembers which library the copies are from. Restoring a backup gives the library
+ * another name, and version numbers mean nothing across that. So the transaction that stores
+ * the new name drops the copies of the old one and takes the base from unsent text. A window
+ * that has not noticed yet works with the old name: it can add work, but no copy and no base.
  */
-import type { DraftRow, LegacyProject, ServerState, StoreProblem, WaitingChange, WorkMessage, WorkStore } from '../projects/sync.ts';
+import {
+  withoutBase, type DraftRow, type LegacyProject, type ServerState, type StoreProblem, type WaitingChange, type WorkMessage, type WorkStore,
+} from '../projects/sync.ts';
 import type { Project } from '../projects/types.ts';
 import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
 
@@ -27,11 +34,15 @@ export class StoreError extends Error {
 /** The parts of the account that the app needs to start without the server. Never a credential. */
 export interface Profile {
   id: string; username: string; theme?: string; colour_theme?: string; background?: string; language?: string; currency?: string;
+  /** The name of the library that the server has now. */
+  library?: string;
 }
 
 export interface Session {
   user: Profile | null;
   generation: number;
+  /** Where every copy in this database is from, whoever it belongs to. */
+  library: string | null;
   /** The server said that this person is no longer signed in. */
   denied: boolean;
   /** This person left while the server could not be told. */
@@ -54,6 +65,8 @@ export interface KeptRow {
   assets: string[];
   detail: Project | null;
   saved_at: number;
+  /** The library was restored since, so this has to be fetched again. Files that are still the same stay. */
+  renew?: boolean;
 }
 /** What the screen may claim about a kept project. "Ready" is checked against the files that are really there. */
 export interface Kept extends KeptRow { missing: number }
@@ -62,9 +75,10 @@ export interface Asset { asset: string; sha256: string; type: string; data: Arra
 /** `at` is this device's clock. It only decides which project is offered first, never which version counts. */
 export interface Unsent { project: string; name: string; changes: WaitingChange[]; drafts: { name: string; value: unknown }[]; at: number }
 
-export type StoreMessage = WorkMessage & { user: string; project: string } | { topic: 'kept'; user: string; project: string } 
+export type StoreMessage = WorkMessage & { user: string; project: string; library?: string | null } | { topic: 'kept'; user: string; project: string }
   /** `left`: this person signed out, even if their data could not be removed yet. */
-  | { topic: 'session'; left?: string };
+  | { topic: 'session'; left?: string }
+  | { topic: 'library'; library: string | null };
 
 const ask = <T>(request: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
@@ -87,7 +101,9 @@ export class DeviceStore {
   readonly window = Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join('');
   #name: string;
   #db: Promise<IDBDatabase> | undefined;
-  #session: { user: Profile; generation: number | null; mark: string } | null = null;
+  /** `unrecorded`: storage failed when the server confirmed this person, so it may not know the library yet. */
+  #session: { user: Profile; generation: number | null; mark: string; unrecorded?: boolean } | null = null;
+  #library: string | null = null;
   #listeners = new Set<(message: StoreMessage) => void>();
   #channel: BroadcastChannel | null = null;
 
@@ -95,7 +111,20 @@ export class DeviceStore {
     this.#name = name;
     if (typeof BroadcastChannel === 'undefined') return;
     this.#channel = new BroadcastChannel(`${name}-changes`);
-    this.#channel.onmessage = event => this.#deliver(event.data as StoreMessage);
+    this.#channel.onmessage = event => {
+      const message = event.data as StoreMessage;
+      if (message.topic === 'library') this.#follow(message.library); else this.#deliver(message);
+    };
+  }
+
+  /** The library that this window works with. Requests name it, and an answer only counts while it stays the same. */
+  get library(): string | null { return this.#library; }
+
+  /** From here on, in one step, everything in this window works with that library. */
+  #follow(library: string | null): void {
+    if (library === this.#library) return;
+    this.#library = library;
+    this.#deliver({ topic: 'library', library });
   }
 
   // ── Database ─────────────────────────────────────────────────────────────
@@ -158,17 +187,18 @@ export class DeviceStore {
     }
   }
 
-  async #own<T>(user: string, mode: IDBTransactionMode, stores: StoreName[], work: (open: Open) => Promise<T>): Promise<T> {
-    const session = this.#session;
+  /** `same`: what the caller knows about the server is from the library that this database is about. */
+  async #own<T>(user: string, mode: IDBTransactionMode, stores: StoreName[], work: (open: Open, same: boolean) => Promise<T>): Promise<T> {
+    const session = this.#session, library = this.#library;
     if (!session || session.user.id !== user) throw new StoreError('signed_out');
+    if (session.generation !== null && leaving.of(user)) throw new StoreError('signed_out');
     // Storage failed when this person signed in. It may work by now.
-    if (session.generation === null) await this.begin(session.user, { generation: null, mark: session.mark });
-    else if (leaving.of(user)) throw new StoreError('signed_out');
+    if (session.generation === null || session.unrecorded) await this.begin(session.user, { generation: session.generation, mark: session.mark });
     const { generation } = session;
     return this.#transact(mode, stores, async open => {
       const row = await ask(open('meta').get('session')) as Session | undefined;
       if (row?.user?.id !== user || row.generation !== generation) throw new StoreError('signed_out');
-      return work(open);
+      return work(open, (row.library ?? null) === library);
     });
   }
 
@@ -193,7 +223,7 @@ export class DeviceStore {
       const waiting = id !== undefined
         && await ask(open('outbox').count(below(id))) + await ask(open('drafts').count(below(id))) > 0;
       return {
-        user: row?.user ?? null, generation: row?.generation ?? 0, denied: row?.denied ?? false,
+        user: row?.user ?? null, generation: row?.generation ?? 0, library: row?.library ?? null, denied: row?.denied ?? false,
         signOutPending: row?.signOutPending ?? false, waiting,
       };
     });
@@ -205,15 +235,15 @@ export class DeviceStore {
    * Without it, the person has just signed in.
    */
   async begin(user: Profile, since?: Asked): Promise<boolean> {
-    const { id, username, theme, colour_theme, background, language, currency } = user;
-    const profile: Profile = { id, username, theme, colour_theme, background, language, currency };
+    const { id, username, theme, colour_theme, background, language, currency, library = null } = user;
+    const profile: Profile = { id, username, theme, colour_theme, background, language, currency, library: library ?? undefined };
     if (since && overtaken(since)) { this.#session = null; return false; }
     if (since && this.#session?.user.id === id) this.#session.user = profile;
     else this.#session = { user: profile, generation: null, mark: since?.mark ?? signOuts.mark() };
     const mine = this.#session;
-    let switched = false;
+    let switched = false, restored = false;
     const left = leaving.of(id);
-    const accepted = await this.#transact('readwrite', left ? PRIVATE : [], async open => {
+    const accepted = await this.#transact('readwrite', left ? PRIVATE : ['drafts', 'kept'], async open => {
       const row = await ask(open('meta').get('session')) as Session | undefined;
       const before = row?.generation ?? 0;
       if (since && (overtaken(since) || (since.generation !== null && before !== since.generation && row?.user?.id !== id))) return false;
@@ -221,22 +251,42 @@ export class DeviceStore {
       if (left === 'discard') await this.#remove(open, id);
       switched = row?.user?.id !== id;
       const generation = switched ? before + 1 : before;
-      await ask(open('meta').put({ key: 'session', user: profile, generation, denied: false }));
+      restored = (row?.library ?? null) !== library;
+      if (restored) await this.#supersede(open);
+      await ask(open('meta').put({ key: 'session', user: profile, generation, library, denied: false }));
       mine.generation = generation;
       if (since) mine.mark = since.mark;
       return true;
+    }).catch((error: unknown) => {
+      mine.unrecorded = true;
+      this.#follow(library);   // this window goes on without storage, with the library that the server has
+      throw error;
     });
     if (accepted && left) leaving.done(id);
-    if (!accepted) this.#session = null;
+    if (accepted) {
+      mine.unrecorded = false;
+      this.#follow(library);
+      if (restored) this.#tell({ topic: 'library', library });
+    } else this.#session = null;
     if (switched) this.#tell({ topic: 'session' });
     return accepted;
   }
 
+  /** The server has another library than the one these copies are from. This is about everybody who uses this browser. */
+  async #supersede(open: Open): Promise<void> {
+    for (const row of await ask(open('drafts').getAll()) as DraftRow<unknown>[]) await ask(open('drafts').put(withoutBase(row)));
+    for (const row of await ask(open('kept').getAll()) as KeptRow[]) {
+      // Without an attempt, a download that is still running finds that it was overtaken.
+      await ask(open('kept').put({ ...row, detail: null, attempt: '', ...(row.state === 'failed' ? {} : { state: 'downloading', done: 0, renew: true }) }));
+    }
+  }
+
   /** Work with what this browser remembers, without asking the server. */
   async resume(): Promise<Profile | null> {
-    const { user, generation, denied } = await this.session();
+    const { user, generation, library, denied } = await this.session();
     if (!user || denied) return null;
     this.#session = { user, generation, mark: signOuts.mark() };
+    this.#follow(library);
     return user;
   }
 
@@ -264,7 +314,7 @@ export class DeviceStore {
       if (!discard && await ask(open('outbox').count(below(user))) + await ask(open('drafts').count(below(user))) > 0) return false;
       await this.#remove(open, user);
       if (!row || row.user?.id === user) {
-        await ask(open('meta').put({ key: 'session', user: null, generation: (row?.generation ?? 0) + 1, signOutPending: true }));
+        await ask(open('meta').put({ key: 'session', user: null, generation: (row?.generation ?? 0) + 1, library: row?.library ?? null, signOutPending: true }));
       }
       return true;
     });
@@ -289,12 +339,11 @@ export class DeviceStore {
   // ── Work that the server has not confirmed ───────────────────────────────
 
   work(user: string, project: string): WorkStore {
-    const own = <T>(mode: IDBTransactionMode, stores: StoreName[], work: (open: Open) => Promise<T>) => this.#own(user, mode, stores, work);
-    const tell = (message: WorkMessage) => this.#tell({ ...message, user, project });
+    const own = <T>(mode: IDBTransactionMode, stores: StoreName[], work: (open: Open, same: boolean) => Promise<T>) => this.#own(user, mode, stores, work);
 
     /** A kept project follows what the server confirms, and never goes back to an older version. */
-    const follow = async (open: Open, server?: ServerState) => {
-      if (!server) return;
+    const follow = async (open: Open, same: boolean, server?: ServerState) => {
+      if (!server || !same) return;
       const row = await ask(open('kept').get([user, project])) as KeptRow | undefined;
       if (row?.detail && freshen(row.detail, server)) await ask(open('kept').put(row));
     };
@@ -321,43 +370,48 @@ export class DeviceStore {
           }
           return found;
         });
-        tell({ topic: 'changes' });
+        this.#tell({ topic: 'changes', user, project });
         return places;
       },
 
       editChange: async (id, edit, server) => {
-        const result = await own('readwrite', ['outbox', 'kept'], async open => {
+        const library = this.#library;
+        const result = await own('readwrite', ['outbox', 'kept'], async (open, same) => {
           const row = await ask(open('outbox').get([user, project, id])) as WaitingChange | undefined;
           const next = row ? edit(row) : null;
           if (row && next === null) await ask(open('outbox').delete([user, project, id]));
           else if (row && next) await ask(open('outbox').put({ ...next, user, project }));
-          await follow(open, server);
+          await follow(open, same, server);
           return next ?? null;
         });
-        tell({ topic: 'changes', server });
+        this.#tell({ topic: 'changes', server, user, project, library });
         return result;
       },
 
-      draft: name => own('readonly', ['drafts'], async open => {
+      draft: name => own('readonly', ['drafts'], async (open, same) => {
         const row = await ask(open('drafts').get([user, project, name])) as Record<string, unknown> | undefined;
-        return row ? strip(row) as unknown as DraftRow<never> : null;
+        const draft = row ? strip(row) as unknown as DraftRow<never> : null;
+        return draft && !same ? withoutBase(draft) : draft;
       }),
 
       editDraft: async (name, edit, server) => {
-        const result = await own('readwrite', ['drafts', 'kept'], async open => {
+        const library = this.#library;
+        const result = await own('readwrite', ['drafts', 'kept'], async (open, same) => {
           const row = await ask(open('drafts').get([user, project, name])) as DraftRow<never> | undefined;
-          const next = edit(row ? strip(row as unknown as Record<string, unknown>) as unknown as DraftRow<never> : null);
+          const edited = edit(row ? strip(row as unknown as Record<string, unknown>) as unknown as DraftRow<never> : null);
+          const next = edited && !same ? withoutBase(edited) : edited;
           if (next === null && row) await ask(open('drafts').delete([user, project, name]));
           else if (next) await ask(open('drafts').put({ ...next, at: Date.now(), name, user, project }));
-          await follow(open, server);
+          await follow(open, same, server);
           return next === undefined ? row ?? null : next;
         });
-        tell({ topic: name, server });
+        this.#tell({ topic: name, server, user, project, library });
         return result;
       },
 
       watch: listener => this.watch(message => {
-        if ('project' in message && message.topic !== 'kept' && message.user === user && message.project === project) listener(message);
+        if (!('project' in message) || message.topic === 'kept' || message.user !== user || message.project !== project) return;
+        listener(message.server && message.library !== this.#library ? { topic: message.topic } : message);
       }),
     };
   }
@@ -412,14 +466,15 @@ export class DeviceStore {
           order += 1;
           await ask(open('outbox').put({ ...change, order, user, project }));
         }
-        for (const { key, name, base, value } of drafts) {
+        for (const { key, name, value } of drafts) {
           const row = await ask(open('drafts').get([user, project, name])) as DraftRow<unknown> | undefined;
           if (row?.theirs && !same(row.theirs.value, value) && !same(row.value, value)) continue;   // after the open question
           keys.push(key);
           if (row && (same(row.value, value) || row.theirs)) continue;
           const draft: DraftRow<unknown> = row
             ? { ...row, theirs: { value, revision: null } }   // newer unsaved text is already here: keep both and ask
-            : { value, base, token: `${this.window}-${order}`, window: this.window, sent: [], theirs: null, rejected: null };
+            // Nobody wrote down of which library its version was, so there is no base.
+            : { value, base: null, token: `${this.window}-${order}`, window: this.window, sent: [], theirs: null, rejected: null };
           await ask(open('drafts').put({ ...draft, name, user, project }));
         }
       }
@@ -450,9 +505,9 @@ export class DeviceStore {
 
   /** Changes the record of a download, unless another one has taken over or it was removed. */
   async keep(user: string, project: string, attempt: string, change: Partial<KeptRow>, start = false): Promise<boolean> {
-    const done = await this.#own(user, 'readwrite', ['kept', 'assets'], async open => {
+    const done = await this.#own(user, 'readwrite', ['kept', 'assets'], async (open, same) => {
       const row = await ask(open('kept').get([user, project])) as KeptRow | undefined;
-      if (!start && row?.attempt !== attempt) return false;
+      if (!same || (!start && row?.attempt !== attempt)) return false;
       const base: KeptRow = row ?? {
         user, project, state: 'downloading', reason: null, attempt, done: 0, total: 0, bytes: 0, assets: [], detail: null, saved_at: 0,
       };
@@ -511,9 +566,9 @@ export class DeviceStore {
 
   /** The server sent this project: a kept copy follows it. */
   async refresh(user: string, detail: Project): Promise<void> {
-    await this.#own(user, 'readwrite', ['kept'], async open => {
+    await this.#own(user, 'readwrite', ['kept'], async (open, same) => {
       const row = await ask(open('kept').get([user, detail.id])) as KeptRow | undefined;
-      if (row?.detail) await ask(open('kept').put({ ...row, detail: newest(detail, row.detail) }));
+      if (same && row?.detail) await ask(open('kept').put({ ...row, detail: newest(detail, row.detail) }));
     });
   }
 }

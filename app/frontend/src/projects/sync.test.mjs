@@ -1,21 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, saveStatus } from './sync.ts';
+import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, saveStatus, withoutBase } from './sync.ts';
 
 /** What one browser has stored for one project, shared by its windows. Behaves like offline/store.ts. */
 class Browser {
-  changes = new Map(); drafts = new Map(); windows = []; broken = null; readOnly = null; kept = {};
+  library = 1; changes = new Map(); drafts = new Map(); windows = []; broken = null; readOnly = null; kept = {};
   get size() { return this.changes.size + this.drafts.size; }
 
   open() {
     const name = `window-${this.windows.length}`;
-    const store = { window: name, listener: () => {} };
+    const store = { window: name, library: this.library, listener: () => {} };
     this.windows.push(store);
     const run = async (work, message) => {
+      const { library } = store;   // what the window knew when it asked
       await null;
       const problem = this.broken ?? (message && this.readOnly);
       if (problem) throw Object.assign(new Error('storage'), { problem });
-      const result = structuredClone(work());
+      const result = structuredClone(work(library === this.library));
       if (message) for (const other of this.windows) if (other !== store) queueMicrotask(() => other.listener(structuredClone(message)));
       return result;
     };
@@ -35,9 +36,9 @@ class Browser {
         follow(server);
         return next;
       }, { topic: 'changes', server }),
-      draft: key => run(() => this.drafts.get(key) ?? null),
-      editDraft: (key, edit, server) => run(() => {
-        const row = this.drafts.get(key) ?? null, next = edit(structuredClone(row));
+      draft: key => run(same => { const row = this.drafts.get(key) ?? null; return row && !same ? withoutBase(row) : row; }),
+      editDraft: (key, edit, server) => run(same => {
+        const row = this.drafts.get(key) ?? null, edited = edit(structuredClone(row)), next = edited && !same ? withoutBase(edited) : edited;
         if (next === null) this.drafts.delete(key); else if (next) this.drafts.set(key, structuredClone(next));
         follow(server);
         return next === undefined ? row : next;
@@ -537,6 +538,166 @@ test('a copy from this browser is shown but never treated as news', async t => {
   await settle();
   assert.deepEqual([server.body, again.view().state], ['newest', 'saved']);
   again.close();
+});
+
+// ── a library that was restored from a backup ──
+
+/**
+ * A server whose library can go back to what it was, under another name and with the old numbers, and a window that
+ * names the library it knows with every request, as projects/api.ts does.
+ */
+class Library {
+  name = 1; counters = new Server(); notes = new Notes(); browser = new Browser(); windows = [];
+  constructor() {
+    const save = this.notes.save;
+    this.notes.save = async (base, body) => {   // as the server does: the same text is never a conflict, and no base fits nothing
+      if (body !== this.notes.body) return save(base, body);
+      this.notes.calls.push([base, body]);
+      return this.notes.current();
+    };
+  }
+  backup() { const { value, revision, seen, applied, undone } = this.counters; return structuredClone([{ value, revision, seen, applied, undone }, { body: this.notes.body, revision: this.notes.revision }]); }
+  restore(backup) { const [counters, text] = structuredClone(backup); Object.assign(this.counters, counters); Object.assign(this.notes, text); this.name += 1; }
+  open() {
+    const here = { name: this.name };
+    const named = work => async (...args) => {
+      const asked = here.name;
+      if (asked !== this.name) throw fail(0, 'library_restored');
+      let answer, error;
+      try { answer = await work(...args); } catch (reason) { error = reason; }
+      await this.slow;   // the server is done, and its answer is on the way
+      if (asked !== here.name) throw fail(0, 'library_restored');
+      if (error) throw error;
+      return answer;
+    };
+    const { counters: count, notes: text } = this;
+    const sync = {
+      counters: counters({ send: named(count.send), state: () => count.state() }, this.browser),
+      notes: notes({ save: named(text.save), current: () => text.current() }, this.browser),
+    };
+    this.windows.push(() => { here.name = this.name; sync.counters.renew(); sync.notes.renew(); });
+    return sync;
+  }
+  /** What offline/store.ts does once it knows: first what is stored, then every window in one step. */
+  noticed() {
+    this.browser.library = this.name;
+    for (const [key, row] of this.browser.drafts) this.browser.drafts.set(key, withoutBase(row));
+    this.browser.windows.forEach(store => { store.library = this.name; });
+    this.windows.forEach(renew => renew());
+  }
+}
+
+test('however often the same backup is restored, its counts are shown and only unsent clicks are added', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const library = new Library(), { counters: sync } = library.open(), server = library.counters;
+  sync.count('row', 5); await settle();
+  const backup = library.backup(), { event_id: known } = server.calls[0];
+  for (let round = 0; round < 3; round += 1) {
+    for (let i = 0; i < 20; i += 1) sync.count('row', 1);
+    for (let i = 0; i < 5; i += 1) await settle();
+    assert.deepEqual([sync.view().values.row, sync.view().waiting, sync.view().counters.revision > 20], [25 + (round && 1), 0, true], 'ahead of the backup');
+    sync.undo('row'); library.counters.refuse = fail(undefined); await settle();
+    server.refuse = null;
+    library.restore(backup);
+    sync.count('row', 1);
+    t.mock.timers.tick(2_000); await settle();
+    assert.deepEqual([sync.view().values.row, server.value, sync.view().problem], [25 + (round && 1), 5, 'retrying'], 'refused before anything happened');
+    library.noticed(); await settle(); await settle();
+    assert.deepEqual([sync.view().values.row, server.value, sync.view().waiting], [6, 6, 0]);
+    assert.deepEqual(sync.view().refused.map(change => [change.kind, change.refused]), [['undo', 'not_undoable']], 'the click it names is not in the backup');
+    sync.dropRefused(); await settle();
+    assert.equal(sync.view().canUndo.row, true);
+    sync.accept({ ...server.state(), revision: 0, items: [] });
+    assert.equal(sync.view().values.row, 6, 'within one library an older number is still older');
+    sync.undo('row'); await settle(); sync.redo('row'); await settle();
+    assert.deepEqual([server.value, sync.view().values.row], [6, 6]);
+  }
+  // Counted before the backup, and only its answer was lost.
+  library.restore(backup);
+  library.browser.changes.set(known, { id: known, kind: 'delta', counter: 'row', delta: 5, order: 1 });
+  library.noticed(); sync.close();
+  const { counters: next } = library.open();
+  await settle(); await settle();
+  assert.deepEqual([server.value, next.view().values.row, library.browser.size, server.calls.at(-1).event_id], [5, 5, 0, known]);
+});
+
+test('an answer of the library before never wins, however late it arrives', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const library = new Library(), sync = library.open(), server = library.counters;
+  const backup = library.backup();
+  for (let i = 0; i < 5; i += 1) { sync.counters.count('row', 1); await settle(); }
+  let open;
+  library.slow = new Promise(resolve => { open = resolve; });
+  sync.counters.count('row', 1); sync.notes.edit('typed'); sync.notes.retry();
+  await settle();
+  assert.deepEqual([server.value, library.notes.body], [6, 'typed']);
+  library.restore(backup); library.notes.body = 'restored';   // it counted and saved, and then the backup came
+  library.noticed();
+  open(); library.slow = null;
+  await settle();
+  t.mock.timers.tick(2_000); await settle(); await settle();
+  assert.deepEqual([sync.counters.view().values.row, server.value, server.revision], [1, 1, 1]);
+  assert.deepEqual([sync.notes.view().state, sync.notes.view().theirs, sync.notes.view().value, library.notes.body], ['conflict', 'restored', 'typed', 'restored']);
+});
+
+test('text from before a restore is never saved over another, even if the numbers are the same', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const when of ['before', 'between', 'unstored', 'reload']) {
+    const library = new Library(), { notes: server, browser } = library;
+    let sync = library.open().notes;
+    const backup = library.backup();
+    for (const text of ['one', 'two']) { sync.edit(text); sync.retry(); await settle(); }
+    assert.equal(sync.view().state, 'saved');
+    backup[1] = { body: 'in the backup', revision: server.revision };   // the same number, other words
+    if (when === 'unstored') browser.broken = 'full';
+    if (when !== 'between') { server.failure = fail(undefined); sync.edit('mine'); sync.retry(); await settle(); server.failure = null; }
+    library.restore(backup);
+    if (when === 'reload') { sync.close(); library.windows.length = 0; library.noticed(); sync = library.open().notes; } else library.noticed();
+    if (when === 'between') { sync.edit('mine'); sync.retry(); }   // the old text is still on screen
+    browser.broken = null;
+    await settle(); t.mock.timers.tick(5_000); await settle();
+    const { state, value, theirs } = sync.view();
+    assert.deepEqual([state, value, theirs, server.body], ['conflict', 'mine', 'in the backup', 'in the backup'], when);
+    library.restore(backup); library.noticed();   // and once more, while the question is open
+    await settle();
+    assert.deepEqual([sync.view().state, sync.view().theirs], ['conflict', 'in the backup']);
+    sync.resolve('mine'); await settle();
+    assert.equal(sync.view().state, 'conflict', 'the version in the question was of the library before, so it is asked again');
+    sync.resolve('both'); await settle();
+    assert.deepEqual([sync.view().state, server.body, server.revision], ['saved', 'both', backup[1].revision + 1], when);
+  }
+});
+
+test('at whatever moment of a save the library changes, the restored text stays until the person decides', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let sent = 0;
+  for (let moment = 0; moment < 120; moment += 1) {
+    const library = new Library(), { notes: server } = library, { notes: sync } = library.open();
+    await settle();
+    const backup = library.backup();
+    backup[1] = { body: 'in the backup', revision: server.revision };
+    sync.edit('mine'); sync.retry();
+    for (let i = 0; i < moment; i += 1) await Promise.resolve();
+    sent += server.body === 'mine' ? 1 : 0;
+    library.restore(backup); library.noticed();
+    await settle(); t.mock.timers.tick(5_000); await settle();
+    assert.equal(server.body, 'in the backup', `after ${moment} steps`);
+    const { state, value, theirs } = sync.view();
+    assert(state === 'saved' || (state === 'conflict' && value === 'mine' && theirs === 'in the backup'), `after ${moment} steps: ${state}`);
+  }
+  assert(sent > 0 && sent < 120, 'some of them before and some after it was sent');
+});
+
+test('after a restore there is no question about text that is the same or was not touched', async () => {
+  const library = new Library(), { notes: sync } = library.open(), { notes: server } = library;
+  const backup = library.backup();
+  for (const text of ['one', 'two', 'three']) { sync.edit(text); sync.retry(); await settle(); }
+  library.restore(backup); library.noticed(); sync.accept(server.current()); await settle();
+  assert.deepEqual([sync.view().state, sync.view().value], ['saved', 'start']);
+  sync.edit('next'); sync.retry(); await settle();   // on top of the restored version, with its number
+  assert.deepEqual(server.calls.at(-1), [1, 'next']);
+  library.restore(backup); sync.edit('start'); sync.retry(); await settle(); library.noticed(); await settle();
+  assert.deepEqual([sync.view().state, sync.view().value, server.body], ['saved', 'start', 'start']);
 });
 
 test('the project is saved only when counters, notes and place all are, and stored work is not called sent', () => {

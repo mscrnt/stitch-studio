@@ -7,6 +7,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { setUp, addMember } = require('./accounts.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const account = { name: 'smoke-owner', password: 'disposable-smoke-password' };
@@ -212,9 +213,7 @@ async function honestSaveStatus(page, elsewhere) {
 async function before(browser) {
   const page = await openPage(browser);
   await page.goto(base);
-  await page.locator('#setup-username').fill(account.name);
-  await page.locator('#setup-password').fill(account.password);
-  await page.locator('#setup-confirm').fill(account.password);
+  await setUp(page, { username: account.name, password: account.password });
   await page.waitForTimeout(600); // entrance animation
   await shot(page, 'desktop-1-first-owner-setup');
   assert.equal(await page.title(), 'Stitch Studio');
@@ -323,8 +322,7 @@ async function before(browser) {
   const asset = details.revision.sources.find(item => item.source === 'pdf').original.id;
   assert.equal(await originalHash(page, `/api/recipes/${recipes[0].id}/pdf`), sha256(fs.readFileSync(fixture)), 'original PDF bytes');
   assert.equal(await originalHash(page, `/api/projects/${projects[blue.name]}/assets/${asset}`), sha256(fs.readFileSync(fixture)), 'pinned PDF bytes');
-  const made = await page.request.post(`${base}/api/admin/users`, { headers: await csrf(page), data: { username: member.name, password: member.password } });
-  assert.equal(made.status(), 200);
+  await addMember(page, base, { username: member.name, password: member.password });
 
   // The last project worked on is the one that Home offers.
   await openProject(page, green.name);
@@ -359,7 +357,7 @@ async function after(browser) {
   const anonymous = await openPage(browser);
   const denied = await refused(anonymous, facts);
   for (const url of ['/api/projects', '/api/recipes', `/api/recipes/${facts.pattern}`, `/api/recipes/${facts.pattern}/pdf`,
-    `/api/recipes/${facts.pattern}/thumbnail`, `/api/recipes/${facts.pattern}/pdf-pages/page-0001.jpg`, `/api/recipes/${facts.pattern}/revisions`, '/api/export']) {
+    `/api/recipes/${facts.pattern}/thumbnail`, `/api/recipes/${facts.pattern}/pdf-pages/page-0001.jpg`, `/api/recipes/${facts.pattern}/revisions`, '/api/admin/backups']) {
     denied[`GET ${url.replace(facts.pattern, ':id')}`] = (await anonymous.request.get(base + url)).status();
   }
   // Writes without a session may also be stopped by the cross-site check.

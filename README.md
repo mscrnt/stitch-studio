@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation, projects, offline use, stash and library (ST-001 to ST-005), in development.** Not yet released, not
+**Status: foundation, projects, offline use, stash, library, accounts and backups (ST-001 to ST-006), in development.** Not yet released, not
 deployed, and not approved for public exposure. See [limitations](#current-limitations).
 
 ## Run it
@@ -28,7 +28,8 @@ a phone, and scanning with its camera, also need [https](#use-without-a-connecti
 |---|---|
 | Follow the logs | `docker compose logs -f` |
 | Stop, keeping all data | `docker compose down` |
-| Reset a lost password | `docker compose exec app python -m app.cli reset-password <username>` |
+| Reset the password of the only administrator | `docker compose exec app python -m app.cli reset-password <username>` ([more](#a-forgotten-password)) |
+| Make or restore a backup | See [Backups](#backups) |
 
 `docker compose down -v` deletes the data volume, including every pattern.
 
@@ -36,7 +37,7 @@ a phone, and scanning with its camera, also need [https](#use-without-a-connecti
 
 Everything persistent is under `/data`: `recipes.db`, `recipes/` (original
 files), `revisions/` (the files as they arrived, and the pattern versions that projects keep), `backups/`
-(databases saved before an upgrade), `stock/` (pictures in the stash), `yarns/`,
+(backups in `full/`, and databases saved before an upgrade), `stock/` (pictures in the stash), `yarns/`,
 `branding/` and `logs/`. The rest of the container is read-only.
 
 The process runs as UID:GID `99:100` (Unraid's `nobody:users`) from the start.
@@ -72,7 +73,116 @@ docker compose run --rm --entrypoint python app -c \
   "import sqlite3; sqlite3.connect('file:/data/backups/<copy>?mode=rw', uri=True).backup(sqlite3.connect('/data/recipes.db'))"
 ```
 
-These copies hold only the database, not the pattern files, so they are not a backup.
+These copies hold only the database, not the pattern files, so they are not a [backup](#backups).
+
+## People
+
+The first account is an administrator. Under **Settings → User Management** an administrator
+adds people, makes them administrators or members, and turns accounts off and on.
+
+- **Everybody shares** the patterns, the stock and the shopping list. **Projects, notes and
+  imports that are still waiting are private**, also from administrators.
+- A new person gets a temporary password. It is shown once, works for 24 hours, and opens
+  only the page to choose an own password. Give it to the person directly. The app never
+  sends a password by email.
+- A password needs at least 12 characters, and at most 72 bytes: 72 plain letters, or fewer
+  with accents, other scripts or emoji. Longer ones are refused, not shortened. Passwords
+  from before this rule keep working until they are changed.
+- Changing or resetting a password, turning an account off and resetting two-factor
+  sign-in end that person's sign-ins everywhere.
+- Nobody can turn off, demote or delete their own account, and there is always an
+  administrator who can sign in.
+- Only an account without projects, notes or stock history can be deleted. Others stay
+  turned off, so the history of the stock stays complete.
+- After several wrong passwords, sign-in pauses for up to 15 minutes.
+
+### A forgotten password
+
+Ask an administrator, who chooses **Reset password** and gives you a temporary one. Your
+projects stay. Changes on your device that were not sent yet are sent after you have
+chosen a new password, and never as somebody else.
+
+If no administrator can sign in, use the computer that runs the app. The command asks
+for the new password and never takes it as part of the command line:
+
+```sh
+docker compose exec app python -m app.cli reset-password <username>
+```
+
+| Option | Use |
+|---|---|
+| `--reset-two-factor` | The phone with the codes is lost, too |
+| `--enable` | The account was turned off |
+| `--password-stdin` | Read the password from the first line of the input, for scripts |
+
+**Turning an account off does not erase devices.** Projects that the person kept offline
+stay readable in that browser until they sign out there or the site data is deleted.
+
+## Backups
+
+**Settings → Backups**, for administrators, makes one ZIP file with everything that the
+server keeps: accounts, patterns with all originals and versions, projects, stock, pictures and
+settings. People can go on working meanwhile. Each backup is read back and checked
+before it counts as good.
+
+- **Every day or every week** is up to you; automatic backups are off at first. A backup that
+  was missed while the computer was off is made after the next start.
+- Backups older than the number of days you choose are removed after a new one
+  succeeded. The newest good one always stays.
+- They are in `/data/backups/full`, **on the same disk as everything else**. Download one now
+  and then, or copy that folder, and keep it somewhere else.
+- **Keep them private.** They are not encrypted and hold everybody's notes and password records.
+- **Not in a backup:** sign-ins, temporary passwords, the mail password, the AI key and
+  connection, your `.env` and proxy, logs, and what browsers keep offline or have not sent yet.
+  [docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md) has the details.
+- **Incomplete** means that files had already been missing or damaged in the library. The list
+  shows which. An older good backup may still have them.
+
+**Check** shows what is in a backup and whether it could be restored. For a large file, a proxy
+such as Cloudflare may refuse the upload or stop waiting. Then check it on the server:
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/backup.zip:/backup.zip:ro" --entrypoint python app \
+  -m app.cli check-backup /backup.zip
+```
+
+### Restore a backup
+
+A backup is restored into new, empty storage, never over data that is in use. The old
+installation stays as it is, and is your way back. If it still works, make one more backup
+there first: what was recorded after a backup is not in it.
+
+1. Put the file next to `docker-compose.yml` as `backup.zip`, readable for the app's user
+   (`chmod 644 backup.zip`). Use the same version of the app as the backup, or a newer one.
+2. Restore into the new volume of a second installation, here called `stitch-restored`:
+
+   ```sh
+   docker compose -p stitch-restored run --rm --no-deps -v "$PWD/backup.zip:/backup.zip:ro" --entrypoint python app \
+     -m app.cli restore-backup /backup.zip
+   ```
+
+   If anything is wrong with the file, the volume stays empty and the message says why. If the
+   computer stops halfway, the app refuses to start on that volume: delete it and start again.
+3. Start it on another port, sign in at <http://127.0.0.1:8081>, and look at your projects and stock:
+
+   ```sh
+   STITCH_PORT=8081 docker compose -p stitch-restored up -d --wait
+   ```
+
+4. To move over, stop the old one with `docker compose stop`. Then add the line
+   `COMPOSE_PROJECT_NAME=stitch-restored` to `.env`, and run `docker compose up -d --wait`.
+   To go back, remove that line again.
+5. Everybody signs in again. Enter the mail password and the AI connection again if you use them.
+6. Delete `backup.zip`, and later the old volume, when you are sure.
+
+If `STITCH_DATA` in your `.env` is a folder, both installations would use it. Create a new
+empty folder [with the right owner](#storage-and-permissions), write `STITCH_DATA=/path/to/new-folder`
+in front of both `stitch-restored` commands, and change it in `.env` in step 4.
+
+**After a restore the server's records count,** also where a browser had kept newer ones offline. What was
+saved between the backup and the restore is only in the old installation. What a browser had not sent
+yet is sent after the person signs in: counts are added to the restored ones, and for notes or a place that differ
+the app asks. It is the same when you restore once more, or go back to the old installation.
 
 ## Patterns
 
@@ -178,7 +288,7 @@ The status next to the project tells you where your work is:
   `localhost`/`127.0.0.1` on the computer that runs the app. At an address like
   `http://192.168.1.20:8080` everything works online, but nothing can be kept. Put
   the app behind a reverse proxy with a certificate that your devices trust.
-- **Offline copies are not a backup.** The browser can delete them when space runs
+- **Offline copies are not a [backup](#backups).** The browser can delete them when space runs
   low, and clearing site data removes them along with anything not sent yet.
 - **Anyone who can use the browser profile can open the offline copies.** They are
   not encrypted. Opening them does not count as signing in to the server.
@@ -219,7 +329,7 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 ## Privacy
 
 - Patterns, files and all other personal data require signing in. Without it, only
-  first-time setup, sign-in, sign-out, password-reset requests, the health check
+  first-time setup, sign-in, sign-out, the advice for a forgotten password, the health check
   and the app's name and icons answer.
 - The app makes no network connections on its own. Fonts and icons are bundled.
 - A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
@@ -227,7 +337,7 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
   inside your own network are refused.
 - AI text recognition is off and hidden. `STITCH_AI_ENABLED=true` only reveals
   its settings; an administrator must still configure and enable a provider.
-- Password-reset mail is sent only if an administrator configures SMTP.
+- Mail is sent only if an administrator configures SMTP, and never contains a password.
 
 ## Develop
 
@@ -251,6 +361,7 @@ npm run typecheck
 npm run test:projects
 npm run test:stash
 npm run test:library
+npm run test:household
 npm run test:viewer
 npm run validate:locales
 npm run build
@@ -273,7 +384,8 @@ command does the same for the stash, materials, shopping list and calculators. T
 checks offline use: lost connections and answers, two windows and devices,
 expired sign-ins, signing out, full storage and app updates. The fourth checks barcodes and
 shop links, with a film instead of a camera and a pretend shop on a closed network. The fifth
-imports, finds, edits and exports patterns of every kind, with a pretend website. Run the fourth
+imports, finds, edits and exports patterns of every kind, with a pretend website. The sixth manages
+accounts and backups, restores one into a second volume and compares the two. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -282,6 +394,7 @@ python scripts/smoke_compose.py --suite stock --output smoke-output
 python scripts/smoke_compose.py --suite offline --output smoke-output
 python scripts/smoke_compose.py --suite scan --output smoke-output
 python scripts/smoke_compose.py --suite library --output smoke-output
+python scripts/smoke_compose.py --suite household --output smoke-output
 ```
 
 ## Current limitations
@@ -316,15 +429,17 @@ python scripts/smoke_compose.py --suite library --output smoke-output
   originals. Whether they were edited earlier is unknown, and they are labelled that way.
 - The PDF made from a text names the characters its font lacks, such as most emoji, by their number.
 - An export cannot be imported again yet.
-- Any signed-in household member can see, edit and delete every pattern. Finer
-  permissions are ST-006.
-- The library-wide ZIP export in Settings holds every user's data, so only administrators can make it. It is
-  not a tested backup. Verified backup and restore is ST-006.
+- Any signed-in household member can see, edit and delete every pattern. There are only two roles,
+  administrator and member.
+- A backup needs about three times the database and twice the pattern pages as free space while it is
+  made, and copies everything each time. Backups are not encrypted and are not sent anywhere.
+- Restoring works only on the server and only into empty storage. The preview in the browser
+  restores nothing. It was tested with made-up data on one computer, not on Unraid.
+- Wrong passwords are counted per internet address, in memory. The count starts again when the app
+  restarts. Behind a proxy everybody shares one count unless `TRUSTED_PROXIES` is set.
 - The viewer substitutes Helvetica, Times, Courier, Symbol and ZapfDingbats when a PDF does not
   embed them, so letters can look a little different. Project versions saved before this keep their
   old pages, where arrows and stars may be missing, and say so.
-- The 12-character minimum covers only the first owner account. Accounts an
-  administrator adds, password changes and resets accept 8 (ST-006).
 - Crochet wording is complete in English. The other five languages still use
   some knitting terms, and internal names (`recipes`, `KNITTING_*`) are unchanged.
 - Unraid packaging is ST-007.

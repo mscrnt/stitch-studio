@@ -78,7 +78,7 @@ class PasswordResetTests(unittest.TestCase):
         self.assertEqual(session_count, 1)
 
     def test_short_password_is_rejected(self):
-        with self.assertRaisesRegex(PasswordResetError, "at least 8"):
+        with self.assertRaisesRegex(PasswordResetError, "at least 12"):
             reset_password(self.db_path, "admin", "short")
 
 

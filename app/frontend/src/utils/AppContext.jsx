@@ -50,12 +50,17 @@ function normalizeLanguage(language) {
   return isSupportedLanguage(language) ? language : 'en';
 }
 
+// Nobody is signed in yet, so the browser says which language is read here. Norwegian has three codes.
+function browserLanguage() {
+  return (navigator.languages || []).map(code => code.split('-')[0].replace(/^n[bn]$/, 'no')).find(isSupportedLanguage);
+}
+
 export function AppProvider({ children }) {
   const [user, setUser]               = useState(null);
   const [theme, setTheme]             = useState('light');
   const [colourTheme, setColourTheme] = useState('studio');
   const [background, setBackground]   = useState('soft-paper');
-  const [language, setLanguage]       = useState('en');
+  const [language, setLanguage]       = useState(() => normalizeLanguage(browserLanguage()));
   const [currency, setCurrency]       = useState('NOK');
   const [loading, setLoading]         = useState(true);
   const [brandingLoading, setBrandingLoading] = useState(true);
@@ -126,7 +131,7 @@ export function AppProvider({ children }) {
     setTheme(userData?.theme || 'light');
     setColourTheme(userData?.colour_theme || 'studio');
     setBackground(normalizeBackground(userData?.background || 'soft-paper'));
-    setLanguage(normalizeLanguage(userData?.language));
+    setLanguage(normalizeLanguage(userData ? userData.language : browserLanguage()));
     setCurrency(userData?.currency || 'NOK');
   }, []);
 

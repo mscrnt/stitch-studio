@@ -4,6 +4,17 @@
 
 ### Added
 
+- Accounts: administrators add people, change roles, turn accounts off and on, and help after a lost
+  password or phone, without any mail server. A temporary password is shown once, works for 24 hours
+  and opens only the page to choose an own one. Nobody can lock out the last administrator.
+- `reset-password` on the server can also turn off two-factor sign-in (`--reset-two-factor`), turn an account
+  on (`--enable`) and read the password from standard input.
+- Backups of everything, by hand, every day or every week, checked after they are made, with a
+  preview, a download and a time to keep them.
+- `check-backup` and `restore-backup` on the server. A backup is restored only into empty storage, and
+  the old installation stays as it was.
+- Browsers notice that a library was restored, whatever its version numbers are: their copies are fetched
+  again, waiting counts are added once, and notes that differ are asked about instead of overwritten.
 - Text and Markdown patterns, from files or pasted, next to PDFs and pictures.
 - Import from a web address: one public page or a direct file, with a preview to correct
   before it is saved. Nothing is signed in to or worked around.
@@ -55,11 +66,16 @@
 
 ### Changed
 
+- Every new password needs at least 12 characters and at most 72 bytes. Existing ones keep working.
+- A changed or reset password ends all other sign-ins of that person, also those waiting for a code.
+- An account with projects, notes or stock history is turned off instead of deleted.
+- Requests have a size limit, and large ones are refused before they are read when nobody is signed in.
+- Pictures that a shop's page suggested and that nobody saved are removed after a day.
 - Files are checked completely before they appear anywhere, and broken, protected or too large
   ones are named with the reason.
 - Saving a text that somebody else changed meanwhile asks instead of overwriting.
 - Labelling several patterns at once changes all of them or none, and names those that are gone.
-- The app has its own Export on patterns and projects. The library-wide export is still in Settings.
+- The app has its own Export on patterns and projects.
 - Taking more from the stash than there is, or than is free, is refused. It used to stop at
   zero while the history recorded the full amount.
 - Finishing or deleting a project releases the material it holds.
@@ -72,7 +88,6 @@
 - Counts and notes that were kept per pattern move to the matching project.
 - A pattern cannot be deleted while it has projects.
 - Home shows your own projects. Only administrators can list everyone's.
-- Only administrators can export all data.
 - The container runs as a non-root user with a read-only file system. The server
   is the main process, so it shuts down cleanly and promptly.
 - Logs are stored under `/data/logs`.
@@ -81,6 +96,9 @@
 ### Removed
 
 - Automatic checks for upstream releases on GitHub, and their notices.
+- The library-wide ZIP export in Settings. It lacked most records and could not be restored. Use a backup, or
+  the export of a pattern or project.
+- Mails with a new password. The sign-in page now says whom to ask.
 
 ### Fixed
 

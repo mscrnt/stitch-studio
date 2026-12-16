@@ -1,24 +1,21 @@
 /**
  * SettingsPage.js
- * User settings (appearance, account, data) + admin panel (users, logs, mail, 2FA).
+ * User settings (appearance, account) + admin panel (users, backups, logs, mail).
  * Admin sections are only rendered when user.is_admin === true.
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Sun, Moon, Globe, Lock, Users, Plus, Trash2, KeyRound, X,
-  ChevronLeft, ChevronRight, Download, LogOut, Terminal, Mail, ShieldCheck,
-  RefreshCw, Send, CheckCircle, XCircle, Smartphone, Megaphone,
-  Pencil, AtSign, Palette, Bot, ExternalLink, Github, ImagePlus, RotateCcw, FileText,
+  Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
+  RefreshCw, Send, CheckCircle, XCircle, Smartphone, Pencil, Palette, Bot, ExternalLink,
+  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
 import {
-  changePassword, fetchUsers, createUser, deleteUser, adminResetPassword, exportLibrary,
   fetchLogs, fetchMailSettings, saveMailSettings, testMail, testMailTemplate,
-  fetch2FAStatus, adminReset2FA, setup2FA, verify2FASetup, disable2FA,
   listReleases, syncReleases,
-  updateUserEmail, sendWelcomeMail, fetchAISettings, saveAISettings, fetchAIModels, testAISettings,
+  fetchAISettings, saveAISettings, fetchAIModels, testAISettings,
   saveBrandingTitle, uploadBrandingIcon, deleteBrandingIcon, resetBranding,
   fetchRecipeSettings, saveRecipeSettings,
   startPdfMigration, fetchPdfMigrationStatus, cancelPdfMigration,
@@ -27,6 +24,10 @@ import {
 import TranscriptionControls, { supportsNoReasoning } from '../components/TranscriptionControls';
 import './SettingsPage.css';
 import ChatGPTConnectionPanel from '../components/ChatGPTConnectionPanel';
+import { changePassword, confirmTwoFactor, problemText, startTwoFactor, stopTwoFactor } from '../household/api';
+import BackupSection from '../household/BackupSection';
+import NewPassword, { useNewPassword } from '../household/NewPassword';
+import UsersSection from '../household/UsersSection';
 
 export default function SettingsPage({ onBack }) {
   const { user, t, branding } = useApp();
@@ -36,14 +37,13 @@ export default function SettingsPage({ onBack }) {
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
-    { id: 'data',       icon: <Download size={18} />,   label: t('dataSection'), sub: t('settingsDataSub') },
     ...(user?.is_admin ? [
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true },
+      { id: 'backups',       icon: <HardDriveDownload size={18} />, label: t('backups'), sub: t('settingsBackupsSub') },
       { id: 'logs',          icon: <Terminal size={18} />,    label: t('adminLogs'), sub: t('settingsLogsSub') },
       { id: 'mail',          icon: <Mail size={18} />,        label: t('adminMail'), sub: t('settingsMailSub') },
       ...(branding.features?.ai ? [{ id: 'ai', icon: <Bot size={18} />, label: t('adminAI'), sub: t('settingsAISub') }] : []),
       { id: 'recipes',       icon: <FileText size={18} />,    label: t('adminRecipes'), sub: t('settingsRecipesSub') },
-      { id: 'twofa',         icon: <ShieldCheck size={18} />, label: t('admin2FA'), sub: t('settingsTwoFASub') },
     ] : []),
   ];
   const activeItem = navItems.find(item => item.id === activeSection);
@@ -111,13 +111,12 @@ export default function SettingsPage({ onBack }) {
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'account'    && <AccountSection />}
-          {activeSection === 'data'       && <DataSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection />}
+          {user?.is_admin && activeSection === 'backups'       && <BackupSection />}
           {user?.is_admin && activeSection === 'logs'          && <LogsSection />}
           {user?.is_admin && activeSection === 'mail'          && <MailSection />}
           {user?.is_admin && activeSection === 'ai'            && <AISection />}
           {user?.is_admin && activeSection === 'recipes'       && <RecipesSection />}
-          {user?.is_admin && activeSection === 'twofa'         && <TwoFASection />}
           {user?.is_admin && activeSection === 'announcements' && <AnnouncementsSection />}
         </div>
       </div>
@@ -660,12 +659,12 @@ function AppearanceSection() {
 function AccountSection() {
   const { user, t, logout } = useApp();
   const [oldPw, setOldPw]       = useState('');
-  const [newPw, setNewPw]       = useState('');
-  const [confirmPw, setConfirmPw] = useState('');
+  const fresh = useNewPassword();
   const [status, setStatus]     = useState(null);
   const [saving, setSaving]     = useState(false);
 
   // 2FA self-service state
+  const [twoFactor, setTwoFactor] = useState(Boolean(user?.two_factor));
   const [totpSetup, setTotpSetup] = useState(null);  // { secret, qr_code }
   const [totpCode, setTotpCode]   = useState('');
   const [totpStatus, setTotpStatus] = useState(null);
@@ -673,43 +672,44 @@ function AccountSection() {
   const [showDisable, setShowDisable] = useState(false);
 
   const handlePasswordSubmit = async () => {
-    if (!oldPw || !newPw || !confirmPw) return;
-    if (newPw !== confirmPw) { setStatus('error:' + t('passwordMismatch')); return; }
-    if (newPw.length < 4)   { setStatus('error:' + t('passwordTooShort')); return; }
+    if (!oldPw) return;
+    if (fresh.problem) { setStatus('error:' + t(fresh.problem)); return; }
     setSaving(true); setStatus(null);
     try {
-      await changePassword(oldPw, newPw);
+      await changePassword(oldPw, fresh.first);
       setStatus('success');
-      setOldPw(''); setNewPw(''); setConfirmPw('');
-    } catch (e) { setStatus('error:' + e.message); }
+      setOldPw(''); fresh.clear();
+    } catch (e) { setStatus('error:' + problemText(t, e)); }
     finally { setSaving(false); }
   };
 
   const handleSetup2FA = async () => {
     setTotpStatus(null);
     try {
-      const data = await setup2FA();
+      const data = await startTwoFactor();
       setTotpSetup(data);
       setTotpCode('');
-    } catch (e) { setTotpStatus('error:' + e.message); }
+    } catch (e) { setTotpStatus('error:' + problemText(t, e)); }
   };
 
   const handleVerify2FA = async () => {
     setTotpStatus(null);
     try {
-      await verify2FASetup(totpCode);
+      await confirmTwoFactor(totpCode);
       setTotpStatus('success');
+      setTwoFactor(true);
       setTotpSetup(null);
-    } catch (e) { setTotpStatus('error:' + e.message); setTotpCode(''); }
+    } catch (e) { setTotpStatus('error:' + problemText(t, e)); setTotpCode(''); }
   };
 
   const handleDisable2FA = async () => {
     try {
-      await disable2FA(disablePw);
+      await stopTwoFactor(disablePw);
+      setTwoFactor(false);
       setShowDisable(false);
       setDisablePw('');
       setTotpStatus('disabled');
-    } catch (e) { setTotpStatus('error:' + e.message); }
+    } catch (e) { setTotpStatus('error:' + problemText(t, e)); }
   };
 
   const isError  = status?.startsWith('error:');
@@ -731,20 +731,14 @@ function AccountSection() {
       <h4 className="subsection-heading">{t('changePassword')}</h4>
       <div className="form-stack">
         <div className="form-field">
-          <label className="form-label">{t('currentPassword')}</label>
-          <input type="password" className="form-input" value={oldPw} onChange={e => setOldPw(e.target.value)} autoComplete="current-password" />
+          <label className="form-label" htmlFor="current-password">{t('currentPassword')}</label>
+          <input id="current-password" type="password" className="form-input" value={oldPw} onChange={e => setOldPw(e.target.value)} autoComplete="current-password" />
         </div>
-        <div className="form-field">
-          <label className="form-label">{t('newPassword')}</label>
-          <input type="password" className="form-input" value={newPw} onChange={e => setNewPw(e.target.value)} autoComplete="new-password" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{t('confirmNewPassword')}</label>
-          <input type="password" className="form-input" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} autoComplete="new-password" />
-        </div>
-        {status === 'success' && <p className="status-success">{t('passwordChanged')}</p>}
-        {isError && <p className="status-error">{errorMsg}</p>}
-        <button className="btn-primary" onClick={handlePasswordSubmit} disabled={saving || !oldPw || !newPw || !confirmPw}>
+        <NewPassword value={fresh} disabled={saving} fieldClass="form-field" inputClass="form-input" />
+        <p className="settings-row-sub">{t('passwordSignsOut')}</p>
+        {status === 'success' && <p className="status-success" role="status">{t('passwordChanged')}</p>}
+        {isError && <p className="status-error" role="alert">{errorMsg}</p>}
+        <button className="btn-primary" onClick={handlePasswordSubmit} disabled={saving || !oldPw || !fresh.first || !fresh.second}>
           {saving ? t('saving') : t('savePassword')}
         </button>
       </div>
@@ -758,12 +752,9 @@ function AccountSection() {
 
         {!totpSetup && !showDisable && (
           <div className="totp-actions">
-            <button className="btn-secondary" onClick={handleSetup2FA}>
-              <Smartphone size={15} /> {t('setup2FA')}
-            </button>
-            <button className="btn-ghost-danger" onClick={() => setShowDisable(true)}>
-              {t('disable2FA')}
-            </button>
+            {twoFactor
+              ? <button className="btn-ghost-danger" onClick={() => setShowDisable(true)}>{t('disable2FA')}</button>
+              : <button className="btn-secondary" onClick={handleSetup2FA}><Smartphone size={15} /> {t('setup2FA')}</button>}
           </div>
         )}
 
@@ -810,87 +801,6 @@ function AccountSection() {
       <div className="settings-logout-row">
         <button className="btn-logout" onClick={logout}><LogOut size={16} />{t('logout')}</button>
       </div>
-    </div>
-  );
-}
-
-/* ─── Users Section (Admin) ───────────────────────────────────────────────── */
-function UsersSection() {
-  const { user, t } = useApp();
-  const [users, setUsers]         = useState([]);
-  const [showAdd, setShowAdd]     = useState(false);
-  const [resetUser, setResetUser] = useState(null);
-  const [editEmailUser, setEditEmailUser] = useState(null);
-  const [loading, setLoading]     = useState(true);
-
-  const load = () => {
-    setLoading(true);
-    fetchUsers().then(setUsers).catch(console.error).finally(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, []);
-
-  const handleDelete = async (uid, uname) => {
-    if (!window.confirm(`${t('confirmDelete')} "${uname}"?`)) return;
-    try { await deleteUser(uid); setUsers(prev => prev.filter(u => u.id !== uid)); }
-    catch (e) { alert(e.message); }
-  };
-
-  return (
-    <div className="settings-section">
-      <div className="section-heading-row">
-        <h3 className="section-heading">{t('userManagement')}</h3>
-        <button className="btn-sm-primary" onClick={() => setShowAdd(true)}><Plus size={15} /> {t('addUser')}</button>
-      </div>
-      {loading ? <p className="loading-text">Loading…</p> : (
-        <div className="user-list">
-          {users.map(u => (
-            <div key={u.id} className="user-row">
-              <div className="user-row-avatar">{u.username[0].toUpperCase()}</div>
-              <div className="user-row-info">
-                <span className="user-row-name">{u.username}</span>
-                <span className={`user-role-badge ${u.is_admin ? 'admin' : ''}`}>
-                  {u.is_admin ? t('admin') : t('member')}
-                </span>
-                {u.email ? (
-                  <span className="user-row-email">{u.email}</span>
-                ) : (
-                  <button className="user-row-add-email" onClick={() => setEditEmailUser(u)}>
-                    <AtSign size={11} /> add email
-                  </button>
-                )}
-              </div>
-              <div className="user-row-actions">
-                {u.email && (
-                  <button className="icon-btn" title="Edit email" onClick={() => setEditEmailUser(u)}><AtSign size={16} /></button>
-                )}
-                <button className="icon-btn" title={t('resetPassword')} onClick={() => setResetUser(u)}><KeyRound size={16} /></button>
-                {u.id !== user.id && (
-                  <button className="icon-btn danger" title={t('delete')} onClick={() => handleDelete(u.id, u.username)}><Trash2 size={16} /></button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {showAdd && (
-        <AddUserModal
-          t={t}
-          onClose={() => setShowAdd(false)}
-          onAdded={() => { setShowAdd(false); load(); }}
-        />
-      )}
-      {resetUser    && <ResetPasswordModal t={t} targetUser={resetUser} onClose={() => setResetUser(null)} />}
-      {editEmailUser && (
-        <EditEmailModal
-          t={t}
-          targetUser={editEmailUser}
-          onClose={() => setEditEmailUser(null)}
-          onSaved={(uid, email) => {
-            setUsers(prev => prev.map(u => u.id === uid ? { ...u, email } : u));
-            setEditEmailUser(null);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -981,15 +891,13 @@ function LogsSection() {
 }
 
 /* ─── Mail default templates (mirrors backend _DEFAULT_* constants) ──────── */
-const defaultForgotSubject = (t) => t('defaultForgotSubject');
-const defaultForgotBody = (t) => t('defaultForgotBody');
 const defaultWelcomeSubject = (t) => t('defaultWelcomeSubject');
 const defaultWelcomeBody = (t) => t('defaultWelcomeBody');
 
 /* ─── Mail Section (Admin) ────────────────────────────────────────────────── */
 function MailSection() {
   const { t } = useApp();
-  const [cfg, setCfg]         = useState({ mail_host: '', mail_port: '587', mail_username: '', mail_password: '', mail_from: '', mail_security: 'starttls', mail_enabled: 'false', mail_announcements_enabled: 'false', mail_tmpl_forgot_subject: '', mail_tmpl_forgot_body: '', mail_tmpl_welcome_subject: '', mail_tmpl_welcome_body: '' });
+  const [cfg, setCfg]         = useState({ mail_host: '', mail_port: '587', mail_username: '', mail_password: '', mail_from: '', mail_security: 'starttls', mail_enabled: 'false', mail_announcements_enabled: 'false', mail_tmpl_welcome_subject: '', mail_tmpl_welcome_body: '' });
   const [managed, setManaged] = useState([]);
   const [configError, setConfigError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -997,7 +905,7 @@ function MailSection() {
   const [testTo, setTestTo]   = useState('');
   const [testing, setTesting] = useState(false);
   const [status, setStatus]   = useState(null);
-  const [templateModal, setTemplateModal] = useState(null); // null | 'forgot' | 'welcome'
+  const [templateModal, setTemplateModal] = useState(null); // null | 'welcome'
 
   useEffect(() => {
     fetchMailSettings()
@@ -1119,18 +1027,8 @@ function MailSection() {
 
         <div className="settings-row">
           <div className="settings-row-info">
-            <p className="settings-row-label">{t('forgotPasswordEmail')}</p>
-            <p className="settings-row-sub">{t('forgotPasswordEmailSub')} <code>{'{USERNAME}'}</code> {t('and')} <code>{'{PASSWORD}'}</code>.</p>
-          </div>
-          <button className="btn-secondary btn-icon-label" onClick={() => setTemplateModal('forgot')}>
-            <Pencil size={14} /> {t('edit')}
-          </button>
-        </div>
-
-        <div className="settings-row">
-          <div className="settings-row-info">
             <p className="settings-row-label">{t('welcomeEmail')}</p>
-            <p className="settings-row-sub">{t('welcomeEmailSub')} <code>{'{USERNAME}'}</code> {t('and')} <code>{'{PASSWORD}'}</code>.</p>
+            <p className="settings-row-sub">{t('welcomeEmailSub')} <code>{'{USERNAME}'}</code>.</p>
           </div>
           <button className="btn-secondary btn-icon-label" onClick={() => setTemplateModal('welcome')}>
             <Pencil size={14} /> {t('edit')}
@@ -1139,20 +1037,6 @@ function MailSection() {
 
       </div>
 
-      {templateModal === 'forgot' && (
-        <TemplateEditorModal
-          t={t}
-          title={t('forgotPasswordEmail')}
-          subjectKey="mail_tmpl_forgot_subject"
-          bodyKey="mail_tmpl_forgot_body"
-          subject={cfg.mail_tmpl_forgot_subject || defaultForgotSubject(t)}
-          body={cfg.mail_tmpl_forgot_body || defaultForgotBody(t)}
-          requiredTokens={['{USERNAME}', '{PASSWORD}']}
-          availableTokens={['{USERNAME}', '{PASSWORD}']}
-          onClose={() => setTemplateModal(null)}
-          onSave={handleTemplateSave}
-        />
-      )}
       {templateModal === 'welcome' && (
         <TemplateEditorModal
           t={t}
@@ -1161,8 +1045,8 @@ function MailSection() {
           bodyKey="mail_tmpl_welcome_body"
           subject={cfg.mail_tmpl_welcome_subject || defaultWelcomeSubject(t)}
           body={cfg.mail_tmpl_welcome_body || defaultWelcomeBody(t)}
-          requiredTokens={['{USERNAME}', '{PASSWORD}']}
-          availableTokens={['{USERNAME}', '{PASSWORD}', '{APP_URL}']}
+          requiredTokens={['{USERNAME}']}
+          availableTokens={['{USERNAME}', '{APP_URL}']}
           onClose={() => setTemplateModal(null)}
           onSave={handleTemplateSave}
         />
@@ -1511,63 +1395,6 @@ function AISection() {
   );
 }
 
-/* ─── 2FA Admin Section ───────────────────────────────────────────────────── */
-function TwoFASection() {
-  const { t } = useApp();
-  const [users, setUsers]   = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [resetting, setResetting] = useState(null);
-
-  const load = () => {
-    setLoading(true);
-    fetch2FAStatus().then(setUsers).catch(console.error).finally(() => setLoading(false));
-  };
-  useEffect(() => { load(); }, []);
-
-  const handleReset = async (uid, uname) => {
-    if (!window.confirm(t('reset2FAConfirm').replace('{USERNAME}', uname))) return;
-    setResetting(uid);
-    try {
-      await adminReset2FA(uid);
-      load();
-    } catch (e) { alert(e.message); }
-    finally { setResetting(null); }
-  };
-
-  return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('admin2FA')}</h3>
-      <p className="settings-row-sub" style={{ marginBottom: '1.5rem' }}>{t('twoFAAdminDesc')}</p>
-      {loading ? <p className="loading-text">Loading…</p> : (
-        <div className="user-list">
-          {users.map(u => (
-            <div key={u.id} className="user-row">
-              <div className="user-row-avatar">{u.username[0].toUpperCase()}</div>
-              <div className="user-row-info">
-                <span className="user-row-name">{u.username}</span>
-                <span className={`user-role-badge ${u.totp_enabled ? 'admin' : ''}`}>
-                  {u.totp_enabled
-                    ? <><CheckCircle size={12} style={{ marginRight: 4 }} />{t('twoFAActive')}</>
-                    : <><XCircle size={12} style={{ marginRight: 4 }} />{t('twoFANotSet')}</>
-                  }
-                </span>
-              </div>
-              <div className="user-row-actions">
-                {u.totp_enabled && (
-                  <button className="icon-btn danger" title={t('reset2FA')} disabled={resetting === u.id}
-                    onClick={() => handleReset(u.id, u.username)}>
-                    <KeyRound size={16} />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ─── GitHub Releases Section (Admin) ───────────────────────────────────── */
 function AnnouncementsSection() {
   const { t, language } = useApp();
@@ -1818,146 +1645,6 @@ function RecipesSection() {
   );
 }
 
-/* ─── Add User Modal ──────────────────────────────────────────────────────── */
-function AddUserModal({ t, onClose, onAdded }) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [email, setEmail]       = useState('');
-  const [isAdmin, setIsAdmin]   = useState(false);
-  const [error, setError]       = useState('');
-  const [saving, setSaving]     = useState(false);
-  const [createdUser, setCreatedUser] = useState(null); // {id, username, email, password} after create
-
-  const handleCreate = async () => {
-    if (!username || !password) return;
-    setSaving(true); setError('');
-    try {
-      const result = await createUser({ username, password, email, is_admin: isAdmin });
-      if (email.trim()) {
-        // Show welcome mail prompt before closing
-        setCreatedUser({ ...result, password });
-      } else {
-        onAdded();
-      }
-    } catch (e) { setError(e.message); setSaving(false); }
-  };
-
-  if (createdUser) {
-    return (
-      <WelcomeMailModal
-        t={t}
-        user={createdUser}
-        onDone={onAdded}
-      />
-    );
-  }
-
-  return (
-    <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>{t('addUser')}</h3><button className="modal-close" onClick={onClose}><X size={20} /></button></div>
-        <div className="modal-body">
-          <div className="form-field"><label className="form-label">{t('username')}</label><input className="form-input" value={username} onChange={e => setUsername(e.target.value)} autoFocus /></div>
-          <div className="form-field"><label className="form-label">{t('password')}</label><input className="form-input" type="password" value={password} onChange={e => setPassword(e.target.value)} /></div>
-          <div className="form-field">
-            <label className="form-label">{t('email')} <span className="form-label-optional">({t('optional')})</span></label>
-            <input className="form-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="user@example.com" />
-          </div>
-          <label className="checkbox-row"><input type="checkbox" checked={isAdmin} onChange={e => setIsAdmin(e.target.checked)} /><span>{t('isAdmin')}</span></label>
-          {error && <p className="status-error">{error}</p>}
-        </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleCreate} disabled={saving || !username || !password}>{saving ? t('saving') : t('createUser')}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Welcome Mail Modal ──────────────────────────────────────────────────── */
-function WelcomeMailModal({ t, user, onDone }) {
-  const [sending, setSending] = useState(false);
-  const [status, setStatus]   = useState(null); // 'ok' | 'error:...'
-
-  const handleSend = async () => {
-    setSending(true);
-    try {
-      await sendWelcomeMail(user.id, user.password);
-      setStatus('ok');
-    } catch (e) {
-      setStatus('error:' + e.message);
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <div className="modal-overlay modal-overlay--bottom-mobile">
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{t('userCreated')}</h3>
-        </div>
-        <div className="modal-body">
-          <p className="modal-hint">
-            {t('userCreatedMessage').replace('{USERNAME}', user.username)}
-            {user.email && <> {t('sendWelcomeEmailPrompt').replace('{EMAIL}', user.email)}</>}
-          </p>
-          {status === 'ok' && <p className="status-success">{t('welcomeEmailSent')}</p>}
-          {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
-        </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={onDone}>{t('skip')}</button>
-          {!status && (
-            <button className="btn-primary" onClick={handleSend} disabled={sending}>
-              <Mail size={14} style={{ marginRight: 6 }} />
-              {sending ? t('sending') : t('sendWelcomeEmail')}
-            </button>
-          )}
-          {status && <button className="btn-primary" onClick={onDone}>{t('done')}</button>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Edit Email Modal ────────────────────────────────────────────────────── */
-function EditEmailModal({ t, targetUser, onClose, onSaved }) {
-  const [email, setEmail]   = useState(targetUser.email || '');
-  const [saving, setSaving] = useState(false);
-  const [error, setError]   = useState('');
-
-  const handleSave = async () => {
-    setSaving(true); setError('');
-    try {
-      await updateUserEmail(targetUser.id, email.trim());
-      onSaved(targetUser.id, email.trim());
-    } catch (e) { setError(e.message); setSaving(false); }
-  };
-
-  return (
-    <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{t('email')} — {targetUser.username}</h3>
-          <button className="modal-close" onClick={onClose}><X size={20} /></button>
-        </div>
-        <div className="modal-body">
-          <div className="form-field">
-            <label className="form-label">{t('emailAddress')} <span className="form-label-optional">({t('leaveBlankToRemove')})</span></label>
-            <input className="form-input" type="email" value={email} onChange={e => setEmail(e.target.value)} autoFocus placeholder="user@example.com" />
-          </div>
-          {error && <p className="status-error">{error}</p>}
-        </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('saveEmail')}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ─── Template Editor Modal ──────────────────────────────────────────────── */
 function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, requiredTokens, availableTokens, onClose, onSave }) {
   const [subj, setSubj]     = useState(subject || '');
@@ -2044,71 +1731,6 @@ function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, req
           <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
           <button className="btn-primary" onClick={handleSave}>{t('saveTemplate')}</button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Reset Password Modal ────────────────────────────────────────────────── */
-function ResetPasswordModal({ t, targetUser, onClose }) {
-  const [newPw, setNewPw] = useState('');
-  const [done, setDone]   = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError]   = useState('');
-
-  const handleReset = async () => {
-    if (newPw.length < 4) { setError(t('passwordTooShort')); return; }
-    setSaving(true); setError('');
-    try { await adminResetPassword(targetUser.id, newPw); setDone(true); }
-    catch (e) { setError(e.message); setSaving(false); }
-  };
-
-  return (
-    <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="settings-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>{t('resetPassword')}</h3><button className="modal-close" onClick={onClose}><X size={20} /></button></div>
-        <div className="modal-body">
-          {done ? <p className="status-success">{t('passwordChanged')}</p> : (
-            <><p className="modal-hint">{t('newUserPassword')}: <strong>{targetUser.username}</strong></p>
-              <div className="form-field"><label className="form-label">{t('newPassword')}</label><input className="form-input" type="password" value={newPw} onChange={e => setNewPw(e.target.value)} autoFocus /></div>
-              {error && <p className="status-error">{error}</p>}</>
-          )}
-        </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
-          {!done && <button className="btn-primary" onClick={handleReset} disabled={saving || !newPw}>{saving ? t('saving') : t('savePassword')}</button>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Data Section ────────────────────────────────────────────────────────── */
-function DataSection() {
-  const { t } = useApp();
-  const [exporting, setExporting] = useState(false);
-  const [error, setError]         = useState('');
-
-  const handleExport = async () => {
-    setExporting(true); setError('');
-    try { await exportLibrary(); }
-    catch (e) { setError(e.message || 'Export failed'); }
-    finally { setExporting(false); }
-  };
-
-  return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('dataSection')}</h3>
-      <div className="export-card">
-        <div className="export-card-text">
-          <p className="export-card-title">{t('exportTitle')}</p>
-          <p className="export-card-desc">{t('exportDescription')}</p>
-        </div>
-        <button className="btn-export" onClick={handleExport} disabled={exporting}>
-          <Download size={16} />
-          {exporting ? t('exporting') : t('exportBtn')}
-        </button>
-        {error && <p className="form-error">{error}</p>}
       </div>
     </div>
   );

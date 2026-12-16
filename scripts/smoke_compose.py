@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library] [--part NAME] [--port 18188]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household] [--part NAME] [--port 18188]
                                     [--image NAME] [--no-build] [--output DIR] [--keep]
 
 Builds the image, or with --no-build tests the one that is there, and runs
@@ -12,7 +12,9 @@ household stash, project materials, the shopping list and the calculators. "scan
 drawn barcodes through a fake camera and imports from a pretend shop, which runs next to the
 app on an isolated network. "library" imports patterns from files, text and a pretend pattern
 site, finds, reads and edits them, keeps a text project offline, recreates the container and
-looks inside every exported file. "offline" checks projects kept on a device: no connection, lost
+looks inside every exported file. "household" manages accounts and backups, restores the
+downloaded backup into a second, empty volume with the documented command, compares the two
+installations and goes on working in the restored one. "offline" checks projects kept on a device: no connection, lost
 answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
 time, each with its own container on the next port; --part runs only the named one and can
 be repeated. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
@@ -22,6 +24,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -109,6 +112,30 @@ def check_exports(folder: Path, facts: dict, words) -> dict:
     return {"archives": found, "pdf_pages": {name: text.count("\f") for name, text in pdfs.items()}}
 
 
+# Runs inside a container: every record and every file of an installation, as hashes. What a backup leaves out on
+# purpose (app/backups/archive.py) is left out here too, so everything else has to be the same after a restore.
+INVENTORY = r"""
+import hashlib, json, sqlite3
+from pathlib import Path
+root = Path("/data")
+conn = sqlite3.connect("file:/data/recipes.db?mode=ro", uri=True)
+conn.row_factory = sqlite3.Row
+assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and not conn.execute("PRAGMA foreign_key_check").fetchall()
+tables = {}
+for [name] in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'pattern_search%'").fetchall():
+    if name in ("sessions", "product_drafts", "backup_runs", "user_action_log"):
+        continue
+    rows = [{key: row[key] for key in row.keys() if key not in ("totp_pending", "temporary_until")} for row in conn.execute(f'SELECT * FROM "{name}"')]
+    if name == "app_settings":
+        rows = [row for row in rows if row["key"] not in ("mail_password", "ai_api_key", "library_id")]
+    rows = sorted(json.dumps(row, sort_keys=True, default=repr) for row in rows)
+    tables[name] = [len(rows), hashlib.sha256("\n".join(rows).encode()).hexdigest()]
+files = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for part in ("recipes", "revisions", "stock", "yarns", "branding") for path in sorted((root / part).rglob("*")) if path.is_file()}
+library = conn.execute("SELECT value FROM app_settings WHERE key='library_id'").fetchone()[0]
+print(json.dumps({"library": library, "tables": tables, "files": files, "sessions": conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], "schema": conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]}))
+"""
+
+
 def run(*command, check=True, **options):
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", **options)
     if check and result.returncode:
@@ -118,7 +145,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -146,11 +173,77 @@ def main():
     def inside(script):
         return run("docker", "exec", container, "sh", "-c", script)
 
-    def browser(phase):
-        script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
-        line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{options.port}",
+    def browser(phase, port=None):
+        script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+        line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / ("library" if options.suite == "library" else "pattern.pdf")), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
+
+    def restore_elsewhere():
+        """The steps of the README, with the file that the browser downloaded. The second project name gives a second, empty volume."""
+        other, saved, damaged = f"{project}-restored", output / "household-backup.zip", output / "damaged-backup.zip"
+        (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+        second, third = (["docker", "compose", "--env-file", str(work / "restored.env"), "-p", name, *compose[compose.index("-f"):]] for name in (other, f"{other}-again"))
+
+        def restore(file, into=second):
+            result = subprocess.run([*into, "run", "--rm", "--no-deps", "-T", "-v", f"{file.as_posix()}:/backup.zip:ro", "--entrypoint", "python", "app",
+                                     "-m", "app.cli", "restore-backup", "/backup.zip"], capture_output=True, text=True, encoding="utf-8", env=clean, stdin=subprocess.DEVNULL)
+            return {"exit": result.returncode, "said": [line for line in (result.stdout + result.stderr).splitlines() if not line.lstrip().startswith(("Container", "Network", "Volume"))]}
+
+        def look(name):
+            return json.loads(run("docker", "exec", "-i", name, "python", "-", input=INVENTORY))
+
+        def written(name):
+            return run("docker", "logs", name) + run("docker", "exec", name, "sh", "-c", "cat /data/logs/*.log")
+
+        try:
+            before = look(container)
+            evidence["check_in_running_app"] = run("docker", "exec", container, "sh", "-c", "python -m app.cli check-backup \"$(ls -d /data/backups/full/*.zip | tail -1)\"").splitlines()
+            evidence["restore_damaged"] = restore(damaged)
+            assert evidence["restore_damaged"]["exit"] == 1, evidence["restore_damaged"]
+            evidence["left_by_damaged"] = run("docker", "run", "--rm", "--entrypoint", "ls", "-v", f"{other}_stitch-data:/data", options.image, "-A", "/data")
+            assert evidence["left_by_damaged"] == "", evidence["left_by_damaged"]
+            evidence["restore"] = restore(saved)
+            assert evidence["restore"]["exit"] == 0, evidence["restore"]
+            evidence["restore_again"] = restore(saved)
+            assert evidence["restore_again"]["exit"] == 1 and "not empty" in "".join(evidence["restore_again"]["said"]), evidence["restore_again"]
+            run(*second, "up", "-d", "--no-build", "--wait", env=clean)
+            restored = look(f"{other}-app-1")
+            assert restored["sessions"] == 0 and before["sessions"] > 0
+            different = [name for part in ("tables", "files") for name in {**before[part], **restored[part]} if before[part].get(name) != restored[part].get(name)]
+            # Which page the administrator looked at last: the browser went on clicking after this backup.
+            assert set(different) <= {"app_navigation_progress"} and before["schema"] == restored["schema"], different
+            evidence["same_in_both"] = {"schema": restored["schema"], "tables": restored["tables"], "files": restored["files"]}
+            browser("after", options.port + 1)
+            result = subprocess.run(["docker", "exec", "-i", f"{other}-app-1", "python", "-m", "app.cli", "reset-password", "household-owner", "--password-stdin"],
+                                    input="recovered-owner-password\n", capture_output=True, text=True, encoding="utf-8")
+            evidence["recovery_command"] = [result.returncode, (result.stdout + result.stderr).strip()]
+            assert result.returncode == 0, evidence["recovery_command"]
+            browser("recovered", options.port + 1)
+            assert look(container) == before, "the first installation changed"   # and it still runs: the way back
+            # Now the restored one takes the place of the first, at its address.
+            browser("later")
+            logs = written(container)
+            run(*compose, "stop", "app", env=clean)
+            (work / "restored.env").write_text(f"STITCH_PORT={options.port}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+            run(*second, "up", "-d", "--no-build", "--wait", env=clean)
+            browser("moved")
+            logs += written(f"{other}-app-1")
+            evidence["restore_third"] = restore(saved, third)["exit"]
+            run(*second, "stop", "app", env=clean)
+            run(*third, "up", "-d", "--no-build", "--wait", env=clean)
+            third_name = look(f"{other}-again-app-1")["library"]
+            assert len({before["library"], restored["library"], third_name}) == 3, "a restored library needs its own name"
+            browser("again")
+            logs += written(f"{other}-again-app-1")
+            assert "disposable-" not in logs and "recovered-owner" not in logs, "a password reached the logs"
+        finally:
+            shutil.rmtree(output / "profile", ignore_errors=True)
+            damaged.unlink(missing_ok=True)
+            saved.unlink(missing_ok=True)   # made-up people, but a backup all the same
+            if not options.keep:
+                for one in (second, third):
+                    run(*one, "down", "-v", "--remove-orphans", check=False, env=clean)
 
     def offline(part, port):
         """One part of the offline suite. Returns its evidence, or the text of its failure."""
@@ -225,6 +318,10 @@ networks:
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
         browser("before")
+        if options.suite == "household":
+            restore_elsewhere()
+            evidence["result"] = "PASS"
+            return
         evidence["effective_ids"] = inside("grep -E '^(Uid|Gid|CapEff|NoNewPrivs):' /proc/1/status").replace("\t", " ").splitlines()
         evidence["process_1"] = inside("tr '\\0' ' ' < /proc/1/cmdline")
         evidence["data_owners"] = inside("find /data -exec stat -c '%u:%g' {} + | sort | uniq -c")

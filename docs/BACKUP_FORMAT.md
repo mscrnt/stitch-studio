@@ -1,0 +1,101 @@
+# Backup format
+
+This describes the file that **Settings → Backups** makes. How to make, keep and restore
+one is in the [README](../README.md#backups). An export of a pattern or project is something
+else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
+
+## The file
+
+A ZIP file named `stitch-studio-<UTC time>-<id>.zip`. Every entry is stored without
+compression, so a checker never has to unpack anything that could grow.
+
+| Path | Content |
+|---|---|
+| `manifest.json` | The description below |
+| `database/recipes.db` | The whole SQLite database, written anew without the records listed under [Left out](#left-out) |
+| `files/recipes/…`, `files/yarns/…` | Pattern pages and yarn pictures as the app works with them |
+| `files/revisions/blobs/…` | Every original and every pattern version, named after its SHA-256 hash |
+| `files/stock/…` | Pictures in the stash, named after their hash |
+| `files/branding/…` | The household's own icon |
+
+The database and the files are from one moment: files that the library changes are
+copied under the same locks that every change takes.
+
+## The manifest
+
+| Field | Meaning |
+|---|---|
+| `format`, `format_version` | `"stitch-studio-backup"` and `1`. The version goes up when an older app could no longer read the file correctly |
+| `id`, `kind` | A random ID, and `manual` or `scheduled` |
+| `captured_at` | The moment that the records and files are from, in UTC |
+| `created_at` | When this file was written |
+| `schema_version` | The database version |
+| `database` | `path`, `size` and `sha256` of the database |
+| `files` | `path` (below `files/`), `size` and `sha256` of every file |
+| `problems` | Files that the library itself had already lost: `path` and `missing`, `damaged` or `unusable_name`. Empty for a complete backup |
+| `included`, `excluded` | The two lists below, as words |
+
+## Left out
+
+| Word | What, and what to do after a restore |
+|---|---|
+| `sign_ins` | Sessions and half-finished sign-ins. Everybody signs in again with their own password |
+| `temporary_passwords` | They stop working. An administrator gives a new one |
+| `mail_password` | Enter it again in the mail settings |
+| `ai_key_and_connection` | The key and the ChatGPT connection of the optional AI. Set them up again. Jobs that were waiting are marked as interrupted, so nothing is sent by itself |
+| `server_configuration` | `.env`, the Compose file, certificates, proxy and tunnel. Keep these yourself |
+| `logs` | Log files |
+| `other_backups` | Other backups and the database copies from before upgrades, and the list of backups |
+| `offline_copies` | Projects kept in browsers, and changes that a browser has not sent yet |
+
+Pictures that were suggested by a shop's page and never saved are also left out.
+Bcrypt password records and two-factor secrets **are** in a backup, because people could not
+sign in without them. Whoever has the file can read everybody's notes and can try
+to guess passwords without any limit. It is not encrypted.
+
+## What is checked
+
+Making a backup ends with the same check that the preview, `check-backup` and
+`restore-backup` use. A file is refused if any of this is not so:
+
+- It is a complete ZIP with only the paths above: no absolute paths, `..`, links,
+  duplicates, compressed or encrypted entries, and no more data than the file is long.
+- Its format and database version are known to this version of the app. An older database is
+  accepted and upgraded at the first start. One from a newer app is not.
+- It has exactly the files of the manifest, each with the stated size and hash.
+- SQLite finds the database intact, and no record refers to one that is missing.
+- Every file that a record needs is there, except those that `problems` names.
+- There are no sign-ins in it.
+
+The manifest is read only if its lists and objects are not nested more than 100 deep.
+
+## What a restore changes
+
+The records stay as they are in the backup, with their version numbers. A restore only removes
+sign-ins, ends temporary passwords, adds itself to the list of actions, and **gives the library a new random
+name** (`library_id` in `app_settings`), also when the same backup is restored again. No clock is involved.
+
+Browsers keep copies for use offline, and compare version numbers to see which copy is newer. Across a restore those
+numbers mean nothing. So every request names the library that the browser knows (`X-Stitch-Library`).
+If that is not the one that the server has, the server answers `409 library_restored` and does nothing
+else. The browser then learns the new name with `/api/auth/me`, drops its copies of the old records, fetches
+the kept projects again, and takes whatever numbers the server has. Going back to the old installation is the same.
+
+- Counts that were not sent keep their ids and are sent. The server recognises one that the backup already
+  has. An undo of a count that the backup does not have is refused, and the app asks what to do with it.
+- Notes and places that were not sent lose the version they were written on (`base_revision: null`). The server
+  saves them only where nothing has been written yet, or the same. Otherwise the app shows both versions and asks.
+
+The name does not change when somebody copies the data folder or puts back an old database by hand. Browsers
+cannot notice that, so use `restore-backup`.
+
+The order on the disk: first the marker `.restore-incomplete` and its folder, then everything unpacked and
+checked in `.restore`, then the move into place with the database last, and then the marker is removed. Each step is
+written to the disk (`fsync`) before the next. If that fails, the restore fails and removes what it
+made. If that is not possible either, the marker stays, and the app does not start there.
+
+Limits: 200,000 files, and a manifest of 64 MB. A check in the browser accepts up to
+64 GB, if the proxy in front of the app does too.
+
+The hashes show damage. They do not prove who made the file: somebody who changes a
+backup can also change its manifest. Restore only files that you made and kept yourself.

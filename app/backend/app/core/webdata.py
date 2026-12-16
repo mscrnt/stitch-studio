@@ -1,24 +1,26 @@
-"""Reading what strangers' pages contain: safe JSON, plain text, and whether a site refused us."""
+"""Reading what strangers made: safe JSON, also from files; plain text of their pages, and whether a site refused us."""
 import html
 import json
 import re
 import unicodedata
 
 DEEPEST = 100
+# A string that does not end goes on to the end of the text, so every character is looked at once.
+_JSON_MARKS = re.compile(r'"(?:[^"\\]++|\\.)*+"?|[\[\]{}]', re.S)
 BLOCKED = (401, 403, 405, 407, 429, 503)
 BLOCK_TITLES = ("robot check", "captcha", "access denied", "access to this page", "are you a human", "just a moment", "attention required",
                 "pardon our interruption")
 BLOCK_MARKS = (b"validatecaptcha", b"px-captcha", b"captcha-delivery.com", b"cf-chl")
 
 
-def load_json(source):
-    """JSON from a stranger. Python's own reader can crash the whole server on thousands of nested lists."""
+def load_json(source, strict: bool = False):
+    """JSON from a stranger. Python's own reader can crash the whole server on thousands of nested lists, so that is ruled out before it starts."""
     source, depth = source.decode("utf-8") if isinstance(source, bytes) else source, 0
-    for mark in re.finditer(r'"(?:[^"\\]|\\.)*"|[\[\]{}]', source, re.S):
+    for mark in _JSON_MARKS.finditer(source):
         depth += {"[": 1, "{": 1, "]": -1, "}": -1}.get(mark[0], 0)
         if depth > DEEPEST:
             raise ValueError("Nested too deeply")
-    return json.loads(source, strict=False)
+    return json.loads(source, strict=strict)
 
 
 def text(value, limit: int = 200) -> str:

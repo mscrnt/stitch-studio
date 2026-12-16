@@ -13,50 +13,7 @@ from app.auth.service import get_current_user, require_admin, _verify_token_para
 import threading
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, convert_images_to_pdf, _pdf_is_app_generated
 
-def list_users(admin: dict = Depends(require_admin)):
-    conn = get_db()
-    rows = conn.execute(
-        "SELECT id, username, email, is_admin, theme, language, created_date FROM users ORDER BY created_date"
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-def create_user(data: dict, admin: dict = Depends(require_admin)):
-    username = data.get("username", "").strip()
-    password = data.get("password", "")
-    email    = data.get("email", "").strip().lower()
-    if not username or not password:
-        raise HTTPException(status_code=400, detail="Username and password required")
-    if len(password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    conn = get_db()
-    if conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=400, detail="Username already exists")
-    uid = str(uuid.uuid4())
-    conn.execute(
-        "INSERT INTO users (id, username, password_hash, is_admin, email, created_date) VALUES (?,?,?,?,?,?)",
-        (uid, username, _hash_password(password), 1 if data.get("is_admin") else 0, email, datetime.utcnow().isoformat())
-    )
-    conn.commit()
-    conn.close()
-    return {"id": uid, "username": username, "email": email, "is_admin": bool(data.get("is_admin"))}
-
-
-def update_user_email(user_id: str, data: dict, admin: dict = Depends(require_admin)):
-    email = data.get("email", "").strip().lower()
-    conn = get_db()
-    if not conn.execute("SELECT id FROM users WHERE id=?", (user_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="User not found")
-    conn.execute("UPDATE users SET email=? WHERE id=?", (email, user_id))
-    conn.commit()
-    conn.close()
-    return {"message": "Email updated"}
-
-
-def send_welcome_mail(user_id: str, data: dict, request: Request, admin: dict = Depends(require_admin)):
+def send_welcome_mail(user_id: str, request: Request, admin: dict = Depends(require_admin)):
     conn = get_db()
     user = conn.execute("SELECT username, email FROM users WHERE id=?", (user_id,)).fetchone()
     if not user or not user["email"]:
@@ -65,51 +22,15 @@ def send_welcome_mail(user_id: str, data: dict, request: Request, admin: dict = 
     cfg_rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'mail_tmpl_%'").fetchall()
     conn.close()
     cfg = {r["key"]: r["value"] for r in cfg_rows}
-    base_url = str(request.base_url).rstrip("/")
     subject  = cfg.get("mail_tmpl_welcome_subject", _DEFAULT_WELCOME_SUBJECT)
     body     = cfg.get("mail_tmpl_welcome_body",    _DEFAULT_WELCOME_BODY)
-    password = data.get("password", "(see administrator)")
-    tokens   = {"USERNAME": user["username"], "PASSWORD": password, "APP_URL": base_url}
+    tokens   = _mail_tokens(user["username"], request)
     try:
         _send_app_mail(user["email"], _render_template(subject, tokens), _render_template(body, tokens))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Could not send email: {e}")
     return {"message": "Welcome email sent"}
 
-
-def delete_user(user_id: str, admin: dict = Depends(require_admin)):
-    if user_id == admin["id"]:
-        raise HTTPException(status_code=400, detail="Cannot delete your own account")
-    from app.recipes import importing
-
-    importing.discard_all(user_id)   # nobody else could see or finish their waiting imports
-    conn = get_db()
-    conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-    conn.execute("DELETE FROM users    WHERE id=?",      (user_id,))
-    conn.commit()
-    conn.close()
-    return {"message": "User deleted"}
-
-
-def reset_password(user_id: str, data: dict, admin: dict = Depends(require_admin)):
-    new_pw = data.get("new_password", "")
-    if len(new_pw) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    conn = get_db()
-    user = conn.execute("SELECT id, username FROM users WHERE id=?", (user_id,)).fetchone()
-    if not user:
-        conn.close()
-        raise HTTPException(status_code=404, detail="User not found")
-    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (_hash_password(new_pw), user_id))
-    _log_user_action(
-        conn,
-        dict(user),
-        "password_updated",
-        metadata={"method": "admin_reset", "admin_id": admin["id"], "admin_username": admin["username"]},
-    )
-    conn.commit()
-    conn.close()
-    return {"message": "Password reset"}
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -257,35 +178,16 @@ def get_logs(lines: int = 200, source: str = "all", admin: dict = Depends(requir
 
 # ── Mail helpers ──────────────────────────────────────────────────────────────
 
-_DEFAULT_FORGOT_SUBJECT = "Your new Stitch Studio password"
-_DEFAULT_FORGOT_BODY = (
-    "Hi {USERNAME},\n\n"
-    "We received a password reset request for your Stitch Studio account. "
-    "A temporary password has been generated for you.\n\n"
-    "────────────────────────────\n"
-    "  Temporary password: {PASSWORD}\n"
-    "────────────────────────────\n\n"
-    "To get back in:\n"
-    "  1. Log in with your temporary password\n"
-    "  2. Go to Settings → Account → Change Password\n"
-    "  3. Set a new password you will remember\n\n"
-    "If you did not request a password reset, you can safely ignore this email — "
-    "your existing password has not been changed.\n\n"
-    "Happy crocheting,\n"
-    "Stitch Studio"
-)
-
 _DEFAULT_WELCOME_SUBJECT = "Welcome to Stitch Studio!"
 _DEFAULT_WELCOME_BODY = (
     "Hi {USERNAME},\n\n"
-    "Your Stitch Studio account is ready. Here are your login details:\n\n"
+    "Your Stitch Studio account is ready.\n\n"
     "────────────────────────────\n"
     "  Username: {USERNAME}\n"
-    "  Password: {PASSWORD}\n"
     "  App URL:  {APP_URL}\n"
     "────────────────────────────\n\n"
-    "Once you are logged in, we recommend changing your password right away. "
-    "You can do this under Settings → Account → Change Password.\n\n"
+    "Your administrator gives you a temporary password in person. When you sign in with it, "
+    "you choose a password of your own.\n\n"
     "Stitch Studio lets you store and organise your patterns, track your projects, "
     "and keep an inventory of your yarn stash — all in one place.\n\n"
     "Happy crocheting,\n"
@@ -297,6 +199,11 @@ def _render_template(text: str, tokens: dict) -> str:
     for key, value in tokens.items():
         text = text.replace("{" + key + "}", value)
     return text
+
+
+def _mail_tokens(username: str, request: Request) -> dict:
+    """Passwords are never sent by mail. Templates from before that still have a place for one."""
+    return {"USERNAME": username, "PASSWORD": "(ask your administrator)", "APP_URL": str(request.base_url).rstrip("/")}
 
 
 def _load_stored_mail_settings(conn=None) -> dict:
@@ -351,7 +258,6 @@ def save_mail_settings(data: dict, admin: dict = Depends(require_admin)):
     }
     allowed = {
         *operational,
-        "mail_tmpl_forgot_subject", "mail_tmpl_forgot_body",
         "mail_tmpl_welcome_subject", "mail_tmpl_welcome_body",
     }
     conn = get_db()
@@ -427,8 +333,7 @@ def test_mail_template(data: dict, request: Request, admin: dict = Depends(requi
     body     = data.get("body", "")
     if not to_addr:
         raise HTTPException(status_code=400, detail="Test recipient required")
-    base_url = str(request.base_url).rstrip("/")
-    tokens   = {"USERNAME": "TestUser", "PASSWORD": "TempPass123!", "APP_URL": base_url}
+    tokens   = _mail_tokens("TestUser", request)
     try:
         _send_app_mail(to_addr, _render_template(subject, tokens), _render_template(body, tokens))
         return {"message": "Test email sent successfully"}
@@ -734,14 +639,6 @@ def get_2fa_status(admin: dict = Depends(require_admin)):
     conn.close()
     return [{"id": u["id"], "username": u["username"], "totp_enabled": bool(u["totp_enabled"])} for u in users]
 
-
-def admin_reset_2fa(user_id: str, admin: dict = Depends(require_admin)):
-    """Admin resets a user's 2FA — they will need to set it up again."""
-    conn = get_db()
-    conn.execute("UPDATE users SET totp_secret=NULL, totp_enabled=0 WHERE id=?", (user_id,))
-    conn.commit()
-    conn.close()
-    return {"message": "2FA reset"}
 
 # ── User: 2FA setup ───────────────────────────────────────────────────────────
 

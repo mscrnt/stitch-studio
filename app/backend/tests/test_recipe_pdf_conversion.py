@@ -184,10 +184,11 @@ class RecipePdfConversionTests(unittest.TestCase):
             patch.object(recipe_files, "IMAGE_PDF_CONVERSION_LOCK", Lock()),
             patch.object(recipe_files, "get_db", return_value=Connection()),
             patch.object(recipe_files, "_remove_generated_pdf_unlocked", return_value=False),
+            patch.object(recipe_files.Path, "is_file", lambda path: path.name != "gone.jpg"),
         ):
             result = recipe_files.set_image_order(
                 "recipe-1",
-                {"order": ["second.jpg", "first.jpg"]},
+                {"order": ["second.jpg", "gone.jpg", "../first.jpg", "first.jpg"]},
                 {"id": "user-1"},
             )
 
@@ -232,7 +233,7 @@ class RecipePdfConversionTests(unittest.TestCase):
             class Upload:
                 filename = "new.jpg"
 
-                async def read(self):
+                async def read(self, size=-1):
                     buffer = io.BytesIO()
                     Image.new("RGB", (10, 10), (255, 0, 0)).save(buffer, "JPEG")
                     return buffer.getvalue()
@@ -260,7 +261,7 @@ class RecipePdfConversionTests(unittest.TestCase):
             filename = "new.jpg"
             read_calls = 0
 
-            async def read(self):
+            async def read(self, size=-1):
                 self.read_calls += 1
                 return b"unused"
 
@@ -280,7 +281,7 @@ class RecipePdfConversionTests(unittest.TestCase):
                 self.data = data
                 self.read_calls = 0
 
-            async def read(self):
+            async def read(self, size=-1):
                 self.read_calls += 1
                 return self.data
 
@@ -289,6 +290,7 @@ class RecipePdfConversionTests(unittest.TestCase):
             patch.object(recipe_files, "MAX_ADD_IMAGE_TOTAL_BYTES", 7),
             patch.object(recipe_files, "MAX_IMAGE_BYTES", 10),
             patch.object(recipe_files, "_validate_file_magic", return_value=True),
+            patch.object(recipe_files.pictures, "check"),
         ):
             with self.assertRaisesRegex(recipe_files.HTTPException, "total upload size") as raised:
                 asyncio.run(recipe_files.add_images_to_recipe("recipe-1", uploads, {"id": "user-1"}))
@@ -331,7 +333,7 @@ class RecipePdfConversionTests(unittest.TestCase):
 
             class Upload:
                 filename = "new.jpg"
-                async def read(self):
+                async def read(self, size=-1):
                     return b"valid"
 
             async def exercise():
@@ -351,6 +353,7 @@ class RecipePdfConversionTests(unittest.TestCase):
                     patch.object(recipe_files, "IMAGE_PDF_CONVERSION_LOCK", lock),
                     patch.object(recipe_files, "get_db", return_value=Connection()),
                     patch.object(recipe_files, "_validate_file_magic", return_value=True),
+                    patch.object(recipe_files.pictures, "check"),
                     patch.object(recipe_files, "_generate_thumbnail", return_value="thumbnail.jpg"),
                     patch.object(recipe_files, "_remove_generated_pdf_unlocked", return_value=False),
                     patch("app.recipes.repository._get_recipe_full", return_value={"id": "recipe-1"}),

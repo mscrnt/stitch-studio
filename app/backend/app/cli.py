@@ -1,4 +1,4 @@
-"""Administrative commands for container and native deployments."""
+"""Commands for whoever runs the server. They work without the web app and never start it."""
 
 from __future__ import annotations
 
@@ -11,48 +11,50 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-import bcrypt
-
-
-from app.core.paths import DB_PATH
+from app.auth import passwords
+from app.core.paths import DATA_ROOT, DB_PATH
 
 DEFAULT_DB_PATH = DB_PATH
-MIN_PASSWORD_LENGTH = 8
 
 
 class PasswordResetError(Exception):
     """An expected error that can be shown safely to the operator."""
 
 
-def reset_password(db_path: Path, username: str, new_password: str) -> None:
-    """Reset a user's password and revoke all of their existing sessions."""
+def reset_password(db_path: Path, username: str, new_password: str, *, reset_two_factor: bool = False, enable: bool = False) -> None:
+    """Give an account a permanent password and end all its sign-ins and temporary passwords."""
     username = username.strip()
     if not username:
         raise PasswordResetError("Username is required.")
-    if len(new_password) < MIN_PASSWORD_LENGTH:
-        raise PasswordResetError(
-            f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
-        )
+    try:
+        password_hash = passwords.make_hash(new_password)
+    except passwords.Refused as exc:
+        raise PasswordResetError(f"{exc}.") from exc
     if not db_path.is_file():
         raise PasswordResetError(f"Database not found at {db_path}.")
 
     conn: sqlite3.Connection | None = None
     try:
-        conn = sqlite3.connect(db_path)
+        conn = sqlite3.connect(db_path, timeout=15, isolation_level=None)
         conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN IMMEDIATE")
         user = conn.execute(
-            "SELECT id, username FROM users WHERE username = ?", (username,)
+            "SELECT * FROM users WHERE username = ?", (username,)
         ).fetchone()
         if user is None:
             raise PasswordResetError(f"User '{username}' was not found.")
+        # A database that the current version has not opened yet lacks some of these.
+        known = set(user.keys())
+        if "disabled_at" in known and user["disabled_at"] and not enable:
+            raise PasswordResetError(f"The account '{username}' is turned off. Add --enable to turn it on again.")
 
-        password_hash = bcrypt.hashpw(
-            new_password.encode(), bcrypt.gensalt(rounds=12)
-        ).decode()
-        conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            (password_hash, user["id"]),
-        )
+        values = {"password_hash": password_hash, "temporary_until": None}
+        if enable:
+            values["disabled_at"] = None
+        if reset_two_factor:
+            values |= {"totp_secret": None, "totp_pending": None, "totp_enabled": 0}
+        values = {key: value for key, value in values.items() if key in known}
+        conn.execute(f"UPDATE users SET {', '.join(f'{key} = ?' for key in values)} WHERE id = ?", (*values.values(), user["id"]))
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
 
         # Current installations have this table. Keep recovery compatible with
@@ -73,48 +75,64 @@ def reset_password(db_path: Path, username: str, new_password: str) -> None:
                     user["id"],
                     user["username"],
                     "password_updated",
-                    json.dumps({"method": "container_cli"}),
+                    json.dumps({"method": "container_cli", **({"two_factor_reset": True} if reset_two_factor else {}),
+                                **({"enabled": True} if enable else {})}),
                     datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
                 ),
             )
         conn.commit()
-    except PasswordResetError:
-        if conn is not None:
-            conn.rollback()
-        raise
     except sqlite3.Error as exc:
-        if conn is not None:
-            conn.rollback()
         raise PasswordResetError(f"Could not update the database: {exc}") from exc
     finally:
         if conn is not None:
+            if conn.in_transaction:
+                conn.rollback()
             conn.close()
 
 
-def _reset_password_command(username: str) -> None:
+def _read_password(from_stdin: bool) -> str:
+    """Never from the command line, where other programs and the shell history can see it."""
+    if from_stdin:
+        return sys.stdin.readline().rstrip("\r\n")
+    if not sys.stdin.isatty():
+        raise PasswordResetError("This needs a terminal to type the password without showing it. "
+                                 "Use 'docker compose exec' without -T, or --password-stdin to read it from a protected file or pipe.")
     password = getpass.getpass("New password: ")
-    confirmation = getpass.getpass("Confirm new password: ")
-    if password != confirmation:
+    if getpass.getpass("Confirm new password: ") != password:
         raise PasswordResetError("Passwords do not match.")
-    reset_password(DEFAULT_DB_PATH, username, password)
-    print(f"Password reset for '{username}'. Existing sessions have been signed out.")
+    return password
+
+
+def _reset_password_command(args) -> None:
+    reset_password(DEFAULT_DB_PATH, args.username, _read_password(args.password_stdin),
+                   reset_two_factor=args.reset_two_factor, enable=args.enable)
+    print(f"Password reset for '{args.username}'. Existing sessions have been signed out."
+          + (" Two-factor sign-in is off." if args.reset_two_factor else ""))
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
-    reset = subparsers.add_parser(
-        "reset-password", help="interactively reset a user's password"
-    )
+    reset = subparsers.add_parser("reset-password", help="reset a user's password, also when no administrator can sign in")
     reset.add_argument("username", help="the exact username to update")
+    reset.add_argument("--password-stdin", action="store_true", help="read the password from the first line of standard input")
+    reset.add_argument("--reset-two-factor", action="store_true", help="also turn off two-factor sign-in, for a lost device")
+    reset.add_argument("--enable", action="store_true", help="also turn the account on again")
+    check = subparsers.add_parser("check-backup", help="check a backup archive completely, without restoring it")
+    check.add_argument("archive", type=Path)
+    restore = subparsers.add_parser("restore-backup", help="restore a backup archive into a new, empty data folder or volume")
+    restore.add_argument("archive", type=Path)
+    restore.add_argument("--into", type=Path, default=DATA_ROOT, metavar="FOLDER", help=f"the empty data folder (default: {DATA_ROOT})")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command != "reset-password":
+        from app.backups import restore
+        return restore.command(args)
     try:
-        if args.command == "reset-password":
-            _reset_password_command(args.username)
+        _reset_password_command(args)
     except (PasswordResetError, EOFError, KeyboardInterrupt) as exc:
         message = str(exc) or "Password reset cancelled."
         print(f"Error: {message}", file=sys.stderr)

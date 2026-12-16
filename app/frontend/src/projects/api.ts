@@ -22,12 +22,21 @@ export class ApiError extends Error {
   }
 }
 
+/** The library was restored from a backup after this was asked. The pages load again, and waiting work is sent again. */
+const restored = () => new ApiError(0, 'library_restored', 'The library was restored from a backup');
+
 /** No answer from Stitch Studio itself, as opposed to an answer that says no. */
 export const isUnreachable = (error: unknown): boolean => error instanceof ApiError && error.code === 'unreachable';
 const GATEWAY = [502, 503, 504];
 
-async function call(path: string, init: RequestInit & { timeout?: number } = {}): Promise<Response> {
-  const { timeout = 20_000, signal, headers, ...rest } = init;
+interface CallInit extends RequestInit {
+  timeout?: number;
+  /** The library that the versions in this request are from. The server refuses the request if it has another one. */
+  library?: string | null;
+}
+
+async function call(path: string, init: CallInit = {}): Promise<Response> {
+  const { timeout = 20_000, library = deviceStore.library, signal, headers, ...rest } = init;
   const user = currentUser();
   const limit = AbortSignal.timeout(timeout);
   let response: Response;
@@ -35,7 +44,7 @@ async function call(path: string, init: RequestInit & { timeout?: number } = {})
     response = await window.fetch(`/api${path}`, {
       ...rest, credentials: 'include', signal: signal ? AbortSignal.any([signal, limit]) : limit,
       // The server compares this with its own session, so one person's waiting work cannot become another's.
-      headers: { ...authHeaders(), ...(user ? { 'X-Stitch-User': user } : {}), ...headers },
+      headers: { ...authHeaders(), ...(user ? { 'X-Stitch-User': user } : {}), ...(library ? { 'X-Stitch-Library': library } : {}), ...headers },
     });
   } catch {
     signal?.throwIfAborted();
@@ -44,22 +53,27 @@ async function call(path: string, init: RequestInit & { timeout?: number } = {})
   }
   if (response.ok) return response;
   if (GATEWAY.includes(response.status)) { void checkConnection(); throw new ApiError(0, 'unreachable', response.statusText); }
-  if (response.status === 401) void checkConnection();
   const detail = (await response.json().catch(() => null))?.detail;
   const known = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : {};
+  if (known.code === 'library_restored') { void checkConnection(); throw restored(); }
+  if (library !== deviceStore.library) throw restored();
+  if (response.status === 401 || known.code === 'password_change_required') void checkConnection();
   throw new ApiError(response.status, known.code ?? `http_${response.status}`,
     known.message ?? (typeof detail === 'string' ? detail : response.statusText), known.current, known);
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, timeout = 20_000): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, timeout = 20_000, library = deviceStore.library): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const response = await call(path, {
-    method, body: text, headers: text ? { 'Content-Type': 'application/json' } : {},
+    method, body: text, library, headers: text ? { 'Content-Type': 'application/json' } : {},
     timeout: path.endsWith('/render-pages') ? 180_000 : timeout,
     keepalive: method !== 'GET' && (text?.length ?? 0) < 15_000,   // lets a save outlive a closing page
   });
   // Something between here and the server answered in its name.
-  return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
+  const answer = await response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as T;
+  // Versions are only compared within one library, so an answer of the one before must not get any further.
+  if (library !== deviceStore.library) throw restored();
+  return answer;
 }
 
 /** Sends files. The server looks at the files themselves, whatever their names and types say. */
@@ -103,8 +117,9 @@ export const loadProject = (id: string) => request<Project>('GET', at(id));
 export const createProject = (data: {
   recipe_id: string; revision_id?: string; name: string; status: 'planned' | 'active'; creation_key: string;
 }) => request<Project>('POST', '/projects', data);
-export const updateProject = (id: string, data: { version: number; name?: string; status?: ProjectStatus }) =>
-  request<Project>('PUT', at(id), data);
+/** `library`: of the project on screen, whose version this is. */
+export const updateProject = (id: string, data: { version: number; name?: string; status?: ProjectStatus }, library?: string) =>
+  request<Project>('PUT', at(id), data, undefined, library);
 export const renderPages = (id: string) => request<Project>('POST', `${at(id)}/render-pages`);
 export const adoptEarlierProgress = (id: string) => request<Project>('POST', `${at(id)}/earlier-progress`);
 export const addCounter = (id: string, key: string, label: string) =>
@@ -234,6 +249,9 @@ export function projectSync(userId: string, projectId: string): ProjectSync {
 
 const parts = (sync: ProjectSync) => [sync.counters, sync.notes, sync.place];
 const everySync = () => [...live.values()].flatMap(parts);
+
+// In the same step in which requests begin to name the other library.
+deviceStore.watch(message => { if (message.topic === 'library') everySync().forEach(sync => sync.renew()); });
 
 // What storage refused exists only in this window, so closing it needs a decision. The browser asks the question.
 window.addEventListener('beforeunload', event => {

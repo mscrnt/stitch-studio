@@ -11,13 +11,12 @@ import math
 import re
 import sqlite3
 import uuid
-from contextlib import contextmanager
 
 from fastapi import Body, Depends, Request, Response
 
 from app.auth.service import get_current_user
 from app.core.foundation import _log_user_action
-from app.core.paths import DB_PATH
+from app.core.database import database
 from app.db.versions.v0001_projects import (
     MAX_VALUE, STANDARD_COUNTERS, add_progress, fill_progress, has_progress, read_tools,
 )
@@ -32,22 +31,6 @@ MAX_EXTRA_COUNTERS = 50
 HISTORY = 25   # how many earlier changes a device can undo or redo without a connection
 _EVENT_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 _COUNTER_KEY = re.compile(r"extra-[A-Za-z0-9-]{8,64}")
-
-
-@contextmanager
-def database(write: bool = False):
-    """One transaction. Writers take the lock first, so what they read cannot go stale."""
-    conn = sqlite3.connect(DB_PATH, timeout=15, isolation_level=None)
-    try:
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        yield conn
-        conn.commit()
-    finally:
-        if conn.in_transaction:
-            conn.rollback()
-        conn.close()
 
 
 # ── Input checks ─────────────────────────────────────────────────────────────
@@ -558,15 +541,24 @@ def remove_counter(project_id: str, key: str, current_user: dict = Depends(get_c
 
 # ── Notes and reading position ───────────────────────────────────────────────
 
-def _save_versioned(table: str, read, project_id: str, base_revision, values: dict, user: dict) -> dict:
-    """Save only on top of the version the client last saw; otherwise return the newer one."""
-    base = _integer(base_revision, "base_revision", 0, 2**53)
+_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": ""}}
+
+
+def _save_versioned(table: str, read, project_id: str, data: dict, values: dict, user: dict) -> dict:
+    """Save only on top of the version the client last saw; otherwise return the newer one.
+
+    base_revision null: written on a version from before a restore, so not on the one that is here now. It is still saved
+    where nothing has been written yet: there is nothing to lose then, and nothing to ask about.
+    """
+    base = data.get("base_revision", "")
+    if base is not None:
+        _integer(base, "base_revision", 0, 2**53)
     with database(write=True) as conn:
         _own(conn, project_id, user)
         current = read(conn, project_id)
         if all(current[key] == value for key, value in values.items()):
             return current   # already saved, for example by a retry whose answer was lost
-        if base != current["revision"]:
+        if base != current["revision"] and (base is not None or {key: value for key, value in current.items() if key != "revision"} != _BLANK[table]):
             fail(409, "stale", "A newer version was saved somewhere else", current=current)
         conn.execute(f"UPDATE {table} SET {', '.join(f'{key}=?' for key in values)}, revision=revision+1 "
                      "WHERE project_id=?", (*values.values(), project_id))
@@ -576,7 +568,7 @@ def _save_versioned(table: str, read, project_id: str, base_revision, values: di
 
 def save_notes(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     _fields(data, {"base_revision", "body"})
-    return _save_versioned("project_notes", _notes, project_id, data.get("base_revision"),
+    return _save_versioned("project_notes", _notes, project_id, data,
                            {"body": _text(data.get("body"), "body", MAX_NOTES)}, current_user)
 
 
@@ -584,7 +576,7 @@ def save_position(project_id: str, data: dict = Body(...), current_user: dict = 
     _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section"})
     if data.get("source", "") not in ("", "pdf", "images", "text"):
         fail(400, "invalid_request", "source must be pdf, images or text")
-    return _save_versioned("project_positions", _position, project_id, data.get("base_revision"), {
+    return _save_versioned("project_positions", _position, project_id, data, {
         "source": data.get("source", ""),
         "page": _integer(data.get("page", 0), "page", 0, 9999),
         "page_offset": round(_number(data.get("page_offset", 0), "page_offset", 0, 1), 4),

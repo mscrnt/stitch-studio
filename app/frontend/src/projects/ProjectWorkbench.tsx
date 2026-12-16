@@ -220,7 +220,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
       return false;
     }
   };
-  const save = (change: { name?: string; status?: ProjectStatus }) => act(() => updateProject(id, { version: project.version, ...change }));
+  const save = (change: { name?: string; status?: ProjectStatus }) => act(() => updateProject(id, { version: project.version, ...change }, user.library));
 
   // Ending a project frees what it holds, so say so first. The server does it in any case.
   const changeStatus = async (status: ProjectStatus) => {

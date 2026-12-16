@@ -22,12 +22,13 @@ BACKEND = Path(__file__).resolve().parents[1]
 # The inherited startup code alone creates exactly the schema that existed before projects.
 LEGACY = """
 import json, os, sqlite3
+from app.auth import passwords
 from app.core import foundation
 from app.core.paths import DATA_DIR
 foundation.init_db()
 conn = foundation.get_db()
 assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name IN ('pattern_revisions', 'schema_migrations')").fetchone()
-password = foundation._hash_password('a-disposable-password')
+password = passwords.make_hash('a-disposable-password')
 for number, name in enumerate(('owner', 'guest')):
     conn.execute("INSERT INTO users (id, username, password_hash, is_admin, created_date) VALUES (?,?,?,?,?)",
                  (name, name, password, number == 0, f'2026-01-0{number + 1}'))
@@ -158,6 +159,13 @@ class StorageCase(unittest.TestCase):
             # ai/cleanup bookkeeping aside, startup must not touch anything
             return {name: [dict(row) for row in conn.execute(f'SELECT * FROM "{name}"')] for name in names}
 
+    # What later upgrades add to every row of an older table.
+    ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None}, "sessions": {"failures": 0}}
+
+    def assert_kept(self, after, before, table):
+        rows = [row for row in after[table] if row.get("key") != "library_id"]   # every library gets a name
+        self.assertEqual(rows, [{**row, **self.ADDED.get(table, {})} for row in before[table]], table)
+
     def everything(self, path=None):
         """The whole schema and every row, independent of how SQLite lays out its pages."""
         with closing(sqlite3.connect(path or self.db)) as conn:
@@ -240,7 +248,7 @@ class ProjectTests(StorageCase):
         # Originals and every inherited table are untouched.
         self.assertEqual(shas, {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in shas})
         for table in set(before) - {"project_sessions", "sqlite_sequence"}:
-            self.assertEqual(after[table], before[table], table)
+            self.assert_kept(after, before, table)
 
         [snapshot] = (self.data / "backups").glob("*.db")
         self.assertEqual(self.dump(snapshot), before)
