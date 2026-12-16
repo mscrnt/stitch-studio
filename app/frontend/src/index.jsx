@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { startShell } from './offline/shell';
 import './index.css';
 import './safeAreas.css';
 import './recipeSurface.css';
@@ -13,6 +14,8 @@ import '@fontsource/dm-sans/300.css';
 import '@fontsource/dm-sans/400.css';
 import '@fontsource/dm-sans/500.css';
 import '@fontsource/dm-sans/600.css';
+
+startShell(import.meta.env.PROD);
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

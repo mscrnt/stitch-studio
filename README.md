@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation and projects (ST-001, ST-002), in development.** Not yet released, not
+**Status: foundation, projects and offline use (ST-001 to ST-003), in development.** Not yet released, not
 deployed, and not approved for public exposure. See [limitations](#current-limitations).
 
 ## Run it
@@ -21,7 +21,8 @@ at least 12 characters.
 
 To change the port, address or storage, copy `.env.example` to `.env` and edit
 it. By default the app is reachable only from the same computer; set
-`STITCH_BIND=0.0.0.0` to use it from a phone on your home network.
+`STITCH_BIND=0.0.0.0` to use it from a phone on your home network. Offline use on
+a phone also needs [https](#use-without-a-connection).
 
 | Task | Command |
 |---|---|
@@ -81,8 +82,8 @@ place in the pattern.
 - **A project keeps its pattern.** The files are copied and hashed when the project
   starts. Editing the pattern later does not change the project; a new project gets
   the new version. A missing or altered file is reported, never replaced.
-- **Every count is recorded once.** Clicks that cannot be sent wait in the browser,
-  show as unsaved and are sent again without counting twice. Undo and redo work per counter.
+- **Every count is recorded once.** A click is stored in the browser before it is
+  sent, so it can be sent again without counting twice. Undo and redo work per counter.
 - **Two devices do not overwrite each other.** When notes or the place changed
   elsewhere, you choose which to keep.
 - **Projects are private to their owner.** Other people, including administrators,
@@ -95,6 +96,41 @@ The counters under Tools are general ones and belong to no project.
 Counts and notes kept per pattern by an earlier version move to the project they
 clearly belong to. When that is unclear, nothing is guessed: the project offers
 them, and you decide.
+
+## Use without a connection
+
+Open a project while connected and choose **Keep offline**. Its pattern files are
+downloaded and checked against their recorded hashes. From then on the app starts
+and the project opens without a connection: pages, counters, undo and redo, notes
+and place. The rest of the app says that it needs a connection.
+
+When the connection returns, your changes are sent in order and each counts once.
+The status next to the project tells you where your work is:
+
+| Status | Meaning |
+|---|---|
+| All saved on the server | Done |
+| Saved on this device, not sent yet | Safe to close; sent later |
+| Not stored on this device and not sent yet | The browser refused to store it. Keep the page open: counts are sent once they can be stored |
+| Not everything is saved | The same notes or place changed elsewhere, or a change was refused. Both versions are kept until you decide |
+
+- **It needs a secure address.** Browsers allow offline use only over `https`, or at
+  `localhost`/`127.0.0.1` on the computer that runs the app. At an address like
+  `http://192.168.1.20:8080` everything works online, but nothing can be kept. Put
+  the app behind a reverse proxy with a certificate that your devices trust.
+- **Offline copies are not a backup.** The browser can delete them when space runs
+  low, and clearing site data removes them along with anything not sent yet.
+- **Anyone who can use the browser profile can open the offline copies.** They are
+  not encrypted. Opening them does not count as signing in to the server.
+- **Signing out removes everything of yours from the browser,** in every window. If
+  something was not sent yet, or the browser cannot tell, you are asked first. Signing
+  out without a connection works too; the server session then ends when the browser
+  next reaches the server. If the browser fails to remove your data, you are told, it
+  stays closed, and removal is tried again at every start. Other people's unsent work
+  in the same browser is never touched.
+- When your sign-in expires, unsent changes wait until you sign in again. Nobody
+  else who signs in on that browser can see or send them.
+- A new app version waits until you choose **Update now**, and keeps unsent changes.
 
 ## Privacy
 
@@ -143,17 +179,25 @@ docker run --rm --entrypoint sh -v "$PWD/app/backend:/src:ro" --tmpfs /work:mode
 
 End to end: builds the image, then sets up, imports, works on two projects from one
 pattern, restarts and recreates the container in a real browser. It uses
-throwaway storage and never reads your `.env`:
+throwaway storage and its own image name, and never reads your `.env`. The second
+command checks offline use: lost connections and answers, two windows and devices,
+expired sign-ins, signing out, full storage and app updates:
 
 ```sh
 python scripts/smoke_compose.py --output smoke-output
+python scripts/smoke_compose.py --suite offline --output smoke-output
 ```
 
 ## Current limitations
 
-- Opening a project needs a connection to the server. Clicks and notes made during
-  a short interruption are kept, but full offline use is ST-003. Signing out
-  discards notes that were not saved yet.
+- Offline use covers projects you kept. Starting, renaming or finishing a project,
+  adding counters, the pattern library and stock need a connection. It was tested in
+  desktop Chromium, also at phone size, but not yet on real phones, in Safari or
+  Firefox, or as an installed app.
+- Undo and redo reach back over the 25 newest changes of a counter while offline.
+- A browser that refuses to store anything can read and save notes online, but not count.
+- Changes that storage refused exist only in their own window, and are not listed when
+  you sign out in another.
 - A project shows the pattern's pages. Drawings on the pages and recognised text
   stay with the pattern and are not part of the project's version.
 - Starting a project does not touch your stock. Choose yarn afterwards with the gear

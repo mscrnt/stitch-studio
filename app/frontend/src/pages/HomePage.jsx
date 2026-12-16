@@ -5,7 +5,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
-import { listProjects } from '../projects/api';
+import { browseProjects } from '../projects/api';
+import { useStatus } from '../offline/Offline';
 import ProjectCard from '../projects/ProjectCard';
 import { isEnded } from '../projects/types';
 import AppBrand from '../components/AppBrand';
@@ -114,6 +115,8 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
   const [projects, setProjects] = useState(null);
   const [randomPool, setRandomPool] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [local, setLocal] = useState(false);
+  const { online } = useStatus();
   const [panel, setPanel] = useState('active');
   const [randomSeed, setRandomSeed] = useState(0);
 
@@ -121,17 +124,18 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
     setLoading(true);
     try {
       const [statsData, projectData, recipesData] = await Promise.all([
-        fetchStats().catch(() => null),
-        listProjects().catch(() => null),
-        fetchRecipes({ per_page: 80 }).catch(() => ({ recipes: [] })),
+        online ? fetchStats().catch(() => null) : null,
+        browseProjects().catch(() => null),
+        online ? fetchRecipes({ per_page: 80 }).catch(() => ({ recipes: [] })) : { recipes: [] },
       ]);
       setStats(statsData);
-      setProjects(projectData);
+      setProjects(projectData?.projects ?? null);
+      setLocal(Boolean(projectData?.local));
       setRandomPool(recipesData.recipes || []);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [online]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -154,9 +158,9 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
   const latest = open.find(project => project.status === 'active') || open[0];
   const failed = !loading && !projects ? t('projectsLoadFailed') : '';
   const panels = {
-    active: { title: t('homeActiveProjects'), items: open, empty: failed || t('homeNoActive'), mode: 'active' },
+    active: { title: t('homeActiveProjects'), items: open, empty: failed || t(local ? 'projectsNoneOffline' : 'homeNoActive'), mode: 'active' },
     finished: { title: t('homeFinishedProjects'), items: finished, empty: failed || t('homeNoFinished'), mode: 'finished' },
-    discover: { title: t('homeDiscover'), items: discoverRecipes, empty: t('homeNoDiscover'), mode: 'discover' },
+    discover: { title: t('homeDiscover'), items: discoverRecipes, empty: t(online ? 'homeNoDiscover' : 'needsConnection'), mode: 'discover' },
   };
   const current = panels[panel];
   const shuffleDiscover = () => setRandomSeed(s => s + 1);
@@ -180,9 +184,9 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
       </section>
 
       <section className="home-stats" aria-label={t('statistics')}>
-        <StatBubble icon={<BookOpen size={22} />} value={stats?.recipes} label={t('statsRecipes')} />
+        <StatBubble icon={<BookOpen size={22} />} value={online ? stats?.recipes : '–'} label={t('statsRecipes')} />
         <StatBubble icon={<Activity size={22} />} value={projects ? open.length : '–'} label={t('statsActive')} />
-        <StatBubble icon={<Package size={22} />} value={stats?.inventory_items} label={t('statsInventory')} />
+        <StatBubble icon={<Package size={22} />} value={online ? stats?.inventory_items : '–'} label={t('statsInventory')} />
         <StatBubble icon={<CheckCircle size={22} />} value={projects ? finished.length : '–'} label={t('statsFinished')} />
       </section>
 

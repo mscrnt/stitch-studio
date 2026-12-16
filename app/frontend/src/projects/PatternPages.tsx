@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
-import { assetUrl } from './api.ts';
+import { usePinnedFile } from '../offline/keep.ts';
+import { useStatus } from '../offline/Offline.tsx';
 import type { DraftSync } from './sync.ts';
 import { fill, type Translate } from './text.ts';
 import type { PinnedFile, PinnedSource, ReadingPlace } from './types.ts';
@@ -9,10 +10,14 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 
 function PinnedPage({ projectId, file, number, t }: { projectId: string; file: PinnedFile; number: number; t: Translate }) {
   const [broken, setBroken] = useState(!file.available);
+  const { online } = useStatus();
+  const source = usePinnedFile(projectId, file.id);
+  // Without a connection the file may be perfectly fine on the server.
+  useEffect(() => { if (online) setBroken(!file.available); }, [online, file.available]);
   return (
     <div className="pattern-page" data-page={number}>
-      {broken ? <p className="project-error" role="alert">{fill(t('projectPage'), { n: number })}: {t('projectFileMissing')}</p>
-        : <img src={assetUrl(projectId, file.id)} alt={fill(t('projectPage'), { n: number })} onError={() => setBroken(true)} />}
+      {broken ? <p className="project-error" role="alert">{fill(t('projectPage'), { n: number })}: {t(online ? 'projectFileMissing' : 'needsConnection')}</p>
+        : source && <img src={source} alt={fill(t('projectPage'), { n: number })} onError={() => setBroken(true)} />}
     </div>
   );
 }

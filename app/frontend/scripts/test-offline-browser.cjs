@@ -1,0 +1,1330 @@
+// Offline projects in a real browser against the built container.
+//   node scripts/test-offline-browser.cjs <container url> <pdf fixture> <output dir> <container name> <part>
+// Started by scripts/smoke_compose.py --suite offline, which owns the disposable servers and runs all parts at
+// the same time. Every part has its own server and browser, and starts with the same two steps. Inside a part,
+// the order matters.
+//
+// The browser talks to a small proxy on this computer, so that the test can stop the
+// connection, lose an answer after the server has acted on it, or offer another app version.
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const [target, fixture, output, container, wanted] = process.argv.slice(2);
+const owner = { username: 'offline-owner', password: 'disposable-offline-password' };
+const member = { username: 'offline-member', password: 'another-disposable-password' };
+const evidence = { part: wanted, scenarios: [] };
+const sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+
+// ── The proxy ──────────────────────────────────────────────────────────────
+
+const proxy = { up: true, rules: [], log: [], worker: null };
+const server = http.createServer((request, response) => {
+  if (!proxy.up) { request.socket.destroy(); return; }
+  const entry = { method: request.method, url: request.url, user: request.headers['x-stitch-user'] ?? null, status: 0, lost: false, body: '' };
+  proxy.log.push(entry);
+  const rule = proxy.rules.find(item => item.times > 0 && item.match(entry));
+  if (rule) rule.times -= 1;
+  const chunks = [];
+  request.on('data', chunk => chunks.push(chunk));
+  request.on('end', async () => {
+    entry.body = Buffer.concat(chunks).toString('utf8');
+    if (rule?.before) await rule.before;   // the server has not heard of it yet
+    if (rule?.status) { entry.status = rule.status; response.writeHead(rule.status).end(); return; }
+    const { hostname, port } = new URL(target);
+    const upstream = http.request({ hostname, port, path: request.url, method: request.method, headers: { ...request.headers, host: `${hostname}:${port}` } }, answer => {
+      const parts = [];
+      answer.on('data', chunk => parts.push(chunk));
+      answer.on('end', async () => {
+        entry.status = answer.statusCode;
+        // The server has finished its work. From here on only the answer can get lost.
+        if (rule?.hold) await rule.hold;
+        if (rule?.lose || !proxy.up) { entry.lost = true; request.socket.destroy(); return; }
+        let body = Buffer.concat(parts);
+        if (rule?.damage) body[body.length >> 1] ^= 0xff;
+        const headers = { ...answer.headers };
+        if (request.url === '/sw.js' && proxy.worker) { body = Buffer.from(proxy.worker(body.toString('utf8'))); headers['content-length'] = String(body.length); }
+        response.writeHead(answer.statusCode, headers).end(body);
+      });
+    });
+    upstream.on('error', () => request.socket.destroy());
+    upstream.end(Buffer.concat(chunks));
+  });
+});
+const lose = (match, times = 1) => { const rule = { match, times, lose: true }; proxy.rules.push(rule); return rule; };
+const isEvent = entry => entry.method === 'POST' && entry.url.endsWith('/counter-events');
+const isSave = entry => entry.method !== 'GET' && /\/api\/projects\/[^/]+\/(counter-events|notes|position)$/.test(entry.url);
+
+// ── Server side facts ──────────────────────────────────────────────────────
+
+function database(statement, ...values) {
+  const script = 'import json,sqlite3,sys\nc=sqlite3.connect("/data/recipes.db",timeout=15)\n'
+    + 'r=c.execute(sys.argv[1],json.loads(sys.argv[2])).fetchall()\nc.commit()\nprint(json.dumps(r))';
+  return JSON.parse(execFileSync('docker', ['exec', container, 'python', '-c', script, statement, JSON.stringify(values)], { encoding: 'utf8' }));
+}
+const eventsOf = project => database('SELECT event_id, kind, counter_key, delta, target_event_id, value_after FROM project_counter_events WHERE project_id=? ORDER BY id', project);
+const countersOf = project => Object.fromEntries(database('SELECT key, value FROM project_counters WHERE project_id=?', project));
+const notesOf = project => database('SELECT body, revision FROM project_notes WHERE project_id=?', project)[0];
+const placeOf = project => database('SELECT section, page FROM project_positions WHERE project_id=?', project)[0];
+
+/** Every recorded event counted exactly once, and the total is what they add up to. */
+function assertLedger(project) {
+  const events = eventsOf(project);
+  assert.equal(new Set(events.map(event => event[0])).size, events.length, 'an event was recorded twice');
+  const sums = {};
+  for (const [, , counter, delta] of events) sums[counter] = (sums[counter] ?? 0) + delta;
+  const totals = countersOf(project);
+  for (const [counter, sum] of Object.entries(sums)) assert.equal(totals[counter], sum, `${counter}: total and events differ`);
+  return events;
+}
+
+// ── Browser helpers ────────────────────────────────────────────────────────
+
+let base = '';
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'stitch-offline-profile-'));
+const problems = [];
+
+function watch(page) {
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('request', request => { const url = request.url(); if (/^https?:/.test(url) && !url.startsWith(base) && !url.includes('stitch.test')) problems.push(`external request: ${url}`); });
+  return page;
+}
+
+/** A whole browser with its own profile folder: closing and launching it again is a real restart. */
+async function launch({ offline = false, folder = profile } = {}) {
+  const context = await chromium.launchPersistentContext(folder, {
+    viewport: { width: 1280, height: 800 }, args: ['--host-resolver-rules=MAP stitch.test 127.0.0.1'],
+  });
+  await context.setOffline(offline);
+  context.on('page', watch);
+  context.pages().forEach(watch);
+  return context;
+}
+const visit = async context => { const page = await context.newPage(); await page.goto(base); return page; };
+const shot = (page, name) => page.screenshot({ path: path.join(output, `offline-${name}.png`), animations: 'disabled' });
+async function disconnect(context) { proxy.up = false; await context.setOffline(true); }
+async function connect(context) { proxy.up = true; await context.setOffline(false); }
+
+const heading = (page, name) => page.locator('.workbench-title h1', { hasText: name });
+const menu = (page, label) => page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible', { hasText: label }).first();
+const card = (page, name) => page.locator('.projects-page .project-card', { hasText: name });
+const state = (page, kind) => page.locator(`.save-state[data-save="${kind}"]`).waitFor();
+const notes = page => page.locator('.notes-panel textarea');
+const section = page => page.locator('.workbench-section input');
+const bar = (page, text) => page.locator('.notice-bar p', { hasText: text });
+const dialog = (page, title) => page.getByRole('dialog', { name: title });
+const counter = (page, key) => page.locator(`.workbench-counters [data-counter="${key}"]`);
+const shows = (page, key, value) => counter(page, key).locator('.counter-value').filter({ hasText: new RegExp(`^${value}$`) }).waitFor();
+async function press(page, key, button, times = 1) {
+  const item = counter(page, key).getByRole('button', { name: new RegExp(button) });
+  for (let i = 0; i < times; i += 1) await item.click();
+}
+async function openProject(page, name) {
+  await menu(page, 'Projects').click();
+  await card(page, name).click();
+  await heading(page, name).waitFor();
+}
+async function signIn(page, who) {
+  await page.locator('#username').fill(who.username);
+  await page.locator('#password').fill(who.password);
+  await page.locator('.login-btn').click();
+}
+async function signOut(page) {
+  await menu(page, 'Settings').click();
+  if (proxy.up) {
+    await page.locator('.settings-nav-btn', { hasText: 'My Account' }).click();
+    await page.locator('.btn-logout').click();
+  } else await page.locator('.needs-connection').getByRole('button', { name: 'Sign Out' }).click();
+}
+async function keep(page) {
+  await page.locator('.offline-control').click();
+  await dialog(page, 'Keep offline').getByRole('button', { name: /^(Keep offline|Download again)$/ }).click();
+}
+async function kept(page) {
+  await page.locator('.offline-control[data-keep="ready"]').waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click();
+}
+
+/** Real page images with real ink, not just elements. */
+async function pagesRendered(page) {
+  await page.waitForFunction(() => {
+    const images = [...document.querySelectorAll('.pattern-page img')];
+    return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0);
+  });
+  return page.evaluate(() => [...document.querySelectorAll('.pattern-page img')].map(image => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+    const paint = canvas.getContext('2d');
+    paint.drawImage(image, 0, 0);
+    const { data } = paint.getImageData(0, 0, canvas.width, canvas.height);
+    let dark = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 240) dark += 1;
+    return { source: image.src.split(':')[0], dark };
+  }));
+}
+
+const stored = page => page.evaluate(() => new Promise((resolve, reject) => {
+  const request = indexedDB.open('stitch-studio');
+  request.onerror = () => reject(request.error);
+  request.onsuccess = async () => {
+    const db = request.result, result = {};
+    for (const name of db.objectStoreNames) {
+      result[name] = await new Promise((done, fail) => {
+        const all = db.transaction(name).objectStore(name).getAll();
+        all.onsuccess = () => done(all.result.map(row => ({ ...row, data: row.data ? row.data.byteLength : undefined })));
+        all.onerror = () => fail(all.error);
+      });
+    }
+    db.close();
+    resolve(result);
+  };
+}));
+const cached = page => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async name =>
+  (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname)))).flat());
+
+async function poll(check, label, timeout = 45_000) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    let problem;
+    try { const result = await check(); if (result) return result; } catch (error) { problem = error; }
+    if (Date.now() > until) throw new Error(`timed out: ${label}${problem ? ` (${problem.message})` : ''}`);
+    await sleep(250);
+  }
+}
+
+async function api(page, method, url, data) {
+  const csrf = (await page.context().cookies(base)).find(cookie => cookie.name === 'knitting_csrf');
+  const answer = await page.request.fetch(base + url, { method, data, headers: csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf.value) } : {} });
+  assert(answer.ok(), `${method} ${url}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+}
+
+/** Another device of the same person: its own browser, directly on the server. */
+async function otherDevice(browser, who = owner) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(target);
+  await signIn(page, who);
+  await page.locator('.app-shell').waitFor();
+  return page;
+}
+
+/**
+ * Storage that fails in chosen ways, switched by the test while the page runs (and through reloads):
+ * fail-puts: names of stores; fail-unsent, hide-unsent: how many looks at all unsent work fail, or find nothing;
+ * fail-deletes: removing ranges.
+ */
+function faultyStorage() {
+  const flag = name => localStorage.getItem(`test-${name}`);
+  const store = IDBObjectStore.prototype;
+  const { put, getAll } = store, remove = store.delete;
+  const once = name => { const left = Number(flag(name)); if (left > 0) localStorage.setItem(`test-${name}`, left - 1); return left > 0; };
+  store.put = function broken(...args) {
+    if ((flag('fail-puts') ?? '').split(' ').includes(this.name)) throw new DOMException('no room', 'QuotaExceededError');
+    return put.apply(this, args);
+  };
+  store.getAll = function broken(range, ...rest) {
+    // Only the question about everything of one person, as asked before a decision.
+    if (range?.lower?.length === 1 && this.name === 'outbox') {
+      if (once('fail-unsent')) throw new DOMException('read failed', 'UnknownError');
+      if (once('hide-unsent')) return getAll.call(this, IDBKeyRange.only(['nobody', 'nothing', 'none']));
+    } else if (range?.lower?.length === 1 && this.name === 'drafts' && once('hide-drafts')) return getAll.call(this, IDBKeyRange.only(['nobody', 'nothing', 'none']));
+    return getAll.call(this, range, ...rest);
+  };
+  store.delete = function broken(key) {
+    if (flag('fail-deletes') && key instanceof IDBKeyRange) throw new DOMException('cannot delete', 'UnknownError');
+    return remove.call(this, key);
+  };
+}
+const fault = (page, name, value) => page.evaluate(([key, text]) => {
+  if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text);
+}, [`test-${name}`, value === null ? null : String(value)]);
+async function faulty(context, { deaf = false } = {}) {
+  const page = await context.newPage();
+  if (deaf) await page.addInitScript(() => { delete window.BroadcastChannel; });
+  await page.addInitScript(faultyStorage);
+  await page.goto(base);
+  return page;
+}
+
+let current = null;
+const part = name => { current = name; };
+const scenario = async (name, work) => {
+  if (current !== null && current !== wanted) return;
+  const started = Date.now();
+  try { await work(); } catch (error) {
+    console.error(`FAILED: ${name}`);
+    throw error;
+  }
+  evidence.scenarios.push({ name, seconds: Math.round((Date.now() - started) / 100) / 10 });
+  console.error(`ok: ${name}`);
+};
+
+// ── Scenarios ──────────────────────────────────────────────────────────────
+
+async function main() {
+  fs.mkdirSync(output, { recursive: true });
+  await new Promise(resolve => { server.listen(0, '127.0.0.1', resolve); });
+  base = `http://127.0.0.1:${server.address().port}`;
+  const elsewhere = await chromium.launch();
+  let context = await launch();
+  let page = await visit(context);
+  const ids = {};
+  let recipe;
+
+  try {
+    await scenario('setup: one pattern, three projects', async () => {
+      await page.locator('#setup-username').fill(owner.username);
+      await page.locator('#setup-password').fill(owner.password);
+      await page.locator('#setup-confirm').fill(owner.password);
+      await page.locator('.login-btn').click();
+      await page.locator('.app-shell').waitFor();
+      const csrf = decodeURIComponent((await context.cookies(base)).find(cookie => cookie.name === 'knitting_csrf').value);
+      const made = await page.request.post(`${base}/api/recipes`, { headers: { 'X-CSRF-Token': csrf }, multipart: {
+        title: 'Offline square', files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) },
+      } });
+      assert.equal(made.status(), 200, await made.text());
+      recipe = (await made.json()).id;
+      for (const name of ['Blue', 'Green', 'Red']) {
+        ids[name] = (await api(page, 'POST', '/api/projects', { recipe_id: recipe, name, status: 'active', creation_key: `creation-${name}-key` })).id;
+      }
+      await api(page, 'POST', '/api/admin/users', member);
+      assert.equal(new Set(database('SELECT DISTINCT revision_id FROM project_sessions').flat()).size, 1, 'all pinned to one revision');
+    });
+
+    await scenario('keep two projects of one pattern', async () => {
+      await openProject(page, 'Blue');
+      await press(page, 'round', 'add one', 3);
+      await notes(page).fill('Blue: 4 mm hook');
+      await section(page).fill('Border');
+      await state(page, 'saved');
+      await page.locator('.offline-control').click();
+      await shot(page, '01-keep-dialog');
+      await dialog(page, 'Keep offline').getByRole('button', { name: 'Keep offline' }).click();
+      await page.locator('.offline-control[data-keep="ready"]').waitFor();
+      await sleep(300);
+      await shot(page, '02-kept');
+      await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click();
+      await openProject(page, 'Green');
+      await press(page, 'row', 'add one', 2);
+      await notes(page).fill('Green: leave out the border');
+      await state(page, 'saved');
+      await keep(page);
+      await kept(page);
+      const { assets, kept: rows } = await stored(page);
+      assert.deepEqual(rows.map(row => [row.detail.name, row.state]).sort(), [['Blue', 'ready'], ['Green', 'ready']]);
+      const recorded = database('SELECT id, sha256, size, role FROM pattern_revision_assets');
+      for (const name of ['Blue', 'Green']) {
+        const own = assets.filter(asset => asset.project === ids[name]);
+        assert.deepEqual(own.map(asset => [asset.asset, asset.sha256, asset.data]).sort(), recorded.map(([id, sha256, size]) => [id, sha256, size]).sort(), `${name}: every pinned file, complete`);
+      }
+      evidence.kept_files = recorded.map(([, , size, role]) => ({ role, size }));
+      const { total, usage } = await page.evaluate(async () => ({ total: (await navigator.storage.estimate()).quota, usage: (await navigator.storage.estimate()).usage }));
+      evidence.storage = { quota: total, usage, persisted: await page.evaluate(() => navigator.storage.persisted()) };
+    });
+
+    part('use');
+    await scenario('worker and manifest are served and registered', async () => {
+      const worker = await page.request.get(`${base}/sw.js`);
+      assert.match(worker.headers()['content-type'], /javascript/);
+      assert.equal(worker.headers()['cache-control'], 'no-cache');
+      const link = await page.locator('link[rel=manifest]').getAttribute('href');
+      const manifest = await (await page.request.get(base + link)).json();
+      assert.deepEqual([manifest.start_url, manifest.scope, manifest.display], ['/', '/', 'standalone']);
+      for (const icon of manifest.icons) assert.equal((await page.request.get(new URL(icon.src, base).href)).headers()['content-type'], 'image/png');
+      const registration = await page.evaluate(async () => {
+        const ready = await navigator.serviceWorker.ready;
+        return { scope: ready.scope, script: ready.active.scriptURL };
+      });
+      assert.deepEqual(registration, { scope: `${base}/`, script: `${base}/sw.js` });
+      const cdp = await context.newCDPSession(page);
+      const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+      evidence.installability = installabilityErrors.map(error => error.errorId);
+      for (const missing of ['/assets/gone-12345678.js', '/gone.js', '/gone.webmanifest']) {
+        const answer = await page.request.get(base + missing);
+        assert.equal(answer.status(), 404, `${missing} must not be answered with the app page`);
+        assert(!(await answer.text()).includes('<html'));
+      }
+    });
+
+    await scenario('a new browser start without any connection', async () => {
+      await context.close();
+      proxy.up = false;
+      context = await launch({ offline: true });
+      page = await visit(context);
+      await bar(page, 'No connection').waitFor();
+      await menu(page, 'Home').click();
+      await page.locator('.home-continue .project-card').waitFor();
+      assert.equal(await page.locator('.home-project-column .project-card').count(), 2);
+      const fonts = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family.replace(/"/g, ''));
+      });
+      assert(fonts.includes('DM Sans') && fonts.includes('Playfair Display'), `fonts: ${fonts}`);
+      await sleep(400);
+      await shot(page, '03-home-without-connection');
+      await menu(page, 'Projects').click();
+      await card(page, 'Blue').waitFor();
+      assert.equal(await page.locator('.projects-page .project-card').count(), 2, 'only kept projects are offered');
+      await sleep(300);
+      await shot(page, '04-projects-without-connection');
+      await menu(page, 'Patterns').click();
+      await page.locator('.needs-connection').waitFor();
+      await shot(page, '05-needs-connection');
+    });
+
+    const clicked = {};
+    await scenario('work on both projects offline, through reloads and a restart', async () => {
+      await openProject(page, 'Blue');
+      const images = await pagesRendered(page);
+      assert(images.every(image => image.source === 'blob' && image.dark > 100), JSON.stringify(images));
+      evidence.offline_pages = images;
+      await shows(page, 'round', 3);
+      assert.equal(await notes(page).inputValue(), 'Blue: 4 mm hook');
+      await press(page, 'round', 'add one', 4);       // 7
+      await press(page, 'round', 'undo', 5);          // 2: also a click from before the connection was lost
+      await press(page, 'round', 'redo', 2);          // 4
+      await press(page, 'stitch', 'add one', 6);
+      await press(page, 'stitch', 'take one off');    // 5
+      await shows(page, 'round', 4);
+      await notes(page).fill('Blue: 4 mm hook, written offline');
+      await section(page).fill('Corner');
+      await page.locator('.pattern-scroll').hover();
+      for (let i = 0; i < 60 && !(await page.locator('.pattern-count').innerText()).startsWith('Page 3'); i += 1) { await page.mouse.wheel(0, 120); await sleep(40); }
+      await state(page, 'device');
+      await sleep(300);
+      await shot(page, '06-desktop-workbench-without-connection');
+      await openProject(page, 'Green');
+      await shows(page, 'row', 2);
+      await shows(page, 'round', 0);
+      await press(page, 'row', 'undo');
+      await press(page, 'row', 'add one', 10);        // 11
+      await notes(page).fill('Green: changed offline');
+      await state(page, 'device');
+
+      const check = async () => {
+        await openProject(page, 'Blue');
+        await shows(page, 'round', 4);
+        await shows(page, 'stitch', 5);
+        assert.equal(await notes(page).inputValue(), 'Blue: 4 mm hook, written offline');
+        assert.equal(await section(page).inputValue(), 'Corner');
+        await page.locator('.pattern-count', { hasText: 'Page 3' }).waitFor();
+        await pagesRendered(page);
+        await state(page, 'device');
+        await openProject(page, 'Green');
+        await shows(page, 'row', 11);
+        assert.equal(await notes(page).inputValue(), 'Green: changed offline');
+      };
+      await page.reload();
+      await heading(page, 'Green').waitFor();         // comes back to the project that was open
+      await check();
+      await context.close();
+      context = await launch({ offline: true });
+      page = await visit(context);
+      await check();
+      await menu(page, 'Projects').click();
+      await card(page, 'Green').filter({ hasText: 'Row 11' }).waitFor();
+      await card(page, 'Blue').filter({ hasText: 'Corner' }).waitFor();
+      const { outbox, drafts } = await stored(page);
+      for (const name of ['Blue', 'Green']) clicked[name] = outbox.filter(row => row.project === ids[name]).sort((a, b) => a.order - b.order);
+      assert.deepEqual([clicked.Blue.length, clicked.Green.length], [18, 11]);
+      assert.equal(new Set(outbox.map(row => row.id)).size, 29);
+      assert.deepEqual(drafts.map(row => `${row.project === ids.Blue ? 'Blue' : 'Green'} ${row.name}`).sort(), ['Blue notes', 'Blue place', 'Green notes']);
+    });
+
+    await scenario('mobile size without connection, and a project that was not kept', async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openProject(page, 'Blue');
+      await pagesRendered(page);
+      await sleep(300);
+      await shot(page, '07-mobile-workbench-without-connection');
+      const { width, content } = await page.evaluate(() => ({ width: innerWidth, content: document.documentElement.scrollWidth }));
+      assert(content <= width, `horizontal overflow ${content} > ${width}`);
+      const user = (await stored(page)).kept[0].user;
+      await page.evaluate(([key, value]) => localStorage.setItem(key, value),
+        [`knitting_app_resume_v1_${user}`, JSON.stringify({ activeView: 'projects', projectId: ids.Red, unsent: true })]);
+      await page.reload();
+      await page.locator('.projects-empty', { hasText: 'not kept on this device' }).waitFor();
+      await shot(page, '08-mobile-project-not-kept');
+      await page.setViewportSize({ width: 1280, height: 800 });
+    });
+
+    await scenario('reconnect with lost answers and two windows: every click counts once', async () => {
+      const before = Object.fromEntries(['Blue', 'Green'].map(name => [name, eventsOf(ids[name]).length]));
+      const second = await visit(context);
+      await openProject(page, 'Blue');
+      await openProject(second, 'Blue');
+      await shows(second, 'round', 4);
+      const lost = [lose(isEvent, 3), lose(entry => entry.method === 'PUT' && entry.url.endsWith('/notes')), lose(entry => entry.method === 'PUT' && entry.url.endsWith('/position'))];
+      proxy.log.length = 0;
+      await connect(context);
+      await poll(() => lost.every(rule => rule.times === 0), 'answers get lost');
+      await Promise.all([page.reload(), second.reload()]);   // in the middle of it
+      await poll(async () => { const rows = await stored(page); return rows.outbox.length === 0 && rows.drafts.length === 0; }, 'queue drains');
+      for (const tab of [page, second]) {
+        await heading(tab, 'Blue').waitFor();
+        await shows(tab, 'round', 4);
+        await shows(tab, 'stitch', 5);
+        await state(tab, 'saved');
+      }
+      for (const name of ['Blue', 'Green']) {
+        const events = assertLedger(ids[name]).slice(before[name]);
+        assert.deepEqual(events.map(([id, kind]) => [id, kind]), clicked[name].map(change => [change.id, change.kind]), `${name}: same events, same order`);
+        assert.deepEqual(events.map(event => event[4]), clicked[name].map(change => change.target ?? null), `${name}: same undo and redo targets`);
+      }
+      assert.deepEqual([countersOf(ids.Blue).round, countersOf(ids.Blue).stitch, countersOf(ids.Green).row], [4, 5, 11]);
+      assert.equal(notesOf(ids.Blue)[0], 'Blue: 4 mm hook, written offline');
+      assert.deepEqual(placeOf(ids.Blue), ['Corner', 2]);
+      assert.equal(notesOf(ids.Green)[0], 'Green: changed offline');
+      const sent = proxy.log.filter(isEvent);
+      evidence.reconnect = { events_sent: sent.length, answers_lost: proxy.log.filter(entry => entry.lost).length, events_recorded: clicked.Blue.length + clicked.Green.length };
+      assert(sent.length > 29, 'some events really were sent again');
+      await second.close();
+
+      const device = await otherDevice(elsewhere);
+      await openProject(device, 'Blue');
+      await shows(device, 'round', 4);
+      assert.equal(await notes(device).inputValue(), 'Blue: 4 mm hook, written offline');
+      assert.equal(await section(device).inputValue(), 'Corner');
+      await device.locator('.pattern-count', { hasText: 'Page 3' }).waitFor();
+      await device.context().close();
+    });
+
+    await scenario('clicks in two windows at once', async () => {
+      const second = await visit(context);
+      await openProject(page, 'Green');
+      await openProject(second, 'Green');
+      const before = eventsOf(ids.Green).length;
+      await Promise.all([press(page, 'repeat', 'add one', 8), press(second, 'repeat', 'add one', 8)]);
+      for (const tab of [page, second]) { await shows(tab, 'repeat', 16); await state(tab, 'saved'); }
+      assert.equal(assertLedger(ids.Green).length - before, 16);
+      await second.close();
+    });
+
+    await scenario('work from the earlier version in localStorage is taken over once', async () => {
+      await menu(page, 'Home').click();
+      await disconnect(context);
+      const user = (await stored(page)).kept[0].user;
+      const prefix = `stitch_project_v1:${user}:${ids.Green}`;
+      const [revision] = [notesOf(ids.Green)[1]];
+      const old = [
+        { id: 'legacy-click-0001', kind: 'delta', counter: 'stitch', delta: 3, order: 1 },
+        { id: 'legacy-click-0002', kind: 'delta', counter: 'stitch', delta: 4, order: 2 },
+        { id: 'legacy-undo-00001', kind: 'undo', counter: 'stitch', order: 3 },
+      ];
+      await page.evaluate(([start, items, base, stranger]) => {
+        for (const item of items) localStorage.setItem(`${start}:count:${item.id}`, JSON.stringify(item));
+        localStorage.setItem(`${start}:draft:notes`, JSON.stringify({ base, value: 'Green: from the old version' }));
+        localStorage.setItem(`${start}:count:damaged-00001`, '{"id":"damaged-00001","ki');
+        localStorage.setItem(`stitch_project_v1:somebody-else:${stranger}:count:foreign-00001`, '{"id":"foreign-00001","kind":"delta","counter":"row","delta":1,"order":1}');
+        localStorage.setItem('unrelated', 'stays');
+      }, [prefix, old, revision, ids.Green]);
+      // An upgrade that was interrupted after storing the first record and before removing the old one.
+      await page.evaluate(([row]) => new Promise((resolve, reject) => {
+        const request = indexedDB.open('stitch-studio');
+        request.onsuccess = () => {
+          const tx = request.result.transaction('outbox', 'readwrite');
+          tx.objectStore('outbox').put(row);
+          tx.oncomplete = () => { request.result.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      }), [{ ...old[0], user, project: ids.Green }]);
+      await page.reload();
+      await bar(page, 'cannot be read').waitFor();
+      const keys = await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_project_v1') || key === 'unrelated').sort());
+      assert.deepEqual(keys.filter(key => !key.endsWith(':dock')), [`${prefix}:count:damaged-00001`, `stitch_project_v1:somebody-else:${ids.Green}:count:foreign-00001`, 'unrelated'].sort());
+      const { outbox, drafts } = await stored(page);
+      assert.deepEqual(outbox.sort((a, b) => a.order - b.order).map(row => row.id), old.map(item => item.id));
+      assert.equal(drafts[0].value, 'Green: from the old version');
+      await bar(page, 'cannot be read').getByRole('button').click();
+      await dialog(page, 'Unreadable changes').locator('pre', { hasText: 'damaged-00001' }).waitFor();
+      await dialog(page, 'Unreadable changes').getByRole('button', { name: 'Remove them' }).click();
+      await connect(context);
+      await poll(async () => (await stored(page)).outbox.length + (await stored(page)).drafts.length === 0, 'old work is sent');
+      assert.deepEqual(assertLedger(ids.Green).slice(-3).map(event => event[0]), old.map(item => item.id));
+      assert.equal(countersOf(ids.Green).stitch, 3);
+      assert.equal(notesOf(ids.Green)[0], 'Green: from the old version');
+      assert.equal(database("SELECT COUNT(*) FROM project_counter_events WHERE event_id='foreign-00001'")[0][0], 0);
+    });
+
+    part('decisions');
+    await scenario('the same notes changed elsewhere: both versions survive, clicks still arrive', async () => {
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      await disconnect(context);
+      await notes(page).fill('From the train');
+      await section(page).fill('On the train');
+      await press(page, 'repeat', 'add one', 5);
+      await state(page, 'device');
+      const device = await otherDevice(elsewhere);
+      await openProject(device, 'Blue');
+      await notes(device).fill('From the tablet');
+      await section(device).fill('On the tablet');
+      await press(device, 'repeat', 'add one', 2);
+      await state(device, 'saved');
+      await connect(context);
+      await page.locator('.notes-panel .project-question', { hasText: 'From the tablet' }).waitFor();
+      await page.locator('.workbench-messages .project-question', { hasText: 'On the tablet' }).waitFor();
+      await shows(page, 'repeat', 7);
+      await state(page, 'attention');
+      await poll(() => countersOf(ids.Blue).repeat === 7, 'the clicks arrive although questions are open');
+      assert.deepEqual([notesOf(ids.Blue)[0], placeOf(ids.Blue)[0], countersOf(ids.Blue).repeat], ['From the tablet', 'On the tablet', 7]);
+      await shot(page, '09-conflict');
+      await disconnect(context);
+      await page.reload();
+      await page.locator('.notes-panel .project-question', { hasText: 'From the tablet' }).waitFor();
+      assert.equal(await notes(page).inputValue(), 'From the train');
+      assert.equal(await section(page).inputValue(), 'On the train');
+      await connect(context);
+      await state(page, 'attention');
+      await page.getByRole('button', { name: 'Keep both' }).click();
+      await page.getByRole('button', { name: 'Stay here' }).click();
+      await state(page, 'saved');
+      assert.deepEqual([notesOf(ids.Blue)[0], placeOf(ids.Blue)[0]], ['From the tablet\n\nFrom the train', 'On the train']);
+      assertLedger(ids.Blue);
+      await device.context().close();
+    });
+
+    await scenario('refused clicks wait for a decision and block nothing', async () => {
+      await disconnect(context);
+      await press(page, 'row', 'add one', 2);
+      await state(page, 'device');
+      const device = await otherDevice(elsewhere);
+      const blue = await api2(device, 'GET', `/api/projects/${ids.Blue}`);
+      await api2(device, 'PUT', `/api/projects/${ids.Blue}`, { version: blue.version, status: 'completed' });
+      await notes(page).fill('Still writing');
+      await connect(context);
+      await page.locator('.refused-counts li').nth(1).waitFor();
+      await poll(() => notesOf(ids.Blue)[0] === 'Still writing', 'notes are saved all the same');
+      await state(page, 'attention');
+      await page.reload();
+      await page.locator('.refused-counts li', { hasText: 'Row +1' }).first().waitFor();
+      await shot(page, '10-refused-clicks');
+      await page.locator('.workbench-status').selectOption('active');
+      await page.waitForTimeout(500);
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await state(page, 'saved');
+      assert.equal(countersOf(ids.Blue).row, 2);
+      assertLedger(ids.Blue);
+      await device.context().close();
+    });
+
+    await scenario('a deleted project: what was not sent is shown, not lost', async () => {
+      await openProject(page, 'Red');
+      await keep(page);
+      await kept(page);
+      await disconnect(context);
+      await notes(page).fill('Never sent');
+      await press(page, 'row', 'add one', 2);
+      await state(page, 'device');
+      const device = await otherDevice(elsewhere);
+      await api2(device, 'DELETE', `/api/recipes/${recipe}/sessions/${ids.Red}`);
+      await device.context().close();
+      await connect(context);
+      await page.locator('.leftover', { hasText: 'Counter changes: 2' }).waitFor();
+      await page.locator('.leftover pre', { hasText: 'Never sent' }).waitFor();
+      await shot(page, '11-deleted-project');
+      await menu(page, 'Projects').click();
+      await page.locator('.left-behind').getByRole('button', { name: 'Red' }).click();
+      await page.locator('.leftover').getByRole('button', { name: 'Remove them' }).click();
+      await card(page, 'Blue').waitFor();
+      assert.equal(await page.locator('.left-behind').count(), 0);
+      const rows = await stored(page);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.equal(rows[name].filter(row => row.project === ids.Red).length, 0, name);
+      assert.equal(rows.kept.length, 2);
+    });
+
+    await scenario('an expired session sends nothing until the same person signs in', async () => {
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      await disconnect(context);
+      await press(page, 'row', 'add one', 3);
+      await notes(page).fill('Waiting for me');
+      await state(page, 'device');
+      const waiting = (await stored(page)).outbox.map(row => row.id).sort();
+      database("UPDATE sessions SET expires_at='2000-01-01T00:00:00'");
+      proxy.log.length = 0;
+      await connect(context);
+      await bar(page, 'Your sign-in has ended').waitFor();
+      await shot(page, '12-session-ended');
+      await sleep(3_000);
+      assert.equal(proxy.log.filter(entry => isSave(entry) && entry.status < 400).length, 0, 'nothing was accepted');
+      assert.equal(countersOf(ids.Blue).row, 2);
+      await page.reload();
+      await page.locator('.login-card', { hasText: 'Changes that were not sent are still on this device' }).waitFor();
+      await shot(page, '13-sign-in-with-waiting-changes');
+      await disconnect(context);
+      await page.reload();
+      await page.locator('.login-card', { hasText: 'Your sign-in has ended' }).waitFor();   // a refusal is not covered up offline
+      await connect(context);
+
+      // Somebody else signs in on this browser.
+      proxy.log.length = 0;
+      await page.reload();
+      await signIn(page, member);
+      await page.locator('.app-shell').waitFor();
+      await menu(page, 'Projects').click();
+      await page.locator('.projects-empty').waitFor();
+      assert.equal(await page.locator('.project-card, .left-behind').count(), 0);
+      await sleep(2_000);
+      assert.equal(proxy.log.filter(isSave).length, 0, 'the other person sends nothing of it');
+      assert.deepEqual((await stored(page)).outbox.map(row => row.id).sort(), waiting, 'and it is still there');
+      // Even a request that names the wrong person is refused by the server itself.
+      const mixed = await page.evaluate(async ([url, id]) => {
+        const csrf = document.cookie.split('; ').find(item => item.startsWith('knitting_csrf=')).split('=')[1];
+        const answer = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(csrf), 'X-Stitch-User': id }, body: '{"event_id":"mixed-up-0001","kind":"delta","counter":"row","delta":1}' });
+        return [answer.status, (await answer.json()).detail.code];
+      }, [`/api/projects/${ids.Blue}/counter-events`, (await stored(page)).kept[0].user]);
+      assert.deepEqual(mixed, [401, 'different_user']);
+      await disconnect(context);
+      await page.reload();
+      await page.locator('.login-card', { hasText: 'no project is kept on this device' }).waitFor();   // not the owner's projects
+      await connect(context);
+      await page.reload();
+      await page.locator('.app-shell').waitFor();
+      await signOut(page);
+      await page.locator('.login-card').waitFor();
+      assert.deepEqual((await stored(page)).outbox.map(row => row.id).sort(), waiting, 'their sign-out leaves it alone');
+
+      await signIn(page, owner);
+      await poll(async () => { const rows = await stored(page); return rows.outbox.length + rows.drafts.length === 0; }, 'the owner returns and it is sent');
+      assert.equal(countersOf(ids.Blue).row, 5);
+      assert.equal(notesOf(ids.Blue)[0], 'Waiting for me');
+      assertLedger(ids.Blue);
+    });
+
+    await scenario('sign in again on top of open work', async () => {
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      database("UPDATE sessions SET expires_at='2000-01-01T00:00:00'");
+      await press(page, 'row', 'add one');
+      await page.locator('.save-state[data-save="problem"]').waitFor();
+      await bar(page, 'Your sign-in has ended').getByRole('button', { name: 'Sign in again' }).click();
+      await signIn(page, owner);
+      await state(page, 'saved');
+      await heading(page, 'Blue').waitFor();
+      assert.equal(countersOf(ids.Blue).row, 6);
+    });
+
+    await scenario('signing out with unsent work asks first, and then clears every window', async () => {
+      await disconnect(context);
+      await press(page, 'row', 'add one');
+      await state(page, 'device');
+      const second = await visit(context);
+      await second.locator('.app-shell').waitFor();
+      await signOut(second);
+      const question = dialog(second, 'Sign Out');
+      await question.locator('li', { hasText: 'Blue: 1 unsent' }).waitFor();
+      await question.getByText('The server session ends as soon as').waitFor();
+      await sleep(300);
+      await shot(second, '14-sign-out-without-connection');
+      await question.getByRole('button', { name: 'Cancel' }).click();
+      assert.equal((await stored(second)).outbox.length, 1);
+      await shows(page, 'row', 7);
+      const cookie = (await context.cookies(base)).find(item => item.name === 'knitting_session').value;
+      await signOut(second);
+      await dialog(second, 'Sign Out').getByRole('button', { name: 'Discard them and sign out' }).click();
+      for (const tab of [page, second]) await tab.locator('.login-card', { hasText: 'signed out on this device' }).waitFor();
+      const rows = await stored(second);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.deepEqual(rows[name], [], name);
+      assert.equal(rows.meta[0].user, null);
+      await page.reload();
+      await page.locator('.login-card').waitFor();
+      const alive = () => database('SELECT COUNT(*) FROM sessions WHERE token=?', cookie)[0][0];
+      assert.equal(alive(), 1, 'the server cannot know yet');
+      await connect(context);
+      await page.reload();
+      await page.locator('.login-card').waitFor();
+      await poll(() => alive() === 0, 'the server session ends');
+      assert.equal(await page.locator('.app-shell').count(), 0, 'no way back in without signing in');
+      assert.equal(countersOf(ids.Blue).row, 6, 'the discarded click was never sent');
+      await second.close();
+    });
+
+    part('storage');
+    await scenario('answers that arrive after signing out restore nothing', async () => {
+      await signOut(page);
+      await signIn(page, owner);
+      await openProject(page, 'Blue');
+      let release;
+      const hold = new Promise(resolve => { release = resolve; });
+      const held = { match: entry => entry.url.includes('/assets/') && entry.user !== null, times: 5, hold };
+      proxy.rules.push(held);
+      await keep(page);
+      // A window that does not hear about the others, like a suspended tab. Only the database can stop it.
+      const deaf = await context.newPage();
+      await deaf.addInitScript(() => { delete window.BroadcastChannel; });
+      await deaf.goto(base);
+      await openProject(deaf, 'Green');
+      await keep(deaf);
+      await poll(() => held.times < 4, 'two downloads are on their way');
+      const slow = { match: entry => entry.method === 'GET' && entry.url === `/api/projects/${ids.Blue}`, times: 5, hold };
+      proxy.rules.push(slow);
+      await page.evaluate(id => { void fetch(`/api/projects/${id}`); }, ids.Blue);
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+      const second = await visit(context);
+      await second.locator('.app-shell').waitFor();
+      await signOut(second);
+      for (const tab of [page, second]) await tab.locator('.login-card').waitFor();
+      assert.equal(await heading(deaf, 'Green').count(), 1, 'this window still knows nothing');
+      release();
+      held.times = slow.times = 0;
+      await sleep(1_500);
+      await deaf.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click().catch(() => undefined);
+      await press(deaf, 'row', 'add one').catch(() => undefined);
+      await sleep(1_500);
+      await deaf.close();
+      const rows = await stored(page);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.deepEqual(rows[name], [], name);
+      const files = await cached(page);
+      assert(files.length > 10 && files.every(file => !file.startsWith('/api') && !file.startsWith('/data')), files.join());
+      evidence.cache_after_sign_out = files.length;
+      const left = await page.evaluate(() => Object.keys(localStorage).sort());
+      assert(left.every(key => !key.includes(ids.Blue) && !key.startsWith('knitting_app_resume')), left.join());
+      await second.close();
+    });
+
+    await scenario('storage failures are visible, and nothing stored is lost', async () => {
+      await signIn(page, owner);
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      await page.evaluate(() => {
+        const { put } = IDBObjectStore.prototype;
+        window.brokenStores = [];
+        IDBObjectStore.prototype.put = function broken(...args) {
+          if (window.brokenStores.includes(this.name)) throw new DOMException('no room', 'QuotaExceededError');
+          return put.apply(this, args);
+        };
+      });
+      const start = countersOf(ids.Blue).round;
+      // A download that runs out of room, with a change waiting.
+      proxy.rules.push({ match: isEvent, times: 99, status: 503 });
+      await press(page, 'round', 'add one');
+      await state(page, 'device');
+      await page.evaluate(() => { window.brokenStores = ['assets']; });
+      await keep(page);
+      await dialog(page, 'Keep offline').getByText('not enough room').waitFor();
+      await shot(page, '15-no-room-for-copy');
+      let rows = await stored(page);
+      assert.deepEqual([rows.assets.length, rows.kept[0].state, rows.outbox.length], [0, 'failed', 1]);
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+
+      // A click and text that cannot be stored.
+      proxy.rules.push({ match: entry => entry.url.endsWith('/notes'), times: 99, status: 503 });
+      await page.evaluate(() => { window.brokenStores = ['assets', 'outbox', 'drafts']; });
+      await press(page, 'round', 'add one');
+      await notes(page).fill('Only in this window');
+      await state(page, 'unstored');
+      await shows(page, 'round', start + 2);
+      await shot(page, '16-not-stored');
+      rows = await stored(page);
+      assert.deepEqual([rows.outbox.length, rows.drafts.length], [1, 0], 'the stored click is untouched');
+      await page.evaluate(() => { window.brokenStores = []; });
+      await poll(async () => { const now = await stored(page); return now.outbox.length === 2 && now.drafts.length === 1; }, 'stored once there is room again');
+      await state(page, 'device');
+      proxy.rules.forEach(rule => { rule.times = 0; });
+      await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await state(page, 'saved');
+      assert.equal(countersOf(ids.Blue).round, start + 2);
+      assert.equal(notesOf(ids.Blue)[0], 'Only in this window');
+      assertLedger(ids.Blue);
+      await keep(page);
+      await kept(page);
+    });
+
+    await scenario('a click that cannot be stored is not sent; later it goes out once, under one id', async () => {
+      const tab = await faulty(context);
+      await openProject(tab, 'Blue');
+      await state(tab, 'saved');
+      const before = eventsOf(ids.Blue).length, value = countersOf(ids.Blue).stitch;
+      await fault(tab, 'fail-puts', 'outbox');
+      proxy.log.length = 0;
+      await press(tab, 'stitch', 'add one', 2);
+      await press(tab, 'stitch', 'undo');
+      await state(tab, 'unstored');
+      await shows(tab, 'stitch', value + 1);
+      await sleep(6_000);   // longer than a storage retry
+      await tab.locator('.save-state').getByRole('button', { name: 'Try now' }).click();
+      await sleep(500);
+      await state(tab, 'unstored');
+      assert.equal(proxy.log.filter(isEvent).length, 0, 'the server was there, and nothing was sent');
+      assert.equal(eventsOf(ids.Blue).length, before);
+      await shot(tab, '17-count-waits-for-storage');
+
+      const lost = lose(isEvent);
+      const down = { match: isEvent, times: 9_999, status: 503 };   // and nothing gets through after that
+      proxy.rules.push(down);
+      await fault(tab, 'fail-puts', null);
+      await poll(() => lost.times === 0, 'sent without being asked, and the answer gets lost');
+      const waiting = (await stored(tab)).outbox.sort((a, b) => a.order - b.order);
+      assert.equal(waiting.length, 3, 'all of it was stored first');
+      await poll(() => eventsOf(ids.Blue).length === before + 1, 'the server counted the one whose answer was lost');
+      await tab.reload();
+      down.times = 0;
+      await heading(tab, 'Blue').waitFor();
+      await state(tab, 'saved');
+      await shows(tab, 'stitch', value + 1);
+      const recorded = assertLedger(ids.Blue).slice(before);
+      assert.deepEqual(recorded.map(event => [event[0], event[1], event[4]]), waiting.map(row => [row.id, row.kind, row.target ?? null]));
+      const sent = proxy.log.filter(isEvent).map(entry => entry.body).filter(body => body.includes(waiting[0].id));
+      assert(sent.length >= 2 && new Set(sent).size === 1, 'the repeated request is the same one');
+      evidence.unstored_click = { requests_while_unstored: 0, repeated_request: JSON.parse(sent[0]), recorded_once: recorded.length === 3 };
+      await tab.close();
+    });
+
+    part('downloads');
+    await scenario('a real quota, and an interrupted download', async () => {
+      const cdp = await context.newCDPSession(page);
+      await openProject(page, 'Green');
+      await page.locator('.offline-control').click();
+      await dialog(page, 'Keep offline').getByRole('button', { name: 'Remove from this device' }).click();
+      await page.locator('.offline-control[data-keep="none"]').waitFor();
+      // Chromium does not tell pages about this limit: estimate() stays generous and only the write is refused.
+      const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin: base });
+      await cdp.send('Storage.overrideQuotaForOrigin', { origin: base, quotaSize: usage + 20_000 });
+      await sleep(32_000);   // and IndexedDB uses its last known figure for half a minute
+      await keep(page);
+      await dialog(page, 'Keep offline').getByText('not enough room').waitFor();
+      let rows = await stored(page);
+      assert.equal(rows.assets.filter(asset => asset.project === ids.Green).length, 0, 'the unfinished copy makes room');
+      assert.equal(rows.kept.find(row => row.project === ids.Blue).state, 'ready', 'the other project stays available');
+      await cdp.send('Storage.overrideQuotaForOrigin', { origin: base });
+      const hold = new Promise(() => undefined);
+      const stuck = { match: entry => entry.url.includes('/assets/') && entry.user !== null && stuck.seen++ >= 2, seen: 0, times: 99, hold };
+      proxy.rules.push(stuck);
+      await dialog(page, 'Keep offline').getByRole('button', { name: 'Download again' }).click();
+      await dialog(page, 'Keep offline').getByText(/Downloading 2 of/).waitFor();
+      await shot(page, '18-downloading');
+      await page.reload();
+      stuck.times = 0;
+      await page.locator('.offline-control[data-keep="interrupted"]').waitFor();
+      proxy.log.length = 0;
+      await keep(page);
+      await kept(page);
+      const fetched = proxy.log.filter(entry => entry.url.includes('/assets/') && entry.user !== null).length;
+      assert(fetched > 0 && fetched < database('SELECT COUNT(*) FROM pattern_revision_assets')[0][0], 'only what was missing is fetched again');
+      const cancelled = { match: entry => entry.url.includes('/assets/') && entry.user !== null, times: 99, hold };
+      await page.locator('.offline-control').click();
+      await dialog(page, 'Keep offline').getByRole('button', { name: 'Remove from this device' }).click();
+      await page.locator('.offline-control[data-keep="none"]').waitFor();
+      proxy.rules.push({ match: cancelled.match, times: 1, damage: true });
+      await keep(page);
+      await dialog(page, 'Keep offline').getByText('arrived damaged').waitFor();
+      assert.equal((await stored(page)).kept.find(row => row.project === ids.Green).state, 'failed');
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+      proxy.rules.push(cancelled);
+      await keep(page);
+      await poll(() => cancelled.times < 99, 'a download is on its way');
+      await dialog(page, 'Keep offline').getByRole('button', { name: 'Stop the download' }).click();
+      await page.locator('.offline-control[data-keep="none"]').waitFor();
+      cancelled.times = 0;
+      assert.equal((await stored(page)).assets.filter(asset => asset.project === ids.Green).length, 0);
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+      await keep(page);
+      await kept(page);
+    });
+
+    await scenario('files that the browser removed are noticed', async () => {
+      await openProject(page, 'Blue');
+      const before = await stored(page);
+      const needed = before.kept.find(row => row.project === ids.Blue).assets;   // not the small picture for lists
+      const victim = before.assets.find(asset => asset.project === ids.Blue && needed.includes(asset.asset) && asset.type.startsWith('image/'));
+      await page.evaluate(([key]) => new Promise(resolve => {
+        const request = indexedDB.open('stitch-studio');
+        request.onsuccess = () => {
+          const tx = request.result.transaction('assets', 'readwrite');
+          tx.objectStore('assets').delete(key);
+          tx.oncomplete = () => { request.result.close(); resolve(); };
+        };
+      }), [[victim.user, victim.project, victim.asset]]);
+      await page.reload();
+      await page.locator('.offline-control[data-keep="incomplete"]').waitFor();
+      await disconnect(context);
+      await page.reload();
+      await page.locator('.projects-empty', { hasText: 'not kept on this device' }).waitFor();
+      await menu(page, 'Projects').click();
+      await card(page, 'Green').waitFor();
+      assert.equal(await card(page, 'Blue').count(), 0);
+      await connect(context);
+      await card(page, 'Blue').waitFor();
+      await openProject(page, 'Blue');
+      await keep(page);
+      await kept(page);
+    });
+
+    part('unsent');
+    await scenario('a browser that refuses storage altogether keeps counts in the window until it can store them', async () => {
+      const closed = await context.newPage();
+      await closed.addInitScript(() => {
+        window.refuse = true;
+        const { open } = IDBFactory.prototype;
+        IDBFactory.prototype.open = function refusing(...args) {
+          if (window.refuse) throw new DOMException('denied', 'SecurityError');
+          return open.apply(this, args);
+        };
+      });
+      await closed.goto(base);
+      await bar(closed, 'not storing changes').waitFor();
+      await openProject(closed, 'Green');
+      const start = countersOf(ids.Green).row;
+      await notes(closed).fill('Written without storage');
+      await poll(() => notesOf(ids.Green)[0] === 'Written without storage', 'text can still be saved online');
+      await state(closed, 'saved');
+      await closed.locator('.offline-control').click();
+      await dialog(closed, 'Keep offline').getByRole('button', { name: 'Keep offline' }).click();
+      await dialog(closed, 'Keep offline').getByText('could not store the files').waitFor();
+      assert.equal(await closed.locator('.offline-control').getAttribute('data-keep'), 'failed');
+      await closed.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+      proxy.log.length = 0;
+      await press(closed, 'row', 'add one', 2);
+      await state(closed, 'unstored');
+      await shot(closed, '19-storage-refused');
+      await signOut(closed);
+      await dialog(closed, 'Sign Out').locator('li', { hasText: '1 unsent' }).waitFor();   // asked about, although stored nowhere
+      await dialog(closed, 'Sign Out').getByText('cannot read what it has stored').waitFor();
+      await dialog(closed, 'Sign Out').getByRole('button', { name: 'Cancel' }).click();
+      await openProject(closed, 'Green');
+      await shows(closed, 'row', start + 2);
+      assert.equal(proxy.log.filter(isEvent).length, 0);
+      assert.equal(countersOf(ids.Green).row, start);
+      await closed.evaluate(() => { window.refuse = false; });
+      await poll(() => countersOf(ids.Green).row === start + 2, 'stored and sent as soon as the browser allows it');
+      await state(closed, 'saved');
+      await closed.close();
+      assert.equal((await stored(page)).kept.length, 2, 'the offline copies were not touched');
+      assertLedger(ids.Green);
+    });
+
+    await scenario('unsent work that cannot be read is never taken for nothing', async () => {
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      const down = { match: isSave, times: 9_999, status: 503 };
+      proxy.rules.push(down);
+      await press(page, 'row', 'add one', 2);
+      await notes(page).fill('From the window before');
+      await poll(async () => (await stored(page)).drafts.length === 1, 'stored');
+      const before = await stored(page);
+      const untouched = async (where, what) => {
+        const rows = await stored(where);
+        assert.deepEqual(rows.outbox.map(row => row.id).sort(), before.outbox.map(row => row.id).sort(), what);
+        assert.deepEqual(rows.drafts.map(row => row.value), ['From the window before'], what);
+        assert.equal(rows.kept.length, 2, what);
+        assert.equal((await where.request.get(`${base}/api/auth/me`)).status(), 200, `${what}: still signed in`);
+      };
+      await page.goto('about:blank');   // only storage knows about this work now
+
+      const tab = await faulty(context);
+      await openProject(tab, 'Green');
+      const question = dialog(tab, 'Sign Out');
+      await fault(tab, 'fail-unsent', 1);
+      await signOut(tab);
+      await question.getByText('cannot read what it has stored').waitFor();
+      await sleep(1_000);
+      await untouched(tab, 'sign-out after one failed look');
+      assert.equal(await question.getByRole('button', { name: 'Send first' }).count(), 0);
+      await shot(tab, '20-unsent-work-unknown');
+      await question.getByRole('button', { name: 'Try now' }).click();
+      await question.locator('li', { hasText: 'Blue: 3 unsent' }).waitFor();
+      await fault(tab, 'fail-unsent', 2);
+      await question.getByRole('button', { name: 'Send first' }).click();
+      await question.getByText('cannot read what it has stored').waitFor();
+      await untouched(tab, 'sending first, without knowing what there is');
+      await question.getByRole('button', { name: 'Cancel' }).click();
+
+      // The look finds nothing, but by the time of the removal there is something: it stops, and asks.
+      await fault(tab, 'hide-unsent', 1);
+      await fault(tab, 'hide-drafts', 1);
+      await tab.locator('.btn-logout').click();
+      await question.locator('li', { hasText: 'Blue: 3 unsent' }).waitFor();
+      await untouched(tab, 'work that turned up after the look');
+      await question.getByRole('button', { name: 'Cancel' }).click();
+
+      await openProject(tab, 'Blue');
+      await tab.locator('.offline-control[data-keep="ready"]').click();
+      await fault(tab, 'fail-unsent', 1);
+      await dialog(tab, 'Keep offline').getByRole('button', { name: 'Remove from this device' }).click();
+      const removal = dialog(tab, 'Remove from this device');
+      await removal.getByText('cannot read what it has stored').waitFor();
+      await sleep(500);
+      await untouched(tab, 'removing a copy after one failed look');
+      await removal.getByRole('button', { name: 'Try now' }).click();
+      await removal.locator('li', { hasText: 'Blue: 3 unsent' }).waitFor();
+      await fault(tab, 'fail-deletes', 1);
+      await removal.getByRole('button', { name: 'Discard them and remove' }).click();
+      await removal.getByText('could not remove everything').waitFor();
+      await untouched(tab, 'a removal that failed');
+      await fault(tab, 'fail-deletes', null);
+      await removal.getByRole('button', { name: 'Cancel' }).click();
+      const start = countersOf(ids.Blue).row;
+      down.times = 0;
+      await tab.close();
+      await page.goto(base);
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      assert.equal(countersOf(ids.Blue).row, start + 2);
+      assert.equal(notesOf(ids.Blue)[0], 'From the window before');
+      assertLedger(ids.Blue);
+    });
+
+    await scenario('a failed clean-up after one person never touches the work of another', async () => {
+      const rowsOf = async (where, user) => Object.fromEntries(Object.entries(await stored(where)).filter(([name]) => name !== 'meta')
+        .map(([name, rows]) => [name, rows.filter(row => row.user === user).map(row => row.id ?? row.asset ?? row.value ?? row.project).sort()]));
+      await openProject(page, 'Blue');
+      await disconnect(context);
+      const start = countersOf(ids.Blue).row;
+      await press(page, 'row', 'add one', 2);
+      await notes(page).fill('The owner is not finished');
+      await state(page, 'device');
+      await poll(async () => (await stored(page)).drafts.length === 1, 'stored');
+      const ownerId = (await stored(page)).kept[0].user;
+      const owners = await rowsOf(page, ownerId);
+      assert.deepEqual([owners.outbox.length, owners.drafts.length, owners.kept.length], [2, 1, 2]);
+      database("UPDATE sessions SET expires_at='2000-01-01T00:00:00'");
+      await connect(context);
+      await page.goto('about:blank');
+
+      const tab = await faulty(context);
+      await signIn(tab, member);
+      await tab.locator('.app-shell').waitFor();
+      const mine = (await api(tab, 'POST', '/api/projects', { recipe_id: recipe, name: 'Mine', status: 'active', creation_key: 'creation-Mine-key' })).id;
+      const memberId = (await api(tab, 'GET', '/api/auth/me')).id;
+      await tab.reload();   // the app reopens the last page: its list may be older than this project
+      await tab.locator('.app-shell').waitFor();
+      await openProject(tab, 'Mine');
+      await keep(tab);
+      await kept(tab);
+      const down = { match: isEvent, times: 9_999, status: 503 };
+      proxy.rules.push(down);
+      await press(tab, 'row', 'add one');
+      await state(tab, 'device');
+      // Windows that hear nothing from the others. Two of them will ask the server who is here at a bad moment.
+      const deaf = await faulty(context, { deaf: true });
+      await openProject(deaf, 'Mine');
+      const [asksBefore, asksBetween] = [await faulty(context, { deaf: true }), await faulty(context, { deaf: true })];
+      for (const other of [asksBefore, asksBetween]) await other.locator('.app-shell').waitFor();
+      const askWhoIsHere = other => other.evaluate(() => { window.dispatchEvent(new Event('offline')); });
+      const answered = (from, url) => proxy.log.slice(from).some(entry => entry.url === url && entry.status === 200);
+      const members = await rowsOf(tab, memberId);
+
+      await fault(tab, 'fail-deletes', 1);
+      await signOut(tab);
+      await dialog(tab, 'Sign Out').locator('li', { hasText: 'Mine: 1 unsent' }).waitFor();
+      await sleep(1_000);
+      let answer, end;
+      const asked = proxy.log.length;
+      proxy.rules.push({ match: entry => entry.url === '/api/auth/me', times: 1, hold: new Promise(resolve => { answer = resolve; }) });
+      await askWhoIsHere(asksBefore);
+      await poll(() => answered(asked, '/api/auth/me'), 'the server said who is here, before the sign-out');
+      proxy.rules.push({ match: entry => entry.url === '/api/auth/logout', times: 1, before: new Promise(resolve => { end = resolve; }) });
+      await dialog(tab, 'Sign Out').getByRole('button', { name: 'Discard them and sign out' }).click();
+      await poll(() => proxy.log.slice(asked).some(entry => entry.url === '/api/auth/logout'), 'the sign-out is on its way');
+      const between = proxy.log.length;
+      await askWhoIsHere(asksBetween);
+      await poll(() => answered(between, '/api/auth/me'), 'the server still knew this person');
+      await asksBetween.locator('.login-card').waitFor();
+      end();
+      const told = () => tab.locator('.login-card', { hasText: 'could not remove your offline copies yet' }).waitFor();
+      await told();
+      answer();
+      await asksBefore.locator('.login-card').waitFor();
+      assert.equal((await stored(tab)).meta[0].user.id, memberId, 'nothing could be changed in the database');
+      assert.equal(await tab.evaluate(id => localStorage.getItem(`stitch_leaving_v1:${id}`), memberId), 'discard', 'an old answer does not open the door again');
+      for (const other of [asksBefore, asksBetween]) await other.close();
+      await shot(tab, '21-clean-up-failed');
+      assert.deepEqual(await rowsOf(tab, ownerId), owners, 'nothing of the owner is gone');
+      assert.deepEqual(await rowsOf(tab, memberId), members, 'and the failure is not called a success');
+      assert.equal((await tab.request.get(`${base}/api/auth/me`)).status(), 401, 'the server session has ended');
+
+      // A window that heard nothing can add nothing.
+      down.times = 0;
+      proxy.log.length = 0;
+      await press(deaf, 'row', 'add one');
+      await state(deaf, 'unstored');
+      await sleep(1_000);
+      assert.deepEqual(await rowsOf(tab, memberId), members);
+      assert.equal(proxy.log.filter(entry => isEvent(entry) && entry.status < 400).length, 0);
+      await deaf.close();
+
+      // The door stays closed, without a connection too.
+      await disconnect(context);
+      await tab.reload();
+      await told();
+      assert.equal(await tab.locator('.app-shell').count(), 0);
+      await connect(context);
+      await tab.reload();
+      await told();
+
+      // The same person comes back while it still cannot be removed: what they gave up stays given up.
+      await signIn(tab, member);
+      await tab.locator('.app-shell').waitFor();
+      await openProject(tab, 'Mine');
+      await shows(tab, 'row', 0);
+      await sleep(3_000);
+      assert.equal(eventsOf(mine).length, 0);
+      await signOut(tab);
+      await dialog(tab, 'Sign Out').getByText('cannot read what it has stored').waitFor();
+      await dialog(tab, 'Sign Out').getByRole('button', { name: 'Discard them and sign out' }).click();
+      await told();
+
+      // The owner returns, and nothing is missing.
+      await signIn(tab, owner);
+      await poll(async () => { const rows = await rowsOf(tab, ownerId); return rows.outbox.length + rows.drafts.length === 0; }, 'the work of the owner is sent');
+      assert.equal(countersOf(ids.Blue).row, start + 2);
+      assert.equal(notesOf(ids.Blue)[0], 'The owner is not finished');
+      assertLedger(ids.Blue);
+      await fault(tab, 'fail-deletes', null);
+      await tab.reload();
+      await tab.locator('.app-shell').waitFor();
+      assert.deepEqual(await rowsOf(tab, memberId), { assets: [], drafts: [], kept: [], outbox: [] }, 'tried again on the next start');
+      assert.deepEqual((await rowsOf(tab, ownerId)).kept, owners.kept);
+      assert.deepEqual((await rowsOf(tab, ownerId)).assets, owners.assets);
+      assert.equal(await tab.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_leaving')).length), 0);
+      assert.equal(eventsOf(mine).length, 0, 'the discarded count was never sent');
+      await tab.close();
+      await page.goto(base);
+      await page.locator('.app-shell').waitFor();
+    });
+
+    await scenario('signing out can send the waiting changes first', async () => {
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      const start = countersOf(ids.Blue).row;
+      const down = { match: isEvent, times: 999, status: 503 };
+      proxy.rules.push(down);
+      await press(page, 'row', 'add one', 2);
+      await state(page, 'device');
+      await signOut(page);
+      const question = dialog(page, 'Sign Out');
+      await question.getByRole('button', { name: 'Send first' }).click();
+      await question.locator('.project-error').waitFor();   // still not possible: nobody is signed out
+      assert.equal((await stored(page)).outbox.length, 2);
+      down.times = 0;
+      await question.getByRole('button', { name: 'Send first' }).click();
+      await page.locator('.login-card').waitFor();
+      assert.equal(countersOf(ids.Blue).row, start + 2);
+      const rows = await stored(page);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.deepEqual(rows[name], [], name);
+      assert.equal((await page.request.get(`${base}/api/auth/me`)).status(), 401);
+      await signIn(page, owner);
+      await page.locator('.app-shell').waitFor();
+    });
+
+    part('versions');
+    await scenario('a new app version waits for a decision and keeps unsent work', async () => {
+      await openProject(page, 'Blue');
+      await state(page, 'saved');
+      const start = countersOf(ids.Blue).round;
+      const second = await visit(context);
+      await openProject(second, 'Green');
+      proxy.rules.push({ match: isEvent, times: 999, status: 503 });
+      await press(page, 'round', 'add one', 2);
+      await state(page, 'device');
+      for (const tab of [page, second]) await tab.evaluate(() => { window.sameWindow = true; });
+      proxy.worker = text => text.replace(/"version": "[0-9a-f]+"/, '"version": "test-next-version"');
+      await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
+      await bar(page, 'new version').waitFor();
+      await shot(page, '22-update-ready');
+      await sleep(1_500);
+      assert(await page.evaluate(() => window.sameWindow), 'nothing reloads on its own');
+      await bar(page, 'new version').getByRole('button', { name: 'Update now' }).click();
+      await page.waitForFunction(() => !window.sameWindow);
+      await heading(page, 'Blue').waitFor();
+      await shows(page, 'round', start + 2);
+      await state(page, 'device');
+      await bar(second, 'updated in another window').waitFor();
+      assert(await second.evaluate(() => window.sameWindow), 'the other window is left alone');
+      await press(second, 'round', 'add one', 3);
+      await state(second, 'device');
+      const names = await page.evaluate(() => caches.keys());
+      assert(names.includes('stitch-shell-test-next-version') && names.length <= 2, names.join());
+      proxy.rules.forEach(rule => { rule.times = 0; });
+      for (const tab of [page, second]) { await tab.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); await state(tab, 'saved'); }
+      assert.deepEqual([countersOf(ids.Blue).round, countersOf(ids.Green).round], [start + 2, 3]);
+      assertLedger(ids.Blue);
+      assertLedger(ids.Green);
+
+      // A later version also changes the database while this window still has it open.
+      await page.evaluate(() => new Promise((resolve, reject) => {
+        const request = indexedDB.open('stitch-studio', 2);
+        request.onupgradeneeded = () => undefined;
+        request.onsuccess = () => { request.result.close(); resolve(); };
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('the open window blocks the upgrade'));
+      }));
+      proxy.log.length = 0;
+      await press(second, 'round', 'add one');
+      await second.locator('.save-state[data-save="unstored"]', { hasText: 'updated in another window' }).waitFor();
+      await shows(second, 'round', 4);
+      await sleep(6_000);
+      assert.equal(proxy.log.filter(isEvent).length, 0, 'what cannot be stored is not sent');
+      assert.equal(countersOf(ids.Green).round, 3);
+      // Leaving would lose it, so the browser asks first.
+      const asked = new Promise(resolve => { second.once('dialog', question => { resolve(question.type()); void question.accept(); }); });
+      await second.close({ runBeforeUnload: true });
+      assert.equal(await asked, 'beforeunload');
+    });
+
+    await scenario('an address without https keeps working online and explains the limit', async () => {
+      const insecure = await context.newPage();
+      const address = base.replace('127.0.0.1', 'stitch.test');
+      await insecure.goto(address);
+      assert.equal(await insecure.evaluate(() => window.isSecureContext), false);
+      await signIn(insecure, owner);
+      await openProject(insecure, 'Green');
+      await press(insecure, 'round', 'add one');
+      await state(insecure, 'saved');
+      assert.equal(countersOf(ids.Green).round, 4);
+      await insecure.locator('.offline-control').click();
+      await dialog(insecure, 'Keep offline').getByText('needs a secure address').waitFor();
+      assert(await dialog(insecure, 'Keep offline').getByRole('button', { name: 'Keep offline' }).isDisabled());
+      await shot(insecure, '23-insecure-address');
+      await insecure.close();
+    });
+
+    await scenario('a short loss of connection leaves an open pattern page alone', async () => {
+      await openProject(page, 'Blue');
+      await page.getByText('Open pattern page').click();
+      const pattern = page.locator('.pdf-pages-wrap');
+      await pattern.waitFor();
+      await sleep(1_000);
+      await pattern.evaluate(element => { element.sameElement = true; });   // a reload of the page's content would replace it, and unsaved text with it
+      const noticed = page.waitForEvent('requestfailed', request => request.url().endsWith('/api/auth/me'));
+      await disconnect(context);
+      await noticed;
+      await sleep(300);
+      proxy.log.length = 0;
+      await connect(context);
+      await poll(() => proxy.log.some(entry => entry.url === '/api/auth/me' && entry.status === 200), 'the server is asked again');
+      await sleep(1_500);
+      assert.equal(await pattern.evaluate(element => element.sameElement), true);
+    });
+
+    assert(evidence.scenarios.length > 2, `there is no part "${wanted}"`);
+    assert.deepEqual(problems, []);
+    evidence.browser = `Chromium ${elsewhere.version()}`;
+    evidence.result = 'PASS';
+  } catch (error) {
+    await Promise.all(context.pages().map((tab, index) => shot(tab, `failure-${wanted}-${index}`).catch(() => undefined)));
+    if (problems.length) console.error(problems.join('\n'));
+    throw error;
+  } finally {
+    await context.close().catch(() => undefined);
+    await elsewhere.close();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+  console.log(JSON.stringify(evidence));
+}
+
+async function api2(page, method, url, data) {
+  const csrf = (await page.context().cookies(target)).find(cookie => cookie.name === 'knitting_csrf');
+  const answer = await page.request.fetch(target + url, { method, data, headers: { 'X-CSRF-Token': decodeURIComponent(csrf.value) } });
+  assert(answer.ok(), `${method} ${url}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+}
+
+main().catch(error => { console.error(error); process.exit(1); });

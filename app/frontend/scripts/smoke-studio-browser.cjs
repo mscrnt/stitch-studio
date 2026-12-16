@@ -97,11 +97,10 @@ async function expectProject(page, details, label, { mobile = false } = {}) {
   await page.waitForFunction(() => [...document.querySelectorAll('.pattern-page img')].every(img => img.complete && img.naturalWidth));
   await page.waitForFunction(number => document.querySelector('.pattern-count').textContent.includes(`Page ${number} /`), details.page);
   // The page really shown, not only the number above it.
-  const visible = await page.evaluate(() => {
+  await page.waitForFunction(number => {
     const box = document.querySelector('.pattern-scroll').getBoundingClientRect();
-    return [...document.querySelectorAll('.pattern-page')].findIndex(item => item.getBoundingClientRect().bottom > box.top + 2) + 1;
-  });
-  assert.equal(visible, details.page, `${label}: page on screen`);
+    return [...document.querySelectorAll('.pattern-page')].findIndex(item => item.getBoundingClientRect().bottom > box.top + 2) + 1 === number;
+  }, details.page).catch(error => { throw new Error(`${label}: page ${details.page} is not on screen`, { cause: error }); });
   if (mobile) await page.locator('.workbench-tabs button', { hasText: 'Counters' }).click();
   for (const [key, value] of Object.entries(details.counters)) {
     await counterBox(page, key).locator('.counter-value').filter({ hasText: new RegExp(`^${value}$`) }).waitFor();
@@ -251,7 +250,7 @@ async function before(browser) {
   await shot(page, 'desktop-3-first-project');
 
   // Second project from the same pattern while the first one is still active.
-  await page.locator('.workbench-title p button').click();
+  await page.getByRole('button', { name: 'Open pattern page' }).click();
   await openGeneralCounter(page);
   await generalCounterShows(page, 0);
   const kept = page.waitForResponse(answer => answer.url().endsWith('/api/auth/knitting-tools') && answer.request().method() === 'PUT' && answer.ok());
@@ -282,11 +281,11 @@ async function before(browser) {
   await expectProject(page, blue, 'first project after reload');
   await noOverflow(page, 'desktop workbench');
 
-  // Without a connection the clicks wait, are shown as unsaved, and arrive exactly once.
+  // Without a connection the clicks wait on this device, and arrive exactly once.
   await page.context().setOffline(true);
   await press(page, 'repeat', 'add one', 2);
-  await page.locator('.save-state--problem', { hasText: 'Not saved yet' }).waitFor();
-  await shot(page, 'desktop-5-not-saved');
+  await page.locator('.save-state', { hasText: 'Saved on this device, not sent yet' }).waitFor();
+  await shot(page, 'desktop-5-not-sent-yet');
   await page.context().setOffline(false);
   await saved(page);
   await press(page, 'repeat', 'undo', 2);
@@ -398,7 +397,7 @@ async function after(browser) {
   await page.locator('.project-card', { hasText: blue.name }).click();
   await expectProject(page, blue, 'first project after recreation', { mobile: true });
 
-  await page.locator('.workbench-title p button').click();
+  await page.getByRole('button', { name: 'Open pattern page' }).click();
   await openGeneralCounter(page, true);
   await generalCounterShows(page, 1); // unchanged by everything counted in the projects
   await page.waitForTimeout(500);
@@ -430,8 +429,8 @@ async function after(browser) {
   await desktop.locator('.settings-page button:visible', { hasText: 'Account' }).first().click();
   await desktop.locator('.btn-logout:visible').click();
   await desktop.locator('.login-page').waitFor();
-  const left = await desktop.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_project_v1:') && key.endsWith(':draft')));
-  assert.deepEqual(left, [], 'no note drafts remain after signing out');
+  const left = await desktop.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_project_v1:')));
+  assert.deepEqual(left, [], 'nothing of a project remains after signing out');
   await desktop.locator('.login-page #username').fill(account.name);
   await desktop.locator('.login-page #password').fill(account.password);
   await desktop.waitForTimeout(600);

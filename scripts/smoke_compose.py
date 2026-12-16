@@ -1,12 +1,16 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--port 18088] [--output DIR] [--keep]
+    python scripts/smoke_compose.py [--suite everyday|offline] [--part NAME] [--port 18188]
+                                    [--image NAME] [--output DIR] [--keep]
 
-Builds the image and runs docker-compose.yml under a throwaway project name,
-environment file and volume; the repository's own .env is never read. Drives a
-browser through setup, import and two projects from one pattern, restarts and then
-recreates the container, and checks everything survived and stays private. Needs Docker, `npm ci` in
-app/frontend and `npx playwright install chromium`.
+Builds the image and runs docker-compose.yml under a throwaway project name, image
+name, environment file and volume; the repository's own .env, data and image are
+never touched. "everyday" drives a browser through setup, import and two projects from
+one pattern, restarts and then recreates the container, and checks everything survived
+and stays private. "offline" checks projects kept on a device: no connection, lost
+answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
+time, each with its own container on the next port; --part runs only the named one and can
+be repeated. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
 import json
@@ -16,9 +20,12 @@ import sys
 import tempfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+IMAGE = "stitch-studio:smoke"   # not the name that an owner's own installation runs from
+PARTS = ("use", "decisions", "storage", "downloads", "unsent", "versions")   # of test-offline-browser.cjs
 sys.path.insert(0, str(ROOT / "app/backend/tests"))
 from test_stitch_foundation import tiny_pdf  # noqa: E402  (the same original fixture)
 
@@ -32,7 +39,10 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=18088)
+    parser.add_argument("--suite", choices=("everyday", "offline"), default="everyday")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
+    parser.add_argument("--image", default=IMAGE)
+    parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
     options = parser.parse_args()
@@ -47,8 +57,9 @@ def main():
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS"))}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
+    (work / "image.yml").write_text(f"services:\n  app:\n    image: {options.image}\n", encoding="utf-8")
     compose = ["docker", "compose", "--env-file", str(work / "smoke.env"), "-p", project,
-               "-f", str(ROOT / "docker-compose.yml")]
+               "-f", str(ROOT / "docker-compose.yml"), "-f", str(work / "image.yml")]
     container = f"{project}-app-1"
     evidence = {}
 
@@ -60,8 +71,42 @@ def main():
                    str(work / "pattern.pdf"), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
 
+    def offline(part, port):
+        """One part of the offline suite. Returns its evidence, or the text of its failure."""
+        name = f"{project}-{part}-1"
+        result = subprocess.run(["node", "scripts/test-offline-browser.cjs", f"http://127.0.0.1:{port}",
+                                 str(work / "pattern.pdf"), str(output), name, part],
+                                capture_output=True, text=True, encoding="utf-8", cwd=ROOT / "app/frontend")
+        if result.returncode:
+            return f"part {part}:\n{result.stdout}{result.stderr}"
+        logs = run("docker", "logs", name) + run("docker", "exec", name, "sh", "-c", "cat /data/logs/*.log")
+        assert "disposable" not in logs, "password reached the logs"
+        return json.loads(result.stdout.splitlines()[-1])
+
     try:
+        if options.suite == "offline":
+            run(*compose, "build", env=clean)
+            ports = {part: options.port + index for index, part in enumerate(options.part or PARTS)}
+            # The same service once per part. The shared bridge saves a network for every run.
+            (work / "parts.yml").write_text("services:\n" + "".join(
+                f"  {part}:\n    extends:\n      file: {json.dumps(str(ROOT / 'docker-compose.yml'))}\n      service: app\n"
+                f"    image: {options.image}\n    network_mode: bridge\n"
+                f"    ports: !override [\"127.0.0.1:{port}:8080\"]\n    volumes: [\"{part}:/data\"]\n"
+                for part, port in ports.items()) + "volumes:\n" + "".join(f"  {part}:\n" for part in ports), encoding="utf-8")
+            compose = [*compose[:compose.index("-f")], "-f", str(work / "parts.yml")]
+            run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+            evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", f"{project}-{next(iter(ports))}-1")
+            with ThreadPoolExecutor(len(ports)) as pool:
+                results = list(pool.map(offline, ports, ports.values()))
+            failures = [result for result in results if isinstance(result, str)]
+            if failures:
+                sys.exit("\n".join(failures))
+            evidence["offline"] = results
+            evidence["scenarios"] = len({item["name"] for result in results for item in result["scenarios"]})
+            evidence["result"] = "PASS"
+            return
         run(*compose, "up", "-d", "--build", "--wait", env=clean)
+        evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
         browser("before")
         evidence["effective_ids"] = inside("grep -E '^(Uid|Gid|CapEff|NoNewPrivs):' /proc/1/status").replace("\t", " ").splitlines()
         evidence["process_1"] = inside("tr '\\0' ' ' < /proc/1/cmdline")
@@ -103,9 +148,9 @@ def main():
             (output / name).unlink(missing_ok=True)
         if not options.keep:
             run(*compose, "down", "-v", "--remove-orphans", check=False, env=clean)
-    text = json.dumps(evidence, indent=2)
-    (output / "smoke-result.json").write_text(text + "\n", encoding="utf-8")
-    print(text)
+        text = json.dumps(evidence, indent=2)
+        (output / f"smoke-{options.suite}.json").write_text(text + "\n", encoding="utf-8")
+        print(text)
 
 
 if __name__ == "__main__":

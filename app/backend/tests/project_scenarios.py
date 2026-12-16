@@ -392,6 +392,26 @@ class ProjectScenarios(unittest.TestCase):
         self.refused(self.count(project, key), 409, "unknown_counter")
         self.assertEqual(len(self.rows("SELECT 1 FROM project_counter_events WHERE project_id=?", project)), 1)
 
+    def test_a_device_learns_which_changes_it_can_reverse_offline(self):
+        project = self.project(self.pattern())["id"]
+        events = [new_id() for _ in range(30)]
+        for number, event in enumerate(events, 1):
+            self.ok(self.count(project, "row", number, event))
+        self.ok(self.count(project, "round", 1))
+
+        def history():
+            return next(item for item in self.read(project)["counters"]["items"] if item["key"] == "row")["history"]
+        newest = [{"id": event, "delta": number} for number, event in enumerate(events, 1)][::-1]
+        self.assertEqual(history(), {"undo": newest[:service.HISTORY], "redo": []})
+        for item in newest[:3]:
+            self.ok(self.reverse(project, "undo", item["id"]))
+        self.assertEqual(history(), {"undo": newest[3:3 + service.HISTORY], "redo": newest[2::-1]})
+        # Following that list one after the other is exactly what the server accepts.
+        for item in newest[2::-1]:
+            self.ok(self.reverse(project, "redo", item["id"]))
+        self.assertEqual(history(), {"undo": newest[:service.HISTORY], "redo": []})
+        self.assert_ledger(project)
+
     # ── notes and position ──
     def test_stale_notes_and_positions_return_the_newer_version(self):
         project = self.project(self.pattern())["id"]
@@ -430,6 +450,23 @@ class ProjectScenarios(unittest.TestCase):
         self.assertIn(self.read(project)["notes"]["body"], answers)
 
     # ── access ──
+    def test_waiting_work_is_refused_when_somebody_else_is_signed_in(self):
+        recipe = self.pattern()
+        project = self.project(recipe)["id"]
+        mine, theirs = ({"X-Stitch-User": client.get("/api/auth/me").json()["id"]} for client in (self.ana, self.ben))
+        url = f"/api/projects/{project}"
+        event = {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1}
+        for client, headers in ((self.ana, theirs), (self.ben, mine)):
+            self.refused(client.post(f"{url}/counter-events", json=event, headers=headers), 401, "different_user")
+            self.refused(client.put(f"{url}/notes", json={"base_revision": 0, "body": "x"}, headers=headers), 401, "different_user")
+            self.refused(client.get(url, headers=headers), 401, "different_user")
+        # Naming the right person gives nobody access: that still takes their own session.
+        self.refused(self.ben.post(f"{url}/counter-events", json=event, headers=theirs), 404, "project_not_found")
+        self.assertEqual(TestClient(app).get(url, headers=mine).status_code, 401)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM project_counter_events WHERE project_id=?", project), [(0,)])
+        self.ok(self.ana.post(f"{url}/counter-events", json=event, headers=mine))
+        self.assertEqual(self.read(project)["notes"]["body"], "")
+
     def test_nobody_else_can_reach_a_project_not_even_an_administrator(self):
         recipe = self.pattern()
         project = self.project(recipe, name="Surprise gift")

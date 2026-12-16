@@ -1,35 +1,39 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { ArrowLeft, Check, CloudOff, FileText, Loader, Minus, Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, CloudOff, FileText, HardDrive, Loader, Minus, Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
 import { useApp } from './app.ts';
 import {
-  ApiError, addCounter, adoptEarlierProgress, assetUrl, loadProject, newId, projectSync, readNotes, readPlace,
-  removeCounter, renderPages, sendWaiting, updateProject, type ProjectSync,
+  ApiError, addCounter, adoptEarlierProgress, assetUrl, followServer, freshProject, isUnreachable, newId, openProject, projectSync,
+  readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages from './PatternPages.tsx';
-import { saveStatus, type CounterSync, type CounterView, type SaveProblem } from './sync.ts';
-import { counterName, fill, isStandard, type Translate } from './text.ts';
+import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
+import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Counter, type Project, type ProjectStatus } from './types.ts';
 import './projects.css';
 
 type Panel = 'pattern' | 'counters' | 'notes';
 
-const PROBLEM_TEXT: Record<SaveProblem, string> = {
-  retrying: 'saveRetrying', signed_out: 'saveSignedOut', not_found: 'saveNotFound',
+const STATUS_TEXT: Record<Exclude<SaveStatus['kind'], 'problem'>, string> = {
+  unstored: 'saveUnstored', attention: 'saveAttention', device: 'saveDevice', saving: 'saveBusy', saved: 'saveDone',
 };
 
-function SaveState({ sync, t, onShowNotes }: { sync: ProjectSync; t: Translate; onShowNotes: () => void }) {
+function SaveState({ sync, t, onShowNotes, onGone }: { sync: ProjectSync; t: Translate; onShowNotes: () => void; onGone: () => void }) {
   const counters = useSyncExternalStore(sync.counters.subscribe, sync.counters.view);
   const notes = useSyncExternalStore(sync.notes.subscribe, sync.notes.view);
   const place = useSyncExternalStore(sync.place.subscribe, sync.place.view);
   const status = saveStatus(counters, notes, place);
-  const trouble = status.kind === 'attention' || status.kind === 'problem';
+  const trouble = status.kind === 'attention' || status.kind === 'problem' || status.kind === 'unstored';
+  const gone = status.kind === 'problem' && status.problem === 'not_found';
+  // A newer version of the app owns the storage now. Waiting does not help this window.
+  const outdated = status.kind === 'unstored' && [counters, notes, place].some(part => part.storage === 'outdated');
   return (
-    <div className={`save-state ${trouble ? 'save-state--problem' : ''}`} role="status">
-      {trouble ? <CloudOff size={16} /> : status.kind === 'saving' ? <Loader size={16} /> : <Check size={16} />}
-      <span>{t(status.kind === 'attention' ? 'saveAttention' : status.kind === 'problem' ? PROBLEM_TEXT[status.problem]
-        : status.kind === 'saving' ? 'saveBusy' : 'saveDone')}</span>
+    <div className={`save-state ${trouble ? 'save-state--problem' : ''}`} role="status" data-save={status.kind}>
+      {trouble ? <CloudOff size={16} /> : status.kind === 'saving' ? <Loader size={16} /> : status.kind === 'device' ? <HardDrive size={16} /> : <Check size={16} />}
+      <span>{t(status.kind === 'problem' ? (gone ? 'saveNotFound' : 'saveSignedOut') : outdated ? 'storageOutdated' : STATUS_TEXT[status.kind])}</span>
+      {gone && <button type="button" onClick={onGone}>{t('goneShow')}</button>}
       {status.kind === 'attention' && status.about === 'notes' && <button type="button" onClick={onShowNotes}>{t('projectNotes')}</button>}
-      {status.kind === 'problem' && status.problem === 'retrying' && <button type="button" onClick={sendWaiting}>{t('saveRetryNow')}</button>}
+      {(status.kind === 'device' || (status.kind === 'unstored' && !outdated)) && <button type="button" onClick={sendWaiting}>{t('saveRetryNow')}</button>}
     </div>
   );
 }
@@ -67,6 +71,7 @@ function CounterPanel({ projectId, sync, view, ended, t }: {
   const [label, setLabel] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { online } = useStatus();
   const key = useRef('');
 
   const change = async (action: () => ReturnType<typeof addCounter>) => {
@@ -98,12 +103,12 @@ function CounterPanel({ projectId, sync, view, ended, t }: {
       <div className="counter-grid">
         {view.counters?.items.map(counter => (
           <CounterControl key={counter.key} counter={counter} sync={sync} view={view} ended={ended} t={t}
-            onRemove={isStandard(counter.key) ? undefined : () => remove(counter)} />
+            onRemove={isStandard(counter.key) || !online ? undefined : () => remove(counter)} />
         ))}
       </div>
       {failed && <p className="project-error" role="alert">{t('projectActionFailed')}</p>}
       {label === null
-        ? <button type="button" className="project-button" onClick={() => setLabel('')}><Plus size={16} /> {t('toolCounterNew')}</button>
+        ? <button type="button" className="project-button" disabled={!online} title={online ? undefined : t('needsConnection')} onClick={() => setLabel('')}><Plus size={16} /> {t('toolCounterNew')}</button>
         : <form className="counter-new" onSubmit={add}>
           <input autoFocus value={label} maxLength={120} placeholder={t('toolCounterNamePlaceholder')} aria-label={t('toolCounterNameLabel')}
             onChange={event => { key.current = ''; setLabel(event.target.value); }} />
@@ -138,8 +143,9 @@ function NotesPanel({ sync, t }: { sync: ProjectSync['notes']; t: Translate }) {
 
 function ProjectTitle({ project, t, onSave }: { project: Project; t: Translate; onSave: (change: { name: string }) => Promise<boolean> }) {
   const [name, setName] = useState<string | null>(null);
+  const { online } = useStatus();
   if (name === null) return (
-    <h1>{project.name} <button type="button" className="project-icon-button" onClick={() => setName(project.name)} aria-label={t('projectRename')}><Pencil size={16} /></button></h1>
+    <h1>{project.name} <button type="button" className="project-icon-button" disabled={!online} onClick={() => setName(project.name)} aria-label={t('projectRename')} title={online ? undefined : t('needsConnection')}><Pencil size={16} /></button></h1>
   );
   return (
     <form className="project-rename" onSubmit={async event => { event.preventDefault(); if (name.trim() && await onSave({ name: name.trim() })) setName(null); }}>
@@ -151,10 +157,11 @@ function ProjectTitle({ project, t, onSave }: { project: Project; t: Translate; 
   );
 }
 
-function Workbench({ initial, sync, onBack, onOpenPattern }: {
-  initial: Project; sync: ProjectSync; onBack: () => void; onOpenPattern: (id: string) => void;
+function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }: {
+  initial: Project; sync: ProjectSync; onBack: () => void; onOpenPattern: (id: string) => void; onGone: () => void; onForgotten: () => void;
 }) {
   const { t, user } = useApp();
+  const { online } = useStatus();
   const [project, setProject] = useState(initial);
   const [panel, setPanel] = useState<Panel>('pattern');
   const [message, setMessage] = useState('');
@@ -171,6 +178,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
 
   // An answer that was overtaken by a newer one must not bring old details back.
   const take = useCallback((next: Project) => {
+    followServer(next);
     sync.counters.accept(next.counters);
     sync.notes.accept(readNotes(next.notes));
     sync.place.accept(readPlace(next.position));
@@ -181,8 +189,12 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
     mounted.current = true;
     const look = () => {
       if (document.visibilityState === 'hidden') { sendWaiting(); return; }
-      loadProject(id).then(take, () => { /* the next save reports a lost connection */ });
+      freshProject(id).then(take, (error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) onGone();
+        // Otherwise the next save reports a lost connection.
+      });
     };
+    if (online) look();   // also after the connection returns
     document.addEventListener('visibilitychange', look);
     window.addEventListener('pagehide', sendWaiting);
     return () => {
@@ -191,7 +203,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
       window.removeEventListener('pagehide', sendWaiting);
       sendWaiting();   // do not wait for the typing pause when leaving
     };
-  }, [id, take]);
+  }, [id, take, online, onGone]);
 
   const act = async (action: () => Promise<Project>): Promise<boolean> => {
     setMessage('');
@@ -200,8 +212,8 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
       return true;
     } catch (error) {
       const stale = error instanceof ApiError && error.code === 'stale';
-      if (stale) await loadProject(id).then(take, () => undefined);
-      if (mounted.current) setMessage(t(stale ? 'projectChanged' : 'projectActionFailed'));
+      if (stale) await freshProject(id).then(take, () => undefined);
+      if (mounted.current) setMessage(t(stale ? 'projectChanged' : isUnreachable(error) ? 'needsConnection' : 'projectActionFailed'));
       return false;
     }
   };
@@ -209,7 +221,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
 
   const pdf = project.revision.sources.find(item => item.source === 'pdf');
   const sources = project.revision.sources.filter(item => item.pages.length > 0);
-  const needsPages = Boolean(pdf?.original?.available && pdf.pages.length === 0);
+  const needsPages = online && Boolean(pdf?.original?.available && pdf.pages.length === 0);
   useEffect(() => {
     if (!needsPages) return;
     setPreparing('busy');
@@ -240,19 +252,29 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
           <p>
             {project.name !== project.revision.title && <span>{project.revision.title}</span>}
             <span>{fill(t('projectPinned'), { n: project.revision.number })}</span>
-            <button type="button" onClick={() => onOpenPattern(project.recipe_id)}><FileText size={14} /> {t('projectOpenPattern')}</button>
+            {online && <button type="button" onClick={() => onOpenPattern(project.recipe_id)}><FileText size={14} /> {t('projectOpenPattern')}</button>}
+            <OfflineControl projectId={id} onRemoved={onForgotten} />
           </p>
         </div>
-        <select className="workbench-status" value={project.status} aria-label={t('projectStatus')}
+        <select className="workbench-status" value={project.status} aria-label={t('projectStatus')} disabled={!online} title={online ? undefined : t('needsConnection')}
           onChange={event => void save({ status: event.target.value as ProjectStatus })}>
           {[...OPEN_STATUSES, ...ENDED_STATUSES].map(status => <option key={status} value={status}>{t(`project_${status}`)}</option>)}
         </select>
-        <SaveState sync={sync} t={t} onShowNotes={showNotes} />
+        <SaveState sync={sync} t={t} onShowNotes={showNotes} onGone={onGone} />
       </header>
 
       <div className="workbench-messages">
         {message && <p className="project-error" role="alert">{message} <button type="button" onClick={() => setMessage('')} aria-label={t('close')}><X size={16} /></button></p>}
-        {counters.rejected && <p className="project-error" role="alert">{t(counters.rejected === 'project_ended' ? 'projectEnded' : 'countRefused')} <button type="button" onClick={sync.counters.dismiss} aria-label={t('close')}><X size={16} /></button></p>}
+        {counters.refused.length > 0 && (
+          <div className="project-question refused-counts" role="alert">
+            <p>{t(counters.refused.every(change => change.refused === 'project_ended') ? 'projectEnded' : 'countRefused')}</p>
+            <ul>{counters.refused.map(change => <li key={change.id}>{describeChange(t, change, counters.counters?.items ?? [])}</li>)}</ul>
+            <div>
+              <button type="button" className="project-button" onClick={sync.counters.retryRefused}>{t('refusedRetry')}</button>
+              <button type="button" className="project-button" onClick={sync.counters.dropRefused}>{t('refusedDrop')}</button>
+            </div>
+          </div>
+        )}
         {place.rejected && <p className="project-error" role="alert">{t('placeRefused')} <button type="button" onClick={sync.place.retry}>{t('saveRetryNow')}</button></p>}
         {place.state === 'conflict' && (
           <div className="project-question" role="alert">
@@ -263,7 +285,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern }: {
             </div>
           </div>
         )}
-        {project.earlier_progress && (
+        {project.earlier_progress && online && (
           <div className="project-question">
             <p>{t('projectEarlier')}</p>
             <div><button type="button" className="project-button" onClick={() => void act(() => adoptEarlierProgress(id))}>{t('projectEarlierUse')}</button></div>
@@ -319,29 +341,46 @@ export default function ProjectWorkbench({ projectId, onBack, onOpenPattern }: {
 }) {
   const { t, user } = useApp();
   const sync = projectSync(user.id, projectId);
+  const { online } = useStatus();
   const [project, setProject] = useState<Project | null>(null);
   const [problem, setProblem] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const again = useCallback(() => { setProject(null); setAttempt(value => value + 1); }, []);
+  // After its copy is removed offline, the project can no longer be shown.
+  const forgotten = useCallback(() => { if (!online) onBack(); else again(); }, [online, onBack, again]);
+  const opened = project !== null;
 
   useEffect(() => {
+    if (opened) return undefined;
     let current = true;
     setProblem('');
-    loadProject(projectId).then(next => {
-      sync.counters.accept(next.counters);
-      sync.notes.accept(readNotes(next.notes));
-      sync.place.accept(readPlace(next.position));
+    // Waiting work is read first, so the first thing shown already contains it.
+    const reading = Promise.all([sync.counters.ready, sync.notes.ready, sync.place.ready]);
+    Promise.all([openProject(projectId), reading]).then(([{ project: next, local }]: [OpenedProject, unknown]) => {
+      if (local) {
+        sync.counters.restore(next.counters);
+        sync.notes.restore(readNotes(next.notes));
+        sync.place.restore(readPlace(next.position));
+      } else {
+        sync.counters.accept(next.counters);
+        sync.notes.accept(readNotes(next.notes));
+        sync.place.accept(readPlace(next.position));
+      }
       if (current) setProject(next);
     }, (error: unknown) => {
-      if (current) setProblem(error instanceof ApiError && error.status === 404 ? 'projectNotFound' : 'projectLoadFailed');
+      if (!current) return;
+      const { status, code } = error instanceof ApiError ? error : { status: 0, code: '' };
+      setProblem(status === 404 ? 'projectNotFound' : code === 'not_kept' ? 'projectNotKept' : status === 401 ? 'sessionEnded' : 'projectLoadFailed');
     });
     return () => { current = false; };
-  }, [projectId, sync, attempt]);
+  }, [projectId, sync, attempt, opened, online]);
 
-  if (project) return <Workbench initial={project} sync={sync} onBack={onBack} onOpenPattern={onOpenPattern} />;
+  if (project) return <Workbench initial={project} sync={sync} onBack={onBack} onOpenPattern={onOpenPattern} onGone={again} onForgotten={forgotten} />;
   return (
     <div className="projects-page">
       {problem ? <div className="projects-empty" role="alert">
         <p>{t(problem)}</p>
+        {problem === 'projectNotFound' && <Leftover projectId={projectId} onRemoved={onBack} />}
         {problem === 'projectLoadFailed' && <button type="button" className="project-button" onClick={() => setAttempt(attempt + 1)}>{t('saveRetryNow')}</button>}
         <button type="button" className="project-button" onClick={onBack}>{t('projectBack')}</button>
       </div> : <p role="status">{t('projectPreparing')}</p>}

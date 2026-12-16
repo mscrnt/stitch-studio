@@ -4,6 +4,12 @@
 
 ### Added
 
+- Offline use: keep chosen projects on a device, start the app and work without a
+  connection, and send the changes later without counting anything twice.
+- The app can be installed from browsers that support it, and updates only when you agree.
+- The save status tells apart what is on the server, only on this device, or not stored.
+- Signing out asks before it discards unsent changes, removes your own data from the
+  browser in every window, and tells you if the browser could not do that yet.
 - Projects: several independent ones from the same pattern, each with its own
   counters, notes, status and place in the pattern. New Projects page and workbench,
   and Home continues the project you worked on last.
@@ -23,6 +29,8 @@
 
 ### Changed
 
+- Missing app files answer "not found" instead of the app's page, and personal data
+  is marked so that browsers do not cache it.
 - Starting a project no longer deducts stock or asks for yarn. Requests to the old
   start address that include stock are refused.
 - Counts and notes that were kept per pattern move to the matching project.

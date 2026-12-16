@@ -119,6 +119,36 @@ class FoundationTests(unittest.TestCase):
             assert TestClient(app).get('/api/auth/me', headers={'X-Session-Token': token}).status_code == 401
         """)
 
+    def test_app_files_can_be_kept_offline_and_answers_cannot(self):
+        static = self.root / "static"
+        (static / "assets").mkdir(parents=True)
+        for name, text in {"index.html": "<html>app</html>", "sw.js": "1", "assets/index-abc12345.js": "2", "icon.png": "3"}.items():
+            (static / name).write_text(text, encoding="utf-8")
+        self.step("""
+            owner = setup()
+            def get(path, status=200):
+                response = owner.get(path)
+                assert response.status_code == status, (path, response.status_code)
+                return response.text, response.headers.get('cache-control'), response.headers['content-security-policy']
+            page = get('/')
+            assert page == get('/index.html') == get('/projects/anything'), 'every page address is the app'
+            assert page[:2] == ('<html>app</html>', 'no-cache')
+            assert get('/sw.js')[:2] == ('1', 'no-cache')
+            # The worker may fetch the files of this app and nothing else.
+            rules = get('/sw.js')[2]
+            assert "default-src 'none'" in rules and "connect-src 'self'" in rules and 'http' not in rules, rules
+            assert get('/assets/index-abc12345.js')[1] == 'public, max-age=31536000, immutable'
+            assert get('/icon.png')[1] == 'no-cache'
+            # A missing file is missing. Answering with the page would break an installed copy.
+            for path in ('/assets/index-old00000.js', '/assets/', '/gone.js', '/deep/gone.webmanifest'):
+                assert 'html' not in get(path, 404)[0], path
+            assert get('/api/nothing', 404)[0] != page[0]
+            for path in ('/api/auth/me', '/api/projects', '/api/recipes'):
+                assert get(path)[1] == 'no-store', path
+            manifest = owner.get('/api/branding/manifest.webmanifest').json()
+            assert (manifest['id'], manifest['start_url'], manifest['scope'], manifest['display']) == ('/', '/', '/', 'standalone')
+        """)
+
     def test_original_pdf_project_and_counter_survive_a_restart(self):
         pdf = self.root / "pattern.pdf"
         pdf.write_bytes(tiny_pdf())

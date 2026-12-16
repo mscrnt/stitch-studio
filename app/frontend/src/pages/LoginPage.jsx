@@ -8,11 +8,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../utils/AppContext';
 import { verify2FAChallenge, forgotPassword } from '../utils/api';
+import { finishSignOut } from '../offline/session';
 import AppBrand from '../components/AppBrand';
 import './LoginPage.css';
 
 export default function LoginPage() {
-  const { login, t } = useApp();
+  const { login, signInNote, t } = useApp();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
@@ -40,6 +41,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
+      await finishSignOut();   // a session that was left offline ends before the next one starts
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -197,6 +199,8 @@ export default function LoginPage() {
           <AppBrand variant="login" />
         </div>
         <p className="login-subtitle">Sign in to your library</p>
+        {signInNote.reason && <p className="login-2fa-hint" role="status">{t(`signIn_${signInNote.reason}`)}</p>}
+        {signInNote.waiting && <p className="login-2fa-hint" role="status">{t('signInWaiting')}</p>}
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-field">
             <label htmlFor="username">Username</label>

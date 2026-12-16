@@ -7,7 +7,8 @@ import Library from './pages/Library';
 import RecipeViewer from './pages/RecipeViewer';
 import ProjectsPage from './projects/ProjectsPage';
 import ProjectWorkbench from './projects/ProjectWorkbench';
-import { closeProjects, resumeWaitingCounts, sendWaiting } from './projects/api';
+import { closeProjects, resumeWaiting, sendWaiting } from './projects/api';
+import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/Offline';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import InventoryPage from './pages/InventoryPage';
@@ -20,6 +21,7 @@ import AppShell from './components/AppShell';
 import KnittingToolbar from './components/KnittingToolbar';
 import WorkQueueDock from './components/WorkQueueDock';
 import { getImportQueue, fetchWorkQueue, cancelAIJob, dismissAIJob, fetchNavigationProgress, saveNavigationProgress } from './utils/api';
+import { status as offlineStatus } from './offline/session';
 import './App.css';
 
 const APP_RESUME_PREFIX = 'knitting_app_resume_v1';
@@ -28,10 +30,24 @@ function appResumeKey(user) {
   return `${APP_RESUME_PREFIX}_${user?.id || user?.username || 'guest'}`;
 }
 
+// What works without a connection. Everything else says so instead of failing.
+const OFFLINE_VIEWS = new Set(['home', 'projects', 'help']);
+
+// `unsent`: the server has not heard of this place yet, so its own older one does not count.
 function saveAppResume(user, data) {
-  if (!user || !data?.activeView) return;
+  if (!user || !data?.activeView) return null;
+  const record = JSON.stringify({ ...data, unsent: true, updatedAt: Date.now() });
+  try { localStorage.setItem(appResumeKey(user), record); } catch (_) {}
+  return record;
+}
+
+// The server has it now. Only the record it was about may change: by the time the answer
+// arrives, the person may have moved on, or signed out and removed it.
+function confirmAppResume(user, record) {
   try {
-    localStorage.setItem(appResumeKey(user), JSON.stringify({ ...data, updatedAt: Date.now() }));
+    if (record && localStorage.getItem(appResumeKey(user)) === record) {
+      localStorage.setItem(appResumeKey(user), JSON.stringify({ ...JSON.parse(record), unsent: false }));
+    }
   } catch (_) {}
 }
 
@@ -46,7 +62,10 @@ function readAppResume(user) {
 }
 
 function AppInner() {
-  const { user, loading, setupRequired, t } = useApp();
+  const { user, loading, setupRequired, signingOut, cancelLogout, finishLogout, t } = useApp();
+  const { online } = useStatus();
+  const [needsConnection, setNeedsConnection] = useState(false);
+  const [signingIn, setSigningIn]             = useState(false);
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -66,6 +85,7 @@ function AppInner() {
   const [globalToolsOpen, setGlobalToolsOpen] = useState(false);
   const resumeCheckedRef = useRef(false);
   const navigatedRef = useRef(false);
+  const placeRef = useRef({ activeView: 'home' });
 
   const checkImport = useCallback(() => {
     getImportQueue().then(r => setImportCount(r.count || 0)).catch(() => {});
@@ -91,29 +111,43 @@ function AppInner() {
       yarnId: data.yarnId || '',
       projectId: data.projectId || '',
     };
-    saveAppResume(user, payload);
-    saveNavigationProgress(payload).catch(() => {});
-  }, [user]);
+    placeRef.current = payload;
+    const record = saveAppResume(user, payload);
+    if (online) saveNavigationProgress(payload).then(() => confirmAppResume(user, record)).catch(() => {});
+    // Only going somewhere is stopped. A page that is already open keeps its unsaved work when the connection drops.
+    setNeedsConnection(!online && !OFFLINE_VIEWS.has(payload.activeView));
+  }, [user, online]);
+
+  useEffect(() => { if (online) setNeedsConnection(false); }, [online]);
+  const { ended } = useStatus();
+  useEffect(() => { if (!ended) setSigningIn(false); }, [ended]);
 
   // Only poll import queue once user is confirmed logged in.
-  useEffect(() => { if (user) { checkImport(); refreshWorkQueue(); } }, [user, checkImport, refreshWorkQueue]);
+  useEffect(() => { if (user && online) { checkImport(); refreshWorkQueue(); } }, [user, online, checkImport, refreshWorkQueue]);
 
   useEffect(() => {
     if (!user) {
       setWorkQueue(null);
       return undefined;
     }
+    if (!online) return undefined;
     const timer = setInterval(refreshWorkQueue, 3000);
     return () => clearInterval(timer);
-  }, [user, refreshWorkQueue]);
+  }, [user, online, refreshWorkQueue]);
 
-  // Counter clicks that an earlier visit could not deliver belong to this user only.
+  // Work that an earlier visit could not deliver belongs to this user only.
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return undefined;
-    resumeWaitingCounts(userId);
+    resumeWaiting(userId);
+    const look = () => { if (document.visibilityState === 'visible') sendWaiting(); };
     window.addEventListener('online', sendWaiting);
-    return () => { window.removeEventListener('online', sendWaiting); closeProjects(); };
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.removeEventListener('online', sendWaiting);
+      document.removeEventListener('visibilitychange', look);
+      closeProjects();
+    };
   }, [userId]);
 
   const handleNavigate = (view) => {
@@ -191,7 +225,7 @@ function AppInner() {
     setActiveView('recipes');
     setViewingRecipeId(null);
     setRecipeInitialView('original');
-    setImportOpen(true);
+    setImportOpen(online);
     persistAppLocation({ activeView: 'recipes' });
   };
 
@@ -202,7 +236,7 @@ function AppInner() {
   const handleAddYarn = () => {
     setActiveView('inventory');
     setViewingYarnId(null);
-    setYarnUploadOpen(true);
+    setYarnUploadOpen(online);
     persistAppLocation({ activeView: 'inventory' });
   };
 
@@ -213,7 +247,7 @@ function AppInner() {
     setShowSettings(false);
     setShowStats(false);
     setShowHelp(false);
-    setInventoryAddRequest({ type: 'tool', nonce: Date.now() });
+    if (online) setInventoryAddRequest({ type: 'tool', nonce: Date.now() });
     persistAppLocation({ activeView: 'inventory' });
   };
 
@@ -229,6 +263,7 @@ function AppInner() {
     const applySaved = (saved) => {
       // Whoever already went somewhere stays there when the saved place arrives late.
       if (!saved?.activeView || cancelled || navigatedRef.current) return;
+      placeRef.current = saved;
       setShowSettings(saved.activeView === 'settings');
       setShowStats(saved.activeView === 'stats');
       setShowHelp(saved.activeView === 'help');
@@ -238,14 +273,17 @@ function AppInner() {
         return;
       }
       setActiveView(saved.activeView);
+      setNeedsConnection(!offlineStatus.get().online && !OFFLINE_VIEWS.has(saved.activeView));
       setViewingRecipeId(saved.activeView === 'recipes' && saved.recipeId ? saved.recipeId : null);
       setViewingYarnId(saved.activeView === 'yarnDatabase' && saved.yarnId ? saved.yarnId : null);
       setViewingProjectId(saved.activeView === 'projects' && saved.projectId ? saved.projectId : null);
       setRecipeInitialView(saved.initialViewMode || 'original');
     };
-    fetchNavigationProgress()
-      .then(saved => applySaved(saved?.exists ? saved : readAppResume(user)))
-      .catch(() => applySaved(readAppResume(user)));
+    const here = readAppResume(user);
+    if (here?.unsent) applySaved(here);
+    else fetchNavigationProgress()
+      .then(saved => applySaved(saved?.exists ? saved : here))
+      .catch(() => applySaved(here));
     return () => { cancelled = true; };
   }, [user]);
 
@@ -271,75 +309,76 @@ function AppInner() {
   if (setupRequired) return <SetupPage />;
   if (!user) return <LoginPage />;
 
+  const shellProps = {
+    onNavigate: navigateApp,
+    onAddRecipe: handleImportRecipe,
+    onImportFolder: handleImportFolder,
+    onImportRecipe: handleImportRecipe,
+    onAddYarn: handleAddYarn,
+    onAddTool: handleAddTool,
+    queue: workQueue,
+    onOpenImport: () => setImportOpen(true),
+    onOpenRecipe: (id, initialView = 'text') => openRecipe(id, initialView),
+    onCancelAI: async (id) => { await cancelAIJob(id).catch(() => {}); refreshWorkQueue(); },
+    onDismissAI: async (id) => { await dismissAIJob(id).catch(() => {}); refreshWorkQueue(); },
+    // The general counter lives on the server.
+    onOpenTools: () => (online ? setGlobalToolsOpen(true) : setNeedsConnection(true)),
+    toolsOpen: globalToolsOpen,
+  };
+  const notices = <NoticeBar onReload={() => saveAppResume(user, placeRef.current)} onSignIn={() => setSigningIn(true)} />;
+  const dialogs = (
+    <>
+      {signingOut && <SignOutDialog onDone={finishLogout} onCancel={cancelLogout} />}
+      {signingIn && (
+        <div className="sign-in-again">
+          <button type="button" className="project-button" onClick={() => setSigningIn(false)}>{t('cancel')}</button>
+          <LoginPage />
+        </div>
+      )}
+    </>
+  );
+
+  if (needsConnection) return (
+    <div className="app">
+      <AppShell activeView={showSettings ? 'settings' : showStats ? 'stats' : activeView} {...shellProps}>
+        {notices}
+        <NeedsConnection onProjects={() => navigateApp('projects')} canSignOut={showSettings} />
+      </AppShell>
+      {globalToolsPanel}
+      {dialogs}
+    </div>
+  );
+
   if (showSettings) return (
     <div className="app">
-      <AppShell
-        activeView="settings"
-        onNavigate={navigateApp}
-        onAddRecipe={handleImportRecipe}
-        onImportFolder={handleImportFolder}
-        onImportRecipe={handleImportRecipe}
-        onAddYarn={handleAddYarn}
-        onAddTool={handleAddTool}
-        queue={workQueue}
-        onOpenImport={() => setImportOpen(true)}
-        onOpenRecipe={(id, initialView = 'text') => openRecipe(id, initialView)}
-        onCancelAI={async (id) => { await cancelAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onDismissAI={async (id) => { await dismissAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onOpenTools={() => setGlobalToolsOpen(true)}
-        toolsOpen={globalToolsOpen}
-      >
+      <AppShell activeView="settings" {...shellProps}>
+        {notices}
         <SettingsPage onBack={() => setShowSettings(false)} />
       </AppShell>
       {globalToolsPanel}
+      {dialogs}
     </div>
   );
 
   if (showStats) return (
     <div className="app">
-      <AppShell
-        activeView="stats"
-        onNavigate={navigateApp}
-        onAddRecipe={handleImportRecipe}
-        onImportFolder={handleImportFolder}
-        onImportRecipe={handleImportRecipe}
-        onAddYarn={handleAddYarn}
-        onAddTool={handleAddTool}
-        queue={workQueue}
-        onOpenImport={() => setImportOpen(true)}
-        onOpenRecipe={(id, initialView = 'text') => openRecipe(id, initialView)}
-        onCancelAI={async (id) => { await cancelAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onDismissAI={async (id) => { await dismissAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onOpenTools={() => setGlobalToolsOpen(true)}
-        toolsOpen={globalToolsOpen}
-      >
+      <AppShell activeView="stats" {...shellProps}>
+        {notices}
         <StatisticsPage />
       </AppShell>
       {globalToolsPanel}
+      {dialogs}
     </div>
   );
 
   if (showHelp) return (
     <div className="app">
-      <AppShell
-        activeView="help"
-        onNavigate={navigateApp}
-        onAddRecipe={handleImportRecipe}
-        onImportFolder={handleImportFolder}
-        onImportRecipe={handleImportRecipe}
-        onAddYarn={handleAddYarn}
-        onAddTool={handleAddTool}
-        queue={workQueue}
-        onOpenImport={() => setImportOpen(true)}
-        onOpenRecipe={(id, initialView = 'text') => openRecipe(id, initialView)}
-        onCancelAI={async (id) => { await cancelAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onDismissAI={async (id) => { await dismissAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onOpenTools={() => setGlobalToolsOpen(true)}
-        toolsOpen={globalToolsOpen}
-      >
+      <AppShell activeView="help" {...shellProps}>
+        {notices}
         <HelpPage onBack={() => setShowHelp(false)} />
       </AppShell>
       {globalToolsPanel}
+      {dialogs}
     </div>
   );
 
@@ -348,21 +387,11 @@ function AppInner() {
       <AppShell
         activeView={activeView}
         recipeMode={activeView === 'recipes' && Boolean(viewingRecipeId)}
-        onNavigate={navigateApp}
-        onAddRecipe={handleImportRecipe}
-        onImportFolder={handleImportFolder}
-        onImportRecipe={handleImportRecipe}
-        onAddYarn={handleAddYarn}
-        onAddTool={handleAddTool}
         onRecipeBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
-        queue={workQueue}
-        onOpenImport={() => setImportOpen(true)}
-        onOpenRecipe={(id, initialView = 'text') => openRecipe(id, initialView)}
-        onCancelAI={async (id) => { await cancelAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onDismissAI={async (id) => { await dismissAIJob(id).catch(() => {}); refreshWorkQueue(); }}
-        onOpenTools={() => setGlobalToolsOpen(true)}
-        toolsOpen={globalToolsOpen}
+        {...shellProps}
       >
+        {/* The pattern viewer fills the window itself. */}
+        {!(activeView === 'recipes' && viewingRecipeId) && notices}
 
         {activeView === 'home' && (
           <HomePage
@@ -454,6 +483,7 @@ function AppInner() {
 
       </AppShell>
       {globalToolsPanel}
+      {dialogs}
 
       {yarnUploadOpen && (
         <YarnUploadModal

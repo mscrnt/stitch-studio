@@ -135,3 +135,48 @@ only to its attributable current project, never copied as fabricated history to
 all past projects. Report ambiguity and retain original data. Historical revision
 content cannot be inferred: label snapshots captured during migration honestly.
 Failure/retry must preserve the old database and originals.
+
+## ADR-006: offline project boundary and recovery
+
+ST-003 adds an opt-in "Keep offline" action for individual authenticated projects.
+Download their pinned assets and scoped state; show readiness only after the
+download and durable storage complete. Do not copy the whole household library.
+The service worker caches a versioned public application shell; private project
+data, assets, pending events and drafts use IndexedDB scoped to user/project/
+revision. Never cache authentication, admin, export or arbitrary API responses.
+Reusing Cache Storage for private assets requires an explicitly reviewed equivalent
+isolation/purge design; IndexedDB is the default. No new server or model service.
+
+Reopening offline may resume the last locally retained identity and its downloaded
+projects, clearly marked offline; this is local access, not a successful server
+authentication. Explain that offline copies are readable by someone using the
+same browser profile. Do not store credentials or invent an encrypted offline
+login. Explicit sign-out removes private offline copies and identity, after an
+unsent-work decision; session expiry instead pauses sync and preserves scoped
+work for that same user to reauthenticate. Another account never receives it.
+On reconnect, validate current server identity before any replay. Explicit
+401/403 responses are authentication failures, not network outages to hide with
+cached API results. Server deletion/revocation stops replay and is shown honestly.
+
+One durable outbox records stable client event IDs before delivery. Acknowledge
+local durability only after the transaction succeeds, and server save only after
+the server accepts. Preserve existing exactly-once event/undo contracts and
+version-checked notes/position conflicts. Transfer legacy localStorage queue/drafts
+without changing event IDs or deleting the old copy before durable migration.
+Multiple tabs, retries, dropped responses, reloads and client upgrades must not
+lose work or duplicate effects. Coordinate tabs and user/logout generations so
+old requests cannot restore purged data. Worker activation cannot silently reload
+an active workbench or discard queued work.
+
+Offline storage can fail or be evicted; it is not a backup. Surface quota, blocked
+storage and partial downloads; do not call memory-only work durable. Request
+persistent storage when supported, report denial honestly, and allow removal of
+downloaded copies with an explicit decision before discarding unsent work. Sync
+on foreground reconnect without requiring Background Sync support. HTTPS is
+required outside trustworthy loopback origins; ordinary LAN HTTP retains online
+mode with a clear capability explanation. Never suggest disabling browser checks.
+
+Browser constraints verified 2026-12-15 against MDN:
+[service worker secure contexts](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API)
+and [storage quotas/persistence](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
+Unraid HTTPS/reverse-proxy deployment guidance remains a release deliverable.

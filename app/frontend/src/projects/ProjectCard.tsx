@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from './app.ts';
-import { assetUrl } from './api.ts';
+import { KeptBadge } from '../offline/Offline.tsx';
+import { usePinnedFile } from '../offline/keep.ts';
 import { counterName } from './text.ts';
 import type { ProjectSummary } from './types.ts';
 import './projects.css';
@@ -10,12 +11,13 @@ export default function ProjectCard({ project, onOpen, highlight = '' }: {
 }) {
   const { t } = useApp();
   const [noImage, setNoImage] = useState(false);
+  const picture = usePinnedFile(project.id, project.thumbnail_asset_id);
   const counted = project.counters.filter(counter => counter.value > 0);
   return (
     <button type="button" className={`project-card ${highlight ? 'project-card--highlight' : ''}`} onClick={() => onOpen(project.id)}>
       <span className="project-card-thumb">
-        {project.thumbnail_asset_id && !noImage
-          ? <img src={assetUrl(project.id, project.thumbnail_asset_id)} alt="" loading="lazy" onError={() => setNoImage(true)} />
+        {picture && !noImage
+          ? <img src={picture} alt="" loading="lazy" onError={() => setNoImage(true)} />
           : <span aria-hidden="true">{project.name.slice(0, 1)}</span>}
       </span>
       <span className="project-card-copy">
@@ -25,6 +27,7 @@ export default function ProjectCard({ project, onOpen, highlight = '' }: {
         <span className="project-card-facts">
           <span className={`project-badge project-badge--${project.status}`}>{t(`project_${project.status}`)}</span>
           {project.section && <span>{project.section}</span>}
+          <KeptBadge projectId={project.id} />
           {counted.slice(0, 3).map(counter => <span key={counter.key}>{counterName(t, counter)} {counter.value}</span>)}
         </span>
       </span>

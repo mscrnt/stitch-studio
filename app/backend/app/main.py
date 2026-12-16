@@ -42,7 +42,7 @@ def create_app() -> FastAPI:
         allow_origins=config._ALLOWED_ORIGINS,   # empty = same-origin only
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Session-Token", "X-CSRF-Token"],
+        allow_headers=["Content-Type", "X-Session-Token", "X-CSRF-Token", "X-Stitch-User"],
     )
     app.middleware("http")(security.csrf_cookie_guard)
 

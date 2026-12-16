@@ -67,6 +67,9 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     ct = response.headers.get("content-type", "")
     _apply_security_headers(response, is_html="text/html" in ct)
+    # Answers about a person stay out of the browser's own cache, which sign-out cannot clear.
+    if "application/json" in ct and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store"
     return response
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # Same-origin only by default. Set ALLOWED_ORIGINS env var if behind a reverse proxy.

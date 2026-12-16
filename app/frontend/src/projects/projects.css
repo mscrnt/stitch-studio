@@ -24,6 +24,7 @@
 .project-error button { min-height: 32px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; vertical-align: middle; }
 .project-question > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .project-question p { margin: 0; }
+.refused-counts ul { max-height: 120px; overflow-y: auto; margin: 6px 0 0; padding-left: 22px; }
 .project-question pre { max-height: 180px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-secondary); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ── Cards and list ── */
@@ -83,7 +84,7 @@
 .app-content:has(> .workbench) { padding-bottom: 0; }
 .workbench {
   display: grid; grid-template: "head head" auto "messages messages" auto "pattern side" minmax(0, 1fr) / minmax(0, 1fr) 360px;
-  height: calc(100dvh - env(safe-area-inset-top, 0px)); color: var(--text-primary);
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--notice-height, 0px)); color: var(--text-primary);
 }
 .workbench-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--card-bg); }
 .workbench-title { flex: 1 1 260px; min-width: 0; }
@@ -136,7 +137,7 @@
 .notes-panel textarea { min-height: 200px; line-height: 1.5; resize: vertical; }
 
 @media (max-width: 899px) {
-  .workbench { display: flex; flex-direction: column; height: calc(100dvh - var(--app-mobile-nav-space, 80px)); padding-top: env(safe-area-inset-top, 0px); }
+  .workbench { display: flex; flex-direction: column; height: calc(100dvh - var(--app-mobile-nav-space, 80px) - var(--notice-height, 0px)); padding-top: env(safe-area-inset-top, 0px); }
   .workbench-head { gap: 2px 8px; padding: 4px 10px 6px 4px; }
   .workbench-title { flex-basis: 180px; }
   .workbench-title h1 { font-size: 18px; }

@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const errors=[]; page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/src/App.jsx*',async route=>{ const original=await (await route.fetch()).text(); const contextPath=original.match(/from "([^"]*AppContext[^"]*)"/)[1]; return route.fulfill({contentType:'application/javascript',body:
-   "import React from '/node_modules/.vite/deps/react.js'; import {AppProvider} from 'CONTEXT_PATH'; import RecipeViewer from '/src/pages/RecipeViewer.jsx'; import AppShell from '/src/components/AppShell.jsx'; export default function App(){const [recipe,setRecipe]=React.useState(true);return React.createElement(AppProvider,null,React.createElement(AppShell,{activeView:recipe?'recipes':'home',recipeMode:recipe,onNavigate:()=>setRecipe(false),onRecipeBack:()=>setRecipe(false)},recipe?React.createElement(RecipeViewer,{recipeId:'qa',onBack:()=>setRecipe(false)}):React.createElement('div',{className:'surface-home'},'Home')));}".replace("CONTEXT_PATH",contextPath)});});
+   "import React from '/node_modules/.vite/deps/react.js'; import {AppProvider,useApp} from 'CONTEXT_PATH'; import RecipeViewer from '/src/pages/RecipeViewer.jsx'; import AppShell from '/src/components/AppShell.jsx'; const SignedIn=({children})=>useApp().loading?null:children; export default function App(){const [recipe,setRecipe]=React.useState(true);return React.createElement(AppProvider,null,React.createElement(SignedIn,null,React.createElement(AppShell,{activeView:recipe?'recipes':'home',recipeMode:recipe,onNavigate:()=>setRecipe(false),onRecipeBack:()=>setRecipe(false)},recipe?React.createElement(RecipeViewer,{recipeId:'qa',onBack:()=>setRecipe(false)}):React.createElement('div',{className:'surface-home'},'Home'))));}".replace("CONTEXT_PATH",contextPath)});});
  await page.route('**/api/**', async route=>{
   const p=new URL(route.request().url()).pathname;
   if (/pdf-pages\/|images\//.test(p)) return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#faf5ed"/><text x="30" y="80" font-size="28">Knitting pattern test page</text></svg>'});
@@ -25,7 +25,7 @@ const assert = require('node:assert/strict');
   else if(p.endsWith('/annotations')) data=[];
   else if(p.includes('/annotations/')) data=[];
   else if(p.endsWith('/text-version')) data={exists:fixtureText,ai_enabled:fixtureAI,is_outdated:true,format_version:'legacy',content_markdown:('# Pattern\n\nKnit every row.\n\n').repeat(80)};
-  else if(p==='/api/auth/me') data={id:1,username:'QA',language:fixtureLanguage,theme:fixtureTheme};
+  else if(p==='/api/auth/me') data={id:'1',username:'QA',language:fixtureLanguage,theme:fixtureTheme};
   else if(p.includes('work-queue')) data={jobs:[]};
   return route.fulfill({json:data});
  });

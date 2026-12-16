@@ -3,6 +3,22 @@ from app.core.foundation import *
 
 _static_app = StaticFiles(directory=str(STATIC_DIR)) if STATIC_DIR.exists() else None
 
+# Fetches made by a service worker follow the policy of its own script.
+_CSP_WORKER = "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+
+
+def _static_file(path, media_type=None) -> FileResponse:
+    """Names under /assets contain a content hash; everything else is checked for a newer version."""
+    name = path.relative_to(STATIC_DIR.resolve()).as_posix()
+    response = FileResponse(str(path), media_type=media_type)
+    _apply_security_headers(response, is_html="text/html" in (response.media_type or ""))
+    response.headers["Cache-Control"] = (
+        "public, max-age=31536000, immutable" if name.startswith("assets/") else "no-cache")
+    if name == "sw.js":
+        response.headers["Content-Security-Policy"] = _CSP_WORKER
+    return response
+
+
 async def spa_static_middleware(request: Request, call_next):
     path = request.url.path
 
@@ -17,15 +33,16 @@ async def spa_static_middleware(request: Request, call_next):
         if not candidate.is_relative_to(STATIC_DIR.resolve()):
             return await call_next(request)
         if candidate.is_file():
-            resp = FileResponse(str(candidate))
-            ct = resp.media_type or ""
-            return _apply_security_headers(resp, is_html="text/html" in ct)
+            return _static_file(candidate)
+
+    # A missing file must not look like a page: an offline copy would keep the wrong answer.
+    if path.startswith("/assets/") or "." in path.rsplit("/", 1)[-1]:
+        return _apply_security_headers(Response("Not found", status_code=404, media_type="text/plain"))
 
     # SPA fallback: return index.html for all other paths (React Router handles routing)
-    index = STATIC_DIR / "index.html"
+    index = STATIC_DIR.resolve() / "index.html"
     if index.exists():
-        resp = FileResponse(str(index), media_type="text/html")
-        return _apply_security_headers(resp, is_html=True)
+        return _static_file(index, "text/html")
 
     return await call_next(request)
 

@@ -54,6 +54,11 @@ def get_current_user(request: Request) -> dict:
     # Enforce session expiry
     if row["expires_at"] and row["expires_at"] < datetime.utcnow().isoformat():
         raise HTTPException(status_code=401, detail="Session expired — please log in again")
+    # Work that waited offline names its owner, so it can never be taken for somebody else's.
+    expected = request.headers.get("X-Stitch-User")
+    if expected and expected != row["id"]:
+        raise HTTPException(status_code=401, detail={
+            "code": "different_user", "message": "Somebody else is signed in now"})
     return dict(row)
 
 

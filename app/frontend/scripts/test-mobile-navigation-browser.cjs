@@ -42,7 +42,7 @@ let browser;
   });
   await page.route('**/api/**', route => {
     const pathname = new URL(route.request().url()).pathname;
-    const data = pathname === '/api/auth/me' ? { id: 1, username: 'QA', language, theme }
+    const data = pathname === '/api/auth/me' ? { id: '1', username: 'QA', language, theme }
       : pathname === '/api/setup/status' ? { setup_required: false }
       : ['/api/categories','/api/tags'].includes(pathname) ? []
       : pathname === '/api/recipes' ? { recipes: Array.from({length:40},(_,i)=>({id:'qa-'+i,title:'Test pattern '+i,file_type:'pdf',categories:[],tags:[],project_status:'none',created_date:'2026-11-24'})),total:40,pages:1,page:1 } : {};

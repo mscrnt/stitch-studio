@@ -7,26 +7,29 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | Ticket | Priority | Complete vertical slice | Dependencies | Target | State |
 |---|---|---|---|---|---|
 | ST-001 | P0 | Pinned foundation runs as Stitch Studio: authenticated import/view/start project/counter persistence; safe local container; baseline tests | None | Dec 15 | Complete: 27428c2 |
-| ST-002 | P0 | Independent project instances, immutable pattern revision pinning, project-specific workbench counters/events, undo/redo and exact resume | ST-001 | Dec 16–17 | Ready to assign |
-| ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Planned |
+| ST-002 | P0 | Independent project instances, immutable pattern revision pinning, project-specific workbench counters/events, undo/redo and exact resume | ST-001 | Dec 16–17 | Complete: a870552 |
+| ST-003 | P0 | Installable PWA; active project available offline; durable event queue, conflict handling and duplicate-free reconnect | ST-002 | Dec 17–18 | Correction round 1 active; regression testing |
 | ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Planned |
-| ST-005 | P0 | PDF/image/text/Markdown library, original preservation, search/tags/favorites, revisions, printable views | ST-002 | Dec 19–20 | Planned |
-| ST-006 | P0 | Household authorization, import/upload limits, redaction, consistent scheduled/manual backups and tested staged restore | ST-003, ST-004, ST-005 | Dec 20–21 | Planned |
+| ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Planned |
+| ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Planned |
 | ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Planned |
 | ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Planned |
 | ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008 | Dec 24–25 | Planned |
-| ST-101 | P1 | Versioned canonical representation, supported parsing and deterministic stitch-count QA benchmark | ST-009 | After P0 | Planned |
+| ST-101 | P1 | Versioned canonical representation, supported parsing and StitchProof deterministic-core evaluation/QA benchmark | ST-009 | After P0 | Planned; not integrated |
 | ST-102 | P1 | Optional provider adapters/OCR/retrieval with privacy consent, bounded correction drafts and AI-outage resilience | ST-101 | After P0 | Planned |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
+| ST-105 | P1 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006 | After P0 | Planned |
 | ST-201 | P2 | Revisioned structured editor, terminology-aware exports and printable PDFs | ST-101 | After P1 | Planned |
 | ST-202 | P2 | Deterministic image/colorwork chart conversion, gauge/palette/yarn mapping and supported-technique exports | ST-201 | After P1 | Planned |
 | ST-203 | P2 | Optional ComfyUI concept art/branding and explicitly labeled generated imagery | ST-102 | After P1 | Planned |
-| ST-301 | P3 | License-cleared engine adapter spike and known-good/incorrect pattern benchmark | ST-101 | Experimental | Planned |
-| ST-302 | P3 | Mesh inspection/preparation, bounded conversion and 3D construction viewer | ST-301 | Experimental | Planned |
+| ST-301 | P3 | CrochetPARADE/Remesher engine adapter evaluation, license review and known-good/incorrect benchmark | ST-101 | Experimental | Planned; not integrated |
+| ST-302 | P3 | View attached/imported 3D models, mesh inspection/preparation, supported model exports and construction viewer | ST-301 for conversion; standalone model viewer independent | Experimental | Planned |
 | ST-303 | P3 | Simulation diagnostics/geometry comparison, bounded correction and physical sample records | ST-302 | Experimental | Planned |
 
 Each ticket receives a concrete acceptance specification before assignment.
+Owner additions for website imports, export formats, 3D viewing and password
+recovery are recorded in [docs/REQUIREMENT_UPDATES.md](docs/REQUIREMENT_UPDATES.md).
 Planned modules must not be presented as implemented. A failed upstream baseline
 is a blocker for Codex to resolve, not permission for Claude to change foundation.
 Only blockers, failed criteria, material risks and architectural decisions need

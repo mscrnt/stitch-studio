@@ -7,10 +7,12 @@
  *   const { user, theme, language, currency, currencySymbol, t, login, logout } = useApp();
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { isSupportedLanguage, useT } from './translations';
 import { fetchBranding } from './api';
-import { forgetDrafts } from '../projects/sync';
+import { endServerSession, identify, leaveDevice, remember, setCurrentUser, watchSession } from '../offline/session';
+import { closeProjects, resumeWaiting } from '../projects/api';
+import { stopDownloads } from '../offline/keep';
 
 const AppContext = createContext(null);
 const DEFAULT_BRANDING = {
@@ -48,15 +50,6 @@ function normalizeLanguage(language) {
   return isSupportedLanguage(language) ? language : 'en';
 }
 
-function clearResumeStorage() {
-  try {
-    Object.keys(localStorage)
-      .filter(key => key.startsWith('knitting_app_resume_v1_') || key.startsWith('knitting_recipe_viewer_state_v1_'))
-      .forEach(key => localStorage.removeItem(key));
-    forgetDrafts(localStorage);
-  } catch (_) {}
-}
-
 export function AppProvider({ children }) {
   const [user, setUser]               = useState(null);
   const [theme, setTheme]             = useState('light');
@@ -68,8 +61,13 @@ export function AppProvider({ children }) {
   const [brandingLoading, setBrandingLoading] = useState(true);
   const [branding, setBranding]       = useState(DEFAULT_BRANDING);
   const [setupRequired, setSetupRequired] = useState(false);
+  // Why the sign-in page is shown, when it is not simply the first visit.
+  const [signInNote, setSignInNote]   = useState({ reason: null, waiting: false });
+  const [signingOut, setSigningOut]   = useState(false);
 
   const t = useT(language);
+  const userIdRef = useRef(null);
+  userIdRef.current = user?.id ?? null;
 
   // Map the currency code to its symbol for convenient use in components
   const currencySymbol = CURRENCY_SYMBOLS[currency] || currency;
@@ -121,63 +119,61 @@ export function AppProvider({ children }) {
     updateLink('app-apple-touch-icon', 'apple-touch-icon', branding.apple_touch_icon_url, '180x180');
   }, [branding]);
 
+  const applyUser = useCallback((userData) => {
+    setCurrentUser(userData ? userData.id : null);
+    // Pages load everything again for a new record, and lose what is being typed. Confirming the same one changes nothing.
+    setUser(before => (JSON.stringify(before) === JSON.stringify(userData) ? before : userData));
+    setTheme(userData?.theme || 'light');
+    setColourTheme(userData?.colour_theme || 'studio');
+    setBackground(normalizeBackground(userData?.background || 'soft-paper'));
+    setLanguage(normalizeLanguage(userData?.language));
+    setCurrency(userData?.currency || 'NOK');
+  }, []);
+
+  // The server's answer, or what this device remembers while there is none.
+  const applyIdentity = useCallback((identity) => {
+    setSetupRequired(identity.kind === 'setup');
+    if (identity.kind === 'user') { applyUser(identity.user); return; }
+    closeProjects();
+    stopDownloads();
+    applyUser(null);
+    setSigningOut(false);
+    setSignInNote(identity.kind === 'sign_in' ? { reason: identity.reason, waiting: identity.waiting } : { reason: null, waiting: false });
+  }, [applyUser]);
+
   useEffect(() => {
-    const token = localStorage.getItem('knitting_token');
-    const headers = token ? { 'X-Session-Token': token } : {};
-    fetch('/api/setup/status', { credentials: 'include' })
-      .then(r => r.ok ? r.json() : { setup_required: false })
-      .then(status => {
-        if (status.setup_required) {
-          setSetupRequired(true);
-          return undefined;
-        }
-        return fetch('/api/auth/me', { headers, credentials: 'include' })
-          .then(r => r.ok ? r.json() : null);
-      })
-      .then(userData => {
-        if (userData === undefined) return;
-        if (userData) {
-          setUser(userData);
-          setTheme(userData.theme || 'light');
-          setColourTheme(userData.colour_theme || 'studio');
-          setBackground(normalizeBackground(userData.background || 'soft-paper'));
-          setLanguage(normalizeLanguage(userData.language));
-          setCurrency(userData.currency || 'NOK');
-        } else {
-          localStorage.removeItem('knitting_token');
-        }
-      })
-      .catch(() => localStorage.removeItem('knitting_token'))
-      .finally(() => setLoading(false));
-  }, []);
+    let current = true;
+    identify().then(identity => { if (current) { applyIdentity(identity); setLoading(false); } });
+    const stop = watchSession(
+      identity => { if (current) applyIdentity(identity); },
+      () => { const id = userIdRef.current; if (id) resumeWaiting(id); },
+    );
+    return () => { current = false; stop(); };
+  }, [applyIdentity]);
 
-  const login = useCallback((userData, token) => {
+  const login = useCallback(async (userData) => {
     localStorage.removeItem('knitting_token');
+    await remember(userData);
     setSetupRequired(false);
-    setUser(userData);
-    setTheme(userData.theme || 'light');
-    setColourTheme(userData.colour_theme || 'studio');
-    setBackground(normalizeBackground(userData.background || 'soft-paper'));
-    setLanguage(normalizeLanguage(userData.language));
-    setCurrency(userData.currency || 'NOK');
-  }, []);
+    const sameUser = userIdRef.current === userData.id;
+    applyUser(userData);
+    if (sameUser) resumeWaiting(userData.id);   // signed in again on top of open work
+  }, [applyUser]);
 
-  const logout = useCallback(async () => {
-    const token = localStorage.getItem('knitting_token');
-    const csrf = document.cookie.split('; ').find(row => row.startsWith('knitting_csrf='))?.split('=')[1] || '';
-    const headers = {};
-    if (token) headers['X-Session-Token'] = token;
-    if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf);
-    await fetch('/api/auth/logout', { method: 'POST', headers, credentials: 'include' }).catch(() => {});
-    localStorage.removeItem('knitting_token');
-    clearResumeStorage();
-    setUser(null);
-    setTheme('light');
-    setColourTheme('studio');
-    setBackground('soft-paper');
-    setLanguage('en');
-    setCurrency('NOK');
-  }, []);
+  // Signing out removes private copies from this device, so unsent work needs a decision first.
+  const logout = useCallback(() => setSigningOut(true), []);
+  const cancelLogout = useCallback(() => setSigningOut(false), []);
+  // `discard`: the person was asked about unsent work and gave it up. False when there is some that they have not seen.
+  const finishLogout = useCallback(async (discard) => {
+    const id = userIdRef.current;
+    const left = id ? await leaveDevice(id, discard) : 'left';
+    if (left === 'waiting') return false;
+    closeProjects();
+    stopDownloads();
+    setCurrentUser(null);
+    applyIdentity({ kind: 'sign_in', reason: await endServerSession(), waiting: false });
+    return true;
+  }, [applyIdentity]);
 
   const updateSettings = useCallback(async (newTheme, newLanguage, newCurrency, newColourTheme, newBackground) => {
     const token = localStorage.getItem('knitting_token');
@@ -211,7 +207,7 @@ export function AppProvider({ children }) {
     <AppContext.Provider value={{
       user, theme, colourTheme, background, language, currency, currencySymbol, t,
       branding, refreshBranding, applyBranding,
-      loading: loading || brandingLoading, setupRequired, login, logout, updateSettings
+      loading: loading || brandingLoading, setupRequired, signInNote, signingOut, login, logout, cancelLogout, finishLogout, updateSettings
     }}>
       {children}
     </AppContext.Provider>

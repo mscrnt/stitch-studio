@@ -1,0 +1,23 @@
+/* Offline use: notices above the pages, the "Keep offline" control and its dialogs. */
+.notice-bar { position: sticky; z-index: 30; top: 0; padding: 4px 14px; border-bottom: 1px solid var(--border); background: var(--card-bg); color: var(--text-primary); font-size: 14px; line-height: 1.4; }
+.notice-bar p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 28px; margin: 0; }
+.notice-bar p > span { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 28px); }
+.notice-bar svg { flex: none; }
+.notice-bar button { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.needs-connection h1 { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 26px; color: var(--text-primary); }
+.needs-connection p { max-width: 46ch; margin: 0; }
+
+.kept-badge { display: inline-flex; align-items: center; gap: 4px; }
+.workbench-title p .offline-control[data-keep="ready"] { color: var(--text-primary); }
+.project-dialog progress { width: 100%; height: 12px; accent-color: var(--accent); }
+.project-dialog-body > p { margin: 0; line-height: 1.5; }
+.project-dialog footer { flex-wrap: wrap; }
+.unsent-list { margin: 0; padding-left: 22px; line-height: 1.6; overflow-wrap: anywhere; }
+.offline-raw { max-height: 160px; overflow: auto; margin: 0; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-secondary); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.left-behind { margin-bottom: 16px; }
+.leftover { width: min(100%, 560px); color: var(--text-primary); text-align: left; }
+.leftover p + p, .leftover p + pre { margin-top: 8px; }
+
+/* Signing in again on top of open work, which stays where it is. */
+.sign-in-again { position: fixed; z-index: 500; inset: 0; overflow: auto; background: var(--bg-primary); }
+.sign-in-again > .project-button { position: fixed; z-index: 1; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; }

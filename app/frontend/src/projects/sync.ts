@@ -1,30 +1,71 @@
 /**
  * Keeps one project's counters, notes and place in step with the server.
  *
- * A counter click becomes an event with its own id before anything is sent.
- * Events go out one at a time and stay in browser storage until the server
- * answers, so a lost answer, a reload or a closed tab can neither lose a click
- * nor count it twice. Nothing here depends on React or on the device clock.
+ * A change is first stored in this browser, under its own id, and only then sent.
+ * It stays stored until the server answers, so a lost answer, a reload, a closed
+ * window or days without a connection can neither lose a click nor count it twice.
+ * Several windows share the same stored queue. Nothing here depends on React, on
+ * IndexedDB itself (see offline/store.ts) or on the device clock.
  */
-import type {
-  CounterChange, CounterKind, Counters, EventAnswer, Versioned,
-} from './types.ts';
+import type { Counter, CounterChange, CounterKind, Counters, EventAnswer, PastChange, ReadingPlace, Versioned } from './types.ts';
 
-export interface SyncStorage {
-  readonly length: number;
-  key(index: number): string | null;
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+/** What went wrong with sending, in the terms the screen needs. */
+export type SaveProblem = 'retrying' | 'signed_out' | 'not_found';
+/** What went wrong with storing in this browser. */
+export type StoreProblem = 'blocked' | 'full' | 'failed' | 'outdated' | 'signed_out';
+
+export interface WaitingChange {
+  id: string; kind: CounterKind; counter: string; delta?: number; target?: string; order: number;
+  /** The server will not accept it as it is. Kept until the person decides. */
+  refused?: string;
 }
 
-/** What went wrong, in the terms the screen needs. */
-export type SaveProblem = 'retrying' | 'signed_out' | 'not_found';
+export interface DraftRow<T> {
+  value: T;
+  /** The server version this text was written on. */
+  base: number;
+  token: string;
+  window: string;
+  /** Earlier states of this draft that were sent without an answer: finding one on the server is no conflict. */
+  sent: T[];
+  /** Another version that needs a decision. Without a revision it was written in another window. */
+  theirs: { value: T; revision: number | null } | null;
+  rejected: string | null;
+}
+
+export interface ServerState { counters?: Counters; notes?: Versioned<string>; place?: Versioned<ReadingPlace> }
+export type DraftName = 'notes' | 'place';
+export interface WorkMessage { topic: 'changes' | DraftName; server?: ServerState }
+
+/** Durable storage for one project. Every promise resolves only once the change is really stored. */
+export interface WorkStore {
+  readonly window: string;
+  changes(): Promise<WaitingChange[]>;
+  /** Stores all of them or none, in this order, and returns their places in the queue. Known ids are not added again. */
+  addChanges(changes: WaitingChange[]): Promise<number[]>;
+  editChange(id: string, edit: (row: WaitingChange) => WaitingChange | null, server?: ServerState): Promise<WaitingChange | null>;
+  draft<T>(name: DraftName): Promise<DraftRow<T> | null>;
+  /** `null` removes the draft, `undefined` leaves it as it is. Returns what is stored afterwards. */
+  editDraft<T>(name: DraftName, edit: (row: DraftRow<T> | null) => DraftRow<T> | null | undefined, server?: ServerState): Promise<DraftRow<T> | null>;
+  watch(listener: (message: WorkMessage) => void): () => void;
+}
+
+interface SharedPorts {
+  store: WorkStore;
+  newId(): string;
+  /** Runs the work unless another window is already doing it; then returns false. */
+  exclusive(name: string, work: () => Promise<void>): Promise<boolean>;
+}
 
 interface Failure { status?: number; code?: string; current?: unknown }
 
-const ROOT = 'stitch_project_v1';
 const RETRY_DELAYS = [2_000, 5_000, 15_000, 30_000];
+/** After this many failures in a row, wait for a reason to try again: a connection, the person, or a new visit. */
+const MAX_ATTEMPTS = 8;
+const OTHER_WINDOW_DELAY = 3_000;
+/** Storage failed: how long until it is tried again. This costs the server nothing. */
+const STORAGE_DELAY = 5_000;
+const MAX_SENT = 8;
 
 const failure = (error: unknown): Failure => (error && typeof error === 'object' ? error as Failure : {});
 
@@ -36,45 +77,41 @@ function problemOf({ status }: Failure): SaveProblem {
 /** The server understood the request and will never accept it; sending it again is pointless. */
 const isFinal = ({ status }: Failure) => status === 400 || status === 409 || status === 422;
 
-function storageKeys(storage: SyncStorage, prefix: string): string[] {
-  const keys: string[] = [];
-  try {
-    for (let index = 0; index < storage.length; index += 1) {
-      const key = storage.key(index);
-      if (key?.startsWith(prefix)) keys.push(key);
-    }
-  } catch { /* storage is blocked: work continues in memory */ }
-  return keys;
-}
-
-function store(storage: SyncStorage, key: string, value: unknown): void {
-  try {
-    if (value === undefined) storage.removeItem(key);
-    else storage.setItem(key, JSON.stringify(value));
-  } catch { /* full or blocked: work continues in memory */ }
-}
-
-function restore<T>(storage: SyncStorage, key: string): T | undefined {
-  try {
-    const text = storage.getItem(key);
-    return text ? JSON.parse(text) as T : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Shared by counters and drafts: one listener set, one retry timer, one stop switch. */
 abstract class Sync<View> {
   protected problem: SaveProblem | null = null;
+  protected storage: StoreProblem | null = null;
+  /** The last write failed. Reading may still work, which says nothing about new work. */
+  protected unwritten: StoreProblem | null = null;
   protected busy = false;
   protected closed = false;
   #view: View | undefined;
   #listeners = new Set<() => void>();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #attempts = 0;
+  #again = false;
+  #unwatch: () => void = () => undefined;
+  #name: string;
+  #shared: SharedPorts;
+  /** Resolves when stored work has been read, or could not be. */
+  ready: Promise<void> = Promise.resolve();
+
+  constructor(name: string, shared: SharedPorts) {
+    this.#name = name;
+    this.#shared = shared;
+  }
 
   protected abstract render(): View;
-  protected abstract pump(): Promise<void>;
+  protected abstract send(): Promise<void>;
+  protected abstract reload(): Promise<unknown>;
+  protected abstract heard(message: WorkMessage): void;
+
+  protected start(): void {
+    this.#unwatch = this.#shared.store.watch(message => { if (!this.closed) this.heard(message); });
+    this.ready = this.reload().then(() => this.changed());
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -85,7 +122,7 @@ abstract class Sync<View> {
 
   protected changed(): void {
     this.#view = undefined;
-    this.#listeners.forEach(listener => listener());
+    if (!this.closed) this.#listeners.forEach(listener => listener());
   }
 
   protected succeeded(): void {
@@ -96,8 +133,8 @@ abstract class Sync<View> {
   protected failed(problem: SaveProblem): void {
     this.problem = problem;
     if (problem !== 'retrying') return;
-    this.wake(RETRY_DELAYS[Math.min(this.#attempts, RETRY_DELAYS.length - 1)]!);
     this.#attempts += 1;
+    if (this.#attempts <= MAX_ATTEMPTS) this.wake(RETRY_DELAYS[Math.min(this.#attempts - 1, RETRY_DELAYS.length - 1)]!);
   }
 
   protected wake(delay: number): void {
@@ -105,9 +142,51 @@ abstract class Sync<View> {
     this.#timer = setTimeout(() => void this.pump(), delay);
   }
 
+  /** Storing must never stop the work, but whoever works must be able to see that it failed. */
+  protected async stored<T>(work: Promise<T>): Promise<{ result: T } | null> {
+    try {
+      const result = await work;
+      this.storage = null;
+      return { result };
+    } catch (error) {
+      this.storage = (error as { problem?: StoreProblem }).problem ?? 'failed';
+      return null;
+    }
+  }
+
+  protected async wrote<T>(work: Promise<T>): Promise<{ result: T } | null> {
+    const answer = await this.stored(work);
+    this.unwritten = answer ? null : this.storage;
+    return answer;
+  }
+
+  /** The person signed out in a window that this one did not hear. Their decision there counts for this work too. */
+  protected leftElsewhere(): boolean {
+    if (this.storage !== 'signed_out') return false;
+    this.failed('signed_out');
+    return true;
+  }
+
+  protected async pump(): Promise<void> {
+    if (this.closed) return;
+    if (this.busy) { this.#again = true; return; }
+    this.busy = true;
+    try {
+      do {
+        this.#again = false;
+        const mine = await this.#shared.exclusive(this.#name, () => this.send());
+        if (!mine && !this.closed) { this.wake(OTHER_WINDOW_DELAY); break; }
+      } while (this.#again && !this.closed && !this.problem);
+    } finally {
+      this.busy = false;
+    }
+    this.changed();
+  }
+
   /** Send whatever is waiting now instead of at the next planned moment. */
   readonly retry = (): void => {
     clearTimeout(this.#timer);
+    if (!this.busy) { this.#attempts = 0; this.problem = null; }
     void this.pump();
   };
 
@@ -115,143 +194,239 @@ abstract class Sync<View> {
   close(): void {
     this.closed = true;
     clearTimeout(this.#timer);
+    this.#unwatch();
   }
 }
 
 // ── Counters ───────────────────────────────────────────────────────────────
 
-interface WaitingChange { id: string; kind: CounterKind; counter: string; delta?: number; target?: string; order: number }
+interface Item { change: WaitingChange; stored: boolean; writing: Promise<void> }
 
 export interface CounterView {
   counters: Counters | null;
-  /** Server value plus every click that has not been confirmed yet. */
+  /** Server value plus every change that has not been confirmed yet. */
   values: Record<string, number>;
   canUndo: Record<string, boolean>;
   canRedo: Record<string, boolean>;
   waiting: number;
+  /** At least one change exists only in this window. */
+  unstored: boolean;
+  refused: WaitingChange[];
   problem: SaveProblem | null;
-  rejected: string | null;
+  storage: StoreProblem | null;
 }
 
-export interface CounterPorts {
-  storage: SyncStorage;
+export interface CounterPorts extends SharedPorts {
   send(change: CounterChange): Promise<EventAnswer>;
   load(): Promise<Counters>;
-  newId(): string;
 }
 
+interface Projected { value: number; undo: PastChange[]; redo: PastChange[] }
+
+/** What the counter shows once these changes are applied. A change the server already knows adds nothing. */
+export function projectCounter(item: Counter, changes: WaitingChange[]): Projected {
+  let { value } = item;
+  const undo = [...item.history.undo];
+  let redo = [...item.history.redo];
+  for (const { id, kind, counter, delta = 0, target, refused } of changes) {
+    if (refused || counter !== item.key) continue;
+    if (kind === 'delta') {
+      if ([...undo, ...redo].some(past => past.id === id)) continue;
+      value += delta;
+      undo.unshift({ id, delta });
+      redo = [];
+    } else {
+      const [from, to] = kind === 'undo' ? [undo, redo] : [redo, undo];
+      const index = from.findIndex(past => past.id === target);
+      if (index < 0) continue;
+      const past = from.splice(index, 1)[0]!;
+      to.unshift(past);
+      value += kind === 'undo' ? -past.delta : past.delta;
+    }
+  }
+  return { value, undo, redo };
+}
+
+const MAX_VALUE = 999_999;
+const inRange = (value: number) => value >= 0 && value <= MAX_VALUE;
+
 export class CounterSync extends Sync<CounterView> {
-  #counters: Counters | null = null;
-  #waiting: WaitingChange[];
-  #rejected: string | null = null;
-  #prefix: string;
+  #server: Counters | null = null;
+  #items: Item[] = [];
+  // What this window knows even when storage no longer accepts it.
+  #settled = new Set<string>();
+  #refused = new Map<string, string>();
   #ports: CounterPorts;
 
   constructor(prefix: string, ports: CounterPorts) {
-    super();
-    this.#prefix = `${prefix}:count:`;
+    super(`${prefix}:counters`, ports);
     this.#ports = ports;
-    this.#waiting = storageKeys(ports.storage, this.#prefix)
-      .map(key => restore<WaitingChange>(ports.storage, key))
-      .filter((change): change is WaitingChange => Boolean(change?.id && change.kind && change.counter))
-      .sort((a, b) => a.order - b.order);
+    this.start();
   }
+
+  #waiting(): Item[] { return this.#items.filter(item => !item.change.refused); }
+
+  #project(item: Counter): Projected { return projectCounter(item, this.#items.map(({ change }) => change)); }
 
   protected render(): CounterView {
     const values: Record<string, number> = {};
     const canUndo: Record<string, boolean> = {};
     const canRedo: Record<string, boolean> = {};
-    for (const item of this.#counters?.items ?? []) {
-      const waiting = this.#waiting.filter(change => change.counter === item.key);
-      const counted = waiting.some(change => change.kind === 'delta');
-      values[item.key] = waiting.reduce((sum, change) => sum + (change.kind === 'delta' ? change.delta ?? 0 : 0), item.value);
-      canUndo[item.key] = counted || item.undo !== null;
-      canRedo[item.key] = !counted && (item.redo !== null || waiting.some(change => change.kind === 'undo'));
+    for (const item of this.#server?.items ?? []) {
+      const { value, undo, redo } = this.#project(item);
+      values[item.key] = value;
+      canUndo[item.key] = undo.length > 0 && inRange(value - undo[0]!.delta);
+      canRedo[item.key] = redo.length > 0 && inRange(value + redo[0]!.delta);
     }
     return {
-      counters: this.#counters, values, canUndo, canRedo,
-      waiting: this.#waiting.length, problem: this.problem, rejected: this.#rejected,
+      counters: this.#server, values, canUndo, canRedo, waiting: this.#waiting().length,
+      unstored: this.#items.some(item => !item.stored),
+      refused: this.#items.map(item => item.change).filter(change => change.refused),
+      problem: this.problem, storage: this.unwritten ?? this.storage,
     };
   }
 
-  /** Take the server's counters unless a newer answer has already arrived. */
+  /** Take these counters unless newer ones have already arrived. */
   accept(counters: Counters): void {
-    if (this.#counters && counters.revision < this.#counters.revision) return;
-    this.#counters = counters;
+    if (!this.#take(counters)) return;
     this.changed();
-    if (this.#waiting.length) this.retry();
+    // Stored changes may still be on their way out of storage.
+    void this.ready.then(() => { if (this.#waiting().length) this.retry(); });
+  }
+
+  /** Counters from this browser's own copy: something to show and to count on, but no news. */
+  restore(counters: Counters): void { if (this.#take(counters)) this.changed(); }
+
+  #take(counters: Counters | undefined): boolean {
+    if (!counters || (this.#server && counters.revision < this.#server.revision)) return false;
+    this.#server = counters;
+    return true;
   }
 
   readonly count = (counter: string, delta: number): void => {
-    const next = (this.view().values[counter] ?? 0) + delta;
-    if (next >= 0 && next <= 999_999) this.#add({ kind: 'delta', counter, delta });
+    if (inRange((this.view().values[counter] ?? 0) + delta)) this.#add({ kind: 'delta', counter, delta });
   };
 
-  // The change to reverse is looked up when its turn comes, after earlier clicks have their answers.
-  readonly undo = (counter: string): void => this.#add({ kind: 'undo', counter });
-  readonly redo = (counter: string): void => this.#add({ kind: 'redo', counter });
+  // The change to reverse is named now, so it stays the one the person saw, however late it is sent.
+  readonly undo = (counter: string): void => this.#reverse('undo', counter);
+  readonly redo = (counter: string): void => this.#reverse('redo', counter);
 
-  readonly dismiss = (): void => { this.#rejected = null; this.changed(); };
+  #reverse(kind: 'undo' | 'redo', counter: string): void {
+    const item = this.#server?.items.find(entry => entry.key === counter);
+    const target = item && this.#project(item)[kind][0]?.id;
+    if (target) this.#add({ kind, counter, target });
+  }
 
   #add(change: Omit<WaitingChange, 'id' | 'order'>): void {
-    const last = this.#waiting[this.#waiting.length - 1];
-    const waiting = { ...change, id: this.#ports.newId(), order: (last?.order ?? 0) + 1 };
-    this.#waiting.push(waiting);
-    this.#keep(waiting);
-    this.#rejected = null;
+    const order = Math.max(0, ...this.#items.map(item => item.change.order)) + 1;
+    const item: Item = { change: { ...change, id: this.#ports.newId(), order }, stored: false, writing: Promise.resolve() };
+    this.#items.push(item);
+    item.writing = this.#persist();
     this.changed();
     // While a retry is already planned, more clicks join the queue without hammering the server.
     if (!this.problem) void this.pump();
   }
 
-  #keep(change: WaitingChange): void { store(this.#ports.storage, this.#prefix + change.id, change); }
-
-  #drop(change: WaitingChange): void {
-    this.#waiting = this.#waiting.filter(item => item.id !== change.id);
-    store(this.#ports.storage, this.#prefix + change.id, undefined);
+  /** Stores everything that is not stored yet in one step, so an undo can never be stored without the click it names. */
+  async #persist(): Promise<void> {
+    const items = this.#items.filter(item => !item.stored);
+    if (!items.length) return;
+    const answer = await this.wrote(this.#ports.store.addChanges(items.map(item => item.change)));
+    if (answer) items.forEach((item, index) => { item.stored = true; item.change.order = answer.result[index]!; });
+    this.changed();
   }
 
-  protected async pump(): Promise<void> {
-    if (this.busy || this.closed) return;
-    this.busy = true;
-    while (this.#waiting.length && !this.closed) {
-      const change = this.#waiting[0]!;
+  /** Read the shared queue again. Returns whether changes disappeared because another window finished them. */
+  protected async reload(): Promise<boolean> {
+    const answer = await this.stored(this.#ports.store.changes());
+    if (!answer) return false;
+    const rows = answer.result.filter(row => !this.#settled.has(row.id))
+      .map(row => (this.#refused.has(row.id) ? { ...row, refused: this.#refused.get(row.id) } : row) as WaitingChange);
+    const known = new Set(rows.map(row => row.id));
+    const gone = this.#items.some(item => item.stored && !known.has(item.change.id));
+    this.#items = [
+      ...rows.map(change => ({ change, stored: true, writing: Promise.resolve() })),
+      ...this.#items.filter(item => !item.stored && !known.has(item.change.id)),
+    ].sort((a, b) => a.change.order - b.change.order);
+    return gone;
+  }
+
+  protected heard({ topic, server }: WorkMessage): void {
+    if (topic !== 'changes') return;
+    void this.reload().then(gone => {
+      const news = this.#take(server?.counters);
+      this.changed();
+      if (gone && !news && this.#server) this.#ports.load().then(counters => this.accept(counters), () => undefined);
+      // The window that is sending may disappear; then this one takes over.
+      if (this.#waiting().length && !this.problem && !this.busy) this.wake(OTHER_WINDOW_DELAY);
+    });
+  }
+
+  protected async send(): Promise<void> {
+    while (!this.closed) {
+      await Promise.all(this.#items.map(item => item.writing));
+      await this.#persist();   // storage may work again
+      await this.reload();
+      const next = this.#waiting()[0];
+      if (!next || this.closed || this.leftElsewhere()) return;
+      // A request whose answer gets lost can only be repeated by its id. So it has to be stored before it leaves.
+      if (!next.stored) { this.wake(STORAGE_DELAY); return; }
+      const { change } = next;
       try {
         if (change.kind !== 'delta' && !change.target) {
-          if (!this.#counters) this.#counters = await this.#ports.load();
-          const target = this.#counters.items.find(item => item.key === change.counter)?.[change.kind];
-          if (!target) { this.#drop(change); this.changed(); continue; }   // nothing left to reverse
-          change.target = target;
-          this.#keep(change);   // from here on a retry means exactly the same request
+          // Queued by an earlier app version, which looked up the target when its turn came.
+          const { items } = await this.#ports.load();
+          const target = items.find(entry => entry.key === change.counter)?.[change.kind];
+          if (!target) { await this.#settle(change); this.changed(); continue; }   // nothing left to reverse
+          const aimed = await this.wrote(this.#ports.store.editChange(change.id, row => (row.target ? row : { ...row, target })));
+          if (!aimed) { this.wake(STORAGE_DELAY); return; }         // a later visit might choose another target
+          if (!aimed.result) continue;                              // another window finished it
+          change.target = aimed.result.target;                      // from here on a retry means exactly the same request
         }
         const answer = await this.#ports.send(change.kind === 'delta'
           ? { event_id: change.id, kind: 'delta', counter: change.counter, delta: change.delta ?? 0 }
           : { event_id: change.id, kind: change.kind, target_event_id: change.target! });
-        this.#settle(change, answer.counters);
+        if (this.closed) return;   // a later visit repeats it, and the server recognises it
         this.succeeded();
+        await this.#settle(change, answer.counters);
       } catch (error) {
-        if (this.closed) break;
+        if (this.closed) return;
         const reason = failure(error);
-        if (!isFinal(reason)) { this.failed(problemOf(reason)); break; }
+        if (!isFinal(reason)) { this.failed(problemOf(reason)); return; }
         this.succeeded();   // refused, but the server was reached
-        this.#rejected = reason.code ?? 'rejected';
-        this.#settle(change, reason.current as Counters | undefined);
+        const refused = reason.code ?? 'rejected';
+        const counters = reason.current as Counters | undefined;
+        this.#refused.set(change.id, refused);
+        change.refused = refused;
+        this.#take(counters);
+        await this.stored(this.#ports.store.editChange(change.id, row => ({ ...row, refused }), { counters }));
       }
       this.changed();
     }
-    this.busy = false;
-    if (!this.closed) this.changed();
   }
 
-  #settle(change: WaitingChange, counters?: Counters): void {
-    this.#drop(change);
-    if (counters && counters.revision >= (this.#counters?.revision ?? 0)) this.#counters = counters;
+  async #settle(change: WaitingChange, counters?: Counters): Promise<void> {
+    this.#settled.add(change.id);
+    this.#items = this.#items.filter(item => item.change.id !== change.id);
+    this.#take(counters);
+    await this.stored(this.#ports.store.editChange(change.id, () => null, { counters }));
   }
 
-  /** Drop stored clicks of a project that its signed-in owner has deleted. */
-  discard(): void {
-    this.#waiting.slice().forEach(change => this.#drop(change));
+  /** Send the refused changes once more, after whatever stood in their way has been changed. */
+  readonly retryRefused = (): void => { void this.#decide(({ refused: _refused, ...row }) => row); };
+  readonly dropRefused = (): void => { void this.#decide(() => null); };
+
+  async #decide(edit: (row: WaitingChange) => WaitingChange | null): Promise<void> {
+    for (const item of this.#items.filter(entry => entry.change.refused)) {
+      const { id } = item.change;
+      const next = edit(item.change);
+      this.#refused.delete(id);
+      if (next) item.change = next;
+      else { this.#settled.add(id); this.#items = this.#items.filter(entry => entry !== item); }
+      await this.stored(this.#ports.store.editChange(id, edit));
+    }
     this.changed();
+    this.retry();
   }
 }
 
@@ -262,154 +437,277 @@ export interface DraftView<T> {
   state: 'saved' | 'saving' | 'conflict';
   /** The other version, while a choice is needed. */
   theirs: T | undefined;
+  /** This text exists only in this window. */
+  unstored: boolean;
   problem: SaveProblem | null;
+  storage: StoreProblem | null;
   rejected: string | null;
 }
 
-export interface DraftPorts<T> {
-  storage: SyncStorage;
+export interface DraftPorts<T> extends SharedPorts {
   save(base: number, value: T): Promise<Versioned<T>>;
   /** Turns the `current` part of a conflict answer into a version. */
   read(current: unknown): Versioned<T>;
+  /** Puts two versions into one, so that a third never has to be thrown away. */
+  combine(one: T, other: T): T;
   delay: number;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 export class DraftSync<T> extends Sync<DraftView<T>> {
-  #saved: { value: T | undefined; revision: number } | null = null;
-  #draft: { value: T } | null = null;
-  #theirs: Versioned<T> | null = null;
-  #rejected: string | null = null;
-  #key: string;
+  #saved: Versioned<T> | null = null;
+  #draft: DraftRow<T> | null = null;
+  #stored = true;
+  /** The last stored draft that this window has shown. */
+  #seen = '';
+  #writing: Promise<void> = Promise.resolve();
+  #topic: DraftName;
   #ports: DraftPorts<T>;
 
-  constructor(prefix: string, name: string, ports: DraftPorts<T>) {
-    super();
-    this.#key = `${prefix}:draft:${name}`;
+  constructor(prefix: string, name: DraftName, ports: DraftPorts<T>) {
+    super(`${prefix}:${name}`, ports);
+    this.#topic = name;
     this.#ports = ports;
-    const kept = restore<{ base: number; value: T }>(ports.storage, this.#key);
-    if (kept && Number.isInteger(kept.base)) {
-      this.#saved = { value: undefined, revision: kept.base };
-      this.#draft = { value: kept.value };
-    }
+    this.start();
   }
 
   protected render(): DraftView<T> {
+    const draft = this.#draft;
     return {
-      value: this.#draft ? this.#draft.value : this.#saved?.value,
-      state: this.#theirs ? 'conflict' : this.#draft ? 'saving' : 'saved',
-      theirs: this.#theirs?.value, problem: this.problem, rejected: this.#rejected,
+      value: draft ? draft.value : this.#saved?.value,
+      state: draft?.theirs ? 'conflict' : draft ? 'saving' : 'saved',
+      theirs: draft?.theirs?.value, unstored: !this.#stored, problem: this.problem, storage: this.unwritten ?? this.storage,
+      rejected: draft?.rejected ?? null,
     };
   }
 
-  /** Compare with what the server has now. Unsaved work on an older base becomes a question, not a loss. */
+  /** What the server has now. Whether unsaved text fits on top of it is decided by the server, when it is sent. */
   accept(current: Versioned<T>): void {
-    const known = this.#saved;
-    const restored = known !== null && known.value === undefined;
-    if (this.busy || (known && !restored && current.revision < known.revision)) return;
-    if (this.#draft && same(this.#draft.value, current.value)) { this.#setDraft(null); this.#rejected = null; }
-    if (this.#draft && known && current.revision !== known.revision) this.#theirs = current;
-    else this.#saved = current;
+    if (this.busy || !this.#take(current)) return;
     this.changed();
-    if (this.#draft && !this.#theirs) this.retry();
+    void this.ready.then(() => { if (this.#draft) this.retry(); });
+  }
+
+  /** The same from this browser's own copy: something to show, but no news. */
+  restore(current: Versioned<T>): void { if (this.#take(current)) this.changed(); }
+
+  #take(current: Versioned<T> | undefined): boolean {
+    if (!current || (this.#saved && current.revision < this.#saved.revision)) return false;
+    this.#saved = current;
+    return true;
   }
 
   readonly edit = (value: T): void => {
     if (same(value, this.view().value)) return;
-    this.#rejected = null;
-    this.#setDraft(value);
-    this.changed();
+    const draft = this.#draft;
+    this.#write(value, {
+      base: draft?.base ?? this.#saved?.revision ?? 0, sent: draft?.sent ?? [], theirs: draft?.theirs ?? null,
+    });
     if (!this.problem) this.wake(this.#ports.delay);
   };
 
   /** Finish a conflict with the text the person chose, saved on top of the newer version. */
   readonly resolve = (value: T): void => {
-    if (!this.#theirs) return;
-    this.#saved = this.#theirs;
-    this.#theirs = null;
-    this.#rejected = null;
-    this.#setDraft(same(value, this.#saved.value) ? null : value);
-    this.changed();
+    const draft = this.#draft;
+    if (!draft?.theirs) return;
+    const { revision } = draft.theirs;
+    this.#write(value, { base: revision ?? draft.base, sent: revision === null ? draft.sent : [], theirs: null });
     this.retry();
   };
 
-  #setDraft(value: T | null): void {
-    this.#draft = value === null ? null : { value };
-    store(this.#ports.storage, this.#key, value === null ? undefined : { base: this.#saved?.revision ?? 0, value });
+  #write(value: T, rest: Pick<DraftRow<T>, 'base' | 'sent' | 'theirs'>): void {
+    const draft: DraftRow<T> = { ...rest, value, token: this.#ports.newId(), window: this.#ports.store.window, rejected: null };
+    this.#draft = draft;
+    this.#stored = false;
+    this.#writing = this.#store(draft);
+    this.changed();
   }
 
-  protected async pump(): Promise<void> {
-    if (this.busy || this.closed) return;
-    this.busy = true;
-    while (this.#draft && this.#saved && !this.#theirs && !this.closed) {
-      const { value } = this.#draft;
-      this.#rejected = null;   // this attempt decides again
+  async #store(draft: DraftRow<T>): Promise<void> {
+    const seen = this.#seen;
+    const answer = await this.wrote(this.#ports.store.editDraft<T>(this.#topic, row => {
+      if (!row || row.window === draft.window || row.token === seen || same(row.value, draft.value)) return draft;
+      // Another window wrote something this one has not shown yet. Keep both and ask.
+      const others = [draft.theirs?.value, row.value, row.theirs?.value].filter((value): value is T => value !== undefined);
+      const value = others.reduce((all, other) => (same(all, other) ? all : this.#ports.combine(all, other)));
+      return { ...draft, theirs: { value, revision: draft.theirs?.revision ?? row.theirs?.revision ?? null } };
+    }));
+    if (answer && this.#draft?.token === draft.token) this.#show(answer.result);
+    this.changed();
+  }
+
+  #show(row: DraftRow<T> | null): void {
+    this.#draft = row;
+    this.#stored = true;
+    this.#seen = row?.token ?? '';
+  }
+
+  protected async reload(): Promise<void> {
+    if (!this.#stored) return;   // this window's own text is on its way into storage and will meet the other one there
+    const answer = await this.stored(this.#ports.store.draft<T>(this.#topic));
+    if (answer && this.#stored) this.#show(answer.result);
+  }
+
+  protected heard({ topic, server }: WorkMessage): void {
+    if (topic !== this.#topic) return;
+    // Let this window's own text arrive in storage first; then it is clear what is really there.
+    void this.#writing.then(() => this.reload()).then(() => {
+      this.#take(server?.[this.#topic] as Versioned<T> | undefined);
+      this.changed();
+      if (this.#draft && !this.problem && !this.busy) this.wake(OTHER_WINDOW_DELAY);
+    });
+  }
+
+  protected async send(): Promise<void> {
+    while (!this.closed) {
+      await this.#writing;
+      if (this.#draft && !this.#stored) await (this.#writing = this.#store(this.#draft));   // storage may work again
+      await this.reload();
+      const draft = this.#draft;
+      if (!draft || draft.theirs || this.closed || this.leftElsewhere()) return;
+
+      const sent = draft.sent.some(value => same(value, draft.value)) ? draft.sent
+        : [...draft.sent.slice(0, MAX_SENT - 1), draft.value];
+      await this.#change(row => (row.token === draft.token ? { ...row, sent } : row));
+      if (this.closed) return;
       try {
-        this.#saved = await this.#ports.save(this.#saved.revision, value);
-        // Typing continued while this was on its way: keep that text, now based on the new version.
-        if (this.closed) break;
-        this.#setDraft(same(this.#draft.value, value) ? null : this.#draft.value);
-        this.succeeded();
+        await this.#landed(draft, await this.#ports.save(draft.base, draft.value));
       } catch (error) {
-        if (this.closed) break;
+        if (this.closed) return;
         const reason = failure(error);
-        if (isFinal(reason)) this.succeeded();   // refused, but the server was reached
-        if (reason.code === 'stale' && reason.current) {
-          const current = this.#ports.read(reason.current);
-          if (same(current.value, this.#draft.value)) { this.#saved = current; this.#setDraft(null); }
-          else this.#theirs = current;
-        } else {
+        if (!isFinal(reason)) { this.failed(problemOf(reason)); return; }
+        this.succeeded();   // refused, but the server was reached
+        if (reason.code !== 'stale' || !reason.current) {
           // A refused text stays on screen and in storage until it is edited.
-          if (isFinal(reason)) this.#rejected = reason.code ?? 'rejected';
-          else this.failed(problemOf(reason));
-          break;
+          await this.#change(row => (row.token === draft.token ? { ...row, rejected: reason.code ?? 'rejected' } : row));
+          return;
+        }
+        const current = this.#ports.read(reason.current);
+        if (same(current.value, draft.value)) await this.#landed(draft, current);
+        else if (sent.some(value => same(value, current.value))) {
+          // The server has an earlier state of this very text; only its answer was lost.
+          this.#take(current);
+          await this.#change(row => ({ ...row, base: current.revision, sent: [] }));
+        } else {
+          this.#take(current);
+          await this.#change(row => ({ ...row, theirs: {
+            value: row.theirs && !same(row.theirs.value, current.value) ? this.#ports.combine(current.value, row.theirs.value) : current.value,
+            revision: current.revision,
+          } }), current);
         }
       }
       this.changed();
     }
-    this.busy = false;
-    if (!this.closed) this.changed();
+  }
+
+  /** Change the draft in this window and in storage alike. */
+  async #change(edit: (row: DraftRow<T>) => DraftRow<T> | null, server?: Versioned<T>): Promise<void> {
+    if (this.#draft) this.#draft = edit(this.#draft);
+    const answer = await this.stored(this.#ports.store.editDraft<T>(this.#topic, row => (row ? edit(row) : undefined),
+      server && { [this.#topic]: server } as ServerState));
+    // Text typed in the meantime is newer than what was just read back.
+    if (answer && this.#stored) this.#show(answer.result);
+    else if (this.#draft === null) { this.#stored = true; this.unwritten = null; }
+  }
+
+  async #landed(draft: DraftRow<T>, answer: Versioned<T>): Promise<void> {
+    if (this.closed) return;   // a later visit repeats it, and the server recognises it
+    this.succeeded();
+    this.#take(answer);
+    await this.#change(row => {
+      if (row.token === draft.token && !row.theirs) return null;
+      // Typing continued while this was on its way: keep that text, now based on the new version.
+      const theirs = row.theirs && same(row.theirs.value, answer.value) ? { ...row.theirs, revision: answer.revision } : row.theirs;
+      return { ...row, base: answer.revision, sent: [], theirs };
+    }, answer);
   }
 }
 
 // ── One honest answer for the whole project ────────────────────────────────
 
 export type SaveStatus =
+  | { kind: 'unstored' }
   | { kind: 'attention'; about: 'notes' | 'place' | 'counters' }
-  | { kind: 'problem'; problem: SaveProblem }
+  | { kind: 'problem'; problem: 'signed_out' | 'not_found' }
+  | { kind: 'device' }
   | { kind: 'saving' }
   | { kind: 'saved' };
 
-/** What only the person can solve comes first; "saved" needs all three to be saved. */
+/**
+ * Work that only this window holds comes first, then what only the person can solve.
+ * "Saved" means on the server, and needs all three; "device" means stored here but not sent.
+ */
 export function saveStatus(counters: CounterView, notes: DraftView<unknown>, place: DraftView<unknown>): SaveStatus {
+  const parts = [counters, notes, place];
+  if (parts.some(part => part.unstored && part.storage)) return { kind: 'unstored' };
   if (notes.rejected || notes.state === 'conflict') return { kind: 'attention', about: 'notes' };
   if (place.rejected || place.state === 'conflict') return { kind: 'attention', about: 'place' };
-  if (counters.rejected) return { kind: 'attention', about: 'counters' };
-  const problem = counters.problem ?? notes.problem ?? place.problem;
-  if (problem) return { kind: 'problem', problem };
-  return { kind: counters.waiting > 0 || notes.state === 'saving' || place.state === 'saving' ? 'saving' : 'saved' };
+  if (counters.refused.length) return { kind: 'attention', about: 'counters' };
+  if (counters.waiting === 0 && notes.state === 'saved' && place.state === 'saved') return { kind: 'saved' };
+  const problem = parts.map(part => part.problem).find(Boolean);
+  if (problem === 'signed_out' || problem === 'not_found') return { kind: 'problem', problem };
+  return { kind: (problem || parts.some(part => part.storage)) && !parts.some(part => part.unstored) ? 'device' : 'saving' };
 }
 
-// ── Storage shared by all projects ─────────────────────────────────────────
+// ── Work left in localStorage by an earlier app version ────────────────────
+
+const ROOT = 'stitch_project_v1';
+
+export interface SyncStorage {
+  readonly length: number;
+  key(index: number): string | null;
+  getItem(key: string): string | null;
+  removeItem(key: string): void;
+}
+
+export interface LegacyProject {
+  project: string;
+  changes: { key: string; change: WaitingChange }[];
+  drafts: { key: string; name: DraftName; base: number; value: unknown }[];
+}
+export interface Legacy {
+  work: LegacyProject[];
+  /** Records that this version cannot read. They are shown and left alone. */
+  unreadable: { key: string; text: string }[];
+}
 
 export const projectPrefix = (userId: string, projectId: string) =>
   `${ROOT}:${encodeURIComponent(userId)}:${encodeURIComponent(projectId)}`;
 
-/** Projects of this user with clicks that never got an answer. */
-export function projectsWithWaitingCounts(storage: SyncStorage, userId: string): string[] {
-  const prefix = `${ROOT}:${encodeURIComponent(userId)}:`;
-  const ids = storageKeys(storage, prefix).map(key => key.slice(prefix.length).split(':'))
-    .filter(parts => parts[1] === 'count').map(parts => decodeURIComponent(parts[0]!));
-  return [...new Set(ids)];
+function legacyChange(value: unknown, id: string): WaitingChange | null {
+  const { kind, counter, delta, target, order, id: own } = (value ?? {}) as Partial<WaitingChange>;
+  if (own !== id || typeof counter !== 'string' || typeof order !== 'number') return null;
+  if (kind === 'delta') return Number.isInteger(delta) && delta !== 0 ? { id, kind, counter, delta, order } : null;
+  if (kind !== 'undo' && kind !== 'redo') return null;
+  return target === undefined || typeof target === 'string' ? { id, kind, counter, order, ...(target ? { target } : {}) } : null;
 }
 
-/**
- * On sign-out, remove text that another person using this browser could read.
- * Waiting counter clicks hold no text and stay until their owner returns.
- */
-export function forgetDrafts(storage: SyncStorage): void {
-  for (const key of storageKeys(storage, `${ROOT}:`)) {
-    if (key.split(':')[3] === 'draft') store(storage, key, undefined);
+function legacyDraft(value: unknown, name: string): { name: DraftName; base: number; value: unknown } | null {
+  const draft = (value ?? {}) as { base?: unknown; value?: unknown };
+  if (!Number.isInteger(draft.base)) return null;
+  const fits = name === 'notes' ? typeof draft.value === 'string'
+    : name === 'place' && typeof draft.value === 'object' && draft.value !== null && typeof (draft.value as ReadingPlace).page === 'number';
+  return fits ? { name: name as DraftName, base: draft.base as number, value: draft.value } : null;
+}
+
+/** Reads this person's old records without changing anything. */
+export function readLegacy(storage: SyncStorage, userId: string): Legacy {
+  const prefix = `${ROOT}:${encodeURIComponent(userId)}:`;
+  const work = new Map<string, LegacyProject>();
+  const unreadable: Legacy['unreadable'] = [];
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    const [encoded = '', type, name = ''] = key.slice(prefix.length).split(':');
+    if (type !== 'count' && type !== 'draft') continue;   // only a display setting
+    const text = storage.getItem(key) ?? '';
+    let value: unknown, project = '';
+    try { value = JSON.parse(text); project = decodeURIComponent(encoded); } catch { /* unreadable */ }
+    const change = project && type === 'count' ? legacyChange(value, name) : null;
+    const draft = project && type === 'draft' ? legacyDraft(value, name) : null;
+    if (!change && !draft) { unreadable.push({ key, text }); continue; }
+    if (!work.has(project)) work.set(project, { project, changes: [], drafts: [] });
+    if (change) work.get(project)!.changes.push({ key, change });
+    if (draft) work.get(project)!.drafts.push({ key, ...draft });
   }
+  return { work: [...work.values()], unreadable };
 }

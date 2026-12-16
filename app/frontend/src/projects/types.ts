@@ -8,7 +8,13 @@ export const isEnded = (status: ProjectStatus) => (ENDED_STATUSES as readonly st
 export interface Versioned<T> { value: T; revision: number }
 
 export interface CounterValue { key: string; label: string; value: number }
-export interface Counter extends CounterValue { undo: string | null; redo: string | null }
+export interface PastChange { id: string; delta: number }
+export interface Counter extends CounterValue {
+  undo: string | null;
+  redo: string | null;
+  /** The changes that could be undone or redone, next one first, so that this also works without a connection. */
+  history: { undo: PastChange[]; redo: PastChange[] };
+}
 export interface Counters { revision: number; items: Counter[] }
 
 export type CounterKind = 'delta' | 'undo' | 'redo';

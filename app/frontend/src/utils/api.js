@@ -58,7 +58,8 @@ export async function fetchRecipes({ search='', category='', tags=[], status='',
 
 // ── Instance branding ────────────────────────────────────────────────────────
 export async function fetchBranding() {
-  const res = await fetch(`${API_BASE}/branding`, { credentials: 'include' });
+  // The app waits for this before it shows anything, so an unreachable server must not hold it up.
+  const res = await fetch(`${API_BASE}/branding`, { credentials: 'include', signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error('Failed to load app branding');
   return res.json();
 }

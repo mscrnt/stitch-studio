@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useApp } from './app.ts';
-import { listProjects } from './api.ts';
+import { LeftBehind, useStatus } from '../offline/Offline.tsx';
+import { browseProjects } from './api.ts';
 import NewProjectDialog from './NewProjectDialog.tsx';
 import ProjectCard from './ProjectCard.tsx';
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type ProjectStatus, type ProjectSummary } from './types.ts';
@@ -15,15 +16,17 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [filter, setFilter] = useState<Filter>('open');
   const [failed, setFailed] = useState(false);
+  const [local, setLocal] = useState(false);
+  const { online } = useStatus();
   const [creating, setCreating] = useState(false);
   const mounted = useRef(true);
 
   const load = useCallback(() => {
     setFailed(false);
-    listProjects().then(
-      answer => { if (mounted.current) setProjects(answer); },
-      () => { if (mounted.current) setFailed(true); });
-  }, []);
+    browseProjects().then(
+      answer => { if (mounted.current) { setProjects(answer.projects); setLocal(answer.local); } },
+      () => { if (mounted.current) { setFailed(true); setProjects(null); } });
+  }, [online]);
   useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; }; }, [load]);
 
   const matches = (project: ProjectSummary, wanted: Filter) =>
@@ -38,7 +41,7 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
           <h1>{t('tabProjects')}</h1>
           <p>{t('projectsIntro')}</p>
         </div>
-        <button type="button" className="project-button project-button--main" onClick={() => setCreating(true)}>
+        <button type="button" className="project-button project-button--main" disabled={!online} title={online ? undefined : t('needsConnection')} onClick={() => setCreating(true)}>
           <Plus size={18} /> {t('projectNew')}
         </button>
       </header>
@@ -49,13 +52,15 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
           </button>
         ))}
       </div>
+      {local && <p className="project-note">{t('projectsOffline')}</p>}
+      {projects && !local && <LeftBehind projects={projects} onOpen={onOpen} />}
       {failed && (
         <p className="project-error" role="alert">{t('projectsLoadFailed')} <button type="button" onClick={load}>{t('saveRetryNow')}</button></p>
       )}
       {projects && shown.length === 0 && (
         <div className="projects-empty">
-          <p>{t('projectsNone')}</p>
-          <button type="button" className="project-button" onClick={() => setCreating(true)}><Plus size={16} /> {t('projectNew')}</button>
+          <p>{t(local ? 'projectsNoneOffline' : 'projectsNone')}</p>
+          <button type="button" className="project-button" disabled={!online} onClick={() => setCreating(true)}><Plus size={16} /> {t('projectNew')}</button>
         </div>
       )}
       <div className="projects-grid">

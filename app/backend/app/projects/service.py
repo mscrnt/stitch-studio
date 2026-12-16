@@ -29,6 +29,7 @@ ENDED_STATUSES = ("completed", "abandoned", "frogged")
 MAX_NAME = 200
 MAX_NOTES = 100_000
 MAX_EXTRA_COUNTERS = 50
+HISTORY = 25   # how many earlier changes a device can undo or redo without a connection
 _EVENT_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 _COUNTER_KEY = re.compile(r"extra-[A-Za-z0-9-]{8,64}")
 
@@ -95,12 +96,13 @@ def _own(conn, project_id: str, user: dict) -> sqlite3.Row:
 
 
 def _counters(conn, project_id: str) -> dict:
-    """Current values, plus the one change each counter could undo or redo next."""
+    """Current values, plus the changes each counter could undo or redo, next one first."""
     items = []
     for row in conn.execute("SELECT key, label, value FROM project_counters WHERE project_id=? AND hidden=0 "
                             "ORDER BY position, key", (project_id,)).fetchall():
-        items.append({**dict(row), "undo": _undo_target(conn, project_id, row["key"]),
-                      "redo": _redo_target(conn, project_id, row["key"])})
+        undo, redo = _undo_targets(conn, project_id, row["key"]), _redo_targets(conn, project_id, row["key"])
+        items.append({**dict(row), "undo": undo[0]["id"] if undo else None, "redo": redo[0]["id"] if redo else None,
+                      "history": {"undo": undo, "redo": redo}})
     revision = conn.execute("SELECT counter_revision FROM project_sessions WHERE id=?", (project_id,)).fetchone()[0]
     return {"revision": revision, "items": items}
 
@@ -111,21 +113,21 @@ def _is_applied(conn, project_id: str, event_id: str) -> bool:
     return last is None or last["kind"] == "redo"
 
 
-def _undo_target(conn, project_id: str, key: str) -> str | None:
-    row = conn.execute("""
-        SELECT change.event_id FROM project_counter_events change
+def _undo_targets(conn, project_id: str, key: str, limit: int = HISTORY) -> list[dict]:
+    """Changes that still count, newest first."""
+    return [dict(row) for row in conn.execute("""
+        SELECT change.event_id AS id, change.delta FROM project_counter_events change
         WHERE change.project_id=? AND change.counter_key=? AND change.kind='delta'
           AND COALESCE((SELECT later.kind FROM project_counter_events later
                         WHERE later.project_id=change.project_id AND later.target_event_id=change.event_id
                         ORDER BY later.id DESC LIMIT 1), 'redo') = 'redo'
-        ORDER BY change.id DESC LIMIT 1""", (project_id, key)).fetchone()
-    return row["event_id"] if row else None
+        ORDER BY change.id DESC LIMIT ?""", (project_id, key, limit))]
 
 
-def _redo_target(conn, project_id: str, key: str) -> str | None:
-    """The most recently undone change, unless counting has continued since."""
-    row = conn.execute("""
-        SELECT undo.target_event_id FROM project_counter_events undo
+def _redo_targets(conn, project_id: str, key: str, limit: int = HISTORY) -> list[dict]:
+    """Undone changes, most recently undone first, unless counting has continued since."""
+    return [dict(row) for row in conn.execute("""
+        SELECT undo.target_event_id AS id, -undo.delta AS delta FROM project_counter_events undo
         WHERE undo.project_id=? AND undo.counter_key=? AND undo.kind='undo'
           AND NOT EXISTS (SELECT 1 FROM project_counter_events later
                           WHERE later.project_id=undo.project_id AND later.target_event_id=undo.target_event_id
@@ -133,8 +135,7 @@ def _redo_target(conn, project_id: str, key: str) -> str | None:
           AND NOT EXISTS (SELECT 1 FROM project_counter_events change
                           WHERE change.project_id=undo.project_id AND change.counter_key=undo.counter_key
                             AND change.kind='delta' AND change.id > undo.id)
-        ORDER BY undo.id DESC LIMIT 1""", (project_id, key)).fetchone()
-    return row["target_event_id"] if row else None
+        ORDER BY undo.id DESC LIMIT ?""", (project_id, key, limit))]
 
 
 def _notes(conn, project_id: str) -> dict:
@@ -470,7 +471,7 @@ def add_counter_event(project_id: str, data: dict = Body(...), current_user: dic
                     conflict("not_undoable", "That change is already undone")
                 change = -original["delta"]
             else:
-                if _redo_target(conn, project_id, key) != target:
+                if [item["id"] for item in _redo_targets(conn, project_id, key, 1)] != [target]:
                     conflict("not_redoable", "That change can no longer be redone")
                 change = original["delta"]
 

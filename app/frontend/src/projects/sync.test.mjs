@@ -1,18 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CounterSync, DraftSync, forgetDrafts, projectPrefix, projectsWithWaitingCounts, saveStatus } from './sync.ts';
+import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, saveStatus } from './sync.ts';
 
-class Storage {
-  #map = new Map();
-  get length() { return this.#map.size; }
-  key(index) { return [...this.#map.keys()][index] ?? null; }
-  getItem(key) { return this.#map.get(key) ?? null; }
-  setItem(key, value) { this.#map.set(key, value); }
-  removeItem(key) { this.#map.delete(key); }
+/** What one browser has stored for one project, shared by its windows. Behaves like offline/store.ts. */
+class Browser {
+  changes = new Map(); drafts = new Map(); windows = []; broken = null; readOnly = null; kept = {};
+  get size() { return this.changes.size + this.drafts.size; }
+
+  open() {
+    const name = `window-${this.windows.length}`;
+    const store = { window: name, listener: () => {} };
+    this.windows.push(store);
+    const run = async (work, message) => {
+      await null;
+      const problem = this.broken ?? (message && this.readOnly);
+      if (problem) throw Object.assign(new Error('storage'), { problem });
+      const result = structuredClone(work());
+      if (message) for (const other of this.windows) if (other !== store) queueMicrotask(() => other.listener(structuredClone(message)));
+      return result;
+    };
+    const follow = server => { Object.assign(this.kept, server); };
+    return Object.assign(store, {
+      changes: () => run(() => [...this.changes.values()]),
+      addChanges: changes => run(() => changes.map(change => {
+        if (!this.changes.has(change.id)) {
+          const order = Math.max(0, ...[...this.changes.values()].map(row => row.order)) + 1;
+          this.changes.set(change.id, structuredClone({ ...change, order }));
+        }
+        return this.changes.get(change.id).order;
+      }), { topic: 'changes' }),
+      editChange: (id, edit, server) => run(() => {
+        const row = this.changes.get(id), next = row ? edit(structuredClone(row)) : null;
+        if (next) this.changes.set(id, structuredClone(next)); else this.changes.delete(id);
+        follow(server);
+        return next;
+      }, { topic: 'changes', server }),
+      draft: key => run(() => this.drafts.get(key) ?? null),
+      editDraft: (key, edit, server) => run(() => {
+        const row = this.drafts.get(key) ?? null, next = edit(structuredClone(row));
+        if (next === null) this.drafts.delete(key); else if (next) this.drafts.set(key, structuredClone(next));
+        follow(server);
+        return next === undefined ? row : next;
+      }, { topic: key, server }),
+      watch: listener => { store.listener = listener; return () => { store.listener = () => {}; }; },
+    });
+  }
 }
 
 const fail = (status, code, current) => Object.assign(new Error(code ?? String(status)), { status, code, current });
-const settle = async () => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); };
+const settle = async () => { for (let i = 0; i < 1500; i += 1) await Promise.resolve(); };
+const alone = async (_name, work) => { await work(); return true; };
 
 /** Counts like the real service: one row per event id, undo and redo by reference. */
 class Server {
@@ -21,6 +58,7 @@ class Server {
   state() {
     return { revision: this.revision, items: [{
       key: 'row', label: '', value: this.value, undo: this.applied.at(-1)?.id ?? null, redo: this.undone.at(-1)?.id ?? null,
+      history: { undo: this.applied.toReversed(), redo: this.undone.toReversed() },
     }] };
   }
 
@@ -36,7 +74,7 @@ class Server {
         this.undone = [];
       } else {
         const [from, to, sign] = change.kind === 'undo' ? [this.applied, this.undone, -1] : [this.undone, this.applied, 1];
-        assert.equal(from.at(-1)?.id, change.target_event_id);
+        if (from.at(-1)?.id !== change.target_event_id) throw fail(409, `not_${change.kind}able`, this.state());
         const item = from.pop();
         to.push(item);
         this.value += sign * item.delta;
@@ -51,8 +89,10 @@ class Server {
 
 let ids = 0;
 const prefix = projectPrefix('ana', 'p1');
-function counters(server, storage = new Storage(), start = true) {
-  const sync = new CounterSync(prefix, { storage, send: server.send, load: async () => server.state(), newId: () => `event-${ids += 1}` });
+function counters(server, browser = new Browser(), start = true, exclusive = alone) {
+  const sync = new CounterSync(prefix, {
+    store: browser.open(), exclusive, send: server.send, load: async () => server.state(), newId: () => `event-${ids += 1}`,
+  });
   if (start) sync.accept(server.state());
   return sync;
 }
@@ -88,18 +128,107 @@ test('a lost answer is retried with the same id and counts once', async t => {
 
 test('clicks survive a reload and are finished by the next visit, even from two windows', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const server = new Server(), storage = new Storage(), first = counters(server, storage);
+  const server = new Server(), browser = new Browser(), first = counters(server, browser);
   server.lose = 1;   // the first click is counted, its answer is lost
   first.count('row', 1); first.count('row', 1); first.undo('row');
   await settle();
   first.close();
-  assert.deepEqual(projectsWithWaitingCounts(storage, 'ana'), ['p1']);
-  assert.deepEqual(projectsWithWaitingCounts(storage, 'ben'), []);
-  const second = counters(server, storage, false), third = counters(server, storage, false);
+  assert.equal(browser.size, 3);
+  const second = counters(server, browser, false), third = counters(server, browser, false);
   second.accept(server.state()); third.accept(server.state());
   await settle(); await settle();
-  assert.equal(server.value, 1);
-  assert.deepEqual([second.view().waiting, storage.length], [0, 0]);
+  assert.deepEqual([server.value, server.revision], [1, 3]);
+  assert.deepEqual([second.view().waiting, third.view().waiting, browser.size], [0, 0, 0]);
+  assert.deepEqual([second.view().values.row, third.view().values.row], [1, 1]);
+  second.close(); third.close();
+});
+
+test('every click is stored before it is sent', async () => {
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
+  const { send } = server;
+  server.send = null;
+  sync.close();
+  const order = [];
+  const watched = new CounterSync(prefix, {
+    store: browser.open(), exclusive: alone, load: async () => server.state(), newId: () => `event-${ids += 1}`,
+    send: change => { order.push(browser.changes.has(change.event_id)); return send(change); },
+  });
+  watched.accept(server.state());
+  watched.count('row', 1); watched.count('row', 1); watched.undo('row');
+  await settle();
+  assert.deepEqual(order, [true, true, true]);
+});
+
+test('without a connection undo and redo work on earlier and on new clicks, through a reload', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Server(), browser = new Browser(), before = counters(server, browser);
+  before.count('row', 3); before.count('row', 4);
+  await settle();
+  before.close();
+  server.refuse = fail(undefined);
+  const offline = counters(server, browser, false);
+  offline.restore(server.state());
+  offline.undo('row'); offline.undo('row');
+  assert.deepEqual([offline.view().values.row, offline.view().canUndo.row], [0, false]);
+  offline.redo('row');
+  offline.count('row', 10);
+  assert.deepEqual([offline.view().values.row, offline.view().canRedo.row], [13, false]);
+  offline.undo('row'); offline.redo('row');
+  await settle();
+  offline.close();
+  const again = counters(server, browser, false);
+  await again.ready;
+  again.restore(server.state());
+  assert.deepEqual([again.view().values.row, again.view().waiting], [13, 6]);
+  server.refuse = null;
+  again.retry();
+  await settle();
+  assert.deepEqual([server.value, again.view().values.row, again.view().waiting, browser.size], [13, 13, 0, 0]);
+  assert.equal(server.seen.size, 8);
+});
+
+test('a click the server already knows is not shown twice', async () => {
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
+  server.lose = 99;
+  sync.count('row', 5); sync.undo('row'); sync.redo('row');
+  await settle();
+  sync.close();
+  const { items: [item] } = server.state();
+  assert.equal(item.value, 5);
+  const [first, undo, redo] = [...browser.changes.values()];
+  assert.equal(projectCounter(item, [first, undo, redo]).value, 5);
+  assert.equal(projectCounter({ ...item, value: 0, history: { undo: [], redo: [{ id: first.id, delta: 5 }] } }, [first, undo]).value, 0);
+});
+
+test('two windows show one queue and send it once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Server(), browser = new Browser();
+  let held = false;
+  const exclusive = async (_name, work) => { if (held) return false; held = true; try { await work(); } finally { held = false; } return true; };
+  const one = counters(server, browser, true, exclusive), two = counters(server, browser, true, exclusive);
+  one.count('row', 1); two.count('row', 10); one.count('row', 100);
+  await settle();
+  t.mock.timers.tick(3_000); await settle();
+  assert.deepEqual([server.value, server.seen.size, server.calls.length], [111, 3, 3]);
+  assert.deepEqual([one.view().values.row, two.view().values.row, browser.size], [111, 111, 0]);
+  two.undo('row');
+  await settle();
+  assert.deepEqual([one.view().values.row, two.view().values.row], [server.value, server.value]);
+  one.close(); two.close();
+});
+
+test('a queue from an earlier version, without undo targets, keeps its order and ids', async () => {
+  const server = new Server(), browser = new Browser();
+  await browser.open().addChanges([
+    { id: 'old-click-1', kind: 'delta', counter: 'row', delta: 4, order: 1 },
+    { id: 'old-undo-01', kind: 'undo', counter: 'row', order: 2 },
+    { id: 'old-redo-01', kind: 'redo', counter: 'row', order: 3 },
+    { id: 'old-redo-02', kind: 'redo', counter: 'row', order: 4 },   // nothing left to redo
+  ]);
+  const sync = counters(server, browser);
+  await settle();
+  assert.deepEqual(server.calls.map(call => call.event_id), ['old-click-1', 'old-undo-01', 'old-redo-01']);
+  assert.deepEqual([server.value, sync.view().waiting, browser.size], [4, 0, 0]);
 });
 
 test('undo and redo wait for earlier clicks and then name the right change', async () => {
@@ -114,19 +243,35 @@ test('undo and redo wait for earlier clicks and then name the right change', asy
   assert.deepEqual([server.value, sync.view().canUndo.row, sync.view().waiting], [0, false, 0]);
 });
 
-test('a refused click is dropped, explained and does not block the next one', async () => {
-  const server = new Server(), sync = counters(server);
+test('a refused click is kept for a decision and does not block the next one', async () => {
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
   sync.count('row', 2);
   await settle();
-  server.value = 0; server.revision += 1;   // another window took the stitches off
+  server.value = 0; server.revision += 1;   // another device took the stitches off
   sync.count('row', -2);
-  await settle();
-  assert.deepEqual([sync.view().rejected, sync.view().values.row, sync.view().waiting], ['out_of_range', 0, 0]);
   sync.count('row', 1);
   await settle();
-  assert.deepEqual([sync.view().rejected, sync.view().values.row], [null, 1]);
-  sync.count('row', -5);   // below zero is stopped before it is sent
-  assert.equal(sync.view().waiting, 0);
+  assert.deepEqual([sync.view().refused.map(change => [change.delta, change.refused]), sync.view().values.row], [[[-2, 'out_of_range']], 1]);
+  sync.close();
+  const again = counters(server, browser);
+  await settle();
+  assert.deepEqual([again.view().refused.length, again.view().waiting, again.view().values.row], [1, 0, 1]);
+  again.count('row', 5);
+  await settle();
+  again.retryRefused();
+  await settle();
+  assert.deepEqual([server.value, again.view().refused.length, browser.size], [4, 0, 0]);
+  again.count('row', -5);   // below zero is stopped before it is sent
+  assert.equal(again.view().waiting, 0);
+  server.value = 0;
+  again.accept({ ...server.state(), revision: server.revision });
+  server.refuse = fail(409, 'project_ended');
+  again.count('row', 1);
+  await settle();
+  assert.equal(again.view().refused.length, 1);
+  again.dropRefused();
+  await settle();
+  assert.deepEqual([again.view().refused.length, browser.size], [0, 0]);
 });
 
 test('an older answer never replaces a newer one', async () => {
@@ -138,7 +283,7 @@ test('an older answer never replaces a newer one', async () => {
 });
 
 test('signing out keeps clicks for their owner and stops sending', async () => {
-  const server = new Server(), storage = new Storage(), sync = counters(server, storage);
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
   server.refuse = fail(401, 'http_401');
   sync.count('row', 1);
   await settle();
@@ -148,13 +293,13 @@ test('signing out keeps clicks for their owner and stops sending', async () => {
   sync.retry();
   await settle();
   assert.equal(server.value, 0);
-  const back = counters(server, storage);
+  const back = counters(server, browser);
   await settle();
   assert.deepEqual([server.value, back.view().values.row], [1, 1]);
 });
 
 test('closing while a request is on its way keeps the click', async () => {
-  const server = new Server(), storage = new Storage(), sync = counters(server, storage);
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
   let open;
   server.gate = new Promise(resolve => { open = resolve; });
   server.refuse = fail(404, 'project_not_found');   // the next person's session cannot see the project
@@ -162,7 +307,7 @@ test('closing while a request is on its way keeps the click', async () => {
   sync.close();
   open();
   await settle();
-  assert.equal(storage.length, 1);
+  assert.equal(browser.size, 1);
 });
 
 // ── notes ──
@@ -179,8 +324,11 @@ class Notes {
   };
   current() { return { value: this.body, revision: this.revision }; }
 }
-function notes(server, storage = new Storage(), start = true) {
-  const sync = new DraftSync(prefix, 'notes', { storage, save: server.save, read: current => current, delay: 800 });
+function notes(server, browser = new Browser(), start = true, exclusive = alone) {
+  const sync = new DraftSync(prefix, 'notes', {
+    store: browser.open(), exclusive, save: server.save, read: current => current, newId: () => `text-${ids += 1}`,
+    combine: (one, other) => `${one}\n\n${other}`, delay: 800,
+  });
   if (start) sync.accept(server.current());
   return sync;
 }
@@ -202,6 +350,7 @@ test('typing is saved after a pause, and text typed during a save follows it', a
 test('a conflict keeps both versions until the person chooses', async () => {
   for (const [choice, expected] of [['mine', 'mine'], ['theirs', 'theirs'], ['both', 'both']]) {
     const server = new Notes(), sync = notes(server);
+    await settle();
     server.body = 'theirs'; server.revision = 5;
     sync.edit('mine'); sync.retry();
     await settle();
@@ -216,28 +365,30 @@ test('a conflict keeps both versions until the person chooses', async () => {
 });
 
 test('an unsaved draft returns after a reload and is checked against the server', async () => {
-  const server = new Notes(), storage = new Storage(), first = notes(server, storage);
+  const server = new Notes(), browser = new Browser(), first = notes(server, browser);
   server.failure = fail(undefined);
   first.edit('draft'); first.retry();
   await settle();
   assert.equal(first.view().problem, 'retrying');
   first.close();
   server.failure = null;
-  const again = notes(server, storage);
+  const again = notes(server, browser);
   await settle();
-  assert.deepEqual([server.body, again.view().state, storage.length], ['draft', 'saved', 0]);
+  assert.deepEqual([server.body, again.view().state, browser.size], ['draft', 'saved', 0]);
 
   server.failure = fail(undefined);
   again.edit('second draft'); again.retry();
   await settle();
   again.close();
   server.failure = null; server.body = 'from the tablet'; server.revision += 1;
-  const third = notes(server, storage);
+  const third = notes(server, browser);
+  await settle();
   assert.deepEqual([third.view().state, third.view().value, third.view().theirs], ['conflict', 'second draft', 'from the tablet']);
 });
 
 test('a save whose answer was lost is recognised as saved', async () => {
   const server = new Notes(), sync = notes(server);
+  await settle();
   sync.edit('same');
   server.body = 'same'; server.revision = 2;
   sync.retry();
@@ -246,11 +397,11 @@ test('a save whose answer was lost is recognised as saved', async () => {
 });
 
 test('refused text stays visible and stored', async () => {
-  const server = new Notes(), storage = new Storage(), sync = notes(server, storage);
+  const server = new Notes(), browser = new Browser(), sync = notes(server, browser);
   server.failure = fail(400, 'invalid_request');
   sync.edit('too long'); sync.retry();
   await settle();
-  assert.deepEqual([sync.view().rejected, sync.view().value, storage.length], ['invalid_request', 'too long', 1]);
+  assert.deepEqual([sync.view().rejected, sync.view().value, browser.size], ['invalid_request', 'too long', 1]);
 });
 
 test('a refusal ends when the next attempt is accepted, or when the server already has the text', async () => {
@@ -291,49 +442,288 @@ test('an answer after a lost connection ends the connection problem, even when i
   await settle();
   server.refuse = fail(409, 'project_ended');
   t.mock.timers.tick(60_000); await settle();
-  assert.deepEqual([sync.view().problem, sync.view().rejected, sync.view().waiting], [null, 'project_ended', 0]);
+  assert.deepEqual([sync.view().problem, sync.view().refused[0].refused, sync.view().waiting], [null, 'project_ended', 0]);
 });
 
-test('the project is saved only when counters, notes and place all are', () => {
-  const counts = { waiting: 0, problem: null, rejected: null }, draft = { state: 'saved', problem: null, rejected: null };
+test('an answer that was lost before more typing is not mistaken for another device', async () => {
+  const server = new Notes(), browser = new Browser(), sync = notes(server, browser);
+  const { save } = server;
+  await settle();
+  sync.close();
+  const losing = new DraftSync(prefix, 'notes', {
+    store: browser.open(), exclusive: alone, read: current => current, newId: () => `text-${ids += 1}`, combine: () => 'both', delay: 800,
+    save: async (base, body) => { await save(base, body); throw fail(undefined); },
+  });
+  losing.accept(server.current());
+  await settle();
+  losing.edit('first'); losing.retry();
+  await settle();
+  assert.equal(server.body, 'first');
+  losing.edit('first and second');
+  await settle();
+  losing.close();
+  const again = notes(server, browser);
+  await settle();
+  assert.deepEqual([server.body, again.view().state, browser.size], ['first and second', 'saved', 0]);
+});
+
+test('a conflict found offline or online survives a reload without asking the server again', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Notes(), browser = new Browser(), first = notes(server, browser);
+  await settle();
+  server.body = 'theirs'; server.revision = 5;
+  first.edit('mine'); first.retry();
+  await settle();
+  first.close();
+  server.failure = fail(undefined);
+  const again = notes(server, browser, false);
+  await again.ready;
+  assert.deepEqual([again.view().state, again.view().value, again.view().theirs], ['conflict', 'mine', 'theirs']);
+  again.edit('mine, longer');   // writing on does not lose the question
+  again.resolve('mine, longer');
+  await settle();
+  assert.deepEqual([again.view().state, again.view().problem], ['saving', 'retrying']);
+  server.failure = null;
+  again.retry();
+  await settle();
+  assert.deepEqual([server.body, again.view().state, browser.size], ['mine, longer', 'saved', 0]);
+  again.close();
+});
+
+test('two windows share one text; truly different texts become a question', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Notes(), browser = new Browser();
+  const one = notes(server, browser), two = notes(server, browser);
+  await settle();
+  one.edit('from one');
+  await settle();
+  assert.equal(two.view().value, 'from one');
+  two.edit('from one and two');
+  await settle();
+  assert.deepEqual([one.view().value, one.view().state], ['from one and two', 'saving']);
+  t.mock.timers.tick(3_000); await settle();
+  assert.deepEqual([server.body, one.view().state, two.view().state, browser.size], ['from one and two', 'saved', 'saved', 0]);
+
+  one.edit('A'); two.edit('B');   // neither has seen the other
+  await settle();
+  for (const window of [one, two]) {
+    assert.equal(window.view().state, 'conflict');
+    assert.deepEqual([window.view().value, window.view().theirs].sort(), ['A', 'B']);
+  }
+  t.mock.timers.tick(60_000); await settle();
+  assert.equal(server.body, 'from one and two', 'nothing is sent while the question is open');
+  one.resolve('A\n\nB');
+  await settle();
+  assert.deepEqual([server.body, one.view().state, two.view().state, two.view().value], ['A\n\nB', 'saved', 'saved', 'A\n\nB']);
+  one.close(); two.close();
+});
+
+test('a copy from this browser is shown but never treated as news', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Notes(), browser = new Browser(), old = server.current(), first = notes(server, browser);
+  first.edit('newer'); first.retry();
+  await settle();
+  server.failure = fail(undefined);
+  first.edit('newest');
+  await settle();
+  first.restore(old);
+  first.close();
+  const again = notes(server, browser, false);
+  await again.ready;
+  again.restore(old);
+  assert.deepEqual([again.view().value, again.view().state, again.view().theirs], ['newest', 'saving', undefined]);
+  server.failure = null;
+  again.retry();
+  await settle();
+  assert.deepEqual([server.body, again.view().state], ['newest', 'saved']);
+  again.close();
+});
+
+test('the project is saved only when counters, notes and place all are, and stored work is not called sent', () => {
+  const counts = { waiting: 0, problem: null, refused: [], unstored: false, storage: null };
+  const draft = { state: 'saved', problem: null, rejected: null, unstored: false, storage: null };
   const status = (c = {}, n = {}, p = {}) => {
     const result = saveStatus({ ...counts, ...c }, { ...draft, ...n }, { ...draft, ...p });
     return result.about ?? result.problem ?? result.kind;
   };
   assert.equal(status(), 'saved');
   for (const busy of [[{ waiting: 1 }], [{}, { state: 'saving' }], [{}, {}, { state: 'saving' }]]) assert.equal(status(...busy), 'saving');
-  for (const lost of [[{ problem: 'retrying' }], [{}, { problem: 'retrying' }], [{}, {}, { problem: 'retrying' }]]) assert.equal(status(...lost), 'retrying');
+  const lost = { state: 'saving', problem: 'retrying' };
+  for (const waiting of [[{ waiting: 1, problem: 'retrying' }], [{}, lost], [{}, {}, lost]]) assert.equal(status(...waiting), 'device');
+  assert.equal(status({ waiting: 1 }, { ...lost, unstored: true }), 'saving', 'not yet stored is not "on this device"');
+  assert.equal(status({ waiting: 1, problem: 'signed_out' }), 'signed_out');
+  assert.equal(status({}, {}, { state: 'saving', problem: 'not_found' }), 'not_found');
   // What needs a decision is never hidden behind work in progress or a lost connection.
-  const noise = { state: 'saving', problem: 'retrying' };
-  assert.equal(status({ waiting: 3 }, { state: 'saving', rejected: 'x' }, noise), 'notes');
-  assert.equal(status({ waiting: 3 }, { state: 'conflict' }, noise), 'notes');
-  assert.equal(status({ waiting: 3 }, noise, { state: 'saving', rejected: 'x' }), 'place');
-  assert.equal(status({ waiting: 3 }, noise, { state: 'conflict' }), 'place');
-  assert.equal(status({ waiting: 3, rejected: 'x' }, noise, noise), 'counters');
+  assert.equal(status({ waiting: 3 }, { state: 'saving', rejected: 'x' }, lost), 'notes');
+  assert.equal(status({ waiting: 3 }, { state: 'conflict' }, lost), 'notes');
+  assert.equal(status({ waiting: 3 }, lost, { state: 'saving', rejected: 'x' }), 'place');
+  assert.equal(status({ waiting: 3 }, lost, { state: 'conflict' }), 'place');
+  assert.equal(status({ waiting: 3, refused: [{}] }, lost, lost), 'counters');
+  // Work that only this window holds is the most urgent of all.
+  for (const part of [0, 1, 2]) {
+    const parts = [{ refused: [{}] }, { state: 'conflict' }, { state: 'conflict' }];
+    parts[part] = { ...parts[part], unstored: true, storage: 'full' };
+    assert.equal(status(...parts), 'unstored');
+  }
 });
 
-test('signing out removes drafts from the browser but not waiting clicks', async () => {
-  const storage = new Storage();
-  storage.setItem('unrelated', 'x');
-  const draft = notes(new Notes(), storage);
-  draft.edit('private');
-  const server = new Server();
-  server.refuse = fail(undefined);
-  const clicks = counters(server, storage);
-  clicks.count('row', 1);
+test('when storage fails the work goes on, is never called stored, and is stored once storage returns', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const quiet = { state: 'saved', problem: null, rejected: null, unstored: false, storage: null };
+  const counts = { waiting: 0, problem: null, refused: [], unstored: false, storage: null };
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
+  const text = new Notes(), draft = notes(text, browser);
   await settle();
-  forgetDrafts(storage);
-  const left = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-  assert.equal(left.length, 2);
-  assert.ok(left.includes('unrelated') && left.some(key => key.includes(':count:')));
-  draft.close(); clicks.close();
-});
-
-test('storage that refuses everything does not stop the work', async () => {
-  const broken = { get length() { throw new Error('blocked'); }, key() {}, getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); }, removeItem() { throw new Error('blocked'); } };
-  const server = new Server(), sync = counters(server, broken);
+  sync.count('row', 1); draft.edit('safe');
+  server.refuse = text.failure = fail(undefined);
+  await settle();
+  const safe = browser.size;
+  browser.broken = 'full';
+  sync.count('row', 1); draft.edit('not stored');
+  await settle();
+  assert.equal(sync.view().values.row, 2);
+  assert.equal(saveStatus(sync.view(), quiet, quiet).kind, 'unstored');
+  assert.equal(saveStatus(counts, draft.view(), quiet).kind, 'unstored');
+  assert.equal(browser.size, safe, 'what was stored before is still there');
+  browser.broken = null;
+  t.mock.timers.tick(2_000); await settle();
+  assert.equal(saveStatus(sync.view(), quiet, quiet).kind, 'device');
+  assert.equal(saveStatus(counts, draft.view(), quiet).kind, 'device');
+  assert.deepEqual([browser.changes.size, browser.drafts.get('notes').value], [2, 'not stored']);
+  browser.broken = 'blocked';   // what is already stored still reaches the server, once
+  server.refuse = text.failure = null;
+  t.mock.timers.tick(60_000); await settle();
+  assert.deepEqual([server.value, text.body, sync.view().waiting, draft.view().state], [2, 'not stored', 0, 'saved']);
+  server.refuse = fail(409, 'project_ended');
   sync.count('row', 1);
   await settle();
-  assert.equal(server.value, 1);
-  forgetDrafts(broken);
+  assert.equal(server.calls.length < 20, true, 'a refusal that cannot be stored is not sent again and again');
+  browser.broken = null; server.refuse = null;
+  sync.close(); draft.close();
+  const again = counters(server, browser);
+  await settle();
+  assert.deepEqual([server.value, browser.changes.size], [2, 0], 'leftovers are recognised as already counted');
+  again.close();
+});
+
+for (const how of ['broken', 'readOnly']) {
+  test(`a click that cannot be stored is not sent, and goes out under one id once it can be (${how})`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const quiet = { state: 'saved', problem: null, rejected: null, unstored: false, storage: null };
+    const server = new Server(), browser = new Browser(), sync = counters(server, browser);
+    await settle();
+    browser[how] = 'full';
+    sync.count('row', 2); sync.count('row', 3); sync.undo('row');
+    await settle();
+    t.mock.timers.tick(60_000); await settle();
+    sync.retry(); await settle();
+    assert.equal(server.calls.length, 0, 'the server was reachable all the time');
+    assert.deepEqual([sync.view().values.row, sync.view().waiting, saveStatus(sync.view(), quiet, quiet).kind], [2, 3, 'unstored']);
+
+    browser[how] = null;
+    server.lose = 1;   // counted, but the answer is lost and the window is gone
+    t.mock.timers.tick(5_000); await settle();
+    const [first] = server.calls;
+    assert.equal(server.calls.length, 1);
+    sync.close();
+    assert.equal(browser.changes.size, 3, 'stored before it left');
+    const again = counters(server, browser);
+    await settle();
+    assert.deepEqual(server.calls[1], first, 'the same request');
+    assert.deepEqual([server.value, server.revision, again.view().waiting, browser.size], [2, 3, 0, 0]);
+    again.close();
+  });
+}
+
+test('an undo from an earlier version is sent only after its target is stored', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Server(), browser = new Browser();
+  const before = counters(server, browser);
+  before.count('row', 1); before.count('row', 2);
+  await settle();
+  before.close();
+  server.calls = [];
+  await browser.open().addChanges([{ id: 'old-undo-01', kind: 'undo', counter: 'row', order: 1 }]);
+  browser.readOnly = 'full';
+  const sync = counters(server, browser);
+  await settle();
+  t.mock.timers.tick(20_000); await settle();
+  assert.equal(server.calls.length, 0);
+  browser.readOnly = null;
+  server.lose = 1;
+  t.mock.timers.tick(5_000); await settle();
+  const { target } = browser.changes.get('old-undo-01');
+  assert.deepEqual(server.calls, [{ event_id: 'old-undo-01', kind: 'undo', target_event_id: target }]);
+  sync.close();
+  const again = counters(server, browser);   // by now another click would be the one to undo
+  await settle();
+  assert.deepEqual(server.calls[1], server.calls[0]);
+  assert.deepEqual([server.value, browser.size], [1, 0]);
+  again.close();
+});
+
+test('a stored click is not held up by a later one that cannot be stored', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
+  server.refuse = fail(503);
+  sync.count('row', 1);
+  await settle();
+  browser.readOnly = 'full';
+  sync.count('row', 5);
+  server.refuse = null;
+  t.mock.timers.tick(2_000); await settle();
+  assert.deepEqual([server.value, sync.view().values.row, sync.view().unstored], [1, 6, true]);
+  sync.close();
+});
+
+test('a window that missed the sign-out sends nothing more', async () => {
+  const server = new Server(), browser = new Browser(), sync = counters(server, browser);
+  const text = new Notes(), draft = notes(text, browser);
+  server.refuse = text.failure = fail(503);
+  sync.count('row', 1); draft.edit('given up elsewhere');
+  await settle();
+  const calls = server.calls.length;
+  browser.broken = 'signed_out'; server.refuse = text.failure = null;
+  sync.retry(); draft.retry();
+  await settle();
+  assert.deepEqual([server.calls.length, server.value, text.body], [calls, 0, 'start']);
+  assert.equal(sync.view().problem, 'signed_out');
+  sync.close(); draft.close();
+});
+
+test('retries stop after a while and start again with a reason', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Server(), sync = counters(server);
+  server.refuse = fail(503);
+  sync.count('row', 1);
+  for (let i = 0; i < 30; i += 1) { await settle(); t.mock.timers.tick(30_000); }
+  assert.equal(server.calls.length, 9);
+  assert.deepEqual([sync.view().problem, sync.view().waiting], ['retrying', 1]);
+  server.refuse = null;
+  sync.retry();
+  await settle();
+  assert.deepEqual([server.value, sync.view().waiting], [1, 0]);
+});
+
+test('old records are read with their ids, and damaged ones are reported, not removed', () => {
+  const records = new Map([
+    ['unrelated', 'x'],
+    ['stitch_project_v1:ben:p1:count:abcdefgh', JSON.stringify({ id: 'abcdefgh', kind: 'delta', counter: 'row', delta: 1, order: 1 })],
+    ['stitch_project_v1:ana:p1:dock', 'round'],
+    ['stitch_project_v1:ana:p1:count:event-aa', JSON.stringify({ id: 'event-aa', kind: 'delta', counter: 'row', delta: 2, order: 1 })],
+    ['stitch_project_v1:ana:p1:count:event-bb', JSON.stringify({ id: 'event-bb', kind: 'undo', counter: 'row', target: 'event-aa', order: 2 })],
+    ['stitch_project_v1:ana:p%2F2:draft:notes', JSON.stringify({ base: 3, value: 'old text' })],
+    ['stitch_project_v1:ana:p1:count:event-cc', '{"id":"event-cc","kind"'],
+    ['stitch_project_v1:ana:p1:count:event-dd', JSON.stringify({ id: 'other', kind: 'delta', counter: 'row', delta: 1, order: 1 })],
+    ['stitch_project_v1:ana:p1:draft:place', JSON.stringify({ base: 3, value: 'not a place' })],
+    ['stitch_project_v1:ana:p1:draft:future', JSON.stringify({ base: 3, value: 'x' })],
+  ]);
+  const before = new Map(records);
+  const storage = { get length() { return records.size; }, key: index => [...records.keys()][index] ?? null, getItem: key => records.get(key) ?? null, removeItem() { throw new Error('must not remove'); } };
+  const { work, unreadable } = readLegacy(storage, 'ana');
+  assert.deepEqual(work.map(item => [item.project, item.changes.map(entry => [entry.change.id, entry.change.target]), item.drafts.map(entry => entry.value)]), [
+    ['p1', [['event-aa', undefined], ['event-bb', 'event-aa']], []], ['p/2', [], ['old text']],
+  ]);
+  assert.deepEqual(unreadable.map(item => item.key.split(':').slice(3).join(':')), ['count:event-cc', 'count:event-dd', 'draft:place', 'draft:future']);
+  assert.deepEqual(records, before);
 });
