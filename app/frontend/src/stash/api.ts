@@ -1,7 +1,8 @@
 /** Household stock, project materials and the shopping list. Online only: none of this is kept on the device or sent later. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, isUnreachable, newId, request } from '../projects/api.ts';
+import { ApiError, isUnreachable, newId, request, upload } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
+import type { Barcode, BarcodeType } from './barcode.ts';
 
 export type Unit = 'g' | 'm' | 'skein' | 'each';
 export type LotType = 'yarn' | 'tool' | 'supply';
@@ -13,13 +14,27 @@ export type Amount = string;
 export interface Lot {
   id: string; type: LotType; category: string; name: string; unit: Unit;
   brand: string; colour: string; dye_lot: string; fibre: string; weight_class: string; hook_type: string;
-  location: string; barcode: string; notes: string; purchase_date: string; purchase_price: string; purchase_note: string;
+  location: string; barcode: string; barcode_type: BarcodeType | ''; notes: string; purchase_date: string; purchase_price: string; purchase_note: string;
   skein_weight: Amount | null; skein_length: Amount | null; gauge_stitches: Amount | null; gauge_rows: Amount | null; hook_size: Amount | null;
   price: string | null; currency: string;
   on_hand: Amount; reserved: Amount; available: Amount; reusable: boolean;
   yarn_id: string | null; yarn_colour_id: string | null; yarn_name: string; colour_name: string; yarn_image: boolean; colour_image_path: string;
+  /** A picture of this lot itself: the name of a copy on this server. */
+  picture: string;
+  product: { url: string; read_at: string | null; page: Partial<Choice> & { site?: string } } | null;
   archived_at: string | null; version: number;
   review: { issue: 'negative_quantity' | 'invalid_quantity' | 'log_differs'; recorded: string; log_total: string } | null;
+}
+/** One product or variant, as a shop's page describes it. What the page does not say is missing here. */
+export interface Choice {
+  name: string; variant?: string; brand?: string; colour?: string; fibre?: string; size?: string; sku?: string; url?: string; image_url?: string;
+  weight_class?: string; skein_weight?: Amount; skein_length?: Amount; hook_size?: Amount;
+  barcode?: string; barcode_type?: BarcodeType; price?: string; currency?: string;
+}
+export interface Page {
+  outcome: 'found' | 'nothing' | 'blocked' | 'missing' | 'unavailable'; site: string; read_at: string; asked: string; draft_id: string;
+  choices: Choice[]; chosen: number | null; matches: Lot[];
+  title?: string;   // only of a page without product data
 }
 export interface Movement {
   id: string; kind: 'opening' | 'purchase' | 'adjustment' | 'consumption' | 'return' | 'reversal' | 'legacy';
@@ -50,6 +65,12 @@ const projectAt = (id: string) => `/projects/${part(id)}`;
 
 export const listLots = (filter: Filter = {}) => request<Lot[]>('GET', `/inventory?${new URLSearchParams({ ...filter })}`);
 export const loadLot = (id: string) => request<Lot>('GET', lotAt(id));
+export const findBarcode = ({ digits, type }: Barcode) =>
+  request<{ matches: Lot[] }>('GET', `/inventory/barcode?${new URLSearchParams({ barcode: digits, type })}`);
+export const readPage = (url: string) => request<Page>('POST', '/inventory/pages', { url });
+export const copyPagePicture = (draft: string, choice: number) => request<{ picture: string }>('POST', `/inventory/pages/${part(draft)}/picture`, { choice });
+export const sendPicture = (file: Blob) => upload<{ picture: string }>('/inventory/pictures', file);
+export const pictureUrl = (name: string) => `/api/inventory/pictures/${part(name)}`;
 export const createLot = (body: Body) => request<Lot>('POST', '/inventory', body);
 export const updateLot = (id: string, body: Body) => request<Lot>('PUT', lotAt(id), body);
 export const deleteLot = (id: string) => request<unknown>('DELETE', lotAt(id));
@@ -86,11 +107,12 @@ export const exportUrl = {
 const REFUSED = new Set([
   'not_enough_stock', 'too_much_stock', 'more_than_used', 'confirm_beyond_reservation', 'project_ended', 'item_archived', 'stock_remaining',
   'item_has_history', 'unit_in_use', 'already_reversed', 'already_returned', 'already_received', 'stale', 'invalid_quantity', 'whole_pieces', 'invalid_price',
+  'invalid_barcode', 'invalid_url', 'not_allowed', 'too_many', 'draft_expired', 'invalid_picture', 'picture_too_large',
 ]);
 
 /** What went wrong, in words for the person. */
-export function explain(error: unknown, t: Translate): string {
-  if (isUnreachable(error)) return t('stockUnsure');
+export function explain(error: unknown, t: Translate, unreachable = 'stockUnsure'): string {
+  if (isUnreachable(error)) return t(unreachable);
   if (error instanceof ApiError && error.code === 'operation_reused') return t('stockError_stale');
   if (error instanceof ApiError && REFUSED.has(error.code)) return t(`stockError_${error.code}`);
   return t('projectActionFailed');

@@ -323,11 +323,11 @@ class ProjectTests(StorageCase):
 
     def test_fresh_and_unknown_databases(self):
         self.start()
-        self.assertEqual([row["version"] for row in self.dump()["schema_migrations"]], [1, 2])
+        self.assertEqual([row["version"] for row in self.dump()["schema_migrations"]], [1, 2, 3])
         self.assertFalse((self.data / "backups").exists())
         for sql, message in (
             ("UPDATE schema_migrations SET checksum='edited'", "differs from the one already applied"),
-            ("INSERT INTO schema_migrations VALUES (3,'v0003_future','x','2027-01-01','','{}')", "newer Stitch Studio"),
+            ("INSERT INTO schema_migrations VALUES (4,'v0004_future','x','2027-01-01','','{}')", "newer Stitch Studio"),
         ):
             with closing(sqlite3.connect(self.db)) as conn, conn:
                 conn.execute(sql)

@@ -1,13 +1,18 @@
 """Routes for household stock, project materials and the shopping list."""
 from fastapi import APIRouter
 
-from app.inventory import materials, service, shopping
+from app.inventory import materials, products, service, shopping
 
 router = APIRouter()
 
 router.add_api_route("/api/inventory", service.list_inventory, methods=["GET"])
 router.add_api_route("/api/inventory", service.create_inventory_item, methods=["POST"])
 router.add_api_route("/api/inventory/export.csv", service.export_inventory, methods=["GET"])   # before {item_id}
+router.add_api_route("/api/inventory/barcode", products.find_barcode, methods=["GET"])
+router.add_api_route("/api/inventory/pages", products.read_page, methods=["POST"])
+router.add_api_route("/api/inventory/pages/{draft_id}/picture", products.read_picture, methods=["POST"])
+router.add_api_route("/api/inventory/pictures", products.upload_picture, methods=["POST"])
+router.add_api_route("/api/inventory/pictures/{name}", products.get_picture, methods=["GET"])
 router.add_api_route("/api/inventory/movements/{movement_id}/reverse", service.reverse_movement, methods=["POST"])
 router.add_api_route("/api/inventory/{item_id}", service.get_inventory_item, methods=["GET"])
 router.add_api_route("/api/inventory/{item_id}", service.update_inventory_item, methods=["PUT"])

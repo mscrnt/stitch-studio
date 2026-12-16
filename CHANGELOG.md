@@ -4,6 +4,11 @@
 
 ### Added
 
+- Scan EAN and UPC barcodes with the camera, a photo or by typing the number. The app
+  looks in the stash first, and scanning never changes the stock. Pictures are read on the device.
+- Links to shop pages. On request the app reads a page and suggests the details and a picture;
+  you review them before saving. The shop's price is kept apart from what you paid.
+- Pictures in the stash.
 - Household stash for yarn lots, hooks, tools and supplies, with exact amounts, units, dye
   lots, places, prices with currency, and a history in which every change can be undone.
 - Materials per project: hold yarn without using it, record use, give back leftovers, and
@@ -62,6 +67,8 @@
 
 ### Fixed
 
+- The old yarn import from a link works again and shows its picture. The server now connects only
+  to the address it has checked, and a deliberately broken page can no longer stop it.
 - The calculator for even decreases gave instructions that did not add up.
 - PDFs that use Helvetica, Times or Courier without embedding them no longer show
   blank pages. Symbol and ZapfDingbats remain unsupported.

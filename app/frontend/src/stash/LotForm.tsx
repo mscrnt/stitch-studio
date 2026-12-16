@@ -1,30 +1,52 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { ImagePlus, ScanBarcode, Trash2 } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { ApiError } from '../projects/api.ts';
+import { fill } from '../projects/text.ts';
 import { fetchYarns } from '../utils/api.js';
-import { CURRENCIES, createLot, updateLot, useSaving, type Lot, type LotType, type Unit } from './api.ts';
-import { AmountInput, CATEGORIES, Field, FormDialog, UnitSelect, isAmount, plain } from './parts.tsx';
+import {
+  CURRENCIES, createLot, explain, pictureUrl, sendPicture, updateLot, useSaving, type Choice, type Lot, type LotType, type Page, type Unit,
+} from './api.ts';
+import { TYPE_NAMES, readings, type Barcode, type BarcodeType } from './barcode.ts';
+import PageImport from './PageImport.tsx';
+import ScanDialog from './ScanDialog.tsx';
+import { AmountInput, CATEGORIES, Field, FormDialog, PHOTO_TYPES, UnitSelect, isAmount, plain } from './parts.tsx';
 
 interface Label { id: string; name: string; colours: { id: string; name: string }[] }
 export const WEIGHT_CLASSES = ['0', '1', '2', '3', '4', '5', '6', '7'];
 const TEXTS = ['name', 'brand', 'colour', 'dye_lot', 'fibre', 'location', 'barcode', 'purchase_date', 'notes'] as const;
 const MEASURES = ['skein_weight', 'skein_length', 'gauge_stitches', 'gauge_rows', 'hook_size'] as const;
+/** What a page can suggest, under the names that this form uses. Its price is not among them: nobody has paid it. */
+const SUGGESTED = ['name', 'brand', 'colour', 'fibre', 'weight_class', 'skein_weight', 'skein_length', 'hook_size', 'barcode'] as const;
+/** What another lot of the same product shares with this one. The rest, like its dye lot, has to be looked at. */
+const SHARED = ['name', 'brand', 'colour', 'fibre', ...MEASURES, 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id', 'barcode', 'barcode_type'];
 const PRICE = /^\d{1,9}([.,]\d{1,2})?$/;
 
 /** Adds a lot, or changes how one is described. Its quantity changes through the stock actions only. */
-export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }: {
-  lot?: Lot; type?: LotType; onClose: () => void; onSaved: (lot: Lot) => void;
+export default function LotForm({ lot, type: first = 'yarn', like, barcode, onClose, onSaved, onOpen }: {
+  lot?: Lot; type?: LotType; like?: Lot; barcode?: Barcode; onClose: () => void; onSaved: (lot: Lot) => void; onOpen?: (id: string) => void;
 }) {
   const { t } = useApp();
   const { save, busy, unsure, error, setError } = useSaving(t);
   const [type, setType] = useState<LotType>(lot?.type ?? first);
-  const [unit, setUnit] = useState<Unit>(lot?.unit ?? (first === 'yarn' ? 'skein' : 'each'));
+  const [unit, setUnit] = useState<Unit>(lot?.unit ?? like?.unit ?? (first === 'yarn' ? 'skein' : 'each'));
   const [quantity, setQuantity] = useState('');
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(
-    [...TEXTS, ...MEASURES, 'price', 'currency', 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id']
-      .map(key => [key, String(lot?.[key as keyof Lot] ?? '')])));
+  /** taken: the fields that hold a page's suggestion. Whatever a person does to a field makes it theirs, also when the value is the same. */
+  const [{ values, taken }, setForm] = useState<{ values: Record<string, string>; taken: string[] }>(() => ({ taken: [], values: Object.fromEntries(
+    [...TEXTS, ...MEASURES, 'price', 'currency', 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id', 'barcode_type']
+      .map(key => [key, String((lot ?? (SHARED.includes(key) ? like : undefined))?.[key as keyof Lot]
+        ?? (key === 'barcode' ? barcode?.digits : key === 'barcode_type' ? barcode?.type : undefined) ?? '')])) }));
+  const [link, setLink] = useState(lot?.product?.url ?? like?.product?.url ?? '');
+  const [page, setPage] = useState<Page | null>(null);
+  const [choice, setChoice] = useState<number | null>(null);
+  const [picture, setPicture] = useState(lot?.picture ?? '');
+  const [pagePicture, setPagePicture] = useState('');
+  const [pictureNote, setPictureNote] = useState('');
+  const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Label[]>([]);
-  const set = (key: string) => (value: string) => setValues(current => ({ ...current, [key]: value }));
+  const write = (changes: Record<string, string>) => setForm(current => ({
+    values: { ...current.values, ...changes }, taken: current.taken.filter(key => !(key in changes)) }));
+  const set = (key: string) => (value: string) => write({ [key]: value });
 
   useEffect(() => {
     if (type === 'yarn') fetchYarns().then(setLabels, () => undefined);   // only a shortcut for what can be typed
@@ -33,14 +55,46 @@ export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }:
   const chooseType = (next: LotType) => {
     setType(next);
     setUnit(next === 'yarn' ? 'skein' : 'each');
-    setValues(current => ({ ...current, category: next === 'tool' ? 'hook' : next === 'supply' ? 'stuffing' : '' }));
+    write({ category: next === 'tool' ? 'hook' : next === 'supply' ? 'stuffing' : '' });
   };
-  useEffect(() => { if (!lot && first !== 'yarn') chooseType(first); }, []);
+  useEffect(() => { if (!lot && !like && first !== 'yarn') chooseType(first); }, []);
 
   const chooseLabel = (id: string) => {
     const label = labels.find(item => item.id === id);
-    setValues(current => ({ ...current, yarn_id: id, yarn_colour_id: '', name: current.name || label?.name || '' }));
+    write({ yarn_id: id, yarn_colour_id: '', ...(!values.name && label ? { name: label.name } : {}) });
   };
+
+  const said: Partial<Choice> = page && choice !== null ? page.choices[choice]! : {};
+  /** Fills what is empty or what a page filled before. What a person wrote stays, and the page's word is shown next to it. */
+  const choose = (next: number, from: Page) => {
+    const now = from.choices[next]!;
+    setChoice(next);
+    setForm(current => {
+      const open = SUGGESTED.filter(key => !current.values[key] || current.taken.includes(key));
+      const filled = { ...current.values, ...Object.fromEntries(open.map(key => [key, now[key] ?? ''])) };
+      if (open.includes('barcode')) filled.barcode_type = now.barcode_type ?? '';
+      return { values: filled, taken: open.filter(key => now[key]) };
+    });
+    setPicture(current => (current === pagePicture ? '' : current));
+    setPagePicture('');
+  };
+  const pageRead = (next: Page) => { setPage(next); setChoice(null); if (next.chosen !== null) choose(next.chosen, next); };
+  const addPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setPictureNote(t('loading'));
+    sendPicture(file).then(answer => { setPicture(answer.picture); setPictureNote(''); }, reason => setPictureNote(explain(reason, t, 'pageNoAnswer')));
+  };
+  /** Says that a value is only suggested, or what the page says instead. */
+  const hint = (key: string) => {
+    const word = said[key as keyof Choice];
+    return taken.includes(key) ? t('pageSuggested') : !word || key === 'variant' || word === values[key] ? undefined : fill(t('pageSays'), { value: word });
+  };
+  const digits = values.barcode!.replace(/[ -]/g, '');
+  const readAs = readings(digits, (values.barcode_type || undefined) as BarcodeType | undefined);
+  const barcodeHint = hint('barcode') ?? (readAs.length === 1 ? TYPE_NAMES[readAs[0]!.type]
+    : !readAs.length && /^(\d{8}|\d{12,13})$/.test(digits) ? t('barcodeUnusual') : undefined);
 
   const isHook = type === 'tool' && values.category === 'hook';
   const measures = type === 'yarn' ? ['skein_weight', 'skein_length', 'gauge_stitches', 'gauge_rows'] : isHook ? ['hook_size'] : [];
@@ -53,6 +107,8 @@ export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }:
       ...Object.fromEntries(TEXTS.map(key => [key, values[key]])),
       ...Object.fromEntries(MEASURES.map(key => [key, measures.includes(key) ? plain(values[key]!) || null : null])),
       hook_type: isHook ? values.hook_type : '', weight_class: type === 'yarn' ? values.weight_class : '',
+      barcode_type: readAs.length === 1 ? readAs[0]!.type : '', picture,
+      product: link.trim() ? { url: link.trim(), ...(page && choice !== null ? { draft_id: page.draft_id, choice } : {}) } : null,
       yarn_id: type === 'yarn' ? values.yarn_id || null : null, yarn_colour_id: type === 'yarn' ? values.yarn_colour_id || null : null,
     };
     const saved = await save(operation_id => (lot ? updateLot(lot.id, { ...body, version: lot.version })
@@ -62,10 +118,10 @@ export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }:
   };
 
   const text = (key: typeof TEXTS[number], label: string, more: object = {}) => (
-    <Field label={t(label)}><input value={values[key]} maxLength={key === 'dye_lot' ? 100 : key === 'barcode' ? 64 : 200}
+    <Field label={t(label)} hint={key === 'barcode' ? barcodeHint : hint(key)}><input value={values[key]} maxLength={key === 'dye_lot' ? 100 : key === 'barcode' ? 64 : 200}
       onChange={event => set(key)(event.target.value)} {...more} /></Field>
   );
-  const measure = (key: string, label: string) => <AmountInput label={t(label)} value={values[key]!} onChange={set(key)} t={t} />;
+  const measure = (key: string, label: string) => <AmountInput label={t(label)} value={values[key]!} onChange={set(key)} t={t} hint={hint(key)} />;
   const label = labels.find(item => item.id === values.yarn_id);
 
   return (
@@ -79,6 +135,9 @@ export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }:
         </div>
       )}
       <div className="stash-form">
+        <PageImport url={link} page={page} choice={choice} onUrl={url => { setLink(url); setPage(null); setChoice(null); }} onPage={pageRead}
+          onChoice={next => choose(next, page!)} onPicture={name => { setPagePicture(name); setPicture(current => current || name); }}
+          onName={set('name')} onOpen={onOpen} />
         {type === 'yarn' && labels.length > 0 && (
           <Field label={t('stashLabel')} hint={t('stashLabelHint')}>
             <select value={values.yarn_id} onChange={event => chooseLabel(event.target.value)}>
@@ -112,7 +171,7 @@ export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }:
         {type === 'yarn' && text('dye_lot', 'stashDyeLot')}
         {type === 'yarn' && text('fibre', 'stashFibre')}
         {type === 'yarn' && (
-          <Field label={t('stashWeightClass')}>
+          <Field label={t('stashWeightClass')} hint={hint('weight_class')}>
             <select value={values.weight_class} onChange={event => set('weight_class')(event.target.value)}>
               <option value="">{t('stashUnknown')}</option>
               {WEIGHT_CLASSES.map(item => <option key={item} value={item}>{t(`weightClass_${item}`)}</option>)}
@@ -144,13 +203,32 @@ export default function LotForm({ lot, type: first = 'yarn', onClose, onSaved }:
           </span>
         </Field>
         {text('location', 'stashLocation')}
-        {text('barcode', 'stashBarcode', { inputMode: 'numeric' })}
+        <div className="stash-scan">
+          {text('barcode', 'stashBarcode', {
+            onChange: (event: ChangeEvent<HTMLInputElement>) => write({ barcode: event.target.value, barcode_type: '' }) })}
+          <button type="button" className="project-icon-button" aria-label={t('scanTitle')} onClick={() => setScanning(true)}><ScanBarcode size={22} /></button>
+        </div>
         {text('purchase_date', 'purchaseDate', { type: 'date' })}
+        <div className="stash-wide lot-photo">
+          {picture && <img src={pictureUrl(picture)} alt={t('stashPicture')} />}
+          <div>
+            <strong>{t('stashPicture')}</strong>
+            {(pictureNote || (picture && picture === pagePicture)) && <small role="status">{pictureNote || t('pageSuggested')}</small>}
+            <div className="lot-actions">
+              <label className="project-button scan-file"><ImagePlus size={16} /> {t('stashPhoto')}<input type="file" accept={PHOTO_TYPES} onChange={addPhoto} /></label>
+              {picture && <button type="button" className="project-button" onClick={() => setPicture('')}><Trash2 size={16} /> {t('stashPhotoRemove')}</button>}
+            </div>
+          </div>
+        </div>
         <div className="stash-wide">
           <Field label={t('inventoryNotes')}><textarea rows={3} maxLength={10000} value={values.notes} onChange={event => set('notes')(event.target.value)} /></Field>
         </div>
       </div>
       <p className="project-hint">{t('stashUnknownHint')}</p>
+      {scanning && <ScanDialog onClose={() => setScanning(false)} onFound={found => {
+        setScanning(false);
+        write({ barcode: found.digits, barcode_type: found.type });
+      }} />}
     </FormDialog>
   );
 }

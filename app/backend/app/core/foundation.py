@@ -43,7 +43,7 @@ import sqlite3
 # CSP for HTML pages: allow own assets + Google Fonts. Strict for API responses.
 _CSP_HTML = (
     "default-src 'self'; "
-    "script-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval'; "   # compiled WebAssembly for the barcode reader; text is still never run as a script
     "style-src 'self' 'unsafe-inline'; "
     "font-src 'self'; "
     "img-src 'self' data: blob:; "
@@ -58,7 +58,7 @@ def _apply_security_headers(response, is_html=False):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = f"camera=({'self' if is_html else ''}), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"] = _CSP_HTML if is_html else _CSP_API
     response.headers["Server"] = "webserver"
     return response
@@ -158,31 +158,6 @@ def _get_client_ip(request: Request) -> str:
         if forwarded:
             return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
-
-def _blocked_outbound_ip(ip: ipaddress._BaseAddress) -> bool:
-    metadata = ipaddress.ip_address("169.254.169.254")
-    return (
-        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
-        or ip.is_multicast or ip.is_unspecified or ip == metadata
-    )
-
-def _validate_public_url(url: str) -> str:
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise HTTPException(status_code=400, detail="Valid http/https URL required")
-    try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port, type=socket.SOCK_STREAM)
-    except socket.gaierror:
-        raise HTTPException(status_code=400, detail="URL host could not be resolved")
-    addresses = {info[4][0] for info in infos}
-    for addr in addresses:
-        try:
-            ip = ipaddress.ip_address(addr)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="URL not allowed")
-        if _blocked_outbound_ip(ip):
-            raise HTTPException(status_code=400, detail="URL not allowed")
-    return url
 
 # ── Auth log — fail2ban and admin audit ──────────────────────────────────────
 # Writes AUTH_FAIL / AUTH_OK events to the configured log directory.

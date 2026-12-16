@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation, projects and offline use (ST-001 to ST-003), in development.** Not yet released, not
+**Status: foundation, projects, offline use and stash (ST-001 to ST-004A), in development.** Not yet released, not
 deployed, and not approved for public exposure. See [limitations](#current-limitations).
 
 ## Run it
@@ -22,7 +22,7 @@ at least 12 characters.
 To change the port, address or storage, copy `.env.example` to `.env` and edit
 it. By default the app is reachable only from the same computer; set
 `STITCH_BIND=0.0.0.0` to use it from a phone on your home network. Offline use on
-a phone also needs [https](#use-without-a-connection).
+a phone, and scanning with its camera, also need [https](#use-without-a-connection).
 
 | Task | Command |
 |---|---|
@@ -36,7 +36,8 @@ a phone also needs [https](#use-without-a-connection).
 
 Everything persistent is under `/data`: `recipes.db`, `recipes/` (original
 files), `revisions/` (the pattern versions that projects keep), `backups/`
-(databases saved before an upgrade), `yarns/`, `branding/` and `logs/`. The rest of the container is read-only.
+(databases saved before an upgrade), `stock/` (pictures in the stash), `yarns/`,
+`branding/` and `logs/`. The rest of the container is read-only.
 
 The process runs as UID:GID `99:100` (Unraid's `nobody:users`) from the start.
 It never runs as root and never changes file ownership. A Docker volume works
@@ -162,12 +163,39 @@ The status next to the project tells you where your work is:
   else who signs in on that browser can see or send them.
 - A new app version waits until you choose **Update now**, and keeps unsent changes.
 
+## Scan barcodes and use shop links
+
+**Scan barcode** in the inventory reads EAN-13, EAN-8, UPC-A and UPC-E with the camera,
+from a photo, or from the number you type. It looks in your own stash first. If the
+product is there, you can open it, record that you bought more, or add another dye lot.
+If not, the number goes into a new entry.
+
+- Scanning never changes your stock. Only a purchase you enter and confirm does.
+- The picture is read on your device. It is not sent anywhere, and no lookup service is
+  asked: a barcode the app has not seen before is only a number.
+- The camera needs `https`, or `localhost` on the computer that runs the app. Photos and
+  typing work everywhere. The camera goes off when a code is read, and when you close or
+  leave the page.
+
+**Link to the product** in an entry keeps the address of a shop's page. Press **Read the
+page** and the server fetches that one page and suggests name, brand, colour, fibre,
+weight, length, barcode and picture. You check and correct them; nothing is
+saved before you save. What you typed yourself is kept, and the page's value is shown next
+to it. The shop's price is kept with the date as the shop's price, never as what you paid.
+
+How much a page says depends on the shop. If it refuses programs or states no product
+data, the link is kept and you fill in the rest; a page's title can be taken over as the
+name. The app does not work around a refusal, sign in to shops or buy anything.
+
 ## Privacy
 
 - Patterns, files and all other personal data require signing in. Without it, only
   first-time setup, sign-in, sign-out, password-reset requests, the health check
   and the app's name and icons answer.
 - The app makes no network connections on its own. Fonts and icons are bundled.
+- A shop's page and picture are fetched only when you ask for them. The shop sees the
+  server's internet address and the page you asked for, but no name, cookie or stock. Addresses
+  inside your own network are refused.
 - AI text recognition is off and hidden. `STITCH_AI_ENABLED=true` only reveals
   its settings; an administrator must still configure and enable a provider.
 - Password-reset mail is sent only if an administrator configures SMTP.
@@ -213,12 +241,14 @@ pattern, restarts and recreates the container in a real browser. It uses
 throwaway storage and its own image name, and never reads your `.env`. The second
 command does the same for the stash, materials, shopping list and calculators. The third
 checks offline use: lost connections and answers, two windows and devices,
-expired sign-ins, signing out, full storage and app updates:
+expired sign-ins, signing out, full storage and app updates. The fourth checks barcodes and
+shop links, with a film instead of a camera and a pretend shop on a closed network:
 
 ```sh
 python scripts/smoke_compose.py --output smoke-output
 python scripts/smoke_compose.py --suite stock --output smoke-output
 python scripts/smoke_compose.py --suite offline --output smoke-output
+python scripts/smoke_compose.py --suite scan --output smoke-output
 ```
 
 ## Current limitations
@@ -238,7 +268,13 @@ python scripts/smoke_compose.py --suite offline --output smoke-output
   there is is refused instead of stopping at zero, and an entry with a history is archived
   instead of deleted. What a project uses is recorded at the project.
 - UK hook numbers are listed only where a readable source was found (2.25 to 6 mm). Yarn
-  estimates assume simple shapes and one even fabric. Barcodes are stored, not scanned.
+  estimates assume simple shapes and one even fabric.
+- Scanning was tested in desktop Chromium at phone size, with drawn barcodes and a film as
+  the camera. It was not yet tried on a real Android phone or iPhone, or on real labels.
+- Shop links read the product data that a page itself publishes (JSON-LD or OpenGraph). Pages
+  that publish it another way or build it with scripts give little or nothing. Checked on
+  2026-12-15 with four Michaels and three Amazon products: Michaels refuses programs, and
+  Amazon's pages state no such data, so only the link is kept, with Amazon's page title.
 - Any signed-in household member can see, edit and delete every pattern. Finer
   permissions are ST-006.
 - The ZIP export holds every user's data, so only administrators can make it. It is

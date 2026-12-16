@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, ArchiveRestore, Pencil, Plus, Scale, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ExternalLink, Pencil, Plus, Scale, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import {
   CURRENCIES, addEntry, archive, buy, correct, deleteLot, history, loadLot, matches, review, undo, useSaving, type Lot, type Match, type Movement,
 } from './api.ts';
+import { TYPE_NAMES } from './barcode.ts';
 import LotForm from './LotForm.tsx';
 import { AmountInput, Field, FormDialog, Picture, amount, describe, isAmount, money, number, plain } from './parts.tsx';
 
 /** A quantity with its sign, so that nobody has to guess what a correction does. */
-function StockDialog({ lot, kind, onClose, onSaved }: { lot: Lot; kind: 'purchase' | 'correction'; onClose: () => void; onSaved: (lot: Lot) => void }) {
+export function StockDialog({ lot, kind, onClose, onSaved }: { lot: Lot; kind: 'purchase' | 'correction'; onClose: () => void; onSaved: (lot: Lot) => void }) {
   const { t, language } = useApp();
   const { save, busy, unsure, error } = useSaving(t);
   const [quantity, setQuantity] = useState('');
@@ -112,6 +113,22 @@ function Matches({ lot, onOpen }: { lot: Lot; onOpen: (id: string) => void }) {
   );
 }
 
+/** The shop's page, and what it said on one day. That is kept apart from what the household recorded itself. */
+function ProductPage({ product: { url, read_at, page }, t, language }: { product: NonNullable<Lot['product']>; t: Translate; language: string }) {
+  const said = [page.name, page.variant, page.sku].filter(Boolean).join(' · ');
+  return (
+    <section className="lot-page">
+      <h3>{t('pageTitle')}</h3>
+      {/^https?:/i.test(url) && (
+        <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><ExternalLink size={16} /> {fill(t('pageOpen'), { site: page.site || new URL(url).hostname })}</a>
+      )}
+      {read_at ? <p>{fill(t('pageSaid'), { date: formatDate(read_at, language) })} {said}{page.price && ` — ${money(page.price, page.currency ?? '', language)}`}</p>
+        : <p className="project-hint">{t('pageNeverRead')}</p>}
+      {page.price && <p className="project-hint">{t('pagePriceNote')}</p>}
+    </section>
+  );
+}
+
 export default function LotDetail({ id, onClose, onChanged, onOpen }: {
   id: string; onClose: () => void; onChanged: () => void; onOpen: (id: string) => void;
 }) {
@@ -145,7 +162,7 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
     ['stashGaugeStitches', lot.gauge_stitches && number(lot.gauge_stitches, language)], ['stashGaugeRows', lot.gauge_rows && number(lot.gauge_rows, language)],
     ['stashHookSize', lot.hook_size && number(lot.hook_size, language)], ['stashHookType', lot.hook_type && t(`hookType_${lot.hook_type}`)],
     [lot.type === 'yarn' ? 'pricePerSkein' : 'stashPriceEach', lot.price && money(lot.price, lot.currency, language)], ['stashOldPrice', lot.purchase_price],
-    ['purchaseDate', lot.purchase_date], ['purchaseNote', lot.purchase_note], ['stashLocation', lot.location], ['stashBarcode', lot.barcode],
+    ['purchaseDate', lot.purchase_date], ['purchaseNote', lot.purchase_note], ['stashLocation', lot.location], ['stashBarcode', lot.barcode && lot.barcode + (lot.barcode_type ? ` (${TYPE_NAMES[lot.barcode_type]})` : '')],
   ];
   const missing = lot.type === 'yarn' ? facts.filter(([label, value]) => !value && /Skein|Fibre|WeightClass|Gauge/.test(label)) : [];
   const empty = Number(lot.on_hand) === 0;
@@ -184,6 +201,7 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
         </dl>
         {missing.length > 0 && <p className="project-hint">{t('stashMissing')} {missing.map(([label]) => t(label)).join(', ')}</p>}
         {lot.notes && <p className="lot-notes">{lot.notes}</p>}
+        {lot.product && <ProductPage product={lot.product} t={t} language={language} />}
         <section>
           <h3>{t('inventoryLog')}</h3>
           {!log.length && <p>{t('logEmpty')}</p>}

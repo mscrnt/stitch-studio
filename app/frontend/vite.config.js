@@ -26,7 +26,8 @@ function serviceWorker() {
       const files = {};
       for (const name of all) {
         // Every browser with service workers reads woff2, so the older copies of the same fonts are not needed.
-        if (extras.includes(name) || (name.endsWith('.woff') && modern.has(font(name)))) continue;
+        // Scanning ends in the stash, which needs a connection, so a device does not have to keep the barcode reader.
+        if (extras.includes(name) || name.endsWith('.wasm') || (name.endsWith('.woff') && modern.has(font(name)))) continue;
         files[`/${name}`] = createHash('sha256').update(readFileSync(path.join(outDir, name))).digest('hex');
       }
       const source = readFileSync(path.resolve('src/offline/worker.ts'), 'utf8');

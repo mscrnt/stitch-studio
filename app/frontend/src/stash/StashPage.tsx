@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Calculator, Download, Package, Plus, ShoppingBasket } from 'lucide-react';
+import { Calculator, Download, Package, Plus, ScanBarcode, ShoppingBasket } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { fetchYarns, yarnImageUrl } from '../utils/api.js';
 import { exportUrl, listLots, type Lot, type LotType } from './api.ts';
+import type { Barcode } from './barcode.ts';
+import FoundDialog from './FoundDialog.tsx';
 import LotDetail from './LotDetail.tsx';
 import LotForm from './LotForm.tsx';
+import ScanDialog from './ScanDialog.tsx';
 import { CATEGORIES, Picture, amount } from './parts.tsx';
 
 export type StashView = 'inventory' | 'shopping' | 'calculators';
@@ -60,6 +63,9 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
   const [state, setState] = useState('');
   const [opened, setOpened] = useState('');
   const [adding, setAdding] = useState<LotType | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<Barcode>();
+  const [like, setLike] = useState<Lot>();
   const turn = useRef(0);
 
   useEffect(() => { if (addRequest) setAdding(addRequest.type === 'yarn' ? 'yarn' : 'tool'); }, [addRequest]);
@@ -77,6 +83,9 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
   }, [load, refreshKey, online]);
   useEffect(() => () => { turn.current = -1; }, []);
 
+  /** Leaves scanning and adding behind. The list is read again, because an answer that was lost may have added something. */
+  const done = () => { setAdding(null); setScanned(undefined); setLike(undefined); load(); };
+  const show = (id: string) => { done(); setOpened(id); };
   const stocked = new Set(lots?.map(lot => lot.yarn_id));
   const onlyLabels = state || category ? [] : labels.filter(label => !stocked.has(label.id));
   const filtered = Boolean(search || type || category || state);
@@ -86,7 +95,10 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
       <StashTabs view="inventory" onNavigate={onNavigate} />
       <header className="projects-head">
         <div><h1>{t('inventoryViewTitle')}</h1><p>{t('stashIntro')}</p></div>
-        <button type="button" className="project-button project-button--main" disabled={!online} onClick={() => setAdding(type || 'yarn')}><Plus size={18} /> {t('stashAdd')}</button>
+        <div className="lot-actions">
+          <button type="button" className="project-button" disabled={!online} onClick={() => setScanning(true)}><ScanBarcode size={18} /> {t('scanTitle')}</button>
+          <button type="button" className="project-button project-button--main" disabled={!online} onClick={() => setAdding(type || 'yarn')}><Plus size={18} /> {t('stashAdd')}</button>
+        </div>
       </header>
       <div className="stash-filters">
         <input type="search" value={search} placeholder={t('stashSearch')} aria-label={t('stashSearch')} onChange={event => setSearch(event.target.value)} />
@@ -127,7 +139,10 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
         </section>
       )}
       {opened && <LotDetail key={opened} id={opened} onClose={() => setOpened('')} onChanged={load} onOpen={setOpened} />}
-      {adding && <LotForm type={adding} onClose={() => { setAdding(null); load(); }} onSaved={lot => { setAdding(null); load(); setOpened(lot.id); }} />}
+      {scanning && <ScanDialog onClose={() => setScanning(false)} onFound={barcode => { setScanning(false); setScanned(barcode); }} />}
+      {scanned && !adding && <FoundDialog barcode={scanned} onClose={done} onScanAgain={() => { done(); setScanning(true); }} onOpen={show}
+        onAdd={lot => { setLike(lot); setAdding(lot?.type ?? (type || 'yarn')); }} />}
+      {adding && <LotForm type={adding} like={like} barcode={scanned} onClose={done} onSaved={lot => show(lot.id)} onOpen={show} />}
     </div>
   );
 }

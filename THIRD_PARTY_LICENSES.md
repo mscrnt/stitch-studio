@@ -26,6 +26,9 @@ actual shipped packages and record native package versions/source packages.
 | Knitting Library source | pinned commit above | MIT; full original notice in LICENSE |
 | react-pdf | 10.4.1 | MIT; preserve package notice |
 | pdfjs-dist | 5.4.296 | Apache-2.0; retain license and applicable notices |
+| zxing-wasm | 3.1.9 | MIT; retain notice. Barcode reader, shipped as its own `.wasm` file |
+| zxing-cpp | compiled into zxing-wasm 3.1.9 | Apache-2.0; retain license and applicable notices. Only the reading part is used, without zint |
+| @types/emscripten | 1.41.6 | MIT; types only, not shipped |
 | lucide-react | 0.379.0 | ISC; retain copyright/permission notice |
 | DM Sans / Playfair Display (@fontsource) | 5.2.8 | OFL-1.1; retain font licenses and any reserved-name conditions |
 | font-liberation | image package snapshot | OFL-1.1; preserve font license |

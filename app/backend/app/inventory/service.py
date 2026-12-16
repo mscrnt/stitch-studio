@@ -10,7 +10,7 @@ import uuid
 from fastapi import Body, Depends, Response
 
 from app.auth.service import get_current_user
-from app.inventory import stock
+from app.inventory import barcodes, links, pictures, stock
 from app.inventory.stock import fail, now, show
 from app.projects.service import _fields, _integer, _text, database
 
@@ -22,7 +22,7 @@ TEXTS = {"name": 200, "brand": 200, "colour": 200, "dye_lot": 100, "fibre": 200,
          "purchase_date": 40, "purchase_price": 100, "purchase_note": 2000, "notes": 10_000}
 CHOICES = {"category": CATEGORIES, "hook_type": HOOK_TYPES, "weight_class": WEIGHT_CLASSES}
 MEASUREMENTS = ("skein_weight", "skein_length", "gauge_stitches", "gauge_rows", "hook_size")
-DETAILS = {*TEXTS, *CHOICES, *MEASUREMENTS, "yarn_id", "yarn_colour_id", "price", "currency"}
+DETAILS = {*TEXTS, *CHOICES, *MEASUREMENTS, "barcode_type", "yarn_id", "yarn_colour_id", "price", "currency", "picture", "product"}
 
 
 # ── Reading ──────────────────────────────────────────────────────────────────
@@ -34,13 +34,14 @@ def public(conn, row) -> dict:
                          (row["id"],)).fetchone()
     return {
         **{key: row[key] for key in ("id", "type", "yarn_id", "yarn_colour_id", "archived_at", "created_date", "version",
-                                     *TEXTS, *CHOICES)},
+                                     "barcode_type", "picture", *TEXTS, *CHOICES)},
         **{key: show(row[key]) for key in MEASUREMENTS},
         "price": stock.show_price(row["price_minor"]), "currency": row["price_currency"], "reusable": stock.is_reusable(row),
         **stock.levels(row),
         "quantity": show(row["on_hand"]),   # the old name for on_hand: the same number, never another one
         "yarn_name": yarn["name"] if yarn else "", "yarn_image": bool(yarn and yarn["image_path"]),
         "colour_name": colour["name"] if colour else "", "colour_image_path": colour["image_path"] if colour else "",
+        "product": links.saved(conn, row["id"]),
         "review": dict(issue) if issue else None,
     }
 
@@ -121,6 +122,13 @@ def _details(conn, data: dict, type: str) -> dict:
     for key, limit in TEXTS.items():
         if key in data:
             values[key] = _text("" if data[key] is None else data[key], key, limit, required=key == "name").strip()
+    if "barcode" in values:
+        kind = data.get("barcode_type") or ""
+        found = barcodes.readings(values["barcode"], kind) if kind in ("", *barcodes.TYPES) else []
+        if kind and not found:
+            fail(400, "invalid_barcode", "These digits do not fit this type of barcode", field="barcode")
+        # Other notes in this field are fine too, and eight digits can be two different codes: then nobody has said which.
+        values["barcode_type"] = found[0].type if len(found) == 1 else ""
     for key, allowed in CHOICES.items():
         if key in data:
             if (data[key] or "") not in allowed:
@@ -168,21 +176,29 @@ def create_inventory_item(body: dict = Body(...), current_user: dict = Depends(g
     _text(body.get("name"), "name", TEXTS["name"], required=True)
     request_id = _request_id(body)
     item_id = stock.new_id(request_id)   # the same request finds the same lot again
+    link = links.wanted(body["product"]) if "product" in body else None
     with database(write=True) as conn:
         values = _details(conn, body, type)
-        if not stock.begin(conn, current_user, request_id, item_id, "create", type, unit, amount, sorted(values.items())):
+        # A request from before these fields existed keeps its fingerprint.
+        facts = [item for item in sorted(values.items()) if item[0] != "barcode_type" or body.get("barcode_type")]
+        extra = [[key, body[key]] for key in ("picture", "product") if body.get(key)]
+        if not stock.begin(conn, current_user, request_id, item_id, "create", type, unit, amount, facts, *extra):
             stamp = now()
-            values = {"id": item_id, "type": type, "unit": unit, "created_date": stamp, "updated_at": stamp, **values}
+            values = {"id": item_id, "type": type, "unit": unit, "created_date": stamp, "updated_at": stamp, **values,
+                      "picture": pictures.choose(conn, current_user, body.get("picture"))}
             conn.execute(f"INSERT INTO inventory_items ({','.join(values)}) VALUES ({','.join('?' * len(values))})",
                          tuple(values.values()))
             if amount:
                 stock.move(conn, current_user, stock.lot(conn, item_id), "opening", amount, request_id)
+            if link:
+                links.save(conn, current_user, item_id, link)
         return public(conn, stock.lot(conn, item_id))
 
 
 def update_inventory_item(item_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Change the description. A quantity is refused here: it changes through movements only."""
     _fields(body, DETAILS | {"type", "unit", "version"})
+    link = links.wanted(body["product"]) if "product" in body else None
     with database(write=True) as conn:
         row = stock.lot(conn, item_id)
         if body.get("type", row["type"]) != row["type"]:
@@ -196,6 +212,11 @@ def update_inventory_item(item_id: str, body: dict = Body(...), current_user: di
             if conn.execute("SELECT 1 FROM stock_movements WHERE item_id=?", (item_id,)).fetchone():
                 fail(409, "unit_in_use", "This lot has a history in its unit. Add a new lot for another unit.")
             values["unit"] = unit
+        if "picture" in body:
+            values["picture"] = pictures.choose(conn, current_user, body["picture"], row["picture"])
+        if "product" in body:
+            links.save(conn, current_user, item_id, link)
+            values.setdefault("picture", row["picture"])   # the link belongs to the lot, so this is a new version of it
         if values:
             conn.execute(f"UPDATE inventory_items SET {','.join(f'{key}=?' for key in values)}, version=version+1, updated_at=? "
                          "WHERE id=?", (*values.values(), now(), item_id))
@@ -387,11 +408,20 @@ STOCK_COLUMNS = {
     "skein_weight_g": "skein_weight", "skein_length_m": "skein_length", "gauge_stitches_per_10cm": "gauge_stitches",
     "gauge_rows_per_10cm": "gauge_rows", "hook_size_mm": "hook_size", "hook_type": "hook_type", "location": "location",
     "barcode": "barcode", "price_per_skein_or_piece": "price", "currency": "currency", "old_price_text": "purchase_price",
-    "purchase_date": "purchase_date", "notes": "notes", "archived_at": "archived_at",
+    "purchase_date": "purchase_date", "notes": "notes", "archived_at": "archived_at", "barcode_type": "barcode_type",
 }
+# What the shop's page said when it was read. Its price is not what was paid.
+PAGE_COLUMNS = {"product_url": "url", "product_page_variant": "variant", "product_page_price": "price", "product_page_currency": "currency",
+                "product_page_read_at": "read_at"}
+
+
+def _page_cells(item: dict) -> list:
+    product = item["product"] or {}
+    return [{**product.get("page", {}), **product}.get(key) for key in PAGE_COLUMNS.values()]
 
 
 def export_inventory(current_user: dict = Depends(get_current_user)):
     with database() as conn:
         items = [public(conn, row) for row in conn.execute(f"{stock.LOT} ORDER BY i.type, i.name, i.id").fetchall()]
-    return as_csv("stitch-studio-stock.csv", STOCK_COLUMNS, ([item[key] for key in STOCK_COLUMNS.values()] for item in items))
+    return as_csv("stitch-studio-stock.csv", [*STOCK_COLUMNS, *PAGE_COLUMNS],
+                  ([item[key] for key in STOCK_COLUMNS.values()] + _page_cells(item) for item in items))

@@ -101,6 +101,7 @@ function useSections(t) {
       items: [
         { key: 'helpS7Intro' },
         { labelKey: 'helpLabelAddingItems',     key: 'helpS7Add' },
+        { labelKey: 'scanTitle',                key: 'helpS7Scan' },
         { labelKey: 'helpLabelAdjustingStock',  key: 'helpS7Adjust' },
         { labelKey: 'helpLabelLinkingProjects', key: 'helpS7Link' },
         { labelKey: 'helpLabelAdjustmentLog',   key: 'helpS7Log' },

@@ -1,6 +1,8 @@
 """Yarn catalogue, colour variants, yarn images, and URL scraping workflows."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core import outbound
+from app.inventory import products
 
 def _yarn_to_dict(row, conn) -> dict:
     d = dict(row)
@@ -336,19 +338,11 @@ async def upload_yarn_image(
 # ── Inventory ─────────────────────────────────────────────────────────────────
 
 
-async def scrape_yarn_url(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
+def scrape_yarn_url(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Fetch a yarn product page and extract key fields.
     Strategy 1: Shopify JSON API  (fast, structured).
     Strategy 2: HTML scraping fallback."""
     url = (body.get("url") or "").strip()
-    url = _validate_public_url(url)
-    parsed = urlparse(url)
-
-    headers = {
-        "User-Agent":      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
-        "Accept-Language": "nb-NO,nb;q=0.9,no;q=0.8,en;q=0.7",
-    }
-
     label_map = {
         "løpelengde": "yardage",  "run length": "yardage",  "meterage": "yardage",  "yardage": "yardage",
         "veiledende pinner": "needles", "anbefalt pinnestørrelse": "needles",
@@ -372,74 +366,56 @@ async def scrape_yarn_url(body: dict = Body(...), current_user: dict = Depends(g
                         result[field] = v.strip()
                         break
 
-    async def _safe_get(client: httpx.AsyncClient, start_url: str, expected: tuple[str, ...]):
-        current = _validate_public_url(start_url)
-        for _ in range(4):
-            resp = await client.get(current, headers=headers)
-            if resp.is_redirect:
-                location = resp.headers.get("location", "")
-                if not location:
-                    raise HTTPException(status_code=502, detail="Redirect missing location")
-                current = _validate_public_url(urljoin(current, location))
-                continue
-            ctype = resp.headers.get("content-type", "").lower()
-            if expected and not any(kind in ctype for kind in expected):
-                raise HTTPException(status_code=415, detail="Unsupported response type")
-            if len(resp.content) > MAX_SCRAPE_BYTES:
-                raise HTTPException(status_code=413, detail="Response too large")
-            return resp
-        raise HTTPException(status_code=400, detail="Too many redirects")
-
-    handle      = parsed.path.strip("/").split("/")[-1].split("?")[0]
-    shopify_url = f"{parsed.scheme}://{parsed.netloc}/products/{handle}.json"
+    def picture(address: str, base: str) -> dict:
+        """A private copy on this server: the page may not load anything from a shop."""
+        try:
+            answer = products.fetch(urljoin(base, address), products.PICTURE_TYPES, products.pictures.MAX_BYTES)
+            name = products.keep_picture(current_user, answer.body)
+        except (outbound.OutboundError, HTTPException):
+            return {}
+        return {"image_url": f"/api/inventory/pictures/{name}"}
 
     # Strategy 1: Shopify JSON API
+    parts = urlparse(url)
+    handle = parts.path.strip("/").split("/")[-1]
     try:
-        async with httpx.AsyncClient(follow_redirects=False, timeout=10) as client:
-            sj = await _safe_get(client, shopify_url, ("application/json", "text/json"))
-        if sj.status_code == 200:
-            product = sj.json().get("product", {})
-            if product.get("title"):
-                result: dict = {"name": product["title"]}
-                if product.get("vendor"):
-                    result["seller"] = product["vendor"]
-                if product.get("body_html"):
-                    soup = BeautifulSoup(product["body_html"], "html.parser")
-                    _parse_specs(soup, result)
-                    plain = _clean(soup.get_text(" "))
-                    if plain:
-                        result["product_info"] = plain[:1000]
-                images = product.get("images", [])
-                if images:
-                    src = re.sub(r"_\d+x\d+(\.[a-z]+)$", r"\1", images[0].get("src", ""))
-                    if src:
-                        result["scraped_image_url"] = src
-                        result["image_url"] = src
-                return result
-    except Exception:
+        answer = products.fetch(f"{parts.scheme}://{parts.netloc}/products/{handle}.json", ("application/json", "text/json"), MAX_SCRAPE_BYTES)
+        product = products.productpage.load_json(answer.body).get("product", {}) if answer.status == 200 else {}
+        if product.get("title"):
+            result: dict = {"name": product["title"]}
+            if product.get("vendor"):
+                result["seller"] = product["vendor"]
+            if product.get("body_html"):
+                soup = BeautifulSoup(product["body_html"], "html.parser")
+                _parse_specs(soup, result)
+                plain = _clean(soup.get_text(" "))
+                if plain:
+                    result["product_info"] = plain[:1000]
+            src = re.sub(r"_\d+x\d+(\.[a-z]+)$", r"\1", (product.get("images") or [{}])[0].get("src") or "")
+            return {**result, **(picture(src, answer.url) if src else {})}
+    except outbound.OutboundError as exc:
+        if exc.code in ("invalid_url", "not_allowed"):
+            raise HTTPException(status_code=400, detail="URL not allowed")
+    except (ValueError, TypeError, AttributeError):
         pass
 
     # Strategy 2: HTML scraping
     try:
-        async with httpx.AsyncClient(follow_redirects=False, timeout=10) as client:
-            resp = await _safe_get(client, url, ("text/html", "application/xhtml+xml"))
-        soup   = BeautifulSoup(resp.text, "html.parser")
-        result = {}
-        h1     = soup.find("h1")
-        if h1:
-            result["name"] = _clean(h1.get_text())
-        _parse_specs(soup, result)
-        meta = soup.find("meta", {"property": "og:image"}) or soup.find("meta", {"name": "og:image"})
-        if meta and meta.get("content"):
-            result["scraped_image_url"] = meta["content"]
-            result["image_url"] = meta["content"]
-        if not result.get("name"):
-            raise HTTPException(status_code=422, detail="Could not extract product name from page")
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Failed to fetch URL: {e}")
+        answer = products.fetch(url, products.PAGE_TYPES, MAX_SCRAPE_BYTES)
+    except outbound.OutboundError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if answer.status != 200:
+        raise HTTPException(status_code=422, detail="The shop did not let this page be read")
+    soup   = BeautifulSoup(answer.body, "html.parser", from_encoding=answer.charset)
+    result = {}
+    h1     = soup.find("h1")
+    if h1:
+        result["name"] = _clean(h1.get_text())
+    if not result.get("name"):
+        raise HTTPException(status_code=422, detail="Could not extract product name from page")
+    _parse_specs(soup, result)
+    meta = soup.find("meta", {"property": "og:image"}) or soup.find("meta", {"name": "og:image"})
+    return {**result, **(picture(meta["content"], answer.url) if meta and meta.get("content") else {})}
 
 # ── Admin: live logs ──────────────────────────────────────────────────────────
 

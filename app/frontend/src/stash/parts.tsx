@@ -6,9 +6,11 @@ import { yarnColourImageUrl, yarnImageUrl } from '../utils/api.js';
 import { getLanguageLocale } from '../utils/translations.js';
 import { useStatus } from '../offline/Offline.tsx';
 import type { Translate } from '../projects/text.ts';
-import type { Amount, Basis, Lot, Unit } from './api.ts';
+import { pictureUrl, type Amount, type Basis, type Lot, type Unit } from './api.ts';
 import './stash.css';
 
+/** What the server can read. Phones turn their own formats into one of these when a page asks for them. */
+export const PHOTO_TYPES = 'image/jpeg,image/png,image/webp';
 export const UNITS: Unit[] = ['g', 'm', 'skein', 'each'];
 export const CATEGORIES = { tool: ['hook', 'needle', 'tool'], supply: ['stuffing', 'eyes', 'notion', 'other'] } as const;
 
@@ -34,7 +36,7 @@ export const describe = (lot: { name: string; brand?: string; colour?: string; c
 
 export function Picture({ lot }: { lot: Lot }) {
   const [failed, setFailed] = useState(false);
-  const source = lot.yarn_id && lot.yarn_colour_id && lot.colour_image_path ? yarnColourImageUrl(lot.yarn_id, lot.yarn_colour_id)
+  const source = lot.picture ? pictureUrl(lot.picture) : lot.yarn_id && lot.yarn_colour_id && lot.colour_image_path ? yarnColourImageUrl(lot.yarn_id, lot.yarn_colour_id)
     : lot.yarn_id && lot.yarn_image ? yarnImageUrl(lot.yarn_id) : null;
   return (
     <span className="lot-picture" aria-hidden="true">

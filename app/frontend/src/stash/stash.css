@@ -63,6 +63,35 @@
 .match-checks [data-check="same"] { background: var(--accent-muted); }
 .match-checks [data-check="different"] { outline: 1px solid var(--rose, #a3566a); }
 
+/* ── Scanning, and a shop's page ── */
+.scan-view { position: relative; overflow: hidden; border-radius: var(--radius); background: #16180f; }
+.scan-view[hidden] { display: none; }
+.scan-view video { display: block; width: 100%; height: min(46dvh, 360px); object-fit: cover; }
+.scan-frame { position: absolute; inset: 26% 8%; border: 3px solid #fff; border-radius: var(--radius-sm); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
+.scan-file { position: relative; }
+.scan-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.scan-file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.found-code strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.lot-matches .found-lot { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+.found-lot > div { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.lot-matches .found-lot .project-button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--border); color: var(--text-primary); }
+.page-import { display: grid; gap: 10px; min-width: 0; }
+.page-import :is(.project-note, .project-question) { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.page-import p { margin: 0; }
+.page-import .project-note .project-button { justify-self: start; }
+.page-import .project-question .project-button { text-align: left; }
+.page-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.page-link .project-button, .stash-scan .project-icon-button { margin-top: 31px; }
+.stash-scan { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
+.stash-scan .project-icon-button { border-color: var(--border); }
+.lot-photo { display: flex; align-items: center; gap: 14px; }
+.lot-photo > div { display: grid; gap: 6px; min-width: 0; }
+.lot-photo img { width: 96px; height: 96px; border-radius: var(--radius-sm); object-fit: cover; }
+.lot-photo small { color: var(--text-secondary); font-size: 14px; }
+.lot-page { display: grid; gap: 6px; justify-items: start; overflow-wrap: anywhere; }
+.lot-page :is(h3, p) { margin: 0; }
+.lot-page a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); }
+
 /* ── Shopping ── */
 .shopping-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
 .shopping-entry .project-check { min-width: 44px; justify-content: center; padding: 0; }
@@ -94,6 +123,8 @@
 .calc-panel a { color: var(--accent); }
 
 @media (max-width: 640px) {
+  .page-link { grid-template-columns: 1fr; }
+  .page-link .project-button { justify-self: start; margin-top: 0; }
   .stash-filters { grid-template-columns: 1fr 1fr; }
   .stash-filters input { grid-column: 1 / -1; }
   .stash-tabs button { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding-inline: 4px; font-size: 14px; overflow-wrap: anywhere; }

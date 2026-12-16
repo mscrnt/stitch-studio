@@ -62,6 +62,14 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
 }
 
+/** Sends a picture. The server looks at the picture itself, whatever its name and type say. */
+export async function upload<T>(path: string, file: Blob): Promise<T> {
+  const body = new FormData();
+  body.append('file', file, 'photo');
+  const response = await call(path, { method: 'POST', body, timeout: 120_000 });
+  return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
+}
+
 export async function fetchAsset(projectId: string, assetId: string, signal: AbortSignal) {
   const response = await call(`${at(projectId)}/assets/${encodeURIComponent(assetId)}`, { signal, timeout: 120_000, cache: 'no-store' });
   try {

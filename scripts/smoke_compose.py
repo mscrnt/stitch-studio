@@ -1,14 +1,16 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|offline] [--part NAME] [--port 18188]
-                                    [--image NAME] [--output DIR] [--keep]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline] [--part NAME] [--port 18188]
+                                    [--image NAME] [--no-build] [--output DIR] [--keep]
 
-Builds the image and runs docker-compose.yml under a throwaway project name, image
-name, environment file and volume; the repository's own .env, data and image are
-never touched. "everyday" drives a browser through setup, import and two projects from
-one pattern, restarts and then recreates the container, and checks everything survived
-and stays private. "stock" does the same for the household stash, project materials, the
-shopping list and the calculators. "offline" checks projects kept on a device: no connection, lost
+Builds the image, or with --no-build tests the one that is there, and runs
+docker-compose.yml under a throwaway project name, image name, environment file and volume;
+the repository's own .env, data and image are never touched. "everyday" drives a browser
+through setup, import and two projects from one pattern, restarts and then recreates the
+container, and checks everything survived and stays private. "stock" does the same for the
+household stash, project materials, the shopping list and the calculators. "scan" reads
+drawn barcodes through a fake camera and imports from a pretend shop, which runs next to the
+app on an isolated network. "offline" checks projects kept on a device: no connection, lost
 answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
 time, each with its own container on the next port; --part runs only the named one and can
 be repeated. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
@@ -28,7 +30,25 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "stitch-studio:smoke"   # not the name that an owner's own installation runs from
 PARTS = ("use", "decisions", "storage", "downloads", "unsent", "versions")   # of test-offline-browser.cjs
 sys.path.insert(0, str(ROOT / "app/backend/tests"))
+sys.path.insert(0, str(ROOT / "scripts"))
 from test_stitch_foundation import tiny_pdf  # noqa: E402  (the same original fixture)
+
+
+# The shop's network. Its addresses only look public: it is internal, so nothing on it reaches the internet. The app's
+# own rules against private addresses stay as they are, and the suite really passes through them.
+SHOP_NETWORK = "11.77.77.0/24"
+
+
+def films(folder: Path) -> None:
+    """What the fake camera sees: some fabric first, then a label held in an unsteady hand."""
+    from barcode_fixtures import label, scene
+    folder.mkdir()
+    upca, ean13, middle = label("upca", "036000291452"), label("ean13", "4006381333931"), (430, 250)
+    for name, items, wait in (("upca", [(upca, middle)], 90), ("ean13", [(ean13, middle)], 30), ("two", [(upca, (120, 120)), (ean13, (760, 420))], 30), ("nothing", [], 30)):
+        with (folder / f"{name}.mjpeg").open("wb") as film:
+            for frame in range(wait + 30):
+                held = [(item, (x + frame % 7 * 3, y + frame % 5 * 4)) for item, (x, y) in items] if frame >= wait else []
+                scene(*held, angle=frame % 9 - 4, blur=0.7, noise=8, shade=50, seed=2).resize((1280, 720)).convert("RGB").save(film, "JPEG", quality=75)
 
 
 def run(*command, check=True, **options):
@@ -40,9 +60,10 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "offline"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
+    parser.add_argument("--no-build", action="store_true", help="test the existing --image")
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
@@ -87,7 +108,8 @@ def main():
 
     try:
         if options.suite == "offline":
-            run(*compose, "build", env=clean)
+            if not options.no_build:
+                run(*compose, "build", env=clean)
             ports = {part: options.port + index for index, part in enumerate(options.part or PARTS)}
             # The same service once per part. The shared bridge saves a network for every run.
             (work / "parts.yml").write_text("services:\n" + "".join(
@@ -107,7 +129,37 @@ def main():
             evidence["scenarios"] = len({item["name"] for result in results for item in result["scenarios"]})
             evidence["result"] = "PASS"
             return
-        run(*compose, "up", "-d", "--build", "--wait", env=clean)
+        if options.suite == "scan":
+            films(work / "films")
+            (work / "image.yml").write_text(f"""services:
+  app:
+    image: {options.image}
+    networks: [default, shop]
+  shop:
+    image: {options.image}
+    entrypoint: [python, /shop.py]
+    healthcheck: {{test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 80), 2)"]}}
+    read_only: true
+    volumes: [{json.dumps(f"{(ROOT / 'scripts/fixture_shop.py').as_posix()}:/shop.py:ro")}]
+    networks: {{shop: {{aliases: [shop.test, img.shop.test]}}}}
+networks:
+  shop:
+    internal: true
+    ipam: {{config: [{{subnet: {SHOP_NETWORK}}}]}}
+""", encoding="utf-8")
+            if not options.no_build:
+                run(*compose, "build", "app", env=clean)
+            run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+            evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
+            evidence["scan"] = json.loads(run("node", "scripts/test-scan-browser.cjs", f"http://127.0.0.1:{options.port}", str(work / "films"),
+                                              str(output), cwd=ROOT / "app/frontend").splitlines()[-1])
+            asked = [json.loads(line) for line in run("docker", "logs", f"{project}-shop-1").splitlines() if line.startswith("{")]
+            evidence["shop_saw_headers"] = sorted({name for request in asked for name in request["headers"]})
+            evidence["shop_saw_paths"] = sorted({request["host"] + request["path"] for request in asked})
+            assert evidence["shop_saw_headers"] == ["accept", "accept-encoding", "accept-language", "connection", "host", "user-agent"], evidence
+            evidence["result"] = "PASS"
+            return
+        run(*compose, "up", "-d", "--no-build" if options.no_build else "--build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
         browser("before")
         evidence["effective_ids"] = inside("grep -E '^(Uid|Gid|CapEff|NoNewPrivs):' /proc/1/status").replace("\t", " ").splitlines()

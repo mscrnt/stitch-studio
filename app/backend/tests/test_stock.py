@@ -107,7 +107,7 @@ class StockTests(StorageCase):
                 self.start()
                 after = self.dump()
                 self.assertEqual(len(after["stock_movements"]), 2)
-                self.assertEqual([row["snapshot"] for row in after["schema_migrations"]], ["", snapshot.name])
+                self.assertEqual([row["snapshot"] for row in after["schema_migrations"]], ["", snapshot.name, snapshot.name])
 
     def test_balances_survive_a_restart(self):
         saved = self.start("""
