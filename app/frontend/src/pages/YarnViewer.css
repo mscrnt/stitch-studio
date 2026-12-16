@@ -67,24 +67,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .yv-action-btn:hover { color: var(--text-primary); border-color: var(--text-secondary); }
-  .yv-action-btn.danger:hover { color: #e05555; border-color: #e05555; background: rgba(224,85,85,0.08); }
-}
-
-.yv-confirm-row {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  font-size: 13px; color: var(--text-secondary);
-}
-.yv-confirm-yes {
-  padding: 5px 12px; background: #e05555; color: white;
-  border: none; border-radius: var(--radius-sm);
-  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 600;
-  cursor: pointer;
-}
-.yv-confirm-no {
-  padding: 5px 12px; background: var(--bg-secondary);
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text-secondary); font-family: 'DM Sans', sans-serif;
-  font-size: 12px; cursor: pointer;
+  .yv-action-btn.danger:hover { color: var(--danger); border-color: var(--danger); background: rgba(224,85,85,0.08); }
 }
 
 /* ── Body ────────────────────────────────────────────────────────────────── */
@@ -187,7 +170,7 @@
 }
 .yv-spec-icon { font-size: 15px; line-height: 1.5; flex-shrink: 0; }
 .yv-spec-label {
-  font-size: 11px; font-weight: 700;
+  font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--text-light); line-height: 1.4;
   word-break: break-word;
@@ -246,7 +229,7 @@
   align-items: center;
   gap: 5px;
   background: var(--terracotta);
-  color: #fff;
+  color: var(--on-accent);
   border: none;
   border-radius: 8px;
   padding: 6px 12px;
@@ -299,13 +282,13 @@
 .yv-colour-photo-hint { font-size: 13px; color: var(--text-muted); }
 .yv-colour-photo-preview { width: 100%; height: 100%; object-fit: cover; }
 
-.yv-colour-error { font-size: 13px; color: #e05555; margin: 0; }
+.yv-colour-error { font-size: 13px; color: var(--danger); margin: 0; }
 
 .yv-add-colour-btns { display: flex; gap: 8px; }
 
 .yv-colour-save-btn {
   background: var(--terracotta);
-  color: #fff;
+  color: var(--on-accent);
   border: none;
   border-radius: 8px;
   padding: 8px 16px;
@@ -367,7 +350,7 @@
   gap: 4px;
 }
 .yv-swatch-name {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -384,19 +367,8 @@
   display: flex;
 }
 @media (hover: hover) and (pointer: fine) {
-  .yv-swatch-del-btn:hover { color: #e05555; }
+  .yv-swatch-del-btn:hover { color: var(--danger); }
 }
-
-.yv-swatch-confirm { display: flex; gap: 4px; }
-.yv-swatch-del-yes, .yv-swatch-del-no {
-  border: none;
-  border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 11px;
-  cursor: pointer;
-}
-.yv-swatch-del-yes { background: #e05555; color: #fff; }
-.yv-swatch-del-no  { background: var(--border); color: var(--text); }
 
 /* Large colour preview (replaces main image) */
 .yv-colour-preview {
@@ -449,7 +421,7 @@
   gap: 1px;
 }
 .yv-swatch-price {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;

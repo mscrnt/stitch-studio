@@ -56,7 +56,7 @@
   flex-shrink: 0;
 }
 
-.viewer-back:hover { color: var(--terracotta); background: rgba(196,113,74,0.06); }
+.viewer-back:hover { color: var(--terracotta); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 .viewer-actions {
   display: flex;
@@ -78,19 +78,19 @@
   gap: 6px;
   max-width: min(36vw, 260px);
   padding: 7px 10px;
-  border: 1px solid rgba(82, 143, 92, 0.26);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--card-bg) 78%, #dff1df 22%);
-  color: #2f6d3c;
+  background: var(--card-bg);
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(47, 109, 60, 0.08);
 }
 
 .recipe-started-badge svg {
   flex: 0 0 auto;
+  color: var(--accent);
 }
 
 .recipe-started-badge-main,
@@ -100,7 +100,7 @@
 }
 
 .recipe-started-badge-date {
-  color: color-mix(in srgb, #2f6d3c 76%, var(--text-secondary));
+  color: var(--text-secondary);
   font-weight: 600;
 }
 
@@ -120,7 +120,7 @@
 }
 
 .viewer-action-btn:hover { border-color: var(--navy); color: var(--navy); }
-.viewer-action-btn.danger:hover { border-color: #e05555; color: #e05555; }
+.viewer-action-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
 a.viewer-action-btn { text-decoration: none; }
 
 /* ── View mode tabs ─────────────────────────────────────────────────────────── */
@@ -152,7 +152,7 @@ a.viewer-action-btn { text-decoration: none; }
 .viewer-mode-tab.active {
   border-color: var(--terracotta);
   color: var(--terracotta);
-  background: rgba(196,113,74,0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .viewer-source-tabs {
@@ -180,7 +180,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .viewer-source-tabs button.active {
   border-color: var(--terracotta);
-  background: rgba(196,113,74,0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--terracotta);
 }
 
@@ -226,7 +226,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .review-panel--empty > svg {
   color: var(--terracotta);
-  background: rgba(196,113,74,0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-radius: 50%;
   padding: 8px;
   box-sizing: content-box;
@@ -375,7 +375,7 @@ a.viewer-action-btn { text-decoration: none; }
 .review-raw-ocr summary small,
 .review-suggestion-head small {
   color: var(--text-light);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -435,7 +435,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .review-textarea:focus {
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(196,113,74,0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .review-assets {
@@ -467,7 +467,7 @@ a.viewer-action-btn { text-decoration: none; }
 .review-asset-overlay {
   position: fixed;
   inset: 0;
-  z-index: 280;
+  z-index: 1300;
   background: rgba(0,0,0,0.62);
   display: grid;
   place-items: center;
@@ -531,7 +531,7 @@ a.viewer-action-btn { text-decoration: none; }
 .review-asset-settings-toggle.active {
   border-color: var(--terracotta);
   color: var(--terracotta);
-  background: rgba(196, 113, 74, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .review-asset-head p {
@@ -663,7 +663,7 @@ a.viewer-action-btn { text-decoration: none; }
   border-radius: 6px;
   background: rgba(255,255,255,0.10);
   color: white;
-  font: 700 11px 'DM Sans', sans-serif;
+  font: 700 12px 'DM Sans', sans-serif;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -758,7 +758,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .text-generation-state-icon--ready {
   background: rgba(61, 135, 83, 0.12);
-  color: #2f8b51;
+  color: var(--good);
 }
 
 .text-generation-state h3 {
@@ -793,7 +793,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .text-generation-review-btn--ready {
   border-color: rgba(47, 139, 81, 0.72);
-  background: #2f8b51;
+  background: var(--accent);
   color: white;
   cursor: pointer;
   box-shadow: 0 10px 26px rgba(47, 139, 81, 0.2);
@@ -903,7 +903,7 @@ a.viewer-action-btn { text-decoration: none; }
   }
 
   .review-asset-controls label {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .review-control-field,
@@ -1086,7 +1086,7 @@ a.viewer-action-btn { text-decoration: none; }
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -1108,7 +1108,7 @@ a.viewer-action-btn { text-decoration: none; }
 }
 
 .category-pill {
-  background: rgba(196,113,74,0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--terracotta);
   font-weight: 500;
 }
@@ -1191,7 +1191,7 @@ a.viewer-action-btn { text-decoration: none; }
   white-space: nowrap;
 }
 
-.pdf-open-btn { margin-left: auto; background: var(--terracotta) !important; }
+.pdf-open-btn { margin-left: auto; }
 
 .pdf-exit-btn {
   background: rgba(255,255,255,0.15) !important;
@@ -1231,7 +1231,7 @@ a.viewer-action-btn { text-decoration: none; }
 }
 
 .pdf-page-number {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255,255,255,0.4);
   text-align: center;
   padding: 2px 0;
@@ -1556,7 +1556,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .btn-back {
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius);
   padding: 10px 20px;
@@ -1692,7 +1692,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .form-input:focus {
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(196,113,74,0.1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .form-textarea { resize: vertical; min-height: 80px; }
@@ -1700,7 +1700,7 @@ a.viewer-action-btn { text-decoration: none; }
 .adjust-panel-overlay {
   position: fixed;
   inset: 0;
-  z-index: 260;
+  z-index: 1300;
   display: flex;
   align-items: flex-end;
   background: rgba(0,0,0,0.38);
@@ -1861,9 +1861,9 @@ a.viewer-action-btn { text-decoration: none; }
 
 .text-version-warning {
   padding: 10px 12px;
-  border: 1px solid rgba(196,113,74,0.35);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: var(--radius-sm);
-  background: rgba(196,113,74,0.09);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   color: var(--terracotta);
   font-size: 13px;
 }
@@ -1994,7 +1994,7 @@ a.viewer-action-btn { text-decoration: none; }
 .btn-primary {
   padding: 10px 20px;
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-family: 'DM Sans', sans-serif;
@@ -2026,8 +2026,8 @@ a.viewer-action-btn { text-decoration: none; }
 
 .btn-danger {
   padding: 10px 16px;
-  background: #e05555;
-  color: white;
+  background: var(--danger);
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-family: 'DM Sans', sans-serif;
@@ -2056,7 +2056,7 @@ a.viewer-action-btn { text-decoration: none; }
   border: 1px solid var(--border);
   border-radius: 99px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-family: 'DM Sans', sans-serif;
   font-weight: 500;
   cursor: pointer;
@@ -2109,7 +2109,7 @@ a.viewer-action-btn { text-decoration: none; }
   border: 1px solid rgba(255,255,255,0.2);
   border-radius: 99px;
   color: rgba(255,120,120,0.85);
-  font-size: 11px;
+  font-size: 12px;
   font-family: 'DM Sans', sans-serif;
   font-weight: 500;
   cursor: pointer;
@@ -2148,8 +2148,8 @@ a.viewer-action-btn { text-decoration: none; }
   left: 50%;
   transform: translateX(-50%);
   background: var(--accent);
-  color: white;
-  font-size: 11px;
+  color: var(--on-accent);
+  font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 99px;
@@ -2199,7 +2199,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .pill-remove:hover {
   background: rgba(232,17,53,0.15);
-  color: #e05555;
+  color: var(--danger);
 }
 
 /* Add new category input */
@@ -2223,7 +2223,7 @@ a.viewer-action-btn { text-decoration: none; }
 
 .add-category-input:focus {
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(196,113,74,0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .add-category-input::placeholder {
@@ -2237,7 +2237,7 @@ a.viewer-action-btn { text-decoration: none; }
   align-items: center;
   justify-content: center;
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-size: 22px;
@@ -2253,7 +2253,7 @@ a.viewer-action-btn { text-decoration: none; }
 }
 
 .category-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-light);
   margin-left: 4px;
 }
@@ -2661,7 +2661,7 @@ a.viewer-action-btn { text-decoration: none; }
     min-width: 42px;
     color: var(--text-secondary);
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 900;
   }
 
@@ -2932,7 +2932,7 @@ a.viewer-action-btn { text-decoration: none; }
   }
 
   .mobile-actions-heading {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -2968,11 +2968,11 @@ a.viewer-action-btn { text-decoration: none; }
   }
 
   .mobile-action-row--danger {
-    color: #d94c4c;
+    color: var(--danger);
   }
 
   .mobile-action-row--danger svg {
-    color: #d94c4c;
+    color: var(--danger);
   }
 
   /* ── Thumbnail strip inside Images panel ── */
@@ -3001,7 +3001,7 @@ a.viewer-action-btn { text-decoration: none; }
     border-radius: var(--radius-sm);
     color: var(--text-secondary);
     font-family: 'DM Sans', sans-serif;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 500;
     padding: 14px 6px 12px;
     cursor: pointer;
@@ -3171,7 +3171,7 @@ a.viewer-action-btn { text-decoration: none; }
 
   .mobile-edit-tray-title {
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 900;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -3183,7 +3183,7 @@ a.viewer-action-btn { text-decoration: none; }
     border: none;
     border-radius: 999px;
     background: var(--accent);
-    color: white;
+    color: var(--on-accent);
     font-family: 'DM Sans', sans-serif;
     font-size: 12px;
     font-weight: 900;
@@ -3262,7 +3262,7 @@ a.viewer-action-btn { text-decoration: none; }
   }
 
   .mobile-edit-action--danger {
-    color: #d94c4c !important;
+    color: var(--danger) !important;
     border-color: rgba(217, 76, 76, 0.28) !important;
   }
 }

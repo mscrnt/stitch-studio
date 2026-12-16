@@ -17,13 +17,16 @@ import {
   Package,
   Palette,
   RotateCcw,
+  BarChart2,
   Sparkles,
   Tags,
-  Users,
   Wrench,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { amount } from '../stash/parts.tsx';
+import { useQuestions } from '../components/dialog.tsx';
+import { explain } from '../library/api.ts';
+import { STATUSES } from '../projects/types.ts';
 import { fetchStats, resetAIStats } from '../utils/api';
 import { getLanguageLocale } from '../utils/translations';
 import './StatisticsPage.css';
@@ -63,7 +66,7 @@ function ProgressMetric({ label, value, detail, tone = 'accent' }) {
 }
 
 function BreakdownBar({ label, value, max, tone = 'accent' }) {
-  const pct = max > 0 ? Math.max(4, (value / max) * 100) : 0;
+  const pct = value > 0 ? Math.max(4, (value / max) * 100) : 0;
   return (
     <div className={`stats-breakdown-row stats-breakdown-row--${tone}`}>
       <div>
@@ -79,6 +82,7 @@ function BreakdownBar({ label, value, max, tone = 'accent' }) {
 
 export default function StatisticsPage() {
   const { t, user, language } = useApp();
+  const { ask, tell } = useQuestions();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [aiRange, setAiRange] = useState('all');
@@ -124,11 +128,9 @@ export default function StatisticsPage() {
     ];
   }, [stats, t]);
 
+  const maxStatusCount = Math.max(1, ...Object.values(stats?.projects || {}));
   const maxToolCount = Math.max(1, ...toolBreakdown.map(item => item.value));
-  const totalSessions = stats?.total_sessions || 0;
-  const activeShare = totalSessions ? Math.round((stats.active_projects / totalSessions) * 100) : 0;
-  const finishedShare = totalSessions ? Math.round((stats.finished_projects / totalSessions) * 100) : 0;
-  const ai = stats?.ai || {};
+  const ai = stats?.ai;   // absent when this server has no AI
   const fmtDuration = useCallback((seconds) => {
     const total = Math.round(Number(seconds) || 0);
     if (!total) return '0s';
@@ -138,18 +140,18 @@ export default function StatisticsPage() {
   const handleResetAIStats = useCallback(async () => {
     const label = aiRanges.find(item => item.key === aiRange)?.label || aiRange;
     const message = (t('statsResetAIConfirm') || 'Reset AI/OCR stats for {RANGE}?').replace('{RANGE}', label);
-    if (!window.confirm(message)) return;
+    if (!await ask({ text: message, confirm: t('reset'), danger: true })) return;
     setAiResetting(true);
     try {
       await resetAIStats(aiRange);
       await load();
     } catch (e) {
       console.error('Failed to reset AI stats:', e);
-      window.alert(e.message || t('statsResetAIError') || 'Failed to reset AI stats');
+      tell(explain(e, t));
     } finally {
       setAiResetting(false);
     }
-  }, [aiRange, aiRanges, load, t]);
+  }, [aiRange, aiRanges, load, t, ask, tell]);
 
   return (
     <div className="stats-page">
@@ -160,7 +162,7 @@ export default function StatisticsPage() {
           <p>{t('statsSubLibrary')}</p>
         </div>
         <div className="stats-hero-mark" aria-hidden="true">
-          <Sparkles size={24} />
+          <BarChart2 size={24} />
         </div>
       </header>
 
@@ -171,19 +173,34 @@ export default function StatisticsPage() {
         </div>
       ) : stats ? (
         <>
-          <section className="stats-tile-grid" aria-label={t('statistics')}>
+          <section aria-labelledby="stats-mine">
+            <h2 id="stats-mine" className="stats-group">{t('statsMine')}</h2>
+            <p className="stats-group-sub">{t('statsMineSub')}</p>
+            <div className="stats-tile-grid">
+              <StatTile icon={<FolderKanban size={22} />} label={t('statsAllProjects')} value={fmtNum(stats.total_projects)} sub="" />
+              <StatTile icon={<Activity size={22} />} label={t('statsOpen')} value={fmtNum(stats.open_projects)} sub={t('statsOpenSub')} tone="blue" />
+              <StatTile icon={<CheckCircle2 size={22} />} label={t('statsFinished')} value={fmtNum(stats.finished_projects)}
+                sub={`${stats.completion_rate || 0}% ${t('statsCompletionRate')}`} tone="navy" />
+            </div>
+            <article className="stats-panel stats-panel--status">
+              <div className="stats-breakdown">
+                {STATUSES.map(status => (
+                  <BreakdownBar key={status} label={t(`project_${status}`)} value={stats.projects[status] || 0} max={maxStatusCount}
+                    tone={status === 'active' ? 'blue' : status === 'completed' ? 'sage' : 'muted'} />
+                ))}
+              </div>
+            </article>
+          </section>
+
+          <section aria-labelledby="stats-household">
+          <h2 id="stats-household" className="stats-group">{t('statsHousehold')}</h2>
+          <p className="stats-group-sub">{t('statsHouseholdSub')}</p>
+          <div className="stats-tile-grid">
             <StatTile
               icon={<BookOpen size={22} />}
               label={t('statsRecipes')}
               value={fmtNum(stats.recipes)}
               sub={`${fmtNum(stats.categories)} ${t('statsCategories').toLowerCase()}`}
-            />
-            <StatTile
-              icon={<Activity size={22} />}
-              label={t('statsActive')}
-              value={fmtNum(stats.active_projects)}
-              sub={t('statsSubActive')}
-              tone="blue"
             />
             <StatTile
               icon={<Package size={22} />}
@@ -192,43 +209,9 @@ export default function StatisticsPage() {
               sub={stockTotals}
               tone="sage"
             />
-            <StatTile
-              icon={<CheckCircle2 size={22} />}
-              label={t('statsFinished')}
-              value={fmtNum(stats.finished_projects)}
-              sub={`${stats.completion_rate || 0}% ${t('statsCompletionRate')}`}
-              tone="navy"
-            />
-          </section>
+          </div>
 
-          <section className="stats-dashboard">
-            <article className="stats-panel stats-panel--feature">
-              <div className="stats-panel-heading">
-                <div>
-                  <span className="stats-panel-kicker">{t('statsProjectPulse')}</span>
-                  <h2>{fmtNum(totalSessions)} {t('statsTotalSessions').toLowerCase()}</h2>
-                </div>
-                <div className="stats-ring" style={{ '--stats-ring-value': `${clampPercent(stats.completion_rate)}%` }}>
-                  <strong>{stats.completion_rate || 0}%</strong>
-                  <span>{t('statsDone')}</span>
-                </div>
-              </div>
-              <div className="stats-split-bars">
-                <ProgressMetric
-                  label={t('statsActive')}
-                  value={activeShare}
-                  detail={`${fmtNum(stats.active_projects)} ${t('statsSubActive').toLowerCase()}`}
-                  tone="blue"
-                />
-                <ProgressMetric
-                  label={t('statsFinished')}
-                  value={finishedShare}
-                  detail={`${fmtNum(stats.finished_projects)} ${t('statsSubFinished').toLowerCase()}`}
-                  tone="sage"
-                />
-              </div>
-            </article>
-
+          <div className="stats-dashboard">
             <article className="stats-panel">
               <div className="stats-panel-heading">
                 <div>
@@ -252,7 +235,7 @@ export default function StatisticsPage() {
               </div>
             </article>
 
-            <article className="stats-panel stats-panel--ai">
+            {ai && <article className="stats-panel stats-panel--ai">
               <div className="stats-panel-heading">
                 <div>
                   <span className="stats-panel-kicker">{t('statsAI')}</span>
@@ -274,13 +257,12 @@ export default function StatisticsPage() {
                   <Bot size={23} />
                 </div>
               </div>
-              <div className="stats-range-tabs" role="tablist" aria-label={t('statsAIRange')}>
+              <div className="stats-range-tabs" role="group" aria-label={t('statsAIRange')}>
                 {aiRanges.map(item => (
                   <button
                     key={item.key}
                     type="button"
-                    role="tab"
-                    aria-selected={aiRange === item.key}
+                    aria-pressed={aiRange === item.key}
                     className={aiRange === item.key ? 'active' : ''}
                     onClick={() => setAiRange(item.key)}
                   >
@@ -324,7 +306,7 @@ export default function StatisticsPage() {
               ) : (
                 <p className="stats-note">{t('statsNoAIYet')}</p>
               )}
-            </article>
+            </article>}
 
             <article className="stats-panel">
               <div className="stats-panel-heading">
@@ -398,48 +380,14 @@ export default function StatisticsPage() {
                 <span><strong>{fmtNum(stats.users)}</strong>{t('statsUsers')}</span>
               </div>
             </article>
-
-            <article className="stats-panel stats-panel--compact stats-panel--quiet">
-              <div className="stats-panel-heading">
-                <div>
-                  <span className="stats-panel-kicker">{t('statsPeople')}</span>
-                  <h2>{fmtNum(stats.users)} {t('statsUsers').toLowerCase()}</h2>
-                </div>
-                <Users size={23} />
-              </div>
-              <p className="stats-note">{t('statsSubUsers')}</p>
-            </article>
-
-            <article className="stats-panel stats-panel--compact">
-              <div className="stats-panel-heading">
-                <div>
-                  <span className="stats-panel-kicker">{t('statsPeople')}</span>
-                  <h2>{t('statsMostActiveUsers')}</h2>
-                </div>
-                <Activity size={23} />
-              </div>
-              {stats.most_active_users?.length ? (
-                <div className="stats-user-list">
-                  {stats.most_active_users.map((item, index) => (
-                    <div className="stats-user-row" key={`${item.user_id || item.username}-${index}`}>
-                      <strong>{item.username || t('unknownUser')}</strong>
-                      <span>{fmtNum(item.action_count)} {t('statsUserActions')}</span>
-                      <small>
-                        {fmtNum(item.projects_started)} {t('statsProjectsStarted')} · {fmtNum(item.projects_finished)} {t('statsProjectsFinished')} · {fmtNum(item.recipes_added)} {t('statsRecipesAdded')}
-                      </small>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="stats-note">{t('statsNoUserActivity')}</p>
-              )}
-            </article>
+          </div>
           </section>
         </>
       ) : (
         <div className="stats-empty">
           <BookOpen size={30} />
-          <p>{t('statsSubLibrary')}</p>
+          <p role="alert">{t('projectActionFailed')}</p>
+          <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button>
         </div>
       )}
     </div>

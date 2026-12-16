@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, ExternalLink, Pencil, Plus, Scale, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
+import { useQuestions } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import {
@@ -19,6 +20,7 @@ export function StockDialog({ lot, kind, onClose, onSaved }: { lot: Lot; kind: '
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState(lot.currency);
   const purchase = kind === 'purchase';
+  const dirty = Boolean(quantity.trim() || reason.trim() || price.trim());
   const submit = async () => {
     const saved = await save(operation_id => (purchase
       ? buy(lot.id, { operation_id, quantity: plain(quantity), note: reason, ...(price.trim() ? { price: plain(price), currency } : {}) })
@@ -26,7 +28,7 @@ export function StockDialog({ lot, kind, onClose, onSaved }: { lot: Lot; kind: '
     if (saved) onSaved(saved);
   };
   return (
-    <FormDialog title={t(purchase ? 'stockBought' : 'stockCorrect')} action={t('save')} t={t} busy={busy} unsure={unsure} error={error}
+    <FormDialog title={t(purchase ? 'stockBought' : 'stockCorrect')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
       disabled={!isAmount(quantity, lot.unit) || (!purchase && !reason.trim()) || (purchase && Boolean(price.trim()) && !currency)} onSubmit={() => void submit()} onClose={onClose}>
       <p className="project-hint">{describe(lot, t)} — {t('stockOnHand')}: {amount(lot.on_hand, lot.unit, t, language)}</p>
       {!purchase && (
@@ -133,6 +135,7 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
   id: string; onClose: () => void; onChanged: () => void; onOpen: (id: string) => void;
 }) {
   const { t, language } = useApp();
+  const { ask } = useQuestions();
   const { save, busy, error } = useSaving(t);
   const [lot, setLot] = useState<Lot | null>(null);
   const [log, setLog] = useState<Movement[]>([]);
@@ -212,9 +215,10 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
           {lot.archived_at
             ? <button type="button" className="project-button" onClick={() => act('archive', () => archive(lot.id, false))}><ArchiveRestore size={16} /> {t('stashUnarchive')}</button>
             : <button type="button" className="project-button" disabled={!empty} title={empty ? undefined : t('stockError_stock_remaining')} onClick={() => act('archive', () => archive(lot.id, true))}><Archive size={16} /> {t('stashArchive')}</button>}
-          {!log.length && !lot.review && <button type="button" className="project-button" onClick={() => {
-            if (window.confirm(fill(t('stashDeleteConfirm'), { name: lot.name }))) void save(() => deleteLot(lot.id)).then(answer => { if (answer !== null) { onChanged(); onClose(); } });
-          }}><Trash2 size={16} /> {t('delete')}</button>}
+          {!log.length && !lot.review && <button type="button" className="project-button" onClick={() => void (async () => {
+            if (!await ask({ text: fill(t('stashDeleteConfirm'), { name: lot.name }), confirm: t('delete'), danger: true })) return;
+            if (await save(() => deleteLot(lot.id)) !== null) { onChanged(); onClose(); }
+          })()}><Trash2 size={16} /> {t('delete')}</button>}
         </div>
       </FormDialog>
       {(open === 'purchase' || open === 'correction') && <StockDialog lot={lot} kind={open} onClose={closed} onSaved={saved} />}

@@ -497,7 +497,8 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
 
   /** What the server has now. Whether unsaved text fits on top of it is decided by the server, when it is sent. */
   accept(current: Versioned<T>): void {
-    if ((this.busy && !this.#older) || !this.#take(current)) return;
+    // While something is being sent its answer is the newer news. But the first thing known is always shown.
+    if ((this.busy && this.#saved && !this.#older) || !this.#take(current)) return;
     this.changed();
     void this.ready.then(() => { if (this.#draft) this.retry(); });
   }

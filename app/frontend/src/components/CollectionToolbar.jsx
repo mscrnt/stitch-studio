@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Search, X } from 'lucide-react';
+import { useApp } from '../utils/AppContext';
+import { useDialog } from './dialog.tsx';
 import './CollectionToolbar.css';
 
 export default function CollectionToolbar({
@@ -25,21 +27,15 @@ export default function CollectionToolbar({
   children,
   compactSearch = false,
 }) {
+  const { t } = useApp();
   const [fieldOpen, setFieldOpen] = useState(false);
   const [compactVisible, setCompactVisible] = useState(false);
-  const fieldRef = useRef(null);
+  const fieldMenu = useRef(null);
   const toolbarRef = useRef(null);
   const currentField = fieldOptions.find(option => option.key === fieldValue) || fieldOptions[0];
   const hasFieldSelector = fieldOptions.length > 0 && onFieldChange;
 
-  useEffect(() => {
-    if (!hasFieldSelector) return undefined;
-    const close = (event) => {
-      if (fieldRef.current && !fieldRef.current.contains(event.target)) setFieldOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [hasFieldSelector]);
+  useDialog(fieldMenu, { open: fieldOpen, onClose: () => setFieldOpen(false), modal: false });
 
   useEffect(() => {
     if (!compactSearch) return undefined;
@@ -84,7 +80,7 @@ export default function CollectionToolbar({
 
         <div className={`collection-search ${hasFieldSelector ? 'collection-search--with-field' : ''}`}>
           {hasFieldSelector && (
-            <div className="collection-field" ref={fieldRef}>
+            <div className="collection-field">
               <button
                 type="button"
                 className="collection-field-btn"
@@ -95,12 +91,13 @@ export default function CollectionToolbar({
                 <ChevronDown size={13} className={fieldOpen ? 'rotated' : ''} />
               </button>
               {fieldOpen && (
-                <div className="collection-field-menu">
+                <div className="collection-field-menu" ref={fieldMenu} tabIndex={-1} role="group" aria-label={t('searchIn')}>
                   {fieldOptions.map(option => (
                     <button
                       type="button"
                       key={option.key}
                       className={`collection-field-option ${fieldValue === option.key ? 'active' : ''}`}
+                      aria-pressed={fieldValue === option.key}
                       onClick={() => {
                         onFieldChange(option.key);
                         setFieldOpen(false);
@@ -137,7 +134,7 @@ export default function CollectionToolbar({
                 type="button"
                 className="collection-search-clear"
                 onClick={() => onSearchChange('')}
-                aria-label="Clear search"
+                aria-label={t('clearSearch')}
               >
                 <X size={16} />
               </button>
@@ -145,7 +142,7 @@ export default function CollectionToolbar({
           </div>
         </div>
 
-        <div className="collection-toolbar-rail" aria-label="Collection controls">
+        <div className="collection-toolbar-rail" role="group" aria-label={t('viewAndFilter')}>
           {filterButton}
           {middleControls}
 
@@ -184,7 +181,7 @@ export default function CollectionToolbar({
       </div>
       {children}
       {compactSearch && (
-        <div className={`collection-compact-search ${compactVisible ? 'visible' : ''}`} aria-hidden={!compactVisible}>
+        <div className={`collection-compact-search ${compactVisible ? 'visible' : ''}`} inert={compactVisible ? undefined : ''}>
           <div className={`collection-compact-search-inner ${primaryAction ? 'collection-compact-search-inner--action' : ''}`}>
             <Search size={17} className="collection-compact-search-icon" />
             <input
@@ -194,30 +191,27 @@ export default function CollectionToolbar({
               value={searchValue}
               onChange={event => onSearchChange(event.target.value)}
               aria-label={searchLabel || placeholder}
-              tabIndex={compactVisible ? 0 : -1}
             />
             {searchValue && (
               <button
                 type="button"
                 className="collection-compact-search-clear"
                 onClick={() => onSearchChange('')}
-                aria-label="Clear search"
-                tabIndex={compactVisible ? 0 : -1}
+                aria-label={t('clearSearch')}
               >
                 <X size={15} />
               </button>
             )}
             {primaryAction && <button type="button" className="collection-primary-action collection-primary-action--compact"
-              onClick={primaryAction.onClick} aria-label={primaryAction.label} title={primaryAction.label} tabIndex={compactVisible ? 0 : -1}>
+              onClick={primaryAction.onClick} aria-label={primaryAction.label} title={primaryAction.label}>
               {primaryAction.icon}
             </button>}
             <button
               type="button"
               className="collection-compact-top"
               onClick={scrollToTop}
-              aria-label="Back to top"
-              title="Back to top"
-              tabIndex={compactVisible ? 0 : -1}
+              aria-label={t('backToTop')}
+              title={t('backToTop')}
             >
               <ArrowUp size={18} />
             </button>

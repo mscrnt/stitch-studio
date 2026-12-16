@@ -163,7 +163,9 @@ class ProjectScenarios(Household):
         recipe = self.pattern()
         project = self.project(recipe)
         self.ok(self.ana.put(f"/api/projects/{project['id']}", json={"version": 1, "status": "frogged"}))
-        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{recipe}"))["project_status"], "none")
+        seen = self.ok(self.ana.get(f"/api/recipes/{recipe}"))
+        self.assertIn(seen["project_status"], ("abandoned", "frogged"))
+        self.assertIsNone(seen["finished_session_id"])
         finished = self.ok(self.ana.get("/api/recipes", params={"status": "finished", "per_page": 200}))["recipes"]
         self.assertNotIn(recipe, [item["id"] for item in finished])
 
@@ -512,26 +514,100 @@ class ProjectScenarios(Household):
         self.refused(self.ana.get(f"/api/projects/{other['id']}/assets/{asset}"), 404, "asset_not_found")
         self.assertEqual(bens["revision_id"], project["revision_id"])
 
-        # Other members see no trace in the library; administrators see the record, never its progress.
-        for params in ({}, {"project_scope": "global", "status": "active"}):
-            self.assertNotIn("Surprise gift", self.ben.get("/api/recipes", params=params).text)
-            self.assertNotIn('"ana"', self.ben.get("/api/recipes", params=params).text)
-        self.assertNotIn("Surprise gift", self.ben.get(f"/api/recipes/{recipe}").text)
+        # Nobody else sees a trace of it in the library, the statistics or the activity log either.
+        for client in (self.ben, self.admin):
+            for path, params in (("/api/recipes", {}), ("/api/recipes", {"project_scope": "global", "status": "active"}),
+                                 (f"/api/recipes/{recipe}", {}), ("/api/stats", {}), ("/api/admin/user-actions", {}),
+                                 ("/api/admin/logs", {"source": "user_actions"})):
+                text = client.get(path, params=params).text
+                for private in ("Surprise gift", project["id"], "private words"):
+                    self.assertNotIn(private, text, path)
+                if "admin" not in path:   # her account and the patterns she added are no secret
+                    self.assertNotIn('"ana"', text, path)
         self.assertNotIn("Surprise gift", self.ben.put(f"/api/recipes/{recipe}", data={"title": "Renamed"}).text)
-        seen = self.admin.get(f"/api/recipes/{recipe}").text
-        self.assertIn("Surprise gift", seen)
-        self.assertNotIn("private words", seen)
+        self.assertNotIn("project_started", "".join(item["action"] for item in self.ok(
+            self.admin.get("/api/admin/user-actions", params={"user": "ana"}))["items"]))
 
-    def test_administrators_maintain_records_only_through_the_old_routes(self):
+    def test_the_older_routes_follow_the_same_rule(self):
+        """They once let administrators edit, finish and delete what other people were making."""
         recipe = self.pattern()
-        project = self.project(recipe)["id"]
-        base = f"/api/recipes/{recipe}/sessions/{project}"
-        self.assertEqual(self.ben.put(base, json={}).status_code, 404)
-        self.assertEqual(self.ben.delete(base).status_code, 404)
-        self.ok(self.admin.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}))
-        self.ok(self.admin.post(f"{base}/reopen"))
-        self.ok(self.admin.delete(base))
+        project = self.project(recipe, name="Surprise gift")["id"]
+        self.ok(self.count(project))
+        self.ok(self.ana.post(f"/api/recipes/{recipe}/feedback", json={
+            "session_id": project, "rating_recipe": 5, "rating_difficulty": 5, "rating_result": 5, "notes": "private words"}))
+        theirs = {client: self.project(recipe, client=client)["id"] for client in (self.ben, self.admin)}
+        tables = ("project_sessions", "project_feedback", "project_counters", "project_counter_events", "project_notes", "project_positions")
+        hers = lambda: [self.rows(f"SELECT * FROM {table} WHERE {'id' if table == 'project_sessions' else 'session_id' if table == 'project_feedback' else 'project_id'}=?", project)
+                        for table in tables]
+        before, base = hers(), f"/api/recipes/{recipe}"
+        rating = {"rating_recipe": 1, "rating_difficulty": 1, "rating_result": 1, "finish_session": True}
+        for client, own in theirs.items():
+            for method, path, body in (
+                    ("PUT", "/sessions/{}", {"started_at": "2020-01-01T00:00"}), ("POST", "/sessions/{}/reopen", None), ("DELETE", "/sessions/{}", None),
+                    ("GET", "/feedback/{}", None), ("POST", "/feedback", {**rating, "session_id": "{}"}), ("POST", "/finish", {"session_id": "{}"})):
+                answers = []
+                for target in (project, new_id()):   # a hidden project answers exactly like one that does not exist
+                    sent = {key: target if value == "{}" else value for key, value in body.items()} if body else None
+                    answer = client.request(method, base + path.format(target), json=sent)
+                    answers.append((answer.status_code, answer.text))
+                self.assertEqual(answers[0], answers[1], f"{method} {path}")
+                self.assertIn(answers[0][0], (400, 404), f"{method} {path}")
+            self.assertEqual([row["id"] for row in self.ok(client.get(base))["sessions"]], [own])
+            self.ok(client.post(f"{base}/finish"))   # without an id only their own is found
+            self.assertEqual(self.ok(client.delete(f"{base}/sessions"))["sessions"], [])
+            self.ok(client.delete(f"{base}/sessions"))   # and a second time there is nothing left to delete or to write down
+            self.assertEqual(hers(), before)
+            person = client.get("/api/auth/me").json()["id"]
+            self.assertEqual(self.rows("SELECT action, metadata_json FROM user_action_log WHERE user_id=? AND recipe_id=? AND action LIKE '%cleared'", person, recipe),
+                             [("project_sessions_cleared", '{"projects": 1}')])
+        self.ok(self.ana.delete(f"{base}/sessions/{project}"))
         self.refused(self.ana.get(f"/api/projects/{project}"), 404, "project_not_found")
+
+    def test_the_library_and_the_statistics_tell_the_real_status(self):
+        def told(client, recipe):
+            listed = next(item for item in self.ok(client.get("/api/recipes", params={"per_page": 200}))["recipes"] if item["id"] == recipe)
+            opened = self.ok(client.get(f"/api/recipes/{recipe}"))
+            keys = ("project_status", "active_session_id", "active_started_at", "finished_session_id", "finished_at")
+            self.assertEqual([listed[key] for key in keys], [opened[key] for key in keys])
+            return listed["project_status"]
+
+        for person in (self.ana, self.admin):
+            before = self.ok(person.get("/api/stats"))
+            recipe = self.pattern()
+            self.assertEqual(told(person, recipe), "none")
+            statuses = ("frogged", "abandoned", "completed", "planned", "paused", "active")
+            for seen, status in enumerate(statuses, 1):   # each one matters more than those before it
+                project = self.project(recipe, client=person)
+                self.ok(person.put(f"/api/projects/{project['id']}", json={"version": 1, "status": status}))
+                self.assertEqual(told(person, recipe), status)
+                self.assertEqual(told(self.ben, recipe), "none")
+                for wanted, matches in ((status, True), ("open", seen > 3), ("started", status == "active"), ("finished", seen > 2)):
+                    found = self.ok(person.get("/api/recipes", params={"status": wanted, "per_page": 200}))["recipes"]
+                    self.assertEqual(recipe in {item["id"] for item in found}, matches, (status, wanted))
+                    if matches and wanted in statuses:
+                        self.assertEqual(next(item for item in found if item["id"] == recipe)["project_status"], wanted)
+            after = self.ok(person.get("/api/stats"))
+            self.assertEqual({status: after["projects"][status] - before["projects"][status] for status in statuses}, dict.fromkeys(statuses, 1))
+            self.assertEqual([after[key] - before[key] for key in ("open_projects", "active_projects", "finished_projects", "total_projects")], [3, 1, 1, 6])
+
+    def test_statistics_are_personal_for_projects_and_shared_for_the_library(self):
+        assert self.admin.post("/api/admin/users", json={"username": "cleo", "password": PASSWORD}).status_code == 200
+        cleo = self.sign_in("/api/auth/login", "cleo")
+        self.project(self.pattern())
+        empty = self.ok(cleo.get("/api/stats"))
+        self.assertEqual((set(empty["projects"].values()), empty["total_projects"], empty["completion_rate"]), ({0}, 0, 0))
+        self.assertIsNone(empty["ai"])
+        self.assertNotIn("most_active_users", empty)
+        shared = ("recipes", "categories", "tags", "recipes_with_categories", "recipes_with_tags", "uncategorized_recipes")
+        # Somebody's import that is still waiting is nobody else's business, and no pattern of the household yet.
+        waiting = self.ok(self.ana.post("/api/import/text", json={"title": "Secret hat", "text": "Round 1: 6 sc"}))["recipe_id"]
+        for table, links, column in (("categories", "recipe_categories", "category_id"), ("tags", "recipe_tags", "tag_id")):
+            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+                made = conn.execute(f"INSERT INTO {table} (name) VALUES (?)", (new_id(),)).lastrowid
+                conn.execute(f"INSERT INTO {links} (recipe_id, {column}) VALUES (?,?)", (waiting, made))
+        for client in (cleo, self.admin, self.ana):
+            now = self.ok(client.get("/api/stats"))
+            self.assertEqual([now[key] for key in shared], [empty[key] for key in shared])
 
     def test_writes_need_the_csrf_token(self):
         project = self.project(self.pattern())["id"]
@@ -548,12 +624,17 @@ class ProjectScenarios(Household):
         gone, kept = self.project(first), self.project(second)
         self.ok(self.count(gone["id"]))
         stored = revisions.blob_path(sha(data))
-        self.assertEqual(self.ben.delete(f"/api/recipes/{first}").status_code, 409)
+        mine, other = {"own": 1, "others": 0}, {"own": 0, "others": 1}
+        for client, use in ((self.ana, mine), (self.ben, other), (self.admin, other)):
+            refused = self.refused(client.delete(f"/api/recipes/{first}"), 409, "pattern_in_use")
+            self.assertEqual((refused["projects"], self.ok(client.get(f"/api/recipes/{first}/project-use"))), (use, use))
+        self.assertEqual(self.ben.get(f"/api/recipes/{new_id()}/project-use").status_code, 404)
         self.assertTrue((DATA_DIR / first / "recipe.pdf").is_file())
         self.ok(self.ana.delete(f"/api/recipes/{first}/sessions/{gone['id']}"))
         for table in ("project_counters", "project_counter_events", "project_notes", "project_positions"):
             self.assertEqual(self.rows(f"SELECT 1 FROM {table} WHERE project_id=?", gone["id"]), [])
         self.ok(self.ana.delete(f"/api/recipes/{first}"))
+        self.assertEqual(self.rows("SELECT username, recipe_title FROM user_action_log WHERE action='recipe_deleted' AND recipe_id=?", first), [("ana", "Tiny ball")])
         self.assertEqual(self.rows("SELECT 1 FROM pattern_revisions WHERE recipe_id=?", first), [])
         self.assertTrue(stored.is_file())
         self.assertEqual(self.read(kept["id"])["id"], kept["id"])

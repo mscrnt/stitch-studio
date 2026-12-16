@@ -6,7 +6,7 @@
   background: var(--card-bg); color: var(--text-primary); font: inherit; cursor: pointer;
 }
 .project-button { min-height: 44px; padding: 8px 16px; font-weight: 600; }
-.project-button--main { border-color: transparent; background: var(--accent); color: #fff; }
+.project-button--main { border-color: transparent; background: var(--accent); color: var(--on-accent); }
 [data-theme="dark"] .project-button--main, [data-theme="dark"] .counter-step--add { color: #16180f; }
 .project-icon-button { min-width: 44px; min-height: 44px; border-color: transparent; background: transparent; }
 .project-button:disabled, .project-icon-button:disabled, .counter-step:disabled { opacity: .4; cursor: default; }
@@ -20,7 +20,7 @@
   margin: 0; padding: 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--accent);
   border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); line-height: 1.45;
 }
-.project-error, .project-question { border-left-color: var(--rose, #a3566a); }
+.project-error, .project-question { border-left-color: var(--rose); }
 .project-error button { min-height: 32px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; vertical-align: middle; }
 .project-question > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .project-question p { margin: 0; }
@@ -89,17 +89,17 @@
 .workbench-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--card-bg); }
 .workbench-title { flex: 1 1 260px; min-width: 0; }
 .workbench-title h1 { display: flex; align-items: center; margin: 0; font: 600 21px/1.2 'Playfair Display', Georgia, serif; overflow-wrap: anywhere; }
-.workbench-title p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: 0; color: var(--text-secondary); font-size: 14px; }
-.workbench-title p button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.workbench-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; color: var(--text-secondary); font-size: 14px; }
+.workbench-links button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .workbench-status { flex: none; width: auto; max-width: 180px; }
 .project-rename { display: flex; align-items: center; gap: 4px; }
 .save-state { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--text-secondary); font-size: 14px; }
 .save-state svg { flex: none; }
-.save-state--problem { color: var(--rose, #a3566a); font-weight: 600; }
+.save-state--problem { color: var(--rose); font-weight: 600; }
 .save-state button { min-height: 32px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .workbench-messages { grid-area: messages; display: grid; gap: 8px; }
 .workbench-messages:not(:empty) { padding: 10px 16px 0; }
-.workbench-tabs, .workbench-dock { display: none; }
+.workbench-tabs, .workbench-dock, .workbench-more, .workbench-links .workbench-rename { display: none; }
 .workbench-pattern { grid-area: pattern; display: flex; flex-direction: column; min-height: 0; }
 .pattern-pages { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .pattern-bar { display: flex; align-items: center; gap: 2px; padding: 4px 12px; border-bottom: 1px solid var(--border); }
@@ -130,7 +130,7 @@
 .counter-body { display: grid; grid-template-columns: 56px minmax(0, 1fr) 84px; align-items: center; gap: 8px; }
 .counter-value { font-size: 40px; font-weight: 600; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
 .counter-step { display: grid; place-items: center; height: 56px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); cursor: pointer; touch-action: manipulation; }
-.counter-step--add { border-color: transparent; background: var(--accent); color: #fff; }
+.counter-step--add { border-color: transparent; background: var(--accent); color: var(--on-accent); }
 .counter-step:active:enabled { transform: scale(.97); }
 .counter-new { display: flex; flex-wrap: wrap; gap: 8px; }
 .counter-new input { flex: 1 1 100%; }
@@ -138,12 +138,18 @@
 
 @media (max-width: 899px) {
   .workbench { display: flex; flex-direction: column; height: calc(100dvh - var(--app-mobile-nav-space, 80px) - var(--notice-height, 0px)); padding-top: env(safe-area-inset-top, 0px); }
-  .workbench-head { gap: 2px 8px; padding: 4px 10px 6px 4px; }
-  .workbench-title { flex-basis: 180px; }
+  .workbench-head { position: relative; z-index: 3; gap: 0 4px; padding: 4px 4px 6px; }
+  .workbench-title { flex-basis: 110px; }
   .workbench-title h1 { font-size: 18px; }
-  .workbench-title .project-icon-button { min-height: 36px; }
-  .workbench-status { max-width: 136px; padding: 6px 8px; }
-  .save-state { flex: 1 1 100%; min-height: 22px; padding-left: 12px; font-size: 13px; }
+  .workbench-title h1 span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .workbench-title h1 .project-icon-button { display: none; }
+  .workbench-links { position: absolute; top: calc(100% - 22px); right: 6px; display: none; flex-direction: column; align-items: stretch; width: min(300px, calc(100vw - 12px)); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); box-shadow: var(--shadow-lg); }
+  .workbench-links--open { display: flex; }
+  .workbench-links span { padding: 2px 10px; overflow-wrap: anywhere; }
+  .workbench-links button { min-height: 44px; padding: 4px 10px; border-radius: var(--radius-sm); font-size: 16px; text-align: left; }
+  .workbench-status { max-width: 140px; padding: 6px 4px 6px 10px; }
+  .workbench-more, .workbench-links .workbench-rename { display: inline-flex; }
+  .save-state { flex: 1 1 100%; min-height: 22px; margin-top: 2px; padding-left: 12px; font-size: 13px; }
   .workbench-messages { max-height: 45%; overflow-y: auto; flex: none; }
   .workbench-tabs { display: flex; flex: none; border-bottom: 1px solid var(--border); background: var(--card-bg); }
   .workbench-tabs button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }

@@ -1,10 +1,14 @@
-# Start closed: only send files required by Dockerfile COPY commands.
+# Start closed: only send files that the Dockerfile uses.
 *
 
 !Dockerfile
 !entrypoint.sh
 !LICENSE
 !pdf-symbols.conf
+!licenses/
+!licenses/**
+!scripts/
+!scripts/image_notices.py
 
 !app/
 !app/backend/

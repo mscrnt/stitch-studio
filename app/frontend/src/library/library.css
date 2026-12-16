@@ -38,7 +38,7 @@ button.iw-queue-item:not(.active) { background: none; }
 .text-version-panel > .project-question { margin: 10px 0 14px; }
 .text-origin { max-width: 76ch; margin: 0 auto 14px; color: var(--text-secondary); font-size: 14px; }
 .pattern-list--text { max-width: 900px; padding: 8px 18px 60vh; color: var(--text-primary); }
-.viewer-action-btn--favorite { color: var(--rose, #a3566a); }
+.viewer-action-btn--favorite { color: var(--rose); }
 
 .export-formats { display: grid; gap: 2px; }
 .export-formats label { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 9px 10px; border-radius: var(--radius-sm); cursor: pointer; }
@@ -52,7 +52,7 @@ button.iw-queue-item:not(.active) { background: none; }
 .history-list li > .project-badge { justify-self: start; }
 .history-list li > div { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.recipe-favorite-badge { position: absolute; bottom: 7px; right: 7px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--card-bg); color: var(--rose, #a3566a); }
+.recipe-favorite-badge { position: absolute; bottom: 7px; right: 7px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--card-bg); color: var(--rose); }
 .recipe-favorite-badge:has(~ .recipe-score-badge) { bottom: 36px; }
 .recipe-card-placeholder svg { color: var(--text-secondary); opacity: .6; }
 .recipe-card-found { display: -webkit-box; margin: 2px 0; overflow: hidden; color: var(--text-secondary); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }

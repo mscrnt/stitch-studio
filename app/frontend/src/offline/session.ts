@@ -5,10 +5,11 @@
  * their own copies on this device and never counts as signing in: the server's
  * answer always wins, and a refusal is never covered up with local data.
  */
-import { authHeaders } from '../utils/api.js';
+import { authHeaders, onRefusal } from '../utils/api.js';
 import { readLegacy, type Legacy, type StoreProblem } from '../projects/sync.ts';
 import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
 import { StoreError, deviceStore, type Profile } from './store.ts';
+import { beginVisit, changeLibrary, endVisit, visitIsOver } from './visit.ts';
 
 /** A value that React components can follow with useSyncExternalStore. */
 export class Signal<T extends object> {
@@ -150,11 +151,18 @@ export function removeUnreadable(): void {
   status.set({ unreadable: [] });
 }
 
+/** Fresh sign-ins in this window. */
+let signIns = 0;
+
 /** The server confirmed this person. False when somebody signed out while its answer was on the way. */
 export async function remember(user: Profile, since?: Asked): Promise<boolean> {
   if (since && overtaken(since)) return false;
+  if (!since) {   // a fresh sign-in replaces the old session, and whatever was still under way in it
+    signIns += 1;
+    endVisit();
+    signOuts.setPending(false);
+  }
   status.set({ online: true, ended: false });
-  if (!since) signOuts.setPending(false);   // a fresh sign-in replaces the old session
   try {
     if (!await deviceStore.begin(user, since)) return false;
     status.set({ storage: null });
@@ -221,7 +229,9 @@ let returned: () => void = () => undefined;
 
 /** The person whose work this window shows. Requests carry it, so the server can refuse a mix-up. */
 export const currentUser = (): string | null => current;
-export const setCurrentUser = (id: string | null): void => { current = id; };
+export const setCurrentUser = (id: string | null): void => { current = id; beginVisit(id, deviceStore.library); };
+deviceStore.watch(message => { if (message.topic === 'library') changeLibrary(deviceStore.library); });
+onRefusal(() => void checkConnection());
 
 /** Something went wrong with a request: find out whether it was the connection or the sign-in. */
 export function checkConnection(): Promise<void> {
@@ -239,23 +249,25 @@ async function probe(): Promise<void> {
     return;
   }
   const before = await deviceStore.session().catch(() => null);
-  const asked = { generation: before?.generation ?? null, mark: signOuts.mark() };
+  const asked = { generation: before?.generation ?? null, mark: signOuts.mark() }, signIn = signIns;
   const me = await ask('/auth/me', {}, 6_000);
   if (current !== user) return;   // signed out or switched in the meantime
+  if (signIn !== signIns) return probe();   // signed in again in the meantime: the answer is about the time before that
   if (me.kind === 'unreachable') { status.set({ online: false }); again(); return; }
-  failures = 0;
-  const wasOffline = !status.get().online;
+  const { online, ended } = status.get(), wasOffline = !online;
   if (me.kind === 'denied' || mustChange(me.data)) {
+    endVisit();
     status.set({ online: true, ended: true });
-    await deviceStore.deny().catch(() => undefined);
+    if (!ended) { failures = 0; await deviceStore.deny().catch(() => undefined); }
+    again();   // the same person may sign in again in another window
     return;
   }
+  failures = 0;
   if (!isProfile(me.data)) { status.set({ online: false }); again(); return; }
-  const wasEnded = status.get().ended;
   if (!await remember(me.data, asked)) { report(await identify()); return; }
-  if (me.data.id !== user || wasOffline || restored) report({ kind: 'user', user: me.data, local: false });
+  if (me.data.id !== user || wasOffline || restored || visitIsOver()) report({ kind: 'user', user: me.data, local: false });
   restored = false;
-  if (me.data.id === user && (wasOffline || wasEnded)) returned();
+  if (me.data.id === user && (wasOffline || ended)) returned();
 }
 
 function again(): void {
@@ -270,7 +282,7 @@ export function watchSession(onIdentity: (identity: Identity) => void, onReturn:
   returned = onReturn;
   const look = () => {
     if (document.visibilityState === 'hidden') return;
-    if (!status.get().online || signOuts.pending()) void checkConnection();
+    if (!status.get().online || status.get().ended || signOuts.pending()) void checkConnection();
   };
   const network = () => void checkConnection();
   const unwatch = deviceStore.watch(message => {
@@ -278,7 +290,10 @@ export function watchSession(onIdentity: (identity: Identity) => void, onReturn:
     if (message.topic !== 'session') return;
     // Another window signed out, or somebody else signed in there.
     void deviceStore.session().catch(() => null).then(async stored => {
-      if (stored?.user && stored.user.id === current && message.left !== current) return;
+      if (stored?.user && stored.user.id === current && message.left !== current) {
+        if (message.again) { endVisit(); void checkConnection(); }   // what is under way here is from the sign-in before
+        return;
+      }
       const was = current;
       if (was !== null) onIdentity({ kind: 'sign_in', reason: null, waiting: false });
       const identity = await identify();

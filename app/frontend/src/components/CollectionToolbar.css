@@ -59,7 +59,7 @@
 .collection-primary-action {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 8px;
   min-width: 44px; min-height: 44px; padding: 0 14px;
-  border: 0; border-radius: 14px; background: var(--text-primary); color: var(--card-bg);
+  border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent);
   font: 600 13px 'DM Sans', sans-serif; cursor: pointer;
   transition: transform .16s ease, opacity .16s ease;
 }
@@ -84,7 +84,7 @@
 
 .collection-search:focus-within {
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(196, 113, 74, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .collection-search-input-wrap {
@@ -209,7 +209,7 @@
 }
 
 .collection-field-option:hover { background: var(--bg-secondary); color: var(--text-primary); }
-.collection-field-option.active { background: rgba(196,113,74,0.12); color: var(--terracotta); font-weight: 600; }
+.collection-field-option.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--terracotta); font-weight: 600; }
 
 .collection-toolbar-rail {
   display: flex;
@@ -247,7 +247,7 @@
   transition: var(--transition);
 }
 
-.collection-view-btn.active { background: var(--navy); color: white; }
+.collection-view-btn.active { background: var(--accent); color: var(--on-accent); }
 .collection-view-btn:hover:not(.active) { background: var(--bg-hover); color: var(--text-primary); }
 
 .collection-action,
@@ -309,12 +309,12 @@
 }
 
 .collection-sort-option:hover { background: var(--bg-secondary); color: var(--text-primary); }
-.collection-sort-option.active { background: rgba(196,113,74,0.12); color: var(--terracotta); font-weight: 600; }
+.collection-sort-option.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--terracotta); font-weight: 600; }
 
 .collection-action:not(.collection-action--secondary) {
   border-color: var(--terracotta);
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
 }
 
 .collection-action--secondary:hover,
@@ -324,13 +324,13 @@
 .collection-sort-btn.active {
   border-color: var(--terracotta);
   color: var(--terracotta);
-  background: rgba(196, 113, 74, 0.06);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .collection-action--secondary.active {
   border-color: var(--terracotta);
   color: var(--terracotta);
-  background: rgba(196, 113, 74, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .collection-filter-btn span { display: inline; }
@@ -477,7 +477,7 @@
   height: 36px;
   border-radius: 50%;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 

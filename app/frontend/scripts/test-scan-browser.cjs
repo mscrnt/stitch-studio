@@ -78,7 +78,7 @@ async function api(page, method, url, data) {
   return answer.json();
 }
 async function scan(page) {
-  await menu(page, 'Inventory').click();
+  await menu(page, 'Stash').click();
   await button(page.locator('.projects-head'), 'Scan barcode').click();
   return dialog(page, 'Scan barcode');
 }
@@ -465,7 +465,7 @@ async function languages() {
   await step('every language fits a small phone', async () => {
     await page.locator('.app-shell').waitFor();
     const tabs = page.locator('.mobile-nav-item-main:visible');
-    const tab = await tabs.evaluateAll(items => items.findIndex(item => item.getAttribute('aria-label') === 'Inventory'));
+    const tab = await tabs.evaluateAll(items => items.findIndex(item => item.getAttribute('aria-label') === 'Stash'));
     assert(tab >= 0);
     // This round is about layout, and a person may only read ten pages a minute: the shop's earlier answer again.
     await page.route('**/api/inventory/pages', route => route.fulfill({ contentType: 'application/json', body: ids.page }));

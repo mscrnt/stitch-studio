@@ -194,7 +194,7 @@ class LibraryScenarios(Household):
         first, second = self.text_pattern("Dibbler one"), self.text_pattern("Dibbler two")
         waiting = self.ok(self.stage(("secret.txt", b"Surprise: zyxomma stitch"), name="Secret gift"))["recipe_id"]
         tables = ("recipes", "categories", "tags", "recipe_categories", "recipe_tags", "pattern_search", "pattern_details", "pattern_originals",
-                  "pattern_revisions", "recipe_text_versions", "import_queue")
+                  "pattern_revisions", "recipe_text_versions", "import_queue", "user_action_log")
         state = lambda: {table: sorted(map(tuple, self.rows(f"SELECT * FROM {table}"))) for table in tables}
         change = lambda client, *ids: client.put("/api/recipes/bulk-update", json={"ids": list(ids), "tags": ["new-tag"], "categories": ["New category"]})
         before = state()
@@ -213,9 +213,16 @@ class LibraryScenarios(Household):
         self.assertEqual(state(), before)
         # Everybody in the household may still do it with patterns of the library, the waiting one becoming one of them.
         self.assertEqual(self.ok(change(self.ben, first, second, first))["updated"], 2)
+        self.assertEqual(self.rows("SELECT username, metadata_json FROM user_action_log WHERE action='recipes_labelled'"),
+                         [("ben", '{"categories": 1, "patterns": 2, "tags": 1}')])
         confirmed = self.ok(self.ana.post(f"/api/import/confirm/{waiting}", json={"title": "Secret gift"}))["recipe_id"]
         self.ok(change(self.admin, confirmed))
         self.assertEqual(set(self.found("new-tag new category", self.ben)), {first, second, confirmed})
+        # Taking a label from all of them is written down too.
+        self.ok(self.ben.delete("/api/tags/new-tag"))
+        self.ok(self.ben.delete("/api/categories/New category"))
+        self.assertEqual(self.rows("SELECT action, username, metadata_json FROM user_action_log WHERE action IN ('tag_deleted', 'category_deleted') ORDER BY action"),
+                         [("category_deleted", "ben", '{"patterns": 3}'), ("tag_deleted", "ben", '{"patterns": 3}')])
 
     def test_converting_all_pictures_leaves_waiting_imports_alone(self):
         from app.admin import service as admin

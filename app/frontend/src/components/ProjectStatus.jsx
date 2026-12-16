@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Play, CheckCircle, Clock, RotateCcw, Trash2, X, Search, Settings, Save } from 'lucide-react';
+import { Play, CheckCircle, Clock, RotateCcw, Trash2, X, Search, Settings, Save, Star } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { getLanguageLocale } from '../utils/translations';
 import {
@@ -20,6 +20,8 @@ import {
 } from '../utils/api';
 import FeedbackModal from './FeedbackModal';
 import NewProjectDialog from '../projects/NewProjectDialog';
+import { explain } from '../library/api.ts';
+import { Dialog, useDirty, useQuestions } from './dialog.tsx';
 import './ProjectStatus.css';
 
 function formatDuration(seconds, t) {
@@ -114,14 +116,14 @@ function YarnPickerModal({ onSelect, onSkip, onClose, t, confirmLabel, skipLabel
   const colours = selectedYarn?.colours || [];
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="yp-modal">
+    <Dialog label={t('selectYarnTitle')} className="yp-modal" onClose={onClose}>
+      {close => <>
         <div className="yp-header">
           <div>
             <h2 className="yp-title">{t('selectYarnTitle')}</h2>
             <p className="yp-hint">{t('selectYarnHint')}</p>
           </div>
-          <button className="yp-close" onClick={onClose}><X size={20} /></button>
+          <button className="yp-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
 
         {/* Step 1: Search + yarn list */}
@@ -131,6 +133,7 @@ function YarnPickerModal({ onSelect, onSkip, onClose, t, confirmLabel, skipLabel
             type="search"
             className="yp-search"
             placeholder={`${t('search')}…`}
+            aria-label={t('search')}
             value={search}
             onChange={e => { setSearch(e.target.value); setSelectedYarn(null); setSelectedColour(null); }}
           />
@@ -187,8 +190,8 @@ function YarnPickerModal({ onSelect, onSkip, onClose, t, confirmLabel, skipLabel
             {confirmLabel || t('startProject')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }
 
@@ -197,6 +200,7 @@ function ColourPickerDot({ colour, yarnId, selected, onSelect }) {
   return (
     <button
       className={`yp-colour-dot ${selected ? 'yp-colour-dot--selected' : ''}`}
+      aria-pressed={selected}
       onClick={onSelect}
       title={colour.name}
     >
@@ -213,11 +217,13 @@ function ColourPickerDot({ colour, yarnId, selected, onSelect }) {
 }
 
 function YarnPickerRow({ yarn, selected, onSelect }) {
+  const { t } = useApp();
   const [imgErr, setImgErr] = useState(false);
   const colourCount = (yarn.colours || []).length;
   return (
     <button
       className={`yp-row ${selected ? 'yp-row--selected' : ''}`}
+      aria-pressed={selected}
       onClick={onSelect}
     >
       <div className="yp-row-thumb">
@@ -230,7 +236,7 @@ function YarnPickerRow({ yarn, selected, onSelect }) {
       <div className="yp-row-info">
         <span className="yp-row-name">{yarn.name}</span>
         <span className="yp-row-sub">
-          {[yarn.wool_type, colourCount > 0 ? `${colourCount} colours` : null].filter(Boolean).join(' · ')}
+          {[yarn.wool_type, colourCount > 0 ? `${colourCount} ${t('colours')}` : null].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className={`yp-row-check ${selected ? 'checked' : ''}`}>
@@ -241,6 +247,7 @@ function YarnPickerRow({ yarn, selected, onSelect }) {
 }
 
 function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
+  const { tell } = useQuestions();
   const [startedAt, setStartedAt] = useState(() => isoToLocalInput(session.started_at));
   const [selectedYarn, setSelectedYarn] = useState(() => (
     session.yarn_id ? { id: session.yarn_id, name: session.yarn_name || t('unknownYarn') } : null
@@ -251,6 +258,7 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
   const [showYarnPicker, setShowYarnPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dirty = useDirty([startedAt, selectedYarn?.id, selectedColour?.id]);
 
   const save = async () => {
     setBusy(true);
@@ -262,7 +270,7 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
       });
       onUpdated(updated);
       onClose();
-    } catch (e) { alert(e.message); }
+    } catch (e) { tell(explain(e, t)); }
     finally { setBusy(false); }
   };
 
@@ -272,7 +280,7 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
       const updated = await reopenProjectSession(recipeId, session.id);
       onUpdated(updated);
       onClose();
-    } catch (e) { alert(e.message); }
+    } catch (e) { tell(explain(e, t)); }
     finally { setBusy(false); }
   };
 
@@ -282,20 +290,20 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
       const updated = await deleteProjectSession(recipeId, session.id);
       onUpdated(updated);
       onClose();
-    } catch (e) { alert(e.message); }
+    } catch (e) { tell(explain(e, t)); }
     finally { setBusy(false); }
   };
 
   return (
     <>
-      <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-        <div className="ps-edit-modal">
+      <Dialog label={t('editProjectSession')} className="ps-edit-modal" onClose={onClose} dirty={dirty} busy={busy}>
+        {close => <>
           <div className="ps-edit-header">
             <div>
               <h3>{t('editProjectSession')}</h3>
               <p>{t('editProjectSessionHint')}</p>
             </div>
-            <button className="ps-edit-close" onClick={onClose} disabled={busy} aria-label={t('close')}>
+            <button className="ps-edit-close" onClick={close} disabled={busy} aria-label={t('close')}>
               <X size={18} />
             </button>
           </div>
@@ -360,8 +368,8 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
               <Save size={14} /> {t('saveChanges')}
             </button>
           </div>
-        </div>
-      </div>
+        </>}
+      </Dialog>
 
       {showYarnPicker && (
         <YarnPickerModal
@@ -387,7 +395,8 @@ function ProjectSessionEditor({ recipeId, session, t, onClose, onUpdated }) {
 
 // ── Main component ───────────────────────────────────────────────────────────
 export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enableExternalControls = false, controlsOnly = false }) {
-  const { t, language, user } = useApp();
+  const { t, language } = useApp();
+  const { tell } = useQuestions();
   const [loading, setLoading]         = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -400,9 +409,6 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
   const status   = recipe.project_status || 'none';
   const sessions = recipe.sessions || [];
   const total    = totalSeconds(sessions);
-  const isAdmin = !!user?.is_admin;
-
-  const isOwn = session => session.user_id === user?.id;
 
   useEffect(() => {
     if (!enableExternalControls) return undefined;
@@ -430,13 +436,11 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
         notes,
         finish_session: true,   // backend finishes the session atomically
       });
-      onUpdated(updated);
-    } catch (e) { alert(e.message); }
-    finally {
-      setLoading(false);
       setFeedbackMode(null);
       setPendingFinishSessionId(null);
-    }
+      onUpdated(updated);
+    } catch (e) { tell(explain(e, t)); }   // what was written stays open for another try
+    finally { setLoading(false); }
   };
 
   // User skipped feedback → just finish
@@ -444,7 +448,7 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
     setFeedbackMode(null);
     setLoading(true);
     try { onUpdated(await finishProject(recipe.id, pendingFinishSessionId)); }
-    catch (e) { alert(e.message); }
+    catch (e) { tell(explain(e, t)); }
     finally { setLoading(false); setPendingFinishSessionId(null); }
   };
 
@@ -458,7 +462,7 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
   const handleClear = async () => {
     setLoading(true); setConfirmClear(false);
     try { onUpdated(await clearSessions(recipe.id)); }
-    catch (e) { alert(e.message); }
+    catch (e) { tell(explain(e, t)); }
     finally { setLoading(false); }
   };
 
@@ -503,13 +507,12 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
       {/* ── Status badge + main action ─────────────────────────────── */}
       <div className="ps-header">
         <span className={`ps-badge ps-badge--${status}`}>
-          {status === 'active'   && <><Play size={12} /> {t('projectActive')}</>}
-          {status === 'finished' && <><CheckCircle size={12} /> {t('projectFinished')}</>}
-          {status === 'none'     && <><Clock size={12} /> {t('projectNone')}</>}
+          {status === 'active' ? <Play size={12} /> : status === 'completed' ? <CheckCircle size={12} /> : <Clock size={12} />}
+          {status === 'none' ? t('projectNone') : t(`project_${status}`)}
         </span>
 
         <button className="ps-btn ps-btn--start" onClick={() => setCreating(true)} disabled={loading}>
-          <Play size={15} /> {sessions.some(isOwn) ? t('projectStartAnother') : t('startProject')}
+          <Play size={15} /> {sessions.length > 0 ? t('projectStartAnother') : t('startProject')}
         </button>
       </div>
 
@@ -540,8 +543,6 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
               <div
                 key={s.id}
                 className={`ps-session ${!s.finished_at ? 'ps-session--active' : 'ps-session--finished'}`}
-                onClick={() => handleSessionClick(s)}
-                style={s.finished_at ? { cursor: 'pointer' } : {}}
               >
                 <div className="ps-session-header">
                   <span className="ps-session-num">{s.name || `${t('session')} ${i + 1}`}</span>
@@ -553,7 +554,7 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
                   )}
                   <button
                     className="ps-session-settings"
-                    onClick={e => { e.stopPropagation(); setEditingSession(s); }}
+                    onClick={() => setEditingSession(s)}
                     title={t('editProjectSession')}
                     aria-label={t('editProjectSession')}
                   >
@@ -576,9 +577,6 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
 
                 <div className="ps-session-times">
                   <div className="ps-time-row">
-                    <span>{t('startedBy')}: {s.username || t('unknownUser')}</span>
-                  </div>
-                  <div className="ps-time-row">
                     <Play size={10} /><span>{formatDateTime(s.started_at, language)}</span>
                   </div>
                   {s.finished_at && (
@@ -587,16 +585,12 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
                     </div>
                   )}
                 </div>
-                {(isOwn(s) || !s.finished_at) && (
-                  <div className="ps-session-actions">
-                    {isOwn(s) && onOpenProject && (
-                      <button onClick={e => { e.stopPropagation(); onOpenProject(s.id); }}><Play size={14} /> {t('projectOpen')}</button>
-                    )}
-                    {!s.finished_at && (
-                      <button onClick={e => { e.stopPropagation(); handleFinish(s); }} disabled={loading}><CheckCircle size={14} /> {t('finishProject')}</button>
-                    )}
-                  </div>
-                )}
+                <div className="ps-session-actions">
+                  {onOpenProject && <button onClick={() => onOpenProject(s.id)}><Play size={14} /> {t('projectOpen')}</button>}
+                  {s.finished_at
+                    ? <button onClick={() => handleSessionClick(s)}><Star size={14} /> {t('feedbackViewTitle')}</button>
+                    : <button onClick={() => handleFinish(s)} disabled={loading}><CheckCircle size={14} /> {t('finishProject')}</button>}
+                </div>
                 {dur !== null && total > 0 && (
                   <div className="ps-session-bar">
                     <div className="ps-session-bar-fill" style={{ width: `${Math.round((dur / total) * 100)}%` }} />
@@ -608,20 +602,20 @@ export default function ProjectStatus({ recipe, onUpdated, onOpenProject, enable
         </div>
       )}
 
-      {sessions.some(s => isOwn(s) && !s.finished_at) && <p className="ps-finish-hint">{t('finishReleases')}</p>}
+      {sessions.some(s => !s.finished_at) && <p className="ps-finish-hint">{t('finishReleases')}</p>}
 
       {/* ── Clear sessions ─────────────────────────────────────────── */}
       {sessions.length > 0 && (
         <div className="ps-clear-wrap">
           {confirmClear ? (
             <div className="ps-confirm-row">
-              <span className="ps-confirm-text">{isAdmin ? t('clearAllSessionsConfirm') : t('clearMySessionsConfirm')}</span>
+              <span className="ps-confirm-text">{t('clearMySessionsConfirm')}</span>
               <button className="ps-confirm-btn ps-confirm-btn--yes" onClick={handleClear} disabled={loading}>{t('clearSessionsYes')}</button>
               <button className="ps-confirm-btn ps-confirm-btn--no" onClick={() => setConfirmClear(false)}>{t('clearSessionsNo')}</button>
             </div>
           ) : (
             <button className="ps-clear-btn" onClick={() => setConfirmClear(true)} disabled={loading}>
-              <Trash2 size={13} /> {isAdmin ? t('clearAllSessions') : t('clearMySessions')}
+              <Trash2 size={13} /> {t('clearMySessions')}
             </button>
           )}
         </div>

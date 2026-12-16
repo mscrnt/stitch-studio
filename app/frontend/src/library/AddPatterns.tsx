@@ -1,5 +1,6 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { ChevronRight, ClipboardPaste, FileText, FolderOpen, Image, Link2, Upload } from 'lucide-react';
+import { isCurrent } from '../offline/visit.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field } from '../stash/parts.tsx';
@@ -10,8 +11,8 @@ import './library.css';
 type Way = 'files' | 'text' | 'link';
 
 /** The first step of an import: files, pasted text or the address of a page. Everything then waits to be looked through. */
-export default function AddPatterns({ waiting, onReady, onWaiting }: { waiting: number; onReady: () => void; onWaiting: () => void }) {
-  const { t } = useApp();
+export default function AddPatterns({ waiting, onReady, onWaiting, onTyped }: { waiting: number; onReady: () => void; onWaiting: () => void; onTyped: (typed: boolean) => void }) {
+  const { t, visit } = useApp();
   const [way, setWay] = useState<Way>('files');
   const [groups, setGroups] = useState<Group[]>([]);
   const [left, setLeft] = useState<File[]>([]);
@@ -27,6 +28,10 @@ export default function AddPatterns({ waiting, onReady, onWaiting }: { waiting: 
   const [error, setError] = useState('');
   const folderInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  // The window around this asks before something chosen or typed is lost.
+  const typed = Boolean(groups.length || progress || text.trim() || title.trim() || url.trim());
+  useEffect(() => { onTyped(typed); return () => onTyped(false); }, [typed]);
 
   const choose = (files: FileList | null) => {
     if (!files?.length) return;
@@ -46,6 +51,7 @@ export default function AddPatterns({ waiting, onReady, onWaiting }: { waiting: 
     setProgress({ done: 0, total: groups.length });
     for (const [index, group] of groups.entries()) {
       try { await uploadGroup(group.name, group.files); } catch (reason) { problems.push({ name: group.name, reason: explain(reason, t) }); }
+      if (!isCurrent(visit)) { setProgress(null); setGroups(groups.slice(index)); return; }   // whoever is here now decides about the rest
       setProgress({ done: index + 1, total: groups.length });
     }
     setProgress(null);

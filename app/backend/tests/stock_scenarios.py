@@ -261,7 +261,7 @@ class StockScenarios(Household):
         recipe, item = self.pattern(), self.lot("1000")["id"]
         endings = {
             "status": lambda project: lambda: self.ana.put(f"/api/projects/{project}", json={"version": 1, "status": "completed"}),
-            "delete": lambda project: lambda: self.admin.delete(f"/api/recipes/{recipe}/sessions/{project}"),
+            "delete": lambda project: lambda: self.ana.delete(f"/api/recipes/{recipe}/sessions/{project}"),
         }
         for number in range(24):
             name = list(endings)[number % 2]
@@ -365,11 +365,9 @@ class StockScenarios(Household):
         for name, end in {
             "completed": status("completed"), "abandoned": status("abandoned"), "frogged": status("frogged"),
             "old finish": lambda project: self.ana.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}),
-            "admin finish": lambda project: self.admin.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}),
             "feedback": lambda project: self.ana.post(f"/api/recipes/{recipe}/feedback", json={
                 "session_id": project, "finish_session": True, "rating_recipe": 5, "rating_difficulty": 2, "rating_result": 5}),
             "old delete": lambda project: self.ana.delete(f"{sessions}/{project}"),
-            "admin delete": lambda project: self.admin.delete(f"{sessions}/{project}"),
             "clear": lambda project: self.ana.delete(sessions),
         }.items():
             with self.subTest(name):
@@ -378,6 +376,10 @@ class StockScenarios(Household):
                 self.ok(self.use(project, item, "2"))
                 self.ok(status("paused")(project))
                 self.assertEqual(self.levels(item)[1], "3")   # a pause keeps the hold
+                self.assertEqual([   # nobody else ends it, an administrator neither: clearing is about their own projects only
+                    self.admin.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}).status_code,
+                    self.admin.delete(f"{sessions}/{project}").status_code, self.admin.delete(sessions).status_code], [400, 404, 200])
+                self.assertEqual((self.levels(item)[1], self.read(project)["status"]), ("3", "paused"))
                 self.ok(end(project))
                 stock_left -= 2
                 self.assertEqual(self.levels(item), (str(stock_left), "0", str(stock_left)))   # frogging gives nothing back by itself

@@ -50,6 +50,7 @@
 
 .kt-panel--open {
   visibility: visible;
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s; /* at once, or it could not take the focus */
   transform: translateX(0);
 }
 
@@ -113,7 +114,7 @@
   border-right: 1px solid var(--border);
   background: transparent;
   color: var(--text-secondary);
-  font: 800 11px 'DM Sans', sans-serif;
+  font: 800 12px 'DM Sans', sans-serif;
   cursor: pointer;
 }
 
@@ -125,7 +126,7 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
 }
 
 .kt-tab--active {
@@ -169,7 +170,7 @@
 
 .kt-error {
   margin: 12px 16px 0;
-  color: #c94b4b;
+  color: var(--danger);
 }
 
 .kt-counter-stage {
@@ -245,7 +246,7 @@
 .kt-counter-help {
   max-width: 150px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   line-height: 1.2;
   text-align: center;
@@ -279,7 +280,7 @@
 
 .kt-completed-box small {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   text-align: center;
 }
@@ -301,7 +302,7 @@
 .kt-btn--accent {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .kt-btn--ghost {
@@ -310,9 +311,9 @@
 }
 
 .kt-btn--danger {
-  border-color: color-mix(in srgb, #c94b4b 45%, var(--border));
-  background: color-mix(in srgb, #c94b4b 12%, transparent);
-  color: #c94b4b;
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
 
 /* --- Counter sub-modes --------------------------------------------------- */
@@ -413,7 +414,7 @@
 .kt-counter-row-label {
   max-width: 100%;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   text-align: center;
   overflow: hidden;
@@ -435,8 +436,8 @@
 
 .kt-counter-row-delete:hover,
 .kt-counter-row-delete:focus-visible {
-  color: #c94b4b;
-  background: color-mix(in srgb, #c94b4b 12%, transparent);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .kt-counter-row-delete:active {
@@ -552,7 +553,7 @@
 
 .kt-save-copy small {
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
 }
@@ -578,7 +579,7 @@
 
 .kt-save-card-detail dt {
   color: var(--text-light);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
 }
@@ -610,7 +611,7 @@
 }
 
 .kt-icon-btn--danger {
-  color: #c94b4b;
+  color: var(--danger);
 }
 
 .kt-field {
@@ -688,7 +689,7 @@
 .kt-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 300;
+  z-index: 1300;
   display: flex;
   align-items: flex-end;
   justify-content: center;

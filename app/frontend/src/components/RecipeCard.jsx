@@ -19,11 +19,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
     }
   };
 
-  const handleCheckboxClick = (e) => {
-    // Prevent the click from bubbling up to handleCardClick
-    e.stopPropagation();
-    onToggleSelect(recipe.id);
-  };
+  const statusLabel = status === 'none' ? '' : t(`project_${status}`);
 
   return (
     <button
@@ -36,13 +32,14 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
       ].join(' ')}
       onClick={handleCardClick}
       style={style}
-      aria-label={`Open ${recipe.title}`}
+      aria-label={[recipe.title, statusLabel, recipe.favorite && t('favorite')].filter(Boolean).join(', ')}
+      aria-pressed={selectionMode ? Boolean(selected) : undefined}
     >
       <div className="recipe-card-thumb">
         {recipe.thumbnail_path && !imgError ? (
           <img
             src={thumbnailUrl(recipe.id, recipe.thumbnail_version)}
-            alt={recipe.title}
+            alt=""
             loading="lazy"
             onError={() => setImgError(true)}
           />
@@ -53,35 +50,28 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
         )}
 
         {/* ── Selection checkbox — top-left of thumbnail ── */}
-        {/* Always in the DOM so CSS can animate it in/out smoothly */}
-        <button
+        {/* Always in the DOM so CSS can animate it in/out smoothly. The whole card is the control. */}
+        <span
+          aria-hidden="true"
           className={[
             'recipe-select-btn',
             selectionMode ? 'visible' : '',
             selected      ? 'checked' : '',
           ].join(' ')}
-          onClick={handleCheckboxClick}
-          aria-label={selected ? 'Deselect pattern' : 'Select pattern'}
-          tabIndex={selectionMode ? 0 : -1}
         >
           {selected
             ? <CheckCircle size={16} />
             : <span className="recipe-select-circle" />
           }
-        </button>
+        </span>
 
         <span className="recipe-type-badge">
           {{ pdf: 'PDF', text: 'TXT' }[recipe.file_type] || 'IMG'}
         </span>
-        {recipe.favorite && <span className="recipe-favorite-badge" role="img" aria-label={t('favorite')}><Heart size={14} fill="currentColor" /></span>}
-        {status === 'active' && (
-          <span className="recipe-status-badge recipe-status-badge--active">
-            <Play size={10} /> {t('projectActive')}
-          </span>
-        )}
-        {status === 'finished' && (
-          <span className="recipe-status-badge recipe-status-badge--finished">
-            <CheckCircle size={10} /> {t('projectFinished')}
+        {recipe.favorite && <span className="recipe-favorite-badge"><Heart size={14} fill="currentColor" /></span>}
+        {statusLabel && (
+          <span className={`recipe-status-badge recipe-status-badge--${status}`}>
+            {status === 'completed' ? <CheckCircle size={12} /> : status === 'active' ? <Play size={12} /> : null} {statusLabel}
           </span>
         )}
         {recipe.avg_score != null && (
@@ -96,11 +86,6 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
         {recipe.categories.length > 0 && (
           <p className="recipe-card-categories">
             {recipe.categories.join(' · ')}
-          </p>
-        )}
-        {status === 'active' && (
-          <p className="recipe-card-categories">
-            {t('startedBy')}: {recipe.active_username || t('unknownUser')}
           </p>
         )}
         {recipe.found_in_text && <p className="recipe-card-found">{recipe.found_in_text}</p>}

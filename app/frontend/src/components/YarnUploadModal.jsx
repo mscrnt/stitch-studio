@@ -9,6 +9,9 @@ import { X, Upload, ImagePlus, Link, Loader } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { createInventoryItem, createYarn, updateYarn, yarnImageUrl, scrapeYarnUrl } from '../utils/api';
 import CurrencyInput from './CurrencyInput';
+import { explain } from '../stash/api.ts';
+import { Dialog, useDirty } from './dialog.tsx';
+import { isCurrent } from '../offline/visit.ts';
 import './YarnUploadModal.css';
 
 const EMPTY = {
@@ -17,7 +20,7 @@ const EMPTY = {
 };
 
 export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowStockQuantity = false }) {
-  const { t } = useApp();
+  const { t, visit } = useApp();
   const isEdit = !!editYarn;
 
   const [fields, setFields]       = useState(isEdit ? { ...editYarn } : { ...EMPTY });
@@ -28,7 +31,6 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
   const [dragOver, setDragOver]   = useState(false);
   const [stockQuantity, setStockQuantity] = useState(0);
   const created = useRef('');
-  const fileRef = useRef();
 
   // URL import state
   const [urlInput, setUrlInput]     = useState('');
@@ -36,14 +38,8 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
   const [urlError, setUrlError]     = useState('');
   const [urlSuccess, setUrlSuccess] = useState(false);
 
+  const dirty = useDirty([fields, stockQuantity, urlInput, imageFile?.name]);
   const hasExistingImage = isEdit && !!editYarn.image_path && !imageFile;
-
-  // Close on Escape
-  useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
 
   const set = (k, v) => setFields(f => ({ ...f, [k]: v }));
 
@@ -75,6 +71,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
       if (imageFile) fd.append('image', imageFile);
       // When only the answer about the stock is missing, the yarn exists already. Adding it again would count the stock twice.
       const result = isEdit ? await updateYarn(editYarn.id, fd) : created.current ? await updateYarn(created.current, fd) : await createYarn(fd);
+      if (!isCurrent(visit)) return;
       if (!isEdit) created.current = result.id;
       let stockItem = null;
       const quantity = Math.max(0, Number(stockQuantity) || 0);
@@ -90,7 +87,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
       }
       onSuccess(result, stockItem);
     } catch (e) {
-      setError(e.message);
+      setError(explain(e, t));
     } finally {
       setSaving(false);
     }
@@ -127,7 +124,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
       }
       setUrlSuccess(true);
     } catch (e) {
-      setUrlError(e.message || 'Could not fetch page');
+      setUrlError(t('importUrlFailed'));
     } finally {
       setUrlLoading(false);
     }
@@ -150,25 +147,24 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
   }, []);
 
   return (
-    <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="yum-modal">
+    <Dialog label={isEdit ? t('editYarn') : t('addYarn')} className="yum-modal" onClose={onClose} dirty={dirty} busy={saving}>
+      {close => <>
         {/* Header */}
         <div className="yum-header">
           <h2 className="yum-title">{isEdit ? t('editYarn') : t('addYarn')}</h2>
-          <button className="yum-close" onClick={onClose}><X size={20} /></button>
+          <button className="yum-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
 
         <div className="yum-body">
           {/* Image upload */}
-          <div
+          <label
             className={`yum-image-drop ${dragOver ? 'dragover' : ''}`}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
-            onClick={() => fileRef.current?.click()}
           >
             {hasExistingImage ? (
-              <img src={yarnImageUrl(editYarn.id)} alt="Yarn preview" className="yum-image-preview" />
+              <img src={yarnImageUrl(editYarn.id)} alt={editYarn.name} className="yum-image-preview" />
             ) : imagePreview ? (
               <div className="yum-image-placeholder">
                 <ImagePlus size={32} />
@@ -189,10 +185,10 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
               </div>
             )}
             <input
-              ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
+              type="file" accept="image/*" className="unseen" aria-label={t(imagePreview ? 'changeImage' : 'uploadImage')}
               onChange={(e) => handleImage(e.target.files[0])}
             />
-          </div>
+          </label>
 
           {/* URL Import */}
           {!isEdit && (
@@ -204,6 +200,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
                     type="url"
                     className="yum-url-input"
                     placeholder={t('importFromUrl')}
+                    aria-label={t('importFromUrl')}
                     value={urlInput}
                     onChange={e => { setUrlInput(e.target.value); setUrlSuccess(false); setUrlError(''); }}
                     onKeyDown={e => e.key === 'Enter' && handleUrlImport()}
@@ -323,28 +320,28 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
           </div>
         </div>
 
-        {error && <p className="yum-error">{error}</p>}
+        {error && <p className="yum-error" role="alert">{error}</p>}
 
         <div className="yum-footer">
-          <button className="yum-btn-cancel" onClick={onClose} disabled={saving}>
+          <button className="yum-btn-cancel" onClick={close} disabled={saving}>
             {t('cancel')}
           </button>
           <button className="yum-btn-save" onClick={handleSubmit} disabled={saving}>
             {saving ? '…' : isEdit ? t('save') : t('addYarn')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }
 
 function Field({ label, required, children }) {
   return (
-    <div className="yum-field">
-      <label className="yum-label">
+    <label className="yum-field">
+      <span className="yum-label">
         {label}{required && <span className="yum-required">*</span>}
-      </label>
+      </span>
       {children}
-    </div>
+    </label>
   );
 }

@@ -22,6 +22,7 @@ import {
   fetchFormattedPrompt,
 } from '../utils/api';
 import TranscriptionControls, { supportsNoReasoning } from '../components/TranscriptionControls';
+import { Dialog, useDirty } from '../components/dialog.tsx';
 import './SettingsPage.css';
 import ChatGPTConnectionPanel from '../components/ChatGPTConnectionPanel';
 import { changePassword, confirmTwoFactor, problemText, startTwoFactor, stopTwoFactor } from '../household/api';
@@ -66,7 +67,7 @@ export default function SettingsPage({ onBack }) {
           <ChevronLeft size={20} />
           <span>{mobileSectionOpen ? t('settings') : t('backToLibrary')}</span>
         </button>
-        <h2 className="settings-title">{mobileSectionOpen ? activeItem?.label : t('settings')}</h2>
+        <h1 className="settings-title">{mobileSectionOpen ? activeItem?.label : t('settings')}</h1>
         <div style={{ width: 80 }} />
       </div>
 
@@ -89,7 +90,7 @@ export default function SettingsPage({ onBack }) {
           ))}
         </div>
 
-        <nav className="settings-nav">
+        <nav className="settings-nav" aria-label={t('settings')}>
           {navItems.map((item, i) => (
             <React.Fragment key={item.id}>
               {item.adminDivider && (
@@ -100,6 +101,7 @@ export default function SettingsPage({ onBack }) {
               <button
                 className={`settings-nav-btn ${activeSection === item.id ? 'active' : ''}`}
                 onClick={() => setActiveSection(item.id)}
+                aria-current={activeSection === item.id ? 'true' : undefined}
               >
                 {item.icon}
                 <span>{item.label}</span>
@@ -153,13 +155,14 @@ function normalizeBackgroundId(id) {
 }
 
 function ThemeSwatch({ themeData, isSelected, isDark, onClick }) {
+  const { t } = useApp();
   const bg     = isDark ? themeData.bgDark     : themeData.bg;
   const card   = isDark ? themeData.cardDark   : themeData.card;
   const accent = isDark ? themeData.accentDark : themeData.accent;
   const fc     = isDark ? themeData.flowerColourDark : themeData.flowerColour;
 
   return (
-    <button className={`theme-swatch ${isSelected ? 'selected' : ''}`} onClick={onClick} aria-label={themeData.id}>
+    <button className={`theme-swatch ${isSelected ? 'selected' : ''}`} onClick={onClick} aria-label={t(themeData.labelKey)} aria-pressed={isSelected}>
       <div className="swatch-preview" style={{ background: bg }}>
         <div className="swatch-header" style={{ background: card, borderBottom: `1px solid ${accent}22` }}>
           <div className="swatch-dot" style={{ background: accent }} />
@@ -201,7 +204,7 @@ function BackgroundSwatch({ backgroundData, isSelected, onClick }) {
     <button
       className={`background-swatch background-swatch--${backgroundData.id} ${isSelected ? 'selected' : ''}`}
       onClick={onClick}
-      aria-label={t(backgroundData.labelKey)}
+      aria-pressed={isSelected}
     >
       <span className="background-swatch-preview" />
       <span className="background-swatch-copy">
@@ -264,6 +267,7 @@ function IconCropModal({ sourceUrl, onCancel, onSave, saving }) {
   const dragRef = useRef(null);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const dirty = useDirty([zoom, offset]);
   const [naturalSize, setNaturalSize] = useState({ width: 1, height: 1 });
 
   const geometry = React.useMemo(() => {
@@ -315,11 +319,11 @@ function IconCropModal({ sourceUrl, onCancel, onSave, saving }) {
   };
 
   return (
-    <div className="branding-crop-overlay" role="dialog" aria-modal="true" aria-labelledby="branding-crop-title">
-      <div className="branding-crop-modal">
+    <Dialog label={t('brandingCropTitle')} overlay="branding-crop-overlay" className="branding-crop-modal" onClose={onCancel} dirty={dirty} busy={saving}>
+      {close => <>
         <div className="branding-crop-heading">
-          <h4 id="branding-crop-title">{t('brandingCropTitle')}</h4>
-          <button className="modal-close" onClick={onCancel} aria-label={t('cancel')}><X size={18} /></button>
+          <h4>{t('brandingCropTitle')}</h4>
+          <button className="modal-close" onClick={close} aria-label={t('close')}><X size={18} /></button>
         </div>
         <p className="settings-row-sub">{t('brandingCropSub')}</p>
         <div
@@ -357,13 +361,13 @@ function IconCropModal({ sourceUrl, onCancel, onSave, saving }) {
           />
         </label>
         <div className="branding-actions">
-          <button className="btn-secondary" onClick={onCancel} disabled={saving}>{t('cancel')}</button>
+          <button className="btn-secondary" onClick={close} disabled={saving}>{t('cancel')}</button>
           <button className="btn-primary" onClick={createCrop} disabled={saving}>
             {saving ? t('brandingSaving') : t('brandingUseIcon')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }
 
@@ -494,7 +498,7 @@ function BrandingSettings() {
         </button>
       )}
       {status && !status.startsWith('error:') && <p className="status-success">{t(status)}</p>}
-      {status.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
+      {status.startsWith('error:') && <p className="status-error" role="alert">{t('projectActionFailed')} ({status.slice(6)})</p>}
 
       {cropUrl && (
         <IconCropModal
@@ -618,7 +622,7 @@ function AppearanceSection() {
           <p className="settings-row-label">{t('darkMode')}</p>
           <p className="settings-row-sub">{theme === 'dark' ? t('darkMode') : t('lightMode')}</p>
         </div>
-        <button className={`theme-toggle ${theme === 'dark' ? 'dark' : ''}`}
+        <button type="button" role="switch" aria-checked={theme === 'dark'} aria-label={t('darkMode')} className={`theme-toggle ${theme === 'dark' ? 'dark' : ''}`}
           onClick={() => updateSettings(theme === 'dark' ? 'light' : 'dark', language, currency, colourTheme, background)}>
           <span className="theme-toggle-knob">{theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />}</span>
         </button>
@@ -761,12 +765,12 @@ function AccountSection() {
         {totpSetup && (
           <div className="totp-setup-card">
             <p className="totp-instructions">{t('twoFAScanQR')}</p>
-            <img src={totpSetup.qr_code} alt="QR Code" className="totp-qr" />
+            <img src={totpSetup.qr_code} alt={t('qrCode')} className="totp-qr" />
             <p className="totp-secret-label">{t('twoFAManualCode')}</p>
             <code className="totp-secret">{totpSetup.secret}</code>
             <div className="form-field" style={{ marginTop: '1rem' }}>
-              <label className="form-label">{t('twoFAEnterCode')}</label>
-              <input className="form-input totp-verify-input" type="text" inputMode="numeric"
+              <label className="form-label" htmlFor="settings-field-1">{t('twoFAEnterCode')}</label>
+              <input id="settings-field-1" className="form-input totp-verify-input" type="text" inputMode="numeric"
                 maxLength={6} value={totpCode}
                 onChange={e => setTotpCode(e.target.value.replace(/\D/g, ''))}
                 placeholder="000000" />
@@ -784,8 +788,8 @@ function AccountSection() {
           <div className="totp-setup-card">
             <p className="totp-instructions">{t('twoFADisableConfirm')}</p>
             <div className="form-field">
-              <label className="form-label">{t('currentPassword')}</label>
-              <input className="form-input" type="password" value={disablePw}
+              <label className="form-label" htmlFor="settings-field-2">{t('currentPassword')}</label>
+              <input id="settings-field-2" className="form-input" type="password" value={disablePw}
                 onChange={e => setDisablePw(e.target.value)} autoFocus />
             </div>
             <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
@@ -807,7 +811,7 @@ function AccountSection() {
 
 /* ─── Logs Section (Admin) ────────────────────────────────────────────────── */
 function LogsSection() {
-  const { t } = useApp();
+  const { t, branding } = useApp();
   const [lines, setLines]         = useState([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
@@ -822,11 +826,11 @@ function LogsSection() {
       setLines(data.lines || []);
       setError('');
     } catch (e) {
-      setError(e.message);
+      setError(t('projectActionFailed'));
     } finally {
       setLoading(false);
     }
-  }, [source]);
+  }, [source, t]);
 
   useEffect(() => { setLoading(true); loadLogs(); }, [loadLogs]);
 
@@ -860,15 +864,15 @@ function LogsSection() {
             <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} />
             <span style={{ fontSize: '0.85rem' }}>{t('autoRefresh')}</span>
           </label>
-          <button className="icon-btn" title={t('refresh')} onClick={loadLogs}><RefreshCw size={16} /></button>
+          <button className="icon-btn" title={t('refresh')} aria-label={t('refresh')} onClick={loadLogs}><RefreshCw size={16} /></button>
         </div>
       </div>
 
       {/* Source tabs */}
       <div className="log-source-tabs">
-        {['all', 'uvicorn', 'supervisord', 'auth', 'ai', 'user_actions'].map(s => (
-          <button key={s} className={`log-tab ${source === s ? 'active' : ''}`} onClick={() => setSource(s)}>
-            {s === 'all' ? 'All' : s === 'uvicorn' ? '⚙ API' : s === 'supervisord' ? '🔧 System' : s === 'auth' ? '🔐 Auth' : s === 'ai' ? '✨ AI' : `☑ ${t('userActions')}`}
+        {['all', 'uvicorn', 'supervisord', 'auth', ...(branding.features?.ai ? ['ai'] : []), 'user_actions'].map(s => (
+          <button key={s} className={`log-tab ${source === s ? 'active' : ''}`} aria-pressed={source === s} onClick={() => setSource(s)}>
+            {s === 'uvicorn' ? 'API' : s === 'ai' ? t('adminAI') : t({ all: 'all', supervisord: 'logSystem', auth: 'logSignIn', user_actions: 'userActions' }[s])}
           </button>
         ))}
       </div>
@@ -876,7 +880,7 @@ function LogsSection() {
       {error && <p className="status-error">{error}</p>}
       <div className="log-viewer">
         {loading ? (
-          <p className="log-loading">Loading logs…</p>
+          <p className="log-loading">{t('loading')}</p>
         ) : lines.length === 0 ? (
           <p className="log-loading">{t('noLogs')}</p>
         ) : (
@@ -950,7 +954,7 @@ function MailSection() {
     saveMailSettings({ [subjectKey]: subject, [bodyKey]: body }).catch(console.error);
   };
 
-  if (loading) return <div className="settings-section"><p className="loading-text">Loading…</p></div>;
+  if (loading) return <div className="settings-section"><p className="loading-text">{t('loading')}…</p></div>;
 
   return (
     <div className="settings-section">
@@ -965,7 +969,7 @@ function MailSection() {
             <p className="settings-row-label">{t('mailEnable')}</p>
             <p className="settings-row-sub">{t('mailEnableSub')}</p>
           </div>
-          <button className={`theme-toggle ${cfg.mail_enabled === 'true' ? 'dark' : ''}`}
+          <button type="button" role="switch" aria-checked={cfg.mail_enabled === 'true'} aria-label={t('mailEnable')} className={`theme-toggle ${cfg.mail_enabled === 'true' ? 'dark' : ''}`}
             disabled={isManaged('mail_enabled')}
             onClick={() => f('mail_enabled', cfg.mail_enabled === 'true' ? 'false' : 'true')}>
             <span className="theme-toggle-knob" />
@@ -976,29 +980,29 @@ function MailSection() {
 
         <div className="form-row-two">
           <div className="form-field">
-            <label className="form-label">{t('mailHost')}</label>
-            <input className="form-input" value={cfg.mail_host} disabled={isManaged('mail_host')} onChange={e => f('mail_host', e.target.value)} placeholder="smtp.gmail.com" />
+            <label className="form-label" htmlFor="settings-field-3">{t('mailHost')}</label>
+            <input id="settings-field-3" className="form-input" value={cfg.mail_host} disabled={isManaged('mail_host')} onChange={e => f('mail_host', e.target.value)} placeholder="smtp.gmail.com" />
           </div>
           <div className="form-field" style={{ maxWidth: 100 }}>
-            <label className="form-label">{t('mailPort')}</label>
-            <input className="form-input" type="number" value={cfg.mail_port} disabled={isManaged('mail_port')} onChange={e => f('mail_port', e.target.value)} placeholder="587" />
+            <label className="form-label" htmlFor="settings-field-4">{t('mailPort')}</label>
+            <input id="settings-field-4" className="form-input" type="number" value={cfg.mail_port} disabled={isManaged('mail_port')} onChange={e => f('mail_port', e.target.value)} placeholder="587" />
           </div>
         </div>
         <div className="form-field">
-          <label className="form-label">{t('mailUsername')}</label>
-          <input className="form-input" value={cfg.mail_username} disabled={isManaged('mail_username')} onChange={e => f('mail_username', e.target.value)} placeholder="you@gmail.com" autoComplete="off" />
+          <label className="form-label" htmlFor="settings-field-5">{t('mailUsername')}</label>
+          <input id="settings-field-5" className="form-input" value={cfg.mail_username} disabled={isManaged('mail_username')} onChange={e => f('mail_username', e.target.value)} placeholder="you@gmail.com" autoComplete="off" />
         </div>
         <div className="form-field">
-          <label className="form-label">{t('mailPassword')}</label>
-          <input className="form-input" type="password" value={cfg.mail_password} disabled={isManaged('mail_password')} onChange={e => f('mail_password', e.target.value)} autoComplete="new-password" />
+          <label className="form-label" htmlFor="settings-field-6">{t('mailPassword')}</label>
+          <input id="settings-field-6" className="form-input" type="password" value={cfg.mail_password} disabled={isManaged('mail_password')} onChange={e => f('mail_password', e.target.value)} autoComplete="new-password" />
         </div>
         <div className="form-field">
-          <label className="form-label">{t('mailFrom')}</label>
-          <input className="form-input" value={cfg.mail_from} disabled={isManaged('mail_from')} onChange={e => f('mail_from', e.target.value)} placeholder="Stitch Studio <you@gmail.com>" />
+          <label className="form-label" htmlFor="settings-field-7">{t('mailFrom')}</label>
+          <input id="settings-field-7" className="form-input" value={cfg.mail_from} disabled={isManaged('mail_from')} onChange={e => f('mail_from', e.target.value)} placeholder="Stitch Studio <you@gmail.com>" />
         </div>
         <div className="form-field">
-          <label className="form-label">{t('mailSecurity')}</label>
-          <select className="form-input" value={cfg.mail_security} disabled={isManaged('mail_security')} onChange={e => f('mail_security', e.target.value)}>
+          <label className="form-label" htmlFor="settings-field-8">{t('mailSecurity')}</label>
+          <select id="settings-field-8" className="form-input" value={cfg.mail_security} disabled={isManaged('mail_security')} onChange={e => f('mail_security', e.target.value)}>
             <option value="none">{t('mailSecurityNone')}</option>
             <option value="starttls">{t('mailSecurityStarttls')}</option>
             <option value="ssl">{t('mailSecuritySsl')}</option>
@@ -1007,7 +1011,7 @@ function MailSection() {
 
         {status === 'saved'   && <p className="status-success">{t('saved')}</p>}
         {status === 'test_ok' && <p className="status-success">{t('mailTestOk')}</p>}
-        {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
+        {status?.startsWith('error:') && <p className="status-error" role="alert">{t('projectActionFailed')} ({status.slice(6)})</p>}
 
         <button className="btn-primary" onClick={handleSave} disabled={saving}>
           {saving ? t('saving') : t('saveSettings')}
@@ -1015,7 +1019,7 @@ function MailSection() {
 
         <div className="mail-test-row">
           <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)}
-            placeholder={t('mailTestPlaceholder')} type="email" />
+            placeholder={t('mailTestPlaceholder')} aria-label={t('testAddress')} type="email" />
           <button className="btn-secondary" onClick={handleTest} disabled={testing || !testTo}>
             <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
           </button>
@@ -1179,7 +1183,7 @@ function AISection() {
     finally { setTesting(false); }
   };
 
-  if (loading) return <div className="settings-section"><p className="loading-text">Loading…</p></div>;
+  if (loading) return <div className="settings-section"><p className="loading-text">{t('loading')}…</p></div>;
 
   return (
     <div className="settings-section">
@@ -1202,7 +1206,7 @@ function AISection() {
             <p className="settings-row-label">{t('aiEnable')}</p>
             <p className="settings-row-sub">{t('aiEnableSub')}</p>
           </div>
-          <button className={`theme-toggle ${cfg.ai_enabled === 'true' ? 'dark' : ''}`}
+          <button type="button" role="switch" aria-checked={cfg.ai_enabled === 'true'} aria-label={t('aiEnable')} className={`theme-toggle ${cfg.ai_enabled === 'true' ? 'dark' : ''}`}
             onClick={() => f('ai_enabled', cfg.ai_enabled === 'true' ? 'false' : 'true')}>
             <span className="theme-toggle-knob" />
           </button>
@@ -1246,24 +1250,24 @@ function AISection() {
           </div>
 
           <div className="form-field">
-            <label className="form-label">{t('aiProvider')}</label>
-            <select className="form-input" value={cfg.ai_provider} onChange={e => f('ai_provider', e.target.value)}>
+            <label className="form-label" htmlFor="settings-field-9">{t('aiProvider')}</label>
+            <select id="settings-field-9" className="form-input" value={cfg.ai_provider} onChange={e => f('ai_provider', e.target.value)}>
               <option value="openai_compatible">{t('aiProviderOpenAICompatible')}</option>
             </select>
           </div>
 
           <div className="form-field">
-            <label className="form-label">{t('aiBaseUrl')}</label>
-            <input className="form-input" value={cfg.ai_base_url} onChange={e => f('ai_base_url', e.target.value)} placeholder="https://api.openai.com/v1" />
+            <label className="form-label" htmlFor="settings-field-10">{t('aiBaseUrl')}</label>
+            <input id="settings-field-10" className="form-input" value={cfg.ai_base_url} onChange={e => f('ai_base_url', e.target.value)} placeholder="https://api.openai.com/v1" />
             <p className="settings-row-sub ai-inline-help">{t('aiBaseUrlHint')}</p>
           </div>
 
           <div className="ai-model-grid">
             <div className="form-field">
-              <label className="form-label">{t('aiModel')}</label>
+              <label className="form-label" htmlFor="settings-field-11">{t('aiModel')}</label>
               <div className="ai-model-row">
                 {models.length > 0 ? (
-                  <select className="form-input" value={cfg.ai_model} onChange={e => f('ai_model', e.target.value)}>
+                  <select id="settings-field-11" className="form-input" value={cfg.ai_model} onChange={e => f('ai_model', e.target.value)}>
                     {!cfg.ai_model && <option value="">{t('selectModel')}</option>}
                     {cfg.ai_model && !models.includes(cfg.ai_model) && <option value={cfg.ai_model}>{cfg.ai_model}</option>}
                     {models.map(model => <option key={model} value={model}>{model}</option>)}
@@ -1277,30 +1281,30 @@ function AISection() {
               </div>
               {modelStatus === 'loaded' && <p className="settings-row-sub ai-inline-help">{t('modelsLoaded').replace('{COUNT}', String(models.length))}</p>}
               {modelStatus === 'empty' && <p className="settings-row-sub ai-inline-help">{t('noModelsFound')}</p>}
-              {modelStatus?.startsWith('error:') && <p className="status-error ai-inline-help">{modelStatus.slice(6)}</p>}
+              {modelStatus?.startsWith('error:') && <p className="status-error ai-inline-help" role="alert">{t('projectActionFailed')} ({modelStatus.slice(6)})</p>}
             </div>
             <div className="form-field">
-              <label className="form-label">{t('aiApiKey')}</label>
-              <input className="form-input" type="password" value={cfg.ai_api_key} onChange={e => f('ai_api_key', e.target.value)} autoComplete="new-password" placeholder={t('optional')} />
+              <label className="form-label" htmlFor="settings-field-12">{t('aiApiKey')}</label>
+              <input id="settings-field-12" className="form-input" type="password" value={cfg.ai_api_key} onChange={e => f('ai_api_key', e.target.value)} autoComplete="new-password" placeholder={t('optional')} />
               <p className="settings-row-sub ai-inline-help">{t('aiApiKeyHint')}</p>
             </div>
           </div>
 
           <div className="ai-number-grid">
             <div className="form-field">
-              <label className="form-label">{t('aiTimeout')}</label>
-              <input className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} />
+              <label className="form-label" htmlFor="settings-field-13">{t('aiTimeout')}</label>
+              <input id="settings-field-13" className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} />
             </div>
             <div className="form-field">
-              <label className="form-label">{t('aiMaxPages')}</label>
-              <input className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} />
+              <label className="form-label" htmlFor="settings-field-14">{t('aiMaxPages')}</label>
+              <input id="settings-field-14" className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} />
             </div>
           </div>
         </div>}
 
         {cfg.ai_provider === 'chatgpt_subscription' && <div className="ai-settings-card ai-number-grid">
-          <div className="form-field"><label className="form-label">{t('aiTimeout')}</label><input className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} /></div>
-          <div className="form-field"><label className="form-label">{t('aiMaxPages')}</label><input className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} /></div>
+          <div className="form-field"><label className="form-label" htmlFor="settings-field-15">{t('aiTimeout')}</label><input id="settings-field-15" className="form-input" type="number" min="60" max="1800" value={cfg.ai_timeout} onChange={e => f('ai_timeout', e.target.value)} /></div>
+          <div className="form-field"><label className="form-label" htmlFor="settings-field-16">{t('aiMaxPages')}</label><input id="settings-field-16" className="form-input" type="number" min="1" max="30" value={cfg.ai_max_pages} onChange={e => f('ai_max_pages', e.target.value)} /></div>
         </div>}
         {cfg.ai_provider !== 'chatgpt_subscription' && <div className="ai-settings-card">
           <div className="ai-card-heading">
@@ -1311,16 +1315,16 @@ function AISection() {
           </div>
           <div className="ai-number-grid ai-generation-grid">
             <div className="form-field">
-              <label className="form-label">{t('aiMaxOutputTokens')}</label>
-              <input className="form-input" type="number" min="64" max="131072" step="64" value={cfg.ai_max_output_tokens} onChange={e => f('ai_max_output_tokens', e.target.value)} />
+              <label className="form-label" htmlFor="settings-field-17">{t('aiMaxOutputTokens')}</label>
+              <input id="settings-field-17" className="form-input" type="number" min="64" max="131072" step="64" value={cfg.ai_max_output_tokens} onChange={e => f('ai_max_output_tokens', e.target.value)} />
             </div>
             <div className="form-field">
-              <label className="form-label">{t('aiScanTemperature')}</label>
-              <input className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_scan_temperature} onChange={e => f('ai_scan_temperature', e.target.value)} />
+              <label className="form-label" htmlFor="settings-field-18">{t('aiScanTemperature')}</label>
+              <input id="settings-field-18" className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_scan_temperature} onChange={e => f('ai_scan_temperature', e.target.value)} />
             </div>
             <div className="form-field">
-              <label className="form-label">{t('aiCleanupTemperature')}</label>
-              <input className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_cleanup_temperature} onChange={e => f('ai_cleanup_temperature', e.target.value)} />
+              <label className="form-label" htmlFor="settings-field-19">{t('aiCleanupTemperature')}</label>
+              <input id="settings-field-19" className="form-input" type="number" min="0" max="2" step="0.01" value={cfg.ai_cleanup_temperature} onChange={e => f('ai_cleanup_temperature', e.target.value)} />
             </div>
           </div>
           <p className="settings-row-sub ai-inline-help">{t('aiGenerationSettingsHint')}</p>
@@ -1338,8 +1342,8 @@ function AISection() {
             </div>
           </div>
           <div className="form-field">
-            <label className="form-label">{cfg.ai_prompt_mode === 'custom' ? t('aiCustomPrompt') : t('aiDefaultPromptPreview')}</label>
-            <textarea
+            <label className="form-label" htmlFor="settings-field-20">{cfg.ai_prompt_mode === 'custom' ? t('aiCustomPrompt') : t('aiDefaultPromptPreview')}</label>
+            <textarea id="settings-field-20"
               className="form-input form-textarea ai-prompt-textarea"
               value={cfg.ai_prompt_mode === 'custom' ? cfg.ai_custom_prompt : cfg.ai_provider === 'chatgpt_subscription' && cfg.ai_chatgpt_mode !== 'legacy' ? formattedPrompt : t('defaultOcrPrompt')}
               onChange={e => f('ai_custom_prompt', e.target.value)}
@@ -1358,14 +1362,14 @@ function AISection() {
               <h4>{t('aiCleanupWorkflow')}</h4>
               <p>{t('aiCleanupWorkflowSub')}</p>
             </div>
-            <button className={`theme-toggle ${cfg.ai_cleanup_enabled === 'true' ? 'dark' : ''}`}
+            <button type="button" role="switch" aria-checked={cfg.ai_cleanup_enabled === 'true'} aria-label={t('aiCleanupWorkflow')} className={`theme-toggle ${cfg.ai_cleanup_enabled === 'true' ? 'dark' : ''}`}
               onClick={() => f('ai_cleanup_enabled', cfg.ai_cleanup_enabled === 'true' ? 'false' : 'true')}>
               <span className="theme-toggle-knob" />
             </button>
           </div>
           <div className="form-field">
-            <label className="form-label">{t('aiCleanupPrompt')}</label>
-            <textarea
+            <label className="form-label" htmlFor="settings-field-21">{t('aiCleanupPrompt')}</label>
+            <textarea id="settings-field-21"
               className="form-input form-textarea ai-prompt-textarea"
               value={cfg.ai_cleanup_enabled === 'true' ? cfg.ai_cleanup_custom_prompt : t('defaultAiCleanupPrompt')}
               onChange={e => f('ai_cleanup_custom_prompt', e.target.value)}
@@ -1382,7 +1386,7 @@ function AISection() {
         }
         {status === 'saved' && <p className="status-success">{t('saved')}</p>}
         {status?.startsWith('test_ok:') && <p className="status-success">{t('aiTestOk')} {status.slice(8)}</p>}
-        {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
+        {status?.startsWith('error:') && <p className="status-error" role="alert">{t('projectActionFailed')} ({status.slice(6)})</p>}
 
         <div className="mail-test-row">
           <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? t('saving') : t('saveSettings')}</button>
@@ -1408,7 +1412,7 @@ function AnnouncementsSection() {
     setError('');
     listReleases()
       .then(setReleaseData)
-      .catch(e => setError(e.message || t('releaseLoadError')))
+      .catch(e => setError(t('releaseLoadError')))
       .finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, []);
@@ -1424,7 +1428,7 @@ function AnnouncementsSection() {
       await syncReleases();
       await load();
     } catch (e) {
-      setError(e.message || t('releaseSyncError'));
+      setError(t('releaseSyncError'));
     } finally {
       setSyncing(false);
     }
@@ -1452,7 +1456,7 @@ function AnnouncementsSection() {
       )}
 
       {loading ? (
-        <p className="loading-text">Loading…</p>
+        <p className="loading-text">{t('loading')}…</p>
       ) : releaseData.items?.length === 0 ? (
         <p className="settings-row-sub">{t('noGithubReleases')}</p>
       ) : (
@@ -1516,7 +1520,7 @@ function RecipesSection() {
       const result = await fetchPdfMigrationStatus();
       setJob(result.job || null);
     } catch (e) {
-      setJobError(e.message || t('migrationStatusError'));
+      setJobError(t('migrationStatusError'));
     }
   }, [t]);
 
@@ -1540,7 +1544,7 @@ function RecipesSection() {
       const result = await startPdfMigration();
       setJob(result.job || result);
     } catch (e) {
-      setJobError(e.message || t('migrationStartError'));
+      setJobError(t('migrationStartError'));
     } finally {
       setStarting(false);
     }
@@ -1551,7 +1555,7 @@ function RecipesSection() {
       await cancelPdfMigration();
       await loadJobStatus();
     } catch (e) {
-      setJobError(e.message || t('migrationCancelError'));
+      setJobError(t('migrationCancelError'));
     }
   };
 
@@ -1559,7 +1563,7 @@ function RecipesSection() {
   let results = [];
   try { results = JSON.parse(job?.results_json || '[]'); } catch { /* ignore malformed results */ }
 
-  if (loading) return <div className="settings-section"><p className="loading-text">Loading…</p></div>;
+  if (loading) return <div className="settings-section"><p className="loading-text">{t('loading')}…</p></div>;
 
   return (
     <div className="settings-section">
@@ -1572,14 +1576,14 @@ function RecipesSection() {
             <p className="settings-row-label">{t('autoConvertToPdf')}</p>
             <p className="settings-row-sub">{t('autoConvertToPdfSub')}</p>
           </div>
-          <button className={`theme-toggle ${cfg.recipes_auto_convert_to_pdf === 'true' ? 'dark' : ''}`}
+          <button type="button" role="switch" aria-checked={cfg.recipes_auto_convert_to_pdf === 'true'} aria-label={t('autoConvertToPdf')} className={`theme-toggle ${cfg.recipes_auto_convert_to_pdf === 'true' ? 'dark' : ''}`}
             onClick={() => f('recipes_auto_convert_to_pdf', cfg.recipes_auto_convert_to_pdf === 'true' ? 'false' : 'true')}>
             <span className="theme-toggle-knob" />
           </button>
         </div>
 
         {status === 'saved' && <p className="status-success">{t('saved')}</p>}
-        {status?.startsWith('error:') && <p className="status-error">{status.slice(6)}</p>}
+        {status?.startsWith('error:') && <p className="status-error" role="alert">{t('projectActionFailed')} ({status.slice(6)})</p>}
 
         <button className="btn-primary" onClick={handleSave} disabled={saving}>
           {saving ? t('saving') : t('saveSettings')}
@@ -1649,6 +1653,7 @@ function RecipesSection() {
 function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, requiredTokens, availableTokens, onClose, onSave }) {
   const [subj, setSubj]     = useState(subject || '');
   const [bodyText, setBody] = useState(body || '');
+  const dirty = useDirty([subj, bodyText]);
   const [testTo, setTestTo] = useState('');
   const [testing, setTesting] = useState(false);
   const [testStatus, setTestStatus] = useState(null);
@@ -1684,20 +1689,21 @@ function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, req
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="settings-modal settings-modal--wide" onClick={e => e.stopPropagation()}>
+    <Dialog label={title} className="settings-modal settings-modal--wide" onClose={onClose} dirty={dirty}>
+      {close => <>
         <div className="modal-header">
           <h3>{title}</h3>
-          <button className="modal-close" onClick={onClose}><X size={20} /></button>
+          <button className="modal-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
         <div className="modal-body">
           <div className="form-field">
-            <label className="form-label">{t('emailSubject')}</label>
-            <input className="form-input" value={subj} onChange={e => { setSubj(e.target.value); setError(''); }} placeholder={t('emailSubjectPlaceholder')} />
+            <label className="form-label" htmlFor="template-subject">{t('emailSubject')}</label>
+            <input id="template-subject" className="form-input" value={subj} onChange={e => { setSubj(e.target.value); setError(''); }} placeholder={t('emailSubjectPlaceholder')} />
           </div>
           <div className="form-field" style={{ marginTop: '0.75rem' }}>
-            <label className="form-label">{t('emailBody')}</label>
+            <label className="form-label" htmlFor="template-body">{t('emailBody')}</label>
             <textarea
+              id="template-body"
               className="form-input form-textarea"
               value={bodyText}
               onChange={e => { setBody(e.target.value); setError(''); }}
@@ -1719,19 +1725,19 @@ function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, req
           <div className="settings-divider" style={{ margin: '1rem 0' }} />
           <p className="settings-row-sub" style={{ marginBottom: '0.5rem' }}>{t('templateTestHint')}</p>
           <div className="mail-test-row">
-            <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="test@example.com" type="email" />
+            <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="test@example.com" aria-label={t('testAddress')} type="email" />
             <button className="btn-secondary" onClick={handleTest} disabled={testing || !testTo}>
               <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
             </button>
           </div>
           {testStatus === 'ok' && <p className="status-success" style={{ marginTop: '0.5rem' }}>{t('mailTestOk')}</p>}
-          {testStatus?.startsWith('error:') && <p className="status-error" style={{ marginTop: '0.5rem' }}>{testStatus.slice(6)}</p>}
+          {testStatus?.startsWith('error:') && <p className="status-error" style={{ marginTop: '0.5rem' }} role="alert">{t('projectActionFailed')} ({testStatus.slice(6)})</p>}
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn-secondary" onClick={close}>{t('cancel')}</button>
           <button className="btn-primary" onClick={handleSave}>{t('saveTemplate')}</button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }

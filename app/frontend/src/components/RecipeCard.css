@@ -64,7 +64,7 @@
   right: 6px;
   background: rgba(26,26,46,0.75);
   color: white;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   padding: 2px 6px;
@@ -108,7 +108,7 @@
 }
 
 .recipe-card-categories {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--terracotta);
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -129,14 +129,14 @@
 .recipe-tag {
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: 100px;
   white-space: nowrap;
 }
 
 .recipe-tag-more {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-light);
   padding: 2px 2px;
   white-space: nowrap;
@@ -152,20 +152,13 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 100px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.03em;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
 }
-.recipe-status-badge--active {
-  background: rgba(78, 154, 244, 0.85);
-  color: white;
-}
-.recipe-status-badge--finished {
-  background: rgba(76, 175, 80, 0.85);
-  color: white;
-}
+.recipe-status-badge svg { flex: none; color: var(--accent); }
 
 /* Score badge — bottom-right of thumbnail, shows on any recipe with feedback */
 .recipe-score-badge {
@@ -177,10 +170,10 @@
   gap: 3px;
   padding: 3px 8px;
   border-radius: 100px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  background: rgba(180, 80, 40, 0.90);
-  color: white;
+  background: var(--card-bg);
+  color: var(--text-primary);
   line-height: 1;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -188,8 +181,7 @@
 }
 
 /* Card border tint for active/finished projects */
-.recipe-card--active  { box-shadow: 0 0 0 2px rgba(78, 154, 244, 0.5); }
-.recipe-card--finished { box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.4); }
+.recipe-card--active { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ══════════════════════════════════════════════════════════════════════════════
    Selection mode
@@ -239,11 +231,11 @@
 /* Checked state — terracotta fill */
 .recipe-select-btn.checked {
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
 }
 
 .recipe-select-btn.checked svg {
-  color: white;
+  color: inherit;
 }
 
 /* Subtle scale-down on hover so the button feels pressable */
@@ -256,7 +248,7 @@
 /* Card border highlight when selected */
 .recipe-card--selected {
   border-color: var(--terracotta) !important;
-  box-shadow: 0 0 0 2px rgba(196, 113, 74, 0.45) !important;
+  box-shadow: 0 0 0 2px var(--accent) !important;
 }
 
 /* Dim the thumbnail slightly when selected so the checkbox pops */
@@ -264,7 +256,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(196, 113, 74, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   pointer-events: none;
 }
 
@@ -276,7 +268,7 @@
 }
 .recipe-card--selectable.recipe-card--selected:hover {
   border-color: var(--terracotta) !important;
-  box-shadow: 0 0 0 2px rgba(196, 113, 74, 0.45) !important;
+  box-shadow: 0 0 0 2px var(--accent) !important;
 }
 
 /* ── Horizontal list variant ─────────────────────────────────────────────── */
@@ -314,7 +306,7 @@
 
 .recipe-card--list .recipe-tag,
 .recipe-card--list .recipe-tag-more {
-  font-size: 11px;
+  font-size: 12px;
   padding: 3px 7px;
 }
 
@@ -334,7 +326,7 @@
   bottom: 31px;
 }
 
-.recipe-card--list .recipe-status-badge--finished + .recipe-score-badge {
+.recipe-card--list .recipe-status-badge + .recipe-score-badge {
   left: 7px;
   right: auto;
   bottom: 31px;

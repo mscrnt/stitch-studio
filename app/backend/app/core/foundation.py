@@ -68,8 +68,13 @@ async def security_headers(request: Request, call_next):
     ct = response.headers.get("content-type", "")
     _apply_security_headers(response, is_html="text/html" in ct)
     # Answers about a person stay out of the browser's own cache, which sign-out cannot clear.
-    if "application/json" in ct and "cache-control" not in response.headers:
+    stated = response.headers.get("cache-control", "")
+    if "application/json" in ct and not stated:
         response.headers["Cache-Control"] = "no-store"
+    # A picture's address ends in .jpg. A shared cache such as Cloudflare keeps those by itself and would hand
+    # them to anybody, so every answer of the API that is not meant for everybody says that it is private.
+    elif request.url.path.startswith("/api/") and not any(word in stated for word in ("public", "private", "no-store")):
+        response.headers["Cache-Control"] = "private, no-cache"
     return response
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # Same-origin only by default. Set ALLOWED_ORIGINS env var if behind a reverse proxy.

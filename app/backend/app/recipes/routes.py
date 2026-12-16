@@ -49,6 +49,7 @@ router.add_api_route('/api/recipes/{recipe_id}/feedback/{session_id}', services.
 router.add_api_route('/api/recipes/{recipe_id}/sessions/{session_id}', services.update_project_session, methods=['PUT'])
 router.add_api_route('/api/recipes/{recipe_id}/sessions/{session_id}/reopen', services.reopen_project_session, methods=['POST'])
 router.add_api_route('/api/recipes/{recipe_id}/sessions/{session_id}', services.delete_project_session, methods=['DELETE'])
+router.add_api_route('/api/recipes/{recipe_id}/project-use', services.get_project_use, methods=['GET'])
 router.add_api_route('/api/recipes/{recipe_id}/sessions', services.clear_sessions, methods=['DELETE'])  # legacy line 5732
 router.add_api_route('/api/recipes/{recipe_id}/annotations/{page_key}', services.get_annotations, methods=['GET'])  # legacy line 5747
 router.add_api_route('/api/recipes/{recipe_id}/annotations/{page_key}', services.save_annotations, methods=['PUT'])  # legacy line 5758

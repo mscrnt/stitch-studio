@@ -1,9 +1,10 @@
 /** Small pieces that the stash, the shopping list and a project's materials share. */
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Package, Scissors, X } from 'lucide-react';
 import { yarnColourImageUrl, yarnImageUrl } from '../utils/api.js';
 import { getLanguageLocale } from '../utils/translations.js';
+import { useDialog } from '../components/dialog.tsx';
 import { useStatus } from '../offline/Offline.tsx';
 import type { Translate } from '../projects/text.ts';
 import { pictureUrl, type Amount, type Basis, type Lot, type Unit } from './api.ts';
@@ -84,38 +85,34 @@ export function BasisSelect({ value, onChange, t }: { value: Basis; onChange: (b
 
 /**
  * A dialog with one form. While nobody knows whether a change arrived, its fields stay as they were sent, because
- * only the same change again is sure to count once.
+ * only the same change again is sure to count once. `dirty`: something was typed or chosen that closing would lose.
  */
-export function FormDialog({ title, action, t, busy = false, unsure = false, error, disabled = false, wide = false, onSubmit, onClose, children, footer }: {
-  title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; error?: string; disabled?: boolean; wide?: boolean;
+export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, wide = false, onSubmit, onClose, children, footer }: {
+  title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
   onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode;
 }) {
   const id = useId();
   const { online } = useStatus();
   const dialog = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    if (!dialog.current?.contains(before)) dialog.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
-    return () => before?.focus?.();
-  }, []);
+  const { request, backdrop } = useDialog(dialog, { onClose, busy, dirty });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
     if (!busy && !disabled && online) onSubmit?.();
   };
   return createPortal(
-    <div className="modal-overlay" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <div className="modal-overlay" {...backdrop}>
       <form ref={dialog} className={`project-dialog ${wide ? 'stash-dialog--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
-        onSubmit={submit} onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); onClose(); } }}>
+        tabIndex={-1} onSubmit={submit}>
         <header>
           <h2 id={`${id}-title`}>{title}</h2>
-          <button type="button" className="project-icon-button" onClick={onClose} disabled={busy} aria-label={t('close')}><X size={20} /></button>
+          <button type="button" className="project-icon-button" onClick={request} disabled={busy} aria-label={t('close')}><X size={20} /></button>
         </header>
         <fieldset className="stash-fieldset" disabled={busy || unsure}><div className="project-dialog-body stash-fields">{children}</div></fieldset>
         {(error || !online) && <p className="project-error stash-dialog-error" role="alert">{error || t('stockNeedsConnection')}</p>}
         <footer>
           {footer}
-          <button type="button" className="project-button" onClick={onClose} disabled={busy}>{t(onSubmit ? 'cancel' : 'close')}</button>
+          <button type="button" className="project-button" onClick={request} disabled={busy}>{t(onSubmit ? 'cancel' : 'close')}</button>
           {onSubmit && <button type="submit" className="project-button project-button--main" disabled={busy || disabled || !online}>{unsure ? t('saveRetryNow') : action}</button>}
         </footer>
       </form>

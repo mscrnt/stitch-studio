@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bot, CheckCircle2, Clock3, FileText, Loader2, PauseCircle, PlayCircle, X, XCircle } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
+import { useQuestions } from './dialog.tsx';
 import './WorkQueueDock.css';
 import { approveSubscriptionJob } from '../utils/api';
 import AIJobDiagnostics from './AIJobDiagnostics';
@@ -59,6 +60,7 @@ export default function WorkQueueDock({
   onDismissAI,
 }) {
   const { t, user } = useApp();
+  const { ask } = useQuestions();
   const [approving, setApproving] = useState(null);
   const [approvalError, setApprovalError] = useState('');
   const approve = async (job) => {
@@ -72,7 +74,7 @@ export default function WorkQueueDock({
         + `\n${t('transcriptionImageDetail')}: ${t(cfg.ai_chatgpt_detail === 'high' ? 'transcriptionHigh' : 'transcriptionOriginal')}`
         + `\n${t('transcriptionConcurrency')}: ${cfg.ai_chatgpt_concurrency}`;
     }
-    if (!window.confirm(message)) return;
+    if (!await ask({ text: message })) return;
     setApproving(job.id); setApprovalError('');
     try { await approveSubscriptionJob(job); }
     catch (e) { const key = `chatgptError_${e.message}`; setApprovalError(t(key) === key ? t('chatgptConnectionFailed') : t(key)); }

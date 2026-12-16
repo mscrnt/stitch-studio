@@ -69,14 +69,14 @@
 .yum-image-drop:hover,
 .yum-image-drop.dragover {
   border-color: var(--terracotta);
-  background: rgba(196, 113, 74, 0.06);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .yum-image-placeholder {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   color: var(--text-light); pointer-events: none;
 }
 .yum-image-placeholder span { font-size: 13px; font-weight: 500; }
-.yum-image-hint { font-size: 11px !important; color: var(--text-light); }
+.yum-image-hint { font-size: 12px !important; color: var(--text-light); }
 .yum-image-preview {
   width: 100%; height: 100%;
   object-fit: cover;
@@ -157,7 +157,7 @@
   background: rgba(224, 85, 85, 0.12);
   border: 1px solid rgba(224, 85, 85, 0.3);
   border-radius: var(--radius-sm);
-  color: #e05555;
+  color: var(--danger);
   font-size: 13px;
 }
 
@@ -185,7 +185,7 @@
   background: var(--terracotta);
   border: none;
   border-radius: var(--radius-sm);
-  color: white;
+  color: var(--on-accent);
   font-family: 'DM Sans', sans-serif;
   font-size: 14px; font-weight: 600;
   cursor: pointer; transition: var(--transition);
@@ -244,7 +244,7 @@
 .yum-url-btn {
   padding: 8px 16px;
   background: var(--navy);
-  color: white;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-family: 'DM Sans', sans-serif;
@@ -266,7 +266,7 @@
   font-size: 12px;
   margin: 0;
 }
-.yum-url-msg.error   { color: #e05555; }
+.yum-url-msg.error   { color: var(--danger); }
 .yum-url-msg.success { color: #3a9e6e; }
 
 /* Spinning loader icon */

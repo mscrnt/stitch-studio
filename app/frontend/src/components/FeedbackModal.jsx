@@ -7,10 +7,10 @@
  *  2. "view" — shown when clicking a finished session. Read-only display
  *     of all feedback left for that session (one entry per user).
  */
-import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
 import { X, Star, CheckCircle } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
+import { Dialog } from './dialog.tsx';
 import './FeedbackModal.css';
 
 /* ── Star row: 1–6 clickable dots ─────────────────────────────────────────── */
@@ -21,14 +21,15 @@ function RatingRow({ label, sublabel, value, onChange, readOnly }) {
         <span className="fb-rating-label">{label}</span>
         {sublabel && <span className="fb-rating-sub">{sublabel}</span>}
       </div>
-      <div className="fb-dots">
+      <div className="fb-dots" role="group" aria-label={readOnly ? `${label}: ${value} / 6` : label}>
         {[1,2,3,4,5,6].map(n => (
           <button
             key={n}
             type="button"
             className={`fb-dot ${n <= value ? 'fb-dot--on' : ''} ${readOnly ? 'fb-dot--readonly' : ''}`}
-            onClick={() => !readOnly && onChange(n)}
-            aria-label={`${n}`}
+            onClick={() => onChange(n)}
+            disabled={readOnly}
+            aria-pressed={n === value}
           >
             {n}
           </button>
@@ -39,12 +40,14 @@ function RatingRow({ label, sublabel, value, onChange, readOnly }) {
 }
 
 /* ── Submit mode ─────────────────────────────────────────────────────────── */
-function SubmitFeedback({ onSubmit, onSkip, loading }) {
+function SubmitFeedback({ onSubmit, onSkip, loading, onTyped }) {
   const { t } = useApp();
   const [ratings, setRatings] = useState({ recipe: 0, difficulty: 0, result: 0 });
   const [notes, setNotes]     = useState('');
 
   const set = (key, val) => setRatings(r => ({ ...r, [key]: val }));
+  const touched = Boolean(notes.trim() || ratings.recipe || ratings.difficulty || ratings.result);
+  useEffect(() => onTyped(touched), [touched]);
   const valid = ratings.recipe > 0 && ratings.difficulty > 0 && ratings.result > 0;
 
   return (
@@ -73,8 +76,9 @@ function SubmitFeedback({ onSubmit, onSkip, loading }) {
       </div>
 
       <div className="fb-notes-wrap">
-        <label className="fb-notes-label">{t('feedbackNotes')}</label>
+        <label className="fb-notes-label" htmlFor="fb-notes">{t('feedbackNotes')}</label>
         <textarea
+          id="fb-notes"
           className="fb-notes"
           rows={4}
           placeholder={t('feedbackNotesPlaceholder')}
@@ -117,7 +121,6 @@ function ViewFeedback({ feedbackList }) {
       {feedbackList.map(fb => (
         <div key={fb.id} className="fb-view-entry">
           <div className="fb-view-header">
-            <span className="fb-view-user">@{fb.username}</span>
             <ScoreBadge r={fb.rating_recipe} d={fb.rating_difficulty} res={fb.rating_result} />
           </div>
           <div className="fb-ratings fb-ratings--readonly">
@@ -141,22 +144,21 @@ function ViewFeedback({ feedbackList }) {
 export default function FeedbackModal({ mode, feedbackList, onSubmit, onSkip, onClose, loading }) {
   const { t } = useApp();
 
-  const modal = (
-    <div className="fb-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="fb-modal">
+  const [typed, setTyped] = useState(false);
+  const title = mode === 'submit' ? t('feedbackTitle') : t('feedbackViewTitle');
+
+  return (
+    <Dialog label={title} overlay="fb-overlay" className="fb-modal" onClose={onClose} dirty={typed} busy={loading}>
+      {close => <>
         <div className="fb-modal-header">
-          <h2 className="fb-modal-title">
-            {mode === 'submit' ? t('feedbackTitle') : t('feedbackViewTitle')}
-          </h2>
-          <button className="fb-close" onClick={onClose}><X size={20} /></button>
+          <h2 className="fb-modal-title">{title}</h2>
+          <button className="fb-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
         {mode === 'submit'
-          ? <SubmitFeedback onSubmit={onSubmit} onSkip={onSkip} loading={loading} />
+          ? <SubmitFeedback onSubmit={onSubmit} onSkip={onSkip} loading={loading} onTyped={setTyped} />
           : <ViewFeedback feedbackList={feedbackList} />
         }
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
-
-  return createPortal(modal, document.body);
 }

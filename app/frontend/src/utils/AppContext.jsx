@@ -7,10 +7,11 @@
  *   const { user, theme, language, currency, currencySymbol, t, login, logout } = useApp();
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { isSupportedLanguage, useT } from './translations';
-import { fetchBranding } from './api';
+import { fetchBranding, saveSettings } from './api';
 import { endServerSession, identify, leaveDevice, remember, setCurrentUser, watchSession } from '../offline/session';
+import { currentVisit, isCurrent, showVisit } from '../offline/visit.ts';
 import { closeProjects, resumeWaiting } from '../projects/api';
 import { stopDownloads } from '../offline/keep';
 
@@ -57,6 +58,7 @@ function browserLanguage() {
 
 export function AppProvider({ children }) {
   const [user, setUser]               = useState(null);
+  const [visit, setVisit]             = useState(currentVisit);
   const [theme, setTheme]             = useState('light');
   const [colourTheme, setColourTheme] = useState('studio');
   const [background, setBackground]   = useState('soft-paper');
@@ -70,6 +72,9 @@ export function AppProvider({ children }) {
   const [signInNote, setSignInNote]   = useState({ reason: null, waiting: false });
   const [signingOut, setSigningOut]   = useState(false);
 
+  // Before the new pages ask for anything.
+  useLayoutEffect(() => showVisit(visit), [visit]);
+
   const t = useT(language);
   const userIdRef = useRef(null);
   userIdRef.current = user?.id ?? null;
@@ -81,6 +86,9 @@ export function AppProvider({ children }) {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // Screen readers and hyphenation need the language of the page
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
 
   // Apply colour theme to document root
   useEffect(() => {
@@ -126,6 +134,7 @@ export function AppProvider({ children }) {
 
   const applyUser = useCallback((userData) => {
     setCurrentUser(userData ? userData.id : null);
+    setVisit(currentVisit());
     // Pages load everything again for a new record, and lose what is being typed. Confirming the same one changes nothing.
     setUser(before => (JSON.stringify(before) === JSON.stringify(userData) ? before : userData));
     setTheme(userData?.theme || 'light');
@@ -181,22 +190,13 @@ export function AppProvider({ children }) {
   }, [applyIdentity]);
 
   const updateSettings = useCallback(async (newTheme, newLanguage, newCurrency, newColourTheme, newBackground) => {
-    const token = localStorage.getItem('knitting_token');
-    const csrf = document.cookie.split('; ').find(row => row.startsWith('knitting_csrf='))?.split('=')[1] || '';
     // Use current values as fallback if not provided
     const ct = newColourTheme || colourTheme;
     const bg = normalizeBackground(newBackground || background);
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['X-Session-Token'] = token;
-      if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf);
       const nextLanguage = normalizeLanguage(newLanguage);
-      await fetch('/api/auth/settings', {
-        method: 'PUT',
-        headers,
-        credentials: 'include',
-        body: JSON.stringify({ theme: newTheme, language: nextLanguage, currency: newCurrency, colour_theme: ct, background: bg })
-      });
+      await saveSettings({ theme: newTheme, language: nextLanguage, currency: newCurrency, colour_theme: ct, background: bg }, visit);
+      if (!isCurrent(visit)) return;
       setTheme(newTheme);
       setLanguage(nextLanguage);
       setCurrency(newCurrency);
@@ -206,11 +206,11 @@ export function AppProvider({ children }) {
     } catch (e) {
       console.error('Failed to save settings', e);
     }
-  }, [background, colourTheme]);
+  }, [background, colourTheme, visit]);
 
   return (
     <AppContext.Provider value={{
-      user, theme, colourTheme, background, language, currency, currencySymbol, t,
+      user, visit, theme, colourTheme, background, language, currency, currencySymbol, t,
       branding, refreshBranding, applyBranding,
       loading: loading || brandingLoading, setupRequired, signInNote, signingOut, login, logout, cancelLogout, finishLogout, updateSettings
     }}>

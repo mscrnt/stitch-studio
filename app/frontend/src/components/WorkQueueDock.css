@@ -12,7 +12,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--text-light);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -27,7 +27,7 @@
   border-radius: 999px;
   background: var(--accent-muted);
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .wq-card {
@@ -105,7 +105,7 @@
   border-radius: 999px;
   background: var(--card-bg);
   color: var(--accent);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 950;
   box-shadow: 0 4px 10px rgba(26, 26, 46, 0.14);
 }
@@ -134,7 +134,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;

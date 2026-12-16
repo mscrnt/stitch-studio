@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: foundation, projects, offline use, stash, library, accounts and backups (ST-001 to ST-006), in development.** Not yet released, not
+**Status: foundation, projects, offline use, stash, library, accounts and backups (ST-001 to ST-006), packaging (ST-007) and interface (ST-008), in development.** Not yet released, not
 deployed, and not approved for public exposure. See [limitations](#current-limitations).
 
 ## Run it
@@ -19,10 +19,13 @@ Open <http://127.0.0.1:8080>. The first visit asks you to create the owner
 account; there is no default login. The owner password needs
 at least 12 characters.
 
-To change the port, address or storage, copy `.env.example` to `.env` and edit
+To change the port, address, storage or time zone, copy `.env.example` to `.env` and edit
 it. By default the app is reachable only from the same computer; set
 `STITCH_BIND=0.0.0.0` to use it from a phone on your home network. Offline use on
 a phone, and scanning with its camera, also need [https](#use-without-a-connection).
+
+For Unraid, an image that was built elsewhere, updates and an address through a Cloudflare tunnel, see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 | Task | Command |
 |---|---|
@@ -51,29 +54,30 @@ sudo chown 99:100 /path/to/stitch-data     # match STITCH_UID:STITCH_GID
 
 If it does not, the container stops and prints the `chown` command to run.
 
-### Upgrades and recovery
-
-Before a new version changes the database, it saves a complete copy as
-`/data/backups/`, for example `before-v0002-<time>.db`. All database changes of a start are then
-made together. If any of them fails, or the computer stops halfway, none of them
-remain: the database keeps its old structure and records, the container stops
-and the log says why. Solve the problem and start again. Never delete
-`recipes.db-wal` or `recipes.db-shm`; they can hold your newest records.
-
-To go back to an older version, stop the app, list the copies, save the current
-database and put the copy from before the upgrade in its place. Then start the
-older version. Everything recorded since the upgrade stays only in `replaced.db`:
+To use a Docker volume with another user than 99:100, prepare it once before the first start. Docker gives an empty volume back
+to 99:100 each time, so it needs something in it:
 
 ```sh
-docker compose stop
-docker compose run --rm --entrypoint ls app /data/backups
-docker compose run --rm --entrypoint python app -c \
-  "import sqlite3; sqlite3.connect('file:/data/recipes.db?mode=rw', uri=True).backup(sqlite3.connect('/data/backups/replaced.db'))"
-docker compose run --rm --entrypoint python app -c \
-  "import sqlite3; sqlite3.connect('file:/data/backups/<copy>?mode=rw', uri=True).backup(sqlite3.connect('/data/recipes.db'))"
+docker compose run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_OVERRIDE --entrypoint sh app \
+  -c "mkdir -p /data/logs && chown -R 1500:1500 /data"
 ```
 
-These copies hold only the database, not the pattern files, so they are not a [backup](#backups).
+### Upgrades and recovery
+
+Make and download a [backup](#backups) before every update. Then [restore it](#restore-a-backup) into a new
+volume with the new version, and keep the old volume and image until you are satisfied. They are the way back.
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-update-and-go-back) has every command, also for versions from before backups.
+
+A new version can also upgrade the old volume itself. All database changes of a start are then made together. If
+any of them fails, or the computer stops halfway, none of them remain: the database keeps its old structure
+and records, the container stops and the log says why. Solve the problem and start again. Never delete
+`recipes.db-wal` or `recipes.db-shm`; they can hold your newest records. An older version refuses to start on an upgraded
+volume.
+
+Before such an upgrade the app saves its database in `/data/backups/`, for example as `before-v0002-<time>.db`. These
+copies help to find out what went wrong. They hold no pattern files and are not a [backup](#backups). Do not put one
+in the place of a newer database: files and records would no longer belong together, and browsers
+would keep wrong copies without noticing.
 
 ## People
 
@@ -139,7 +143,8 @@ before it counts as good.
   shows which. An older good backup may still have them.
 
 **Check** shows what is in a backup and whether it could be restored. For a large file, a proxy
-such as Cloudflare may refuse the upload or stop waiting. Then check it on the server:
+such as Cloudflare may refuse the upload or stop waiting. Then check it on the server, as a file that
+only the app's user can read ([step 1 below](#restore-a-backup)):
 
 ```sh
 docker compose run --rm --no-deps -v "$PWD/backup.zip:/backup.zip:ro" --entrypoint python app \
@@ -152,8 +157,14 @@ A backup is restored into new, empty storage, never over data that is in use. Th
 installation stays as it is, and is your way back. If it still works, make one more backup
 there first: what was recorded after a backup is not in it.
 
-1. Put the file next to `docker-compose.yml` as `backup.zip`, readable for the app's user
-   (`chmod 644 backup.zip`). Use the same version of the app as the backup, or a newer one.
+1. Put the file next to `docker-compose.yml` as `backup.zip`. Use the same version of the app as the
+   backup, or a newer one. The file contains private notes and what protects the sign-ins, so on Linux
+   let only the app's user read it, with the numbers that you set as `STITCH_UID` and `STITCH_GID`:
+
+   ```sh
+   sudo chown 99:100 backup.zip && sudo chmod 600 backup.zip
+   ```
+
 2. Restore into the new volume of a second installation, here called `stitch-restored`:
 
    ```sh
@@ -174,6 +185,10 @@ there first: what was recorded after a backup is not in it.
    To go back, remove that line again.
 5. Everybody signs in again. Enter the mail password and the AI connection again if you use them.
 6. Delete `backup.zip`, and later the old volume, when you are sure.
+
+To restore into another version of the app, build or load that version under a name of its own, for example with
+`STITCH_IMAGE=stitch-studio:NEW docker compose build`. Write `STITCH_IMAGE=stitch-studio:NEW` in front of both
+`stitch-restored` commands too, and into `.env` in step 4. The old image keeps its name, so the way back stays open.
 
 If `STITCH_DATA` in your `.env` is a folder, both installations would use it. Create a new
 empty folder [with the right owner](#storage-and-permissions), write `STITCH_DATA=/path/to/new-folder`
@@ -227,9 +242,11 @@ place in the pattern.
 - **Two devices do not overwrite each other.** When notes or the place changed
   elsewhere, you choose which to keep.
 - **Projects are private to their owner.** Other people, including administrators,
-  cannot open them. On the pattern page, an administrator sees everyone's project
-  names, dates and ratings, and can finish, edit or delete them.
-- A pattern cannot be deleted while it has projects.
+  cannot see, change, finish or delete them.
+- A pattern cannot be deleted while it has projects. The app then says how many are your own and
+  how many belong to other people, but not whose they are or what they are called.
+- **Statistics** count your own projects by their real status. What the household shares, such as
+  patterns and the stash, is shown apart and called that.
 
 The counters under Tools are general ones and belong to no project.
 
@@ -239,7 +256,7 @@ them, and you decide.
 
 ## Stash, materials and shopping
 
-The stash under **Inventory** belongs to the household: yarn, hooks and tools, and
+The **Stash** belongs to the household: yarn, hooks and tools, and
 supplies such as stuffing or safety eyes. Each dye lot is its own entry, with its
 amount in skeins, grams, metres or pieces.
 
@@ -385,7 +402,9 @@ checks offline use: lost connections and answers, two windows and devices,
 expired sign-ins, signing out, full storage and app updates. The fourth checks barcodes and
 shop links, with a film instead of a camera and a pretend shop on a closed network. The fifth
 imports, finds, edits and exports patterns of every kind, with a pretend website. The sixth manages
-accounts and backups, restores one into a second volume and compares the two. Run the fourth
+accounts and backups, restores one into a second volume and compares the two. The seventh opens and leaves
+every kind of dialog with the keyboard alone, and measures all pages as they are drawn: contrast in eight
+palettes, light and dark, sizes on a phone, and all six languages. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -395,6 +414,17 @@ python scripts/smoke_compose.py --suite offline --output smoke-output
 python scripts/smoke_compose.py --suite scan --output smoke-output
 python scripts/smoke_compose.py --suite library --output smoke-output
 python scripts/smoke_compose.py --suite household --output smoke-output
+python scripts/smoke_compose.py --suite access --output smoke-output
+```
+
+The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
+version and back, a pretend tunnel, and the licenses inside. It takes about a minute and uses the options of the Unraid
+template. The older images are built from their commits first:
+
+```sh
+git archive 907daab | docker build -t stitch-studio:st005 -
+git archive 2648b40 | docker build -t stitch-studio:st006 -
+python scripts/check_package.py stitch-studio:local --before stitch-studio:st005 --backup stitch-studio:st006 --output package-output
 ```
 
 ## Current limitations
@@ -440,9 +470,13 @@ python scripts/smoke_compose.py --suite household --output smoke-output
 - The viewer substitutes Helvetica, Times, Courier, Symbol and ZapfDingbats when a PDF does not
   embed them, so letters can look a little different. Project versions saved before this keep their
   old pages, where arrows and stars may be missing, and say so.
-- Crochet wording is complete in English. The other five languages still use
-  some knitting terms, and internal names (`recipes`, `KNITTING_*`) are unchanged.
-- Unraid packaging is ST-007.
+- The texts were translated without native speakers reading them. Internal names (`recipes`, `KNITTING_*`) are unchanged.
+- Text contrast (4.5:1, large text 3:1), touch sizes (44 pixels) and the keyboard were checked by a program in desktop
+  Chromium. That is not a certification, and no screen reader was tried.
+- The Unraid template was checked against Unraid's source code, and its container options were run on Docker Desktop. It was
+  not yet installed on an Unraid server. The proxy rules were tested with a pretend tunnel, not with Cloudflare.
+- The image is tested on linux/amd64 only. It is not published, and has to be built or loaded.
+- Only one container may use a data folder. The app makes sure of it with a lock, and does not start on storage without locks, such as some network shares.
 
 ## Origin and license
 
@@ -456,9 +490,12 @@ python scripts/import_manifest.py check      # verify
 python scripts/import_manifest.py refresh    # after editing an imported file
 ```
 
+The image also contains software under other licenses, among them Poppler under the GPL. Its folder `/licenses` has the list
+and the notices; [licenses/README.md](licenses/README.md) explains them.
+
 ## Project documents
 
 [Specification](docs/PROJECT_SPEC.md) · [Architecture](ARCHITECTURE.md) ·
 [Roadmap](ROADMAP.md) · [Checkpoint](docs/PROJECT_STATE.md) ·
-[Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
+[Install and publish](docs/DEPLOYMENT.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
 [Third-party licensing](THIRD_PARTY_LICENSES.md)

@@ -114,7 +114,7 @@ async function expectProject(page, details, label, { mobile = false } = {}) {
 
 /** The general counter, opened from a pattern page. It belongs to no project. */
 async function openGeneralCounter(page, mobile = false) {
-  await page.locator(mobile ? '.mobile-nav-recipe-split-btn--tools' : '.viewer-action-btn[aria-label="Crochet Tools"]').first().click();
+  await page.locator(mobile ? '.mobile-nav-recipe-split-btn--tools' : '.viewer-action-btn[aria-label="Crochet tools"]').first().click();
   await page.locator('.kt-panel--open .kt-counter-center').waitFor();
 }
 
@@ -395,6 +395,7 @@ async function after(browser) {
   await page.locator('.project-card', { hasText: blue.name }).click();
   await expectProject(page, blue, 'first project after recreation', { mobile: true });
 
+  await page.locator('.workbench-more').click();
   await page.getByRole('button', { name: 'Open pattern page' }).click();
   await openGeneralCounter(page, true);
   await generalCounterShows(page, 1); // unchanged by everything counted in the projects

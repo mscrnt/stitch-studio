@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, RefreshCw, Unplug, Upload } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
+import { useQuestions } from './dialog.tsx';
 import { fetchChatGPTConnection, beginChatGPTSetup, downloadChatGPTHelper, importChatGPTConnection,
   disconnectChatGPT, refreshChatGPTModels } from '../utils/api';
 
@@ -15,6 +16,7 @@ function saveDownload(blob, filename) {
 
 export default function ChatGPTConnectionPanel({ model, onModelChange }) {
   const { t, user } = useApp();
+  const { ask } = useQuestions();
   const [connection, setConnection] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -79,8 +81,8 @@ export default function ChatGPTConnectionPanel({ model, onModelChange }) {
       {step === 1 && <p className="status-success">{t('chatgptSetupDownloaded')}</p>}
       <label className="form-label" htmlFor="chatgpt-import"><Upload size={15} /> {t('chatgptUploadConnection')}</label>
       <input id="chatgpt-import" type="file" accept=".kl-chatgpt" onChange={importFile} disabled={busy} />
-      {connection?.connected && <button type="button" className="btn-secondary" disabled={busy} onClick={() => {
-        if (!window.confirm(t('chatgptDisconnectConfirm'))) return;
+      {connection?.connected && <button type="button" className="btn-secondary" disabled={busy} onClick={async () => {
+        if (!await ask({ text: t('chatgptDisconnectConfirm'), confirm: t('chatgptDisconnect'), danger: true })) return;
         run(async () => { const result = await disconnectChatGPT(); setConnection({ ...result, helper_available: connection.helper_available, helper_sha256: connection.helper_sha256 });
           if (!result.revocation_confirmed) setMessage(t('chatgptRevocationUnconfirmed')); });
       }}><Unplug size={15} /> {t('chatgptDisconnect')}</button>}

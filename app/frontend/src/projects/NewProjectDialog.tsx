@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Play, X } from 'lucide-react';
 import { useApp } from './app.ts';
+import { useDialog } from '../components/dialog.tsx';
 import { fetchRecipes } from '../utils/api.js';
 import { ApiError, createProject, listRevisions, newId } from './api.ts';
 import { fill, formatDate } from './text.ts';
@@ -28,11 +29,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
   const creationKey = useRef(newId());
   const dialog = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector<HTMLElement>('input')?.focus();
-    return () => before?.focus?.();
-  }, []);
+  const { request, backdrop } = useDialog(dialog, { onClose, busy, dirty: Boolean(name.trim() || revisionId || later || (pattern && !fixed)) });
 
   useEffect(() => {
     if (fixed) return undefined;
@@ -75,12 +72,12 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
   };
 
   return createPortal(
-    <div className="modal-overlay" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <div className="modal-overlay" {...backdrop}>
       <form ref={dialog} className="project-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
-        onSubmit={submit} onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }}>
+        tabIndex={-1} onSubmit={submit}>
         <header>
           <h2 id={`${id}-title`}>{t('projectNew')}</h2>
-          <button type="button" className="project-icon-button" onClick={onClose} disabled={busy} aria-label={t('close')}><X size={20} /></button>
+          <button type="button" className="project-icon-button" onClick={request} disabled={busy} aria-label={t('close')}><X size={20} /></button>
         </header>
         <div className="project-dialog-body">
           {fixed ? <p className="project-dialog-pattern">{t('projectPattern')}: <strong>{fixed.title}</strong></p> : (
@@ -129,7 +126,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
           {error && <p className="project-error" role="alert">{error}</p>}
         </div>
         <footer>
-          <button type="button" className="project-button" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+          <button type="button" className="project-button" onClick={request} disabled={busy}>{t('cancel')}</button>
           <button type="submit" className="project-button project-button--main" disabled={!pattern || busy}>
             <Play size={16} /> {later ? t('projectNew') : t('startProject')}
           </button>

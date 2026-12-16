@@ -25,19 +25,69 @@ const PRESET_COLORS = [
   '#4e9af4','#b46df4','#f47ab0','#1a1a2e',
 ];
 
+/**
+ * The drawing on one page. What could not be saved because the sign-in ended stays on the screen, and is saved when the
+ * same person has signed in again. Only a drawing that was loaded replaces the one on the server.
+ */
+function useStrokes(recipeId, pageKey) {
+  const { visit } = useApp();
+  const [strokes, setStrokes] = useState([]);
+  const strokesRef = useRef(strokes);
+  const pageRef = useRef({ key: '', loaded: false, unsaved: false });
+
+  const show = useCallback(next => { strokesRef.current = next; setStrokes(next); }, []);
+  const save = useCallback(() => {
+    const page = pageRef.current, sent = strokesRef.current;
+    if (!page.loaded || !page.unsaved) return;
+    saveAnnotations(recipeId, pageKey, sent, visit).then(() => { if (strokesRef.current === sent) page.unsaved = false; }, console.error);
+  }, [recipeId, pageKey, visit]);
+
+  const load = useCallback(() => {
+    const page = pageRef.current;
+    fetchAnnotations(recipeId, pageKey).then(found => {
+      if (page !== pageRef.current || (page.loaded && page.unsaved)) return;
+      show(page.unsaved ? [...found, ...strokesRef.current] : found);   // some may have been drawn before the rest was there
+      page.loaded = true;
+      save();
+    }).catch(() => {});
+  }, [recipeId, pageKey, save, show]);
+
+  useEffect(() => {
+    if (!recipeId || !pageKey) return undefined;
+    const key = `${recipeId}/${pageKey}`;
+    if (pageRef.current.key !== key) { pageRef.current = { key, loaded: false, unsaved: false }; show([]); }
+    if (pageRef.current.loaded && pageRef.current.unsaved) save(); else load();
+    return save;
+  }, [recipeId, pageKey, save, load, show]);
+
+  const change = next => {
+    show(next);
+    pageRef.current.unsaved = true;
+    if (pageRef.current.loaded) save(); else load();
+  };
+  const clear = async () => {
+    const page = pageRef.current;
+    show([]);
+    page.unsaved = false;
+    // A refused removal is not tried again later. The drawing comes back with the next sign-in.
+    await clearAnnotations(recipeId, pageKey).then(() => { page.loaded = true; }, console.error);
+  };
+  return { strokes, strokesRef, change, clear };
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    ImageAnnotationCanvas
    Replaces the <img> tag entirely. Canvas draws the image then annotations.
 ───────────────────────────────────────────────────────────────────────────── */
 export function ImageAnnotationCanvas({ recipeId, pageKey, src, fitToContainer = false }) {
   const { t } = useApp();
+  const { strokes, strokesRef, change, clear } = useStrokes(recipeId, pageKey);
   const canvasRef   = useRef(null);
   const imageRef    = useRef(null);
   const drawing     = useRef(false);
   const currentPath = useRef([]);
   const containerRef = useRef(null);
 
-  const [strokes, setStrokes]         = useState([]);
   const [tool, setTool]               = useState('pencil');
   const [color, setColor]             = useState(DEFAULTS.pencil.color);
   const [size, setSize]               = useState(DEFAULTS.pencil.size);
@@ -45,9 +95,6 @@ export function ImageAnnotationCanvas({ recipeId, pageKey, src, fitToContainer =
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [toolbarPanelOpen, setToolbarPanelOpen] = useState(false);
   const [ready, setReady]             = useState(false);
-
-  const strokesRef = useRef(strokes);
-  useEffect(() => { strokesRef.current = strokes; }, [strokes]);
 
   // ── Load image ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -59,19 +106,9 @@ export function ImageAnnotationCanvas({ recipeId, pageKey, src, fitToContainer =
     img.src = src;
   }, [src]);
 
-  // ── Load annotations ──────────────────────────────────────────────────────
   useEffect(() => {
-    if (!recipeId || !pageKey) return;
-    fetchAnnotations(recipeId, pageKey).then(setStrokes).catch(() => {});
     setToolbarOpen(false);
     setToolbarPanelOpen(false);
-  }, [recipeId, pageKey]);
-
-  // ── Flush on unmount / page change ───────────────────────────────────────
-  useEffect(() => {
-    return () => {
-      saveAnnotations(recipeId, pageKey, strokesRef.current).catch(console.error);
-    };
   }, [recipeId, pageKey]);
 
   // ── Size canvas to container width, preserve aspect ratio ────────────────
@@ -187,18 +224,15 @@ export function ImageAnnotationCanvas({ recipeId, pageKey, src, fitToContainer =
     }
     const next = [...strokes, { tool, color, size, opacity, points: currentPath.current }];
     currentPath.current = [];
-    setStrokes(next);
-    saveAnnotations(recipeId, pageKey, next).catch(console.error);
-  }, [strokes, tool, color, size, opacity, recipeId, pageKey]);
+    change(next);
+  }, [strokes, tool, color, size, opacity, change]);
 
   const handleUndo = () => {
     const next = strokes.slice(0, -1);
-    setStrokes(next);
-    saveAnnotations(recipeId, pageKey, next).catch(console.error);
+    change(next);
   };
   const handleClear = async () => {
-    setStrokes([]);
-    await clearAnnotations(recipeId, pageKey).catch(console.error);
+    await clear();
     if (ready) { sizeCanvas(); redraw([], null); }
   };
   const switchTool = (nt) => {
@@ -248,11 +282,11 @@ export function ImageAnnotationCanvas({ recipeId, pageKey, src, fitToContainer =
 ───────────────────────────────────────────────────────────────────────────── */
 export function PdfAnnotationLayer({ recipeId, pageKey }) {
   const { t } = useApp();
+  const { strokes, strokesRef, change, clear } = useStrokes(recipeId, pageKey);
   const canvasRef   = useRef(null);
   const drawing     = useRef(false);
   const currentPath = useRef([]);
 
-  const [strokes, setStrokes]         = useState([]);
   const [tool, setTool]               = useState('pencil');
   const [color, setColor]             = useState(DEFAULTS.pencil.color);
   const [size, setSize]               = useState(DEFAULTS.pencil.size);
@@ -260,20 +294,9 @@ export function PdfAnnotationLayer({ recipeId, pageKey }) {
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [toolbarPanelOpen, setToolbarPanelOpen] = useState(false);
 
-  const strokesRef = useRef(strokes);
-  useEffect(() => { strokesRef.current = strokes; }, [strokes]);
-
   useEffect(() => {
-    if (!recipeId || !pageKey) return;
-    fetchAnnotations(recipeId, pageKey).then(setStrokes).catch(() => {});
     setToolbarOpen(false);
     setToolbarPanelOpen(false);
-  }, [recipeId, pageKey]);
-
-  useEffect(() => {
-    return () => {
-      saveAnnotations(recipeId, pageKey, strokesRef.current).catch(console.error);
-    };
   }, [recipeId, pageKey]);
 
   // Keep canvas pixel size = its CSS display size
@@ -345,18 +368,15 @@ export function PdfAnnotationLayer({ recipeId, pageKey }) {
     }
     const next = [...strokes, { tool, color, size, opacity, points: currentPath.current }];
     currentPath.current = [];
-    setStrokes(next);
-    saveAnnotations(recipeId, pageKey, next).catch(console.error);
-  }, [strokes, tool, color, size, opacity, recipeId, pageKey]);
+    change(next);
+  }, [strokes, tool, color, size, opacity, change]);
 
   const handleUndo = () => {
     const next = strokes.slice(0, -1);
-    setStrokes(next);
-    saveAnnotations(recipeId, pageKey, next).catch(console.error);
+    change(next);
   };
   const handleClear = async () => {
-    setStrokes([]);
-    await clearAnnotations(recipeId, pageKey).catch(console.error);
+    await clear();
   };
   const switchTool = (nt) => {
     setTool(nt); setSize(DEFAULTS[nt].size);
@@ -412,7 +432,7 @@ function AnnotationToolbar({
     <>
       <button
         className={`annotation-toggle ${toolbarOpen ? 'active' : ''} ${strokes.length > 0 ? 'has-marks' : ''}`}
-        onClick={onToggle}
+        onClick={onToggle} aria-label={t('drawOnPage')} title={t('drawOnPage')} aria-expanded={toolbarOpen && panelOpen}
       >
         <Pencil size={16} />
         {strokes.length > 0 && <span className="annotation-dot" />}
@@ -422,21 +442,21 @@ function AnnotationToolbar({
       {toolbarOpen && panelOpen && (
         <div className="annotation-toolbar">
           <div className="at-group">
-            <button className={`at-tool-btn ${tool==='pencil'?'active':''}`} onClick={() => onSwitchTool('pencil')}>
+            <button aria-pressed={tool === 'pencil'} className={`at-tool-btn ${tool==='pencil'?'active':''}`} onClick={() => onSwitchTool('pencil')}>
               <Pencil size={16}/><span>{t('pencilTool')}</span>
             </button>
-            <button className={`at-tool-btn ${tool==='highlight'?'active':''}`} onClick={() => onSwitchTool('highlight')}>
+            <button aria-pressed={tool === 'highlight'} className={`at-tool-btn ${tool==='highlight'?'active':''}`} onClick={() => onSwitchTool('highlight')}>
               <Highlighter size={16}/><span>{t('highlightTool')}</span>
             </button>
           </div>
           <div className="at-divider"/>
           <div className="at-group at-colors">
             {PRESET_COLORS.map(c => (
-              <button key={c} className={`at-color-btn ${color===c?'active':''}`}
+              <button key={c} className={`at-color-btn ${color===c?'active':''}`} aria-label={`${t('colorLabel')} ${PRESET_COLORS.indexOf(c) + 1}`} aria-pressed={color === c}
                 style={{background:c}} onClick={() => onColorChange(c)}/>
             ))}
             <label className="at-color-custom">
-              <input type="color" value={color} onChange={e => onColorChange(e.target.value)}/>
+              <input type="color" aria-label={t('colorLabel')} value={color} onChange={e => onColorChange(e.target.value)}/>
               <span style={{background:color}} className={`at-color-btn ${!PRESET_COLORS.includes(color)?'active':''}`}/>
             </label>
           </div>
@@ -445,14 +465,14 @@ function AnnotationToolbar({
             <label className="at-slider-label">
               <span>{t('sizeLabel')}</span><span className="at-slider-val">{size}px</span>
             </label>
-            <input type="range" min={1} max={60} value={size}
+            <input type="range" min={1} max={60} value={size} aria-label={t('sizeLabel')}
               onChange={e => onSizeChange(Number(e.target.value))} className="at-slider"/>
           </div>
           <div className="at-group at-sliders">
             <label className="at-slider-label">
               <span>{t('opacityLabel')}</span><span className="at-slider-val">{Math.round(opacity*100)}%</span>
             </label>
-            <input type="range" min={5} max={100} value={Math.round(opacity*100)}
+            <input type="range" min={5} max={100} value={Math.round(opacity*100)} aria-label={t('opacityLabel')}
               onChange={e => onOpacityChange(Number(e.target.value)/100)} className="at-slider"/>
           </div>
           <div className="at-divider"/>

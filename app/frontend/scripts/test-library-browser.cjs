@@ -563,6 +563,7 @@ async function after(browser) {
     const small = await wizard(page).locator('button:visible').evaluateAll(items => items.filter(item => item.getBoundingClientRect().height < 40).map(item => item.textContent || item.getAttribute('aria-label')));
     assert.deepEqual(small.filter(name => name !== 'Close' && name !== 'Add more'), [], 'large enough to touch');
     await button(wizard(page), 'Close').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click();   // an address was typed
   });
 
   await step('phone: read, details, history and export after the new container', async () => {

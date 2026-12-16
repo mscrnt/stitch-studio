@@ -46,6 +46,11 @@ Security verification is defensive and confined to our disposable app. Audit the
 resolved dependency locks/container and third-party notices. Report known
 advisories and actual triage; an audit command alone is not a security guarantee.
 
+`scripts/check_package.py` tests the image as a package: contents and notices, start
+and refusals, stopping, updates from older versions, recovery from a backup, and the rules
+behind a proxy. It takes the container options from `templates/stitch-studio.xml`; the browser
+suites of `scripts/smoke_compose.py` take them from `docker-compose.yml`. README has the commands.
+
 Codex independently inspects actual diffs/untracked files and evidence. Keep
 review checks read-only against implementation files; ask Claude for checks that
 create build outputs, caches or fixtures. Durable detailed outputs belong in

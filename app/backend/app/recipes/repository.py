@@ -99,46 +99,35 @@ def _save_cats_tags(conn, recipe_id: str, categories: str, tags: str):
         if row:
             conn.execute("INSERT OR IGNORE INTO recipe_tags (recipe_id,tag_id) VALUES (?,?)", (recipe_id, row["id"]))
 
-def _project_scope_is_global(current_user: Optional[dict], project_scope: str = "user") -> bool:
-    """Only administrators see everyone's project records; asking for a global scope does not grant it."""
-    return bool(current_user and current_user.get("is_admin"))
+def _project_owner_filter(current_user: Optional[dict], alias: str = "ps") -> tuple[str, list]:
+    """Projects and their ratings belong to one person. Nobody else sees them, administrators included; without a person there are none."""
+    return f" AND {alias}.user_id=?", [current_user["id"] if current_user else ""]
 
 
-def _project_owner_filter(current_user: Optional[dict], alias: str = "ps", project_scope: str = "user") -> tuple[str, list]:
-    if _project_scope_is_global(current_user, project_scope) or not current_user:
-        return "", []
-    return f" AND {alias}.user_id=?", [current_user["id"]]
+# What a pattern shows when somebody has several projects on it: the one that needs them most.
+_STATUS_ORDER = ("active", "paused", "planned", "completed", "abandoned", "frogged")
+_OPEN_STATUSES = _STATUS_ORDER[:3]
+# The names that the library filter understands. "started" and "finished" are the ones from before.
+_STATUS_FILTERS = {**{status: (status,) for status in _STATUS_ORDER}, "open": _OPEN_STATUSES, "started": ("active",), "finished": ("completed",)}
 
 
 def _apply_project_status(recipe: dict, sessions: list[dict]) -> None:
-    active = next((s for s in reversed(sessions) if not s["finished_at"]), None)
-    # Abandoned and frogged projects ended without finishing the pattern.
-    latest_finished = next((s for s in reversed(sessions) if s["status"] == "completed"), None)
-    recipe["active_session_id"] = None
-    recipe["active_started_at"] = None
-    recipe["active_user_id"] = None
-    recipe["active_username"] = ""
-    recipe["finished_session_id"] = None
-    recipe["finished_at"] = None
-    recipe["finished_user_id"] = None
-    recipe["finished_username"] = ""
-    if active:
-        recipe["project_status"]    = "active"
-        recipe["active_session_id"] = active["id"]
-        recipe["active_started_at"] = active["started_at"]
-        recipe["active_user_id"] = active.get("user_id")
-        recipe["active_username"] = active.get("username", "") or ""
-    elif latest_finished:
-        recipe["project_status"] = "finished"
-        recipe["finished_session_id"] = latest_finished["id"]
-        recipe["finished_at"] = latest_finished["finished_at"]
-        recipe["finished_user_id"] = latest_finished.get("user_id")
-        recipe["finished_username"] = latest_finished.get("username", "") or ""
-    else:
-        recipe["project_status"] = "none"
+    """sessions: one person's own projects on this pattern, oldest first."""
+    def newest(statuses):
+        for status in statuses:
+            found = next((s for s in reversed(sessions) if s["status"] == status), None)
+            if found:
+                return found
+        return None
+
+    shown, open_one, done = newest(_STATUS_ORDER), newest(_OPEN_STATUSES), newest(("completed",))
+    recipe["project_status"] = shown["status"] if shown else "none"
+    for prefix, stamp, project in (("active", "started_at", open_one), ("finished", "finished_at", done)):
+        recipe[f"{prefix}_session_id"] = project["id"] if project else None
+        recipe[f"{prefix}_{'started_at' if prefix == 'active' else 'at'}"] = project[stamp] if project else None
 
 
-def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, project_scope: str = "user") -> Optional[dict]:
+def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) -> Optional[dict]:
     row = conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
     if not row:
         return None
@@ -168,7 +157,7 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
     pdf = conn.execute("SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=?", (recipe_id,)).fetchone()
     recipe["missing_fonts"] = texts.missing_fonts(conn, pdf["pdf_sha256"]) if pdf else []
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
-    owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
+    owner_sql, owner_params = _project_owner_filter(current_user, "ps")
     sessions = conn.execute(
         """SELECT ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.yarn_id, ps.yarn_colour_id,
                   ps.name, ps.status,
@@ -183,12 +172,12 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None, 
     for s in sessions:
         sd = dict(s)
         sd["feedback"] = [dict(f) for f in conn.execute(
-            "SELECT id, user_id, username, rating_recipe, rating_difficulty, rating_result, notes, created_date FROM project_feedback WHERE session_id=?",
-            (sd["id"],)
+            "SELECT id, user_id, username, rating_recipe, rating_difficulty, rating_result, notes, created_date FROM project_feedback WHERE session_id=? AND user_id=?",
+            (sd["id"], sd["user_id"])
         ).fetchall()]
         session_list.append(sd)
     recipe["sessions"] = session_list
-    feedback_owner_sql, feedback_owner_params = _project_owner_filter(current_user, "project_feedback", project_scope)
+    feedback_owner_sql, feedback_owner_params = _project_owner_filter(current_user, "project_feedback")
     all_fb = conn.execute(
         "SELECT rating_recipe, rating_difficulty, rating_result FROM project_feedback WHERE recipe_id=?" + feedback_owner_sql,
         (recipe_id, *feedback_owner_params)
@@ -289,8 +278,7 @@ def _get_recipes_summary(
     conn,
     ids: list[str],
     current_user: Optional[dict] = None,
-    project_scope: str = "user",
-    status_context: Optional[str] = None,
+    statuses: tuple = (),
     search: str = "",
 ) -> list[dict]:
     """Fetch lightweight recipe summaries for the grid view.
@@ -314,15 +302,7 @@ def _get_recipes_summary(
     for d in by_id.values():
         d["categories"] = []
         d["tags"] = []
-        d["project_status"] = "none"
-        d["active_session_id"] = None
-        d["active_started_at"] = None
-        d["active_user_id"] = None
-        d["active_username"] = ""
-        d["finished_session_id"] = None
-        d["finished_at"] = None
-        d["finished_user_id"] = None
-        d["finished_username"] = ""
+        _apply_project_status(d, [])
         d["avg_score"] = None
         d["feedback_count"] = 0
 
@@ -348,8 +328,8 @@ def _get_recipes_summary(
         if row["recipe_id"] in by_id:
             by_id[row["recipe_id"]]["tags"].append(row["name"])
 
-    # 4. Project status — scoped for library views, global for Home/admin.
-    owner_sql, owner_params = _project_owner_filter(current_user, "ps", project_scope)
+    # 4. The status of the person's own projects. A filtered list shows the status it was filtered by.
+    owner_sql, owner_params = _project_owner_filter(current_user, "ps")
     session_rows = conn.execute(
         f"""SELECT ps.recipe_id, ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.status
             FROM project_sessions ps
@@ -362,12 +342,10 @@ def _get_recipes_summary(
         sessions_by_recipe.setdefault(row["recipe_id"], []).append(dict(row))
     for rid, sessions in sessions_by_recipe.items():
         if rid in by_id:
-            if project_scope == "global" and status_context == "finished":
-                sessions = [s for s in sessions if s["status"] == "completed"]
-            _apply_project_status(by_id[rid], sessions)
+            _apply_project_status(by_id[rid], [s for s in sessions if not statuses or s["status"] in statuses])
 
     # 5. Feedback averages in one query
-    feedback_owner_sql, feedback_owner_params = _project_owner_filter(current_user, "project_feedback", project_scope)
+    feedback_owner_sql, feedback_owner_params = _project_owner_filter(current_user, "project_feedback")
     for row in conn.execute(
         f"""SELECT recipe_id,
                    ROUND(AVG((rating_recipe + rating_difficulty + rating_result) / 3.0), 1) as avg_score,
@@ -405,7 +383,6 @@ def list_recipes(
     status:   Optional[str] = None,
     favorites: bool = False,
     sort:     str = "default",
-    project_scope: str = "user",
     page:     int = 1,
     per_page: int = _RECIPES_PER_PAGE,
     current_user: dict = Depends(get_current_user)
@@ -427,13 +404,8 @@ def list_recipes(
     }
     if sort not in allowed_sorts:
         sort = "default"
-    if project_scope != "global":
-        project_scope = "user"
-    scope_all = _project_scope_is_global(current_user, project_scope)
-    session_scope_sql = "" if scope_all else " AND user_id=?"
-    feedback_scope_sql = "" if scope_all else " AND user_id=?"
-    session_scope_params = [] if scope_all else [current_user["id"]]
-    feedback_scope_params = [] if scope_all else [current_user["id"]]
+    mine = current_user["id"]
+    statuses = _STATUS_FILTERS.get(status or "", ())
 
     # Build the filtered ID list with a single query
     id_query = """
@@ -451,30 +423,27 @@ def list_recipes(
         LEFT JOIN recipe_tags rt       ON r.id=rt.recipe_id
         LEFT JOIN tags t               ON rt.tag_id=t.id
         LEFT JOIN (
-            SELECT DISTINCT recipe_id FROM project_sessions WHERE finished_at IS NULL{session_scope_sql}
+            SELECT DISTINCT recipe_id FROM project_sessions WHERE finished_at IS NULL AND user_id=?
         ) active_ps ON active_ps.recipe_id = r.id
         LEFT JOIN (
-            SELECT DISTINCT recipe_id FROM project_sessions WHERE 1=1{session_scope_sql}
+            SELECT DISTINCT recipe_id FROM project_sessions WHERE user_id=?
         ) any_ps ON any_ps.recipe_id = r.id
         LEFT JOIN (
             SELECT recipe_id, MAX(finished_at) AS last_completed_at
             FROM project_sessions
-            WHERE status='completed'{session_scope_sql}
+            WHERE status='completed' AND user_id=?
             GROUP BY recipe_id
         ) completed_ps ON completed_ps.recipe_id = r.id
         LEFT JOIN (
             SELECT recipe_id, AVG((rating_recipe + rating_difficulty + rating_result) / 3.0) AS avg_score
             FROM project_feedback
-            WHERE 1=1{feedback_scope_sql}
+            WHERE user_id=?
             GROUP BY recipe_id
         ) rating ON rating.recipe_id = r.id
         LEFT JOIN pattern_search s ON s.recipe_id = r.id
         WHERE r.id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')
-    """.format(
-        session_scope_sql=session_scope_sql,
-        feedback_scope_sql=feedback_scope_sql,
-    )
-    params = [*session_scope_params, *session_scope_params, *session_scope_params, *feedback_scope_params]
+    """
+    params = [mine] * 4
     if search:
         from app.recipes.search import condition
 
@@ -490,26 +459,9 @@ def list_recipes(
         tl = [t.strip() for t in tags.split(",") if t.strip()]
         id_query += f" AND t.name IN ({','.join('?'*len(tl))})"; params.extend(tl)
 
-    # Status filter — active/finished must be handled via a sub-select
-    # because project_status is derived, not stored.
-    if status in ("active", "started"):
-        id_query += """ AND r.id IN (
-            SELECT recipe_id FROM project_sessions WHERE finished_at IS NULL""" + session_scope_sql + """
-        )"""
-        params.extend(session_scope_params)
-    elif status == "finished":
-        if project_scope == "global":
-            id_query += """ AND r.id IN (
-                SELECT recipe_id FROM project_sessions WHERE status='completed'""" + session_scope_sql + """
-            )"""
-            params.extend(session_scope_params)
-        else:
-            id_query += """ AND r.id NOT IN (
-                SELECT recipe_id FROM project_sessions WHERE finished_at IS NULL""" + session_scope_sql + """
-            ) AND r.id IN (
-                SELECT recipe_id FROM project_sessions WHERE status='completed'""" + session_scope_sql + """
-            )"""
-            params.extend([*session_scope_params, *session_scope_params])
+    if statuses:
+        id_query += f" AND r.id IN (SELECT recipe_id FROM project_sessions WHERE user_id=? AND status IN ({','.join('?' * len(statuses))}))"
+        params.extend([mine, *statuses])
 
     sort_sql = {
         "default": """
@@ -546,7 +498,7 @@ def list_recipes(
     offset   = (page - 1) * per_page
     page_ids = all_ids[offset : offset + per_page]
 
-    result = _get_recipes_summary(conn, page_ids, current_user, project_scope, status, search or "")
+    result = _get_recipes_summary(conn, page_ids, current_user, statuses, search or "")
     conn.close()
 
     return {
@@ -771,6 +723,7 @@ def bulk_update_recipes(data: dict = Body(...), current_user: dict = Depends(get
             # _save_cats_tags uses INSERT OR IGNORE so existing links are preserved
             _save_cats_tags(conn, recipe_id, ",".join(categories), ",".join(tags))
         _reindex(conn, ids)
+        _log_user_action(conn, current_user, "recipes_labelled", metadata={"patterns": len(ids), "tags": len(tags), "categories": len(categories)})
     return {"status": "ok", "updated": len(ids)}
 
 
@@ -811,6 +764,22 @@ async def update_recipe(
     return recipe
 
 
+def _project_use(conn, recipe_id: str, user: dict) -> dict:
+    """How many projects keep this pattern from being deleted. For other people's projects the number is all that is told."""
+    row = conn.execute("SELECT COALESCE(SUM(user_id=?), 0) AS own, COUNT(*) AS total FROM project_sessions WHERE recipe_id=?",
+                       (user["id"], recipe_id)).fetchone()
+    return {"own": row["own"], "others": row["total"] - row["own"]}
+
+
+def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_user)):
+    from app.core.database import database
+    from app.recipes.importing import require_confirmed
+
+    with database() as conn:
+        require_confirmed(conn, [recipe_id], current_user)
+        return _project_use(conn, recipe_id, current_user)
+
+
 def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)):
     from app.projects import revisions
 
@@ -818,11 +787,12 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
         conn = get_db()
         try:
             conn.execute("BEGIN IMMEDIATE")   # no project may start between the check and the delete
-            if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
+            found = conn.execute("SELECT title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+            if not found:
                 raise HTTPException(status_code=404, detail="Recipe not found")
-            if conn.execute("SELECT 1 FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchone():
-                raise HTTPException(
-                    status_code=409, detail="This pattern still has projects. Delete those projects first.")
+            use = _project_use(conn, recipe_id, current_user)
+            if use["own"] or use["others"]:
+                revisions.fail(409, "pattern_in_use", "This pattern still has projects. Delete those projects first.", projects=use)
             for table in (
                 "recipe_categories", "recipe_tags", "project_feedback", "annotations", "recipe_viewer_progress",
                 "recipe_knitting_tools", "recipe_text_versions", "recipe_text_generation_audits", "recipe_charts",
@@ -832,6 +802,7 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
             conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
             stored = revisions.delete_revisions(conn, recipe_id)
             conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
+            _log_user_action(conn, current_user, "recipe_deleted", recipe_id=recipe_id, recipe_title=found["title"])
             _prune_orphan_categories(conn)
             conn.commit()
             revisions.discard_unused(conn, stored)
@@ -873,6 +844,7 @@ def add_category(data: dict, current_user: dict = Depends(get_current_user)):
 def delete_category(name: str, current_user: dict = Depends(get_current_user)):
     conn = get_db()
     usage = _delete_taxonomy_item(conn, "categories", "recipe_categories", "category_id", name, "Category")
+    _log_user_action(conn, current_user, "category_deleted", metadata={"patterns": usage})
     conn.commit()
     conn.close()
     return {"message": f"Category '{name}' deleted", "usage_count": usage}
@@ -908,6 +880,7 @@ def add_tag(data: dict, current_user: dict = Depends(get_current_user)):
 def delete_tag(name: str, current_user: dict = Depends(get_current_user)):
     conn = get_db()
     usage = _delete_taxonomy_item(conn, "tags", "recipe_tags", "tag_id", name, "Tag")
+    _log_user_action(conn, current_user, "tag_deleted", metadata={"patterns": usage})
     conn.commit()
     conn.close()
     return {"message": f"Tag '{name}' deleted", "usage_count": usage}
@@ -921,13 +894,9 @@ def _get_editable_project_session(conn, recipe_id: str, session_id: str, current
                ps.yarn_id, ps.yarn_colour_id, r.title
         FROM project_sessions ps
         JOIN recipes r ON r.id=ps.recipe_id
-        WHERE ps.id=? AND ps.recipe_id=?
+        WHERE ps.id=? AND ps.recipe_id=? AND ps.user_id=?
     """
-    params = [session_id, recipe_id]
-    if not current_user.get("is_admin"):
-        query += " AND ps.user_id=?"
-        params.append(current_user["id"])
-    row = conn.execute(query, tuple(params)).fetchone()
+    row = conn.execute(query, (session_id, recipe_id, current_user["id"])).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Session not found")
     return row
@@ -973,24 +942,14 @@ def _delete_sessions(conn, session_ids: list) -> None:
 def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
     conn   = get_db()
     session_id = (data or {}).get("session_id")
+    active_sql = ("SELECT ps.id, r.title FROM project_sessions ps JOIN recipes r ON r.id=ps.recipe_id "
+                  "WHERE ps.recipe_id=? AND ps.user_id=? AND ps.finished_at IS NULL")
+    active_params = [recipe_id, current_user["id"]]
     if session_id:
-        active_sql = (
-            "SELECT ps.id, r.title FROM project_sessions ps "
-            "JOIN recipes r ON r.id=ps.recipe_id "
-            "WHERE ps.recipe_id=? AND ps.id=? AND ps.finished_at IS NULL"
-        )
-        active_params = [recipe_id, session_id]
-    else:
-        active_sql = (
-            "SELECT ps.id, r.title FROM project_sessions ps "
-            "JOIN recipes r ON r.id=ps.recipe_id "
-            "WHERE ps.recipe_id=? AND ps.finished_at IS NULL"
-        )
-        active_params = [recipe_id]
-    if not current_user.get("is_admin"):
-        active_sql += " AND ps.user_id=?"
-        active_params.append(current_user["id"])
-    active_sql += " ORDER BY ps.started_at DESC LIMIT 1"
+        active_sql += " AND ps.id=?"
+        active_params.append(session_id)
+    # Without an id: the one being worked on before one that is planned or paused.
+    active_sql += " ORDER BY ps.status='active' DESC, ps.started_at DESC LIMIT 1"
     active = conn.execute(active_sql, tuple(active_params)).fetchone()
     if not active:
         conn.close()
@@ -1021,14 +980,9 @@ def save_feedback(recipe_id: str, data: dict, current_user: dict = Depends(get_c
         if not (1 <= r <= 6):
             raise HTTPException(status_code=400, detail="Ratings must be 1–6")
     conn = get_db()
-    session_owner_sql = ""
-    session_owner_params = []
-    if not current_user.get("is_admin"):
-        session_owner_sql = " AND ps.user_id=?"
-        session_owner_params.append(current_user["id"])
     sess = conn.execute(
-        "SELECT ps.id, ps.finished_at, r.title FROM project_sessions ps JOIN recipes r ON r.id=ps.recipe_id WHERE ps.id=? AND ps.recipe_id=?" + session_owner_sql,
-        (session_id, recipe_id, *session_owner_params)
+        "SELECT ps.id, ps.finished_at, r.title FROM project_sessions ps JOIN recipes r ON r.id=ps.recipe_id WHERE ps.id=? AND ps.recipe_id=? AND ps.user_id=?",
+        (session_id, recipe_id, current_user["id"])
     ).fetchone()
     if not sess:
         conn.close()
@@ -1066,17 +1020,13 @@ def save_feedback(recipe_id: str, data: dict, current_user: dict = Depends(get_c
 
 def get_session_feedback(recipe_id: str, session_id: str, current_user: dict = Depends(get_current_user)):
     conn = get_db()
-    sess_sql = "SELECT id FROM project_sessions WHERE id=? AND recipe_id=?"
-    sess_params = [session_id, recipe_id]
-    if not current_user.get("is_admin"):
-        sess_sql += " AND user_id=?"
-        sess_params.append(current_user["id"])
-    if not conn.execute(sess_sql, tuple(sess_params)).fetchone():
+    if not conn.execute("SELECT id FROM project_sessions WHERE id=? AND recipe_id=? AND user_id=?",
+                        (session_id, recipe_id, current_user["id"])).fetchone():
         conn.close()
         raise HTTPException(status_code=404, detail="Session not found")
     rows = conn.execute(
-        "SELECT id, user_id, username, rating_recipe, rating_difficulty, rating_result, notes, created_date FROM project_feedback WHERE session_id=? AND recipe_id=?",
-        (session_id, recipe_id)
+        "SELECT id, user_id, username, rating_recipe, rating_difficulty, rating_result, notes, created_date FROM project_feedback WHERE session_id=? AND recipe_id=? AND user_id=?",
+        (session_id, recipe_id, current_user["id"])
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -1130,7 +1080,7 @@ def reopen_project_session(recipe_id: str, session_id: str, current_user: dict =
             "project_session_reopened",
             recipe_id=recipe_id,
             recipe_title=sess["title"],
-            metadata={"session_id": session_id, "session_user_id": sess["user_id"]},
+            metadata={"session_id": session_id},
         )
         conn.commit()
         recipe = _get_recipe_full(recipe_id, conn, current_user)
@@ -1150,7 +1100,7 @@ def delete_project_session(recipe_id: str, session_id: str, current_user: dict =
             "project_session_deleted",
             recipe_id=recipe_id,
             recipe_title=sess["title"],
-            metadata={"session_id": session_id, "session_user_id": sess["user_id"]},
+            metadata={"session_id": session_id},
         )
         conn.commit()
         recipe = _get_recipe_full(recipe_id, conn, current_user)
@@ -1160,17 +1110,21 @@ def delete_project_session(recipe_id: str, session_id: str, current_user: dict =
 
 
 def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Recipe not found")
-    owner_sql, owner_params = _project_owner_filter(current_user, "project_sessions")
-    _delete_sessions(conn, [row["id"] for row in conn.execute(
-        "SELECT id FROM project_sessions WHERE recipe_id=?" + owner_sql, (recipe_id, *owner_params)).fetchall()])
-    conn.commit()
-    recipe = _get_recipe_full(recipe_id, conn, current_user)
-    conn.close()
-    return recipe
+    """Delete the person's own projects on this pattern. Other people's are neither touched nor mentioned."""
+    from app.core.database import database
+
+    with database(write=True) as conn:
+        found = conn.execute("SELECT title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+        if not found:
+            raise HTTPException(status_code=404, detail="Recipe not found")
+        mine = [row["id"] for row in conn.execute(
+            "SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=?", (recipe_id, current_user["id"])).fetchall()]
+        if mine:
+            _delete_sessions(conn, mine)
+            _log_user_action(conn, current_user, "project_sessions_cleared", recipe_id=recipe_id,
+                             recipe_title=found["title"], metadata={"projects": len(mine)})
+        return _get_recipe_full(recipe_id, conn, current_user)
+
 
 # ── Annotations ───────────────────────────────────────────────────────────────
 

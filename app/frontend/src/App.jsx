@@ -21,11 +21,14 @@ import HelpPage from './pages/HelpPage';
 import YarnUploadModal from './components/YarnUploadModal';
 import ImportWizard from './components/ImportWizard';
 import AppShell from './components/AppShell';
+import { Dialog, Questions } from './components/dialog.tsx';
 import KnittingToolbar from './components/KnittingToolbar';
 import WorkQueueDock from './components/WorkQueueDock';
 import { getImportQueue, fetchWorkQueue, cancelAIJob, dismissAIJob, fetchNavigationProgress, saveNavigationProgress } from './utils/api';
 import { status as offlineStatus } from './offline/session';
+import { isCurrent } from './offline/visit.ts';
 import './App.css';
+import './touch.css';
 
 const APP_RESUME_PREFIX = 'knitting_app_resume_v1';
 
@@ -39,7 +42,7 @@ const OFFLINE_VIEWS = new Set(['home', 'projects', 'calculators', 'help']);
 // `unsent`: the server has not heard of this place yet, so its own older one does not count.
 function saveAppResume(user, data) {
   if (!user || !data?.activeView) return null;
-  const record = JSON.stringify({ ...data, unsent: true, updatedAt: Date.now() });
+  const record = JSON.stringify({ ...data, library: user.library, unsent: true, updatedAt: Date.now() });
   try { localStorage.setItem(appResumeKey(user), record); } catch (_) {}
   return record;
 }
@@ -57,15 +60,16 @@ function confirmAppResume(user, record) {
 function readAppResume(user) {
   if (!user) return null;
   try {
-    const raw = localStorage.getItem(appResumeKey(user));
-    return raw ? JSON.parse(raw) : null;
+    const record = JSON.parse(localStorage.getItem(appResumeKey(user)));
+    // A place in the library before a restore leads nowhere.
+    return record && (!record.library || record.library === user.library) ? record : null;
   } catch (_) {
     return null;
   }
 }
 
 function AppInner() {
-  const { user, loading, setupRequired, signingOut, cancelLogout, finishLogout, t } = useApp();
+  const { user, visit, loading, setupRequired, signingOut, cancelLogout, finishLogout, t } = useApp();
   const { online } = useStatus();
   const [needsConnection, setNeedsConnection] = useState(false);
   const [signingIn, setSigningIn]             = useState(false);
@@ -87,6 +91,7 @@ function AppInner() {
   const [recipeInitialView, setRecipeInitialView] = useState('original');
   const [globalToolsOpen, setGlobalToolsOpen] = useState(false);
   const resumeCheckedRef = useRef(false);
+  const savingRef = useRef(Promise.resolve());
   const navigatedRef = useRef(false);
   const placeRef = useRef({ activeView: 'home' });
 
@@ -106,6 +111,9 @@ function AppInner() {
 
   const persistAppLocation = useCallback((data) => {
     if (!user || !data?.activeView) return;
+    // Only going somewhere is stopped. A page that is already open keeps its unsaved work when the connection drops.
+    setNeedsConnection(!online && !OFFLINE_VIEWS.has(data.activeView));
+    if (!isCurrent(visit)) return;
     navigatedRef.current = true;
     const payload = {
       activeView: data.activeView,
@@ -116,10 +124,11 @@ function AppInner() {
     };
     placeRef.current = payload;
     const record = saveAppResume(user, payload);
-    if (online) saveNavigationProgress(payload).then(() => confirmAppResume(user, record)).catch(() => {});
-    // Only going somewhere is stopped. A page that is already open keeps its unsaved work when the connection drops.
-    setNeedsConnection(!online && !OFFLINE_VIEWS.has(payload.activeView));
-  }, [user, online]);
+    // One after the other, and only the newest: two at once could arrive in the wrong order.
+    // By its turn somebody else may be signed in, or another library be here. Then it is nobody's any more.
+    if (online) savingRef.current = savingRef.current.then(() => (placeRef.current === payload
+      ? saveNavigationProgress(payload, visit).then(() => confirmAppResume(user, record)) : undefined)).catch(() => {});
+  }, [user, visit, online]);
 
   useEffect(() => { if (online) setNeedsConnection(false); }, [online]);
   const { ended } = useStatus();
@@ -259,12 +268,7 @@ function AppInner() {
   };
 
   useEffect(() => {
-    if (!user) {
-      resumeCheckedRef.current = false;
-      navigatedRef.current = false;
-      return;
-    }
-    if (resumeCheckedRef.current) return;
+    if (!user || resumeCheckedRef.current) return;
     resumeCheckedRef.current = true;
     let cancelled = false;
     const applySaved = (saved) => {
@@ -337,10 +341,9 @@ function AppInner() {
     <>
       {signingOut && <SignOutDialog onDone={finishLogout} onCancel={cancelLogout} />}
       {signingIn && (
-        <div className="sign-in-again">
-          <button type="button" className="project-button" onClick={() => setSigningIn(false)}>{t('cancel')}</button>
-          <LoginPage />
-        </div>
+        <Dialog label={t('signIn')} overlay="sign-in-again" className="sign-in-again-box" onClose={() => setSigningIn(false)}>
+          {close => <><button type="button" className="project-button" onClick={close}>{t('cancel')}</button><LoginPage /></>}
+        </Dialog>
       )}
     </>
   );
@@ -498,6 +501,7 @@ function AppInner() {
 
       {yarnUploadOpen && (
         <YarnUploadModal
+          key={user.library}
           allowStockQuantity
           onClose={() => setYarnUploadOpen(false)}
           onSuccess={() => {
@@ -510,6 +514,7 @@ function AppInner() {
       )}
       {importOpen && (
         <ImportWizard
+          key={user.library}
           onClose={() => { setImportOpen(false); checkImport(); refreshWorkQueue(); }}
           onRecipeAdded={() => { setRefreshKey(k => k + 1); checkImport(); refreshWorkQueue(); }}
           onOpenRecipe={id => { setImportOpen(false); checkImport(); refreshWorkQueue(); openRecipe(id); }}
@@ -520,6 +525,11 @@ function AppInner() {
   );
 }
 
+// Whatever one person had open ends with them, also when the next one takes over without a sign-in page in between.
+function Person() {
+  return <AppInner key={useApp().visit.person} />;
+}
+
 export default function App() {
-  return <AppProvider><AppInner /></AppProvider>;
+  return <AppProvider><Person /><Questions /></AppProvider>;
 }

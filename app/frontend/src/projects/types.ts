@@ -3,6 +3,7 @@
 export const OPEN_STATUSES = ['active', 'planned', 'paused'] as const;
 export const ENDED_STATUSES = ['completed', 'abandoned', 'frogged'] as const;
 export type ProjectStatus = typeof OPEN_STATUSES[number] | typeof ENDED_STATUSES[number];
+export const STATUSES: readonly ProjectStatus[] = [...OPEN_STATUSES, ...ENDED_STATUSES];
 export const isEnded = (status: ProjectStatus) => (ENDED_STATUSES as readonly string[]).includes(status);
 
 export interface Versioned<T> { value: T; revision: number }

@@ -48,7 +48,7 @@
 .taxonomy-selected-chip {
   border-color: rgba(75, 135, 94, 0.38);
   background: rgba(75, 135, 94, 0.12);
-  color: #2f6f47;
+  color: var(--good);
 }
 
 .taxonomy-selected-chip button,
@@ -71,7 +71,7 @@
 
 .taxonomy-selected-chip button:hover {
   background: rgba(224, 85, 85, 0.12);
-  color: #e05555;
+  color: var(--danger);
 }
 
 .taxonomy-open-btn {
@@ -82,7 +82,7 @@
   padding: 0 12px;
   border: 1.5px solid var(--terracotta, var(--accent));
   border-radius: var(--radius-sm);
-  background: rgba(196, 113, 74, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--terracotta, var(--accent));
   font: inherit;
   font-size: 13px;
@@ -91,13 +91,13 @@
 }
 
 .taxonomy-open-btn:hover {
-  background: rgba(196, 113, 74, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .taxonomy-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1100;
+  z-index: 1300;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -141,7 +141,7 @@
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: rgba(196, 113, 74, 0.12);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--terracotta, var(--accent));
 }
 
@@ -192,7 +192,7 @@
 
 .taxonomy-search-row:focus-within {
   border-color: var(--terracotta, var(--accent));
-  box-shadow: 0 0 0 3px rgba(196, 113, 74, 0.1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .taxonomy-add-btn,
@@ -204,7 +204,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--terracotta, var(--accent));
-  color: white;
+  color: var(--on-accent);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -226,7 +226,7 @@
 }
 
 .taxonomy-add-btn--ready {
-  background: #4b875e;
+  background: var(--accent);
   color: white;
 }
 
@@ -236,7 +236,7 @@
 
 .taxonomy-error {
   margin: 10px 22px 0;
-  color: #e05555;
+  color: var(--danger);
   font-size: 13px;
 }
 
@@ -269,7 +269,7 @@
 }
 
 .taxonomy-chip.selected {
-  border-color: #4b875e;
+  border-color: var(--accent);
   background: rgba(75, 135, 94, 0.15);
 }
 
@@ -303,12 +303,12 @@
 }
 
 .taxonomy-chip.selected .taxonomy-card-name {
-  color: #2f6f47;
+  color: var(--good);
 }
 
 .taxonomy-card-check {
   display: inline-flex;
-  color: #2f6f47;
+  color: var(--good);
 }
 
 .taxonomy-delete {
@@ -319,7 +319,7 @@
 
 .taxonomy-delete:hover {
   background: rgba(224, 85, 85, 0.12);
-  color: #e05555;
+  color: var(--danger);
 }
 
 .taxonomy-footer {
@@ -336,47 +336,6 @@
 .taxonomy-done {
   min-height: 36px;
   padding: 0 18px;
-}
-
-.taxonomy-confirm-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(23, 20, 18, 0.48);
-}
-
-.taxonomy-confirm {
-  width: min(420px, 100%);
-  padding: 22px;
-  border-radius: 8px;
-  background: var(--card-bg);
-  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.24);
-  color: var(--text-primary);
-}
-
-.taxonomy-confirm svg {
-  color: #e05555;
-}
-
-.taxonomy-confirm h4 {
-  margin: 10px 0 6px;
-  font-size: 18px;
-}
-
-.taxonomy-confirm p {
-  margin: 0;
-  color: var(--text-secondary);
-  line-height: 1.45;
-}
-
-.taxonomy-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
 }
 
 @media (max-width: 640px) {

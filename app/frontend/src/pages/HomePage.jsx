@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, BookOpen, CheckCircle, Dice5,
-  FolderOpen, Github, Package, Sparkles,
+  FolderOpen, Github, Package, Plus, Sparkles,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
@@ -31,7 +31,7 @@ function MiniRecipeCard({ recipe, onOpen }) {
         {recipe.thumbnail_path && !imgError ? (
           <img
             src={thumbnailUrl(recipe.id, recipe.thumbnail_version)}
-            alt={recipe.title}
+            alt=""
             loading="lazy"
             onError={() => setImgError(true)}
           />
@@ -80,7 +80,6 @@ function HomeProjectPanel({ panelKey, panel, loading, onOpenRecipe, onOpenProjec
     <section className={`home-project-column home-project-column--${panel.mode}`}>
       <div className="home-column-top">
         <div>
-          <p className="home-section-kicker">{panel.title}</p>
           <h2>{panel.title}</h2>
         </div>
         {panelKey === 'discover' && (
@@ -140,8 +139,8 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
   useEffect(() => { load(); }, [load]);
 
   const discoverRecipes = useMemo(() => {
-    const unfinished = randomPool.filter(r => (r.project_status || 'none') !== 'finished');
-    const fallback = randomPool.filter(r => (r.project_status || 'none') === 'finished');
+    const unfinished = randomPool.filter(r => (r.project_status || 'none') !== 'completed');
+    const fallback = randomPool.filter(r => (r.project_status || 'none') === 'completed');
     const source = unfinished.length >= 3 ? unfinished : [...unfinished, ...fallback];
     return [...source]
       .sort((a, b) => {
@@ -163,6 +162,8 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
     discover: { title: t('homeDiscover'), items: discoverRecipes, empty: t(online ? 'homeNoDiscover' : 'needsConnection'), mode: 'discover' },
   };
   const current = panels[panel];
+  // Nothing here yet: then there is one thing to do, and it is said first.
+  const first = !loading && online && projects?.length === 0 && stats?.recipes === 0;
   const shuffleDiscover = () => setRandomSeed(s => s + 1);
 
   return (
@@ -185,7 +186,7 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
 
       <section className="home-stats" aria-label={t('statistics')}>
         <StatBubble icon={<BookOpen size={22} />} value={online ? stats?.recipes : '–'} label={t('statsRecipes')} />
-        <StatBubble icon={<Activity size={22} />} value={projects ? open.length : '–'} label={t('statsActive')} />
+        <StatBubble icon={<Activity size={22} />} value={projects ? open.length : '–'} label={t('statsOpen')} />
         <StatBubble icon={<Package size={22} />} value={online ? stats?.inventory_items : '–'} label={t('statsInventory')} />
         <StatBubble icon={<CheckCircle size={22} />} value={projects ? finished.length : '–'} label={t('statsFinished')} />
       </section>
@@ -196,9 +197,17 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
         </section>
       )}
 
+      {first && (
+        <section className="home-first">
+          <h1>{t('homeFirstTitle')}</h1>
+          <p>{t('homeFirstText')}</p>
+          <button type="button" className="project-button project-button--main" onClick={onAddRecipe}><Plus size={18} /> {t('addFirstRecipe')}</button>
+        </section>
+      )}
+
       {workQueueDock}
 
-      <section className="home-projects">
+      {!first && <section className="home-projects">
         <div className="home-slider-top">
           <div>
             <p className="home-section-kicker">{t('homeToday')}</p>
@@ -212,11 +221,12 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
           )}
         </div>
 
-        <div className="home-segmented" role="tablist" aria-label={t('homeProjectViews')}>
+        <div className="home-segmented" role="group" aria-label={t('homeProjectViews')}>
           {Object.keys(panels).map(key => (
             <button
               key={key}
               className={panel === key ? 'active' : ''}
+              aria-pressed={panel === key}
               onClick={() => setPanel(key)}
             >
               {panels[key].title}
@@ -258,7 +268,7 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
             />
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

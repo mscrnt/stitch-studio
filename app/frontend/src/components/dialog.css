@@ -1,0 +1,6 @@
+[role="dialog"]:focus, [role="alertdialog"]:focus { outline: none; }
+.modal-overlay.question-overlay { z-index: 1700; align-items: center; padding: 16px; }
+.question { width: min(440px, 100%); }
+.question .project-dialog-body { gap: 8px; padding-top: 18px; }
+.question h2 { margin: 0; font-size: 20px; }
+.question p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }

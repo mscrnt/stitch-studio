@@ -4,6 +4,9 @@ import { imageUrl, rotateImage, deleteRecipeImage, cropImage, adjustImage, resto
 import CropModal from './CropModal';
 import ImageAdjustPanel from './ImageAdjustPanel';
 import ReorderModal from './ReorderModal';
+import { explain } from '../library/api.ts';
+import { fill } from '../projects/text.ts';
+import { Dialog, useQuestions } from './dialog.tsx';
 import './RepairPdfModal.css';
 
 /**
@@ -18,13 +21,13 @@ import './RepairPdfModal.css';
  * Props: { t, recipeId, recipe, onClose(didEdit), onConverted(result) }
  */
 export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConverted }) {
+  const { ask } = useQuestions();
   const [images, setImages] = useState(recipe.images || []);
   const [imageIndex, setImageIndex] = useState(0);
   const [imageVersions, setImageVersions] = useState({});
   const [cropOpen, setCropOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [addingImages, setAddingImages] = useState(false);
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState('');
@@ -41,22 +44,20 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
       setImageVersions(v => ({ ...v, [filename]: Date.now() }));
       markDirty(result);
     } catch (e) {
-      setError(t('convertImagesPdfError'));
+      setError(explain(e, t));
     }
   };
 
   const handleDelete = async () => {
-    if (!filename) return;
+    if (!filename || !await ask({ title: t('deleteImageConfirm'), text: t('deleteImageConfirmText'), confirm: t('delete'), danger: true })) return;
     try {
       const result = await deleteRecipeImage(recipeId, filename);
       const next = images.filter(img => img !== filename);
       setImages(next);
       setImageIndex(i => Math.min(i, Math.max(0, next.length - 1)));
-      setDeleteConfirm(false);
       markDirty(result);
     } catch (e) {
-      setError(t('convertImagesPdfError'));
-      setDeleteConfirm(false);
+      setError(explain(e, t));
     }
   };
 
@@ -68,7 +69,7 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
       setCropOpen(false);
       markDirty(result);
     } catch (e) {
-      setError(t('convertImagesPdfError'));
+      setError(explain(e, t));
     }
   };
 
@@ -110,23 +111,23 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
       const result = await convertImagesToPdf(recipeId);
       onConverted(result);
     } catch (e) {
-      setError(e.message || t('convertImagesPdfError'));
+      setError(explain(e, t));
     } finally {
       setConverting(false);
     }
   };
 
   return (
-    <div className="modal-overlay modal-overlay--bottom-mobile" onClick={() => onClose(dirty)}>
-      <div className="repair-pdf-modal" onClick={e => e.stopPropagation()}>
+    <Dialog label={t('repairPdfTitle')} overlay="modal-overlay modal-overlay--bottom-mobile" className="repair-pdf-modal" onClose={() => onClose(dirty)} busy={converting}>
+      {close => <>
         <div className="modal-header">
           <h3>{t('repairPdfTitle')}</h3>
-          <button className="modal-close" onClick={() => onClose(dirty)}><X size={20} /></button>
+          <button className="modal-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
         <p className="repair-pdf-help">{t('repairPdfHint')}</p>
 
         {dirty && <p className="status-error repair-pdf-warning">{t('pdfOutOfDate')}</p>}
-        {error && <p className="status-error">{error}</p>}
+        {error && <p className="status-error" role="alert">{error}</p>}
 
         <div className="repair-pdf-body">
           <div className="repair-pdf-preview">
@@ -141,18 +142,19 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
                 type="button"
                 className={`repair-pdf-thumb ${i === imageIndex ? 'active' : ''}`}
                 onClick={() => setImageIndex(i)}
+                aria-pressed={i === imageIndex}
               >
-                <img src={imageUrl(recipeId, img, imageVersions[img])} alt="" loading="lazy" />
+                <img src={imageUrl(recipeId, img, imageVersions[img])} alt={fill(t('projectPage'), { n: i + 1 })} loading="lazy" />
               </button>
             ))}
           </div>
         </div>
 
         <div className="repair-pdf-toolbar">
-          <button className="btn-secondary" onClick={() => handleRotate('ccw')} disabled={!filename} title={t('rotateCCW')}>
+          <button className="btn-secondary" onClick={() => handleRotate('ccw')} disabled={!filename} title={t('rotateCCW')} aria-label={t('rotateCCW')}>
             <RotateCcw size={16} />
           </button>
-          <button className="btn-secondary" onClick={() => handleRotate('cw')} disabled={!filename} title={t('rotateCW')}>
+          <button className="btn-secondary" onClick={() => handleRotate('cw')} disabled={!filename} title={t('rotateCW')} aria-label={t('rotateCW')}>
             <RotateCw size={16} />
           </button>
           <button className="btn-secondary" onClick={() => setCropOpen(true)} disabled={!filename}>
@@ -164,7 +166,7 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
           <button className="btn-secondary" onClick={() => setReordering(true)} disabled={images.length < 2}>
             <GripVertical size={16} /> {t('reorderImages')}
           </button>
-          <button className="btn-secondary" onClick={() => setDeleteConfirm(true)} disabled={!filename || images.length < 2} title={t('delete')}>
+          <button className="btn-secondary" onClick={handleDelete} disabled={!filename || images.length < 2} title={t('deleteImage')} aria-label={t('deleteImage')}>
             <Trash2 size={16} />
           </button>
           <label className="btn-secondary repair-pdf-add">
@@ -174,24 +176,11 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
         </div>
 
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={() => onClose(dirty)}>{t('close')}</button>
+          <button className="btn-secondary" onClick={close}>{t('close')}</button>
           <button className="btn-primary" onClick={handleConvert} disabled={converting || !images.length}>
             {converting ? t('creatingPdf') : t('saveAndConvert')}
           </button>
         </div>
-
-        {deleteConfirm && (
-          <div className="modal-overlay" onClick={() => setDeleteConfirm(false)}>
-            <div className="confirm-modal" onClick={e => e.stopPropagation()}>
-              <h3>{t('deleteImageConfirm')}</h3>
-              <p>{t('deleteImageConfirmText')}</p>
-              <div className="confirm-actions">
-                <button className="btn-secondary" onClick={() => setDeleteConfirm(false)}>{t('cancel')}</button>
-                <button className="btn-danger" onClick={handleDelete}>{t('delete')}</button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {cropOpen && filename && (
           <CropModal
@@ -228,7 +217,7 @@ export default function RepairPdfModal({ t, recipeId, recipe, onClose, onConvert
             }}
           />
         )}
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }

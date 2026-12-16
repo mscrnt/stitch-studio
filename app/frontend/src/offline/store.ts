@@ -77,7 +77,8 @@ export interface Unsent { project: string; name: string; changes: WaitingChange[
 
 export type StoreMessage = WorkMessage & { user: string; project: string; library?: string | null } | { topic: 'kept'; user: string; project: string }
   /** `left`: this person signed out, even if their data could not be removed yet. */
-  | { topic: 'session'; left?: string }
+  /** `again`: the same person has signed in anew. */
+  | { topic: 'session'; left?: string; again?: boolean }
   | { topic: 'library'; library: string | null };
 
 const ask = <T>(request: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
@@ -269,6 +270,7 @@ export class DeviceStore {
       if (restored) this.#tell({ topic: 'library', library });
     } else this.#session = null;
     if (switched) this.#tell({ topic: 'session' });
+    else if (accepted && !since) this.#tell({ topic: 'session', again: true });
     return accepted;
   }
 

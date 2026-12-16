@@ -54,6 +54,10 @@ export const labelPatterns = (ids: string[], labels: { tags: string[]; categorie
   request<{ updated: number }>('PUT', '/recipes/bulk-update', { ids, ...labels }, 60_000);
 
 export const savePattern = (id: string, body: FormData) => send<Record<string, unknown>>(`/recipes/${at(id)}`, body, 60_000, 'PUT');
+/** How many projects use a pattern: the person's own and, as a number only, those of others. */
+export interface ProjectUse { own: number; others: number }
+export const projectUse = (id: string) => request<ProjectUse>('GET', `/recipes/${at(id)}/project-use`);
+export const deletePattern = (id: string) => request<unknown>('DELETE', `/recipes/${at(id)}`, undefined, 60_000);
 export const setFavorite = (id: string, favorite: boolean) =>
   request<{ favorite: boolean }>(favorite ? 'PUT' : 'DELETE', `/recipes/${at(id)}/favorite`);
 export const listOriginals = (id: string) => request<{ originals: Original[] }>('GET', `/recipes/${at(id)}/originals`).then(answer => answer.originals);

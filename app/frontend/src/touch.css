@@ -1,0 +1,26 @@
+/* On a phone or a small tablet everything that can be touched is at least 44 pixels high and wide. One rule for the whole
+   app instead of a size in every component; what has a shape of its own is below. */
+@media (max-width: 899px) {
+  :is(.app-shell, [role="dialog"], [role="alertdialog"], .login-page, .kt-panel) :is(button, a[class], summary, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :is(.app-shell, [role="dialog"]) summary { padding-block: 10px; }
+  input[type="range"] { min-height: 44px; }
+  .checkbox-row { min-height: 44px; }
+
+  /* A switch keeps its shape; the space around it belongs to it. */
+  .app-shell .theme-toggle { height: 44px; border: solid transparent; border-width: 8px 0; background-clip: padding-box; }
+}
+
+/* Narrow phones: everything stays on the screen, also in German and Hungarian. */
+@media (max-width: 420px) {
+  .collection-sort-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .home-stat span { overflow-wrap: anywhere; hyphens: auto; }
+}
+@media (max-width: 360px) {
+  .mobile-nav .mobile-nav-item-main span, .mobile-nav-main-split-btn span { letter-spacing: -.04em; }
+  .workbench-status { max-width: 108px; padding-left: 8px; }
+  .workbench-head { gap: 0 2px; }
+  .workbench-title { flex-basis: 90px; }
+}

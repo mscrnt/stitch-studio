@@ -3,6 +3,7 @@ import { authHeaders } from '../utils/api.js';
 import { ApiError, request } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
 import type { Profile } from '../offline/store.ts';
+import { isCurrent, shownVisit, visitHeaders } from '../offline/visit.ts';
 
 export interface SignedIn { token: string; user: Profile & { must_change_password: boolean } }
 export interface Account {
@@ -79,14 +80,18 @@ export const backupUrl = (id: string) => `/api/admin/backups/${encodeURIComponen
 
 /** The file is the body itself. Neither the browser nor the server ever holds all of it in memory. */
 export async function checkBackupFile(file: File, signal: AbortSignal): Promise<Preview> {
+  const visit = shownVisit();
+  const check = () => { if (!isCurrent(visit)) throw new ApiError(0, 'visit_over', ''); };
+  check();
   let response: Response;
   try {
-    response = await window.fetch('/api/admin/backups/validate', { method: 'POST', credentials: 'include', headers: { ...authHeaders(), 'Content-Type': 'application/zip' }, body: file, signal });
+    response = await window.fetch('/api/admin/backups/validate', { method: 'POST', credentials: 'include', headers: { ...authHeaders(), ...visitHeaders(visit), 'Content-Type': 'application/zip' }, body: file, signal });
   } catch (error) {
     signal.throwIfAborted();
     throw new ApiError(0, 'unreachable', String(error));
   }
   const data = await response.json().catch(() => null);
+  check();
   if (response.ok && data) return data as Preview;
   throw new ApiError(response.status, data?.detail?.code ?? data?.code ?? (data ? `http_${response.status}` : 'unreachable'), '');
 }

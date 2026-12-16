@@ -84,16 +84,20 @@ def _user_action_dict(row: sqlite3.Row) -> dict:
         data["metadata"] = {}
     return data
 
-def _user_action_log_lines(limit: int) -> list[str]:
+# What other people do with their projects is theirs. It stays written down, but is not shown to administrators.
+_SHOWN_ACTIONS = "(action NOT LIKE 'project!_%' ESCAPE '!' OR user_id=?)"
+
+def _user_action_log_lines(limit: int, admin: dict) -> list[str]:
     conn = get_db()
     rows = conn.execute(
-        """
+        f"""
         SELECT id, user_id, username, action, recipe_id, recipe_title, metadata_json, created_at
         FROM user_action_log
+        WHERE {_SHOWN_ACTIONS}
         ORDER BY created_at DESC
         LIMIT ?
         """,
-        (limit,)
+        (admin["id"], limit)
     ).fetchall()
     conn.close()
     result = []
@@ -115,12 +119,12 @@ def get_user_actions(
     admin: dict = Depends(require_admin),
 ):
     limit = max(10, min(limit, 1000))
-    query = """
+    query = f"""
         SELECT id, user_id, username, action, recipe_id, recipe_title, metadata_json, created_at
         FROM user_action_log
-        WHERE 1=1
+        WHERE {_SHOWN_ACTIONS}
     """
-    params: list = []
+    params: list = [admin["id"]]
     if action:
         query += " AND action=?"
         params.append(action)
@@ -156,7 +160,7 @@ def get_logs(lines: int = 200, source: str = "all", admin: dict = Depends(requir
                 collected.append(f"[ai] {line}")
             continue
         if src == "user_actions":
-            for line in _user_action_log_lines(lines):
+            for line in _user_action_log_lines(lines, admin):
                 collected.append(f"[user_actions] {line}")
             continue
         path = log_files.get(src)

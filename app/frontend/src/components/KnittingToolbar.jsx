@@ -8,6 +8,8 @@ import {
 } from '../utils/api';
 import './KnittingToolbar.css';
 import { shapingText } from '../stash/shapingText.ts';
+import { useApp } from '../utils/AppContext';
+import { Dialog, useDialog, useDirty, useQuestions } from './dialog.tsx';
 
 const clamp0 = value => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
 
@@ -61,25 +63,26 @@ function SaveModal({ currentCount, existingSave, onConfirm, onClose, t }) {
   const [name, setName] = useState(existingSave?.name || '');
   const [category, setCategory] = useState(existingSave?.category || '');
   const [note, setNote] = useState(existingSave?.note || '');
+  const dirty = useDirty([name, category, note]);
 
   return (
-    <div className="kt-modal-overlay" onClick={onClose}>
-      <div className="kt-modal" onClick={event => event.stopPropagation()}>
+    <Dialog label={existingSave ? t('toolSaveEdit') : t('toolSaveNew')} overlay="kt-modal-overlay" className="kt-modal" onClose={onClose} dirty={dirty}>
+      {close => <>
         <div className="kt-modal-header">
           <span className="kt-modal-title">{existingSave ? t('toolSaveEdit') : t('toolSaveNew')}</span>
-          <button className="kt-close" onClick={onClose} aria-label={t('cancel')}><X size={18} /></button>
+          <button className="kt-close" onClick={close} aria-label={t('close')}><X size={18} /></button>
         </div>
         <div className="kt-modal-count-badge">{t('toolCompletedRounds') || 'Completed rounds'} {existingSave?.count ?? currentCount}</div>
         <div className="kt-modal-body">
-          <label className="kt-modal-label">{t('toolSaveName')} *</label>
-          <input className="kt-modal-input" value={name} onChange={event => setName(event.target.value)} placeholder={t('toolSaveNamePlaceholder')} autoFocus />
-          <label className="kt-modal-label">{t('toolSaveCategory')}</label>
-          <input className="kt-modal-input" value={category} onChange={event => setCategory(event.target.value)} placeholder={t('toolSaveCategoryPlaceholder')} />
-          <label className="kt-modal-label">{t('toolSaveNote')}</label>
-          <textarea className="kt-modal-input kt-modal-textarea" value={note} onChange={event => setNote(event.target.value)} placeholder={t('toolSaveNotePlaceholder')} rows={3} />
+          <label className="kt-modal-label" htmlFor="kt-save-name">{t('toolSaveName')} *</label>
+          <input id="kt-save-name" className="kt-modal-input" value={name} onChange={event => setName(event.target.value)} placeholder={t('toolSaveNamePlaceholder')} autoFocus />
+          <label className="kt-modal-label" htmlFor="kt-save-category">{t('toolSaveCategory')}</label>
+          <input id="kt-save-category" className="kt-modal-input" value={category} onChange={event => setCategory(event.target.value)} placeholder={t('toolSaveCategoryPlaceholder')} />
+          <label className="kt-modal-label" htmlFor="kt-save-note">{t('toolSaveNote')}</label>
+          <textarea id="kt-save-note" className="kt-modal-input kt-modal-textarea" value={note} onChange={event => setNote(event.target.value)} placeholder={t('toolSaveNotePlaceholder')} rows={3} />
         </div>
         <div className="kt-modal-footer">
-          <button className="kt-btn kt-btn--ghost" onClick={onClose}>{t('cancel')}</button>
+          <button className="kt-btn kt-btn--ghost" onClick={close}>{t('cancel')}</button>
           <button
             className="kt-btn kt-btn--accent"
             disabled={!name.trim()}
@@ -88,8 +91,8 @@ function SaveModal({ currentCount, existingSave, onConfirm, onClose, t }) {
             {t('toolSaveConfirm')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }
 
@@ -97,7 +100,7 @@ function SaveCard({ save, onEdit, onDelete, t }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="kt-save-card">
-      <button className="kt-save-card-main" onClick={() => setOpen(value => !value)}>
+      <button className="kt-save-card-main" onClick={() => setOpen(value => !value)} aria-expanded={open}>
         <span className="kt-save-count">{save.count}</span>
         <span className="kt-save-copy">
           <strong>{save.name}</strong>
@@ -154,19 +157,22 @@ function CounterRow({ counter, onIncrement, onDecrement, onOpen, onDelete, t }) 
 }
 
 function CounterModal({ counter, onSave, onReset, onDelete, onClose, t }) {
+  const { ask } = useQuestions();
   const [label, setLabel] = useState(counter?.label || '');
+  const dirty = useDirty(label);
 
   return (
-    <div className="kt-modal-overlay" onClick={onClose}>
-      <div className="kt-modal" onClick={event => event.stopPropagation()}>
+    <Dialog label={counter ? t('toolCounterEditTitle') : t('toolCounterCreateTitle')} overlay="kt-modal-overlay" className="kt-modal" onClose={onClose} dirty={dirty}>
+      {close => <>
         <div className="kt-modal-header">
           <span className="kt-modal-title">{counter ? t('toolCounterEditTitle') : t('toolCounterCreateTitle')}</span>
-          <button className="kt-close" onClick={onClose} aria-label={t('cancel')}><X size={18} /></button>
+          <button className="kt-close" onClick={close} aria-label={t('close')}><X size={18} /></button>
         </div>
         {counter && <div className="kt-modal-count-badge">{counter.value}</div>}
         <div className="kt-modal-body">
-          <label className="kt-modal-label">{t('toolCounterNameLabel')} *</label>
+          <label className="kt-modal-label" htmlFor="kt-counter-name">{t('toolCounterNameLabel')} *</label>
           <input
+            id="kt-counter-name"
             className="kt-modal-input"
             value={label}
             onChange={event => setLabel(event.target.value.slice(0, MAX_COUNTER_LABEL))}
@@ -177,8 +183,8 @@ function CounterModal({ counter, onSave, onReset, onDelete, onClose, t }) {
             <div className="kt-modal-row-actions">
               <button
                 className="kt-btn kt-btn--ghost"
-                onClick={() => {
-                  if (!window.confirm((t('toolCounterResetConfirm') || 'Reset {name}?').replace('{name}', counter.label || t('toolCounterUntitled')))) return;
+                onClick={async () => {
+                  if (!await ask({ text: t('toolCounterResetConfirm').replace('{name}', counter.label || t('toolCounterUntitled')), confirm: t('reset'), danger: true })) return;
                   onReset(counter.id);
                   onClose();
                 }}
@@ -187,7 +193,7 @@ function CounterModal({ counter, onSave, onReset, onDelete, onClose, t }) {
               </button>
               <button
                 className="kt-btn kt-btn--danger"
-                onClick={() => { if (onDelete(counter)) onClose(); }}
+                onClick={async () => { if (await onDelete(counter)) onClose(); }}
               >
                 <Trash2 size={15} />{t('delete')}
               </button>
@@ -195,7 +201,7 @@ function CounterModal({ counter, onSave, onReset, onDelete, onClose, t }) {
           )}
         </div>
         <div className="kt-modal-footer">
-          <button className="kt-btn kt-btn--ghost" onClick={onClose}>{t('cancel')}</button>
+          <button className="kt-btn kt-btn--ghost" onClick={close}>{t('cancel')}</button>
           <button
             className="kt-btn kt-btn--accent"
             disabled={!label.trim()}
@@ -204,12 +210,14 @@ function CounterModal({ counter, onSave, onReset, onDelete, onClose, t }) {
             {t('toolSaveConfirm')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }
 
 export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, open = false, onClose }) {
+  const { visit } = useApp();
+  const { ask } = useQuestions();
   const [tab, setTab] = useState('counter');
   const [state, setState] = useState(defaultState);
   const [loading, setLoading] = useState(false);
@@ -225,6 +233,9 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
   const longPressRef = useRef(null);
   const longPressTriggeredRef = useRef(false);
   const tRef = useRef(t);
+  // Whose tools are on the screen, once they were loaded, and whether something in them was not saved yet.
+  const shownRef = useRef('');
+  const unsavedRef = useRef(false);
 
   const isGlobal = scope === 'global';
   const scopeKey = isGlobal ? 'global' : `recipe:${recipeId || ''}`;
@@ -235,11 +246,12 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
     tRef.current = t;
   });
 
+  // What is still to be saved goes to whoever it was loaded for, or nowhere.
   const io = useMemo(() => {
     if (isGlobal) {
       return {
         load: () => fetchUserKnittingTools(),
-        save: (data, options) => saveUserKnittingTools(data, options),
+        save: (data, options) => saveUserKnittingTools(data, { ...options, visit }),
       };
     }
     if (!recipeId) {
@@ -247,10 +259,10 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
     }
     return {
       load: () => fetchKnittingTools(recipeId),
-      save: (data, options) => saveKnittingTools(recipeId, data, options),
+      save: (data, options) => saveKnittingTools(recipeId, data, { ...options, visit }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeKey]);
+  }, [scopeKey, visit]);
 
   useEffect(() => {
     stateRef.current = state;
@@ -261,10 +273,20 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
   }, [open]);
 
   useEffect(() => {
+    let cancelled = false;
+    const leave = () => {
+      cancelled = true;
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (loadedRef.current) io.save(stateRef.current, { keepalive: true }).catch(() => {});
+    };
+    const owner = [scopeKey, visit.person, visit.library].join();
+    // The same person signed in again: what could not be saved until then stays, and the effect below saves it.
+    if (activated && unsavedRef.current && shownRef.current === owner) return leave;
     loadedRef.current = false;
+    shownRef.current = '';
+    unsavedRef.current = false;
     setState(defaultState());
     if (!activated) return undefined;
-    let cancelled = false;
     setLoading(true);
     setError('');
     io.load()
@@ -272,6 +294,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
         if (!cancelled) {
           setState(normalizeState(result?.data));
           loadedRef.current = true;
+          shownRef.current = owner;
         }
       })
       .catch(() => {
@@ -283,18 +306,18 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      if (loadedRef.current) io.save(stateRef.current, { keepalive: true }).catch(() => {});
-    };
+    return leave;
   }, [io, activated]);
 
   useEffect(() => {
     if (!loadedRef.current) return undefined;
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    unsavedRef.current = true;
     saveTimerRef.current = window.setTimeout(() => {
-      io.save(state).catch(() => setError(tRef.current('toolSaveError') || 'Could not save tools.'));
+      io.save(state).then(() => {
+        if (stateRef.current === state) unsavedRef.current = false;
+        setError(shown => (shown === tRef.current('toolSaveError') ? '' : shown));
+      }, () => setError(tRef.current('toolSaveError')));
     }, 450);
     return () => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -343,8 +366,8 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
     setSaveModalOpen(false);
   };
 
-  const resetCounter = () => {
-    if (!window.confirm(t('toolResetConfirm') || 'Reset the counter?')) return;
+  const resetCounter = async () => {
+    if (!await ask({ text: t('toolResetConfirm'), confirm: t('reset'), danger: true })) return;
     update({ currentRow: 0, completedRounds: 0 });
   };
 
@@ -380,11 +403,11 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
 
   // Confirms, then deletes. Returns false when the user backs out, so the edit
   // modal knows whether to close itself.
-  const deleteCounter = counter => {
+  const deleteCounter = async counter => {
     const label = counter.label || t('toolCounterUntitled');
-    if (!window.confirm((t('toolCounterDeleteConfirm') || 'Delete {name}?').replace('{name}', label))) return false;
+    if (!await ask({ text: t('toolCounterDeleteConfirm').replace('{name}', label), confirm: t('delete'), danger: true })) return false;
     setError('');
-    update({ counters: state.counters.filter(item => item.id !== counter.id) });
+    setState(now => ({ ...now, counters: now.counters.filter(item => item.id !== counter.id) }));
     return true;
   };
 
@@ -393,6 +416,8 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
     if (loadedRef.current) io.save(stateRef.current, { keepalive: true }).catch(() => {});
     onClose?.();
   };
+  const panel = useRef(null);
+  const { request } = useDialog(panel, { open, onClose: handleClose });
 
   const calc = useMemo(
     () => shapingText(t, String(state.calculator.current), String(state.calculator.target)),
@@ -403,7 +428,11 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
 
   return (
     <>
-      <aside
+      {/* Stays on the page when it is closed, so nothing in it may be reached then. */}
+      <div
+        ref={panel}
+        tabIndex={-1}
+        inert={open ? undefined : ''}
         className={`kt-panel ${open ? 'kt-panel--open' : ''} ${isGlobal ? 'kt-panel--global' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -411,7 +440,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
       >
         <div className="kt-panel-header">
           <span className="kt-panel-title"><Wrench size={16} />{panelTitle}</span>
-          <button className="kt-close" onClick={handleClose} aria-label={t('cancel')}><X size={18} /></button>
+          <button className="kt-close" onClick={request} aria-label={t('close')}><X size={18} /></button>
         </div>
 
         <div className="kt-tabs" role="tablist">
@@ -502,7 +531,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
                     <Bookmark size={15} />{t('toolSaveBtn')}
                   </button>
                   <button className="kt-btn kt-btn--ghost" onClick={resetCounter}>
-                    <RotateCcw size={15} />{t('discard') || t('reset')}
+                    <RotateCcw size={15} />{t('reset')}
                   </button>
                 </div>
 
@@ -549,6 +578,7 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
             <div className="kt-tool kt-tool--notes">
               <textarea
                 className="kt-note-sheet"
+                aria-label={t('toolNotes')}
                 value={state.noteSheet}
                 onChange={event => update({ noteSheet: event.target.value })}
                 placeholder={
@@ -561,9 +591,9 @@ export default function KnittingToolbar({ scope = 'recipe', recipeId = null, t, 
             </div>
           )}
         </div>
-      </aside>
+      </div>
 
-      {open && <button className="kt-screen-backdrop" onClick={handleClose} aria-label={t('cancel')} />}
+      {open && <div className="kt-screen-backdrop" data-backdrop="" onClick={request} />}
 
       {saveModalOpen && (
         <SaveModal

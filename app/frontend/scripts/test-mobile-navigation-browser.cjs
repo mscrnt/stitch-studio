@@ -128,7 +128,7 @@ let browser;
     await page.locator('.add-menu').waitFor({ state: 'detached' });
   }
   await nav.locator('.mobile-nav-main-split-btn--tools').click();
-  await nav.waitFor({ state: 'detached' });
+  await nav.waitFor({ state: 'hidden' });   // kept, so that the keyboard can return to its button
   await page.locator('.surface-tools-close').click();
   await nav.waitFor();
   await nav.locator('.mobile-nav-collapse').click();

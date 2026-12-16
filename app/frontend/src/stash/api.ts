@@ -1,6 +1,6 @@
 /** Household stock, project materials and the shopping list. Online only: none of this is kept on the device or sent later. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, isUnreachable, newId, request, upload } from '../projects/api.ts';
+import { ApiError, isOver, isUnreachable, newId, request, upload } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
 import type { Barcode, BarcodeType } from './barcode.ts';
 
@@ -112,7 +112,7 @@ const REFUSED = new Set([
 
 /** What went wrong, in words for the person. */
 export function explain(error: unknown, t: Translate, unreachable = 'stockUnsure'): string {
-  if (isUnreachable(error)) return t(unreachable);
+  if (isUnreachable(error) || isOver(error)) return t(unreachable);
   if (error instanceof ApiError && error.code === 'operation_reused') return t('stockError_stale');
   if (error instanceof ApiError && REFUSED.has(error.code)) return t(`stockError_${error.code}`);
   return t('projectActionFailed');
@@ -144,9 +144,10 @@ export function useSaving(t: Translate) {
       if (mounted.current) setUnsure(false);
       return answer;
     } catch (reason) {
-      if (!isUnreachable(reason)) operations.current.delete(key);
+      const unknown = isUnreachable(reason) || isOver(reason);   // an answer that came after the sign-in ended is no answer either
+      if (!unknown) operations.current.delete(key);
       if (!mounted.current) return null;
-      setUnsure(isUnreachable(reason));
+      setUnsure(unknown);
       if (!(reason instanceof ApiError && onRefused?.(reason))) setError(explain(reason, t));
       return null;
     } finally {

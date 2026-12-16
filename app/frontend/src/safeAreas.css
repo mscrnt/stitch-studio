@@ -15,8 +15,7 @@
   .home-page { padding-left: calc(14px + var(--safe-left)); padding-right: calc(14px + var(--safe-right)); }
   .login-page { padding: calc(20px + var(--safe-top)) calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left)); }
   .collection-toolbar:not(.collection-toolbar--compact-source), .inv-toolbar { top: var(--safe-top); }
-  .modal-overlay, .iw-overlay, .iw-help-overlay, .reader-unsaved-backdrop,
-  .review-asset-overlay, .fb-overlay, .ann-overlay, .taxonomy-overlay, .taxonomy-confirm-overlay, .adjust-panel-overlay {
+  .modal-overlay, .iw-overlay, .iw-help-overlay, .review-asset-overlay, .fb-overlay, .ann-overlay, .taxonomy-overlay, .adjust-panel-overlay {
     padding-top: calc(12px + var(--safe-top)); padding-left: var(--safe-left); padding-right: var(--safe-right); padding-bottom: var(--safe-bottom);
   }
   .modal-overlay > *, .iw-modal, .iw-help-modal, .review-asset-modal, .fb-modal, .ann-modal, .taxonomy-modal, .adjust-panel {
@@ -58,8 +57,7 @@
 
 /* Large landscape phones may use the desktop layout and still report cutouts. */
 @media (min-width: 900px) {
-  .modal-overlay, .iw-overlay, .iw-help-overlay, .reader-unsaved-backdrop,
-  .review-asset-overlay, .fb-overlay, .ann-overlay, .taxonomy-overlay, .taxonomy-confirm-overlay, .adjust-panel-overlay, .branding-crop-overlay {
+  .modal-overlay, .iw-overlay, .iw-help-overlay, .review-asset-overlay, .fb-overlay, .ann-overlay, .taxonomy-overlay, .adjust-panel-overlay, .branding-crop-overlay {
     padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
   }
   .modal-overlay > *, .iw-modal, .iw-help-modal, .review-asset-modal, .fb-modal, .ann-modal, .taxonomy-modal, .adjust-panel, .branding-crop-modal {

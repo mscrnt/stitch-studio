@@ -837,6 +837,20 @@ test('a stored click is not held up by a later one that cannot be stored', async
   sync.close();
 });
 
+test('what the server has is shown although stored work is being sent at that moment', async () => {
+  const server = new Notes(), browser = new Browser();
+  server.body = 'from the server';
+  let free;
+  const sync = notes(server, browser, false, async (_name, work) => { await new Promise(resolve => { free = resolve; }); await work(); return true; });
+  sync.retry();   // what happens on opening the app, when an earlier visit left something behind
+  await settle();
+  sync.accept(server.current());
+  assert.equal(sync.view().value, 'from the server');
+  free();
+  await settle();
+  assert.deepEqual([sync.view().value, sync.view().state, server.calls.length], ['from the server', 'saved', 0]);
+});
+
 test('a window that missed the sign-out sends nothing more', async () => {
   const server = new Server(), browser = new Browser(), sync = counters(server, browser);
   const text = new Notes(), draft = notes(text, browser);

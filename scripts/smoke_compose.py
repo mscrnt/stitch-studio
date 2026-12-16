@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household] [--part NAME] [--port 18188]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access] [--part NAME] [--port 18188]
                                     [--image NAME] [--no-build] [--output DIR] [--keep]
 
 Builds the image, or with --no-build tests the one that is there, and runs
@@ -17,7 +17,8 @@ downloaded backup into a second, empty volume with the documented command, compa
 installations and goes on working in the restored one. "offline" checks projects kept on a device: no connection, lost
 answers, conflicts, sign-out, failing storage and app updates. Its parts run at the same
 time, each with its own container on the next port; --part runs only the named one and can
-be repeated. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
+be repeated. "access" uses every dialog with the keyboard alone and measures all pages as
+they are drawn: contrast in every palette, sizes on a phone, and all six languages. Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
 import hashlib
@@ -36,7 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "stitch-studio:smoke"   # not the name that an owner's own installation runs from
-PARTS = ("use", "decisions", "storage", "downloads", "unsent", "versions")   # of test-offline-browser.cjs
+PARTS = ("use", "decisions", "storage", "downloads", "unsent", "versions", "visits", "recovery")   # of test-offline-browser.cjs
 sys.path.insert(0, str(ROOT / "app/backend/tests"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from test_stitch_foundation import tiny_pdf  # noqa: E402  (the same original fixture)
@@ -145,7 +146,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -162,7 +163,7 @@ def main():
         "Round 1: 6 sc in magic ring", "Round 2: 2 sc in each st", "Round 3: sc, inc, repeat", "Border: sc around"))
     # Shell variables would override the file, so drop any that Compose reads.
     clean = {key: value for key, value in os.environ.items()
-             if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS"))}
+             if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS")) and key != "TZ"}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
     (work / "image.yml").write_text(f"services:\n  app:\n    image: {options.image}\n", encoding="utf-8")
     compose = ["docker", "compose", "--env-file", str(work / "smoke.env"), "-p", project,
@@ -174,7 +175,8 @@ def main():
         return run("docker", "exec", container, "sh", "-c", script)
 
     def browser(phase, port=None):
-        script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+        script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
+                  "access": "test-access-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / ("library" if options.suite == "library" else "pattern.pdf")), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)

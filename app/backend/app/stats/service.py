@@ -1,7 +1,9 @@
 """Application and AI usage statistics endpoints."""
 from app.core.foundation import *
 from app.auth.service import get_current_user, require_admin, _verify_token_param
+from app.core import features
 from app.inventory.service import stock_summary
+from app.projects.service import ENDED_STATUSES, OPEN_STATUSES
 
 AI_STATS_RANGES = {
     "24h": timedelta(hours=24),
@@ -97,73 +99,65 @@ def _ai_usage_stats(conn, scope: str = "all") -> dict:
 
 
 def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_user)):
-    """Return high-level library statistics."""
+    """The library and the stock are counted for the household, projects only for the person asking."""
     conn = get_db()
     def scalar(sql: str, params: tuple = ()):
         return conn.execute(sql, params).fetchone()["value"]
 
-    recipes = scalar("SELECT COUNT(*) as value FROM recipes")
+    # An import that is still waiting is private, and so are the words only it uses.
+    shared = "NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')"
+    recipes = scalar(f"SELECT COUNT(*) as value FROM recipes WHERE id {shared}")
     yarns  = scalar("SELECT COUNT(*) as value FROM yarns")
     users  = scalar("SELECT COUNT(*) as value FROM users")
-    active = scalar("SELECT COUNT(*) as value FROM project_sessions WHERE finished_at IS NULL")
-    finished = scalar("SELECT COUNT(*) as value FROM project_sessions WHERE status='completed'")
-    categories = scalar("SELECT COUNT(*) as value FROM categories")
-    tags = scalar("SELECT COUNT(*) as value FROM tags")
-    items = scalar("SELECT COUNT(*) as value FROM inventory_items")
+    projects = dict.fromkeys((*OPEN_STATUSES, *ENDED_STATUSES), 0)
+    projects.update({row["status"]: row["value"] for row in conn.execute(
+        "SELECT status, COUNT(*) AS value FROM project_sessions WHERE user_id=? GROUP BY status", (current_user["id"],))})
+    total_projects = sum(projects.values())
+    categories, tags = (scalar(
+        f"SELECT COUNT(*) as value FROM {table} x WHERE NOT EXISTS (SELECT 1 FROM {links} l WHERE l.{column}=x.id) "
+        f"OR EXISTS (SELECT 1 FROM {links} l WHERE l.{column}=x.id AND l.recipe_id {shared})")
+        for table, links, column in (("categories", "recipe_categories", "category_id"), ("tags", "recipe_tags", "tag_id")))
+    items = scalar("SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL")
     recipes_with_categories = scalar(
-        "SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_categories"
+        f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_categories WHERE recipe_id {shared}"
     )
     recipes_with_tags = scalar(
-        "SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_tags"
+        f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_tags WHERE recipe_id {shared}"
     )
     yarn_colours = scalar("SELECT COUNT(*) as value FROM yarn_colours")
     inventory_yarn_items = scalar(
-        "SELECT COUNT(*) as value FROM inventory_items WHERE type='yarn'"
+        "SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL AND type='yarn'"
     )
     inventory_tool_items = scalar(
-        "SELECT COUNT(*) as value FROM inventory_items WHERE type<>'yarn'"
+        "SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL AND type<>'yarn'"
     )
     tool_category_rows = conn.execute("""
         SELECT COALESCE(NULLIF(category, ''), 'other') as category, COUNT(*) as count
         FROM inventory_items
-        WHERE type<>'yarn'
+        WHERE archived_at IS NULL AND type<>'yarn'
         GROUP BY COALESCE(NULLIF(category, ''), 'other')
     """).fetchall()
     tool_categories = {row["category"]: row["count"] for row in tool_category_rows}
-    active_user_rows = conn.execute("""
-        SELECT
-            COALESCE(NULLIF(username, ''), 'Unknown user') as username,
-            user_id,
-            COUNT(*) as action_count,
-            SUM(CASE WHEN action='project_started' THEN 1 ELSE 0 END) as projects_started,
-            SUM(CASE WHEN action='project_finished' THEN 1 ELSE 0 END) as projects_finished,
-            SUM(CASE WHEN action='recipe_added' THEN 1 ELSE 0 END) as recipes_added
-        FROM user_action_log
-        WHERE action IN ('project_started', 'project_finished', 'recipe_added')
-        GROUP BY COALESCE(NULLIF(username, ''), 'Unknown user'), user_id
-        ORDER BY action_count DESC, username ASC
-        LIMIT 5
-    """).fetchall()
-    most_active_users = [dict(row) for row in active_user_rows]
     inventory_summary = stock_summary(conn)
-    ai = _ai_usage_stats(conn, ai_range)
-    total_sessions = active + finished
+    ai = _ai_usage_stats(conn, ai_range) if features.ai_enabled() else None
     conn.close()
     return {
         "recipes": recipes,
         "yarns": yarns,
         "users": users,
-        "active_projects": active,
-        "finished_projects": finished,
+        "projects": projects,
+        "open_projects": sum(projects[status] for status in OPEN_STATUSES),
+        "active_projects": projects["active"],
+        "finished_projects": projects["completed"],
         "categories": categories,
         "tags": tags,
         "inventory_items": items,
-        "total_sessions": total_sessions,
+        "total_projects": total_projects,
         "recipes_with_categories": recipes_with_categories,
         "recipes_with_tags": recipes_with_tags,
         "uncategorized_recipes": max(0, recipes - recipes_with_categories),
         "untagged_recipes": max(0, recipes - recipes_with_tags),
-        "completion_rate": round((finished / total_sessions) * 100) if total_sessions else 0,
+        "completion_rate": round(projects["completed"] / total_projects * 100) if total_projects else 0,
         "category_coverage": round((recipes_with_categories / recipes) * 100) if recipes else 0,
         "tag_coverage": round((recipes_with_tags / recipes) * 100) if recipes else 0,
         "yarn_colours": yarn_colours,
@@ -176,7 +170,6 @@ def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_us
             "notion": tool_categories.pop("notion", 0),
             "other": sum(tool_categories.values()),
         },
-        "most_active_users": most_active_users,
         "ai": ai,
     }
 

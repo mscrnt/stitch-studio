@@ -1,7 +1,7 @@
 /** What the person sees of offline use: notices, the "Keep offline" control and the decisions about unsent work. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { CloudOff, Download, HardDriveDownload, LogOut, RefreshCw, TriangleAlert, WifiOff, X } from 'lucide-react';
+import { Dialog as Box } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { deliver, discardWork, sendWaiting, unsentWork, type UnsentReport } from '../projects/api.ts';
 import { fill, type Translate } from '../projects/text.ts';
@@ -17,25 +17,17 @@ export const useStatus = (): Status => useSyncExternalStore(status.subscribe, st
 
 function Dialog({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   const { t } = useApp();
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    return () => before?.focus?.();
-  }, []);
-  return createPortal(
-    <div className="modal-overlay">
-      <div ref={box} className="project-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
+  return (
+    <Box className="project-dialog" label={title} onClose={onClose}>
+      {close => <>
         <header>
           <h2>{title}</h2>
-          <button type="button" className="project-icon-button" onClick={onClose} aria-label={t('close')}><X size={20} /></button>
+          <button type="button" className="project-icon-button" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </header>
         <div className="project-dialog-body">{children}</div>
         <footer>{footer}</footer>
-      </div>
-    </div>,
-    document.body,
+      </>}
+    </Box>
   );
 }
 

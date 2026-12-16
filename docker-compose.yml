@@ -1,9 +1,12 @@
-# Local Compose setup. See README.md. Settings come from your own .env file, or
-# from an explicit file: docker compose --env-file path/to/file up -d --build
+# Compose setup. See README.md and docs/DEPLOYMENT.md. Settings come from your own .env file,
+# or from an explicit file: docker compose --env-file path/to/file up -d --build
 services:
   app:
     build: .
-    image: stitch-studio:local
+    # The name that a build gets, or the name of an image that was loaded with "docker load". An image that is
+    # not here is built. It is published nowhere, so it is never downloaded.
+    image: ${STITCH_IMAGE:-stitch-studio:local}
+    pull_policy: never
     restart: unless-stopped
     # Numeric UID:GID the process really runs as; there is no root startup step.
     user: "${STITCH_UID:-99}:${STITCH_GID:-100}"
@@ -11,6 +14,7 @@ services:
       # Reachable only from this computer unless STITCH_BIND is changed.
       - "${STITCH_BIND:-127.0.0.1}:${STITCH_PORT:-8080}:8080"
     environment:
+      - TZ=${TZ:-UTC}
       - STITCH_AI_ENABLED=${STITCH_AI_ENABLED:-false}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
@@ -19,11 +23,13 @@ services:
       - "${STITCH_DATA:-stitch-data}:/data"
     read_only: true
     tmpfs:
-      - /tmp
+      # Uploads and exports on their way through, in memory. Nothing that matters is kept here.
+      - "/tmp:size=${STITCH_TMP_SIZE:-1g},mode=1777,noexec,nosuid,nodev"
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # The app ends within 10 seconds by itself, also when something takes longer.
     stop_grace_period: 20s
 
 volumes:

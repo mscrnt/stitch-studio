@@ -37,9 +37,6 @@
 .recipe-reader--focus { position: fixed; inset: 0; z-index: 1200; overflow-y: auto; background: var(--bg-primary); padding: 24px max(18px, calc((100vw - 1100px) / 2)); }
 .recipe-reader--focus .recipe-reader-controls { position: sticky; top: -24px; background: var(--bg-primary); padding: 14px 0 4px; z-index: 1; }
 .recipe-reader--focus .recipe-markdown :is(h1,h2,h3,h4,h5,h6) { scroll-margin-top: 90px; }
-.reader-unsaved-backdrop { position: fixed; inset: 0; z-index: 1600; display: grid; place-items: center; background: #0007; padding: 18px; }
-.reader-unsaved-dialog { max-width: 460px; padding: 24px; border-radius: 12px; background: var(--card-bg); color: var(--text-primary); box-shadow: 0 10px 40px #0003; }
-.reader-unsaved-dialog button { margin-inline-end: 10px; }
 .recipe-reader :focus-visible, .recipe-text-editor :focus-visible { outline: 3px solid var(--terracotta); outline-offset: 3px; }
 .recipe-reader .markdown-view { font-size: var(--reader-size); line-height: var(--reader-spacing); margin: 0 auto; }
 .recipe-reader .markdown-view p { font-size: inherit; line-height: inherit; }

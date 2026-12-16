@@ -6,6 +6,7 @@ import { List, Maximize2, Minimize2, MoreHorizontal, AlertTriangle } from 'lucid
 import { useApp } from '../utils/AppContext';
 import PatternText from '../library/PatternText.tsx';
 import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection } from '../utils/readerPolicy.mjs';
+import { useDialog, useQuestions } from './dialog.tsx';
 import './RecipeReader.css';
 
 export function RecipeMarkdown({ content, prefix = 'recipe' }) {
@@ -37,23 +38,8 @@ export default function RecipeReader({ content, formatVersion = 'legacy', legacy
   const container = useRef(null);
   const headings = useMemo(() => plain ? [] : readerHeadings(content), [content, plain]);
   useEffect(() => { setEnhanced(true); setPanel(null); }, [content, formatVersion]);
-  useEffect(() => {
-    if (!focus) return undefined;
-    const previousFocus = document.activeElement;
-    const escape = e => {
-      if (e.key === 'Escape') setFocus(false);
-      if (e.key === 'Tab') {
-        const items = [...container.current.querySelectorAll('button,a[href],input,select,summary,[tabindex="0"]')].filter(item => !item.disabled && item.getClientRects().length);
-        const first = items[0], last = items.at(-1);
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === container.current)) { e.preventDefault(); last?.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-      }
-    };
-    container.current?.focus();
-    window.addEventListener('keydown', escape);
-    return () => { window.removeEventListener('keydown', escape); previousFocus?.focus(); };
-  }, [focus]);
-  return <section ref={container} tabIndex={-1} className={`recipe-reader ${focus ? 'recipe-reader--focus' : ''}`}
+  useDialog(container, { open: focus, onClose: () => setFocus(false) });
+  return <section ref={container} tabIndex={-1} role={focus ? 'dialog' : undefined} aria-modal={focus || undefined} className={`recipe-reader ${focus ? 'recipe-reader--focus' : ''}`}
     style={{ '--reader-size': `${size}px`, '--reader-spacing': spacing }} aria-label={t('recipeReader')}>
     <div className="recipe-reader-controls" onKeyDown={e => {
       if (e.key === 'Escape' && panel) {
@@ -96,41 +82,29 @@ export default function RecipeReader({ content, formatVersion = 'legacy', legacy
 
 export function RecipeTextEditor({ value, onChange, className = '', dirty = false, navigationKey, initialPreview = true, plain = false }) {
   const { t } = useApp();
+  const { ask } = useQuestions();
   const [preview, setPreview] = useState(initialPreview);
   const input = useRef(null);
   const previousKey = useRef(navigationKey);
-  const [pendingNavigation, setPendingNavigation] = useState(null);
   const navigationAllowed = useRef(false);
-  const dialog = useRef(null);
   useEffect(() => {
     if (!dirty) return undefined;
     const beforeUnload = e => { e.preventDefault(); e.returnValue = ''; };
     const confirmNavigation = e => {
       const target = e.target.closest('button,a,[role="button"]');
-      if (!navigationAllowed.current && target && (target.hasAttribute('data-recipe-leave') || !target.closest('[data-recipe-editor-scope]'))) {
+      if (!navigationAllowed.current && target && (target.hasAttribute('data-recipe-leave') || !target.closest('[data-recipe-editor-scope], [role="alertdialog"]'))) {
         e.preventDefault(); e.stopImmediatePropagation();
-        setPendingNavigation(target);
+        void ask({ discard: true, text: t('readerUnsaved') }).then(leave => {
+          navigationAllowed.current = leave;
+          if (leave && target.isConnected) target.click();
+          navigationAllowed.current = false;
+        });
       }
     };
     window.addEventListener('beforeunload', beforeUnload);
     document.addEventListener('click', confirmNavigation, true);
     return () => { window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('click', confirmNavigation, true); };
   }, [dirty, t]);
-  useEffect(() => {
-    if (!pendingNavigation) return undefined;
-    dialog.current?.querySelector('button')?.focus();
-    const keydown = e => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPendingNavigation(null); input.current?.focus(); }
-      if (e.key === 'Tab') {
-        const items = [...dialog.current.querySelectorAll('button')];
-        if ((e.shiftKey && document.activeElement === items[0]) || (!e.shiftKey && document.activeElement === items.at(-1))) {
-          e.preventDefault(); (e.shiftKey ? items.at(-1) : items[0]).focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', keydown, true);
-    return () => document.removeEventListener('keydown', keydown, true);
-  }, [pendingNavigation]);
   useEffect(() => { if (previousKey.current !== navigationKey) { setPreview(true); previousKey.current = navigationKey; } }, [navigationKey]);
   const apply = kind => {
     const start = input.current?.selectionStart ?? value.length;
@@ -139,17 +113,6 @@ export function RecipeTextEditor({ value, onChange, className = '', dirty = fals
     input.current?.focus();
   };
   return <div className="recipe-text-editor">
-    {pendingNavigation && <div className="reader-unsaved-backdrop"><div ref={dialog} role="dialog" aria-modal="true" aria-label={t('readerUnsaved')} className="reader-unsaved-dialog">
-      <p>{t('readerUnsaved')}</p>
-      <button type="button" className="btn-primary" onClick={() => { setPendingNavigation(null); input.current?.focus(); }}>{t('cancel')}</button>
-      <button type="button" className="btn-secondary" onClick={() => {
-        const target = pendingNavigation;
-        setPendingNavigation(null);
-        navigationAllowed.current = true;
-        if (target.isConnected) target.click();
-        navigationAllowed.current = false;
-      }}>{t('discard')}</button>
-    </div></div>}
     <div className="recipe-editor-toolbar" role="group" aria-label={t('readerEditor')}>
       <button type="button" className="btn-secondary" aria-pressed={preview} onClick={() => setPreview(true)}>{t('readerPreview')}</button>
       <button type="button" className="btn-secondary" aria-pressed={!preview} onClick={() => setPreview(false)}>{t('edit')}</button>

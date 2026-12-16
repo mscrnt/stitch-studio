@@ -63,8 +63,8 @@ const button = (box, name) => box.getByRole('button', { name, exact: typeof name
 const lotCard = (page, text) => page.locator('.lot-card[data-lot]', { hasText: text });
 
 async function stash(page) {
-  await menu(page, 'Inventory').click();
-  await tab(page, 'Inventory').click();
+  await menu(page, 'Stash').click();
+  await tab(page, 'Stash').click();
   await page.locator('.stash-filters').waitFor();
 }
 async function project(page, name, mobile = false) {
@@ -236,6 +236,7 @@ async function before(browser) {
     await button(form, 'Save changes').click();
     await form.locator('.project-error', { hasText: 'not that much available' }).waitFor();
     await button(form, 'Cancel').click();
+    await button(page.getByRole('alertdialog'), 'Discard').click();   // the refused amount is still typed in
     await books(page, ids.lot, '5', '3.5');
   });
 
@@ -334,7 +335,7 @@ async function before(browser) {
   });
 
   await step('ticking and the CSV change nothing; receiving does, once', async () => {
-    await menu(page, 'Inventory').click();
+    await menu(page, 'Stash').click();
     await tab(page, 'Shopping list').click();
     const entry = page.locator('.shopping-entry', { hasText: 'Main colour' });
     await entry.getByRole('checkbox').click();
@@ -374,18 +375,18 @@ async function before(browser) {
 
   await step('ending a project says what it frees', async () => {
     await project(page, 'Green blanket');
-    const questions = [];
-    page.once('dialog', async question => { questions.push(question.message()); await question.accept(); });
     await page.locator('.workbench-status').selectOption('completed');
+    const question = page.getByRole('alertdialog');
+    assert.match(await question.innerText(), /Bamboo hook.*1 pc/);
+    await question.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.locator('.materials-panel .project-note', { hasText: 'has ended' }).waitFor();
-    assert.match(questions[0], /Bamboo hook.*1 pc/);
     await books(page, ids.hook, '1', '0');
   });
 
   await step('statistics keep units apart, and the pattern page explains finishing', async () => {
     await menu(page, 'Statistics').click();
     await page.locator('.stats-tile-grid', { hasText: '14.75 skeins · 1 pc' }).waitFor();
-    await page.locator('.stats-panel', { hasText: 'Hooks, tools, notions' }).filter({ hasText: /Hooks & needles\s*1/ }).waitFor();
+    await page.locator('.stats-panel', { hasText: 'Hooks, tools and supplies' }).filter({ hasText: /Hooks & needles\s*1/ }).waitFor();
     await shot(page, 'desktop-17-statistics');
     await project(page, 'Blue blanket');
     await button(page, 'Open pattern page').click();
@@ -395,7 +396,7 @@ async function before(browser) {
   });
 
   await step('calculators', async () => {
-    await menu(page, 'Inventory').click();
+    await menu(page, 'Stash').click();
     await tab(page, 'Calculators').click();
     await page.getByLabel('Stitches in the swatch').fill('18');
     await page.getByLabel('Rows in the swatch').fill('20');
@@ -471,7 +472,7 @@ async function after(browser) {
   });
 
   await step('phone: shopping list and calculators', async () => {
-    await menu(page, 'Inventory').click();
+    await menu(page, 'Stash').click();
     await tab(page, 'Shopping list').click();
     await page.locator('.shopping-entry', { hasText: 'Stitch markers' }).waitFor();
     await fits(page, 'phone shopping');

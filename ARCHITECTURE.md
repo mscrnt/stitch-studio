@@ -328,3 +328,62 @@ untouched and an incomplete new target is not presented as ready. Boot the new
 installation in isolation, invalidate restored sessions/challenges/reset grants,
 and require sign-in; document intentional exclusions requiring reconfiguration.
 Target-location changes and real restore/deployment still require owner approval.
+
+## ADR-010: packaging and recovery execution contract
+
+ST-007 packages the existing P0 application for a single Linux container and
+Unraid. Exactly one server process owns in-process asset locks and backup
+coordination; environment worker overrides cannot silently create independent
+workers. Keep non-root execution from the first process, an explicit numeric
+UID:GID, read-only image and persistent /data. Never auto-chown existing host
+storage or add no-op PUID/PGID options. Supply real timezone support with the
+schedule/time semantics documented.
+
+A managed full backup restored through the offline CLI into fresh empty storage
+is the supported complete recovery/update fallback. Database-only migration
+snapshots are diagnostic aids, not a replacement for the matching assets or
+restore identity handshake. The tested ST-006 restore creates a fresh random
+library identity, makes cached server revisions comparable only within it,
+preserves pending operation IDs and requires decisions for differing drafts.
+Keep the old installation/image and downloaded backup until owner acceptance;
+never run two application versions against one writable volume.
+
+Local builds/image-save/load are truthful installation options while there is
+no published registry. The Unraid XML must match actual container behavior,
+with notice/source distribution material for the shipped image. Configure the
+existing Cloudflare tunnel only after owner authorization; ST-007 prepares
+instructions and disposable proxy tests, not real public routing. Native iPhone
+packaging remains ST-106 with a configurable HTTPS server URL. Detailed package
+acceptance and platform limits are in docs/tickets/ST-007.md.
+
+## ADR-011: project privacy and independent release work
+
+ST-008's verified preflight exposes an inherited compatibility exception:
+legacy pattern/session screens let administrators browse and mutate other
+people's project metadata while the new project APIs are owner-only. Close
+that exception. Private project records and individual project statistics are
+owner-scoped for every role, including administrators. Shared pattern/stock
+metrics remain shared and clearly labelled; only anonymous usage information
+needed to explain a pattern deletion refusal may cross that boundary. Do not
+show individual activity rankings or count private unconfirmed imports in
+household statistics. Preserve account administration/recovery and explicitly
+authorized managed backups; ordinary browsing is a different capability.
+
+Use actual project statuses consistently across compatibility and new screens.
+Dirty forms cannot silently discard typed work; keyboard focus, contrast and
+phone controls are release requirements, not optional polish. ST-008.md records
+the accepted preflight findings and acceptance checks.
+
+ST-007's functional packaging revision 2 has passed independent review for its
+code/doc corrections, but its source/license collection still needs the owner's
+explicit authorization after an automatic rejection. Do not bypass it or mark
+the ticket/release complete. To continue independent authorized work, ST-008 may
+proceed atop the preserved ST-007-r2 working snapshot on main at 2648b40, before
+the packaging commit. This supersedes commit-first sequencing in the earlier
+ST-008 planning. Codex saved the complete baseline and source archive under
+.agent-handoff/codex/reviews/ST-008/; Claude must preserve the packaging changes,
+disclose overlap, and submit a snapshot delta plus the Git-base diff. No commit
+is requested until the combined reviewed state receives a specific finalization
+assignment. Owner acceptance, production changes and publishing stay separate.
+A verified local scanner/public database is normal authorized QA; the denied
+source collector remains a distinct pending permission.

@@ -229,7 +229,7 @@ def _waiting(conn, recipe_id: str, user: dict) -> dict:
     proposed = {**(propose(text["content"]) if text else {}), **details.stated(conn, recipe_id)}
     arrived = originals.listed(conn, recipe_id)
     sha256 = next((item["sha256"] for item in arrived if item["kind"] == "pdf"), "")
-    return {"recipe_id": recipe_id, "group_name": staged["group_name"], "recipe": _get_recipe_full(recipe_id, conn),
+    return {"recipe_id": recipe_id, "group_name": staged["group_name"], "recipe": _get_recipe_full(recipe_id, conn, user),
             "pdf_pages": [path.name for path in library._discover_pdf_pages(DATA_DIR / recipe_id)],
             "text": text, "text_state": texts.state(conn, recipe_id), "proposed": {**details.read(conn, recipe_id), **proposed},
             "missing_fonts": texts.missing_fonts(conn, sha256),

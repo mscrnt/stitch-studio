@@ -46,6 +46,13 @@ html[data-background][data-recipe-surface="text"] {
   border-color: var(--recipe-chrome-border);
 }
 
+/* Dark around the pages, also in a light theme */
+[data-recipe-surface="document"] :is(.mobile-nav--recipe, .recipe-reading-controls) {
+  --accent: #cfe0cc;
+  --on-accent: #242426;
+  --accent-muted: rgba(255, 255, 255, .14);
+}
+
 [data-recipe-surface="document"] .pdf-page-number {
   color: var(--recipe-chrome-muted);
 }

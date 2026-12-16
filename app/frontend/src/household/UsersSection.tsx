@@ -59,7 +59,7 @@ function AddDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () 
     </FormDialog>
   );
   return (
-    <FormDialog title={t('addUser')} action={t('createUser')} t={t} busy={busy} error={error} disabled={!username.trim()} onSubmit={() => void create()} onClose={onClose}>
+    <FormDialog title={t('addUser')} action={t('createUser')} t={t} busy={busy} dirty={Boolean(username.trim() || email.trim())} error={error} disabled={!username.trim()} onSubmit={() => void create()} onClose={onClose}>
       <Field label={t('username')}><input value={username} maxLength={80} autoComplete="off" onChange={event => setUsername(event.target.value)} /></Field>
       <Field label={`${t('email')} (${t('optional')})`}><input type="email" value={email} maxLength={254} autoComplete="off" onChange={event => setEmail(event.target.value)} /></Field>
       <label className="project-check"><input type="checkbox" checked={admin} onChange={event => setAdmin(event.target.checked)} /><span>{t('isAdmin')}</span></label>

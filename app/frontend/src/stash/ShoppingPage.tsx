@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Download, PackageCheck, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useDirty } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
@@ -16,6 +17,7 @@ function EntryForm({ entry, onClose, onSaved }: { entry?: Entry; onClose: () => 
   const [unit, setUnit] = useState<Unit>(entry?.unit ?? 'skein');
   const [basis, setBasis] = useState<Basis>(entry?.basis ?? 'estimated');
   const [note, setNote] = useState(entry?.note ?? '');
+  const dirty = useDirty([name, quantity, unit, basis, note]);
   const submit = async () => {
     const body = { name, unit, basis, note, quantity: basis === 'unknown' ? null : plain(quantity), item_id: entry?.item?.id ?? null };
     const saved = await save(operation_id => (entry ? updateEntry(entry.id, { ...body, version: entry.version, checked: entry.checked })
@@ -23,7 +25,7 @@ function EntryForm({ entry, onClose, onSaved }: { entry?: Entry; onClose: () => 
     if (saved) onSaved(saved);
   };
   return (
-    <FormDialog title={t(entry ? 'shoppingEdit' : 'shoppingAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} error={error}
+    <FormDialog title={t(entry ? 'shoppingEdit' : 'shoppingAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
       disabled={!name.trim() || (basis !== 'unknown' && !isAmount(quantity, unit))} onSubmit={() => void submit()} onClose={onClose}>
       <Field label={t('shoppingWhat')} hint={t('shoppingShared')}><input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></Field>
       <div className="stash-form">
@@ -58,6 +60,7 @@ function ReceiveForm({ entry, onClose, onSaved }: { entry: Entry; onClose: () =>
   return (
     <>
       <FormDialog title={t('shoppingReceive')} action={t('shoppingReceiveSave')} t={t} busy={busy} unsure={unsure} error={error}
+        dirty={Boolean(price.trim() || (quantity.trim() && quantity !== entry.quantity))}
         disabled={!lot || !isAmount(quantity, lot.unit) || (Boolean(price.trim()) && !currency)} onSubmit={() => void submit()} onClose={onClose}>
         <p>{entry.name}{entry.quantity && ` — ${amount(entry.quantity, entry.unit, t, language)}`}</p>
         <Field label={t('shoppingInto')} hint={t('shoppingIntoHint')}>

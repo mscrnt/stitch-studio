@@ -1,6 +1,6 @@
 /** Downloads a project's pinned files, so that it can be opened without a connection. */
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, assetUrl, fetchAsset, loadProject, newId, renderPages } from '../projects/api.ts';
+import { ApiError, assetUrl, fetchAsset, loadForCopy, newId, renderPages } from '../projects/api.ts';
 import type { PinnedFile, Project } from '../projects/types.ts';
 import { currentUser } from './session.ts';
 import { shellObstacle, shellReady, type ShellObstacle } from './shell.ts';
@@ -50,8 +50,8 @@ async function download(user: string, project: string, attempt: string, signal: 
   };
   await keep({ state: 'downloading', reason: null, done: 0, total: 0, bytes: 0, assets: [] }, true);
 
-  let detail = await loadProject(project);
-  if (detail.revision.sources.some(item => item.source === 'pdf' && item.original?.available && !item.pages.length)) detail = await renderPages(project);
+  let detail = await loadForCopy(project);
+  if (detail.revision.sources.some(item => item.source === 'pdf' && item.original?.available && !item.pages.length)) detail = await renderPages(project, true);
   const files = filesOf(detail);
   if (files.some(file => !file.available)) throw new KeepError('missing');
   const bytes = files.reduce((sum, file) => sum + file.size, 0);
@@ -85,7 +85,7 @@ async function download(user: string, project: string, attempt: string, signal: 
   if (!await shellReady()) throw new KeepError('shell');
   signal.throwIfAborted();
   // Progress made during the download belongs in the copy as well.
-  await keep({ state: 'ready', detail: await loadProject(project).catch(() => detail), saved_at: Date.now(), renew: false });
+  await keep({ state: 'ready', detail: await loadForCopy(project).catch(() => detail), saved_at: Date.now(), renew: false });
 }
 
 /** After the library was restored: fetch the kept projects again. What this browser has of their files is used where it is still the same. */
@@ -94,7 +94,7 @@ export async function renewKept(user: string): Promise<void> {
   for (const { project } of rows.filter(row => row.renew && (row.state === 'downloading' || row.reason === 'network'))) {
     if (currentUser() !== user) return;
     try {
-      await loadProject(project);
+      await loadForCopy(project);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) await removeKept(project).catch(() => undefined);   // it was made after the backup
       continue;

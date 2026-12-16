@@ -140,7 +140,7 @@
 
 .drop-zone.dragging {
   border-color: var(--terracotta);
-  background: rgba(196,113,74,0.05);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 .drop-zone.has-files {
@@ -197,7 +197,7 @@
 }
 
 .file-type-icon { flex-shrink: 0; }
-.file-type-icon.pdf { color: #e05555; }
+.file-type-icon.pdf { color: var(--danger); }
 .file-type-icon.img { color: var(--sage); }
 
 .file-info { flex: 1; min-width: 0; text-align: left; }
@@ -228,7 +228,7 @@
   transition: var(--transition);
 }
 
-.file-remove:hover { border-color: #e05555; color: #e05555; }
+.file-remove:hover { border-color: var(--danger); color: var(--danger); }
 
 /* ── Folder Upload ──────────────────────────────────────────────────────────── */
 .folder-upload-hint {
@@ -251,7 +251,7 @@
   border-radius: 4px;
 }
 
-.folder-btn:hover { color: var(--terracotta); background: rgba(196,113,74,0.06); }
+.folder-btn:hover { color: var(--terracotta); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 /* ── Error ──────────────────────────────────────────────────────────────────── */
 .upload-error {
@@ -297,7 +297,7 @@
 
 .form-input:focus {
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(196,113,74,0.1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .form-textarea { resize: vertical; min-height: 70px; }
@@ -324,14 +324,14 @@
 }
 
 .pill:hover { border-color: var(--terracotta); color: var(--terracotta); }
-.pill-active { background: var(--terracotta); border-color: var(--terracotta); color: white; }
-.pill-active:hover { background: var(--terracotta-light); color: white; }
+.pill-active { background: var(--terracotta); border-color: var(--terracotta); color: var(--on-accent); }
+.pill-active:hover { background: var(--terracotta-light); color: var(--on-accent); }
 
 /* ── Buttons ────────────────────────────────────────────────────────────────── */
 .btn-primary {
   padding: 11px 20px;
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius-sm);
   font-family: 'DM Sans', sans-serif;
@@ -399,7 +399,7 @@
   padding: 12px 14px;
   margin-bottom: 12px;
 }
-.dup-icon { color: #eab308; flex-shrink: 0; margin-top: 2px; }
+.dup-icon { color: var(--warn); flex-shrink: 0; margin-top: 2px; }
 .dup-warning-content { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .dup-warning-content strong { font-size: 0.85rem; color: var(--text-primary); }
 .dup-warning-content p { font-size: 0.8rem; color: var(--text-secondary); margin: 0; }
@@ -433,7 +433,7 @@
   align-items: center;
   gap: 4px;
   background: var(--terracotta);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 12px;
   font-weight: 600;
   padding: 3px 8px 3px 10px;
@@ -491,7 +491,7 @@
 
 /* Step badge shown in header */
 .upload-step-badge {
-  font-size: 0.72rem;
+  font-size: 12px;
   color: var(--text-secondary);
   background: var(--bg-hover);
   border-radius: 99px;
@@ -559,7 +559,7 @@
 .upload-edit-reorder-btn:hover,
 .upload-edit-reorder-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: transparent;
 }
 
@@ -629,7 +629,7 @@
   background: var(--card-bg);
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 0.70rem;
+  font-size: 12px;
   font-weight: 500;
   transition: background 0.13s, color 0.13s, border-color 0.13s;
   flex: 1;
@@ -696,7 +696,7 @@
   position: absolute;
   bottom: 2px;
   right: 3px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   color: #fff;
   background: rgba(0,0,0,0.55);
@@ -735,7 +735,7 @@
 
 .upload-edit-strip-arrows button:hover:not(:disabled) {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: transparent;
 }
 

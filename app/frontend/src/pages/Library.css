@@ -97,7 +97,7 @@
 
 .search-input:focus {
   border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(196, 113, 74, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .search-input::placeholder { color: var(--text-light); }
@@ -154,7 +154,7 @@
 .filter-btn.active {
   border-color: var(--terracotta);
   color: var(--terracotta);
-  background: rgba(196, 113, 74, 0.06);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .filter-badge {
@@ -194,7 +194,7 @@
   transition: var(--transition);
 }
 
-.grid-size-btn.active { background: var(--navy); color: white; }
+.grid-size-btn.active { background: var(--accent); color: var(--on-accent); }
 .grid-size-btn:hover:not(.active) { background: var(--bg-hover); color: var(--text-primary); }
 
 /* ── Import folder button ── */
@@ -230,8 +230,8 @@
   top: -6px;
   right: -6px;
   background: var(--terracotta);
-  color: #fff;
-  font-size: 10px;
+  color: var(--on-accent);
+  font-size: 12px;
   font-weight: 700;
   min-width: 18px;
   height: 18px;
@@ -265,7 +265,7 @@
 }
 
 .filter-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -302,8 +302,8 @@
 }
 
 .pill:hover { border-color: var(--terracotta); color: var(--terracotta); }
-.pill-active { background: var(--terracotta); border-color: var(--terracotta); color: white; }
-.pill-active:hover { background: var(--terracotta-light); color: white; }
+.pill-active { background: var(--terracotta); border-color: var(--terracotta); color: var(--on-accent); }
+.pill-active:hover { background: var(--terracotta-light); color: var(--on-accent); }
 
 .clear-filters-btn {
   display: flex;
@@ -424,7 +424,7 @@
   margin-top: 8px;
   padding: 12px 28px;
   background: var(--terracotta);
-  color: white;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius);
   font-family: 'DM Sans', sans-serif;
@@ -444,32 +444,6 @@
 
 /* Skeleton card */
 .recipe-card-skeleton { display: flex; flex-direction: column; }
-
-/* ── Status filter pills ─────────────────────────────────────────────────── */
-.pill-status-active {
-  border-color: rgba(78, 154, 244, 0.4);
-  color: #4e9af4;
-}
-.pill-status-active.pill-active {
-  background: #4e9af4;
-  border-color: #4e9af4;
-  color: white;
-}
-.pill-status-finished {
-  border-color: rgba(76, 175, 80, 0.4);
-  color: #4caf50;
-}
-.pill-status-finished.pill-active {
-  background: #4caf50;
-  border-color: #4caf50;
-  color: white;
-}
-.pill-status-active,
-.pill-status-finished {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
 
 /* ══════════════════════════════════════════════════════════════════════════════
    Library meta row (recipe count + select-all button)
@@ -506,7 +480,7 @@
 
 .select-all-btn.active {
   border-color: var(--terracotta);
-  background: rgba(196, 113, 74, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--terracotta);
 }
 
@@ -571,12 +545,6 @@
   flex-wrap: wrap;
 }
 
-.selection-confirm-label {
-  font-size: 13px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
 /* Base button style */
 .selection-btn {
   display: inline-flex;
@@ -608,19 +576,10 @@
   color: var(--text-primary);
 }
 
-.selection-btn--cancel {
-  background: transparent;
-  border-color: var(--border);
-  color: var(--text-secondary);
-}
-.selection-btn--cancel:hover:not(:disabled) {
-  border-color: var(--text-secondary);
-}
-
 .selection-btn--danger {
-  background: #c0392b;
-  border-color: #c0392b;
-  color: white;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-accent);
 }
 .selection-btn--danger:hover:not(:disabled) {
   background: #a93226;
@@ -630,7 +589,7 @@
 .selection-btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 .selection-btn--primary:hover:not(:disabled) { opacity: 0.85; }
 
@@ -731,7 +690,7 @@
 }
 .select-mode-btn.active {
   border-color: var(--accent);
-  background: var(--accent-light);
+  background: var(--accent-muted);
   color: var(--accent);
 }
 
@@ -744,10 +703,6 @@
   .selection-toolbar-inner {
     padding: 10px 12px;
     gap: 8px;
-  }
-  .selection-confirm-label {
-    font-size: 12px;
-    white-space: normal;
   }
   .selection-btn {
     padding: 6px 10px;
@@ -779,7 +734,7 @@
 
 .load-more-btn:hover:not(:disabled) {
   background: var(--accent, #b5735a);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .load-more-btn:disabled {
@@ -806,7 +761,7 @@
   background: var(--card-bg);
   color: var(--text-secondary);
   font-family: 'DM Sans', sans-serif;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: var(--transition);
@@ -823,7 +778,7 @@
 
 .cat-manage-error {
   font-size: 12px;
-  color: #e05555;
+  color: var(--danger);
   margin: 0;
 }
 
@@ -867,7 +822,7 @@
   transition: var(--transition);
   flex-shrink: 0;
 }
-.cat-manage-delete:hover { background: #e05555; color: white; }
+.cat-manage-delete:hover { background: var(--danger); color: var(--on-accent); }
 
 .cat-manage-add {
   display: flex;
@@ -900,7 +855,7 @@
   border: 1.5px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   cursor: pointer;
   transition: var(--transition);
   flex-shrink: 0;

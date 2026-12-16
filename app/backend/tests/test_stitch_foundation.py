@@ -214,8 +214,88 @@ class FoundationTests(unittest.TestCase):
             from app.core import paths
             client = TestClient(app)
             assert client.get('/api/health').status_code == 200
+            paths.DATA_DIR.chmod(0o500)
+            answer = client.get('/api/health')
+            assert (answer.status_code, answer.json()) == (503, {'detail': 'Storage unavailable'}), answer.text
+            paths.DATA_DIR.chmod(0o755)
+            assert client.get('/api/health').status_code == 200
             paths.DB_PATH.write_bytes(b'not a database' * 512)
             assert client.get('/api/health').status_code == 503
+        """)
+
+    def test_no_private_answer_may_be_kept_by_a_shared_cache(self):
+        self.step("""
+            import io
+            from PIL import Image
+            owner = setup()
+            picture = io.BytesIO()
+            Image.new('RGB', (40, 30), 'red').save(picture, 'JPEG')
+            made = owner.post('/api/recipes', data={'title': 'Photos'}, files=[('files', ('a.jpg', picture.getvalue(), 'image/jpeg'))]).json()['id']
+            name = owner.get(f'/api/recipes/{made}').json()['images'][0]
+            for path in (f'/api/recipes/{made}/images/{name}', f'/api/recipes/{made}/thumbnail', '/api/recipes', f'/api/recipes/{made}/export?format=original'):
+                answer = owner.get(path)
+                stated = answer.headers.get('cache-control', '')
+                assert answer.status_code == 200 and ('private' in stated or 'no-store' in stated), (path, answer.status_code, stated)
+        """)
+
+    def test_one_server_per_data_folder_and_a_worker_setting_is_ignored(self):
+        env = {**os.environ, "KNITTING_DATA_DIR": str(self.root / "data"), "KNITTING_LOG_DIR": str(self.root / "data/logs"), "WEB_CONCURRENCY": "4"}
+        (self.root / "data/logs").mkdir(parents=True, exist_ok=True)
+        script = textwrap.dedent("""
+            import serve
+            configured = []
+            class Recorded(serve.Server):
+                started = True
+                def __init__(self, config):
+                    configured.append(config)
+                def run(self):
+                    print(configured[0].workers, configured[0].proxy_headers, flush=True)
+                    input()
+            serve.Server = Recorded
+            serve.main()
+        """)
+        first = subprocess.Popen([sys.executable, "-c", script], cwd=BACKEND, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(first.stdout.readline().split(), ["1", "False"])
+            second = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, input="\n", capture_output=True, text=True, timeout=60)
+            self.assertEqual((second.returncode, second.stdout), (1, ""))
+            self.assertIn("Another Stitch Studio is using", second.stderr)
+        finally:
+            _, said = first.communicate("\n", timeout=60)
+        self.assertEqual(first.returncode, 0, said)
+        self.assertIn("WEB_CONCURRENCY is ignored", said)
+        # It is free again as soon as the first one has ended.
+        third = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, input="\n", capture_output=True, text=True, timeout=60)
+        self.assertEqual(third.returncode, 0, third.stderr)
+
+    def test_no_start_without_a_lock_on_the_data_folder(self):
+        self.step("""
+            import errno, fcntl, os, serve
+            from unittest import mock
+            def open_files():
+                return len(os.listdir('/proc/self/fd'))
+            def refused(words):
+                try:
+                    serve.main()
+                except SystemExit as stop:
+                    assert all(word in str(stop) for word in (*words, 'Nothing was changed')), stop
+                else:
+                    raise AssertionError('it went on')
+            before = open_files(), sorted(os.listdir(serve.DATA_ROOT))
+            with mock.patch.object(serve, 'Server', side_effect=AssertionError('a server without a lock')):
+                for number in (errno.ENOSYS, errno.EOPNOTSUPP, errno.ENOLCK, errno.EBADF, errno.EINVAL, errno.EIO, errno.EINTR):
+                    with mock.patch.object(fcntl, 'flock', side_effect=OSError(number, os.strerror(number))):
+                        refused(('cannot be locked', os.strerror(number), 'network share'))
+                with mock.patch.object(fcntl, 'flock', side_effect=BlockingIOError(errno.EAGAIN, 'busy')):
+                    refused(('Another Stitch Studio is using',))
+                with mock.patch.object(serve, 'DATA_ROOT', serve.DATA_ROOT / 'missing'):
+                    refused(('cannot be locked', 'No such file'))
+            assert (open_files(), sorted(os.listdir(serve.DATA_ROOT))) == before
+            held = serve.claim_data()   # after all these refusals it can still be had, once
+            refused(('Another Stitch Studio is using',))
+            os.close(held)
+            os.close(serve.claim_data())
+            assert open_files() == before[0]
         """)
 
     def test_access_log_drops_health_probes_and_redacts_tokens(self):

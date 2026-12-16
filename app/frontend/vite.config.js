@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, transformWithEsbuild } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -39,8 +39,43 @@ function serviceWorker() {
   };
 }
 
+/**
+ * Copies the license files of every package that ends up in this build to the folder
+ * STITCH_NOTICES, with a list. Dockerfile sets it; an ordinary build does not need them.
+ */
+function notices(target) {
+  const packages = new Map();
+  const add = id => {
+    const found = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(id.replace(/^\0/, ''));
+    if (found && existsSync(path.join(found[1], 'package.json'))) {
+      const { name, version, license } = JSON.parse(readFileSync(path.join(found[1], 'package.json'), 'utf8'));
+      packages.set(`${name}-${version}`, { name, version, license, folder: found[1] });
+    }
+  };
+  return {
+    name: 'stitch-notices',
+    apply: 'build',
+    generateBundle() {
+      for (const id of this.getModuleIds()) add(id);
+      add(path.resolve('node_modules/vite/package.json'));   // a few lines of its own are in every build
+    },
+    closeBundle() {
+      const list = [...packages].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, { folder, ...about }]) => {
+        const files = readdirSync(folder).filter(name => /^(un)?(licen[cs]e|copying|copyright|notice)/i.test(name));
+        const into = key.replace('/', '-').replace('@', '');
+        for (const name of files) {
+          mkdirSync(path.join(target, into), { recursive: true });
+          cpSync(path.join(folder, name), path.join(target, into, name));
+        }
+        return { ...about, notices: files.map(name => `${into}/${name}`) };
+      });
+      writeFileSync(path.join(target, 'npm.json'), JSON.stringify(list, null, 1));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), serviceWorker(), process.env.STITCH_NOTICES && notices(process.env.STITCH_NOTICES)],
   server: {
     host: '0.0.0.0',
     proxy: {

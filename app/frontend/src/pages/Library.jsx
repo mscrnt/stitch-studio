@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   SlidersHorizontal, X, Grid2X2, LayoutGrid, Square, List,
-  Play, CheckCircle, Trash2, CheckSquare, Square as SquareIcon, Settings2,
+  Trash2, CheckSquare, Square as SquareIcon, Settings2,
   MousePointer2, Tag, ArrowUpDown, ChevronDown, Plus, Heart,
 } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
@@ -10,8 +10,11 @@ import CollectionToolbar from '../components/CollectionToolbar';
 import TaxonomyField, { TaxonomyManagerModal } from '../components/TaxonomyManager';
 
 import { useApp } from '../utils/AppContext';
-import { fetchRecipes, fetchCategories, fetchTags, deleteRecipe } from '../utils/api';
-import { explain, labelPatterns } from '../library/api.ts';
+import { fetchRecipes, fetchCategories, fetchTags } from '../utils/api';
+import { useDialog, useQuestions } from '../components/dialog.tsx';
+import { isCurrent } from '../offline/visit.ts';
+import { STATUSES } from '../projects/types.ts';
+import { deletePattern, explain, labelPatterns } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
 import './Library.css';
 
@@ -32,7 +35,7 @@ function readLibraryReturnState(user) {
       activeTags: Array.isArray(saved.activeTags)
         ? saved.activeTags.filter(tag => typeof tag === 'string')
         : [],
-      statusFilter: typeof saved.statusFilter === 'string' ? saved.statusFilter : '',
+      statusFilter: STATUSES.includes(saved.statusFilter) ? saved.statusFilter : '',
       favorites: Boolean(saved.favorites),
       filtersOpen: Boolean(saved.filtersOpen),
       currentPage: Math.max(1, Number.parseInt(saved.currentPage, 10) || 1),
@@ -44,7 +47,8 @@ function readLibraryReturnState(user) {
 }
 
 export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
-  const { t, user } = useApp();
+  const { t, user, visit } = useApp();
+  const { ask, tell } = useQuestions();
   const [returnState] = useState(() => readLibraryReturnState(user));
   const pendingReturnState = useRef(returnState);
 
@@ -91,7 +95,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     }
   });
   const [sortOpen, setSortOpen] = useState(false);
-  const sortRef = useRef(null);
   const sortButtonRef = useRef(null);
   const sortMenuRef = useRef(null);
   const [sortMenuPosition, setSortMenuPosition] = useState({ top: 0, left: 0, width: 190 });
@@ -123,20 +126,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     } catch (_) {}
   }, [sortStorageKey]);
 
-  useEffect(() => {
-    const close = (event) => {
-      if (
-        sortRef.current &&
-        !sortRef.current.contains(event.target) &&
-        sortMenuRef.current &&
-        !sortMenuRef.current.contains(event.target)
-      ) {
-        setSortOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, []);
+  useDialog(sortMenuRef, { open: sortOpen, onClose: () => setSortOpen(false), modal: false });
 
   const updateSortMenuPosition = useCallback(() => {
     const button = sortButtonRef.current;
@@ -233,7 +223,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
   // selectedIds is a Set of recipe IDs the user has ticked
   const [selectedIds, setSelectedIds]               = useState(new Set());
   const [selectionModeActive, setSelectionModeActive] = useState(false); // explicit toggle
-  const [deleteConfirm, setDeleteConfirm]           = useState(false);
   const [deleting, setDeleting]                     = useState(false);
 
   // ── Bulk tag/category state ───────────────────────────────────────────────
@@ -265,7 +254,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
     // Reset to page 1 and clear selection whenever filters change
     setCurrentPage(1);
     setSelectedIds(new Set());
-    setDeleteConfirm(false);
     try {
       const requestedPages = pendingReturnState.current?.currentPage || 1;
       const pageResults = await Promise.all(
@@ -339,7 +327,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
       if (next.has(id)) { next.delete(id); } else { next.add(id); }
       return next;
     });
-    setDeleteConfirm(false);
   }, []);
 
   // Select all = the IDs currently visible (after filter)
@@ -354,13 +341,11 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
       // Select every visible recipe
       setSelectedIds(new Set(allFilteredIds));
     }
-    setDeleteConfirm(false);
   };
 
   const clearSelection = () => {
     setSelectedIds(new Set());
     setSelectionModeActive(false);
-    setDeleteConfirm(false);
     setBulkModal(false);
     setBulkTags([]);
     setBulkCats([]);
@@ -408,22 +393,22 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
 
   // ── Mass delete ───────────────────────────────────────────────────────────
   const handleDeleteSelected = async () => {
-    if (!deleteConfirm) {
-      // First click → show confirmation
-      setDeleteConfirm(true);
-      return;
-    }
-    // Second click → actually delete
-    setDeleting(true);
     const ids = Array.from(selectedIds);
+    if (!await ask({
+      title: t('deleteConfirmTitle'), text: fill(t('bulkDeleteText'), { n: ids.length }), confirm: `${t('delete')} (${ids.length})`, danger: true,
+    })) return;
+    setDeleting(true);
+    let used = 0;
+    let failed = null;
     for (const id of ids) {
-      try { await deleteRecipe(id); } catch (_) {}
+      try { await deletePattern(id); } catch (e) { if (e.code === 'pattern_in_use') used += 1; else failed = e; }
+      if (!isCurrent(visit)) { setDeleting(false); return; }   // nobody who is here now agreed to the next ones
     }
     setDeleting(false);
     setSelectedIds(new Set());
-    setDeleteConfirm(false);
-    // Reload the grid
     loadRecipes();
+    // What was left is said, and why.
+    if (used || failed) void tell([used && fill(t('bulkDeleteUsed'), { n: used }), failed && explain(failed, t)].filter(Boolean).join('\n'));
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -443,14 +428,16 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
             type="button"
             className={`collection-filter-btn ${filtersOpen || hasActiveFilters ? 'active' : ''}`}
             onClick={() => setFiltersOpen(o => !o)}
+            aria-label={t('filters')}
+            aria-expanded={filtersOpen}
           >
             <SlidersHorizontal size={18} />
             <span>{t('filters')}</span>
-            {hasActiveFilters && <span className="collection-filter-badge" />}
+            {hasActiveFilters && <span className="collection-filter-badge" role="img" aria-label={t('filtersOn')} />}
           </button>
         )}
         middleControls={(
-          <div className="collection-sort" ref={sortRef}>
+          <div className="collection-sort">
             <button
               ref={sortButtonRef}
               type="button"
@@ -460,7 +447,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 setSortOpen(open => !open);
               }}
               aria-expanded={sortOpen}
-              aria-haspopup="menu"
               title={`${t('sortBy')}: ${activeSortOption.label}`}
             >
               <ArrowUpDown size={17} />
@@ -471,7 +457,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
               <div
                 ref={sortMenuRef}
                 className="collection-sort-menu"
-                role="menu"
+                role="dialog"
+                aria-label={t('sortBy')}
+                tabIndex={-1}
                 style={{
                   top: sortMenuPosition.top,
                   left: sortMenuPosition.left,
@@ -484,8 +472,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                     key={option.key}
                     className={`collection-sort-option ${sortBy === option.key ? 'active' : ''}`}
                     onClick={() => handleSortChange(option.key)}
-                    role="menuitemradio"
-                    aria-checked={sortBy === option.key}
+                    aria-pressed={sortBy === option.key}
                   >
                     {option.label}
                   </button>
@@ -505,43 +492,41 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
             <div className="filter-panel-inner">
 
               <div className="filter-group">
-                <label className="filter-label">{t('filterAll')}</label>
+                <span className="filter-label">{t('filterMyProjects')}</span>
                 <div className="filter-pills">
-                  <button
-                    className={`pill ${!statusFilter ? 'pill-active' : ''}`}
-                    onClick={() => setStatusFilter('')}
-                  >
-                    {t('filterAll')}
+                  <button className={`pill ${!statusFilter ? 'pill-active' : ''}`} aria-pressed={!statusFilter} onClick={() => setStatusFilter('')}>
+                    {t('all')}
                   </button>
-                  <button
-                    className={`pill pill-status-active ${statusFilter === 'active' ? 'pill-active' : ''}`}
-                    onClick={() => setStatusFilter(statusFilter === 'active' ? '' : 'active')}
-                  >
-                    <Play size={11} /> {t('filterActive')}
-                  </button>
-                  <button
-                    className={`pill pill-status-finished ${statusFilter === 'finished' ? 'pill-active' : ''}`}
-                    onClick={() => setStatusFilter(statusFilter === 'finished' ? '' : 'finished')}
-                  >
-                    <CheckCircle size={11} /> {t('filterFinished')}
-                  </button>
+                  {STATUSES.map(status => (
+                    <button key={status} className={`pill ${statusFilter === status ? 'pill-active' : ''}`} aria-pressed={statusFilter === status}
+                      onClick={() => setStatusFilter(statusFilter === status ? '' : status)}>
+                      {t(`project_${status}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="filter-group">
+                <span className="filter-label">{t('favorites')}</span>
+                <div className="filter-pills">
                   <button
                     className={`pill pill-favorites ${favorites ? 'pill-active' : ''}`}
                     aria-pressed={favorites}
                     onClick={() => setFavorites(on => !on)}
                   >
-                    <Heart size={11} /> {t('favorites')}
+                    <Heart size={14} /> {t('favorites')}
                   </button>
                 </div>
               </div>
 
               <div className="filter-group">
                 <div className="filter-label-row">
-                  <label className="filter-label">{t('category')}</label>
+                  <span className="filter-label">{t('category')}</span>
                   <button
                     className="cat-manage-btn"
                     onClick={() => setTaxonomyModal('category')}
                     title={t('manageCategoriesHint')}
+                    aria-label={`${t('manage')}: ${t('category')}`}
                   >
                     <Settings2 size={13} />
                     {t('manage')}
@@ -549,13 +534,14 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                 </div>
 
                 <div className="filter-pills">
-                  <button className={`pill ${!category ? 'pill-active' : ''}`} onClick={() => setCategory('')}>
+                  <button className={`pill ${!category ? 'pill-active' : ''}`} aria-pressed={!category} onClick={() => setCategory('')}>
                     {t('all')}
                   </button>
                   {categories.map(cat => (
                     <button
                       key={cat}
                       className={`pill ${category === cat ? 'pill-active' : ''}`}
+                      aria-pressed={category === cat}
                       onClick={() => setCategory(category === cat ? '' : cat)}
                     >
                       {cat}
@@ -566,11 +552,12 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
 
               <div className="filter-group">
                 <div className="filter-label-row">
-                  <label className="filter-label">{t('tags')}</label>
+                  <span className="filter-label">{t('tags')}</span>
                   <button
                     className="cat-manage-btn"
                     onClick={() => setTaxonomyModal('tag')}
                     title={t('manageTagsHint')}
+                    aria-label={`${t('manage')}: ${t('tags')}`}
                   >
                     <Settings2 size={13} />
                     {t('manage')}
@@ -582,6 +569,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                     <button
                       key={tag}
                       className={`pill ${activeTags.includes(tag) ? 'pill-active' : ''}`}
+                      aria-pressed={activeTags.includes(tag)}
                       onClick={() => toggleTag(tag)}
                     >
                       {tag}
@@ -610,7 +598,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
             <button
               className={`select-mode-btn ${selectionMode ? 'active' : ''}`}
               onClick={toggleSelectionMode}
-              title={selectionMode ? 'Exit selection mode' : 'Enter selection mode'}
             >
               <MousePointer2 size={15} />
               {selectionMode ? t('selectionModeOff') : t('selectionModeOn')}
@@ -620,11 +607,10 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
               <button
                 className={`select-all-btn ${allSelected ? 'active' : ''}`}
                 onClick={toggleSelectAll}
-                title={allSelected ? 'Deselect all' : 'Select all visible'}
               >
                 {allSelected
-                  ? <><CheckSquare size={15} /> Deselect all</>
-                  : <><SquareIcon  size={15} /> Select all</>
+                  ? <><CheckSquare size={15} /> {t('selectNone')}</>
+                  : <><SquareIcon  size={15} /> {t('selectAll')}</>
                 }
               </button>
             )}
@@ -645,9 +631,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
             </div>
           ))
         ) : error ? (
-          <div className="library-empty">
-            <p className="library-empty-icon">⚠️</p>
+          <div className="library-empty" role="alert">
             <p className="library-empty-title">{error}</p>
+            <button className="library-empty-btn" onClick={loadRecipes}>{t('saveRetryNow')}</button>
           </div>
         ) : recipes.length === 0 ? (
           <div className="library-empty">
@@ -708,27 +694,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
             </span>
 
             <div className="selection-actions">
-              {deleteConfirm ? (
-                <>
-                  <span className="selection-confirm-label">
-                    {t('deleteConfirmTitle')} ({selectedIds.size}) {t('deleteConfirmText2')}
-                  </span>
-                  <button
-                    className="selection-btn selection-btn--cancel"
-                    onClick={() => setDeleteConfirm(false)}
-                    disabled={deleting}
-                  >
-                    {t('cancel')}
-                  </button>
-                  <button
-                    className="selection-btn selection-btn--danger"
-                    onClick={handleDeleteSelected}
-                    disabled={deleting}
-                  >
-                    {deleting ? 'Deleting…' : <><Trash2 size={14} /> {t('clearSessionsYes')}</>}
-                  </button>
-                </>
-              ) : (
                 <>
                   <button
                     className="selection-btn selection-btn--ghost"
@@ -740,6 +705,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                     <button
                       className={`selection-btn selection-btn--tag ${bulkModal ? 'active' : ''}`}
                       onClick={() => { setBulkModal(m => !m); setBulkDone(false); }}
+                      aria-expanded={bulkModal}
                     >
                       <Tag size={14} /> {t('bulkAddTags')}
                     </button>
@@ -748,17 +714,17 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick }) {
                     <button
                       className="selection-btn selection-btn--danger"
                       onClick={handleDeleteSelected}
+                      disabled={deleting}
                     >
-                      <Trash2 size={14} /> {t('delete')} ({selectedIds.size})
+                      <Trash2 size={14} /> {deleting ? t('deleting') : `${t('delete')} (${selectedIds.size})`}
                     </button>
                   )}
                 </>
-              )}
             </div>
           </div>
 
           {/* ── Bulk tag/category popover ── */}
-          {bulkModal && !deleteConfirm && (
+          {bulkModal && (
             <div className="bulk-tag-panel">
               <p className="bulk-tag-hint">
                 {t('bulkAddTags')} &amp; {t('bulkAddCategories')} — {t('bulkSelected')}: {selectedIds.size}

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { imageUrl } from '../utils/api';
+import { Dialog } from './dialog.tsx';
 import './CropModal.css';
 
 /**
@@ -18,6 +19,7 @@ export default function CropModal({ t, recipeId, filename, imageVersion, onClose
   const imgRef    = useRef(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [saving, setSaving]       = useState(false);
+  const [moved, setMoved]         = useState(false);
 
   const handles     = useRef(null);  // [TL, TR, BR, BL] in display px
   const dragging    = useRef(null);  // index being dragged or null
@@ -146,7 +148,7 @@ export default function CropModal({ t, recipeId, filename, imageVersion, onClose
     draw();
   };
 
-  const onPointerUp = () => { dragging.current = null; };
+  const onPointerUp = () => { if (dragging.current !== null) setMoved(true); dragging.current = null; };
 
   /* ── Submit ── */
   const handleConfirm = async () => {
@@ -157,24 +159,23 @@ export default function CropModal({ t, recipeId, filename, imageVersion, onClose
       Math.round(pt.y / scale),
     ]);
     setSaving(true);
-    await onCrop(points);
-    setSaving(false);
+    try { await onCrop(points); } finally { setSaving(false); }
   };
 
   return (
-    <div className="modal-overlay crop-modal-overlay" onClick={onClose}>
-      <div className="crop-modal" onClick={e => e.stopPropagation()}>
+    <Dialog label={t('cropImage')} overlay="modal-overlay crop-modal-overlay" className="crop-modal" onClose={onClose} dirty={moved} busy={saving}>
+      {close => <>
         <div className="crop-modal-header">
           <h3>{t('cropImage') || 'Crop Image'}</h3>
           <p className="crop-modal-hint">{t('cropHint') || 'Drag the four corners to define the crop area.'}</p>
-          <button className="modal-close" onClick={onClose}><X size={20} /></button>
+          <button className="modal-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
 
         <div className="crop-canvas-wrap">
           <img
             ref={imgRef}
             src={imgSrc}
-            alt="crop"
+            alt=""
             className="crop-base-img"
             onLoad={onImgLoad}
             draggable={false}
@@ -193,14 +194,14 @@ export default function CropModal({ t, recipeId, filename, imageVersion, onClose
         </div>
 
         <div className="crop-modal-footer">
-          <button className="btn-secondary" onClick={onClose} disabled={saving}>
+          <button className="btn-secondary" onClick={close} disabled={saving}>
             {t('cancel') || 'Cancel'}
           </button>
           <button className="btn-primary" onClick={handleConfirm} disabled={saving || !imgLoaded}>
             {saving ? '…' : (t('applyCrop') || 'Apply Crop')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }

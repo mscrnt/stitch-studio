@@ -4,6 +4,15 @@
 
 ### Added
 
+- Windows and menus work with the keyboard alone: it starts inside, stays inside, Escape closes, and it returns to the
+  button that opened them. A link at the start of every page skips the menu.
+- Closing a form in which something was typed asks **Keep editing** or **Discard**, also after a tap beside it.
+- `scripts/smoke_compose.py --suite access` measures contrast, sizes, names and translations on every page.
+- An Unraid template, a guide to install, update, go back and publish through an existing Cloudflare tunnel
+  ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)), and settings for the time zone, the image name and the size of `/tmp`.
+- The image lists everything inside it with versions, licenses and sources, in `/licenses`, with the notices of the
+  Alpine packages and Rust libraries. `scripts/third_party.py` collects them, and the sources that go with the image.
+- `scripts/check_package.py` tests starting, stopping, updating, moving and the proxy rules of the image.
 - Accounts: administrators add people, change roles, turn accounts off and on, and help after a lost
   password or phone, without any mail server. A temporary password is shown once, works for 24 hours
   and opens only the page to choose an own one. Nobody can lock out the last administrator.
@@ -66,6 +75,25 @@
 
 ### Changed
 
+- **Projects are private from administrators too.** They no longer see, finish, edit or delete the projects of other people,
+  also not through the older addresses (`/api/recipes/…/sessions`, `/api/admin/…`), which answer as if the project did not exist.
+  Clearing projects clears only one's own. Accounts, recovery, backups and the shared library are still theirs to manage.
+- Statistics show your own projects by their real status, and apart from them what the household shares. The ranking of people is
+  gone, and imports that nobody confirmed yet are not counted.
+- A pattern with projects says how many there are before anything is deleted, without names of other people.
+- Deleting patterns or projects and changing several patterns at once is recorded in the log, without private contents.
+- All eight palettes have readable text in light and dark. On a phone everything that can be touched is at least 44 pixels large,
+  and German and Hungarian fit on 320 pixels.
+- One name for each thing: **Stash** instead of Inventory, **Open projects** for everything not ended. Wrong machine translations and
+  knitting terms in five languages were corrected. The check of the translations compares the texts again; it had compared only their headers.
+- The app opens on the page that was used last, also when the message about the page before it arrived late.
+- The app asks its own questions in the chosen language instead of through the browser's windows.
+- Going back to an older version uses a full backup in a new volume, or the installation that was kept. The old advice to
+  put a saved database in place of a newer one is gone: it separated records from files.
+- The container always runs one server process, refuses a data folder that another one is using or that cannot be locked, and ends within 8 seconds.
+  It counts as healthy only while files can be stored.
+- Pictures and files of patterns are marked as private, so that a shared cache in front of the app does not keep them.
+- The image is half as large and no longer contains build tools in hidden layers. It does not claim to be MIT as a whole.
 - Every new password needs at least 12 characters and at most 72 bytes. Existing ones keep working.
 - A changed or reset password ends all other sign-ins of that person, also those waiting for a code.
 - An account with projects, notes or stock history is turned off instead of deleted.
@@ -87,7 +115,7 @@
   start address that include stock are refused.
 - Counts and notes that were kept per pattern move to the matching project.
 - A pattern cannot be deleted while it has projects.
-- Home shows your own projects. Only administrators can list everyone's.
+- Home shows your own projects.
 - The container runs as a non-root user with a read-only file system. The server
   is the main process, so it shuts down cleanly and promptly.
 - Logs are stored under `/data/logs`.
@@ -102,6 +130,16 @@
 
 ### Fixed
 
+- A question such as "Delete this yarn?" disappears when somebody signs out or in, also in another window, or when the
+  library is restored. Before, it stayed, and a Yes was carried out for whoever was signed in by then.
+- Places, counters and drawings that were still to be saved are no longer saved into the account of the next person,
+  or into a library that was restored in the meantime.
+- The same holds when the sign-in ended and the same person signs in again on top of the page: what was asked or under
+  way before that is not carried out. What was typed, counted or drawn stays, and is saved then.
+- Drawings on a pattern page are no longer replaced by an empty page when they could not be loaded.
+- Windows notice within seconds that the sign-in ended or the library was restored, also on the older pages.
+- A project that is opened while its earlier changes are still being sent no longer ends in "Something went wrong".
+- The app reopens the page you used last, also when an earlier message about it was slow.
 - Creating a new tag for several selected patterns no longer clears the selection.
 - The original of a picture from an older library is saved before the picture can be deleted.
 - The old yarn import from a link works again and shows its picture. The server now connects only

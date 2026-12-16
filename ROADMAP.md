@@ -12,16 +12,19 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-004 | P0 | Yarn/tools management, reservations versus actual consumption, shopping list, deterministic basic calculators | ST-002 | Dec 18–19 | Complete: 5c50688 |
 | ST-004A | P0 | Phone barcode scanning, existing-stash lookup and reviewed retailer product/link imports | ST-004 | Dec 19 | Complete: 928419e |
 | ST-005 | P0 | PDF/image/text/Markdown library, permitted website imports, original preservation, search/revisions and portable exports | ST-002 | Dec 19–20 | Complete: 907daab |
-| ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Review approved; local finalization pending |
-| ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Planned |
-| ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Planned |
+| ST-006 | P0 | Household authorization, admin user management/password recovery, upload limits and consistent backups/tested restore | ST-003, ST-004, ST-005 | Dec 20–21 | Complete: 2648b40 |
+| ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Reviewed with ST-008; local finalization pending |
+| ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Revision 3 reviewed; local finalization pending; ADR-011 |
+| ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Queued; owner requested Dec 16 |
 | ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008 | Dec 24–25 | Planned |
+| ST-108 | P1 | Private household yarn barcode reference, admin CSV preview/import and editable scan suggestions; invented fixtures only | ST-004A, ST-006, ST-009 | First post-core-release inventory feature | Reviewed backlog; no real data in Git/image |
 | ST-101 | P1 | Versioned canonical representation, supported parsing and StitchProof deterministic-core evaluation/QA benchmark | ST-009 | After P0 | Planned; not integrated |
 | ST-102 | P1 | Optional provider adapters/OCR/retrieval with privacy consent, bounded correction drafts and AI-outage resilience | ST-101 | After P0 | Planned |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
 | ST-105 | P1 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006 | After P0 | Planned |
 | ST-106 | P1 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable core, ST-004A | After core release | Feasibility recorded; no iOS build yet |
+| ST-107 | P1 owner idea | Opt-in profiles, crafting/photo posts, following feed and follow/unfollow on existing server accounts | ST-008A, stable privacy | After Community/core release | Backlog; requested Dec 16 |
 | ST-201 | P2 | Revisioned structured editor, terminology-aware exports and printable PDFs | ST-101 | After P1 | Planned |
 | ST-202 | P2 | Deterministic image/colorwork chart conversion, gauge/palette/yarn mapping and supported-technique exports | ST-201 | After P1 | Planned |
 | ST-203 | P2 | Optional ComfyUI concept art/branding and explicitly labeled generated imagery | ST-102 | After P1 | Planned |
@@ -41,3 +44,8 @@ Tracked inherited release gaps: standard Symbol/ZapfDingbats rendering/diagnosis
 belongs to ST-005; consistent password rules and access boundaries to ST-006;
 locale/currency defaults and complete crochet wording to ST-008. These remain
 explicit work, not capabilities established by the foundation smoke test.
+
+Before the first push/publication: revise local commit messages and remove Claude
+Co-Authored-By trailers, as requested by the owner on 2026-12-16. Preserve content
+and actual authors, retain recovery refs and an old/new commit-ID mapping, and
+verify the rewritten trees. This is scheduled after current finalization.

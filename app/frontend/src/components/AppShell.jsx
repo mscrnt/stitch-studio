@@ -6,6 +6,7 @@ import {
 import { useApp } from '../utils/AppContext';
 import WorkQueueDock from './WorkQueueDock';
 import AppBrand from './AppBrand';
+import { Dialog, useDialog } from './dialog.tsx';
 import './AppShell.css';
 
 const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
@@ -13,15 +14,7 @@ const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
 function AddActionMenu({ open, variant, onClose, onImportRecipe, onAddYarn, onAddTool }) {
   const { t } = useApp();
   const ref = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) onClose();
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open, onClose]);
+  useDialog(ref, { open, onClose, modal: false });
 
   if (!open) return null;
 
@@ -32,7 +25,7 @@ function AddActionMenu({ open, variant, onClose, onImportRecipe, onAddYarn, onAd
   ];
 
   return (
-    <div className={`add-menu add-menu--${variant}`} ref={ref}>
+    <div className={`add-menu add-menu--${variant}`} ref={ref} role="dialog" aria-label={t('navAddSomething')} tabIndex={-1}>
       <div className="add-menu-header">
         <span>{t('navAddSomething')}</span>
         <button onClick={onClose} aria-label={t('cancel')}><X size={16} /></button>
@@ -70,8 +63,8 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
   ];
 
   return (
-    <div className="app-menu-overlay" onClick={onClose}>
-      <aside className="app-menu" onClick={e => e.stopPropagation()}>
+    <Dialog label={t('navMenu')} overlay="app-menu-overlay" className="app-menu" onClose={onClose}>
+      {() => <>
         <div className="app-menu-top">
           <AppBrand />
           <button className="app-menu-close" onClick={onClose} aria-label={t('cancel')}>
@@ -96,9 +89,9 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
             </button>
           ))}
         </div>
-        <button className="app-menu-logout" onClick={logout}>{t('logout')}</button>
-      </aside>
-    </div>
+        <button className="app-menu-logout" onClick={() => { onClose(); logout(); }}>{t('logout')}</button>
+      </>}
+    </Dialog>
   );
 }
 
@@ -142,8 +135,6 @@ function MobileNav({
   recipeImagesVisible,
   recipeReviewMode,
   recipeReviewSaving,
-  recipeToolOpen,
-  toolsOpen,
   menuOpen,
   onOpenTools,
   onToggleCollapsed,
@@ -161,15 +152,13 @@ function MobileNav({
 }) {
   const { t } = useApp();
   const isHome = activeView === 'home';
-  const projectStarted = recipeProjectStatus === 'active' || recipeProjectStatus === 'finished';
+  const projectStarted = recipeProjectStatus !== 'none';
 
   const items = [
     { key: 'home', icon: <Home size={21} />, label: t('navHome') },
     { key: 'recipes', icon: <BookOpen size={21} />, label: t('tabRecipes') },
     { key: 'inventory', icon: <Boxes size={21} />, label: t('tabInventory') },
   ];
-
-  if (!recipeMode && toolsOpen) return null;
 
   if (collapsed) {
     return (
@@ -240,13 +229,9 @@ function MobileNav({
     );
   }
 
-  if (recipeMode && recipeToolOpen) {
-    return null;
-  }
-
   if (recipeMode) {
     return (
-      <nav className="mobile-nav mobile-nav--recipe" aria-label="Pattern">
+      <nav className="mobile-nav mobile-nav--recipe" aria-label={t('projectPattern')}>
         <button
           className="mobile-nav-collapse"
           onClick={onToggleCollapsed}
@@ -277,7 +262,7 @@ function MobileNav({
             aria-label={t('toolbarTitle') || 'Tools'}
           >
             <Wrench size={19} />
-            <span>{t('toolNavLabel') || t('toolbarTitle') || 'Tools'}</span>
+            <span>{t('navToolsShort')}</span>
           </button>
         </div>
         <button
@@ -303,7 +288,7 @@ function MobileNav({
   }
 
   return (
-    <nav className={`mobile-nav ${isHome ? 'mobile-nav--home' : 'mobile-nav--compact'}`} aria-label="Primary">
+    <nav className={`mobile-nav ${isHome ? 'mobile-nav--home' : 'mobile-nav--compact'}`} aria-label={t('navPrimary')}>
       <button
         className="mobile-nav-collapse"
         onClick={onToggleCollapsed}
@@ -400,7 +385,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
         <Plus size={18} />
         <span>{t('navAddSomething')}</span>
       </button>
-      <div className="desktop-nav-group">
+      <nav className="desktop-nav-group" aria-label={t('navPrimary')}>
         {primary.map(item => (
           <button
             key={item.key}
@@ -409,6 +394,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
             }`}
             onClick={() => onNavigate(item.key)}
             title={collapsed ? item.label : undefined}
+            aria-current={activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView)) ? 'page' : undefined}
           >
             {item.icon}
             <span>{item.label}</span>
@@ -422,7 +408,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
           <Wrench size={19} />
           <span>{t('toolNavLabel')}</span>
         </button>
-      </div>
+      </nav>
       {!collapsed && (
         <WorkQueueDock
           queue={queue}
@@ -433,19 +419,20 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
           onDismissAI={onDismissAI}
         />
       )}
-      <div className="desktop-nav-group desktop-nav-group--secondary">
+      <nav className="desktop-nav-group desktop-nav-group--secondary" aria-label={t('navMore')}>
         {secondary.map(item => (
           <button
             key={item.key}
             className={`desktop-nav-item ${activeView === item.key ? 'active' : ''}`}
             onClick={() => onNavigate(item.key)}
             title={collapsed ? item.label : undefined}
+            aria-current={activeView === item.key ? 'page' : undefined}
           >
             {item.icon}
             <span>{item.label}</span>
           </button>
         ))}
-      </div>
+      </nav>
     </aside>
   );
 }
@@ -470,6 +457,7 @@ export default function AppShell({
   toolsOpen = false,
   children,
 }) {
+  const { t } = useApp();
   const [addOpen, setAddOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavCollapsed, setMobileNavCollapsed] = useState(false);
@@ -554,6 +542,7 @@ export default function AppShell({
 
   return (
     <div className={`app-shell ${isHome ? 'app-shell--home' : 'app-shell--compact'} ${recipeMode ? 'app-shell--recipe' : ''} ${mobileNavCollapsed ? 'app-shell--nav-collapsed' : ''} ${desktopSidebarCollapsed ? 'app-shell--desktop-sidebar-collapsed' : ''}`}>
+      <button type="button" className="project-button project-button--main skip-link" onClick={() => document.getElementById('page').focus()}>{t('skipToPage')}</button>
       <DesktopSidebar
         activeView={activeView}
         collapsed={desktopSidebarCollapsed}
@@ -570,10 +559,11 @@ export default function AppShell({
         onOpenTools={onOpenTools}
         toolsOpen={toolsOpen}
       />
-      <main className="app-content" onWheel={handleContentWheel}>
+      <main id="page" tabIndex={-1} className="app-content" onWheel={handleContentWheel}>
         {children}
       </main>
-      <MobileNav
+      {/* Hidden, not gone, while the tools are open: the keyboard returns to the button that opened them. */}
+      <div style={{ display: toolsOpen ? 'none' : 'contents' }}><MobileNav
         activeView={activeView}
         collapsed={mobileNavCollapsed}
         recipeMode={recipeMode}
@@ -582,8 +572,6 @@ export default function AppShell({
         recipeImagesVisible={recipeMobileState.imagesVisible}
         recipeReviewMode={recipeMobileState.reviewMode}
         recipeReviewSaving={recipeMobileState.reviewSaving}
-        recipeToolOpen={recipeMobileState.toolOpen}
-        toolsOpen={toolsOpen}
         menuOpen={menuOpen}
         onOpenTools={onOpenTools}
         onToggleCollapsed={mobileNavCollapsed ? () => setMobileNavCollapsed(false) : collapseMobileNav}
@@ -598,7 +586,7 @@ export default function AppShell({
         onReviewApprove={() => window.dispatchEvent(new CustomEvent('knitting-review-mobile-approve'))}
         onReviewPause={() => window.dispatchEvent(new CustomEvent('knitting-review-mobile-pause'))}
         onReviewCancel={() => window.dispatchEvent(new CustomEvent('knitting-review-mobile-cancel'))}
-      />
+      /></div>
       <AddActionMenu
         open={addOpen}
         variant="responsive"

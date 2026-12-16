@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Dialog, useQuestions } from './dialog.tsx';
 import { AlertTriangle, Check, FolderOpen, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import {
@@ -63,6 +63,7 @@ export function TaxonomyManagerModal({
   selectionEnabled = true,
 }) {
   const { t } = useApp();
+  const { ask } = useQuestions();
   const cfg = CONFIG[type] || CONFIG.category;
   const Icon = cfg.icon;
   const [items, setItems] = useState([]);
@@ -70,7 +71,6 @@ export function TaxonomyManagerModal({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(null);
   const selectedSet = useMemo(() => new Set(selected.map(v => v.toLowerCase())), [selected]);
   const trimmedQuery = query.trim();
   const canAdd = trimmedQuery && !items.some(item => item.name.toLowerCase() === trimmedQuery.toLowerCase());
@@ -82,7 +82,7 @@ export function TaxonomyManagerModal({
       setItems(rows);
       setError('');
     } catch (e) {
-      setError(e.message || (t('taxonomyLoadFailed') || 'Could not load list'));
+      setError(t('taxonomyLoadFailed'));
     } finally {
       setLoading(false);
     }
@@ -125,17 +125,17 @@ export function TaxonomyManagerModal({
       await load();
       onChanged?.();
     } catch (err) {
-      setError(err.message || (t('taxonomySaveFailed') || 'Could not save'));
+      setError(t('taxonomySaveFailed'));
     } finally {
       setSaving(false);
     }
   };
 
-  const requestDelete = (item) => {
-    if (item.usage_count > 0) {
-      setConfirmDelete(item);
-      return;
-    }
+  const requestDelete = async (item) => {
+    if (item.usage_count > 0 && !await ask({
+      title: t(cfg.deleteTitleKey), confirm: t('delete'), danger: true,
+      text: t('taxonomyDeleteInUseWarning').replace('{name}', item.name).replace('{count}', item.usage_count),
+    })) return;
     deleteItem(item.name);
   };
 
@@ -144,25 +144,24 @@ export function TaxonomyManagerModal({
     try {
       await cfg.remove(name);
       if (onChange) onChange(selected.filter(v => v.toLowerCase() !== name.toLowerCase()));
-      setConfirmDelete(null);
       await load();
       onChanged?.();
     } catch (err) {
-      setError(err.message || (t('taxonomyDeleteFailed') || 'Could not delete'));
+      setError(t('taxonomyDeleteFailed'));
     } finally {
       setSaving(false);
     }
   };
 
-  return createPortal(
-    <div className="taxonomy-overlay" onClick={onClose}>
-      <div className="taxonomy-modal" onClick={e => e.stopPropagation()}>
+  return (
+    <Dialog label={t(cfg.titleKey)} overlay="taxonomy-overlay" className="taxonomy-modal" onClose={onClose} busy={saving}>
+      {close => <>
         <div className="taxonomy-header">
           <div>
             <span className="taxonomy-title-icon"><Icon size={18} /></span>
             <h3>{t(cfg.titleKey) || t(cfg.fieldKey)}</h3>
           </div>
-          <button type="button" className="taxonomy-close" onClick={onClose} aria-label={t('close')}>
+          <button type="button" className="taxonomy-close" onClick={close} aria-label={t('close')}>
             <X size={19} />
           </button>
         </div>
@@ -173,6 +172,7 @@ export function TaxonomyManagerModal({
             value={query}
             onChange={e => { setQuery(e.target.value); setError(''); }}
             placeholder={`${t(cfg.searchKey)} / ${t(cfg.placeholderKey)}`}
+            aria-label={`${t(cfg.searchKey)} / ${t(cfg.placeholderKey)}`}
             className="taxonomy-search"
             maxLength={60}
             disabled={saving}
@@ -188,7 +188,7 @@ export function TaxonomyManagerModal({
           </button>
         </form>
 
-        {error && <p className="taxonomy-error">{error}</p>}
+        {error && <p className="taxonomy-error" role="alert">{error}</p>}
 
         <div className="taxonomy-grid">
           {loading ? (
@@ -204,6 +204,7 @@ export function TaxonomyManagerModal({
                   className="taxonomy-chip-main"
                   onClick={() => toggleSelected(item.name)}
                   disabled={!selectionEnabled}
+                  aria-pressed={selectionEnabled ? active : undefined}
                   title={usageLabel(t, item.usage_count)}
                 >
                   <span className="taxonomy-card-name">{item.name}</span>
@@ -226,31 +227,10 @@ export function TaxonomyManagerModal({
 
         <div className="taxonomy-footer">
           <span>{selectionEnabled ? `${selected.length} ${t('taxonomySelected') || 'selected'}` : `${items.length} ${t(cfg.fieldKey)}`}</span>
-          <button type="button" className="taxonomy-done" onClick={onClose}>{t('done')}</button>
+          <button type="button" className="taxonomy-done" onClick={close}>{t('done')}</button>
         </div>
-
-        {confirmDelete && (
-          <div className="taxonomy-confirm-overlay" onClick={() => setConfirmDelete(null)}>
-            <div className="taxonomy-confirm" onClick={e => e.stopPropagation()}>
-              <AlertTriangle size={24} />
-              <h4>{t(cfg.deleteTitleKey) || t('delete')}</h4>
-              <p>
-                {(t('taxonomyDeleteInUseWarning') || '"{name}" is used by {count} recipes. Deleting it will remove it from those recipes.')
-                  .replace('{name}', confirmDelete.name)
-                  .replace('{count}', confirmDelete.usage_count)}
-              </p>
-              <div className="taxonomy-confirm-actions">
-                <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(null)}>{t('cancel')}</button>
-                <button type="button" className="btn-danger" onClick={() => deleteItem(confirmDelete.name)} disabled={saving}>
-                  {t('delete')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body
+      </>}
+    </Dialog>
   );
 }
 

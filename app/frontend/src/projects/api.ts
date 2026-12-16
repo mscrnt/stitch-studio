@@ -2,6 +2,7 @@
 import { authHeaders } from '../utils/api.js';
 import { checkConnection, currentUser, status } from '../offline/session.ts';
 import { deviceStore } from '../offline/store.ts';
+import { isCurrent, shownVisit } from '../offline/visit.ts';
 import type {
   CounterChange, Counters, EventAnswer, Project, ProjectStatus, ProjectSummary, ReadingPlace, RevisionSummary, Versioned,
 } from './types.ts';
@@ -25,6 +26,10 @@ export class ApiError extends Error {
 /** The library was restored from a backup after this was asked. The pages load again, and waiting work is sent again. */
 const restored = () => new ApiError(0, 'library_restored', 'The library was restored from a backup');
 
+/** The page that asked is from a sign-in that has ended. The server may have done it all the same. */
+const over = () => new ApiError(0, 'visit_over', 'The sign-in changed');
+export const isOver = (error: unknown): boolean => error instanceof ApiError && error.code === 'visit_over';
+
 /** No answer from Stitch Studio itself, as opposed to an answer that says no. */
 export const isUnreachable = (error: unknown): boolean => error instanceof ApiError && error.code === 'unreachable';
 const GATEWAY = [502, 503, 504];
@@ -33,11 +38,19 @@ interface CallInit extends RequestInit {
   timeout?: number;
   /** The library that the versions in this request are from. The server refuses the request if it has another one. */
   library?: string | null;
+  /**
+   * Waiting work and copies for this device belong to the person, also after they had to sign in again.
+   * Everything else belongs to the visit of the page that asks.
+   */
+  lasting?: boolean;
 }
 
-async function call(path: string, init: CallInit = {}): Promise<Response> {
-  const { timeout = 20_000, library = deviceStore.library, signal, headers, ...rest } = init;
-  const user = currentUser();
+/** `read` takes the answer in. It can end long after the first lines of the answer, so whose it is, is looked at again then. */
+async function call<T>(path: string, read: (response: Response) => Promise<T>, init: CallInit = {}): Promise<T> {
+  const { timeout = 20_000, library = deviceStore.library, lasting = false, signal, headers, ...rest } = init;
+  const user = currentUser(), visit = shownVisit();
+  const check = () => { if (lasting ? currentUser() !== user : !isCurrent(visit)) throw over(); };
+  check();
   const limit = AbortSignal.timeout(timeout);
   let response: Response;
   try {
@@ -51,36 +64,48 @@ async function call(path: string, init: CallInit = {}): Promise<Response> {
     void checkConnection();
     throw new ApiError(0, 'unreachable', 'No connection');
   }
-  if (response.ok) return response;
+  if (response.ok) {
+    let answer: T;
+    try {
+      answer = await read(response);
+    } catch {
+      signal?.throwIfAborted();
+      check();
+      throw new ApiError(0, 'unreachable', 'Unexpected answer');   // something in between answered in its name, or the rest got lost
+    }
+    // Versions are only compared within one library, so an answer of the one before must not get any further.
+    if (library !== deviceStore.library) throw restored();
+    check();
+    return answer;
+  }
   if (GATEWAY.includes(response.status)) { void checkConnection(); throw new ApiError(0, 'unreachable', response.statusText); }
   const detail = (await response.json().catch(() => null))?.detail;
   const known = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : {};
   if (known.code === 'library_restored') { void checkConnection(); throw restored(); }
   if (library !== deviceStore.library) throw restored();
   if (response.status === 401 || known.code === 'password_change_required') void checkConnection();
+  check();
   throw new ApiError(response.status, known.code ?? `http_${response.status}`,
     known.message ?? (typeof detail === 'string' ? detail : response.statusText), known.current, known);
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, timeout = 20_000, library = deviceStore.library): Promise<T> {
+const json = <T>(response: Response) => response.json() as Promise<T>;
+
+export function request<T>(method: string, path: string, body?: unknown, timeout = 20_000, library = deviceStore.library, lasting = false): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
-  const response = await call(path, {
-    method, body: text, library, headers: text ? { 'Content-Type': 'application/json' } : {},
+  return call<T>(path, json, {
+    method, body: text, library, lasting, headers: text ? { 'Content-Type': 'application/json' } : {},
     timeout: path.endsWith('/render-pages') ? 180_000 : timeout,
     keepalive: method !== 'GET' && (text?.length ?? 0) < 15_000,   // lets a save outlive a closing page
   });
-  // Something between here and the server answered in its name.
-  const answer = await response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as T;
-  // Versions are only compared within one library, so an answer of the one before must not get any further.
-  if (library !== deviceStore.library) throw restored();
-  return answer;
 }
 
+/** For waiting work, see `lasting`. */
+const deliverWork = <T>(method: string, path: string, body?: unknown): Promise<T> => request<T>(method, path, body, undefined, undefined, true);
+
 /** Sends files. The server looks at the files themselves, whatever their names and types say. */
-export async function send<T>(path: string, body: FormData, timeout = 120_000, method = 'POST'): Promise<T> {
-  const response = await call(path, { method, body, timeout });
-  return response.json().catch(() => { throw new ApiError(0, 'unreachable', 'Unexpected answer'); }) as Promise<T>;
-}
+export const send = <T>(path: string, body: FormData, timeout = 120_000, method = 'POST'): Promise<T> =>
+  call<T>(path, json, { method, body, timeout });
 
 export async function upload<T>(path: string, file: Blob): Promise<T> {
   const body = new FormData();
@@ -89,38 +114,30 @@ export async function upload<T>(path: string, file: Blob): Promise<T> {
 }
 
 /** A file to save, with the name the server gives it. */
-export async function fetchFile(path: string): Promise<{ data: Blob; name: string }> {
-  const response = await call(path, { timeout: 300_000, cache: 'no-store' });
+export const fetchFile = (path: string): Promise<{ data: Blob; name: string }> => call(path, async response => {
   const name = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('content-disposition') ?? '')?.[1];
-  try {
-    return { data: await response.blob(), name: name ? decodeURIComponent(name) : 'pattern' };
-  } catch {
-    throw new ApiError(0, 'unreachable', 'The download was interrupted');
-  }
-}
+  return { data: await response.blob(), name: name ? decodeURIComponent(name) : 'pattern' };
+}, { timeout: 300_000, cache: 'no-store' });
 
-export async function fetchAsset(projectId: string, assetId: string, signal: AbortSignal) {
-  const response = await call(`${at(projectId)}/assets/${encodeURIComponent(assetId)}`, { signal, timeout: 120_000, cache: 'no-store' });
-  try {
-    return { data: await response.arrayBuffer(), type: response.headers.get('content-type') ?? '', etag: response.headers.get('etag') };
-  } catch {
-    signal.throwIfAborted();
-    throw new ApiError(0, 'unreachable', 'The download was interrupted');
-  }
-}
+export const fetchAsset = (projectId: string, assetId: string, signal: AbortSignal) =>
+  call(`${at(projectId)}/assets/${encodeURIComponent(assetId)}`, async response => (
+    { data: await response.arrayBuffer(), type: response.headers.get('content-type') ?? '', etag: response.headers.get('etag') }
+  ), { signal, timeout: 120_000, cache: 'no-store', lasting: true });
 
 const at = (projectId: string) => `/projects/${encodeURIComponent(projectId)}`;
 
 export const listProjects = (filter: { status?: string; recipe_id?: string } = {}) =>
   request<{ projects: ProjectSummary[] }>('GET', `/projects?${new URLSearchParams(filter)}`).then(answer => answer.projects);
 export const loadProject = (id: string) => request<Project>('GET', at(id));
+/** For copies on this device. */
+export const loadForCopy = (id: string) => deliverWork<Project>('GET', at(id));
 export const createProject = (data: {
   recipe_id: string; revision_id?: string; name: string; status: 'planned' | 'active'; creation_key: string;
 }) => request<Project>('POST', '/projects', data);
 /** `library`: of the project on screen, whose version this is. */
 export const updateProject = (id: string, data: { version: number; name?: string; status?: ProjectStatus }, library?: string) =>
   request<Project>('PUT', at(id), data, undefined, library);
-export const renderPages = (id: string) => request<Project>('POST', `${at(id)}/render-pages`);
+export const renderPages = (id: string, lasting = false) => request<Project>('POST', `${at(id)}/render-pages`, undefined, undefined, undefined, lasting);
 export const adoptEarlierProgress = (id: string) => request<Project>('POST', `${at(id)}/earlier-progress`);
 export const addCounter = (id: string, key: string, label: string) =>
   request<{ counters: Counters }>('POST', `${at(id)}/counters`, { key, label });
@@ -230,16 +247,16 @@ export function projectSync(userId: string, projectId: string): ProjectSync {
     sync = {
       counters: new CounterSync(prefix, {
         ...shared,
-        send: (change: CounterChange) => request<EventAnswer>('POST', `${at(projectId)}/counter-events`, change),
-        load: () => loadProject(projectId).then(project => project.counters),
+        send: (change: CounterChange) => deliverWork<EventAnswer>('POST', `${at(projectId)}/counter-events`, change),
+        load: () => loadForCopy(projectId).then(project => project.counters),
       }),
       notes: new DraftSync<string>(prefix, 'notes', {
         ...shared, delay: 800, read: readNotes, combine: (one, other) => [one, other].filter(Boolean).join('\n\n'),
-        save: (base, body) => request('PUT', `${at(projectId)}/notes`, { base_revision: base, body }).then(readNotes),
+        save: (base, body) => deliverWork<unknown>('PUT', `${at(projectId)}/notes`, { base_revision: base, body }).then(readNotes),
       }),
       place: new DraftSync<ReadingPlace>(prefix, 'place', {
         ...shared, delay: 800, read: readPlace, combine: one => one,
-        save: (base, place) => request('PUT', `${at(projectId)}/position`, { base_revision: base, ...place }).then(readPlace),
+        save: (base, place) => deliverWork<unknown>('PUT', `${at(projectId)}/position`, { base_revision: base, ...place }).then(readPlace),
       }),
     };
     live.set(prefix, sync);

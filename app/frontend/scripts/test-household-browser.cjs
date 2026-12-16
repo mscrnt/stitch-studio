@@ -543,9 +543,10 @@ const place = page => page.locator('.workbench-section input');
 const tab = async (page, name) => { await page.locator('.workbench-tabs button', { hasText: name }).click(); };
 const theirs = 'Only for Nora: size up the hook';
 async function keepHere(page) {
+  await page.locator('.workbench-more').click();
   await page.locator('.offline-control').click();
   await dialog(page, 'Keep offline').getByRole('button', { name: 'Keep offline', exact: true }).click();
-  await page.locator('.offline-control[data-keep="ready"]').waitFor();
+  await page.locator('.offline-control[data-keep="ready"]').waitFor({ state: 'attached' });   // the menu has closed again
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click();
 }
 const keptCopies = page => page.evaluate(() => new Promise((resolve, reject) => {

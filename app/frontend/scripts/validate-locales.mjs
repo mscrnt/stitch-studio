@@ -10,7 +10,7 @@ const metadataFields = ['code', 'name', 'nativeName', 'flag', 'locale', 'order']
 function loadLocale(filePath) {
   const source = fs.readFileSync(filePath, 'utf8');
   const languageStart = source.match(/export\s+const\s+language\s*=\s*/);
-  const dictStart = source.match(/const\s+\w+\s*=\s*/);
+  const dictStart = source.match(/const\s+(?!language\b)\w+\s*=\s*/);
 
   if (!languageStart || !dictStart) {
     throw new Error(`${path.basename(filePath)} does not match the expected locale file shape`);

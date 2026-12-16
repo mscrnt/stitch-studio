@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback, Component } from 'react';
-import { createPortal } from 'react-dom';
 import {
   X, FileText, Image, ChevronRight, ChevronLeft, SkipForward, StopCircle,
   CheckCircle, FolderOpen, RefreshCw, AlertCircle, Upload,
@@ -17,6 +16,8 @@ import PatternText from '../library/PatternText.tsx';
 import { confirmImport, discardImport, explain, findDuplicates, waitingImports } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
 import CropModal from './CropModal';
+import { Dialog, useQuestions } from './dialog.tsx';
+import { isCurrent } from '../offline/visit.ts';
 import TaxonomyField from './TaxonomyManager';
 import './ImportWizard.css';
 
@@ -86,6 +87,8 @@ const firstDraft = item => ({
 // ── Phase 2: Wizard ───────────────────────────────────────────────────────────
 // `drafts` belongs to the window around it, so that nothing typed is lost by looking at another item or adding files.
 function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdded, onOpenRecipe, t }) {
+  const { visit } = useApp();
+  const { ask } = useQuestions();
   const [cursor, setCursor]         = useState(0);
   const [saving, setSaving]         = useState(false);
   const [skipConfirm, setSkipConfirm] = useState(false);
@@ -102,7 +105,6 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
   const [imgIndex, setImgIndex]         = useState(0);
   const [imgVersions, setImgVersions]   = useState({}); // { filename: timestamp }
   const [cropOpen, setCropOpen]         = useState(false);
-  const [deleteImgConfirm, setDeleteImgConfirm] = useState(false);
   const [reorderMode, setReorderMode]   = useState(false);
 
   const itemId = items[cursor]?.recipe_id;
@@ -117,7 +119,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
     if (!item) return undefined;
     let current = true;
     setSkipConfirm(false); setDupWarning(null); setError(''); setWriting(false);
-    setImgIndex(0); setImgVersions({}); setCropOpen(false); setDeleteImgConfirm(false); setReorderMode(false);
+    setImgIndex(0); setImgVersions({}); setCropOpen(false); setReorderMode(false);
 
     setPages([]); setPagesLoading(true);
     const recipe   = item.recipe;
@@ -166,14 +168,13 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
 
   const handleImgDelete = async () => {
     const filename = pages[imgIndex];
-    if (!filename) return;
+    if (!filename || !await ask({ title: t('deleteImageConfirm'), text: t('deleteImageConfirmText'), confirm: t('delete'), danger: true })) return;
     try {
       await deleteRecipeImage(itemId, filename);
       const next = pages.filter(p => p !== filename);
       keepPictures(next);
       setImgIndex(i => Math.min(i, Math.max(0, next.length - 1)));
-      setDeleteImgConfirm(false);
-    } catch (reason) { failed(reason); setDeleteImgConfirm(false); }
+    } catch (reason) { failed(reason); }
   };
 
   const handleImgCrop = async (points) => {
@@ -256,7 +257,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
         return;
       }
     } catch (reason) { failed(reason); setSaving(false); return; }
-    await doSave();
+    if (isCurrent(visit)) await doSave(); else setSaving(false);
   };
 
   const handleSkip = async () => {
@@ -351,19 +352,21 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
                           className="iw-img-nav-btn"
                           onClick={() => setImgIndex(i => Math.max(0, i - 1))}
                           disabled={imgIndex === 0}
+                          aria-label={t('previousPage')}
                         ><ChevronLeft size={15} /></button>
                         <span className="iw-img-counter">{imgIndex + 1} / {pages.length}</span>
                         <button
                           className="iw-img-nav-btn"
                           onClick={() => setImgIndex(i => Math.min(pages.length - 1, i + 1))}
                           disabled={imgIndex === pages.length - 1}
+                          aria-label={t('nextPage')}
                         ><ChevronRight size={15} /></button>
                       </div>
                       <div className="iw-img-actions">
                         <button className="iw-img-action-btn" onClick={() => handleImgRotate('ccw')} title={t('rotateCCW')} aria-label={t('rotateCCW')}><RotateCcw size={14} /></button>
                         <button className="iw-img-action-btn" onClick={() => handleImgRotate('cw')} title={t('rotateCW')} aria-label={t('rotateCW')}><RotateCw size={14} /></button>
                         <button className="iw-img-action-btn" onClick={() => setCropOpen(true)} title={t('cropImage')} aria-label={t('cropImage')}><Scissors size={14} /></button>
-                        <button className="iw-img-action-btn iw-img-action-btn--danger" onClick={() => setDeleteImgConfirm(true)} title={t('deleteImage')} aria-label={t('deleteImage')}><Trash2 size={14} /></button>
+                        <button className="iw-img-action-btn iw-img-action-btn--danger" onClick={handleImgDelete} title={t('deleteImage')} aria-label={t('deleteImage')}><Trash2 size={14} /></button>
                         {pages.length > 1 && (
                           <button
                             className={`iw-img-action-btn ${reorderMode ? 'iw-img-action-btn--active' : ''}`}
@@ -399,8 +402,8 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
                               loading="lazy"
                             />
                             <div className="iw-reorder-arrows">
-                              <button onClick={() => moveImgInList(i, -1)} disabled={i === 0}><ChevronUp size={13} /></button>
-                              <button onClick={() => moveImgInList(i, 1)} disabled={i === pages.length - 1}><ChevronDown size={13} /></button>
+                              <button onClick={() => moveImgInList(i, -1)} disabled={i === 0} aria-label={`${t('moveUp')} – ${i + 1}`}><ChevronUp size={13} /></button>
+                              <button onClick={() => moveImgInList(i, 1)} disabled={i === pages.length - 1} aria-label={`${t('moveDown')} – ${i + 1}`}><ChevronDown size={13} /></button>
                             </div>
                           </div>
                         ))}
@@ -418,7 +421,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
                           >
                             <img
                               src={imageUrl(currentItem.recipe_id, img, imgVersions[img])}
-                              alt={`${i + 1}`}
+                              alt={fill(t('projectPage'), { n: i + 1 })}
                               loading="lazy"
                             />
                           </button>
@@ -493,20 +496,6 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
         />
       )}
 
-      {/* ── Delete image confirm ── */}
-      {deleteImgConfirm && (
-        <div className="modal-overlay" onClick={() => setDeleteImgConfirm(false)}>
-          <div className="confirm-modal" onClick={e => e.stopPropagation()}>
-            <h3>{t('deleteImageConfirm')}</h3>
-            <p>{t('deleteImageConfirmText')}</p>
-            <div className="confirm-actions">
-              <button className="btn-secondary" onClick={() => setDeleteImgConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-danger" onClick={handleImgDelete}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {!skipConfirm && (
         <>
           {dupWarning && (
@@ -548,10 +537,13 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
 // ── Main orchestrator ─────────────────────────────────────────────────────────
 export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
   const { t } = useApp();
+  const { ask } = useQuestions();
   const [phase, setPhase]           = useState('loading');
   const [queueItems, setQueueItems] = useState([]);
   const [drafts, setDrafts]         = useState({});
   const [error, setError]           = useState('');
+  const [typed, setTyped]           = useState(false);   // in the first step, which is gone once it is left
+  const dirty = typed || Object.keys(drafts).length > 0;
 
   /** Everything that waits, also what an earlier visit or an interrupted one left. */
   const load = useCallback((start = false) => {
@@ -564,9 +556,12 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
   }, [t]);
   useEffect(() => { load(true); }, []);
 
-  return createPortal(
-    <div className="iw-overlay">
-      <div className={`iw-modal ${phase==='upload'?'iw-modal--upload':''}`} role="dialog" aria-modal="true" aria-label={t('importWizardTitle')}>
+  const look = async () => { if (!typed || await ask({ discard: true })) setPhase('wizard'); };
+  const openKnown = async id => { if (!dirty || await ask({ discard: true })) onOpenRecipe(id); };
+
+  return (
+    <Dialog label={t('importWizardTitle')} overlay="iw-overlay" className={`iw-modal ${phase==='upload'?'iw-modal--upload':''}`} onClose={onClose} dirty={dirty}>
+      {close => <>
         <div className="iw-header">
           <span className="iw-header-title">{t('importWizardTitle')}</span>
           {phase === 'wizard' && queueItems.length > 0 && (
@@ -577,7 +572,7 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
               <Upload size={14}/> {t('importAddMore')}
             </button>
           )}
-          <button className="iw-close" onClick={onClose} aria-label={t('close')}><X size={18}/></button>
+          <button className="iw-close" onClick={close} aria-label={t('close')}><X size={18}/></button>
         </div>
 
         {phase === 'loading' && (
@@ -587,15 +582,14 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
               : <><RefreshCw size={28} className="iw-spin"/><p>{t('loading')}</p></>}
           </div>
         )}
-        {phase === 'upload' && <AddPatterns waiting={queueItems.length} onReady={() => load()} onWaiting={() => setPhase('wizard')} />}
+        {phase === 'upload' && <AddPatterns waiting={queueItems.length} onReady={() => load()} onWaiting={look} onTyped={setTyped} />}
         {phase === 'wizard' && (
           <WizardErrorBoundary t={t}>
             <WizardPhase items={queueItems} setItems={setQueueItems} drafts={drafts} setDrafts={setDrafts}
-              onClose={onClose} onRecipeAdded={onRecipeAdded} onOpenRecipe={onOpenRecipe} t={t} />
+              onClose={close} onRecipeAdded={onRecipeAdded} onOpenRecipe={openKnown} t={t} />
           </WizardErrorBoundary>
         )}
-      </div>
-    </div>,
-    document.body
+      </>}
+    </Dialog>
   );
 }

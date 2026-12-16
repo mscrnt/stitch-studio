@@ -21,8 +21,8 @@ An imported file is untrusted. It is checked by its content, waits where only th
 brought it can see it, and is stored under its hash, never under its own name. A web page is kept
 as it arrived but never served as a page: the app shows only text taken from it, and hands the
 file out as a plain download. Markdown is shown without HTML or remote pictures. Exports hold
-one pattern, or one project of the person asking; administrators cannot export other people's
-projects. The database, accounts and settings are never part of them.
+one pattern, or one project of the person asking; administrators cannot see,
+change, delete or export other people's projects, and get the same answer as for a project that does not exist. The database, accounts and settings are never part of them.
 
 Keep `.env`, `.secrets`, runtime data, local handoff state and generated artifacts
 out of commits and build contexts. Preserve existing ignore rules. Never print
@@ -30,7 +30,14 @@ secret values in logs or reviews. Only `.env.example` with empty/example values
 may be committed. Production secrets remain backend-only and access-controlled.
 
 Do not deploy privileged containers or mount the Docker socket. Non-root runtime
-and documented host volume permissions are required. New endpoints reuse domain
+and documented host volume permissions are required. The image holds one layer, without compilers, package
+installers or deleted files. One server process holds a lock on its data folder, and none starts without it, because sign-in pauses, file locks and
+backups are coordinated in memory.
+
+Behind a proxy or tunnel, only the exact addresses in `TRUSTED_PROXIES` may state a visitor's address and protocol.
+Every answer of the API to a signed-in person is marked `private` or `no-store`, because shared caches keep addresses that end in
+`.jpg` by themselves. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the setup. The first visitor of an empty installation
+becomes its administrator, so create that account before an address is published. New endpoints reuse domain
 authorization; a UI-hidden route is not an access control.
 
 A backup holds the whole library, including private notes, bcrypt records and two-factor
@@ -49,3 +56,5 @@ sessions and unfinished second-factor sign-ins. No server can delete what a brow
 No public vulnerability-reporting address has been established. Report findings
 privately to the repository owner; do not publish credentials, private patterns or
 unreviewed security claims. No upstream or local audit has certified this app.
+The finished image has not been scanned for known vulnerabilities yet. That is planned for ST-008 or ST-009,
+before a release: a scan of the image itself, not of the base images it starts from, with every finding judged.

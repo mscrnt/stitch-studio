@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Link2, Pencil, Plus, ShoppingBasket, Trash2 } from 'lucide-react';
+import { useDirty } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { ApiError } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
@@ -46,6 +47,7 @@ function AmountForm({ projectId, action, held, onClose, onSaved }: FormProps & {
   const lot = held?.item ?? lots.find(item => item.id === lotId);
   const reserved = held?.reserved ?? '0';
   const change = (value: string) => { setQuantity(value); setBeyond(''); };
+  const dirty = useDirty([lotId, quantity, note]);
 
   const submit = async () => {
     if (!lot) return;
@@ -61,7 +63,7 @@ function AmountForm({ projectId, action, held, onClose, onSaved }: FormProps & {
     if (saved) onSaved(saved);
   };
   return (
-    <FormDialog title={t(`material_${action}`)} action={t(beyond ? 'materialUseBeyond' : 'save')} t={t} busy={busy} unsure={unsure} error={error}
+    <FormDialog title={t(`material_${action}`)} action={t(beyond ? 'materialUseBeyond' : 'save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
       disabled={!lot || !isAmount(quantity, lot.unit, action === 'hold' && Boolean(held))} onSubmit={() => void submit()} onClose={onClose}>
       {held ? <p>{describe(held.item, t)}</p>
         : <Field label={t('materialLot')}><LotSelect value={lotId} onChange={setLotId} lots={lots.filter(item => Number(item.available) > 0 && (action === 'hold' || !item.reusable))} none={t('shoppingChooseLot')} /></Field>}
@@ -82,13 +84,14 @@ function NeedForm({ projectId, need, onClose, onSaved }: FormProps & { need?: Ne
   const [unit, setUnit] = useState<Unit>(need?.unit ?? 'g');
   const [basis, setBasis] = useState<Basis>(need?.basis ?? 'estimated');
   const [lotId, setLotId] = useState(need?.item_id ?? '');
+  const dirty = useDirty([name, quantity, unit, basis, lotId]);
   const submit = async () => {
     const body = { name, unit, basis, quantity: basis === 'unknown' ? null : plain(quantity), item_id: lotId || null, note: need?.note ?? '' };
     const saved = await save(operation_id => (need ? updateNeed(projectId, need.id, { ...body, version: need.version }) : addNeed(projectId, { ...body, operation_id })));
     if (saved) onSaved(saved);
   };
   return (
-    <FormDialog title={t('needTitle')} action={t('save')} t={t} busy={busy} unsure={unsure} error={error}
+    <FormDialog title={t('needTitle')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
       disabled={!name.trim() || (basis !== 'unknown' && !isAmount(quantity, unit))} onSubmit={() => void submit()} onClose={onClose}>
       <Field label={t('needWhat')}><input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></Field>
       <div className="stash-form">

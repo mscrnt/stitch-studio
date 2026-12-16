@@ -13,7 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { setUp, addMember } = require('./accounts.cjs');
+const { setUp, addMember, token } = require('./accounts.cjs');
 
 const [target, fixture, output, container, wanted] = process.argv.slice(2);
 const owner = { username: 'offline-owner', password: 'disposable-offline-password' };
@@ -26,7 +26,7 @@ const sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 const proxy = { up: true, rules: [], log: [], worker: null };
 const server = http.createServer((request, response) => {
   if (!proxy.up) { request.socket.destroy(); return; }
-  const entry = { method: request.method, url: request.url, user: request.headers['x-stitch-user'] ?? null, status: 0, lost: false, body: '' };
+  const entry = { method: request.method, url: request.url, user: request.headers['x-stitch-user'] ?? null, library: request.headers['x-stitch-library'] ?? null, status: 0, lost: false, body: '' };
   proxy.log.push(entry);
   const rule = proxy.rules.find(item => item.times > 0 && item.match(entry));
   if (rule) rule.times -= 1;
@@ -49,7 +49,9 @@ const server = http.createServer((request, response) => {
         if (rule?.damage) body[body.length >> 1] ^= 0xff;
         const headers = { ...answer.headers };
         if (request.url === '/sw.js' && proxy.worker) { body = Buffer.from(proxy.worker(body.toString('utf8'))); headers['content-length'] = String(body.length); }
-        response.writeHead(answer.statusCode, headers).end(body);
+        response.writeHead(answer.statusCode, headers);
+        if (rule?.content) { response.flushHeaders(); entry.begun = true; await rule.content; }   // the first lines are there, the rest takes its time
+        response.end(body);
       });
     });
     upstream.on('error', () => request.socket.destroy());
@@ -91,6 +93,8 @@ const problems = [];
 
 function watch(page) {
   page.on('pageerror', error => problems.push(error.message));
+  // A crash that the error page caught is no page error, only a message in the console.
+  page.on('console', message => { if (message.type() === 'error' && message.text().startsWith('App crashed:')) problems.push(message.text()); });
   page.on('request', request => { const url = request.url(); if (/^https?:/.test(url) && !url.startsWith(base) && !url.includes('stitch.test')) problems.push(`external request: ${url}`); });
   return page;
 }
@@ -611,6 +615,9 @@ async function main() {
       // The same number that this browser has, and other words: only the name of the library tells them apart.
       database('UPDATE project_notes SET body=? WHERE project_id=?', restored.body, green);
       database('UPDATE project_positions SET section=? WHERE project_id=?', restored.section, green);
+      // Its regular question to the server would tell the deaf window. That answer does not come.
+      const polls = { match: entry => entry.url === '/api/work-queue' && entry.library === library, times: 99, before: new Promise(() => undefined) };
+      proxy.rules.push(polls);
       database("UPDATE app_settings SET value='another-library' WHERE key='library_id'");
       assert.equal(eventsOf(green).length, length);
 
@@ -644,6 +651,7 @@ async function main() {
       assert.equal(placeOf(green)[0], restored.section);
       await deaf.getByRole('button', { name: 'Stay here' }).click();
       await poll(() => placeOf(green)[0] === 'Sleeve from before', 'the decision is saved');
+      polls.times = 0;
       await deaf.close();
       await second.close();
 
@@ -658,6 +666,21 @@ async function main() {
       await heading(page, 'Blue').waitFor();
       await page.locator('.offline-control[data-keep="ready"]').waitFor();
       await state(page, 'saved');
+    });
+
+    await scenario('the last page is remembered, also when the message before it is slow', async () => {
+      let slow = true;
+      await page.route('**/api/auth/navigation-progress', async route => {
+        if (route.request().method() === 'PUT' && slow) { slow = false; await sleep(1_000); }
+        await route.continue();
+      });
+      await openProject(page, 'Blue');
+      const place = () => JSON.parse(database('SELECT data_json FROM app_navigation_progress WHERE user_id=(SELECT user_id FROM project_sessions WHERE id=?)', ids.Blue)[0][0]).projectId;
+      await sleep(1_500);
+      await poll(() => place() === ids.Blue, 'the server has the project, not the list before it');
+      await page.unroute('**/api/auth/navigation-progress');
+      await page.reload();
+      await heading(page, 'Blue').waitFor();
     });
 
     await scenario('refused clicks wait for a decision and block nothing', async () => {
@@ -1070,6 +1093,35 @@ async function main() {
       assertLedger(ids.Green);
     });
 
+    await scenario('a project opens while earlier work is being sent', async () => {
+      await openProject(page, 'Green');
+      await state(page, 'saved');
+      const start = countersOf(ids.Green).row;
+      const down = { match: isEvent, times: 9_999, status: 503 };
+      proxy.rules.push(down);
+      await press(page, 'row', 'add one');
+      await state(page, 'device');
+      await page.goto('about:blank');
+      const next = await context.newPage();
+      await next.addInitScript(() => {
+        const free = new Promise(resolve => { window.free = resolve; });
+        const { request } = LockManager.prototype;
+        LockManager.prototype.request = async function waiting(...args) { await free; return request.apply(this, args); };
+      });
+      await next.goto(base);
+      await openProject(next, 'Green');
+      await next.locator('.pattern-page img').first().waitFor();
+      await shows(next, 'row', start + 1);
+      down.times = 0;
+      await next.evaluate(() => window.free());
+      await state(next, 'saved');
+      assert.equal(countersOf(ids.Green).row, start + 1);
+      assertLedger(ids.Green);
+      await next.close();
+      await page.goto(base);
+      await page.locator('.app-shell').waitFor();
+    });
+
     await scenario('unsent work that cannot be read is never taken for nothing', async () => {
       await openProject(page, 'Blue');
       await state(page, 'saved');
@@ -1168,7 +1220,8 @@ async function main() {
       await openProject(tab, 'Mine');
       await keep(tab);
       await kept(tab);
-      const down = { match: isEvent, times: 9_999, status: 503 };
+      // Not 503: after that every window with waiting work asks the server who is here, at a moment of its own.
+      const down = { match: isEvent, times: 9_999, status: 500 };
       proxy.rules.push(down);
       await press(tab, 'row', 'add one');
       await state(tab, 'device');
@@ -1372,6 +1425,415 @@ async function main() {
       await poll(() => proxy.log.some(entry => entry.url === '/api/auth/me' && entry.status === 200), 'the server is asked again');
       await sleep(1_500);
       assert.equal(await pattern.evaluate(element => element.sameElement), true);
+    });
+
+    part('visits');
+    const question = tab => tab.getByRole('alertdialog');
+    /** Whose window it is shows in its colours. */
+    const belongsTo = (tab, who) => tab.locator(`html[data-colour-theme="${who === member ? 'terracotta' : 'studio'}"] .app-shell`).waitFor();
+    const idOf = who => database('SELECT id FROM users WHERE username=?', who.username)[0][0];
+    const navigation = who => database('SELECT data_json FROM app_navigation_progress WHERE user_id=?', idOf(who)).map(([text]) => JSON.parse(text))[0];
+    const libraryId = () => database("SELECT value FROM app_settings WHERE key='library_id'")[0][0];
+    const restoreAs = name => database("UPDATE app_settings SET value=? WHERE key='library_id'", name);
+    const removals = () => proxy.log.filter(entry => entry.method === 'DELETE');
+    /** Somebody else takes over in another window of this browser. */
+    const takeOver = async (tab, who) => {
+      await signOut(tab);
+      await tab.locator('.login-card').waitFor();
+      await signIn(tab, who);
+      await belongsTo(tab, who);
+    };
+    /** What was sent since the last sign-out, and accepted, is from the person who is here now. */
+    const onlyFrom = who => {
+      const since = proxy.log.findLastIndex(entry => entry.url.endsWith('/auth/logout'));
+      const others = proxy.log.slice(since).filter(entry => entry.method !== 'GET' && entry.status < 400 && !/\/auth\/(login|logout)$/.test(entry.url) && entry.user !== idOf(who));
+      assert.deepEqual(others.map(({ method, url, user }) => [method, url, user]), []);
+    };
+    let other;
+
+    await scenario('a question ends with the sign-in, the account or the library that it was asked in', async () => {
+      await api(page, 'POST', `/api/projects/${ids.Blue}/counters`, { key: 'extra-5ec2e75ec2e7', label: 'Secret sleeve' });
+      other = await visit(context);
+      database("UPDATE users SET colour_theme='terracotta' WHERE username=?", member.username);
+      const private_ = page.getByText('Secret sleeve');
+      const asked = async () => {
+        await openProject(page, 'Blue');
+        await counter(page, 'extra-5ec2e75ec2e7').getByRole('button', { name: 'Remove Secret sleeve' }).click();
+        await question(page).filter({ hasText: 'Secret sleeve' }).waitFor();
+      };
+      proxy.log.length = 0;
+
+      await asked();
+      await signOut(other);
+      await page.locator('.login-card').waitFor();
+      assert.deepEqual([await question(page).count(), await private_.count()], [0, 0], 'signed out in another window');
+      await signIn(other, owner);
+      await page.locator('.app-shell').waitFor();   // this window follows
+
+      await asked();
+      await takeOver(other, member);
+      await belongsTo(page, member);
+      await shot(page, '24-question-ended-with-the-account');
+      assert.deepEqual([await question(page).count(), await private_.count()], [0, 0], 'somebody else took over');
+      await takeOver(other, owner);
+      await belongsTo(page, owner);
+
+      // The administrator of the server sets a new password there, which ends every sign-in.
+      await asked();
+      owner.password = 'recovered-offline-password';
+      execFileSync('docker', ['exec', '-i', container, 'python', '-m', 'app.cli', 'reset-password', owner.username, '--password-stdin'], { input: `${owner.password}\n` });
+      await bar(page, 'Your sign-in has ended').waitFor();
+      assert.equal(await question(page).count(), 0, 'the recovery ended the sign-in');
+      await bar(page, 'Your sign-in has ended').getByRole('button', { name: 'Sign in again' }).click();
+      await signIn(page, owner);
+      await bar(page, 'Your sign-in has ended').waitFor({ state: 'detached' });
+      await heading(page, 'Blue').waitFor();
+      assert.equal(await question(page).count(), 0, 'and it does not come back');
+
+      await asked();
+      const library = libraryId();
+      restoreAs('from-a-backup');
+      await question(page).waitFor({ state: 'detached' });
+      await heading(page, 'Blue').waitFor();
+      await state(page, 'saved');
+      restoreAs(library);
+      await page.reload();
+
+      assert.deepEqual(removals(), [], 'nobody agreed to anything');
+      await asked();
+      await question(page).getByRole('button', { name: 'Remove' }).click();
+      await counter(page, 'extra-5ec2e75ec2e7').waitFor({ state: 'detached' });
+      assert.deepEqual(removals().map(entry => entry.status), [200], 'asked anew, it works');
+    });
+
+    await scenario('a window that has not noticed yet cannot do it under the other account', async () => {
+      const made = await page.request.post(`${base}/api/yarns`, { headers: await token(context), multipart: { name: 'Shared merino' } });
+      assert.equal(made.status(), 200, await made.text());
+      const yarn = (await made.json()).id;
+      await api(page, 'PUT', '/api/auth/navigation-progress', { activeView: 'yarnDatabase', yarnId: yarn });
+      await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('knitting_app_resume')).forEach(key => localStorage.removeItem(key)));
+      const deaf = await faulty(context, { deaf: true });
+      await deaf.locator('.yv-name', { hasText: 'Shared merino' }).waitFor();
+      // Its regular question to the server would tell it. That answer does not come.
+      const hold = new Promise(() => undefined), polls = { match: entry => entry.url === '/api/work-queue' && entry.user !== idOf(member), times: 99, before: hold };
+      proxy.rules.push(polls);
+      await deaf.getByRole('button', { name: 'Delete yarn' }).click();
+      await question(deaf).waitFor();
+      await takeOver(other, member);
+      assert.equal(await question(deaf).count(), 1, 'it still knows nothing');
+      proxy.log.length = 0;
+      await question(deaf).getByRole('button', { name: 'Delete yarn' }).click();
+      await belongsTo(deaf, member);   // the refusal tells it
+      assert.deepEqual(removals().map(entry => entry.status), [401]);
+      assert.equal(database('SELECT COUNT(*) FROM yarns WHERE id=?', yarn)[0][0], 1, 'the yarn is still there');
+      assert.deepEqual([await question(deaf).count(), await deaf.getByText('Shared merino').count()], [0, 0], 'and no message about it for the other person');
+      polls.times = 0;
+      await deaf.close();
+      await takeOver(other, owner);
+      await belongsTo(page, owner);
+    });
+
+    await scenario('several steps after one question stop when the account or the library changes in between', async () => {
+      const library = libraryId();
+      for (const [change, back] of [
+        [() => takeOver(other, member), () => takeOver(other, owner)],
+        [async () => { restoreAs('from-a-backup'); }, async () => { restoreAs(library); }],
+      ]) {
+        const names = [1, 2, 3].map(number => `Short-lived ${number}`);
+        for (const title of names) {
+          const made = await page.request.post(`${base}/api/recipes`, { headers: await token(context), multipart: {
+            title, files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) },
+          } });
+          assert.equal(made.status(), 200, await made.text());
+        }
+        await page.reload();
+        await page.locator('.app-shell').waitFor();
+        await menu(page, 'Patterns').click();
+        await page.locator('.select-mode-btn').click();
+        for (const title of names) await page.locator('.recipe-card', { hasText: title }).first().click();
+        let release;
+        const first = { match: entry => entry.method === 'DELETE', times: 1, hold: new Promise(resolve => { release = resolve; }) };
+        proxy.rules.push(first);
+        proxy.log.length = 0;
+        await page.locator('.selection-btn--danger').click();
+        await question(page).getByRole('button', { name: 'Delete (3)' }).click();
+        await poll(() => removals()[0]?.status === 200, 'the first one is deleted');
+        const shell = await page.locator('.library-meta').elementHandle();
+        await change();
+        await poll(() => shell.evaluate(element => !element.isConnected), 'the window shows the new situation');
+        release();
+        await sleep(1_500);
+        assert.equal(removals().length, 1, 'the others are not touched');
+        assert.equal(await question(page).count(), 0);
+        await back();
+        await page.reload();
+        await page.locator('.app-shell').waitFor();
+        for (const [id] of database("SELECT id FROM recipes WHERE title LIKE 'Short-lived%'")) await api(page, 'DELETE', `/api/recipes/${id}`);
+      }
+    });
+
+    await scenario('a place that waits to be saved is never saved for somebody else', async () => {
+      const before = navigation(member), tabs = [page, await faulty(context, { deaf: true })];   // one that follows the others, and one that does not notice
+      const releases = [];
+      for (const tab of tabs) {
+        await menu(tab, 'Home').click();
+        await sleep(500);
+        const slow = { match: entry => entry.method === 'PUT' && entry.url.endsWith('/navigation-progress'), times: 1, before: new Promise(resolve => { releases.push(resolve); }) };
+        proxy.rules.push(slow);
+        await menu(tab, 'Projects').click();
+        await poll(() => slow.times === 0, 'the first save is on its way');
+        await card(tab, 'Blue').click();   // this one waits for it
+        await heading(tab, 'Blue').waitFor();
+      }
+      const polls = { match: entry => entry.url === '/api/work-queue' && entry.user !== idOf(member), times: 99, before: new Promise(() => undefined) };
+      proxy.rules.push(polls);
+      await takeOver(other, member);
+      await belongsTo(page, member);
+      assert.equal(await heading(tabs[1], 'Blue').count(), 1, 'it still shows the project');
+      releases.forEach(release => release());
+      await sleep(1_500);
+      assert.deepEqual(navigation(member), before, 'the other person has their own place');
+      await belongsTo(tabs[1], member);   // the refusal told it
+      polls.times = 0;
+      await tabs[1].close();
+      onlyFrom(member);
+      assert.equal(navigation(owner).activeView, 'settings', 'what came too late was refused: the owner signed out there, in the other window');
+      const left = await page.evaluate(() => Object.keys(localStorage));
+      assert(!left.includes(`knitting_app_resume_v1_${idOf(owner)}`), left.join());
+      for (const tab of [page, other]) { await tab.reload(); await belongsTo(tab, member); }
+      await takeOver(other, owner);
+      await belongsTo(page, owner);
+    });
+
+    await scenario('a place in the library before a restore does not replace the one in the backup', async () => {
+      const library = libraryId();
+      let release;
+      const slow = { match: entry => entry.method === 'PUT' && entry.url.endsWith('/navigation-progress'), times: 1, before: new Promise(resolve => { release = resolve; }) };
+      proxy.rules.push(slow);
+      await menu(page, 'Projects').click();
+      await poll(() => slow.times === 0, 'the first save is on its way');
+      await card(page, 'Blue').click();
+      await heading(page, 'Blue').waitFor();
+      const inBackup = { activeView: 'projects', projectId: ids.Green };
+      database('UPDATE app_navigation_progress SET data_json=? WHERE user_id=?', JSON.stringify(inBackup), idOf(owner));
+      restoreAs('from-a-backup');
+      await poll(() => proxy.log.some(entry => entry.library === 'from-a-backup'), 'the window has noticed');
+      release();
+      await sleep(1_500);
+      assert.deepEqual(navigation(owner), inBackup);
+      await page.reload();
+      await heading(page, 'Green').waitFor();
+      restoreAs(library);
+      await page.reload();
+      await page.locator('.app-shell').waitFor();
+    });
+
+    await scenario('counters and pattern pages that close save nothing into another account', async () => {
+      const tables = ['app_knitting_tools', 'recipe_knitting_tools', 'recipe_viewer_progress', 'annotations'];
+      const rows = who => tables.map(name => database(`SELECT * FROM ${name} WHERE user_id=?`, idOf(who)));
+      const before = rows(member);
+      const switched = async () => {
+        await takeOver(other, member);
+        await belongsTo(page, member);
+        await sleep(1_500);
+        onlyFrom(member);
+        assert.deepEqual(rows(member), before);
+        await takeOver(other, owner);
+        await belongsTo(page, owner);
+      };
+      const loaded = page.waitForResponse(answer => answer.url().endsWith('/api/auth/knitting-tools'));
+      await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
+      await loaded;
+      await page.locator('.kt-panel--open .kt-counter-side').last().click();
+      await poll(() => database('SELECT data_json FROM app_knitting_tools WHERE user_id=?', idOf(owner)).some(([text]) => JSON.parse(text).currentRow === 1), 'the owner has a count');
+      await switched();
+
+      await openProject(page, 'Blue');
+      await page.getByText('Open pattern page').click();
+      await page.locator('.pdf-pages-wrap').waitFor();
+      await poll(() => rows(owner)[2].length === 1, 'the owner has a place in the pattern');
+      await switched();
+      const left = await page.evaluate(() => Object.keys(localStorage));
+      assert(!left.some(key => key.startsWith('knitting_recipe_viewer_state_v1_')), left.join());
+      await other.close();
+    });
+
+    // ── The same person signs in again on top of the open page ──
+    part('recovery');
+    /** The administrator of the server sets a new password there, which ends every sign-in. */
+    let renewed = 0;
+    const endSignIn = () => {
+      owner.password = `recovered-${renewed += 1}-password`;
+      execFileSync('docker', ['exec', '-i', container, 'python', '-m', 'app.cli', 'reset-password', owner.username, '--password-stdin'], { input: `${owner.password}\n` });
+    };
+    /** The password was set by somebody else and has to be replaced, for example after the account was recovered. */
+    const demandChange = () => database("UPDATE users SET temporary_until=strftime('%Y-%m-%dT%H:%M:%S','now','+1 day') WHERE username=?", owner.username);
+    const hasEnded = tab => bar(tab, 'Your sign-in has ended').waitFor();
+    const signInAgain = async (tab, change = false) => {
+      await bar(tab, 'Your sign-in has ended').getByRole('button', { name: 'Sign in again' }).click();
+      await signIn(tab, owner);
+      if (change) {
+        owner.password = `chosen-${renewed += 1}-password`;
+        await tab.locator('.login-form input[autocomplete="new-password"]').first().waitFor();
+        for (const field of await tab.locator('.login-form input[autocomplete="new-password"]').all()) await field.fill(owner.password);
+        await tab.locator('.login-form .login-btn').click();
+      }
+      await bar(tab, 'Your sign-in has ended').waitFor({ state: 'detached' });
+    };
+    const statusOf = project => database('SELECT status FROM project_sessions WHERE id=?', project)[0][0];
+    const late = (match, kind) => {
+      let release;
+      const rule = { match, times: 1, [kind]: new Promise(resolve => { release = resolve; }) };
+      proxy.rules.push(rule);
+      return { rule, release };
+    };
+    const changes = since => proxy.log.slice(since).filter(entry => entry.method !== 'GET' && entry.status < 400 && !entry.url.startsWith('/api/auth/')).map(entry => `${entry.method} ${entry.url}`);
+
+    for (const [how, end, change] of [['the sign-in ended', endSignIn, false], ['the password has to be changed', demandChange, true]]) {
+      await scenario(`${how}: a late question from before is not asked after signing in again`, async () => {
+        await openProject(page, 'Blue');
+        await state(page, 'saved');
+        const { release } = late(entry => entry.url.endsWith(`/projects/${ids.Blue}/materials`), 'content');
+        await page.locator('.workbench-status').selectOption('completed');   // looks up what that frees, and then asks
+        await poll(() => proxy.log.some(entry => entry.begun && entry.url.endsWith('/materials')), 'the first lines of the answer');
+        end();
+        await hasEnded(page);
+        await notes(page).fill(`Typed while signed out (${how})`);
+        await signInAgain(page, change);
+        const since = proxy.log.length;
+        release();
+        await sleep(1_500);
+        assert.equal(await question(page).count(), 0, 'nobody asks');
+        assert.equal(statusOf(ids.Blue), 'active');
+        await poll(() => notesOf(ids.Blue)[0] === `Typed while signed out (${how})`, 'what was typed is kept, and saved');
+        assert.deepEqual(changes(since).filter(entry => !entry.endsWith('/notes')), []);
+        const key = change ? 'extra-5ec2e75ec2e6' : 'extra-5ec2e75ec2e7';
+        await api(page, 'POST', `/api/projects/${ids.Blue}/counters`, { key, label: 'Sleeve' });
+        await page.reload();
+        await counter(page, key).getByRole('button', { name: 'Remove Sleeve' }).click();
+        await question(page).getByRole('button', { name: 'Remove' }).click();
+        await counter(page, key).waitFor({ state: 'detached' });   // asked anew, it works
+      });
+    }
+
+    await scenario('several steps after one question stop when the sign-in ends in between', async () => {
+      const names = [1, 2, 3].map(number => `Short-lived ${number}`);
+      for (const title of names) {
+        const made = await page.request.post(`${base}/api/recipes`, { headers: await token(context), multipart: {
+          title, files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) },
+        } });
+        assert.equal(made.status(), 200, await made.text());
+      }
+      await menu(page, 'Patterns').click();
+      await page.locator('.select-mode-btn').click();
+      for (const title of names) await page.locator('.recipe-card', { hasText: title }).first().click();
+      const since = proxy.log.length;
+      const { release } = late(entry => entry.method === 'DELETE', 'content');
+      await page.locator('.selection-btn--danger').click();
+      await question(page).getByRole('button', { name: 'Delete (3)' }).click();
+      await poll(() => proxy.log.some(entry => entry.begun && entry.method === 'DELETE'), 'the first one is deleted');
+      endSignIn();
+      await hasEnded(page);
+      await signInAgain(page);
+      release();
+      await sleep(1_500);
+      assert.equal(changes(since).filter(entry => entry.startsWith('DELETE')).length, 1, 'the others are not touched');
+      assert.equal(await page.locator('.selection-btn--danger').isEnabled(), true, 'the page can be used');
+      await page.reload();
+      await page.locator('.app-shell').waitFor();
+      for (const [id] of database("SELECT id FROM recipes WHERE title LIKE 'Short-lived%'")) await api(page, 'DELETE', `/api/recipes/${id}`);
+    });
+
+    await scenario('a save that waited since before is not sent, and what is on the page is', async () => {
+      const rows = () => database('SELECT data_json FROM app_knitting_tools WHERE user_id=?', idOf(owner)).map(([text]) => JSON.parse(text).currentRow)[0];
+      await menu(page, 'Home').click();
+      await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
+      const count = page.locator('.kt-panel--open .kt-counter-side').last();
+      await count.click();
+      await poll(() => rows() === 1, 'one row is saved');
+      const { rule, release } = late(entry => entry.method === 'PUT' && entry.url.endsWith('/navigation-progress'), 'before');
+      await page.keyboard.press('Escape');
+      await menu(page, 'Projects').click();
+      await poll(() => rule.times === 0, 'the first place is on its way');
+      await menu(page, 'Patterns').click();   // this one waits for it
+      await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
+      endSignIn();
+      await count.click();
+      await hasEnded(page);
+      await page.keyboard.press('Escape');
+      const before = navigation(owner), since = proxy.log.length;
+      await signInAgain(page);
+      release();
+      await poll(() => rows() === 2, 'the second row was still on the page, and is saved now');
+      await sleep(1_000);
+      assert.deepEqual(navigation(owner), before, 'the place from before is not');
+      assert.deepEqual([...new Set(changes(since))], []);
+    });
+
+    await scenario('a drawing is not lost when it could not be loaded or saved', async () => {
+      const drawn = () => JSON.parse(database('SELECT data FROM annotations WHERE user_id=?', idOf(owner))[0][0]);
+      const strokes = entry => /\/annotations\//.test(entry.url);
+      const open = async () => {
+        await openProject(page, 'Blue');
+        await page.getByText('Open pattern page').click();
+        await page.locator('.iac-canvas').first().waitFor();
+      };
+      const draw = async () => {
+        if (!await page.locator('.iac-canvas.drawing').count()) await page.locator('.annotation-toggle').first().click();
+        const { x, width } = await page.locator('.iac-canvas').first().boundingBox();
+        await page.mouse.move(x + width / 4, 220);   // the page may be scrolled, this is always on it
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2, 300, { steps: 4 });
+        await page.mouse.up();
+      };
+      await open();
+      await draw();
+      await poll(() => drawn().length === 1, 'one line is saved');
+      await menu(page, 'Home').click();
+      const refused = { match: entry => entry.method === 'GET' && strokes(entry), times: 9, status: 503 };
+      proxy.rules.push(refused);
+      await open();
+      await poll(() => refused.times < 9, 'the drawing could not be loaded');
+      refused.times = 0;
+      await menu(page, 'Home').click();
+      await sleep(1_000);
+      assert.equal(drawn().length, 1, 'an empty page does not replace it');
+
+      // Drawn while the sign-in is over, which comes back in another window.
+      other = await visit(context);
+      await other.locator('.app-shell').waitFor();
+      await open();
+      await poll(() => page.locator('.annotation-toggle.has-marks').count(), 'the drawing is shown');
+      endSignIn();
+      await hasEnded(other);
+      await draw();
+      await sleep(500);
+      assert.equal(drawn().length, 1, 'nothing is saved without a sign-in');
+      await signInAgain(other);
+      await poll(() => drawn().length === 2, 'the second line is saved, beside the first');
+    });
+
+    await scenario('a window follows when the same person signs in again in another one', async () => {
+      await openProject(page, 'Blue');
+      await api(page, 'POST', `/api/projects/${ids.Blue}/counters`, { key: 'extra-5ec2e75ec2e8', label: 'Cuff' });
+      await page.reload();
+      const remove = () => counter(page, 'extra-5ec2e75ec2e8').getByRole('button', { name: 'Remove Cuff' }).click();
+      await remove();
+      await question(page).waitFor();
+      endSignIn();
+      await hasEnded(other);
+      await signInAgain(other);
+      await question(page).waitFor({ state: 'detached' });   // whether it had noticed already or not
+      await bar(page, 'Your sign-in has ended').waitFor({ state: 'detached' });
+      await poll(async () => { await remove(); return question(page).count(); }, 'it can ask again');
+      await disconnect(context);
+      await bar(page, 'No connection').waitFor();
+      assert.equal(await question(page).count(), 1, 'losing the connection ends nothing');
+      await connect(context);
+      await bar(page, 'No connection').waitFor({ state: 'detached' });
+      await question(page).getByRole('button', { name: 'Remove' }).click();
+      await counter(page, 'extra-5ec2e75ec2e8').waitFor({ state: 'detached' });
+      await other.close();
     });
 
     assert(evidence.scenarios.length > 2, `there is no part "${wanted}"`);

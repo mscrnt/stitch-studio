@@ -13,15 +13,17 @@ import {
 } from '../utils/api';
 import YarnUploadModal from '../components/YarnUploadModal';
 import CurrencyInput from '../components/CurrencyInput';
+import { explain } from '../stash/api.ts';
+import { useQuestions } from '../components/dialog.tsx';
 import './YarnViewer.css';
 
 export default function YarnViewer({ yarnId, onBack, onDeleted }) {
   const { t, currencySymbol, language } = useApp();
+  const { ask, tell } = useQuestions();
   const [yarn, setYarn]             = useState(null);
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState(null);
   const [editing, setEditing]       = useState(false);
-  const [confirmDel, setConfirmDel] = useState(false);
   const [imgError, setImgError]     = useState(false);
   const [activeColour, setActiveColour] = useState(null);
   const [addingColour, setAddingColour]     = useState(false);
@@ -31,7 +33,6 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
   const [newColourPreview, setNewColourPreview] = useState(null);
   const [colourSaving, setColourSaving]     = useState(false);
   const [colourError, setColourError]       = useState('');
-  const fileInputRef = useRef(null);
   const replaceColourFile = (file) => {
     if (!file?.type?.startsWith('image/')) {
       setColourError(t('invalidImageFile'));
@@ -46,12 +47,13 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
     setLoading(true);
     fetchYarn(yarnId)
       .then(y => { setYarn(y); setLoading(false); })
-      .catch(() => { setError('Could not load this yarn.'); setLoading(false); });
+      .catch(() => { setError(t('projectActionFailed')); setLoading(false); });
   }, [yarnId]);
 
   const handleDelete = async () => {
+    if (!await ask({ title: yarn.name, text: t('deleteYarnConfirm'), confirm: t('deleteYarn'), danger: true })) return;
     try { await deleteYarn(yarnId); onDeleted(); }
-    catch (e) { alert(e.code === 'yarn_in_use' ? t('yarnInUse') : e.message); }
+    catch (e) { tell(e.code === 'yarn_in_use' ? t('yarnInUse') : explain(e, t)); }
   };
 
   const handleFileChange = (e) => {
@@ -81,7 +83,7 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
   }, [addingColour]);
 
   const handleAddColour = async () => {
-    if (!newColourName.trim()) { setColourError(t('colourName') + ' is required'); return; }
+    if (!newColourName.trim()) { setColourError(t('fieldRequired').replace('{FIELD}', t('colourName'))); return; }
     setColourSaving(true); setColourError('');
     try {
       const fd = new FormData();
@@ -94,24 +96,25 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
       setNewColourName(''); setNewColourPrice(''); setNewColourFile(null); setNewColourPreview(null);
       setAddingColour(false);
     } catch (e) {
-      setColourError(e.message);
+      setColourError(explain(e, t));
     } finally {
       setColourSaving(false);
     }
   };
 
   const handleDeleteColour = async (colourId) => {
+    if (!await ask({ title: yarn.colours.find(colour => colour.id === colourId)?.name, text: t('deleteColourConfirm'), confirm: t('deleteColour'), danger: true })) return;
     try {
       await deleteYarnColour(yarnId, colourId);
       const updated = await fetchYarn(yarnId);
       setYarn(updated);
       if (activeColour?.id === colourId) setActiveColour(null);
-    } catch (e) { alert(e.code === 'yarn_in_use' ? t('yarnInUse') : e.message); }
+    } catch (e) { tell(e.code === 'yarn_in_use' ? t('yarnInUse') : explain(e, t)); }
   };
 
   if (loading) return <div className="yv-loading"><div className="spinner" style={{ width: 32, height: 32 }} /></div>;
   if (error || !yarn) return (
-    <div className="yv-error"><p>{error || 'Yarn not found'}</p><button onClick={onBack}>{t('backToYarns')}</button></div>
+    <div className="yv-error"><p>{error || t('projectActionFailed')}</p><button onClick={onBack}>{t('backToYarns')}</button></div>
   );
 
   const colours = yarn.colours || [];
@@ -123,20 +126,12 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
           <ArrowLeft size={18} /> {t('backToYarns')}
         </button>
         <div className="yv-actions">
-          <button className="yv-action-btn" onClick={() => setEditing(true)} title={t('editYarn')}>
+          <button className="yv-action-btn" onClick={() => setEditing(true)} title={t('editYarn')} aria-label={t('editYarn')}>
             <Pencil size={17} />
           </button>
-          {confirmDel ? (
-            <div className="yv-confirm-row">
-              <span>{t('deleteYarnConfirm')}</span>
-              <button className="yv-confirm-yes" onClick={handleDelete}>{t('clearSessionsYes')}</button>
-              <button className="yv-confirm-no" onClick={() => setConfirmDel(false)}>{t('clearSessionsNo')}</button>
-            </div>
-          ) : (
-            <button className="yv-action-btn danger" onClick={() => setConfirmDel(true)} title={t('deleteYarn')}>
-              <Trash2 size={17} />
-            </button>
-          )}
+          <button className="yv-action-btn danger" onClick={handleDelete} title={t('deleteYarn')} aria-label={t('deleteYarn')}>
+            <Trash2 size={17} />
+          </button>
         </div>
       </div>
 
@@ -193,6 +188,7 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
                   type="text"
                   className="yv-colour-name-input"
                   placeholder={t('colourNamePlaceholder')}
+                  aria-label={t('colourName')}
                   value={newColourName}
                   onChange={e => setNewColourName(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleAddColour()}
@@ -203,14 +199,11 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
                   onChange={setNewColourPrice}
                   placeholder="0"
                 />
-                <div className="yv-colour-photo-drop" onClick={() => fileInputRef.current?.click()}>
-                  {newColourPreview
-                    ? <span className="yv-colour-photo-hint">{t('colourPhoto')} selected</span>
-                    : <span className="yv-colour-photo-hint">📷 {t('colourPhoto')} · paste</span>
-                  }
-                </div>
-                <input ref={fileInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFileChange} />
-                {colourError && <p className="yv-colour-error">{colourError}</p>}
+                <label className="yv-colour-photo-drop">
+                  <span className="yv-colour-photo-hint">{t('colourPhoto')}{newColourPreview && `: ${newColourPreview}`}</span>
+                  <input type="file" accept="image/*" className="unseen" onChange={handleFileChange} />
+                </label>
+                {colourError && <p className="yv-colour-error" role="alert">{colourError}</p>}
                 <div className="yv-add-colour-btns">
                   <button className="yv-colour-save-btn" onClick={handleAddColour} disabled={colourSaving}>
                     {colourSaving ? t('addingColour') : t('addColour')}
@@ -260,11 +253,10 @@ export default function YarnViewer({ yarnId, onBack, onDeleted }) {
 
 function ColourSwatch({ colour, yarnId, active, onClick, onDelete, t }) {
   const [imgErr, setImgErr] = useState(false);
-  const [confirmDel, setConfirmDel] = useState(false);
   const { currencySymbol } = useApp();
   return (
     <div className={`yv-colour-swatch ${active ? 'yv-colour-swatch--active' : ''}`}>
-      <button className="yv-swatch-thumb" onClick={onClick}>
+      <button className="yv-swatch-thumb" onClick={onClick} aria-pressed={active} aria-label={colour.name}>
         {colour.image_path && !imgErr
           ? <img src={yarnColourImageUrl(yarnId, colour.id)} alt={colour.name} onError={() => setImgErr(true)} />
           : <span className="yv-swatch-emoji">🎨</span>
@@ -275,27 +267,21 @@ function ColourSwatch({ colour, yarnId, active, onClick, onDelete, t }) {
           <span className="yv-swatch-name">{colour.name}</span>
           {colour.price && <span className="yv-swatch-price">{currencySymbol}{colour.price}</span>}
         </div>
-        {confirmDel ? (
-          <div className="yv-swatch-confirm">
-            <button className="yv-swatch-del-yes" onClick={onDelete}>✓</button>
-            <button className="yv-swatch-del-no" onClick={() => setConfirmDel(false)}>✕</button>
-          </div>
-        ) : (
-          <button className="yv-swatch-del-btn" onClick={() => setConfirmDel(true)} title={t('deleteColour')}>
-            <Trash2 size={12} />
-          </button>
-        )}
+        <button className="yv-swatch-del-btn" onClick={onDelete} title={t('deleteColour')} aria-label={`${t('deleteColour')}: ${colour.name}`}>
+          <Trash2 size={14} />
+        </button>
       </div>
     </div>
   );
 }
 
 function ColourPreview({ yarn, colour, onClose }) {
+  const { t } = useApp();
   const [imgErr, setImgErr] = useState(false);
   const { currencySymbol } = useApp();
   return (
     <div className="yv-colour-preview">
-      <button className="yv-colour-preview-close" onClick={onClose}><X size={18} /></button>
+      <button className="yv-colour-preview-close" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
       {colour.image_path && !imgErr
         ? <img src={yarnColourImageUrl(yarn.id, colour.id)} alt={colour.name} className="yv-colour-preview-img" onError={() => setImgErr(true)} />
         : <div className="yv-colour-preview-placeholder">🎨</div>
@@ -310,7 +296,7 @@ function ColourPreview({ yarn, colour, onClose }) {
 function SpecRow({ icon, label, value }) {
   return (
     <div className="yv-spec-row">
-      <span className="yv-spec-icon">{icon}</span>
+      <span className="yv-spec-icon" aria-hidden="true">{icon}</span>
       <span className="yv-spec-label">{label}</span>
       <span className="yv-spec-value">{value}</span>
     </div>

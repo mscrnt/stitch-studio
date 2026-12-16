@@ -10,22 +10,26 @@ secrets, Git history, agent instructions or local configuration over ours.
 The import manifest records source paths/blob IDs and source/local SHA256 hashes;
 Codex independently checked all 211 entries against the pinned source during
 review 1. Local modifications are recorded, not represented as upstream bytes.
-ST-001 implementation revision 2 passed correction review; its finalization
-commit is pending. This is not distribution approval for the whole release.
+This is not distribution approval for the whole release.
 
 ## Current dependency inventory
 
-Inventory snapshots from the first ST-001 image/build are under
-`docs/licensing/`. They are evidence of declared licenses, not a claim that every
-distribution obligation has been completed. Backend environment metadata can
-include development tooling; the final release inventory must distinguish the
-actual shipped packages and record native package versions/source packages.
+The image itself carries the inventory: `/licenses/inventory.tsv` is written while
+the image is built, from what is installed in it and from the modules that the
+frontend build really used. It names 193 packages with version, license and source.
+[licenses/README.md](licenses/README.md) explains the folder and is part of it.
+`scripts/check_package.py IMAGE --part image` compares the list with the image and
+the lock files, and the notices and sources that `scripts/third_party.py` collected with both. The snapshots under `docs/licensing/` are from the first ST-001
+image and include development tools; they are history, not the release inventory.
+
+Alpine's repositories move: between two builds on 2026-12-16 `sqlite-libs` went from
+3.54.1-r0 to -r1. Python and npm packages, both base images and the sources of the app
+are fixed. So an inventory belongs to one image, never to a commit.
 
 | Component | Observed version | License / treatment |
 |---|---|---|
 | Knitting Library source | pinned commit above | MIT; full original notice in LICENSE |
-| react-pdf | 10.4.1 | MIT; preserve package notice |
-| pdfjs-dist | 5.4.296 | Apache-2.0; retain license and applicable notices |
+| react-pdf / pdfjs-dist | 10.4.1 / 5.4.296 | MIT / Apache-2.0. In the lock file, but no code of theirs is in the build; only the two Foxit fonts below are |
 | zxing-wasm | 3.1.9 | MIT; retain notice. Barcode reader, shipped as its own `.wasm` file |
 | zxing-cpp | compiled into zxing-wasm 3.1.9 | Apache-2.0; retain license and applicable notices. Only the reading part is used, without zint |
 | @types/emscripten | 1.41.6 | MIT; types only, not shipped |
@@ -43,12 +47,50 @@ actual shipped packages and record native package versions/source packages.
 | libjpeg-turbo | image package snapshot | BSD-3-Clause AND IJG AND Zlib |
 
 The application's MIT notice does not make its complete container MIT-only.
-ST-007's packaging/release gate must include the complete applicable license and
-notice bundle, versioned native/runtime inventory, and corresponding-source or
-other required distribution arrangements for the actual shipped components.
-Keep this gate explicit before distributing an image; do not assume invoking a
-GPL program in another process/container removes its obligations. Experimental
-engine integration remains a separate review and is not authorized by the
+The image has no `licenses` label for that reason, and its description says so. Do not
+assume invoking a GPL program in another process/container removes its obligations.
+
+## Gate before an image is given to anybody else
+
+Running the image in the owner's own household distributes nothing. Passing it on, also by
+a registry or as a file, does. State on 2026-12-16:
+
+| Requirement | State |
+|---|---|
+| App license and Knitting Library notice | In the image |
+| Notices of the 84 npm packages, fonts and the barcode reader | In the image |
+| Notices of the 38 Python packages and of Python | In the image, as their packages ship them. Pillow's includes the libraries inside it |
+| Full text of every license that an Alpine package names | In the image, from Alpine's SPDX package |
+| Own copyright notices of the Alpine packages | In the image, from the sources of their 57 recipes. Five recipes have none in their source: alpine-base, alpine-baselayout, alpine-keys, ca-certificates, krb5-conf. Their license texts are in `spdx/` |
+| Notices of the Rust libraries inside bcrypt, cryptography, pydantic_core and watchfiles | In the image, for all that their lock files name. One has none in its source: wit-bindgen-rt 0.39.0, whose lock entry is for WebAssembly |
+| Source of the GCC library that four Python packages bring along (`*.libs/libgcc_s`) | Collected: Alpine 13.2.1_git20240309 (bcrypt), Alpine 14.2.0 (cryptography), GNU 12.4.0 (pydantic_core, watchfiles). The inventory cannot name the recipe commits of the two from Alpine, so the newest recipe of exactly that version was taken |
+| Complete source of the GPL, LGPL and MPL programs, in the versions of the image | Collected: the whole folders of 20 recipes, with patches, scripts and links, and their archives, 534 MB with the three above, every file checked. It is not in Git or in the image |
+
+### How the sources are kept
+
+`python scripts/third_party.py INVENTORY --cache DIR` reads public archives from a fixed list of addresses and accepts a
+file only with the checksum that its distributor recorded: in the Alpine recipe, on PyPI, in `Cargo.lock`, or in the
+inventory. GNU publishes only a signature for GCC 12.4.0. It was checked once, with the key that gcc.gnu.org names, and
+the checksum of that file is in the script. Nothing that was downloaded is run. `corresponding-source.tar` in DIR is the
+bundle that has to go with the image. The same sources always make the same archive, and
+`python scripts/third_party.py --check DIR/corresponding-source.tar` compares it with the list inside it.
+
+Nothing in the folder of a recipe is left out: something other than a file or a link stops the collector, and so does a
+script that a recipe installs and that is not there. One entry is a link: `alpine-baselayout.post-upgrade` leads to
+`alpine-baselayout.post-install`. It is in the archive as a link, and in `sources.tsv` with its target.
+
+**Not in the archive:** Alpine's own build tools (`abuild`) and the other packages that a recipe needs while it is built,
+and the sources of parts under licenses that do not ask for them. Those sources are only listed, with `no` under
+`in_archive`.
+
+### Before passing the image on
+
+1. Build it, and let `scripts/check_package.py IMAGE --part image` confirm that notices and sources belong to exactly this
+   image. When Alpine's versions have moved, collect again and build again.
+2. Give `corresponding-source.tar` with it, at the same place.
+3. A person decides. These checks show that files are there and belong together. They are no legal review.
+
+Experimental engine integration remains a separate review and is not authorized by the
 presence of the inherited Poppler utility.
 
 For every shipped direct/transitive package or copied asset: record package,

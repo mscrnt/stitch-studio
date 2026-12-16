@@ -119,7 +119,7 @@ export default function ScanDialog({ onFound, onClose }: { onFound: (barcode: Ba
   const live = state === 'starting' || state === 'scanning';
   const problem = !live && state !== 'photo' && state !== 'done' && state !== 'paused';
   return (
-    <FormDialog title={t('scanTitle')} action={t('scanUse')} t={t} disabled={!typed.trim()} onSubmit={takeTyped} onClose={onClose}>
+    <FormDialog title={t('scanTitle')} action={t('scanUse')} t={t} dirty={Boolean(typed.trim())} disabled={!typed.trim()} onSubmit={takeTyped} onClose={onClose}>
       <div className="scan-view" hidden={!live}>
         <video ref={video} muted playsInline aria-label={t('scanPicture')} />
         <span className="scan-frame" aria-hidden="true" />

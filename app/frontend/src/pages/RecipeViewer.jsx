@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
-import { fetchRecipe, deleteRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
+import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
 import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
 import ProjectStatus from '../components/ProjectStatus';
@@ -14,15 +14,18 @@ import RepairPdfModal from '../components/RepairPdfModal';
 import DetailsFields, { DetailsList } from '../library/DetailsFields.tsx';
 import ExportDialog from '../library/ExportDialog.tsx';
 import HistoryDialog from '../library/HistoryDialog.tsx';
-import { explain, savePattern, saveText, setFavorite } from '../library/api.ts';
+import { deletePattern, explain, projectUse, savePattern, saveText, setFavorite } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
 import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
+import { Dialog, useDialog, useDirty, useQuestions } from '../components/dialog.tsx';
+import { isCurrent } from '../offline/visit.ts';
 import TaxonomyField from '../components/TaxonomyManager';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
 
 export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onTextJobQueued, onOpenProject, toolOpen = false, onOpenTools, onCloseTools }) {
-  const { t, language, user, theme } = useApp();
+  const { t, language, user, visit, theme } = useApp();
+  const { ask, tell } = useQuestions();
   const initialResume = readViewerResume(user, recipeId);
   const initialState = normalizeViewerResume(initialResume, initialViewMode);
   const [recipe, setRecipe]         = useState(null);
@@ -32,7 +35,6 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [zoom, setZoom]             = useState(() => initialState.zoom);
   const [fullscreen, setFullscreen] = useState(() => initialState.fullscreen);
   const [editing, setEditing]       = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopInfoOpen, setDesktopInfoOpen] = useState(true);
   const [pdfPages, setPdfPages]     = useState([]);
@@ -43,7 +45,6 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [thumbCacheBust, setThumbCacheBust] = useState(null); // timestamp to force browser re-fetch
   const [reordering, setReordering]     = useState(false);
   const [imageVersions, setImageVersions] = useState({}); // { filename: timestamp } for cache-busting after rotate
-  const [deleteImageConfirm, setDeleteImageConfirm] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [addingImages, setAddingImages] = useState(false);
@@ -206,7 +207,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       setThumbSet(filename);
       setTimeout(() => setThumbSet(null), 2500);
     } catch (e) {
-      alert('Could not update cover image.');
+      tell(explain(e, t));
     }
   };
 
@@ -224,27 +225,25 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       }
       applyPdfInvalidation(result);
     } catch (e) {
-      alert('Could not rotate image.');
+      tell(explain(e, t));
     }
   };
 
   const handleDeleteImage = async () => {
     const filename = recipe?.images?.[imageIndex];
-    if (!filename) return;
+    if (!filename || !await ask({ title: t('deleteImageConfirm'), text: t('deleteImageConfirmText'), confirm: t('delete'), danger: true })) return;
     try {
       const result = await deleteRecipeImage(recipeId, filename);
       const newImages = recipe.images.filter(img => img !== filename);
       setRecipe(r => ({ ...r, images: newImages }));
       setImageIndex(i => Math.min(i, Math.max(0, newImages.length - 1)));
-      setDeleteImageConfirm(false);
       if (result.thumbnail_version !== undefined) {
         setRecipe(r => ({ ...r, thumbnail_version: result.thumbnail_version }));
         setThumbCacheBust(Date.now());
       }
       applyPdfInvalidation(result);
     } catch (e) {
-      alert('Could not delete image.');
-      setDeleteImageConfirm(false);
+      tell(explain(e, t));
     }
   };
 
@@ -261,7 +260,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       }
       applyPdfInvalidation(result);
     } catch (e) {
-      alert('Could not crop image.');
+      tell(explain(e, t));
     }
   };
 
@@ -303,7 +302,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         setSourceMode('images');
       }
     } catch (err) {
-      alert(t('addImagesError'));
+      tell(explain(err, t));
     } finally {
       setAddingImages(false);
       // Reset the input so the same file can be re-selected if needed
@@ -332,7 +331,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       const result = await convertImagesToPdf(recipeId);
       applyConversionResult(result);
     } catch (err) {
-      alert(err.message || t('convertImagesPdfError'));
+      tell(explain(err, t));
     } finally {
       setConvertingImages(false);
     }
@@ -441,7 +440,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 .catch(() => {})
                 .finally(() => setConverting(false));
             }
-          });
+          }).catch(() => {});
         }
       } catch (_) {
         if (!cancelled) setError(t('projectActionFailed'));
@@ -510,6 +509,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   }, []);
 
   const saveViewerResume = useCallback((flushServer = false) => {
+    if (!isCurrent(visit)) return;   // also while this page closes because the person left
     const current = viewerStateRef.current;
     const revision = Math.max(Date.now(), progressRevisionRef.current + 1);
     progressRevisionRef.current = revision;
@@ -541,12 +541,12 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       serverProgressThrottleKeyRef.current = throttleKey;
       serverProgressThrottleRef.current = createLatestPayloadThrottle(
         (latestProgress, options) => {
-          saveViewerProgressApi(recipeId, latestProgress, options).catch(() => {});
+          saveViewerProgressApi(recipeId, latestProgress, { ...options, visit }).catch(() => {});
         },
       );
     }
     serverProgressThrottleRef.current.queue(serverProgress, { flush: flushServer });
-  }, [user, recipeId, capturePdfAnchor]);
+  }, [user, visit, recipeId, capturePdfAnchor]);
 
   useEffect(() => {
     if (!recipeId) return undefined;
@@ -801,6 +801,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   }, [updateFullscreen]);
 
   const handleKey = useCallback((e) => {
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [role="dialog"], [role="alertdialog"]')) return;
     if (e.key === 'Escape') updateFullscreen(false);
     if (!recipe || recipe.file_type !== 'images') return;
     if (e.key === 'ArrowLeft')  setImageIndex(i => Math.max(0, i - 1));
@@ -862,24 +863,42 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     const favorite = !recipe.favorite;
     setRecipe(now => ({ ...now, favorite }));
     try { await setFavorite(recipeId, favorite); }
-    catch (e) { setRecipe(now => ({ ...now, favorite: !favorite })); alert(explain(e, t)); }
+    catch (e) { setRecipe(now => ({ ...now, favorite: !favorite })); tell(explain(e, t)); }
   };
   const startWriting = () => { setWriting(true); setMobilePanel(null); updateViewMode('text'); };
 
+  const inUse = ({ own, others }) => tell([
+    t('patternHasProjects'),
+    own > 0 && fill(t('patternUseOwn'), { n: own }),
+    others > 0 && fill(t('patternUseOthers'), { n: others }),
+  ].filter(Boolean).join('\n'));
   const handleDelete = async () => {
-    try { await deleteRecipe(recipeId); onDeleted(); }
-    catch (e) { setDeleteConfirm(false); alert(e.status === 409 ? t('patternHasProjects') : 'Failed to delete recipe.'); }
+    try {
+      // Known before the question is asked, so that nobody agrees to something that is refused afterwards.
+      const use = await projectUse(recipeId);
+      if (use.own || use.others) { await inUse(use); return; }
+      if (!await ask({
+        title: t('deleteConfirmTitle'), text: `${t('deleteConfirmText')} “${recipe.title}” ${t('deleteConfirmText2')}`, confirm: t('deleteRecipe'), danger: true,
+      })) return;
+      await deletePattern(recipeId);
+      onDeleted();
+    } catch (e) { await (e.detail?.projects ? inUse(e.detail.projects) : tell(explain(e, t))); }
   };
+  const actionsPanel = useRef(null);
+  const infoPanel = useRef(null);
+  const closePanel = () => setMobilePanel(null);
+  useDialog(actionsPanel, { open: mobilePanel === 'actions' && !loading && !!recipe, onClose: closePanel, modal: false });
+  useDialog(infoPanel, { open: mobilePanel === 'info' && !loading && !!recipe, onClose: closePanel, modal: false });
 
   if (loading) return (
     <div className="viewer-loading">
-      <div className="spinner" /><p>Loading…</p>
+      <div className="spinner" /><p>{t('loading')}</p>
     </div>
   );
 
   if (error || !recipe) return (
     <div className="viewer-error">
-      <p>{error || 'Recipe not found'}</p>
+      <p role="alert">{error ? t('projectActionFailed') : t('patternGone')}</p>
       <button className="btn-back" onClick={onBack}>← {t('backToLibrary')}</button>
     </div>
   );
@@ -893,12 +912,13 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         if (selection.sourceMode) setSourceMode(selection.sourceMode);
       }}
       onFullscreen={() => updateFullscreen(true)} t={t}
-      suspended={!!mobilePanel || toolOpen || mobileImageEditing || editing || repairOpen || cropOpen || adjustOpen || reordering || deleteConfirm}
+      suspended={!!mobilePanel || toolOpen || mobileImageEditing || editing || repairOpen || cropOpen || adjustOpen || reordering}
     />
   ) : null;
 
   return (
     <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
+      <h1 className="unseen">{recipe.title}</h1>
       <div className="viewer-topbar">
         <button className="viewer-back" onClick={onBack}>
           <ArrowLeft size={20} /><span>{t('backToLibrary')}</span>
@@ -938,10 +958,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
               <Download size={18} />
             </button>
-            <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')}>
+            <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')} aria-label={t('editRecipe')}>
               <Pencil size={18} />
             </button>
-            <button className="viewer-action-btn danger" onClick={() => setDeleteConfirm(true)} title={t('deleteRecipe')}>
+            <button className="viewer-action-btn danger" onClick={handleDelete} title={t('deleteRecipe')} aria-label={t('deleteRecipe')}>
               <Trash2 size={18} />
             </button>
           </div>
@@ -1043,7 +1063,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                   <span>{fullscreen ? t('exitFullscreen') : t('openFull')}</span>
                 </button>
                 {fullscreen && (
-                  <button className="pdf-exit-btn" onClick={() => updateFullscreen(false)}>
+                  <button className="pdf-exit-btn" onClick={() => updateFullscreen(false)} aria-label={t('exitFullscreen')}>
                     <X size={18} />
                   </button>
                 )}
@@ -1070,10 +1090,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                         <button
                           className={`set-cover-btn ${thumbSet === page ? 'set-cover-btn--done' : ''}`}
                           onClick={() => handleSetThumbnail('pdf_page', page)}
-                          title="Use this page as the cover image"
                         >
                           <LucideImage size={13} />
-                          <span>{thumbSet === page ? '✓ Cover set!' : 'Set as cover'}</span>
+                          <span>{t(thumbSet === page ? 'coverSet' : 'setCover')}</span>
                         </button>
                       </div>
                       <ImageAnnotationCanvas
@@ -1099,7 +1118,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                           try {
                             const d = await convertPdf(recipeId);
                             setPdfPages(d.pages || []);
-                          } catch(e) { alert('Conversion failed'); }
+                          } catch (e) { tell(explain(e, t)); }
                           finally { setConverting(false); }
                         }}>
                           {t('convertPdfBtn')}
@@ -1142,9 +1161,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               {recipe.images.length > 1 && (
                 <>
                   <button className="image-nav prev" onClick={() => setImageIndex(i => Math.max(0, i-1))}
-                    disabled={imageIndex === 0}><ChevronLeft size={28} /></button>
+                    disabled={imageIndex === 0} aria-label={t('previousPage')}><ChevronLeft size={28} /></button>
                   <button className="image-nav next" onClick={() => setImageIndex(i => Math.min(recipe.images.length-1, i+1))}
-                    disabled={imageIndex === recipe.images.length-1}><ChevronRight size={28} /></button>
+                    disabled={imageIndex === recipe.images.length-1} aria-label={t('nextPage')}><ChevronRight size={28} /></button>
                 </>
               )}
 
@@ -1152,7 +1171,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button
                 className="controls-toggle"
                 onClick={() => setControlsOpen(o => !o)}
-                aria-label={controlsOpen ? 'Hide controls' : 'Show controls'}
+                aria-label={t('imageControls')} aria-expanded={controlsOpen}
               >
                 <span className="controls-toggle-track" />
                 {controlsOpen ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
@@ -1161,17 +1180,17 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               {/* ── Collapsible controls panel ── */}
               <div className={`image-controls-wrap ${controlsOpen ? 'controls-open' : ''}`}>
                 <div className="image-controls">
-                  <button onClick={() => setZoom(z => Math.max(0.5, z-0.25))}><ZoomOut size={16} /></button>
+                  <button onClick={() => setZoom(z => Math.max(0.5, z-0.25))} aria-label={t('projectZoomOut')}><ZoomOut size={16} /></button>
                   <button onClick={() => setZoom(1)}>{t('resetZoom')}</button>
-                  <button onClick={() => setZoom(z => Math.min(4, z+0.25))}><ZoomIn size={16} /></button>
-                  <button onClick={() => updateFullscreen(value => !value)}><Maximize2 size={16} /></button>
-                  {fullscreen && <button onClick={() => updateFullscreen(false)}><X size={16} /></button>}
+                  <button onClick={() => setZoom(z => Math.min(4, z+0.25))} aria-label={t('projectZoomIn')}><ZoomIn size={16} /></button>
+                  <button onClick={() => updateFullscreen(value => !value)} aria-label={fullscreen ? t('exitFullscreen') : t('openFull')}><Maximize2 size={16} /></button>
+                  {fullscreen && <button onClick={() => updateFullscreen(false)} aria-label={t('exitFullscreen')}><X size={16} /></button>}
                   {recipe.images.length > 0 && (
                     <>
-                      <button onClick={() => handleRotate('ccw')} title={t('rotateCCW')}>
+                      <button onClick={() => handleRotate('ccw')} title={t('rotateCCW')} aria-label={t('rotateCCW')}>
                         <RotateCcw size={15} />
                       </button>
-                      <button onClick={() => handleRotate('cw')} title={t('rotateCW')}>
+                      <button onClick={() => handleRotate('cw')} title={t('rotateCW')} aria-label={t('rotateCW')}>
                         <RotateCw size={15} />
                       </button>
                       <button onClick={() => setCropOpen(true)} title={t('cropImage')}>
@@ -1185,14 +1204,13 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                       <button
                         className={`set-cover-btn ${thumbSet === recipe.images[imageIndex] ? 'set-cover-btn--done' : ''}`}
                         onClick={() => handleSetThumbnail('image', recipe.images[imageIndex])}
-                        title="Use this image as the cover"
                       >
                         <LucideImage size={14} />
-                        <span>{thumbSet === recipe.images[imageIndex] ? '✓ Cover set!' : 'Set as cover'}</span>
+                        <span>{t(thumbSet === recipe.images[imageIndex] ? 'coverSet' : 'setCover')}</span>
                       </button>
                       <button
                         className="delete-image-btn"
-                        onClick={() => setDeleteImageConfirm(true)}
+                        onClick={handleDeleteImage}
                         title={t('deleteImage')}
                       >
                         <Trash2 size={14} />
@@ -1267,7 +1285,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           <button
             className="sidebar-mobile-toggle"
             onClick={() => setSidebarOpen(o => !o)}
-            aria-label="Toggle info panel"
+            aria-expanded={sidebarOpen}
           >
             <span className="sidebar-toggle-label">
               {sidebarOpen ? t('hideInfo') : t('showInfo')}
@@ -1320,32 +1338,6 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         />
       )}
 
-      {deleteConfirm && (
-        <div className="modal-overlay" onClick={() => setDeleteConfirm(false)}>
-          <div className="confirm-modal" onClick={e => e.stopPropagation()}>
-            <h3>{t('deleteConfirmTitle')}</h3>
-            <p>{t('deleteConfirmText')} <strong>{recipe.title}</strong> {t('deleteConfirmText2')}</p>
-            <div className="confirm-actions">
-              <button className="btn-secondary" onClick={() => setDeleteConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-danger" onClick={handleDelete}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deleteImageConfirm && (
-        <div className="modal-overlay" onClick={() => setDeleteImageConfirm(false)}>
-          <div className="confirm-modal" onClick={e => e.stopPropagation()}>
-            <h3>{t('deleteImageConfirm')}</h3>
-            <p>{t('deleteImageConfirmText')}</p>
-            <div className="confirm-actions">
-              <button className="btn-secondary" onClick={() => setDeleteImageConfirm(false)}>{t('cancel')}</button>
-              <button className="btn-danger" onClick={handleDeleteImage}>{t('delete')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── Perspective crop modal ── */}
       {cropOpen && recipe?.file_type === 'images' && recipe.images.length > 0 && (
         <CropModal
@@ -1390,6 +1382,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
       {/* ── Mobile Info panel ── */}
       <div
+        ref={infoPanel} role="dialog" aria-label={t('mobileTabInfo')} tabIndex={-1} inert={mobilePanel === 'info' ? undefined : ''}
         className={`mobile-panel mobile-panel--info ${mobilePanel === 'info' ? 'mobile-panel--open' : ''}`}
         style={{ '--panel-drag-y': `${panelDragY}px` }}
       >
@@ -1400,7 +1393,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           onPointerMove={movePanelDrag}
           onPointerUp={endPanelDrag}
           onPointerCancel={endPanelDrag}
-          aria-label="Close panel"
+          aria-label={t('close')}
         >
           <span className="mobile-panel-pill" />
         </button>
@@ -1423,6 +1416,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
       {/* ── Mobile Actions panel ── */}
       <div
+        ref={actionsPanel} role="dialog" aria-label={t('recipeActions')} tabIndex={-1} inert={mobilePanel === 'actions' ? undefined : ''}
         className={`mobile-panel mobile-panel--actions ${mobilePanel === 'actions' ? 'mobile-panel--open' : ''}`}
         style={{ '--panel-drag-y': `${panelDragY}px` }}
       >
@@ -1433,7 +1427,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           onPointerMove={movePanelDrag}
           onPointerUp={endPanelDrag}
           onPointerCancel={endPanelDrag}
-          aria-label="Close panel"
+          aria-label={t('close')}
         >
           <span className="mobile-panel-pill" />
         </button>
@@ -1476,7 +1470,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 <Pencil size={19} />
                 <span>{t('editRecipe')}</span>
               </button>
-              <button className="mobile-action-row mobile-action-row--danger" onClick={() => { setDeleteConfirm(true); setMobilePanel(null); }}>
+              <button className="mobile-action-row mobile-action-row--danger" onClick={() => { setMobilePanel(null); handleDelete(); }}>
                 <Trash2 size={19} />
                 <span>{t('deleteRecipe')}</span>
               </button>
@@ -1518,14 +1512,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           {recipe.images.length > 1 && mobileImagesVisible && !mobileImageEditing && !fullscreen && (
             <div
               className="mobile-quick-strip mobile-quick-strip--bottom"
-              aria-label="Pattern images"
+              role="group" aria-label={t('mobileTabImages')}
             >
               {recipe.images.map((img, i) => (
                 <button
                   key={img}
                   className={`mobile-quick-thumb ${i === imageIndex ? 'active' : ''}`}
                   onClick={(event) => handleMobileThumbClick(i, event)}
-                  aria-label={`Page ${i + 1}`}
+                  aria-label={fill(t('projectPage'), { n: i + 1 })} aria-pressed={i === imageIndex}
                 >
                   <img src={imageUrl(recipeId, img, imageVersions[img] || recipe.thumbnail_version)} alt="" loading="lazy" />
                 </button>
@@ -1533,7 +1527,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             </div>
           )}
 
-          <div className={`mobile-edit-tray ${mobileImageEditing ? 'mobile-edit-tray--open' : ''}`}>
+          <div inert={mobileImageEditing ? undefined : ''} className={`mobile-edit-tray ${mobileImageEditing ? 'mobile-edit-tray--open' : ''}`}>
             <div className="mobile-edit-tray-top">
               <span className="mobile-edit-tray-title">{t('editImagesTitle') || 'Edit images'}</span>
               <button className="mobile-edit-tray-done" onClick={() => setMobileImageEditing(false)}>
@@ -1547,7 +1541,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                     key={img}
                     className={`mobile-edit-thumb ${i === imageIndex ? 'active' : ''}`}
                     onClick={() => setImageIndex(i)}
-                    aria-label={`Page ${i + 1}`}
+                    aria-label={fill(t('projectPage'), { n: i + 1 })} aria-pressed={i === imageIndex}
                   >
                     <img src={imageUrl(recipeId, img, imageVersions[img] || recipe.thumbnail_version)} alt="" loading="lazy" />
                   </button>
@@ -1555,13 +1549,13 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               </div>
             )}
             <div className="mobile-edit-actions">
-              <button onClick={() => setZoom(z => Math.max(0.5, z - 0.25))} aria-label={t('zoomOut') || 'Zoom out'} title={t('zoomOut') || 'Zoom out'}>
+              <button onClick={() => setZoom(z => Math.max(0.5, z - 0.25))} aria-label={t('projectZoomOut')} title={t('projectZoomOut')}>
                 <ZoomOut size={18} />
               </button>
               <button onClick={() => setZoom(1)} aria-label={t('resetZoom') || 'Reset'} title={t('resetZoom') || 'Reset'}>
                 <span>1x</span>
               </button>
-              <button onClick={() => setZoom(z => Math.min(4, z + 0.25))} aria-label={t('zoomIn') || 'Zoom in'} title={t('zoomIn') || 'Zoom in'}>
+              <button onClick={() => setZoom(z => Math.min(4, z + 0.25))} aria-label={t('projectZoomIn')} title={t('projectZoomIn')}>
                 <ZoomIn size={18} />
               </button>
               <button onClick={() => updateFullscreen(value => !value)} aria-label={fullscreen ? t('exitFullscreen') : t('openFull')} title={fullscreen ? t('exitFullscreen') : t('openFull')}>
@@ -1579,7 +1573,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button onClick={() => { setAdjustOpen(true); setMobileImageEditing(false); }} disabled={recipe.images.length === 0} aria-label={t('adjustImage')} title={t('adjustImage')}>
                 <SlidersHorizontal size={18} />
               </button>
-              <button onClick={() => handleSetThumbnail('image', recipe.images[imageIndex])} disabled={recipe.images.length === 0} aria-label="Set cover" title="Set cover">
+              <button onClick={() => handleSetThumbnail('image', recipe.images[imageIndex])} disabled={recipe.images.length === 0} aria-label={t('setCover')} title={t('setCover')}>
                 <LucideImage size={18} />
               </button>
               {recipe.images.length > 1 && (
@@ -1590,7 +1584,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button onClick={() => addImagesInputRef.current?.click()} disabled={addingImages} aria-label={addingImages ? t('addingImages') : t('addImages')} title={addingImages ? t('addingImages') : t('addImages')}>
                 <ImagePlus size={18} />
               </button>
-              <button className="mobile-edit-action--danger" onClick={() => { setDeleteImageConfirm(true); setMobileImageEditing(false); }} disabled={recipe.images.length === 0} aria-label={t('deleteImage')} title={t('deleteImage')}>
+              <button className="mobile-edit-action--danger" onClick={() => { setMobileImageEditing(false); handleDeleteImage(); }} disabled={recipe.images.length === 0} aria-label={t('deleteImage')} title={t('deleteImage')}>
                 <Trash2 size={18} />
               </button>
             </div>
@@ -1609,6 +1603,8 @@ function cleanReviewDraftText(text) {
 }
 
 function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession, loading, setLoading, onTextJobQueued, onCompleted }) {
+  const { visit } = useApp();
+  const { ask } = useQuestions();
   const [pageIndex, setPageIndex] = useState(0);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -1658,7 +1654,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
       onTextJobQueued?.();
       setSession({ exists: false, queued: true });
     } catch (e) {
-      setError(e.message || t('textVersionGenerateError'));
+      setError(t('textVersionGenerateError'));
     } finally {
       setLoading(false);
     }
@@ -1673,7 +1669,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
       if (moveNext && pageIndex < pages.length - 1) setPageIndex(i => i + 1);
       return updated;
     } catch (e) {
-      setError(e.message || 'Failed to save page');
+      setError(t('reviewSaveFailed'));
       return null;
     } finally {
       setSaving(false);
@@ -1683,19 +1679,20 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
   const pause = async () => {
     if (!session?.id) return;
     await savePage('draft');
+    if (!isCurrent(visit)) return;
     await pauseReviewSession(session.id).catch(() => {});
     onTextJobQueued?.();
   };
 
   const cancel = async () => {
-    if (!session?.id || !window.confirm(t('cancelReviewConfirm'))) return;
+    if (!session?.id || !await ask({ text: t('cancelReviewConfirm'), danger: true })) return;
     setSaving(true);
     try {
       await cancelReviewSession(session.id);
       setSession({ exists: false });
       onTextJobQueued?.();
     } catch (e) {
-      setError(e.message || 'Failed to cancel review');
+      setError(t('projectActionFailed'));
     } finally {
       setSaving(false);
     }
@@ -1704,13 +1701,14 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
   const complete = async () => {
     if (!session?.id) return;
     await savePage('accepted');
+    if (!isCurrent(visit)) return;
     setSaving(true); setError('');
     try {
       await completeReviewSession(session.id);
       const text = await fetchTextVersion(recipeId).catch(() => null);
       onCompleted?.(text);
     } catch (e) {
-      setError(e.message || 'Failed to complete review');
+      setError(t('projectActionFailed'));
     } finally {
       setSaving(false);
     }
@@ -1735,7 +1733,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
       setSession(updated);
       setAssetMode(null);
     } catch (e) {
-      setError(e.message || 'Failed to save asset');
+      setError(t('projectActionFailed'));
     } finally {
       setSaving(false);
     }
@@ -1831,12 +1829,12 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
               <span>{pages.length ? `${t('pdfPage') || 'Page'} ${pageIndex + 1} / ${pages.length}` : t('pdfPage') || 'Page'}</span>
               <strong>{page.page_key}</strong>
             </div>
-            <div className="review-mobile-zoom-controls" aria-label={t('zoom') || 'Zoom'}>
+            <div className="review-mobile-zoom-controls" role="group" aria-label={t('imageControls')}>
               <button
                 type="button"
                 onClick={() => setMobileImageZoom(z => Math.max(0.5, Math.round((z - 0.15) * 100) / 100))}
                 disabled={mobileImageZoom <= 0.5}
-                aria-label={t('zoomOut') || 'Zoom out'}
+                aria-label={t('projectZoomOut')}
               >
                 <ZoomOut size={16} />
               </button>
@@ -1845,7 +1843,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
                 type="button"
                 onClick={() => setMobileImageZoom(z => Math.min(3, Math.round((z + 0.15) * 100) / 100))}
                 disabled={mobileImageZoom >= 3}
-                aria-label={t('zoomIn') || 'Zoom in'}
+                aria-label={t('projectZoomIn')}
               >
                 <ZoomIn size={16} />
               </button>
@@ -1860,7 +1858,7 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
             className="review-mobile-splitter"
             role="separator"
             aria-orientation="horizontal"
-            aria-label={t('resize') || 'Resize panes'}
+            aria-label={t('resizePanes')}
             onPointerDown={startMobileSplitDrag}
             onPointerMove={moveMobileSplitDrag}
           >
@@ -1869,11 +1867,11 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
           <div className="review-text-side" data-recipe-editor-scope>
             <div className="review-page-nav">
               <button className="btn-secondary" data-recipe-leave onClick={goPreviousPage} disabled={pageIndex === 0 || saving}>
-                <ChevronLeft size={15} />{t('previous') || 'Previous'}
+                <ChevronLeft size={15} />{t('previousPage')}
               </button>
               <span>{page.page_key}</span>
               <button className="btn-secondary" data-recipe-leave onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving}>
-                {t('next') || 'Next'}<ChevronRight size={15} />
+                {t('nextPage')}<ChevronRight size={15} />
               </button>
             </div>
             <div className="review-source-pair">
@@ -1917,15 +1915,15 @@ function ReviewSessionPanel({ t, recipe, recipeId, language, session, setSession
         </div>
       )}
       {page && (
-        <div className="review-mobile-page-nav" aria-label={t('pageNavigation') || 'Page navigation'}>
-          <button data-recipe-leave onClick={goPreviousPage} disabled={pageIndex === 0 || saving} aria-label={t('previous') || 'Previous'}>
+        <div className="review-mobile-page-nav" role="group" aria-label={t('pageNavigation')}>
+          <button data-recipe-leave onClick={goPreviousPage} disabled={pageIndex === 0 || saving} aria-label={t('previousPage')}>
             <ChevronLeft size={18} />
           </button>
           <span>
             {pages.length ? `${t('pdfPage') || 'Page'} ${pageIndex + 1} / ${pages.length}` : t('pdfPage') || 'Page'}
             {page.page_key ? ` · ${page.page_key}` : ''}
           </span>
-          <button data-recipe-leave onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving} aria-label={t('next') || 'Next'}>
+          <button data-recipe-leave onClick={goNextPage} disabled={pageIndex >= pages.length - 1 || saving} aria-label={t('nextPage')}>
             <ChevronRight size={18} />
           </button>
         </div>
@@ -1973,6 +1971,7 @@ function ReviewAssetModal({ t, mode, imageSrc, onClose, onSave }) {
     y: Math.max(0, Math.min(100, Number(point.y))),
   });
 
+  const dirty = useDirty([title, points, cols, rows, gridLineWidth]);
   const pointOrder = ['tl', 'tr', 'br', 'bl'];
   const bounds = pointOrder.reduce((acc, key) => ({
     minX: Math.min(acc.minX, points[key].x),
@@ -2083,8 +2082,8 @@ function ReviewAssetModal({ t, mode, imageSrc, onClose, onSave }) {
   };
 
   return (
-    <div className="review-asset-overlay" onClick={onClose}>
-      <div className="review-asset-modal" onClick={e => e.stopPropagation()}>
+    <Dialog label={mode === 'legend' ? t('cropLegend') : t('insertDiagram')} overlay="review-asset-overlay" className="review-asset-modal" onClose={onClose} dirty={dirty}>
+      {close => <>
         <div className="review-asset-head">
           <div>
             <h3>{mode === 'legend' ? t('cropLegend') : t('insertDiagram')}</h3>
@@ -2100,7 +2099,7 @@ function ReviewAssetModal({ t, mode, imageSrc, onClose, onSave }) {
             >
               <SlidersHorizontal size={18} />
             </button>
-            <button className="modal-close" onClick={onClose}><X size={20} /></button>
+            <button className="modal-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
           </div>
         </div>
         <div className={`review-asset-body ${controlsOpen ? 'controls-open' : 'controls-closed'}`}>
@@ -2186,15 +2185,16 @@ function ReviewAssetModal({ t, mode, imageSrc, onClose, onSave }) {
           </div>
         </div>
         <div className="review-asset-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn-secondary" onClick={close}>{t('cancel')}</button>
           <button className="btn-primary" onClick={save}>{t('saveChanges')}</button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }
 
 function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, textVersion, setTextVersion, loading, setLoading, onTextJobQueued, onReviewReady, panelRef, onPanelScroll }) {
+  const { ask } = useQuestions();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -2256,7 +2256,7 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
   }, [aiEnabled, saved, refreshGenerationState]);
 
   const generate = async () => {
-    if (textVersion?.exists && !window.confirm(t('regenerateTextConfirm'))) return;
+    if (textVersion?.exists && !await ask({ text: t('regenerateTextConfirm') })) return;
     setLoading(true); setError('');
     try {
       const result = await createTextVersionJob(recipeId, language);
@@ -2264,7 +2264,7 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
       onTextJobQueued?.();
       await refreshGenerationState();
     } catch (e) {
-      setError(e.message || t('textVersionGenerateError'));
+      setError(t('textVersionGenerateError'));
     } finally {
       setLoading(false);
     }
@@ -2462,13 +2462,13 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
             key={thumbCacheBust || recipe.thumbnail_version || 'initial'}
             className="viewer-cover-thumb"
             src={thumbnailUrl(recipeId, thumbCacheBust || recipe.thumbnail_version)}
-            alt="Cover"
+            alt=""
           />
-          {thumbSet && <div className="viewer-cover-badge">✓ Cover updated!</div>}
+          {thumbSet && <div className="viewer-cover-badge" role="status">{t('coverSet')}</div>}
         </div>
       )}
 
-      <h1 className="viewer-title">{recipe.title}</h1>
+      <h2 className="viewer-title">{recipe.title}</h2>
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
       {recipe.details && <DetailsList value={recipe.details} />}
       {recipe.missing_fonts?.length > 0 && <p className="project-note">{fill(t('missingFonts'), { names: recipe.missing_fonts.join(', ') })}</p>}
@@ -2519,6 +2519,7 @@ function EditModal({ t, recipe, onClose, onSaved }) {
   const [stated, setStated]         = useState(recipe.details);
   const [error, setError]           = useState('');
   const [saving, setSaving]         = useState(false);
+  const dirty = useDirty([title, description, selCats, selTags, stated]);
 
   const handleSave = async () => {
     if (!title.trim()) return;
@@ -2541,19 +2542,19 @@ function EditModal({ t, recipe, onClose, onSaved }) {
   };
 
   return (
-    <div className="modal-overlay modal-overlay--bottom-mobile" onClick={onClose}>
-      <div className="edit-modal" onClick={e => e.stopPropagation()}>
+    <Dialog label={t('editRecipeTitle')} overlay="modal-overlay modal-overlay--bottom-mobile" className="edit-modal" onClose={onClose} dirty={dirty} busy={saving}>
+      {close => <>
         <div className="modal-header">
           <h3>{t('editRecipeTitle')}</h3>
-          <button className="modal-close" onClick={onClose}><X size={20} /></button>
+          <button className="modal-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
         </div>
         <div className="modal-body">
-          <label className="form-label">{t('recipeNameLabel')} *</label>
-          <input className="form-input" value={title} onChange={e => setTitle(e.target.value)}
+          <label className="form-label" htmlFor="edit-title">{t('recipeNameLabel')} *</label>
+          <input id="edit-title" className="form-input" value={title} onChange={e => setTitle(e.target.value)}
             placeholder={t('recipeNamePlaceholder')} />
 
-          <label className="form-label">{t('notesLabel')}</label>
-          <textarea className="form-input form-textarea" value={description}
+          <label className="form-label" htmlFor="edit-notes">{t('notesLabel')}</label>
+          <textarea id="edit-notes" className="form-input form-textarea" value={description}
             onChange={e => setDesc(e.target.value)} placeholder={t('notesPlaceholder')} rows={3} />
 
           <TaxonomyField
@@ -2576,12 +2577,12 @@ function EditModal({ t, recipe, onClose, onSaved }) {
           {error && <p className="project-error" role="alert">{error}</p>}
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn-secondary" onClick={close} disabled={saving}>{t('cancel')}</button>
           <button className="btn-primary" onClick={handleSave} disabled={saving || !title.trim()}>
             {saving ? t('saving') : t('saveChanges')}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </Dialog>
   );
 }

@@ -2,8 +2,7 @@
 
 Every function here is owner-only: the owner is the signed-in user, and anyone
 else, administrators included, gets the same 404 as for an unknown project.
-Administrators can still tidy up project records through the older
-/api/recipes/{id}/sessions routes, which never expose progress.
+The older /api/recipes/{id}/sessions routes follow the same rule.
 """
 import hashlib
 import json

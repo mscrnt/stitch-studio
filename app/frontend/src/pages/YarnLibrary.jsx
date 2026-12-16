@@ -58,7 +58,7 @@ export default function YarnLibrary({ onYarnClick }) {
     setLoading(true); setError(null);
     try {
       setYarns(await fetchYarns({ search, field: searchField, filterWoolType, filterSeller }));
-    } catch (e) { setError('Could not load yarns.'); }
+    } catch (e) { setError(t('projectActionFailed')); }
     finally { setLoading(false); }
   }, [search, searchField, filterWoolType, filterSeller]);
 
@@ -85,6 +85,7 @@ export default function YarnLibrary({ onYarnClick }) {
   return (
     <div className="library yarn-library">
       <CollectionToolbar
+        title={t('yarnLibraryTitle')}
         searchValue={search}
         onSearchChange={setSearch}
         placeholder={searchField
@@ -101,13 +102,15 @@ export default function YarnLibrary({ onYarnClick }) {
             type="button"
             className={`collection-filter-btn ${filtersOpen || (hasActiveFilters && (filterWoolType || filterSeller)) ? 'active' : ''}`}
             onClick={() => setFiltersOpen(o => !o)}
+            aria-label={t('filters')}
+            aria-expanded={filtersOpen}
           >
             <SlidersHorizontal size={18} />
             <span>{t('yarnFilters')}</span>
             {(filterWoolType || filterSeller) && <span className="collection-filter-badge" />}
           </button>
         )}
-        viewOptions={Object.entries(GRID_SIZES).map(([key, cfg]) => ({ key, label: key, icon: cfg.icon }))}
+        viewOptions={Object.entries(GRID_SIZES).map(([key, cfg]) => ({ key, label: t({ small: 'gridSmall', medium: 'gridMedium', large: 'gridLarge' }[key]), icon: cfg.icon }))}
         viewValue={gridSize}
         onViewChange={setGridSize}
       >
@@ -117,7 +120,7 @@ export default function YarnLibrary({ onYarnClick }) {
 
               {allWoolTypes.length > 0 && (
                 <div className="filter-group">
-                  <label className="filter-label">{t('filterWoolType')}</label>
+                  <span className="filter-label">{t('filterWoolType')}</span>
                   <div className="filter-pills">
                     <button className={`pill ${!filterWoolType ? 'pill-active' : ''}`} onClick={() => setFilterWoolType('')}>
                       {t('all')}
@@ -137,7 +140,7 @@ export default function YarnLibrary({ onYarnClick }) {
 
               {allSellers.length > 0 && (
                 <div className="filter-group">
-                  <label className="filter-label">{t('filterSeller')}</label>
+                  <span className="filter-label">{t('filterSeller')}</span>
                   <div className="filter-pills">
                     <button className={`pill ${!filterSeller ? 'pill-active' : ''}`} onClick={() => setFilterSeller('')}>
                       {t('all')}
@@ -184,7 +187,7 @@ export default function YarnLibrary({ onYarnClick }) {
           ))}
         </div>
       ) : error ? (
-        <div className="library-empty"><p className="library-empty-icon">⚠️</p><p className="library-empty-title">{error}</p></div>
+        <div className="library-empty" role="alert"><p className="library-empty-title">{error}</p><button className="library-empty-btn" onClick={loadYarns}>{t('saveRetryNow')}</button></div>
       ) : yarns.length === 0 ? (
         <div className="library-empty">
           <p className="library-empty-icon">🧵</p>
@@ -222,7 +225,7 @@ function YarnCard({ yarn, onClick }) {
     <button className="recipe-card yarn-card-item fade-in" onClick={onClick}>
       <div className="recipe-card-thumb">
         {yarn.image_path && !imgError ? (
-          <img src={yarnImageUrl(yarn.id)} alt={yarn.name} loading="lazy" onError={() => setImgError(true)} />
+          <img src={yarnImageUrl(yarn.id)} alt="" loading="lazy" onError={() => setImgError(true)} />
         ) : (
           <div className="recipe-card-no-thumb">🧵</div>
         )}

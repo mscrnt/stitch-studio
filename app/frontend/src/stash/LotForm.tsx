@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { ImagePlus, ScanBarcode, Trash2 } from 'lucide-react';
+import { useDirty } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { ApiError } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
@@ -20,6 +21,7 @@ const MEASURES = ['skein_weight', 'skein_length', 'gauge_stitches', 'gauge_rows'
 const SUGGESTED = ['name', 'brand', 'colour', 'fibre', 'weight_class', 'skein_weight', 'skein_length', 'hook_size', 'barcode'] as const;
 /** What another lot of the same product shares with this one. The rest, like its dye lot, has to be looked at. */
 const SHARED = ['name', 'brand', 'colour', 'fibre', ...MEASURES, 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id', 'barcode', 'barcode_type'];
+const CATEGORY: Record<LotType, string> = { yarn: '', tool: 'hook', supply: 'stuffing' };
 const PRICE = /^\d{1,9}([.,]\d{1,2})?$/;
 
 /** Adds a lot, or changes how one is described. Its quantity changes through the stock actions only. */
@@ -35,7 +37,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   const [{ values, taken }, setForm] = useState<{ values: Record<string, string>; taken: string[] }>(() => ({ taken: [], values: Object.fromEntries(
     [...TEXTS, ...MEASURES, 'price', 'currency', 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id', 'barcode_type']
       .map(key => [key, String((lot ?? (SHARED.includes(key) ? like : undefined))?.[key as keyof Lot]
-        ?? (key === 'barcode' ? barcode?.digits : key === 'barcode_type' ? barcode?.type : undefined) ?? '')])) }));
+        ?? (key === 'barcode' ? barcode?.digits : key === 'barcode_type' ? barcode?.type : key === 'category' ? CATEGORY[first] : undefined) ?? '')])) }));
   const [link, setLink] = useState(lot?.product?.url ?? like?.product?.url ?? '');
   const [page, setPage] = useState<Page | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
@@ -55,9 +57,8 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   const chooseType = (next: LotType) => {
     setType(next);
     setUnit(next === 'yarn' ? 'skein' : 'each');
-    write({ category: next === 'tool' ? 'hook' : next === 'supply' ? 'stuffing' : '' });
+    write({ category: CATEGORY[next] });
   };
-  useEffect(() => { if (!lot && !like && first !== 'yarn') chooseType(first); }, []);
 
   const chooseLabel = (id: string) => {
     const label = labels.find(item => item.id === id);
@@ -101,6 +102,8 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   const wrong = measures.some(key => values[key]!.trim() && !isAmount(values[key]!, 'g')) || (values.price!.trim() && !PRICE.test(values.price!.trim()))
     || Boolean(values.price!.trim()) !== Boolean(values.currency) || (!lot && quantity.trim() && !isAmount(quantity, unit, true));
 
+  const dirty = useDirty([type, unit, quantity, values, link, picture]);
+
   const submit = async () => {
     const body: Record<string, unknown> = {
       category: type === 'yarn' ? '' : values.category, unit, price: plain(values.price!) || null, currency: values.currency || null,
@@ -125,7 +128,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   const label = labels.find(item => item.id === values.yarn_id);
 
   return (
-    <FormDialog title={t(lot ? 'stashEdit' : 'stashAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} error={error} wide
+    <FormDialog title={t(lot ? 'stashEdit' : 'stashAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error} wide
       disabled={!values.name!.trim() || Boolean(wrong)} onSubmit={() => void submit()} onClose={onClose}>
       {!lot && (
         <div className="projects-filter stash-types" role="group" aria-label={t('stashType')}>
