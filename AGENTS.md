@@ -9,7 +9,8 @@ protocol `chat-handoff/1` and runtime `.agent-handoff/`.
 
 ## Product engineering
 
-Read docs/PROJECT_STATE.md and the current ticket first; retrieve only relevant
+Read docs/PROJECT_STATE.md and the current ticket in docs/tickets/ first. Both are
+local, ignored files: never stage them or link to them. Retrieve only relevant
 sections of docs/PROJECT_SPEC.md and ARCHITECTURE.md. ROADMAP.md is the backlog.
 Codex owns requirements, architecture, prioritization and independent review;
 Claude implements assigned tickets and tests. Do not change approved architecture

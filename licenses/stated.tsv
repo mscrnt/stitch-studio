@@ -1,0 +1,6 @@
+item	license	stated_in	checksum	people
+alpine/alpine-base	MIT	APKBUILD	git-blob-sha1:0f4cb99560e69e1c60c568a84a4368ac6af362ca	Maintainer: Natanael Copa <ncopa@alpinelinux.org>
+alpine/alpine-baselayout	GPL-2.0-only	APKBUILD	git-blob-sha1:d79c198a0a923f2781242b9553afaecd65d95afc	Contributor: Sören Tempel <soeren+alpine@soeren-tempel.net>; Maintainer: Natanael Copa <ncopa@alpinelinux.org>
+alpine/alpine-keys	MIT	APKBUILD	git-blob-sha1:ce73c58e12d1687ca50e27c962c159aaf99e6180	Maintainer: Natanael Copa <ncopa@alpinelinux.org>
+alpine/krb5-conf	MIT	APKBUILD	git-blob-sha1:3e7dd9db30e63ba3d52d393acfa88d8bef35703e	Maintainer: Natanael Copa <ncopa@alpinelinux.org>
+rust/wit-bindgen-rt-0.39.0	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	Cargo.toml	sha256:3afc3d79b7c8dc63f0c9bc2c795f4f7dbca85807618636a4b594524ed20d53ed	

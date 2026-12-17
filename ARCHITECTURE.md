@@ -2,7 +2,7 @@
 
 Status: approved engineering direction, 2026-12-15. Product requirements are in
 [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Implementation status is tracked in
-[ROADMAP.md](ROADMAP.md) and [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
+[ROADMAP.md](ROADMAP.md) and [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 
 ## ADR-001: foundation and deployment
 
@@ -354,7 +354,7 @@ with notice/source distribution material for the shipped image. Configure the
 existing Cloudflare tunnel only after owner authorization; ST-007 prepares
 instructions and disposable proxy tests, not real public routing. Native iPhone
 packaging remains ST-106 with a configurable HTTPS server URL. Detailed package
-acceptance and platform limits are in docs/tickets/ST-007.md.
+acceptance and platform limits are in docs/DEPLOYMENT.md and docs/RELEASE_READINESS.md.
 
 ## ADR-011: project privacy and independent release work
 
@@ -371,17 +371,16 @@ authorized managed backups; ordinary browsing is a different capability.
 
 Use actual project statuses consistently across compatibility and new screens.
 Dirty forms cannot silently discard typed work; keyboard focus, contrast and
-phone controls are release requirements, not optional polish. ST-008.md records
-the accepted preflight findings and acceptance checks.
+phone controls are release requirements, not optional polish.
 
 ST-007's functional packaging revision 2 has passed independent review for its
 code/doc corrections, but its source/license collection still needs the owner's
 explicit authorization after an automatic rejection. Do not bypass it or mark
 the ticket/release complete. To continue independent authorized work, ST-008 may
-proceed atop the preserved ST-007-r2 working snapshot on main at 2648b40, before
+proceed atop the preserved ST-007-r2 working snapshot on main at 5501070, before
 the packaging commit. This supersedes commit-first sequencing in the earlier
-ST-008 planning. Codex saved the complete baseline and source archive under
-.agent-handoff/codex/reviews/ST-008/; Claude must preserve the packaging changes,
+ST-008 planning. Codex saved the complete baseline and source archive outside
+the repository; Claude must preserve the packaging changes,
 disclose overlap, and submit a snapshot delta plus the Git-base diff. No commit
 is requested until the combined reviewed state receives a specific finalization
 assignment. Owner acceptance, production changes and publishing stay separate.
@@ -390,7 +389,7 @@ source collector remains a distinct pending permission.
 
 Subsequent resolution: the owner explicitly authorized that collector, it ran
 through an allowed normal permission prompt, and source/notice corrections were
-reviewed in ST-008 revision 3. The combined ST-007/ST-008 local commit c6db863
+reviewed in ST-008 revision 3. The combined ST-007/ST-008 local commit 87c74ba
 was independently verified against all 916 approved file hashes. Distribution
 limitations and owner release approval remain separate from implementation.
 

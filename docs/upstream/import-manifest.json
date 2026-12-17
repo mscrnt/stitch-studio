@@ -50,7 +50,7 @@
    "blob": "ec41a1d8205edea9968d19eab05c8ce5b03bdf0e",
    "destination": ".env.example",
    "source_sha256": "768cfa7f1b14b3a770b887b5345584afaa67231d8aa27b7e34d3adf7ce4ccd6a",
-   "local_sha256": "65afbde01de9deab88c5b25c6076596fc999548d21cc18854fc2f4b02f278d84",
+   "local_sha256": "576ebe78b580ce35c8f1446621cd57aefcfa0aa4aa5377ccd90769c349a6f32d",
    "status": "modified"
   },
   {
@@ -74,7 +74,7 @@
    "blob": "e203e111fd0f92caab32b6849f80b06f9a5adfa9",
    "destination": "Dockerfile",
    "source_sha256": "aa0bf8e8596d7b1bcb375ba0b95347ac6ec0d4aaaa90375fffd37e39395646b8",
-   "local_sha256": "de594c1fe583ac695fbb599d3484f29ebe6307a9b81a6401192928f80619acc1",
+   "local_sha256": "df0bd2856c5e27c08eeb9e184e68a016be712d219512d6873cc13c20f4a5b27c",
    "status": "modified"
   },
   {
@@ -1682,7 +1682,7 @@
    "blob": "c8ecff0b41b2888cfe9922bbf9b947cbad92c3b5",
    "destination": "docker-compose.yml",
    "source_sha256": "ce89d8522a7b8930e5b9ada7456ff16108c8ee457ca1fe055ed668f41bc526ee",
-   "local_sha256": "1aa55ec7c2330e189906ce1b98927f3d688605c6f8431e2397a443c558f2ae91",
+   "local_sha256": "90eb9b0696039ac11ee8cfaeeee5c16112c99ee651d7ccefd9f0a71ea63ea658",
    "status": "modified"
   },
   {

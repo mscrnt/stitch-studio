@@ -1,6 +1,7 @@
 """Checks the image as a package: how it starts, stops, updates, sits behind a proxy, and what it contains.
 
-    python scripts/check_package.py IMAGE [--part NAME] [--before IMAGE] [--backup IMAGE] [--port 18500] [--output DIR]
+    python scripts/check_package.py IMAGE [--part NAME] [--before IMAGE] [--backup IMAGE] [--licenses DIR] [--revision COMMIT]
+                                    [--port 18500] [--output DIR]
 
 Every container runs with the options that Unraid would make of templates/stitch-studio.xml, on
 volumes and names made for this run, which are removed afterwards. Nothing else is touched. The
@@ -14,6 +15,8 @@ parts run at the same time, each on ports of its own:
     proxy     https in front, headers that a visitor made up, and what shared caches may keep
 
 The two older images are built from their commits, see README.md. Without them their parts are left out.
+--licenses is the folder of notices that the image was built with, if it is not the one in the repository, and --revision the
+commit that the image has to name as its source.
 """
 import argparse
 import hashlib
@@ -37,7 +40,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "app/backend/tests"))
+sys.path[:0] = [str(ROOT / "app/backend/tests"), str(ROOT / "scripts")]
+import third_party  # noqa: E402
 from test_stitch_foundation import tiny_pdf  # noqa: E402
 
 TEMPLATE = ROOT / "templates/stitch-studio.xml"
@@ -337,40 +341,36 @@ def wait_for_backup(admin):
 
 # ── What scripts/third_party.py collected ───────────────────────────────────
 
-# Looked for, and not there: their sources have no notice. The full text of the license that each one names is in spdx/.
-WITHOUT_NOTICE = {"alpine/alpine-base", "alpine/alpine-baselayout", "alpine/alpine-keys", "alpine/ca-certificates", "alpine/krb5-conf",
-                  "rust/wit-bindgen-rt-0.39.0"}
-LINKS = {"alpine/alpine-baselayout/alpine-baselayout.post-upgrade"}   # the only one in the recipes of this image
-WITH_RUST = ("bcrypt", "cryptography", "pydantic_core", "watchfiles")
-
-
 def check_sources(files, rows):
     """The notices and the list of sources belong to exactly the packages of this image."""
-    head, *lines = files["licenses/sources.tsv"].decode().splitlines()
-    sources = {}
-    for row in (dict(zip(head.split("\t"), line.split("\t"))) for line in lines):
+    sources, inputs, stated = (third_party.table(files[f"licenses/{name}"]) for name in third_party.LISTS)
+    beside, problems = {}, []
+    for row in sources:
         true(re.fullmatch(r"git-blob-sha1:[0-9a-f]{40}|sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128}", row["checksum"]) and row["address"].startswith("https://"),
              f"{row['item']}: {row['name']} has no usable checksum or address")
-        sources.setdefault(row["item"], []).append(row)
+        beside.setdefault(row["item"], {})[row["name"]] = row
+    third_party.check_image(rows, beside, problems)
+    equal(problems, [], "sources that do not belong to this image")
+    equal([row for row in inputs if row["item"] not in beside], [], "build inputs without a source")
     # A link in a recipe is complete with its name and its target, and the list has both. Its checksum is that of the target as text.
-    links = [(row, sources[row["item"]]) for group in sources.values() for row in group if row["mode"] == "120000" or row["link"]]
-    for row, beside in links:
-        target = row["link"].encode()
-        true(row["mode"] == "120000" and row["checksum"] == f"git-blob-sha1:{hashlib.sha1(b'blob %d' % len(target) + bytes(1) + target, usedforsecurity=False).hexdigest()}"
-             and any(other["name"] == row["link"] and other["mode"] in ("100644", "100755") for other in beside), f"{row['item']}: the link {row['name']} cannot be made again")
-    equal({f"{row['item']}/{row['name']}" for row, _ in links}, LINKS, "links in the recipes")
-    recipes = {re.fullmatch(r"\S+/tree/([0-9a-f]{40}) \((\S+)\)", row["source"]).groups() for row in rows if row["kind"] == "alpine"}
-    equal({item for item in sources if item.startswith("alpine/")}, {f"alpine/{origin}" for _, origin in recipes}, "Alpine recipes with sources")
-    for commit, origin in recipes:
-        true(any(row["name"] == "APKBUILD" and f"/{commit}/" in row["address"] for row in sources[f"alpine/{origin}"]), f"the sources of {origin} are from another version")
-    versions = {row["name"].replace("-", "_"): row["version"] for row in rows if row["kind"] == "python"}
-    equal({row["name"].replace("-", "_") for name in WITH_RUST for row in sources[f"python/{name}"]}, {f"{name}_{versions[name]}.tar.gz" for name in WITH_RUST}, "packages with Rust")
-    base = next(row for row in rows if row["kind"] == "base")
-    equal(f"{sources['cpython'][0]['address']} {sources['cpython'][0]['checksum']}", base["source"], "the source of Python")
+    links = {f"{row['item']}/{row['name']}": row["link"] for row in sources if row["mode"] == "120000" or row["link"]}
+    for name, target in links.items():
+        item, _, link = name.rpartition("/")
+        true(beside[item][link]["mode"] == "120000" and beside[item][link]["checksum"] == f"git-blob-sha1:{third_party.digest('git', target.encode())}"
+             and beside[item].get(target, {}).get("mode") in ("100644", "100755"), f"the link {name} cannot be made again")
+    # What has no notice in its source is named, with its license in the words of the source, and the text of that license is there.
     folders = {name.removeprefix("licenses/").rsplit("/", 1)[0] for name, content in files.items() if content and name.startswith("licenses/")}
-    equal({item for item in sources if item.startswith(("alpine/", "rust/", "gcc/")) and item not in folders}, WITHOUT_NOTICE, "parts without a notice")
-    return {"source_files_listed": len(lines), "links": {f"{row['item']}/{row['name']}": row["link"] for row, _ in links}, "alpine_recipes": len(recipes), "rust_libraries": sum(item.startswith("rust/") for item in sources),
-            "gcc_versions": sorted(item for item in sources if item.startswith("gcc/")), "no_notice_in_the_source": sorted(WITHOUT_NOTICE)}
+    equal({item for item in beside if item.startswith(("alpine/", "rust/", "gcc/")) and item not in folders}, {row["item"] for row in stated}, "parts without a notice")
+    for row in stated:
+        for term in terms_of(row["license"]):
+            true(files.get(f"licenses/spdx/{term}.txt"), f"the text of {term} is missing, for {row['item']}")
+    count = lambda kind: sum(item.startswith(kind) for item in beside)
+    return {"source_files_listed": len(sources), "links": links, "alpine_recipes": count("alpine/"), "rust_libraries": count("rust/"), "recipes_only_for_building": count("build/"),
+            "gcc_versions": sorted(item for item in beside if item.startswith("gcc/")), "no_notice_in_the_source": {row["item"]: row["license"] for row in stated}}
+
+
+def terms_of(expression):
+    return [term for term in re.split(r" (?:AND|OR|WITH) |[()]", expression) if term]
 
 
 # ── The parts ────────────────────────────────────────────────────────────────
@@ -382,6 +382,9 @@ def check_image(image, options, port):
     true("org.opencontainers.image.licenses" not in config["Labels"], "no single license is true for the whole image")
     true("/licenses" in config["Labels"]["org.opencontainers.image.description"], "the description has to name /licenses")
     true(not any("STITCH_AI_ENABLED" in line for line in config["Env"]), "AI has to be off")
+    if options.revision:
+        named = {key: config["Labels"].get(f"org.opencontainers.image.{key}") for key in ("source", "revision")}
+        equal(named, {"source": ET.parse(TEMPLATE).findtext("Project"), "revision": options.revision}, "the source that the image names")
     layers = [line for line in docker("history", "--format", "{{.Size}}", image).stdout.split() if line != "0B"]
     true(len(layers) <= 2, f"deleted files can be hidden in {len(layers)} layers")
 
@@ -395,15 +398,15 @@ def check_image(image, options, port):
     equal([name for name in files if name.rsplit("/", 1)[-1] in tools and not name.startswith("licenses/") or "/ensurepip/" in name or "/reportlab/fonts/" in name], [], "things the app does not need")
     equal([name for name in files if name.startswith("app/backend/tests") or name.endswith((".env", ".db"))], [], "tests or data")
     compared = 0
-    for source in sorted((*(ROOT / "app/backend").rglob("*"), *(ROOT / "licenses").rglob("*"), ROOT / "entrypoint.sh")):
-        inner = source.relative_to(ROOT).as_posix()
+    originals = {path.relative_to(ROOT).as_posix(): path for path in (*(ROOT / "app/backend").rglob("*"), ROOT / "entrypoint.sh")}
+    originals |= {f"licenses/{path.relative_to(options.licenses).as_posix()}": path for path in options.licenses.rglob("*")}
+    for inner, source in sorted(originals.items()):
         if source.is_file() and "/tests/" not in inner and "__pycache__" not in inner and not inner.endswith("fix_oversized_pdf_thumbnails.py"):
             true(files.get(inner) == source.read_bytes(), f"{inner} in the image is not the one in the sources")
             compared += 1
     true(files["licenses/LICENSE"] == files["app/LICENSE"] == (ROOT / "LICENSE").read_bytes(), "the app's own license")
 
-    head, *lines = files["licenses/inventory.tsv"].decode().splitlines()
-    rows = [dict(zip(head.split("\t"), line.split("\t"))) for line in lines]
+    rows = third_party.table(files["licenses/inventory.tsv"])
     listed = {kind: {row["name"]: row["version"] for row in rows if row["kind"] == kind} for kind in ("alpine", "python", "npm", "base")}
     script = "cat /usr/lib/apk/db/installed 2>/dev/null || cat /lib/apk/db/installed"
     installed = [{line[0]: line[2:] for line in block.splitlines() if line[1:2] == ":"}
@@ -418,7 +421,7 @@ def check_image(image, options, port):
         else:
             equal(row["kind"], "alpine", f"{row['name']} has no notice, and its kind")
         if row["kind"] == "alpine":
-            for term in re.split(r" (?:AND|OR|WITH) ", row["license"]):
+            for term in terms_of(row["license"]):
                 true(files.get(f"licenses/spdx/{term}.txt") or term in ("Public Domain", "Public-Domain"), f"the text of {term} is missing, for {row['name']}")
     collected = check_sources(files, rows)
     true({"poppler", "cairo", "busybox"} <= set(listed["alpine"]) and {"zxing-wasm", "react", "lucide-react", "@fontsource/dm-sans"} <= set(listed["npm"]), "the list is not complete")
@@ -774,8 +777,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image")
     parser.add_argument("--part", action="append", choices=PARTS)
-    parser.add_argument("--before", help="image of commit 907daab")
-    parser.add_argument("--backup", help="image of commit 2648b40")
+    parser.add_argument("--before", help="image of commit d7e26df (ST-005)")
+    parser.add_argument("--backup", help="image of commit 5501070 (ST-006)")
+    parser.add_argument("--licenses", type=Path, default=ROOT / "licenses", help="the notices that the image was built with")
+    parser.add_argument("--revision", help="the full commit that the image names as its source")
     parser.add_argument("--port", type=int, default=18500, help="the first of 60 ports")
     parser.add_argument("--subnet", default="10.213.77.0/28", help="an unused network for the proxy")
     parser.add_argument("--output", type=Path, default=Path("package-output"))

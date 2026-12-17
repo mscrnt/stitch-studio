@@ -3,8 +3,8 @@
 services:
   app:
     build: .
-    # The name that a build gets, or the name of an image that was loaded with "docker load". An image that is
-    # not here is built. It is published nowhere, so it is never downloaded.
+    # The name that a build gets, or the name of an image that is already here, from "docker pull" or "docker load".
+    # An image that is not here is built. Nothing is downloaded instead, so a typing mistake cannot start another version.
     image: ${STITCH_IMAGE:-stitch-studio:local}
     pull_policy: never
     restart: unless-stopped

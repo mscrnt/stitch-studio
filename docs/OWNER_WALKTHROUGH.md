@@ -14,7 +14,7 @@ and this page will grow with them. The final yes to the release comes after that
 ## Before you begin
 
 Start an empty copy that only this computer can reach. `stitch-studio:st009a-rc1` is the image to try; build or load it
-first ([DEPLOYMENT.md](DEPLOYMENT.md#1-build-the-image-and-bring-it-to-the-server)).
+first ([DEPLOYMENT.md](DEPLOYMENT.md#1-get-the-image)).
 
 ```sh
 docker run -d --name stitch-preview \
@@ -25,7 +25,7 @@ docker run -d --name stitch-preview \
 
 Open <http://localhost:18110>. Its data is in a volume of its own, so it touches no other installation.
 `localhost` counts as a secure address, so the camera and offline use work there too. A phone needs `https`
-([DEPLOYMENT.md](DEPLOYMENT.md#4-an-https-address-through-the-cloudflare-tunnel)).
+([DEPLOYMENT.md](DEPLOYMENT.md#4-an-https-address)).
 
 When you are done, this deletes the copy and everything in it:
 
@@ -143,7 +143,7 @@ docker rm -f stitch-rehearsal && docker volume rm stitch-rehearsal-data
 rm backup.zip
 ```
 
-Installing on Unraid, the address through the tunnel, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
+Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these
 
@@ -152,7 +152,7 @@ No program can do them, and nobody has done them yet:
 - On the iPhone that will be used, at the `https` address: **Share → Add to Home Screen** in Safari. Then sign in, scan a real yarn label with the camera, keep a project offline,
   and count in airplane mode.
 - The timer on that iPhone: start it, lock the phone for a while, and see whether the time or the question is right. And a photo taken with its camera.
-- The same address from outside your home, and whether `auth.log` shows the visitor's address and not the tunnel's.
+- The same address from outside your home, and whether `auth.log` shows the visitor's address and not the proxy's.
 - The installation on your Unraid server, a restart of the server, and a backup kept on another disk.
 - Whether the starters work up as written. Only somebody who has made one can say so.
 - Whether it is pleasant to use while crocheting.

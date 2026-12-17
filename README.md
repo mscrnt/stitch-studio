@@ -5,8 +5,9 @@ count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
 **Status: being prepared for one household, not complete.** Some [project and workbench features](docs/RELEASE_READINESS.md#still-to-be-built-before-the-release)
-are still to be built. What exists was tested in containers, not yet on real phones or a server. It is not
-released, deployed or approved for public exposure. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
+are still to be built. What exists was tested in containers, not yet on real phones or a server. The images that
+GitHub builds are interim versions for trying it, not the finished release: everybody with an account still
+[shares the pattern library, the stock and the shopping list](#people). Wait with your real data until each person has their own. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
 [walkthrough](docs/OWNER_WALKTHROUGH.md) to try it, and the [limitations](#current-limitations).
 
 ## Run it
@@ -26,7 +27,7 @@ it. By default the app is reachable only from the same computer; set
 `STITCH_BIND=0.0.0.0` to use it from a phone on your home network. Offline use on
 a phone, and scanning with its camera, also need [https](#use-without-a-connection).
 
-For Unraid, an image that was built elsewhere, updates and an address through a Cloudflare tunnel, see
+For Unraid, the images that GitHub builds, updates and an `https` address, see
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 | Task | Command |
@@ -89,6 +90,9 @@ adds people, makes them administrators or members, and turns accounts off and on
 - **Everybody shares** the patterns, the stock and the shopping list. **Projects, notes,
   imports that are still waiting and your copies of [Community patterns](#community-patterns) are
   private**, also from administrators.
+- This is how the present version works, and it is going to change: patterns, stock, tools and the shopping list will
+  belong to one person, and nothing will be shared unless somebody chooses to ([ST-009C in the roadmap](ROADMAP.md)).
+  Until then, give an account only to people who may see and change all of that.
 - A new person gets a temporary password. It is shown once, works for 24 hours, and opens
   only the page to choose an own password. Give it to the person directly. The app never
   sends a password by email.
@@ -146,7 +150,7 @@ before it counts as good.
   shows which. An older good backup may still have them.
 
 **Check** shows what is in a backup and whether it could be restored. For a large file, a proxy
-such as Cloudflare may refuse the upload or stop waiting. Then check it on the server, as a file that
+in front of the app may refuse the upload or stop waiting. Then check it on the server, as a file that
 only the app's user can read ([step 1 below](#restore-a-backup)):
 
 ```sh
@@ -460,14 +464,23 @@ python scripts/smoke_compose.py --suite progress --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
-version and back, a pretend tunnel, and the licenses inside. It takes about a minute and uses the options of the Unraid
+version and back, a pretend proxy, and the licenses inside. It takes about a minute and uses the options of the Unraid
 template. The older images are built from their commits first:
 
 ```sh
-git archive 907daab | docker build -t stitch-studio:st005 -
-git archive 2648b40 | docker build -t stitch-studio:st006 -
+git archive d7e26df | docker build -t stitch-studio:st005 -
+git archive 5501070 | docker build -t stitch-studio:st006 -
 python scripts/check_package.py stitch-studio:local --before stitch-studio:st005 --backup stitch-studio:st006 --output package-output
 ```
+
+The collector of sources, the Unraid template and the rights of the workflow, with invented data and without a network:
+
+```sh
+python scripts/test_publication.py
+```
+
+[The workflow](.github/workflows/image.yml) builds the image of a commit on `main`, runs the backend tests, the package checks and the first
+browser suite on it, and publishes exactly this image together with its sources.
 
 ## Current limitations
 
@@ -503,7 +516,7 @@ python scripts/check_package.py stitch-studio:local --before stitch-studio:st005
   originals. Whether they were edited earlier is unknown, and they are labelled that way.
 - The PDF made from a text names the characters its font lacks, such as most emoji, by their number.
 - An export cannot be imported again yet.
-- Any signed-in household member can see, edit and delete every pattern of the household. Only copies of Community
+- Any signed-in household member can see, edit and delete every pattern of the household, and the stock and the shopping list. Only copies of Community
   patterns belong to one person, and they cannot be shared or handed over. There are only two roles,
   administrator and member.
 - The starter patterns were not made by hand yet, only calculated. They are in English, and the app says so in the
@@ -522,8 +535,8 @@ python scripts/check_package.py stitch-studio:local --before stitch-studio:st005
 - Text contrast (4.5:1, large text 3:1), touch sizes (44 pixels) and the keyboard were checked by a program in desktop
   Chromium. That is not a certification, and no screen reader was tried.
 - The Unraid template was checked against Unraid's source code, and its container options were run on Docker Desktop. It was
-  not yet installed on an Unraid server. The proxy rules were tested with a pretend tunnel, not with Cloudflare.
-- The image is tested on linux/amd64 only. It is not published, and has to be built or loaded.
+  not yet installed on an Unraid server. The proxy rules were tested with a pretend proxy, not with a real one.
+- The image is tested on linux/amd64 only. There is none for ARM.
 - Only one container may use a data folder. The app makes sure of it with a lock, and does not start on storage without locks, such as some network shares.
 
 ## Origin and license
@@ -546,6 +559,6 @@ and the notices; [licenses/README.md](licenses/README.md) explains them.
 ## Project documents
 
 [Specification](docs/PROJECT_SPEC.md) · [Architecture](ARCHITECTURE.md) ·
-[Roadmap](ROADMAP.md) · [Checkpoint](docs/PROJECT_STATE.md) ·
-[Install and publish](docs/DEPLOYMENT.md) · [Walkthrough](docs/OWNER_WALKTHROUGH.md) · [Release readiness](docs/RELEASE_READINESS.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
+[Roadmap](ROADMAP.md) ·
+[Install and publish](docs/DEPLOYMENT.md) · [Old commit IDs](docs/COMMIT_IDS.md) · [Walkthrough](docs/OWNER_WALKTHROUGH.md) · [Release readiness](docs/RELEASE_READINESS.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
 [Third-party licensing](THIRD_PARTY_LICENSES.md)

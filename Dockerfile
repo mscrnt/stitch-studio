@@ -15,6 +15,11 @@ RUN mkdir /notices && STITCH_NOTICES=/notices npm run build
 FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS terms
 RUN apk add --no-cache spdx-licenses-text libjpeg-turbo-doc libmd-doc libx11-doc libxau-doc sqlite-doc
 
+# What scripts/third_party.py collected. "--build-context collected=FOLDER" takes another collection, for an image whose
+# Alpine packages are newer than the one in the repository.
+FROM scratch AS collected
+COPY licenses /
+
 FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS runtime
 
 # poppler-utils renders PDF pages. font-liberation (OFL) stands in for the
@@ -62,7 +67,7 @@ COPY entrypoint.sh /entrypoint.sh
 COPY LICENSE /licenses/LICENSE
 RUN --mount=type=bind,from=builder,source=/notices,target=/mnt/npm \
     --mount=type=bind,from=terms,source=/usr/share,target=/mnt/share \
-    --mount=type=bind,source=licenses,target=/mnt/licenses \
+    --mount=type=bind,from=collected,target=/mnt/licenses \
     --mount=type=bind,source=scripts/image_notices.py,target=/mnt/image_notices.py \
     python /mnt/image_notices.py /mnt/npm /mnt/share /mnt/licenses /licenses
 

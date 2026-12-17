@@ -22,7 +22,11 @@
   button that opened them. A link at the start of every page skips the menu.
 - Closing a form in which something was typed asks **Keep editing** or **Discard**, also after a tap beside it.
 - `scripts/smoke_compose.py --suite access` measures contrast, sizes, names and translations on every page.
-- An Unraid template, a guide to install, update, go back and publish through an existing Cloudflare tunnel
+- Images from GitHub at `ghcr.io/mscrnt/stitch-studio`, each tested before it is published, with a release that has its digest, its list of
+  contents and the sources that belong to it. `scripts/unraid_template.py` makes an Unraid template for one exact image and a free port.
+- The sources that go with an image are complete: also those that its recipes are built with, and those whose licenses do not ask for it.
+  The check fails when a file, patch, script or build input is missing. `scripts/test_publication.py` tests that with invented packages.
+- An Unraid template, a guide to install, update, go back and put an `https` address in front
   ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)), and settings for the time zone, the image name and the size of `/tmp`.
 - The image lists everything inside it with versions, licenses and sources, in `/licenses`, with the notices of the
   Alpine packages and Rust libraries. `scripts/third_party.py` collects them, and the sources that go with the image.

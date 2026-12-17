@@ -1,20 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Unraid template. The image is published nowhere: load it on the server first, see docs/DEPLOYMENT.md.
+  Unraid template. Unraid downloads the image from GitHub's registry. `tested` is the newest one that passed the automatic checks
+  and can change. For an image that stays the same, scripts/unraid_template.py makes a copy of this file with its digest and a
+  free port, see docs/DEPLOYMENT.md.
   Unraid hands ExtraParams to Docker as written and fills in nothing, so the user stands there as numbers.
   Unraid sets TZ to the time zone of the server by itself. An own TZ field would come after it and win, also when empty.
 -->
 <Container version="2">
   <Name>stitch-studio</Name>
-  <Repository>stitch-studio:local</Repository>
-  <Registry/>
+  <Repository>ghcr.io/mscrnt/stitch-studio:tested</Repository>
+  <Registry>https://github.com/mscrnt/stitch-studio/pkgs/container/stitch-studio</Registry>
   <Network>bridge</Network>
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support/>
-  <Project/>
-  <Overview>Private crochet studio for a household: patterns, projects with row counters, stash, barcodes and backups. Load the image stitch-studio:local on this server before you apply. The first visit creates the administrator, so make that account before the app can be reached from outside. It runs as 99:100 (nobody:users); to change that, change --user under Extra Parameters and the owner of the data folder together. The times in the logs follow the time zone of this server.</Overview>
+  <Support>https://github.com/mscrnt/stitch-studio/issues</Support>
+  <Project>https://github.com/mscrnt/stitch-studio</Project>
+  <Overview>Private crochet studio for a household: patterns, projects with row counters, stash, barcodes and backups. The first visit creates the administrator, so make that account before the app can be reached from outside. It runs as 99:100 (nobody:users); to change that, change --user under Extra Parameters and the owner of the data folder together. The times in the logs follow the time zone of this server.</Overview>
   <Category>Productivity:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL/>
@@ -25,8 +27,8 @@
   <DateInstalled/>
   <DonateText/>
   <DonateLink/>
-  <Requires>The image stitch-studio:local, loaded with docker load. It cannot be downloaded.</Requires>
-  <Config Name="Web page" Target="8080" Default="8080" Mode="tcp" Description="Port on this server for the app." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Requires/>
+  <Config Name="Web page" Target="8080" Default="8480" Mode="tcp" Description="A free port on this server. The app itself always listens on 8080." Type="Port" Display="always" Required="true" Mask="false">8480</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/stitch-studio" Mode="rw" Description="Everything that must not be lost. The folder has to belong to the user under Extra Parameters. Unraid creates a missing one for 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/stitch-studio</Config>
   <Config Name="Trusted proxies" Target="TRUSTED_PROXIES" Default="" Mode="" Description="Only behind a proxy or tunnel: the exact address that it connects from. Leave empty otherwise." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Other allowed origins" Target="ALLOWED_ORIGINS" Default="" Mode="" Description="Only for a web page at another address that uses this server. Not needed for a proxy or tunnel." Type="Variable" Display="advanced" Required="false" Mask="false"/>

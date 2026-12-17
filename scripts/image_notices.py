@@ -65,7 +65,9 @@ def main(npm: Path, terms: Path, repository: Path, output: Path) -> None:
     (output / "cpython").mkdir(exist_ok=True)
     shutil.copyfile(f"/usr/local/lib/python{version.rsplit('.', 1)[0]}/LICENSE.txt", output / "cpython/LICENSE.txt")
     rows = [*alpine(output, terms)]
-    unknown = usual_texts({row[3] for row in rows}, terms, output)
+    # Also for the sources that have no notice of their own: there the text of the license that they name is all there is.
+    stated = [line.split("\t")[1] for line in (repository / "stated.tsv").read_text("utf-8").splitlines()[1:]]
+    unknown = usual_texts({*(row[3] for row in rows), *stated}, terms, output)
     rows += python(output)
     for item in json.loads((npm / "npm.json").read_text("utf-8")):
         rows.append(("npm", item["name"], item["version"], item["license"], f"https://www.npmjs.com/package/{item['name']}/v/{item['version']}",

@@ -5,15 +5,37 @@ computer, the [README](../README.md#run-it) is enough.
 
 **What was tested and what was not.** The commands and container options here were run on Docker Desktop
 (linux/amd64) with disposable data. The template was checked against the source code of Unraid's Docker
-page, not on an Unraid server. The proxy rules were checked with a pretend tunnel, not with
-Cloudflare. No real server, tunnel, DNS entry or phone was touched.
+page, not on an Unraid server. The proxy rules were checked with a pretend
+proxy, not with a real one. No real server, proxy, DNS entry or phone was touched.
+
+**Wait with real data.** In the present version everybody with an account shares the pattern library, the stock and the shopping list. Each
+person will have their own with ST-009C in the [roadmap](../ROADMAP.md). Until then, use an installation to try things out, and do not give it a public address.
 
 Steps marked **(owner)** change a real server or what the internet can reach. Nobody should do them
 without the owner's decision.
 
-## 1. Build the image and bring it to the server
+## 1. Get the image
 
-The image is not published anywhere, so it cannot be pulled. Build it from the source and carry it over.
+GitHub builds the image from a commit on `main` for linux/amd64, runs the automatic checks on it, and publishes exactly that image at
+`ghcr.io/mscrnt/stitch-studio`. For each one there is a [release](https://github.com/mscrnt/stitch-studio/releases) with the name
+`image-` and the commit. It has the digest in `image.json`, the list of what is inside, and the sources that belong to it.
+
+| Name | Leads to |
+|---|---|
+| `ghcr.io/mscrnt/stitch-studio@sha256:…` | Always the same image. **Use this one on a server.** It is `pull` in `image.json` |
+| `ghcr.io/mscrnt/stitch-studio:sha-COMMIT` | The image of that commit, with the full ID |
+| `ghcr.io/mscrnt/stitch-studio:tested` | The newest one that passed the automatic checks. It changes, and it says nothing about phones or your server |
+
+```sh
+IMAGE=ghcr.io/mscrnt/stitch-studio@sha256:DIGEST
+docker pull $IMAGE
+```
+
+If this asks for a sign-in, the package is still private, as every new one is. Its owner opens it on GitHub and chooses **Package settings →
+Change visibility → Public**, once **(owner)**.
+
+### Or build it yourself
+
 Give every build a name of its own, so that the previous one stays available:
 
 ```sh
@@ -27,7 +49,7 @@ Copy both files to the server. There, in their folder **(owner)**. The server do
 what stands in the file's name.
 
 ```sh
-VERSION=2648b40
+VERSION=622524b
 sha256sum -c stitch-studio-$VERSION.tar.gz.sha256
 docker load -i stitch-studio-$VERSION.tar.gz
 docker images stitch-studio
@@ -37,50 +59,63 @@ Keep the file until you are sure that you will not go back to this version. Two 
 not identical: Alpine's packages are the newest on that day. `/licenses/inventory.tsv` in the image says
 which ones it got.
 
-**If you give the image to somebody else,** read [licenses/README.md](../licenses/README.md) first. It contains
-programs under the GPL, and their source has to go with it.
+**If you give an image to somebody else,** read [licenses/README.md](../licenses/README.md) first. It contains
+programs under the GPL, and their source has to go with it. For an image from GitHub, that is the release of its commit. For a build of your own
+you have to collect it.
 
 ## 2. Install
 
 ### On Unraid
 
-1. Load the image as above. Give it one name only. Unraid looks at the first name of an image, and would
-   try to download one that it does not recognise.
-2. Copy `templates/stitch-studio.xml` to
-   `/boot/config/plugins/dockerMan/templates-user/my-stitch-studio.xml` **(owner)**.
-3. **Docker → Add Container → Template → stitch-studio.** Set **Repository** to the name that you loaded, for
-   example `stitch-studio:2648b40`. Choose a free port. Press **Apply** **(owner)**.
-4. Open the page and create the administrator right away, before anybody else can reach it.
+1. Ask the server which ports are taken, and make a template for it with the digest of the image and a free port. `SERVER` is its address.
+   The second command refuses a port that is taken, a tag instead of a digest, and a folder outside appdata:
+
+   ```sh
+   ssh root@SERVER 'ss -Htln; docker ps --format "{{.Ports}}"' > taken.txt
+   python scripts/unraid_template.py --image $IMAGE --port 8480 --taken taken.txt --output my-stitch-studio.xml
+   ```
+
+2. Copy `my-stitch-studio.xml` to `/boot/config/plugins/dockerMan/templates-user/` on the server **(owner)**.
+3. **Docker → Add Container → Template → stitch-studio**, look through it and press **Apply** **(owner)**. Unraid downloads the image
+   and starts it in its ordinary bridge network. Nothing about other containers or networks changes.
+4. Open `http://SERVER:8480` and create the administrator right away, before anybody else can reach it.
+
+`python scripts/unraid_template.py --check FILE` says later whether a file from the server still is the template with other values only.
+Unraid does not find updates for an image that is named by its digest. That is on purpose: [an update](#3-update-and-go-back) is a decision, with a backup
+before it. The template in the repository itself names `:tested` and works as it is, but then **Update** in Unraid can bring another version.
+
+An image that you built yourself and loaded needs one name only, and that name under **Repository**. Unraid looks at the first name of an
+image, and would try to download one that it does not recognise.
 
 | Setting | Meaning |
 |---|---|
 | Data | `/mnt/user/appdata/stitch-studio`. Unraid creates a missing folder for 99:100. Keep it on one pool, as is usual for appdata |
 | `--user=99:100` under **Extra Parameters** | The user it really runs as. To change it, change this and the owner of the folder together. `PUID` and `PGID` do nothing |
 | Time zone | Unraid passes its own. Do not add an empty `TZ` field: it would win, and mean UTC |
-| Trusted proxies | Only for [section 4](#4-an-https-address-through-the-cloudflare-tunnel) |
+| Trusted proxies | Only for [section 4](#4-an-https-address) |
 
 If the container stops again at once, read its log. It says what is wrong, for example which folder
 belongs to somebody else. It never changes the owner of your files itself.
 
 ### With Compose, or with Docker alone
 
-Compose builds the image itself, or uses the one named by `STITCH_IMAGE`:
+Compose builds the image itself, or uses the one named by `STITCH_IMAGE`. It never downloads one, so run `docker pull` first:
 
 ```sh
 cp .env.example .env         # then edit it
 docker compose up -d --wait
 ```
 
-This is the same container without Compose. `VERSION` is the name that you gave the build, `TZ` is your time zone,
+This is the same container without Compose. `IMAGE` is the name from section 1, `TZ` is your time zone,
 and `127.0.0.1` means that only this computer can reach it:
 
 ```sh
-VERSION=2648b40
+IMAGE=ghcr.io/mscrnt/stitch-studio@sha256:DIGEST
 docker run -d --name stitch-studio --restart unless-stopped \
   --user 99:100 --read-only --tmpfs /tmp:size=1g,mode=1777,noexec,nosuid,nodev \
   --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 20 \
   -e TZ=America/Los_Angeles -p 127.0.0.1:8080:8080 -v stitch-data:/data \
-  stitch-studio:$VERSION
+  $IMAGE
 ```
 
 | | Unraid template | Compose | Docker alone |
@@ -121,8 +156,8 @@ are, and are the way back. **Never let two versions use one folder.**
 
 1. Ask everybody to stop for a moment. What is recorded after the backup stays in the old installation only.
 2. **Settings → Backups → Make a backup**, then **Download**. Keep this file until the end.
-3. Build and load the new image with its own name, as in section 1.
-4. Make an empty folder for the new version **(owner)**. `NEW` is the new version everywhere here:
+3. Get the new image, as in section 1. `IMAGE` is its name with the digest everywhere here.
+4. Make an empty folder for the new version **(owner)**. `NEW` is a short name for it:
 
    ```sh
    mkdir /mnt/user/appdata/stitch-studio-NEW
@@ -147,7 +182,7 @@ are, and are the way back. **Never let two versions use one folder.**
    ```sh
    docker run --rm --network none --user 99:100 --read-only --tmpfs /tmp:size=1g,mode=1777 --cap-drop ALL \
      -v /mnt/user/appdata/stitch-studio-NEW:/data -v /mnt/user/appdata/stitch-restore/backup.zip:/backup.zip:ro \
-     --entrypoint python stitch-studio:NEW -m app.cli restore-backup /backup.zip
+     --entrypoint python IMAGE -m app.cli restore-backup /backup.zip
    ```
 
 7. Switch over **(owner)**. On Unraid: **Edit** the container, set **Repository** to the new image and **Data** to the new
@@ -160,7 +195,8 @@ change: a restored library has a name of its own, so they fetch their copies aga
 waiting counts once, and ask about notes that differ.
 
 When you are satisfied, delete `/mnt/user/appdata/stitch-restore`, the old folder and the old image. Unraid may
-list the old image as an orphan before that, and can remove it, so keep its `.tar.gz`.
+list the old image as an orphan before that, and can remove it. It can be downloaded again by its digest, so write that down. Of a build of
+your own, keep the `.tar.gz`.
 
 **A faster way** is to give the new image the old folder. Make and download a backup first. The app upgrades its
 database at the start, completely or not at all. Going back then means restoring that backup into a
@@ -170,7 +206,7 @@ into a newer folder would mix two states and leave browsers with wrong copies.
 
 ### From a version without backups
 
-Versions before ST-006 (commit `2648b40`) have no **Backups** page. Stop the container, copy the whole folder, and give
+Versions before ST-006 (commit `5501070`) have no **Backups** page. Stop the container, copy the whole folder, and give
 the copy to the new version **(owner)**:
 
 ```sh
@@ -182,7 +218,7 @@ With a Docker volume instead of a folder:
 
 ```sh
 docker run --rm --user 0 --network none -v OLD-VOLUME:/from:ro -v NEW-VOLUME:/to \
-  --entrypoint cp stitch-studio:NEW -a /from/. /to/
+  --entrypoint cp IMAGE -a /from/. /to/
 ```
 
 People stay signed in, and the old folder with the old image is the way back. Before you go back, sign out on
@@ -196,23 +232,31 @@ docker exec -it stitch-studio python -m app.cli reset-password USERNAME
 
 The [README](../README.md#a-forgotten-password) has the options.
 
-## 4. An https address through the Cloudflare tunnel
+## 4. An https address
 
-Phones need `https` for the camera and for offline use. At `http://192.168.1.20:8080` the rest works. For a private
-address, a reverse proxy at home with a trusted certificate does the same without publishing anything.
+Phones need `https` for the camera and for offline use. At `http://192.168.1.20:8480` the rest works.
+Any reverse proxy or tunnel that has a trusted certificate can stand in front of the app. Which one is up to you, and the address does
+not have to be public: a proxy at home is enough. The app asks for four things:
+
+- The proxy sends plain `http` to the port of the app, for example `http://192.168.1.20:8480`.
+- It adds the visitor's address to `X-Forwarded-For` and sets `X-Forwarded-Proto`. Most do, some only after a setting.
+- **Trusted proxies** names the exact address that the proxy connects from. Steps 2 to 4 below are the same for every proxy.
+- It neither changes nor stores what the app answers, and lets uploads of the size through that you need.
 
 **Before the address is public:** create the administrator at the private address. Until then, whoever opens the
 page first becomes the administrator.
 
-`stitch.example.com` stands for your address. These steps use the tunnel you have **(owner)**:
+### An example: Cloudflare Tunnel
+
+`stitch.example.com` stands for your address **(owner)**:
 
 1. Find out how `cloudflared` runs, and add a **public hostname** to the tunnel:
 
    | `cloudflared` runs | Service | What the app sees as the sender |
    |---|---|---|
-   | directly on the server, not in a container | `http://localhost:8080`, with the port of the app on the server | The gateway of the app's Docker network |
+   | directly on the server, not in a container | `http://localhost:8480`, with the port of the app on the server | The gateway of the app's Docker network |
    | in a container, in the same own Docker network as the app | `http://stitch-studio:8080`, always 8080 | The address of the `cloudflared` container |
-   | in a container, anywhere else | `http://192.168.1.20:8080`, with your server's address and port | Depends on the network: look it up in step 2 |
+   | in a container, anywhere else | `http://192.168.1.20:8480`, with your server's address and port | Depends on the network: look it up in step 2 |
 
    Inside the `cloudflared` container, `localhost` is that container and not the server. The service is `http`
    because this part stays inside your server. Visitors use `https`, and Cloudflare holds the certificate. There is no need to
@@ -238,7 +282,7 @@ page first becomes the administrator.
    docker exec stitch-studio tail -n 1 /data/logs/auth.log
    ```
 
-   It has to show the public address of your phone or connection, not the tunnel's. Without this setting the app still works, but
+   It has to show the public address of your phone or connection, not the proxy's. Without this setting the app still works, but
    its cookies are not marked as `https` only, and wrong passwords of one visitor pause sign-in for everybody.
 
 `ALLOWED_ORIGINS` stays empty. It is only for a web page at another address that should use this server.

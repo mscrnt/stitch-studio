@@ -24,3 +24,8 @@ __pycache__/
 /data/
 /logs/
 *.log
+
+# Private planning notes: they stay on this computer
+/docs/tickets/
+/docs/PROJECT_STATE.md
+/docs/REQUIREMENT_UPDATES.md

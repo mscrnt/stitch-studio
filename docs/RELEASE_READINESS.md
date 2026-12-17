@@ -1,16 +1,21 @@
 # Release readiness
 
-Candidate `stitch-studio:st009a-rc1` (`sha256:9937f27f9c7d…`), built on 2026-12-16 from commit `753d0cd` and the changes of ST-009A.
-All suites, the backend tests, the package checks and the walk below passed on exactly this image.
+Candidate `stitch-studio:st009a-rc1` (`sha256:9937f27f9c7d…`), built on 2026-12-16 from the app files of commit
+`622524b`, before that commit existed. All suites, the backend tests, the package checks and the walk below passed on exactly this image.
+
+**It is an interim version.** The owner decided to publish the sources and an image before everything is built. **Real household data does not belong in it yet:** everybody with an
+account shares the pattern library, the stock and the shopping list, until [ST-009C](#still-to-be-built-before-the-release) gives each person their own. An image that GitHub builds is
+not this candidate: it has the same app, its own packages and its own checks, which are in its release. The vulnerability scan below is not about it.
 
 | | State |
 |---|---|
-| Christmas scope (P0) | **Not complete.** What the [table below](#christmas-scope-p0-what-is-built) lists is built, and was tested in containers on one computer. [ST-009B](#still-to-be-built-before-the-release) is still to come |
-| On real devices, on Unraid, through Cloudflare | **Not done** |
+| Christmas scope (P0) | **Not complete.** What the [table below](#christmas-scope-p0-what-is-built) lists is built, and was tested in containers on one computer. [More](#still-to-be-built-before-the-release) is still to come |
+| On real devices, on Unraid, through a real proxy | **Not done** |
 | Owner walkthrough | **Pending**: [OWNER_WALKTHROUGH.md](OWNER_WALKTHROUGH.md) covers what is built now |
-| Owner's final acceptance | **Pending**, and only possible after ST-009B |
-| Published, pushed or deployed | No |
-| Passing the image on to others | **Not cleared**, see [below](#passing-the-image-on) |
+| Owner's final acceptance | **Pending**, and only possible after everything [below](#still-to-be-built-before-the-release) |
+| Published | The owner has authorized it. What is published is in the [releases](https://github.com/mscrnt/stitch-studio/releases) |
+| Installed at home | Authorized, and done by nobody before this page was written |
+| Passing the image on to others | The known gaps are closed, see [below](#passing-the-image-on). Each image is checked again before it is published |
 
 This page is an inventory of evidence. It is not an accessibility certificate, a legal opinion or a promise that nothing
 is wrong.
@@ -25,7 +30,7 @@ is wrong.
 | Walk | The steps of the walkthrough, done by a program in two browsers with the words on the screen |
 
 Nobody has used a real phone, Safari, Firefox, a screen reader or an installed Home Screen app. A "phone" in a suite is
-Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the tunnel are pretend ones.
+Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the proxy are pretend ones.
 
 ## Christmas scope (P0): what is built
 
@@ -57,16 +62,19 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 | Password recovery and user management without mail | ST-006 | Suite `household`, walk | |
 | Community patterns to add to one's own library | ST-008A | Suite `community`, backend, walk | **Nobody has made the six starters from their texts.** English with US terms. Copies cannot be shared |
 | Use on an iPhone from the Home Screen | ST-003, ST-009 | Chromium at phone size only | **Not tried on an iPhone** |
-| The existing Cloudflare tunnel | ST-007 | Package, with a pretend tunnel | **No route was made.** Address and server are still open, see below |
-| Commit messages without co-author lines | ST-009 | Proposal, checked by Codex | **Not done yet.** History is unchanged. It follows the last commit of the source, as a step of its own |
+| An `https` address through a tunnel | ST-007 | Package, with a pretend proxy | **No route was made yet** |
+| Commit messages without co-author lines | ST-009 | Done on 2026-12-16, checked by Codex: [COMMIT_IDS.md](COMMIT_IDS.md) | |
 
 ## Still to be built before the release
 
-`PROJECT_SPEC.md` sections 6 and 7 ask for these too. They belong to the Christmas scope, nobody has dropped them, and
-they are not in this candidate:
+None of this is in the candidate. ST-009B comes from sections 6 and 7 of `PROJECT_SPEC.md`, and the owner asked for the others on 2026-12-16. They are
+built in this order:
 
 | Ticket | What | State |
 |---|---|---|
+| ST-009C | Patterns, stock, tools and the shopping list belong to one person, and nothing is shared by default. Before any real household data | Specified, not started |
+| ST-110 | The server's settings for guests who only read (off), what guests see of Community (nothing), and registration: open, by invitation (default) or after approval | Specified, not started |
+| ST-107 | Sharing on purpose, profiles, photos of finished work, likes, comments and following | Specified, not started |
 | ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Queued, not started |
 
 After that come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
@@ -78,7 +86,6 @@ After that come a new candidate, the tests that they touch, an updated walkthrou
 | ST-101 to ST-104 | Pattern checking, optional AI, MCP server, Ravelry |
 | ST-105 | Forgotten password by email (SMTP). Until then an administrator helps |
 | ST-106 | A separate iPhone app that asks for the server's address |
-| ST-107 | Sharing finished work and following people |
 | ST-108 | Private barcode reference for yarn. Its list is in no file, image or test of this release |
 | ST-109 | Counting by voice and instructions read aloud, as an option |
 | ST-201 to ST-203 | Pattern editor, translating a pattern between US and UK terms, charts from pictures, artwork |
@@ -93,22 +100,23 @@ After that come a new candidate, the tests that they touch, an updated walkthrou
 
 ### Passing the image on
 
-Using the image at home asks for nothing more. Before anybody else gets it, these have to be settled:
+The three gaps that were named here are closed in the sources, and [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) has the details:
 
-- six third-party sources have no license notice of their own;
-- 345 source files that are listed are not in the source archive;
-- Alpine's build tools and what they need are not in it either.
+- Five of the six sources without a notice really have none. Who made them, and the license in their own words, is now listed, and the text of each is in
+  the image. The sixth, ca-certificates, has notices at the beginning of two files. These are in the image now;
+- every listed source file is in the archive, also the 345 that were only listed;
+- the recipes and sources of Alpine's build tools, and of everything that a recipe says it is built with, are there, too: 98 more recipes.
 
-The archive (`corresponding-source.tar`, SHA-256 `625f791b71c617ee941080d87803ff7b9a790e3bfcf67e360f2e69d04944f99f`) is kept outside the repository.
+The workflow collects this again for every image, refuses to publish one with a gap, and puts the sources into its release before the image can be
+downloaded. What those build tools were built with themselves is not collected. This is an engineering check, not a legal opinion.
 
 ## Open before it is the household's
 
 | Who | What |
 |---|---|
-| Codex | Review ST-009A |
-| Claude, then Codex | Build and review ST-009B |
-| Owner | Walk through what is there now, and say what is wrong. Final acceptance comes after ST-009B |
-| Owner | Name the public address (`PUBLIC_HOSTNAME`), the server's address and port (`UNRAID_ADDRESS:PORT`), how `cloudflared` runs there, and whether a Cloudflare Access policy protects it. The sender's address for **Trusted proxies** is then [read from the log](DEPLOYMENT.md#4-an-https-address-through-the-cloudflare-tunnel) |
+| Claude, with Codex | First push and first image. An installation with a fresh folder can be prepared and tried |
+| Owner | If GitHub keeps the package private: make it public once, see [DEPLOYMENT.md](DEPLOYMENT.md#1-get-the-image) |
+| Claude, then Codex | Build and review ST-009C, ST-110, ST-107 and ST-009B |
+| Claude, with Codex | After ST-009C: the installation that is really used, the administrator, then the `https` address |
+| Owner | Walk through what is there now, and say what is wrong. Final acceptance comes at the end |
 | Owner | Try the iPhone, the camera and offline use at the `https` address |
-| Claude, then Codex | Clean up the commit messages, as the owner asked, after the last commit of the source and before the first push |
-| Owner | Decide about installing and about the first push |

@@ -1,0 +1,321 @@
+"""Tests of what publishes the image: the collector of sources and its check, the Unraid template, and the rights of the workflow.
+
+    python scripts/test_publication.py
+
+Everything is invented and in memory or a temporary folder. Nothing is downloaded and Docker is not needed.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import re
+import tarfile
+import tempfile
+import unittest
+import urllib.parse
+from pathlib import Path
+from unittest import mock
+
+import third_party
+import unraid_template
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMIT, OTHER = "a" * 40, "b" * 40
+LICENSE = b"Copyright 2026 Nobody\n"
+PYTHON = b"the sources of Python"
+PYTHON_AT = "https://www.python.org/ftp/python/9.9/Python-9.9.tar.xz"
+
+
+def packed(**files) -> bytes:
+    """A .tar.gz with a folder around it, as projects publish their sources."""
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w:gz") as archive:
+        for name, data in files.items():
+            member = tarfile.TarInfo(f"thing-1/{name}")
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    return output.getvalue()
+
+
+def recipe(name, text="", **files) -> bytes:
+    lines = "".join(f"{hashlib.sha512(data).hexdigest()}  {file}\n" for file, data in files.items())
+    return f'# Maintainer: Nobody <nobody@example.test>\npkgname={name}\npkgver=1\nlicense="MIT"\n{text}\n'.encode() + (f'sha512sums="\n{lines}"\n'.encode() if files else b"")
+
+
+SOURCE, PATCH = packed(LICENSE=LICENSE, main=b"loop"), b"--- a\n+++ b\n"
+# Folders of recipes: every entry is what Git has there. A tuple is a link.
+RECIPES = {
+    "alpine-base": {"APKBUILD": recipe("alpine-base")},
+    "loop": {"APKBUILD": recipe("loop", '_tools="hook-dev"\nmakedepends="$_tools !wrong yarn>2"\ninstall="$pkgname.pre-install $pkgname.post-install"', **{"loop-1.tar.gz": SOURCE, "fix.patch": PATCH}),
+             "fix.patch": PATCH, "loop.pre-install": b"#!/bin/sh\n", "loop.post-install": ("loop.pre-install",)},
+    "hook": {"APKBUILD": recipe("hook", **{"hook-1.tar.gz": SOURCE + b"hook"})},
+    "yarn": {"APKBUILD": recipe("yarn")}, "gcc": {"APKBUILD": recipe("gcc")}, "make": {"APKBUILD": recipe("make")}, "abuild": {"APKBUILD": recipe("abuild")},
+}
+PACKAGES = {"hook-dev": "hook", "yarn": "yarn", "gcc": "gcc", "make": "make", "abuild": "abuild", "build-base": "alpine-base"}
+ARCHIVES = {"loop-1.tar.gz": SOURCE, "hook-1.tar.gz": SOURCE + b"hook"}
+INVENTORY = "kind\tname\tversion\tlicense\tsource\tnotices\n" + "".join("\t".join(row) + "\n" for row in (
+    ("alpine", "alpine-release", "9.9.1-r0", "MIT", f"https://example.test/tree/{COMMIT} (alpine-base)", ""),
+    ("alpine", "loop-libs", "1-r0", "GPL-2.0-only", f"https://example.test/tree/{COMMIT} (loop)", "alpine/loop/"),
+    ("python", "plain", "1.0", "MIT", "https://pypi.org/project/plain/1.0/", "python/plain-1.0/"),
+    ("base", "Python", "9.9", "PSF-2.0", f"{PYTHON_AT} sha256:{hashlib.sha256(PYTHON).hexdigest()}", "cpython/")))
+
+
+class World:
+    """Stands for all the servers that the collector may ask."""
+
+    def __init__(self):
+        self.recipes = {name: dict(files) for name, files in RECIPES.items()}
+        self.archives = dict(ARCHIVES)
+
+    def blobs(self):
+        for name, files in self.recipes.items():
+            for file, content in files.items():
+                data = content[0].encode() if isinstance(content, tuple) else content
+                yield name, file, data, "120000" if isinstance(content, tuple) else "100755" if file.endswith("-install") else "100644"
+
+    def index(self):
+        text = "\n\n".join(f"P:{package}\nV:1-r0\no:{origin}\nc:{COMMIT}\nD:gcc make" for package, origin in PACKAGES.items())
+        output = io.BytesIO()
+        with tarfile.open(fileobj=output, mode="w:gz") as archive:
+            member = tarfile.TarInfo("APKINDEX")
+            member.size = len(text)
+            archive.addfile(member, io.BytesIO(text.encode()))
+        return output.getvalue()
+
+    def read(self, net, url, limit=0):
+        parts = urllib.parse.urlsplit(url)
+        if parts.path.endswith("/tree"):
+            area, name = urllib.parse.parse_qs(parts.query)["path"][0].split("/")
+            if area == "main" and name in self.recipes:
+                return json.dumps([{"type": "blob", "mode": mode, "name": file, "path": f"main/{name}/{file}", "id": third_party.digest("git", data)}
+                                   for other, file, data, mode in self.blobs() if other == name]).encode()
+        elif "/blobs/" in parts.path:
+            return next(data for _, _, data, _ in self.blobs() if third_party.digest("git", data) == parts.path.split("/")[-2])
+        elif parts.path.endswith("APKINDEX.tar.gz"):
+            return self.index()
+        elif url == PYTHON_AT:
+            return PYTHON
+        elif (data := self.archives.get(parts.path.rsplit("/", 1)[1])) is not None:
+            return data
+        raise third_party.Refused(f"404 for {url}")
+
+
+class Sources(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.world = Path(folder.name), World()
+        self.inventory = self.folder / "inventory.tsv"
+        self.inventory.write_text(INVENTORY, "utf-8", newline="\n")
+        for what in (mock.patch.object(third_party, "LIBGCC", ()), mock.patch.object(third_party, "WRITTEN", ("alpine", *third_party.LISTS)),
+                     mock.patch.object(third_party.Net, "read", lambda net, url, limit=0: self.world.read(net, url))):
+            what.start()
+            self.addCleanup(what.stop)
+
+    def collect(self, name="one"):
+        """(exit code, what it said, archives, notices)"""
+        cache, output = self.folder / name, self.folder / f"{name}-licenses"
+        cache.mkdir()
+        output.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = third_party.collect(self.inventory, cache, output)
+        return code, said.getvalue(), sorted(cache.glob("*.tar")), output
+
+    def again(self, archives, change):
+        """The same archives after `change` had its way with {name: (member, content)}."""
+        entries = {}
+        for archive in archives:
+            with tarfile.open(archive) as old:
+                entries |= {member.name: (member, old.extractfile(member).read() if member.isreg() else None) for member in old}
+        change(entries)
+        changed = self.folder / "changed.tar"
+        with tarfile.open(changed, "w") as new:
+            for member, content in entries.values():
+                if content is not None:
+                    member.size = len(content)
+                new.addfile(member, io.BytesIO(content) if content is not None else None)
+        return [changed]
+
+    def problems(self, archives, inventory=None, licenses=None):
+        return third_party.check_archives(archives, inventory, licenses)["problems"]
+
+    def test_everything_is_there(self):
+        code, said, archives, output = self.collect()
+        self.assertEqual((code, len(archives)), (0, 1), said)
+        self.assertEqual(self.problems(archives, self.inventory, output), [])
+        items = {row["item"] for row in third_party.table((output / "sources.tsv").read_bytes())}
+        self.assertEqual(items, {"alpine/alpine-base", "alpine/loop", "cpython", *(f"build/9.9/{name}" for name in ("hook", "yarn", "gcc", "make", "abuild"))})
+        self.assertEqual({(row["recipe"], row["input"]) for row in third_party.table((output / "build-inputs.tsv").read_bytes())},
+                         {("alpine/loop", "hook-dev"), ("alpine/loop", "yarn"), *(("*/9.9", name) for name in ("abuild", "gcc", "make"))})
+        self.assertEqual((output / "alpine/loop/LICENSE").read_bytes(), LICENSE)
+        self.assertEqual([(row["item"], row["license"], row["people"]) for row in third_party.table((output / "stated.tsv").read_bytes())],
+                         [("alpine/alpine-base", "MIT", "Maintainer: Nobody <nobody@example.test>")])
+        self.assertEqual(archives[0].read_bytes(), self.collect("two")[2][0].read_bytes(), "the same sources make the same archive")
+
+    def test_parts(self):
+        with mock.patch.object(third_party, "ARCHIVE_LIMIT", 60_000):
+            code, _, archives, output = self.collect()
+        self.assertEqual(code, 0)
+        self.assertGreater(len(archives), 2)
+        self.assertEqual(self.problems(archives, self.inventory, output), [])
+        self.assertIn("not in the archives: ", self.problems(archives[:-1])[0])
+        with self.assertRaises(SystemExit):
+            self.problems(archives[1:])
+
+    def test_a_file_is_missing_or_different(self):
+        _, _, archives, _ = self.collect()
+        for name in ("alpine/loop/APKBUILD", "alpine/loop/fix.patch", "alpine/loop/loop.pre-install", "alpine/loop/loop.post-install", "alpine/loop/loop-1.tar.gz", "build/9.9/hook/hook-1.tar.gz", "cpython/Python-9.9.tar.xz"):
+            with self.subTest(missing=name):
+                self.assertIn(f"not in the archives: {name}", self.problems(self.again(archives, lambda entries: entries.pop(name))))
+
+        def other_content(entries):
+            entries["alpine/loop/fix.patch"] = (entries["alpine/loop/fix.patch"][0], PATCH + b"more")
+        self.assertEqual(self.problems(self.again(archives, other_content)), ["another file: alpine/loop/fix.patch"])
+
+        def other_link(entries):
+            entries["alpine/loop/loop.post-install"][0].linkname = "fix.patch"
+        self.assertEqual(self.problems(self.again(archives, other_link)), ["another link: alpine/loop/loop.post-install"])
+
+        def something_more(entries):
+            entries["more"] = (tarfile.TarInfo("more"), b"")
+        self.assertEqual(self.problems(self.again(archives, something_more)), ["not in the list: more"])
+
+    def test_what_the_list_leaves_out_as_well(self):
+        """The list agrees with the archive, and still the recipe asks for more."""
+        _, _, archives, _ = self.collect()
+
+        def without(*names, rows="sources.tsv"):
+            def change(entries):
+                member, text = entries[rows]
+                kept = [line for line in text.decode().splitlines() if not any(line.startswith(name.replace("/*", "").rpartition("/")[0] + "\t" + name.rpartition("/")[2]) for name in names)]
+                entries[rows] = (member, ("\n".join(kept) + "\n").encode())
+                if rows == "sources.tsv":
+                    for name in names:
+                        entries.pop(name)
+            return self.problems(self.again(archives, change))
+        self.assertEqual(without("alpine/loop/fix.patch"), ["alpine/loop needs fix.patch, which is not there"])
+        self.assertEqual(without("alpine/loop/loop-1.tar.gz"), ["alpine/loop needs loop-1.tar.gz, which is not there"])
+        self.assertEqual(without("build/9.9/hook/hook-1.tar.gz"), ["build/9.9/hook needs hook-1.tar.gz, which is not there"])
+        self.assertIn("alpine/loop installs $pkgname.pre-install, which is not there", without("alpine/loop/loop.pre-install", "alpine/loop/loop.post-install"))
+        self.assertIn("alpine/loop is built with yarn, and its recipe build/9.9/yarn is not there", without("build/9.9/yarn/APKBUILD"))
+        self.assertEqual(without("alpine/loop/yarn", rows="build-inputs.tsv"), ["alpine/loop is built with yarn, which is not listed", "nothing needs build/9.9/yarn"])
+        self.assertIn("the tools that every recipe is built with are not listed", without("*/9.9/abuild", rows="build-inputs.tsv"))
+
+    def test_another_image(self):
+        _, _, archives, output = self.collect()
+        for old, new, problem in ((COMMIT + " (loop)", OTHER + " (loop)", "loop-libs 1-r0 is not from the recipe that is here"), ("Python-9.9.tar.xz", "Python-9.8.tar.xz", "the source of Python 9.9 is not there"),
+                                  ("(loop)", "(knot)", "not there: alpine/knot"), ("plain\t1.0\tMIT", "plain\t1.0\tMPL-2.0", "the source of plain 1.0 is not there")):
+            with self.subTest(new):
+                self.assertIn(old, INVENTORY)
+                self.inventory.write_text(INVENTORY.replace(old, new), "utf-8", newline="\n")
+                self.assertIn(problem, self.problems(archives, self.inventory, output))
+        self.inventory.write_text(INVENTORY, "utf-8", newline="\n")
+        (output / "sources.tsv").write_bytes(b"another list")
+        self.assertEqual(self.problems(archives, self.inventory, output), [f"sources.tsv in {output} is another one"])
+
+    def test_the_collector_refuses(self):
+        def change(**files):
+            self.world.recipes["loop"].update({name.replace("__", "."): data for name, data in files.items()})
+        for what, words, act in (
+                ("a script that is not there", "installs $pkgname.post-install, which is not there", lambda: self.world.recipes["loop"].pop("loop.post-install")),
+                ("what a link leads to is not there", "which is not beside it", lambda: self.world.recipes["loop"].pop("loop.pre-install")),
+                ("another archive", "wrong sha512", lambda: self.world.archives.update({"loop-1.tar.gz": SOURCE + b"x"})),
+                ("another patch", "fix.patch of loop differs from its recipe", lambda: change(fix__patch=b"x")),
+                ("a link out of the folder", "unusable name", lambda: self.world.recipes["loop"].update({"loop.post-install": ("../secret",)})),
+                ("a build input that nobody knows", "is built with knot, which Alpine 9.9 does not have", lambda: change(APKBUILD=recipe("loop", 'makedepends="knot"'))),
+                ("the archive of a build input is gone", "INCOMPLETE build/9.9/hook: 404", lambda: self.world.archives.pop("hook-1.tar.gz"))):
+            with self.subTest(what):
+                self.world = World()
+                act()
+                code, said, archives, output = self.collect(what.replace(" ", "-"))
+                self.assertEqual((code, archives, list(output.iterdir())), (1, [], []), said)
+                self.assertIn(words, said)
+
+    def test_addresses(self):
+        net = third_party.Net(self.folder)
+        mock.patch.stopall()
+        for url in ("http://pypi.org/x", "https://pypi.org.example.test/x", "https://user@pypi.org/x", "https://github.com/x", "file:///etc/passwd"):
+            with self.subTest(url), self.assertRaises(third_party.Refused):
+                REAL_READ(net, url)
+
+
+REAL_READ = third_party.Net.read
+
+
+class Template(unittest.TestCase):
+    IMAGE = "ghcr.io/mscrnt/stitch-studio@sha256:" + "0" * 64
+    TAKEN = "LISTEN 0 4096 0.0.0.0:8080 0.0.0.0:*\nLISTEN 0 4096 [::]:22 [::]:*\n0.0.0.0:6881-6883->6881-6883/tcp, [::]:9000->80/tcp\n"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file, self.taken = Path(folder.name, "my.xml"), Path(folder.name, "taken.txt")
+        self.taken.write_text(self.TAKEN, "utf-8")
+
+    def make(self, *more, image=IMAGE, port="8480"):
+        arguments = ["unraid_template.py", "--image", image, "--port", port, "--output", str(self.file), "--taken", str(self.taken), *more]
+        with mock.patch("sys.argv", arguments), contextlib.redirect_stdout(io.StringIO()):
+            return unraid_template.main()
+
+    def test_a_copy(self):
+        self.assertEqual(self.make("--data", "/mnt/user/appdata/stitch-studio-2", "--trusted-proxies", "172.30.5.2"), 0)
+        self.assertEqual(unraid_template.values(unraid_template.ET.parse(self.file)),
+                         {"image": self.IMAGE, "port": "8480", "data": "/mnt/user/appdata/stitch-studio-2", "trusted_proxies": "172.30.5.2"})
+
+    def test_refused_values(self):
+        for words, more in (("with a digest", {"image": "ghcr.io/mscrnt/stitch-studio:tested"}), ("with a digest", {"image": self.IMAGE.replace("mscrnt", "somebody")}),
+                            ("is taken", {"port": "8080"}), ("is taken", {"port": "6882"}), ("is taken", {"port": "9000"}), ("not a port", {"port": "80"}), ("not a port", {"port": "70000"})):
+            with self.subTest(more), self.assertRaisesRegex(SystemExit, words):
+                self.make(**more)
+        for words, *more in (("not a folder", "--data", "/mnt/user/appdata"), ("not a folder", "--data", "/boot/config"), ("not a folder", "--data", "/mnt/user/appdata/.."),
+                             ("too many", "--trusted-proxies", "0.0.0.0/0"), ("not an address", "--trusted-proxies", "*")):
+            with self.subTest(more), self.assertRaisesRegex(SystemExit, words):
+                self.make(*more)
+        self.assertFalse(self.file.exists())
+
+    def test_other_rights(self):
+        self.make()
+        text = self.file.read_text("utf-8")
+        for old, new in ((" --read-only", ""), ("--cap-drop=ALL", "--cap-add=ALL"), ("--user=99:100", "--user=0:0"), ("<Privileged>false", "<Privileged>true"),
+                         ("<Network>bridge", "<Network>host"), ('Target="/data"', 'Target="/data2"'), ("false</Config>", "true</Config>")):
+            with self.subTest(new):
+                self.assertIn(old, text)
+                self.file.write_text(text.replace(old, new), "utf-8")
+                with self.assertRaises((SystemExit, StopIteration)):
+                    if problems := unraid_template.check(self.file):
+                        raise SystemExit("\n".join(problems))
+
+
+class Workflow(unittest.TestCase):
+    """GitHub's own rules are checked by actionlint. These are ours."""
+    TEXT = "\n".join(line for line in (ROOT / ".github/workflows/image.yml").read_text("utf-8").splitlines() if not line.lstrip().startswith("#"))
+
+    def test_rights(self):
+        self.assertEqual([path.name for path in (ROOT / ".github/workflows").iterdir()], ["image.yml"])
+        self.assertIn("\npermissions: {}\n", self.TEXT)
+        jobs = dict(re.findall(r"^  (\w+):\n((?:    .*\n|\n)+)", self.TEXT.split("\njobs:\n")[1] + "\n", re.M))
+        rights = {name: re.search(r"^    permissions:\n((?:      .*\n)+)", job, re.M)[1].split() for name, job in jobs.items()}
+        self.assertEqual(rights, {"build": ["contents:", "read"], "sources": ["contents:", "write"], "registry": ["packages:", "write"], "record": ["contents:", "write"]})
+        self.assertIn("if: github.repository == 'mscrnt/stitch-studio' && github.ref == 'refs/heads/main'", jobs["build"])
+        needs = {name: re.findall(r"\w+", re.search(r"^    needs: (.*)$", job, re.M)[1]) for name, job in jobs.items() if name != "build"}
+        self.assertEqual(needs, {"sources": ["build"], "registry": ["build", "sources"], "record": ["build", "registry"]}, "the sources are public before the image")
+        for name, job in jobs.items():
+            if name != "build":
+                self.assertNotIn("checkout", job, "only the job that cannot write runs code of the repository")
+        self.assertEqual(set(re.findall(r"runs-on: (.*)", self.TEXT)), {"ubuntu-24.04"})
+
+    def test_nothing_unexpected(self):
+        for word in ("secrets.", "pull_request", "self-hosted", "workflow_run", "id-token"):
+            self.assertNotIn(word, self.TEXT)
+        actions = re.findall(r"uses: (\S+)( # v\d+\.\d+\.\d+)?", self.TEXT)
+        self.assertGreater(len(actions), 5)
+        for action, version in actions:
+            self.assertRegex(action, r"^actions/[a-z-]+@[0-9a-f]{40}$")
+            self.assertTrue(version, f"{action} does not say which version it is")
+        # What GitHub fills in goes through the environment, never into the text of a command.
+        for block in re.findall(r"^( +)run: \|\n((?:\1  .*\n|\n)+)", self.TEXT + "\n", re.M):
+            self.assertNotIn("${{", block[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
