@@ -1,7 +1,9 @@
 /** Settings, Users: who may use this Stitch Studio. Only administrators get here. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Check, Copy, Plus } from 'lucide-react';
+import { decide } from '../access/api.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
+import { ApiError } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { getLanguageLocale } from '../utils/translations.js';
@@ -9,8 +11,9 @@ import {
   changeAccount, changeEmail, createAccount, deleteAccount, listAccounts, problemText, resetPassword, resetTwoFactor, sendWelcome, when, type Account, type Temporary,
 } from './api.ts';
 import './household.css';
+import '../access/access.css';
 
-type Action = 'email' | 'reset' | 'role' | 'disable' | 'enable' | 'twoFactor' | 'delete';
+type Action = 'email' | 'reset' | 'role' | 'disable' | 'enable' | 'twoFactor' | 'delete' | 'admit' | 'decline' | 'forget';
 
 /** Shown once. Afterwards nobody can look it up, so it stays until it is closed on purpose. */
 function TemporaryPassword({ name, given }: { name: string; given: Temporary }) {
@@ -82,6 +85,9 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
     enable: () => changeAccount(account.id, { active: true }),
     twoFactor: () => resetTwoFactor(account.id),
     delete: () => deleteAccount(account.id),
+    admit: () => decide(account, 'active'),
+    decline: () => decide(account, 'rejected'),
+    forget: () => deleteAccount(account.id),
   };
   const submit = async () => {
     setBusy(true);
@@ -90,7 +96,10 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
       await run[action]();
       onChanged();
       if (action !== 'reset') { onClose(); return; }
-    } catch (problem) { setError(problemText(t, problem)); }
+    } catch (problem) {
+      setError(problemText(t, problem));
+      if (problem instanceof ApiError && ['admission_stale', 'already_member', 'user_not_found'].includes(problem.code)) onChanged();   // the list behind it shows how it is now
+    }
     setBusy(false);
   };
   const role = account.is_admin ? 'userRoleMember' : 'userRoleAdmin';
@@ -106,13 +115,39 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
   );
 }
 
-export default function UsersSection() {
+/** People who asked for an account. Their name is all that is known about them. */
+function Requests({ accounts, onOpen }: { accounts: Account[]; onOpen: (account: Account, action: Action) => void }) {
+  const { t, language } = useApp();
+  const waiting = accounts.filter(account => account.admission === 'pending'), declined = accounts.filter(account => account.admission === 'rejected');
+  if (!waiting.length && !declined.length) return null;
+  const row = (account: Account, actions: Action[]) => (
+    <li key={account.id} data-applicant={account.username}>
+      <div className="household-who"><strong>{account.username}</strong><small>{fill(t('requestFrom'), { time: when(account.created_date, getLanguageLocale(language)) })}</small></div>
+      <div className="household-actions">
+        {actions.map((action, index) => (
+          <button key={action} type="button" className={`project-button ${index ? '' : 'project-button--main'}`} data-action={action} aria-label={`${t(`userAction_${action}`)}: ${account.username}`}
+            onClick={() => onOpen(account, action)}>{t(`userAction_${action}`)}</button>
+        ))}
+      </div>
+    </li>
+  );
+  return (
+    <section className="access-requests" aria-label={t('requests')}>
+      <h4 className="subsection-heading">{t('requests')}</h4>
+      {waiting.length ? <ul className="household-list">{waiting.map(account => row(account, ['admit', 'decline']))}</ul> : <p className="project-hint">{t('requestsNone')}</p>}
+      {declined.length > 0 && <details><summary>{fill(t('requestsDeclined'), { count: declined.length })}</summary><ul className="household-list">{declined.map(account => row(account, ['admit', 'forget']))}</ul></details>}
+    </section>
+  );
+}
+
+/** `onWaiting` hears how many requests there are. */
+export default function UsersSection({ onWaiting }: { onWaiting?: (count: number) => void }) {
   const { t, user, language } = useApp();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [failed, setFailed] = useState('');
   const [open, setOpen] = useState<{ account: Account; action: Action } | 'add' | null>(null);
   const load = useCallback(() => {
-    listAccounts().then(found => { setAccounts(found); setFailed(''); }, error => setFailed(problemText(t, error)));
+    listAccounts().then(found => { setAccounts(found); setFailed(''); onWaiting?.(found.filter(account => account.admission === 'pending').length); }, error => setFailed(problemText(t, error)));
   }, [language]);
   useEffect(load, [load]);
 
@@ -130,8 +165,9 @@ export default function UsersSection() {
       {user.records_waiting && <p className="project-note">{t('recordsWaiting')}</p>}
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button></p>}
       {!accounts && !failed && <p className="loading-text">{t('loading')}</p>}
-      <ul className="household-list">
-        {accounts?.map(account => {
+      {accounts && <Requests accounts={accounts} onOpen={(account, action) => setOpen({ account, action })} />}
+      <ul className="household-list" data-members>
+        {accounts?.filter(account => account.admission === 'active').map(account => {
           const own = account.id === user.id;
           return (
             <li key={account.id} className={account.active ? '' : 'household-off'}>

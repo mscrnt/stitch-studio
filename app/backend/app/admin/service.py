@@ -90,7 +90,8 @@ def _user_action_dict(row: sqlite3.Row) -> dict:
 # Of other people, an administrator sees what concerns accounts, backups and the Community catalog. Whatever else they did with
 # their own patterns, projects and stock is theirs: it stays written down, but is not shown. A new kind of action is not shown either.
 _ABOUT_THE_SERVER = ("account_created", "account_changed", "account_email_changed", "account_deleted", "password_reset", "password_updated", "two_factor_reset",
-                     "two_factor_enabled", "two_factor_disabled", "ownership_assigned")
+                     "two_factor_enabled", "two_factor_disabled", "ownership_assigned", "account_registered", "account_admitted", "account_declined",
+                     "policy_changed", "invitation_created", "invitation_withdrawn")
 _SHOWN_ACTIONS = (f"(user_id=? OR action IN ({','.join(repr(action) for action in _ABOUT_THE_SERVER)}) "
                   "OR action LIKE 'backup!_%' ESCAPE '!' OR action LIKE 'community!_%' ESCAPE '!')")
 
@@ -676,7 +677,7 @@ def create_announcement(data: dict, background_tasks: BackgroundTasks, admin: di
         announcements_enabled = False
     if announcements_enabled:
         recipients = [r["email"] for r in conn.execute(
-            "SELECT email FROM users WHERE email != ''"
+            "SELECT email FROM users WHERE email != '' AND admission='active'"
         ).fetchall()]
         if recipients:
             mail_subject = f"Stitch Studio — {title}"

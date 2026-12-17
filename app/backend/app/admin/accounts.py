@@ -12,7 +12,7 @@ from datetime import datetime
 from fastapi import Body, Depends, HTTPException
 
 from app.auth import passwords
-from app.auth.service import new_password_hash, new_username, require_admin
+from app.auth.service import MAY_SIGN_IN, new_password_hash, new_username, require_admin
 from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
@@ -26,7 +26,7 @@ PERSONAL = ("sessions", "recipe_viewer_progress", "app_navigation_progress", "re
 def _public(row) -> dict:
     """Says nothing about what the person keeps in here."""
     return {"id": row["id"], "username": row["username"], "email": row["email"], "is_admin": bool(row["is_admin"]),
-            "created_date": row["created_date"], "active": row["disabled_at"] is None, "two_factor": bool(row["totp_enabled"]),
+            "created_date": row["created_date"], "active": row["disabled_at"] is None, "admission": row["admission"], "two_factor": bool(row["totp_enabled"]),
             "temporary_until": row["temporary_until"]}
 
 
@@ -36,18 +36,22 @@ def _audit(conn, admin: dict, action: str, target, outcome: str, **more) -> None
 
 
 @contextmanager
-def _change(admin: dict, action: str, user_id: str | None, own: bool = False, only_check: bool = False, **more):
-    """One change to one account, in one transaction, on record whether it was made or refused."""
+def _change(admin: dict, action: str, user_id: str | None, own: bool = False, only_check: bool = False, applicant: bool = False, **more):
+    """One change to one account, in one transaction, on record whether it was made or refused.
+
+    Without `applicant` it is for members: somebody who was not let in has nothing yet that could be changed."""
     target = None
     try:
         with database(write=True) as conn:
             target = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone() if user_id else None
-            if not conn.execute("SELECT 1 FROM users WHERE id=? AND is_admin=1 AND disabled_at IS NULL AND temporary_until IS NULL", (admin["id"],)).fetchone():
+            if not conn.execute(f"SELECT 1 FROM users WHERE id=? AND is_admin=1 AND {MAY_SIGN_IN} AND temporary_until IS NULL", (admin["id"],)).fetchone():
                 fail(403, "not_administrator", "Admin access required")
             if user_id and not target:
                 fail(404, "user_not_found", "User not found")
             if user_id == admin["id"] and not own:
                 fail(409, "own_account", "You cannot do this to your own account. Another administrator can.")
+            if target and target["admission"] != "active" and not applicant:
+                fail(409, "not_admitted", "This account has not been approved")
             yield conn, target
             if target and not only_check:
                 _audit(conn, admin, action, target, "done", **more)
@@ -63,6 +67,12 @@ def _temporary(conn, user_id: str, password: str, password_hash: str) -> dict:
     conn.execute("UPDATE users SET password_hash=?, temporary_until=? WHERE id=?", (password_hash, until, user_id))
     conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
     return {"temporary_password": password, "temporary_until": until}
+
+
+def withdraw_invitations_of(conn, user_id: str) -> None:
+    """An invitation is the word of an administrator. It does not outlast their right to give it."""
+    conn.execute("UPDATE invitations SET grant_sha256=NULL, closed_at=?, closed_as='withdrawn' WHERE created_by=? AND closed_at IS NULL",
+                 (datetime.utcnow().isoformat(), user_id))
 
 
 def list_users(admin: dict = Depends(require_admin)):
@@ -99,6 +109,8 @@ def update_user(user_id: str, body: dict = Body(...), admin: dict = Depends(requ
     with _change(admin, "account_changed", user_id, **body) as (conn, target):
         if "is_admin" in body:
             conn.execute("UPDATE users SET is_admin=? WHERE id=?", (int(body["is_admin"]), user_id))
+        if False in body.values():
+            withdraw_invitations_of(conn, user_id)
         if body.get("active") is True:
             conn.execute("UPDATE users SET disabled_at=NULL WHERE id=?", (user_id,))
         elif "active" in body:
@@ -141,19 +153,19 @@ def _keeps(conn, user_id: str) -> bool:
 
 
 def delete_user(user_id: str, admin: dict = Depends(require_admin)):
-    """Only an account that was turned off first, and only when no pattern, project, note or stock belongs to it."""
+    """Only an account that was turned off first or never let in, and only when no pattern, project, note or stock belongs to it."""
     from app.recipes import importing, labels
 
     def check(conn, target):
-        if target["disabled_at"] is None:
+        if target["disabled_at"] is None and target["admission"] == "active":
             fail(409, "still_active", "Turn this account off first")
         if _keeps(conn, user_id):
             fail(409, "has_history", "This account has patterns, projects, notes or stock of its own. Leave it turned off instead.")
 
-    with _change(admin, "account_deleted", user_id, only_check=True) as (conn, target):
+    with _change(admin, "account_deleted", user_id, only_check=True, applicant=True) as (conn, target):
         check(conn, target)
     importing.discard_all(user_id)   # nobody else could see or finish their waiting imports
-    with _change(admin, "account_deleted", user_id) as (conn, target):
+    with _change(admin, "account_deleted", user_id, applicant=True) as (conn, target):
         check(conn, target)
         for table in PERSONAL:
             conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))

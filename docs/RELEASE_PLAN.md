@@ -3,9 +3,10 @@
 The first named product release is **0.1.0**. The owner expanded its scope to
 include personal ownership, explicit sharing and social features, server access
 policies, attributed remixes and user Community submissions, a shared moderated
-barcode catalog, SMTP recovery, native pattern conversion,
-a configurable iPhone client, and a first usable 3D workflow. This supersedes
-the earlier placement of these features after the core release. Existing core
+barcode catalog, SMTP recovery and native pattern conversion. The owner later
+deferred the supported 3D conversion/viewing/export workflow and packaged iPhone
+client until after 0.1.0; they remain planned features, not release conditions.
+This supersedes their earlier inclusion in the first release. Existing core
 crafting requirements remain required. Earlier calendar dates are historical
 targets, not a promise about this expanded release.
 
@@ -24,15 +25,13 @@ because it has a ticket, an experiment, an adapter stub or a successful build.
 | 1 | ST-009C | Personal library, yarn, stock, tools and shopping with backend ownership checks; preserve existing private projects and safely quarantine ambiguous legacy data |
 | 2 | ST-111 | One product version source, consistent app/package/image identity, tested prereleases and immutable final release tags |
 | 3 | ST-110 | Independent server controls for read-only guest browsing, Community visibility and open/invite/approval registration |
+| 3a | ST-105 | SMTP setup, verified-email activation for open signup and self-service recovery; invitations/admin-approved accounts remain usable without mail |
 | 4 | ST-107 | Explicit inventory/tool/pattern sharing; opt-in profiles and photo timeline; following, likes, comments, withdrawal and basic moderation |
 | 4a | ST-112 | Independent attributed remixes of Community/shared patterns and user submissions with snapshot review and approved Community publication |
 | 5 | ST-009B | Remaining crafting navigation, working steps, bookmarks, counting inputs, wake lock and personal Home/menu |
 | 6 | ST-108 | Shared approved barcode catalog, private user submissions/corrections until administrator approval, and stash-first suggestions without changing stock |
-| 7 | ST-105 | Optional administrator SMTP configuration and self-service recovery, preserving administrator reset as a fallback |
 | 8 | ST-101, ST-102 | Native source-linked reading and reviewed written/chart conversion with optional local-model/OCR/vision adapters; offline approved results |
-| 9 | ST-301, ST-302 | A working supported conversion/engine path and interactive 3D asset viewing, preparation and supported export, with honest limits |
-| 10 | ST-106 | Buildable iPhone client that accepts a server URL, connects and signs in, with tested server switching and documented private-device delivery |
-| 11 | ST-009 final | Exact-source/image regression, upgrade and restore, release scan and source/license completeness, refreshed walkthrough, device checks and owner acceptance |
+| 9 | ST-009 final | Exact-source/image regression, upgrade and restore, release scan and source/license completeness, refreshed walkthrough, web/mobile device checks and owner acceptance |
 
 Barcode scanning, supported retailer-link preview/import, Community adoption,
 portable exports, administrator recovery and managed backups already exist.
@@ -48,6 +47,11 @@ the release does not promise universal retailer scraping.
 - Public social content requires an author choice. Anonymous reads also require
   server-enabled guests; anonymous Community reads need a separate server flag.
   Guests cannot mutate content. Registration defaults to invitation-only.
+- For final 0.1.0, unrestricted open signup requires outgoing mail and verified
+  mailbox ownership before member activation. Configuring SMTP alone is not
+  verification. Without mail, invite-only and administrator-approved admissions
+  remain available; mail failure never activates a new open account. Existing
+  users keep signing in. ST-105 follows ST-110 before social work/public release.
 - Community adoption and permitted shared-pattern copying create independent
   personal copies with attribution and terms. Imported copyrighted patterns do
   not become public automatically.
@@ -69,6 +73,12 @@ the release does not promise universal retailer scraping.
   stitch chart. Model output remains a reviewable draft; incomplete conversions
   cannot be labelled verified instructions. A remote provider is never required
   for ordinary reading, and transferring content requires explicit consent.
+## After 0.1.0
+
+ST-301/ST-302 and ST-106 are deferred by the owner. No later version number is
+assigned yet. Neither workflow blocks 0.1.0. Their eventual deliverables retain
+these boundaries:
+
 - 3D must include an actual usable viewer and a tested supported conversion
   path, not only an engine evaluation. It may reject unsupported constructions
   with diagnostics and preserve source data. A rendered model is not proof of
@@ -78,7 +88,8 @@ the release does not promise universal retailer scraping.
 - The iPhone deliverable includes project/build artifacts and server-URL setup.
   Simulator/build success does not establish physical camera, offline or signing
   success. Apple account/device provisioning is an explicit delivery dependency,
-  not grounds to claim an uninstalled app works on a phone.
+  not grounds to claim an uninstalled app works on a phone. Existing mobile-web
+  and PWA checks remain part of 0.1.0; a packaged client is a separate deliverable.
 
 MCP, extra provider discovery adapters, voice input, full structured authoring,
 general image-to-chart generation, generated artwork and full physical simulation

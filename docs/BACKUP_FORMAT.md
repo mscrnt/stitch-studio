@@ -26,6 +26,9 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 9 it has the settings for guests and registration, requests for an account that nobody has decided yet, and who was let in or declined. All of it
+is the same after a restore. A backup from before that has only members, and starts closed: by invitation only, and no guests.
+
 There are also the parts, reminders, working times and photos of every project (since schema version 7). A backup from before that has none of
 them and can still be restored; the first start adds the empty tables. A timer that was running is not in a backup, because
 only the browser knows about it.
@@ -53,6 +56,7 @@ copied under the same locks that every change takes.
 |---|---|
 | `sign_ins` | Sessions and half-finished sign-ins. Everybody signs in again with their own password |
 | `temporary_passwords` | They stop working. An administrator gives a new one |
+| `open_invitations` | They stop working. An administrator makes new ones. Which ones there were stays in the list |
 | `mail_password` | Enter it again in the mail settings |
 | `ai_key_and_connection` | The key and the ChatGPT connection of the optional AI. Set them up again. Jobs that were waiting are marked as interrupted, so nothing is sent by itself |
 | `server_configuration` | `.env`, the Compose file, certificates, proxy and tunnel. Keep these yourself |
@@ -77,14 +81,14 @@ Making a backup ends with the same check that the preview, `check-backup` and
 - It has exactly the files of the manifest, each with the stated size and hash.
 - SQLite finds the database intact, and no record refers to one that is missing.
 - Every file that a record needs is there, except those that `problems` names.
-- There are no sign-ins in it.
+- There are no sign-ins in it, and no invitation that could still be used.
 
 The manifest is read only if its lists and objects are not nested more than 100 deep.
 
 ## What a restore changes
 
 The records stay as they are in the backup, with their version numbers. A restore only removes
-sign-ins, ends temporary passwords, adds itself to the list of actions, and **gives the library a new random
+sign-ins, ends temporary passwords and open invitations, adds itself to the list of actions, and **gives the library a new random
 name** (`library_id` in `app_settings`), also when the same backup is restored again. No clock is involved.
 
 Browsers keep copies for use offline, and compare version numbers to see which copy is newer. Across a restore those

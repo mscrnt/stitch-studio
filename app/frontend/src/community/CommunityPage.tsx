@@ -1,19 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, LibraryBig, Settings2 } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { newId } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
-import { Field, FormDialog } from '../stash/parts.tsx';
+import { FormDialog } from '../stash/parts.tsx';
 import { adopt, browse, explain, isUnsure, preview, type Entry, type Mine, type Preview } from './api.ts';
+import { Catalog } from './Catalog.tsx';
 import Curation from './Curation.tsx';
-import Pattern, { Badges, languageName } from './Pattern.tsx';
-
-const FILTERS = ['craft', 'difficulty', 'language', 'terminology'] as const;
-type Filter = typeof FILTERS[number];
-const NAME: Record<Filter, string> = { craft: 'communityCraft', difficulty: 'detail_difficulty', language: 'communityLanguage', terminology: 'detail_terminology' };
-const NONE: Record<Filter, string> = { craft: '', difficulty: '', language: '', terminology: '' };
-const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+import Pattern from './Pattern.tsx';
 
 /** `waiting`: the requests of this page that nobody has answered. They outlive the dialog, so that a second try is the same request. */
 function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onClose }: {
@@ -72,8 +67,6 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   const { online } = useStatus();
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState('');
-  const [search, setSearch] = useState('');
-  const [chosen, setChosen] = useState(NONE);
   const [open, setOpen] = useState<Entry | null>(null);
   const [managing, setManaging] = useState(false);
   const waiting = useRef(new Map<string, string>()).current;
@@ -87,13 +80,6 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   }, [waiting, language]);
   useEffect(() => { if (online && !managing) load(); }, [online, managing, load]);
 
-  const label = useCallback((filter: Filter, value: string) => (filter === 'language' ? languageName(value, language) : t(`${filter}_${value}`)), [language, t]);
-  const shown = useMemo(() => {
-    const words = fold(search).split(/\s+/).filter(Boolean);
-    return entries?.filter(entry => FILTERS.every(filter => !chosen[filter] || entry[filter] === chosen[filter])
-      && words.every(word => fold(`${entry.title} ${entry.summary} ${entry.attribution}`).includes(word)));
-  }, [entries, search, chosen]);
-  const filtered = Boolean(search.trim()) || FILTERS.some(filter => chosen[filter]);
   const mine = open && (entries?.find(entry => entry.id === open.id)?.mine ?? null);
 
   return (
@@ -106,41 +92,10 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
           </button>
         )}
       </header>
-      {managing ? <Curation /> : <>
-        <div className="community-filters" role="search">
-          <Field label={t('communitySearch')}><input type="search" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} /></Field>
-          {FILTERS.map(filter => (
-            <Field key={filter} label={t(NAME[filter])}>
-              <select value={chosen[filter]} data-filter={filter} onChange={event => setChosen({ ...chosen, [filter]: event.target.value })}>
-                <option value="">{t('communityAll')}</option>
-                {[...new Set([...(entries ?? []).map(entry => entry[filter]), chosen[filter]])].filter(Boolean).sort().map(value => (
-                  <option key={value} value={value}>{label(filter, value)}</option>))}
-              </select>
-            </Field>
-          ))}
-        </div>
-        {failed && <p className="project-error" role="alert">{failed} <button type="button" onClick={load} disabled={!online}>{t('saveRetryNow')}</button></p>}
-        {!entries && !failed && <p role="status">{t('loading')}</p>}
-        {shown?.length === 0 && (
-          <div className="projects-empty">
-            <p>{t(filtered ? 'communityNoneFound' : 'communityNone')}</p>
-            {filtered && <button type="button" className="project-button" onClick={() => { setSearch(''); setChosen(NONE); }}>{t('clearFiltersBtn')}</button>}
-          </div>
-        )}
-        <ul className="projects-grid community-list">
-          {shown?.map(entry => (
-            <li key={entry.id}>
-              <button type="button" className="community-card" data-entry={entry.id} onClick={() => setOpen(entry)}>
-                <strong lang={entry.language}>{entry.title}</strong>
-                <span lang={entry.language}>{entry.summary}</span>
-                <Badges entry={entry} />
-                {!entry.tested && <small>{t('communityUntested')}</small>}
-                {entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </>}
+      {managing ? <Curation /> : (
+        <Catalog entries={entries} failed={failed} online={online} onRetry={load} onOpen={setOpen}
+          mark={entry => entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>} />
+      )}
       {open && !managing && (
         <PreviewDialog key={open.id} entry={open} mine={mine} waiting={waiting} onStale={load} onOpen={onOpenRecipe} onClose={() => setOpen(null)}
           onMine={copy => setEntries(all => all?.map(entry => (entry.id === open.id ? { ...entry, mine: copy } : entry)) ?? null)} />

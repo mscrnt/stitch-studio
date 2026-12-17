@@ -90,7 +90,8 @@ adds people, makes them administrators or members, and turns accounts off and on
 - **Nothing is shared.** Patterns, labels, projects, notes, the stash, the shopping list and the numbers in Statistics
   belong to the person who made them. Nobody else sees them in the app, also not an administrator, and an address of
   somebody else's pattern or picture answers as if it did not exist.
-- Only the [Community patterns](#community-patterns) are there for everybody who signs in. Sharing something of your own
+- Only the [Community patterns](#community-patterns) are there for everybody who signs in, and for
+  [guests](#guests-and-new-members) if an administrator allows it. Sharing something of your own
   on purpose is planned ([ST-107 in the roadmap](ROADMAP.md)), not built.
 - **Whoever runs the server can read everything** in its data folder and in [backups](#backups). Accounts keep
   people apart in the app. They are no protection from the person who has the disk.
@@ -109,6 +110,28 @@ adds people, makes them administrators or members, and turns accounts off and on
 - Only an account without projects, notes, patterns of its own or stock history can be deleted. Others stay
   turned off, so the history of the stock stays complete.
 - After several wrong passwords, sign-in pauses for up to 15 minutes.
+
+### Guests and new members
+
+A new installation is closed: nobody sees anything without signing in, and only an administrator can add people.
+**Settings → Guests and registration** changes that. It always says first how it is now.
+
+| Registration | What happens |
+|---|---|
+| **By invitation only** (at first) | An administrator makes an invitation or creates the account |
+| **After approval** | Whoever can open the app can ask for an account, with a name and a password. Nothing opens for them before an administrator lets them in under **User Management**. They hear how it stands when they sign in |
+| **Open to everybody** | Whoever can open the app becomes a member at once |
+
+- **An invitation** is a link that you give to one person yourself. It is shown once, works once, ends after 1, 7 or 30 days, and
+  can be withdrawn. It can be for one name only. It works in all three settings, and the app never sends it.
+- Everybody who joins is an ordinary member. Only an administrator can make somebody an administrator.
+- Changing the setting changes nothing for members, nor for requests that are already waiting.
+- **The app does not check an email address yet.** Such a check for open registration is
+  [planned before 0.1.0](docs/RELEASE_PLAN.md). Until then, do not choose **Open to everybody** on an address that strangers can reach.
+- **Guests** can look at the published Community patterns, and at nothing else. That needs both settings, **Let guests in without an
+  account** and **Show Community patterns to guests**. They see each pattern in full, with who it is from, why it may be offered and its
+  terms. They see no drafts, no names of members and no numbers about the library. Their browser keeps no copy for offline use, but
+  what somebody has read or saved cannot be taken back.
 
 ### A forgotten password
 
@@ -146,7 +169,7 @@ before it counts as good.
 - They are in `/data/backups/full`, **on the same disk as everything else**. Download one now
   and then, or copy that folder, and keep it somewhere else.
 - **Keep them private.** They are not encrypted and hold everybody's notes and password records.
-- **Not in a backup:** sign-ins, temporary passwords, the mail password, the AI key and
+- **Not in a backup:** sign-ins, temporary passwords, open invitations, the mail password, the AI key and
   connection, your `.env` and proxy, logs, and what browsers keep offline or have not sent yet.
   [docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md) has the details.
 - **Incomplete** means that files had already been missing or damaged in the library. The list
@@ -453,7 +476,9 @@ parts, working time, reminders and photos as two people, with lost connections, 
 a restored library. The tenth looks for the words of three people on every page and in every answer of the others, also after a change of
 accounts in one browser. With `--upgrade-from` and the name of an image from before the libraries were parted it starts there, and gives
 the old records to their owners with the commands for it. The eleventh compares what the app, its server and the image say about their version, online and
-offline. With `--next` and the name of an image with another version, it also updates to that one while a window is open. Run the fourth
+offline. With `--next` and the name of an image with another version, it also updates to that one while a window is open. The twelfth comes
+without an account: as a guest, with a request, with an invitation and by registering, also after a lost answer and in a browser that still
+holds somebody else's unsent work, and an administrator opens and closes all of it meanwhile. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -468,6 +493,7 @@ python scripts/smoke_compose.py --suite community --output smoke-output
 python scripts/smoke_compose.py --suite progress --output smoke-output
 python scripts/smoke_compose.py --suite privacy --output smoke-output
 python scripts/smoke_compose.py --suite version --output smoke-output
+python scripts/smoke_compose.py --suite admission --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -535,7 +561,8 @@ gives such an image the name of its version. [docs/RELEASING.md](docs/RELEASING.
   made, and copies everything each time. Backups are not encrypted and are not sent anywhere.
 - Restoring works only on the server and only into empty storage. The preview in the browser
   restores nothing. It was tested with made-up data on one computer, not on Unraid.
-- Wrong passwords are counted per internet address, in memory. The count starts again when the app
+- Whoever may register can find out whether a username exists, because it is refused then.
+- Wrong passwords, requests and registrations are counted per internet address, at most ten in 15 minutes, in memory. The count starts again when the app
   restarts. Behind a proxy everybody shares one count unless `TRUSTED_PROXIES` is set.
 - The viewer substitutes Helvetica, Times, Courier, Symbol and ZapfDingbats when a PDF does not
   embed them, so letters can look a little different. Project versions saved before this keep their

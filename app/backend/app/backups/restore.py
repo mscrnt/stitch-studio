@@ -140,7 +140,7 @@ def command(args) -> int:
             print("This backup can be restored. Nothing was changed.")
         else:
             print(describe(restore(args.archive, args.into)))
-            print(f"Restored into {args.into}. Everybody has to sign in again, and temporary passwords no longer work.\n"
+            print(f"Restored into {args.into}. Everybody has to sign in again. Temporary passwords and invitations from before no longer work.\n"
                   "Enter the mail password and the AI connection again if you use them. Keep the old installation until you have looked at this one.")
         return 0
     except (Refused, archive.Invalid, sqlite3.Error) as exc:

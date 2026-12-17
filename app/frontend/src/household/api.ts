@@ -8,6 +8,8 @@ import { isCurrent, shownVisit, visitHeaders } from '../offline/visit.ts';
 export interface SignedIn { token: string; user: Profile & { must_change_password: boolean } }
 export interface Account {
   id: string; username: string; email: string; is_admin: boolean; created_date: string; active: boolean; two_factor: boolean;
+  /** Only who is 'active' was let in. The others are requests. */
+  admission: 'active' | 'pending' | 'rejected';
   /** Set while the account still has a temporary password, also after it expired. */
   temporary_until: string | null;
 }

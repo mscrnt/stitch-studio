@@ -2,8 +2,9 @@
 
 **Current release target: 0.1.0.** The owner expanded the required scope in
 [RELEASE_PLAN.md](RELEASE_PLAN.md), including features this historical evidence
-page previously called "Later". They are now required as specified there, not
-implemented by this scheduling change. Production installation is on hold.
+page previously called "Later". They are required only as currently specified
+there: the owner has deferred 3D and the packaged iPhone app until after 0.1.0.
+No feature is implemented by this scheduling change. Production installation is on hold.
 The candidate, test counts and scan below remain evidence about the earlier
 interim build; they are not validation of the new scope or final release.
 
@@ -47,6 +48,7 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 | Patterns, labels, yarn, stash, tools, shopping list, photos, imports and statistics belong to one person, also for administrators. Nothing is shared except Community | ST-009C | Backend `test_privacy`: every route that takes the id of something, asked by two other people with real and invented ids; the database refuses the same. Suite `privacy`: three people on every page, after a change of accounts and in six languages. What the app shows administrators of the server's log and of a damaged backup names no pattern, file or search: `test_stitch_foundation`, `test_backups` | Whoever has the data folder or a backup can read everything. Two people cannot have a common stash yet (ST-107) |
 | Old records without a known owner are kept and hidden until the operator names one | ST-009C | Suite `privacy --upgrade-from` with the image that was published before; `test_privacy` with interrupted and refused assignments; package check with two older versions and a restored backup | Naming them is work on the command line. Tried with invented data only |
 | One version for the app, its server, packages, image and releases, with the commit only where nothing differs from it | ST-111 | Suite `version`: About page in six languages, offline, and while another version is installed. Package check of labels, `/api/version` and `identity.json`. `scripts/test_release.py`: every refusal and interruption of naming a release, against a pretend GitHub and registry | [The workflow that names a release](RELEASING.md#what-was-not-tried-yet) never ran on GitHub |
+| Guests, requests, invitations and registration. Closed at first: by invitation only, and guests see nothing | ST-110 | Backend `test_admission`: both settings for guests with each way of joining, asked by visitors, requests, declined and disabled people, members and administrators; two people with one invitation at the same moment; interrupted upgrade; old and new backups. Suite `admission`: all of it by clicking, on desktop and phone sizes, in six languages, with lost answers and somebody else's unsent work in the browser | Open registration does not check an email address. That comes with ST-105, before the release. Guests see only Community. Not tried on a public address |
 | The workflow waits when GitHub lists a new release late | Image | `scripts/test_publication.py` runs that step against a pretend GitHub | |
 
 These were tested in a development image, on one computer and with invented data. They are not part of the candidate above, and there is no new one yet.
@@ -92,15 +94,13 @@ None of this is in the candidate. The [release plan](RELEASE_PLAN.md) says what 
 |---|---|---|
 | ST-009C | Patterns, stock, tools and the shopping list belong to one person, and nothing is shared by default. Before any real data | Built, see [above](#since-that-candidate). Not in the candidate |
 | ST-111 | One version everywhere, and a careful way to name a release | Built, see [above](#since-that-candidate). Not in the candidate, and nothing is released |
-| ST-110 | The server's settings for guests who only read (off), what guests see of Community (nothing), and registration: open, by invitation (default) or after approval | Specified, not started |
+| ST-110 | The server's settings for guests who only read (off), what guests see of Community (nothing), and registration: open, by invitation (default) or after approval | Built, see [above](#since-that-candidate). Not in the candidate |
 | ST-107 | Sharing on purpose, profiles, photos of finished work, likes, comments and following | Specified, not started |
 | ST-112 | Own versions of Community and shared patterns that name their source, and offering one's own patterns for Community | Specified, not started |
 | ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Queued, not started |
 | ST-108 | A list of yarn by barcode that the signed-in people of a server share, with suggestions that an administrator looks at. No such list is in a file, image or test | Specified, not started |
-| ST-105 | Forgotten password by email, as an option. Until then an administrator helps | Not started |
+| ST-105 | Checking the email address before open registration lets somebody in, and a forgotten password by email, as an option. Until then an administrator helps | Not started |
 | ST-101, ST-102 | Checking and converting patterns beside their source, with optional local models | Not started |
-| ST-301, ST-302 | Seeing and exporting a 3D model of supported patterns | Not started |
-| ST-106 | An iPhone app that asks for the server's address | Not started |
 
 After that come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
 
@@ -108,6 +108,8 @@ After that come a new candidate, the tests that they touch, an updated walkthrou
 
 | Ticket | What |
 |---|---|
+| ST-301, ST-302 | Supported 3D conversion, viewing and exports; owner-deferred until after 0.1.0 |
+| ST-106 | Packaged iPhone app with configurable server URL; owner-deferred until after 0.1.0 |
 | ST-103, ST-104 | MCP server, Ravelry |
 | ST-109 | Counting by voice and instructions read aloud, as an option |
 | ST-201 to ST-203 | Pattern editor, translating a pattern between US and UK terms, charts from pictures, artwork |

@@ -12,6 +12,7 @@ import stat
 import struct
 import zipfile
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 from app.core.webdata import load_json
@@ -34,7 +35,7 @@ _PLACES = re.compile(r"(?:recipes|yarns)/[^/]+/.+|revisions/blobs/([0-9a-f]{2})/
                      + "|".join(map(re.escape, ICONS)))
 
 INCLUDED = ["accounts_and_passwords", "patterns_and_originals", "projects_and_notes", "stock_and_yarns", "pictures", "settings"]
-EXCLUDED = ["sign_ins", "temporary_passwords", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies"]
+EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies"]
 
 
 class Invalid(Exception):
@@ -62,11 +63,15 @@ def digest(path: Path) -> str:
 # ── The database in a backup ─────────────────────────────────────────────────
 
 def forget_sign_ins(conn) -> None:
-    """Whoever has a copy of the data must not be able to continue as somebody who was signed in when it was made."""
+    """Whoever has a copy of the data must not be able to continue as somebody who was signed in when it was made.
+
+    Nor does an invitation from before open a door again: it may have been used or withdrawn since."""
     conn.execute("DELETE FROM sessions")   # also sign-ins that are still waiting for a second factor
     conn.execute("DELETE FROM product_drafts")
     conn.execute("UPDATE users SET totp_pending=NULL")
     conn.execute("UPDATE users SET temporary_until='2000-01-01T00:00:00+00:00' WHERE temporary_until IS NOT NULL")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='invitations'").fetchone():   # since version 9
+        conn.execute("UPDATE invitations SET grant_sha256=NULL, closed_at=?, closed_as='restored' WHERE closed_at IS NULL", (datetime.utcnow().isoformat(),))
 
 
 def references(conn) -> dict[str, str]:
@@ -146,6 +151,8 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
                      "project_photos": count("project_photos") if "project_photos" in tables else 0, "stock_items": count("inventory_items"), "stock_movements": count("stock_movements")}
             if count("sessions"):
                 raise Invalid("inconsistent", "This backup still has sign-ins in it")
+            if "invitations" in tables and count("invitations", "grant_sha256 IS NOT NULL"):
+                raise Invalid("inconsistent", "This backup still has open invitations in it")
             return facts, references(conn)
     except sqlite3.Error as exc:
         raise Invalid("damaged", f"The database in this backup cannot be read: {exc}") from exc

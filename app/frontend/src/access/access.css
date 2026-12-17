@@ -1,0 +1,32 @@
+/* Guests and registration: the choices in the settings, what the sign-in page offers, and the page for guests. */
+.access-choices { margin: 20px 0; padding: 0; border: 0; min-width: 0; }
+.access-choices legend { padding: 0; color: var(--text-primary); font-size: 16px; font-weight: 700; }
+.access-choice { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 0; cursor: pointer; }
+.access-choice input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.access-choice span { display: grid; gap: 2px; min-width: 0; }
+.access-choice small { color: var(--text-secondary); font-size: 14px; line-height: 1.45; }
+.access-saved { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+.access-invitations { margin-top: 36px; }
+.access-invitations .subsection-heading { margin: 0; }
+.access-past > summary, .access-requests summary { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--accent); cursor: pointer; font-weight: 600; }
+.access-requests { margin: 16px 0 24px; padding: 4px 16px; border: 1px solid var(--accent); border-radius: var(--radius); }
+.access-requests h4 { margin: 12px 0 0; }
+.access-requests .household-list { margin-top: 4px; }
+.access-requests .household-list > li:last-child { border-bottom: 0; }
+.invite-link code { font-size: 15px; }
+.settings-count { display: inline-flex; flex: none; justify-content: center; min-width: 22px; margin-left: auto; padding: 2px 7px; border-radius: 99px; background: var(--terracotta); color: var(--on-accent); font-size: 13px; font-weight: 700; line-height: 18px; }
+
+.login-more { display: grid; gap: 8px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.login-more button { min-height: 44px; padding: 8px 14px; border: 1.5px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-primary); font: 600 15px 'DM Sans', sans-serif; cursor: pointer; }
+.login-more button:hover { border-color: var(--accent); }
+.login-more p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.login-card > .login-back-link { display: block; margin: 16px auto 0; }
+.login-field input[readonly] { background: var(--bg-hover); }
+
+.guest-page { min-height: 100dvh; background: var(--bg-primary); }
+.guest-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1200px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
+.guest-bar .brand-mark { flex-direction: row; min-width: 0; margin: 0; }
+.guest-bar .brand-mark-icon { width: 40px; height: 40px; }
+.guest-bar .brand-mark-title { overflow: hidden; font-size: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.guest-bar .project-button { flex: none; }
+.guest-page main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 48px; outline: none; }

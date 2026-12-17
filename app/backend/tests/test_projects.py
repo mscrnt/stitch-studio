@@ -160,7 +160,7 @@ class StorageCase(unittest.TestCase):
             return {name: [dict(row) for row in conn.execute(f'SELECT * FROM "{name}"')] for name in names}
 
     # What later upgrades add to every row of an older table.
-    ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},
+    ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None, "admission": "active"}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},
              "yarns": {"owner_id": None}, "inventory_items": {"owner_id": None}, "shopping_items": {"owner_id": None}, "recipe_pdf_migration_jobs": {"user_id": ""}}
 
     def assert_kept(self, after, before, table):
@@ -320,7 +320,7 @@ class ProjectTests(StorageCase):
         # The first version that knew owners gave all of this to the first administrator. That was never known, so it is taken back.
         self.assertIsNone(state["project_sessions"][0]["user_id"])
         self.assertEqual([(row["user_id"], row["data"]) for row in state["annotations"]], [("", "[1]")])
-        self.assertEqual(json.loads(state["schema_migrations"][-1]["report_json"])["waiting_for_an_owner"],
+        self.assertEqual(json.loads(state["schema_migrations"][7]["report_json"])["waiting_for_an_owner"],
                          {"patterns": 1, "projects": 1, "drawings": 1, "yarns": 0, "lots": 0, "shopping": 0})
         self.start("""
             owner = sign_in(TestClient(app))

@@ -28,7 +28,7 @@ from project_scenarios import Household, new_id, picture
 WORDS = {"ana": "zyxomma", "ben": "bandicoot", "admin": "thylacine"}
 BARCODE = "4006381333931"   # they all bought the same product
 # Routes about the server, the catalog for everybody, or the person who asks. They take no id of anybody's belongings.
-ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community)\b")
+ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community|access|public)\b")
 # Deleting twice is no error, and a yarn that is not there has no colours. Something hidden answers just like that.
 ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours")}
 NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png"}

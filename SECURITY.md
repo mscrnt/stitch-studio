@@ -26,6 +26,15 @@ accounts, backups and the Community catalog of others, and no more. The log view
 (`app/admin/log_view.py`); everything else is left out with a note. The files themselves are for whoever runs the server. Records without a known owner are shown to nobody; only commands on the server list their ids and give them to
 somebody. Whoever can read the data folder or a backup can read everything.
 
+People without an account reach only `app/access/`: which way of joining is open, joining itself, and the published Community patterns if two settings
+allow them. Those routes have a list of fields of their own and do not go through the routes for members, so there is no pretended member. The settings are read
+again for every answer, which nothing may store. Drafts, archived patterns and unknown ids get the same answer. Whether an account was admitted is recorded apart from whether it is
+turned off, and every way to sign in, every session and every command asks for both. A request gets no session; how it stands is told only to whoever knows its
+password. Registration has no field for a role. Invitations are 256 random bits, stored as a hash, used up in the same transaction that makes the account, and
+end with the role of the administrator who made them and with a restore. Their code is behind the `#` of the link, which browsers send to nobody, and the app
+takes it out of the address before anything else. Registration is limited per internet address, but it cannot tell people from programs, and no email address
+is checked yet. A name that is taken is refused, so registration tells whether a username exists.
+
 An imported file is untrusted. It is checked by its content, waits where only the person who
 brought it can see it, and is stored under its hash, never under its own name. A web page is kept
 as it arrived but never served as a page: the app shows only text taken from it, and hands the

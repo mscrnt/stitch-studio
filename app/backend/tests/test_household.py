@@ -34,7 +34,7 @@ class HouseholdTests(StorageCase):
         after = self.dump()
         for table in set(before[1]) - {"users", "sessions", "schema_migrations", "sqlite_sequence", "pattern_search"}:   # the last is built again at a start
             self.assert_kept(after, before[1], table)
-        new = {"disabled_at": None, "temporary_until": None, "totp_pending": None}
+        new = {"disabled_at": None, "temporary_until": None, "totp_pending": None, "admission": "active"}
         self.assertEqual(after["users"], [{**row, **new, "totp_secret": row["totp_secret"] if row["totp_enabled"] else None} for row in before[1]["users"]])
         self.assertEqual({row["token"] for row in after["sessions"]} - {"over"}, {"kept"})
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))

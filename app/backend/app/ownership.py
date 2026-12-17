@@ -140,7 +140,7 @@ def report(conn) -> dict:
         "patterns": [{"id": record, "import_not_confirmed": record in staged, "known_to_accounts": sorted(hints["patterns"].get(record, ()))}
                      for record, owner in sorted(owners["patterns"].items()) if owner is None],
         "stash": groups,
-        "accounts": [{"id": row["id"], "administrator": bool(row["is_admin"]), "active": row["disabled_at"] is None}
+        "accounts": [{"id": row["id"], "administrator": bool(row["is_admin"]), "active": row["disabled_at"] is None and row["admission"] == "active"}
                      for row in conn.execute("SELECT * FROM users ORDER BY created_date, id")],
     }
 
@@ -160,6 +160,8 @@ def _read(mapping, accounts: dict[str, sqlite3.Row], owners: dict) -> dict[str, 
             raise Refused(f"There is no account {name!r}.")
         if person["disabled_at"] is not None:
             raise Refused(f"The account {name!r} is turned off.")
+        if person["admission"] != "active":
+            raise Refused(f"The account {name!r} was not approved.")
         if person["id"] in wanted:
             raise Refused(f"The account {name!r} is in the mapping twice, by its name and by its id.")
         lists = dict.fromkeys(KINDS, REST) if lists == REST else lists

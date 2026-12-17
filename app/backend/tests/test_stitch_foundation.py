@@ -35,6 +35,8 @@ PUBLIC = {
     ("POST", "/api/auth/logout"), ("POST", "/api/auth/forgot-password"), ("POST", "/api/auth/2fa/challenge"),
     ("GET", "/api/health"), ("GET", "/api/version"), ("GET", "/api/branding"), ("GET", "/api/branding/icon/{size}.png"),
     ("GET", "/api/branding/manifest.webmanifest"),
+    ("GET", "/api/access"), ("POST", "/api/access/invitation"), ("POST", "/api/access/register"),
+    ("GET", "/api/public/community"), ("GET", "/api/public/community/entries/{entry_id:path}"),   # they refuse until an administrator opens them
 }
 
 

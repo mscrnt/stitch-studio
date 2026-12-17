@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.service_registry import wire_services
+from app.access.routes import router as access_router
 from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.middleware("http")(security.csrf_cookie_guard)
 
     app.include_router(auth_router)
+    app.include_router(access_router)
     app.include_router(admin_router)
     app.include_router(core_router)
     only_visible = [Depends(visibility.only_visible)]

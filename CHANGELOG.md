@@ -18,6 +18,17 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - A project can be deleted from its own page.
 - `scripts/smoke_compose.py --suite privacy`, which can begin on an older image.
 
+### Guests and new members
+
+- **Settings → Guests and registration**, for administrators: new members by invitation only (as before, and at first), after approval, or open to
+  everybody. Whoever joins is an ordinary member. Existing accounts stay as they are.
+- Invitations: a link that is shown once, works once, ends by itself and can be withdrawn. The app does not send it.
+- Requests for an account wait under **User Management**. Until somebody says yes they open nothing.
+- Guests can look at the published Community patterns if two settings allow it. Both are off at first, and guests never see anything else.
+- `GET /api/access`, `/api/public/community` and `/api/public/community/entries/...` answer without signing in, with only what these pages need.
+- Restoring a backup ends its open invitations. Requests keep waiting. Database version 9.
+- `scripts/smoke_compose.py --suite admission`.
+
 ### Added
 
 - **A version.** The app is now 0.1.0-dev.1, a development version; the number 1.0.0 that some files had before meant nothing. **Settings → About** shows

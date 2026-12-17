@@ -13,7 +13,10 @@ export const languageName = (code: string, language: string): string => {
   try { return new Intl.DisplayNames([getLanguageLocale(language)], { type: 'language' }).of(code) ?? code; } catch { return code; }
 };
 
-export function Badges({ entry }: { entry: Facts }) {
+/** A guest is not told the number of the version. */
+type Shown = Omit<Facts, 'version'> & { version?: number };
+
+export function Badges({ entry }: { entry: Shown }) {
   const { t, language } = useApp();
   return (
     <span className="community-badges">
@@ -36,12 +39,13 @@ function Terms({ name, terms, permission }: { name: string; terms: string; permi
   );
 }
 
-export default function Pattern({ entry }: { entry: Facts & Full }) {
+export default function Pattern({ entry }: { entry: Shown & Full }) {
   const { t, language } = useApp();
   const facts: [string, string][] = [
     [t('communityCraft'), t(`craft_${entry.craft}`)], [t('communityLanguage'), languageName(entry.language, language)],
-    [t('communityField_attribution'), entry.attribution], [t('communityVersion'), String(entry.version)],
+    [t('communityField_attribution'), entry.attribution],
   ];
+  if (entry.version) facts.push([t('communityVersion'), String(entry.version)]);
   // Whose it is and where it is from is said once.
   const { designer, source_name, source_url } = entry.details;
   const details = { ...entry.details, designer: designer === entry.attribution ? '' : designer, source_name: source_name === entry.attribution && !source_url ? '' : source_name };

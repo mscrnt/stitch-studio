@@ -1,4 +1,7 @@
-"""How often somebody may guess. Kept in memory: a restart forgets it, and each guess still costs a slow hash."""
+"""How often somebody may guess, or ask for an account. Kept in memory: a restart forgets it, and each try still costs a slow hash.
+
+`what` is counted apart: whoever tried too often to join can still sign in, and the other way round.
+"""
 import ipaddress
 import threading
 import time
@@ -18,9 +21,9 @@ def _place(ip: str) -> str:
     return str(ipaddress.ip_network((address, 64), strict=False)) if address.version == 6 else ip
 
 
-def start(ip: str, username: str) -> bool:
+def start(ip: str, username: str, what: str = "") -> bool:
     """Counts before the password is looked at, so that many guesses at the same time do not slip through."""
-    now, place = time.time(), _place(ip)
+    now, place = time.time(), what + _place(ip)
     with _lock:
         for key in [key for key, items in _attempts.items() if items[-1][0] < now - WINDOW]:
             del _attempts[key]
@@ -31,9 +34,9 @@ def start(ip: str, username: str) -> bool:
         return True
 
 
-def succeeded(ip: str, username: str) -> None:
+def succeeded(ip: str, username: str, what: str = "") -> None:
     """Forgets the guesses for this account only: signing in to one's own gives no new guesses at somebody else's."""
-    place = _place(ip)
+    place = what + _place(ip)
     with _lock:
         left = [item for item in _attempts.get(place, []) if item[1] != username.casefold()]
         if left:

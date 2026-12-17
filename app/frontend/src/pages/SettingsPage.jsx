@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
   RefreshCw, Send, CheckCircle, XCircle, Smartphone, Pencil, Palette, Bot, ExternalLink,
-  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info,
+  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -29,19 +29,22 @@ import { changePassword, confirmTwoFactor, problemText, startTwoFactor, stopTwoF
 import BackupSection from '../household/BackupSection';
 import NewPassword, { useNewPassword } from '../household/NewPassword';
 import UsersSection from '../household/UsersSection';
+import AccessSection from '../access/AccessSection';
 import AboutSection from '../about/AboutSection';
 
 export default function SettingsPage({ onBack }) {
   const { user, t, branding } = useApp();
   const [activeSection, setActiveSection] = useState('appearance');
   const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
+  const [applicants, setApplicants] = useState(user?.applicants_waiting || 0);
 
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
     { id: 'about',      icon: <Info size={18} />,       label: t('settingsAbout'), sub: t('settingsAboutSub') },
     ...(user?.is_admin ? [
-      { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true },
+      { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true, count: applicants },
+      { id: 'access',        icon: <DoorOpen size={18} />,    label: t('accessTitle'), sub: t('accessSub') },
       { id: 'backups',       icon: <HardDriveDownload size={18} />, label: t('backups'), sub: t('settingsBackupsSub') },
       { id: 'logs',          icon: <Terminal size={18} />,    label: t('adminLogs'), sub: t('settingsLogsSub') },
       { id: 'mail',          icon: <Mail size={18} />,        label: t('adminMail'), sub: t('settingsMailSub') },
@@ -86,6 +89,7 @@ export default function SettingsPage({ onBack }) {
                   <span>{item.label}</span>
                   <small>{item.sub}</small>
                 </span>
+                {item.count > 0 && <b className="settings-count" title={t('requests')}>{item.count}</b>}
                 <ChevronRight size={18} />
               </button>
             </React.Fragment>
@@ -107,6 +111,7 @@ export default function SettingsPage({ onBack }) {
               >
                 {item.icon}
                 <span>{item.label}</span>
+                {item.count > 0 && <b className="settings-count" title={t('requests')}>{item.count}</b>}
               </button>
             </React.Fragment>
           ))}
@@ -116,7 +121,8 @@ export default function SettingsPage({ onBack }) {
           {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'account'    && <AccountSection />}
           {activeSection === 'about'      && <AboutSection />}
-          {user?.is_admin && activeSection === 'users'         && <UsersSection />}
+          {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
+          {user?.is_admin && activeSection === 'access'        && <AccessSection />}
           {user?.is_admin && activeSection === 'backups'       && <BackupSection />}
           {user?.is_admin && activeSection === 'logs'          && <LogsSection />}
           {user?.is_admin && activeSection === 'mail'          && <MailSection />}

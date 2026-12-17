@@ -304,7 +304,9 @@ not have to be public: a proxy at home is enough. The app asks for four things:
 - It neither changes nor stores what the app answers, and lets uploads of the size through that you need.
 
 **Before the address is public:** create the administrator at the private address. Until then, whoever opens the
-page first becomes the administrator.
+page first becomes the administrator. Nothing else is open to visitors at first. Before you change that under **Settings → Guests and registration**,
+[read what each setting does](../README.md#guests-and-new-members): no email address is checked yet, so **Open to everybody** does not belong on a public
+address. Limits for guests and registration are counted per visitor only if **Trusted proxies** is right.
 
 ### An example: Cloudflare Tunnel
 

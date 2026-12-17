@@ -45,6 +45,8 @@ def reset_password(db_path: Path, username: str, new_password: str, *, reset_two
             raise PasswordResetError(f"User '{username}' was not found.")
         # A database that the current version has not opened yet lacks some of these.
         known = set(user.keys())
+        if "admission" in known and user["admission"] != "active":
+            raise PasswordResetError(f"The account '{username}' was never approved. An administrator does that under Settings, Users.")
         if "disabled_at" in known and user["disabled_at"] and not enable:
             raise PasswordResetError(f"The account '{username}' is turned off. Add --enable to turn it on again.")
 

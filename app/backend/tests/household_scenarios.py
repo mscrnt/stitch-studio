@@ -246,7 +246,7 @@ class HouseholdScenarios(Household):
         self.assertEqual(self.admin.get(f"/api/projects/{project['id']}").status_code, 404)
         self.assertEqual(self.ok(self.admin.get("/api/import/queue"))["items"], [])
         [seen] = [user for user in self.ok(self.admin.get("/api/admin/users")) if user["username"] == "ana"]
-        self.assertEqual(set(seen), {"id", "username", "email", "is_admin", "created_date", "active", "two_factor", "temporary_until"})
+        self.assertEqual(set(seen), {"id", "username", "email", "is_admin", "created_date", "active", "admission", "two_factor", "temporary_until"})
         for path in ("/api/admin/users", "/api/admin/user-actions", "/api/admin/logs"):
             text = self.admin.get(path).text
             for private in ("a private thought", "$2b$", self.ana.cookies["knitting_session"]):

@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
                                     [--upgrade-from IMAGE] [--next IMAGE] [--output DIR] [--keep]
 
@@ -29,8 +29,9 @@ page, in every answer their browsers get and in six languages for anything of th
 upgrade it compares every record and file, looks for what has no owner yet, gives it to its
 owners with the documented commands, and goes on. "version" compares what Settings, About says
 with the server and the labels of the image, and with --next puts a later image in its place while
-a browser still has the earlier app. Needs Docker, `npm ci` in app/frontend and
-`npx playwright install chromium`.
+a browser still has the earlier app. "admission" opens and closes the doors for people without an account: guests, requests
+that wait for a yes, registration and invitations, also with lost answers and somebody else's unsent work on the device.
+Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
 import hashlib
@@ -191,7 +192,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -232,7 +233,7 @@ def main():
     def browser(phase, port=None, name=None):
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
                   "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs",
-                  "version": "test-version-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "version": "test-version-browser.cjs", "admission": "test-admission-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
@@ -506,6 +507,9 @@ networks:
             inside(f"wget -q -O /dev/null 'http://127.0.0.1:8080/api/recipes?{name}=dummy-credential&probe=1' || true")
         logs = run("docker", "logs", container) + inside("cat /data/logs/*.log")
         assert "disposable-smoke-password" not in logs, "password reached the logs"
+        if options.suite == "admission":
+            private = ["disposable-", *json.loads((output / "facts.json").read_text("utf-8"))["secrets"]]
+            assert len(private) > 3 and not any(item in logs for item in private), "a password or an invitation reached the logs"
         assert "dummy-credential" not in logs, "query credential reached the logs"
         evidence["redacted_log_lines"] = sorted({line.split('"')[1] for line in logs.splitlines() if "probe=1" in line})
         assert len(evidence["redacted_log_lines"]) == 3, evidence["redacted_log_lines"]

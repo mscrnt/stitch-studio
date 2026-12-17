@@ -9,8 +9,10 @@ Status: approved engineering direction, 2026-12-15. Product requirements are in
 The owner-expanded first named release is 0.1.0; see
 [RELEASE_PLAN.md](docs/RELEASE_PLAN.md). The private ownership and access rules
 below supersede older household-sharing defaults. Optional conversion engines
-remain optional at runtime even though their supported workflows now belong to
-the release. Earlier P0/P1 scheduling is historical where the release plan changes it.
+remain optional at runtime. Native reading and written/chart conversion remain
+in 0.1.0; 3D conversion/viewing/export and the packaged iPhone client are now
+deferred by the owner until after 0.1.0 (ADR-020). Earlier P0/P1 scheduling is
+historical where the release plan changes it.
 
 ## ADR-001: foundation and deployment
 
@@ -630,3 +632,97 @@ services. Preserve lineage, review states, source references and isolation acros
 backups, account/asset cleanup, Visit changes and share withdrawal. Already
 permitted independent copies have the same honest revocation limits as ST-107.
 This follows ownership/access/sharing work and does not expand ST-009C now.
+
+## ADR-018: admission and optional public browsing
+
+ST-110 extends the existing accounts and Community services in the same app and
+database. Existing accounts keep their admission, disabled state, passwords,
+roles and private resources. Server policy has three independent controls:
+allow_guest_browsing=false, community_visible_to_guests=false and
+registration_mode=invite_only by default. Other modes are open and
+approval_required. Changes to new admissions never silently disable existing
+accounts or approve pending ones. Policy mutations require a current active
+administrator, concurrency checks and an audit of policy fields without secrets.
+
+Registration creates only ordinary members. Open registration activates an
+eligible new account; approval-required creates a pending account with no member
+session or access until explicit administrator approval. Invitations are explicit
+prior admission approval, expiring/revocable/single-use and stored hashed. An
+administrator can copy the once-shown link/code without SMTP. Define pending
+applicant status through a separate scoped opaque receipt or equally private
+flow; never issue a member session merely to show pending/rejected status.
+Bootstrap remains the existing first-administrator flow, protected against races;
+signup cannot become that flow or lock setup out by making the first member.
+
+Use additive v0009 if the actual baseline confirms v0008 is latest. Store new
+admission state independently from ordinary account disable/enable. All session,
+query-token, challenge and legacy auth paths must enforce active admission.
+Approve/reject, invite redemption, revocation and mode changes are rechecked in
+one transaction before membership/session side effects. Preserve last-admin,
+password recovery, 2FA, CSRF, rate limits and person/library/Visit boundaries.
+
+Public routes expose deliberately allowlisted projections, not synthetic members
+or bypasses into private APIs. ST-110 initially delivers published Community
+browse/preview only when both guest flags are on; drafts and archived entries
+remain unknown. Approved signed-in members retain their Community access.
+Adoption always requires active membership. Public profiles/posts arrive in
+ST-107 and will also require author-selected Public plus server-enabled guests;
+no social feed or placeholder publication is implied by ST-110.
+
+The public frontend must be able to browse the permitted catalog before sign-in,
+while private library/projects/stash and another account's offline copies remain
+inaccessible. Policy settings expose only the minimal signup/public-page values.
+Recheck visibility on each public read including conditional/media responses;
+use cache controls that support withdrawal. Do not prefetch private content or
+promise deletion of previously downloaded bytes. Keep identity/health/setup/login
+and eligible enrollment reachable independently of guest-data browsing policy.
+
+Managed restore preserves admission/policy history but invalidates outstanding
+invitation/applicant grants so an old backup cannot resurrect redeemed access.
+Include old-backup upgrades, failed/crashed migration and grants/review replay in
+evidence. Public names never include applicant lists, emails, private counts,
+raw invitation secrets, draft data or personal resource metadata. This slice
+uses invented identities and disposable environments; SMTP/social/moderated
+catalog/remixes and production installation stay in their own steps.
+
+## ADR-019: mail verification before unrestricted signup activation
+
+In response to the owner's question about SMTP for self-registration, the release
+policy requires working outgoing mail and verified mailbox ownership for open
+signup. Merely configuring SMTP does not confirm the applicant controls an
+address. ST-105 delivers this gate immediately after the current ST-110 admission
+slice. ST-110's basic open-admission path is an intermediate implementation, not
+the complete public registration contract for final 0.1.0.
+
+Administrator-approved requests and administrator-issued invitations can remain
+mail-free; those already have an explicit admission decision. Keep administrator
+creation/reset usable without SMTP. Do not force existing or invited accounts
+with no email to verify one merely because open enrollment is enabled. Unverified
+addresses cannot become email recovery destinations. Mail outage blocks new open
+admissions/delivery rather than granting active access or disabling existing users.
+
+Verification is a separate, bounded, hashed, expiring one-use grant bound to the
+exact account/address/action. Rate-limit registration and resending and preserve
+admission/disabled/2FA/Visit checks. Establish password and mailbox control in the
+same intended registration: a standalone email proof must not enable an earlier
+attacker-chosen password. Verification does not automatically create a member
+session. Preserve validated existing credentials when changing an established
+account's email; a pending replacement is not its recovery address.
+
+Use an explicitly configured public origin for links, protect tokens from logs/
+referrers and keep credentials server-side. Managed restore invalidates pending
+verification/recovery grants. Prove mailbox delivery with a disposable mail
+fixture, failure, expiry/replay, account/address changes, mode changes and
+registration/approval combinations. No real mail or credentials are needed to
+finish the current ST-110 slice; complete the gate before release activation.
+
+## ADR-020: defer 3D and the packaged iPhone client
+
+The owner moved supported 3D conversion, viewing and exports (ST-301/ST-302)
+and the configurable-server iPhone app (ST-106) until after 0.1.0. Preserve their
+specified deliverables and dependencies in the backlog; no later version number
+is assigned. They are no longer conditions for first-release acceptance or
+production installation. Native pattern reading and reviewed written/chart
+conversion (ST-101/ST-102), existing portable pattern exports and mobile-web/PWA
+validation remain required. This changes scheduling, not claims of implementation
+or authorization for a deployment. The canonical scope remains RELEASE_PLAN.md.

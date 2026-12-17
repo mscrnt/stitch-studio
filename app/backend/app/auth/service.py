@@ -7,6 +7,8 @@ from app.core.foundation import *
 
 MAX_CODE_FAILURES = 5
 # All that an account can reach before its owner has replaced a temporary password.
+# SQL: whoever this row of users is about may use the app. The only such rule, for every kind of sign-in.
+MAY_SIGN_IN = "disabled_at IS NULL AND admission='active'"
 WHILE_PASSWORD_IS_TEMPORARY = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"}
 
 
@@ -49,6 +51,7 @@ def _about(user: dict) -> dict:
     if user.get("is_admin"):   # that there are some, and nothing about them
         with database() as conn:
             about["records_waiting"] = ownership.waiting(conn)
+            about["applicants_waiting"] = conn.execute("SELECT COUNT(*) FROM users WHERE admission='pending'").fetchone()[0]
     return about
 
 
@@ -59,10 +62,10 @@ def _signed_in(request: Request, token: str, user: dict) -> Response:
     return response
 
 
-def _guess(request: Request, username: str) -> str:
-    """Counts one try at a password or code. Returns the place it came from."""
+def _try(request: Request, username: str, what: str = "") -> str:
+    """Counts one try at a password, a code or an account. Returns the place it came from."""
     ip = _get_client_ip(request)
-    if not attempts.start(ip, username):
+    if not attempts.start(ip, username, what):
         _auth_fail(request, reason="rate_limited", username=username)
         fail(429, "too_many_attempts", "Too many failed attempts. Please wait 15 minutes.")
     return ip
@@ -98,7 +101,7 @@ def _authenticate(request: Request, token: str) -> dict:
     conn = get_db()
     row = conn.execute(
         "SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id "
-        "WHERE s.token=? AND s.is_challenge=0 AND s.expires_at > ? AND u.disabled_at IS NULL", (token, datetime.utcnow().isoformat())
+        f"WHERE s.token=? AND s.is_challenge=0 AND s.expires_at > ? AND {MAY_SIGN_IN}", (token, datetime.utcnow().isoformat())
     ).fetchone()
     wanted = request.headers.get("X-Stitch-Library")
     here = library.name(conn) if wanted else None
@@ -137,7 +140,7 @@ def login(data: dict, request: Request):
     username, password = _given(data, "username").strip(), _given(data, "password")
     if not username or not password:
         raise HTTPException(status_code=400, detail="Username and password required")
-    ip = _guess(request, username)
+    ip = _try(request, username)
 
     conn = get_db()
     user = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
@@ -152,6 +155,11 @@ def login(data: dict, request: Request):
         user = conn.execute("SELECT * FROM users WHERE id=? AND password_hash=?", (user["id"], user["password_hash"])).fetchone()
         if not user:   # changed while the old one was being checked
             fail(401, "wrong_sign_in", "Incorrect username or password")
+        if user["admission"] != "active":   # this answer is how an applicant hears how it stands, as often as they like
+            attempts.succeeded(ip, username)
+            _auth_fail(request, reason=f"account_{user['admission']}", username=username)
+            fail(403, f"account_{user['admission']}", "An administrator has not approved this account yet" if user["admission"] == "pending" else
+                 "An administrator declined the request for this account")
         if user["disabled_at"]:
             _auth_fail(request, reason="account_disabled", username=username)
             fail(403, "account_disabled", "This account is turned off. Ask an administrator of this Stitch Studio.")
@@ -310,7 +318,7 @@ def update_settings(data: dict, current_user: dict = Depends(get_current_user)):
 def change_password(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
     """Ends every sign-in of this person, on all devices, and answers with a fresh one for this device."""
     old, new = _given(data, "old_password"), data.get("new_password")
-    ip = _guess(request, current_user["username"])
+    ip = _try(request, current_user["username"])
     if not passwords.matches(old, current_user["password_hash"]):
         _auth_fail(request, reason="bad_password", username=current_user["username"])
         fail(400, "wrong_password", "Current password is incorrect")
@@ -319,7 +327,7 @@ def change_password(data: dict, request: Request, current_user: dict = Depends(g
         fail(400, "password_same", "Choose a password that is different from the one you have now")
     with database(write=True) as conn:
         # An administrator may have reset or disabled the account in the meantime. Then that counts, and not this.
-        changed = conn.execute("UPDATE users SET password_hash=?, temporary_until=NULL WHERE id=? AND password_hash=? AND disabled_at IS NULL "
+        changed = conn.execute(f"UPDATE users SET password_hash=?, temporary_until=NULL WHERE id=? AND password_hash=? AND {MAY_SIGN_IN} "
                                "AND (temporary_until IS NULL OR temporary_until > ?)",
                                (password_hash, current_user["id"], current_user["password_hash"], datetime.utcnow().isoformat())).rowcount
         if not changed:
@@ -379,7 +387,7 @@ def verify_2fa_setup(data: dict, current_user: dict = Depends(get_current_user))
 
 def disable_2fa(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
     """User disables their own 2FA (requires password confirmation)."""
-    ip = _guess(request, current_user["username"])
+    ip = _try(request, current_user["username"])
     if not passwords.matches(_given(data, "password"), current_user["password_hash"]):
         fail(400, "wrong_password", "Incorrect password")
     with database(write=True) as conn:
@@ -401,7 +409,7 @@ def verify_2fa_login(data: dict, request: Request):
     token = problem = None
     with database(write=True) as conn:
         user = conn.execute("SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.is_challenge=1 AND s.expires_at > ? "
-                            "AND u.disabled_at IS NULL AND u.totp_enabled=1", (challenge, datetime.utcnow().isoformat())).fetchone()
+                            f"AND {MAY_SIGN_IN} AND u.totp_enabled=1", (challenge, datetime.utcnow().isoformat())).fetchone()
         if not user:
             conn.execute("DELETE FROM sessions WHERE token=? AND is_challenge=1", (challenge,))
             problem = "invalid_2fa_challenge"

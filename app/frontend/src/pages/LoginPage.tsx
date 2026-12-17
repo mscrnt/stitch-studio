@@ -2,8 +2,14 @@
  * Signing in, for the whole window or on top of work that is still open:
  * name and password, then a code if the account has a second factor, then a new
  * password if the one just used is temporary. Nothing of the app opens before that.
+ * For the whole window it is also where somebody without an account begins: with an invitation, by
+ * registering, or as a guest, whatever the administrators allow.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import GuestPage from '../access/GuestPage.tsx';
+import Join, { CodeCard, WaitingCard, standing, type Applicant } from '../access/Join.tsx';
+import { access, type Access } from '../access/api.ts';
+import { invited } from '../access/invite.ts';
 import AppBrand from '../components/AppBrand.jsx';
 import { ask, problemText, type SignedIn } from '../household/api.ts';
 import NewPassword, { useNewPassword } from '../household/NewPassword.tsx';
@@ -13,7 +19,10 @@ import { useApp } from '../projects/app.ts';
 import '../household/household.css';
 import './LoginPage.css';
 
-type Step = 'password' | 'code' | 'change' | 'forgot';
+type Step = 'password' | 'code' | 'change' | 'forgot' | 'join' | 'invitation' | 'waiting' | 'guest';
+/** The address of the page for guests, for a link or a bookmark. */
+const GUESTS = '#community';
+const markAddress = (hash: string) => window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + hash);
 
 export function SignInCard({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -27,7 +36,8 @@ export function SignInCard({ title, children }: { title: string; children: React
   );
 }
 
-export default function LoginPage() {
+/** `overlay`: on top of work that is still open. Then this is about the person whose work that is, and about nobody new. */
+export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   const { login, signInNote, t } = useApp();
   const [step, setStep] = useState<Step>(signInNote.reason === 'change_password' ? 'change' : 'password');
   const [username, setUsername] = useState('');
@@ -43,18 +53,44 @@ export default function LoginPage() {
   useEffect(() => { if (step === 'code') codeField.current?.focus(); }, [step]);
   useEffect(() => { if (signInNote.reason === 'change_password') setStep('change'); }, [signInNote]);   // found out only after this page was open
 
+  const [offered, setOffered] = useState<Access | null>(null);
+  const [applicant, setApplicant] = useState<Applicant | null>(null);
+  const { code: opened } = useSyncExternalStore(invited.subscribe, invited.get);
+  const [invitation, setInvitation] = useState('');
+  useEffect(() => {
+    if (overlay) return undefined;
+    let current = true;
+    const look = () => access().then(found => {
+      if (!current) return;
+      setOffered(found);
+      if (window.location.hash === GUESTS) setStep(before => (before === 'password' ? 'guest' : before));
+    }, () => undefined);   // signing in works all the same
+    void look();
+    window.addEventListener('online', look);
+    return () => { current = false; window.removeEventListener('online', look); };
+  }, [overlay]);
+  // From here on it belongs to this page, so it is gone with it.
+  useEffect(() => { if (opened && !overlay) { invited.set({ code: '' }); setInvitation(opened); setStep('join'); } }, [opened, overlay]);
+
   const go = (next: Step) => { setStep(next); setError(''); setCode(''); };
+  const leave = () => { setInvitation(''); setApplicant(null); if (window.location.hash === GUESTS) markAddress(''); go('password'); };
   const run = async (event: FormEvent, work: () => Promise<void>) => {
     event.preventDefault();
     if (busy) return;
     setError('');
     setBusy(true);
-    try { await work(); } catch (problem) { setError(problemText(t, problem)); setCode(''); if (problem instanceof ApiError && problem.code === 'challenge_expired') setStep('password'); }
+    try { await work(); } catch (problem) {
+      const state = overlay ? null : standing(problem);
+      if (state) { setApplicant({ username, password, state }); setPassword(''); go('waiting'); setBusy(false); return; }
+      setError(problemText(t, problem));
+      setCode('');
+      if (problem instanceof ApiError && problem.code === 'challenge_expired') setStep('password');
+    }
     setBusy(false);
   };
-  const enter = async (answer: SignedIn) => {
+  const enter = async (answer: SignedIn, typed = password) => {
     try { localStorage.removeItem('knitting_token'); } catch { /* not stored */ }
-    if (answer.user.must_change_password) { setKnown(true); go('change'); } else { await login(answer.user); }
+    if (answer.user.must_change_password) { setPassword(typed); setKnown(true); go('change'); } else { if (window.location.hash === GUESTS) markAddress(''); await login(answer.user); }
   };
 
   const signIn = (event: FormEvent) => run(event, async () => {
@@ -79,6 +115,13 @@ export default function LoginPage() {
   const back = (act: () => void, text = t('backToSignIn')) => <button type="button" className="login-back-link" onClick={act} disabled={busy}>{text}</button>;
   const problem = error && <p className="login-error" role="alert">{error}</p>;
 
+  if (step === 'guest') return <GuestPage onSignIn={leave} />;
+  if (step === 'invitation') return <CodeCard onCode={text => invited.set({ code: text })} onBack={leave} />;
+  if (step === 'join') return (
+    <Join key={invitation} code={invitation} asks={offered?.registration_mode === 'approval_required'} onEntered={enter} onBack={leave}
+      onWaiting={who => { setApplicant(who); go('waiting'); }} />
+  );
+  if (step === 'waiting' && applicant) return <WaitingCard applicant={applicant} onEntered={enter} onBack={leave} />;
   if (step === 'forgot') return (
     <SignInCard title={t('forgotPassword')}>
       <p className="login-forgot-sent">{t('forgotAsk')}</p>
@@ -135,6 +178,14 @@ export default function LoginPage() {
         <button type="submit" className="login-btn" disabled={busy || !username || !password}>{t(busy ? 'signingIn' : 'signIn')}</button>
         {back(() => go('forgot'), t('forgotPassword'))}
       </form>
+      {offered && (
+        <div className="login-more">
+          {offered.registration_mode !== 'invite_only' && <button type="button" data-join onClick={() => go('join')}>{t(offered.registration_mode === 'open' ? 'joinCreate' : 'joinAsk')}</button>}
+          {offered.registration_mode === 'invite_only' && <p>{t('joinInviteOnly')}</p>}
+          {offered.registration_mode !== 'open' && <button type="button" data-invitation onClick={() => go('invitation')}>{t('joinHaveInvitation')}</button>}
+          {offered.community && <button type="button" data-guest onClick={() => { markAddress(GUESTS); go('guest'); }}>{t('communityBrowse')}</button>}
+        </div>
+      )}
     </SignInCard>
   );
 }

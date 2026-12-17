@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppProvider, useApp } from './utils/AppContext';
 import LoginPage from './pages/LoginPage';
 import SetupPage from './pages/SetupPage';
@@ -12,6 +12,7 @@ import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/
 import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
+import { invited } from './access/invite.ts';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import StashPage from './stash/StashPage';
@@ -29,6 +30,8 @@ import WorkQueueDock from './components/WorkQueueDock';
 import { getImportQueue, fetchWorkQueue, cancelAIJob, dismissAIJob, fetchNavigationProgress, saveNavigationProgress } from './utils/api';
 import { status as offlineStatus } from './offline/session';
 import { isCurrent } from './offline/visit.ts';
+import { fill } from './projects/text.ts';
+import { FormDialog } from './stash/parts.tsx';
 import './App.css';
 import './touch.css';
 
@@ -71,10 +74,11 @@ function readAppResume(user) {
 }
 
 function AppInner() {
-  const { user, visit, loading, setupRequired, signingOut, cancelLogout, finishLogout, t } = useApp();
+  const { user, visit, loading, setupRequired, signingOut, logout, cancelLogout, finishLogout, t } = useApp();
   const { online } = useStatus();
   const [needsConnection, setNeedsConnection] = useState(false);
   const signingIn                             = useSigningIn();
+  const invitation = useSyncExternalStore(invited.subscribe, invited.get).code;
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -345,8 +349,14 @@ function AppInner() {
       {signingOut && <SignOutDialog onDone={finishLogout} onCancel={cancelLogout} />}
       {signingIn && (
         <Dialog label={t('signIn')} overlay="sign-in-again" className="sign-in-again-box" onClose={() => askSignIn(false)}>
-          {close => <><button type="button" className="project-button" onClick={close}>{t('cancel')}</button><LoginPage /></>}
+          {close => <><button type="button" className="project-button" onClick={close}>{t('cancel')}</button><LoginPage overlay /></>}
         </Dialog>
+      )}
+      {/* It makes a new account, so it is nothing for whoever is signed in. Their own sign-out decides about unsent work. */}
+      {invitation && !signingOut && !signingIn && (
+        <FormDialog title={t('inviteOpened')} action={t('inviteSignOut')} t={t} local onSubmit={logout} onClose={() => invited.set({ code: '' })}>
+          <p>{fill(t('inviteOpenedText'), { name: user.username })}</p>
+        </FormDialog>
       )}
     </>
   );

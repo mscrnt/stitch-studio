@@ -21,8 +21,8 @@ requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and chec
 | ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Complete: dcaf8e7; one correction round |
 | ST-009A | P0 original scope | Private project components, progress photos, working-time timer and in-app reminders | ST-008A; after ST-009 preparation commit | Before final acceptance | Complete: 622524b; ADR-013 |
 | ST-009C | 0.1.0 | Personal patterns, inventory, tools and shopping; owner isolation, migration and private defaults | ST-009A | Before real household data | Complete locally: 0453bd8; not pushed |
-| ST-111 | 0.1.0 | Canonical product version, prerelease identity, consistent app/OCI/package metadata and immutable release promotion | ST-009C | Before named release | Revision 2 reviewed; awaiting local finalization of 0.1.0-dev.1 |
-| ST-110 | P0 owner addition | Optional read-only guest browsing, independent public Community policy, open/invite/approval registration | ST-009C, ST-006 | Before social public access | Specified; guest access off and invite-only by default |
+| ST-111 | 0.1.0 | Canonical product version, prerelease identity, consistent app/OCI/package metadata and immutable release promotion | ST-009C | Before named release | Complete locally: b25741e; 0.1.0-dev.1; not pushed |
+| ST-110 | P0 owner addition | Optional read-only guest browsing, independent public Community policy, open/invite/approval registration | ST-009C, ST-006 | Before social public access | Reviewed revision 2; local finalization next; guest access off and invite-only by default |
 | ST-107 | P0 owner addition | Explicit resource sharing, opt-in profiles, project-photo timeline, likes/comments and following; author-selected Public visibility | ST-009C, ST-110 | After ownership/access controls | Specified; not implemented |
 | ST-112 | 0.1.0 | Attributed remixes of Community/shared patterns; user submissions, private review queue and approved Community publication | ST-009C, ST-107, ST-110 | After explicit sharing | Specified; not implemented |
 | ST-009B | P0 original scope | Row/step crafting views, bookmarks, project full screen, abbreviation lookup, counting keys/wake lock, Home shopping and menu preferences | ST-009C | Before final acceptance | Queued after owner social slice |
@@ -32,14 +32,14 @@ requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and chec
 | ST-102 | 0.1.0 | Optional local/remote provider adapters, OCR/vision conversion drafts, privacy consent, bounded correction and AI-outage resilience | ST-101 contract | Before final release | Local-model private feasibility trial only; not integrated |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
-| ST-105 | 0.1.0 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006, ST-110 | Before final release | Specified; not implemented |
-| ST-106 | 0.1.0 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable 0.1.0 web/API candidate, ST-004A | Before final release | Feasibility recorded; no iOS build yet |
+| ST-105 | 0.1.0 | SMTP configuration, verified-email activation for open signup and safe self-service password recovery | ST-006, ST-110 | Immediately after ST-110 | Specified; mail-free invitations/admin approval remain available |
+| ST-106 | After 0.1.0 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable web/API candidate, ST-004A | Later release, version not assigned | Owner-deferred; feasibility recorded; no iOS build yet |
 | ST-109 | P1 optional | Opt-in voice counting and spoken instructions with permission, privacy and offline-capability review | ST-009B, stable input/session guards | After core release | Backlog; original optional capability |
 | ST-201 | P2 | Revisioned structured editor, terminology-aware exports and printable PDFs | ST-101 | After P1 | Planned |
 | ST-202 | P2 | Deterministic image/colorwork chart conversion, gauge/palette/yarn mapping and supported-technique exports | ST-201 | After P1 | Planned |
 | ST-203 | P2 | Optional ComfyUI concept art/branding and explicitly labeled generated imagery | ST-102 | After P1 | Planned |
-| ST-301 | 0.1.0 supported subset | CrochetPARADE/Remesher adapter review, actual supported conversion path and known-good/incorrect benchmark | ST-101 | Before final release | Specified; not integrated |
-| ST-302 | 0.1.0 supported subset | Interactive imported/generated 3D models, mesh inspection/preparation and supported exports | ST-301 for conversion; standalone viewer independent | Before final release | Specified; not integrated |
+| ST-301 | After 0.1.0 | CrochetPARADE/Remesher adapter review, actual supported conversion path and known-good/incorrect benchmark | ST-101 | Later release, version not assigned | Owner-deferred; specified; not integrated |
+| ST-302 | After 0.1.0 | Interactive imported/generated 3D models, mesh inspection/preparation and supported exports | ST-301 for conversion; standalone viewer independent | Later release, version not assigned | Owner-deferred; specified; not integrated |
 | ST-303 | P3 | Simulation diagnostics/geometry comparison, bounded correction and physical sample records | ST-302 | Experimental | Planned |
 
 Each ticket receives a concrete acceptance specification before assignment.

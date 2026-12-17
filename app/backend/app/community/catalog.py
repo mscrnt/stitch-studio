@@ -108,21 +108,29 @@ def _mine(conn, user: dict) -> dict:
         "SELECT entry_id, recipe_id, version FROM community_adoptions WHERE user_id=? AND recipe_id IS NOT NULL", (user["id"],))}
 
 
+def offered(conn) -> list:
+    return conn.execute("SELECT v.* FROM community_entries e JOIN community_versions v ON v.entry_id=e.id AND v.number=e.published_version "
+                        f"WHERE {OFFERED} ORDER BY LOWER(v.title), e.id").fetchall()
+
+
+def offered_version(conn, entry_id: str) -> dict:
+    """What is offered under this name. A draft, an archived entry and one that never was get the same answer."""
+    entry = conn.execute(f"SELECT * FROM community_entries e WHERE e.id=? AND {OFFERED}", (entry_id,)).fetchone()
+    if not entry:
+        fail(404, "community_not_found", "This pattern is not offered")
+    return version_of(conn, entry_id, entry["published_version"])
+
+
 def browse(current_user: dict = Depends(get_current_user)):
     """Everything that is offered now, and which of it this person has already."""
     with database() as conn:
         mine = _mine(conn, current_user)
-        rows = conn.execute("SELECT v.* FROM community_entries e JOIN community_versions v ON v.entry_id=e.id AND v.number=e.published_version "
-                            f"WHERE {OFFERED} ORDER BY LOWER(v.title), e.id").fetchall()
-        return {"entries": [{"id": row["entry_id"], **public(dict(row), full=False), "mine": mine.get(row["entry_id"])} for row in rows]}
+        return {"entries": [{"id": row["entry_id"], **public(dict(row), full=False), "mine": mine.get(row["entry_id"])} for row in offered(conn)]}
 
 
 def preview(entry_id: str, current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        entry = conn.execute(f"SELECT * FROM community_entries e WHERE e.id=? AND {OFFERED}", (entry_id,)).fetchone()
-        if not entry:
-            fail(404, "community_not_found", "This pattern is not offered")
-        return {"id": entry_id, **public(version_of(conn, entry_id, entry["published_version"])), "mine": _mine(conn, current_user).get(entry_id)}
+        return {"id": entry_id, **public(offered_version(conn, entry_id)), "mine": _mine(conn, current_user).get(entry_id)}
 
 
 # ── Looking after it ─────────────────────────────────────────────────────────
