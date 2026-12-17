@@ -1,8 +1,8 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
-                                    [--upgrade-from IMAGE] [--output DIR] [--keep]
+                                    [--upgrade-from IMAGE] [--next IMAGE] [--output DIR] [--keep]
 
 Builds the image, or with --no-build tests the one that is there, and runs
 docker-compose.yml under a throwaway project name, image name, environment file and volume;
@@ -27,7 +27,9 @@ on with all of it in a restored library. "privacy" gives three people the same t
 page, in every answer their browsers get and in six languages for anything of the others. With
 --upgrade-from it begins on an older image, in which a household shared everything: after the
 upgrade it compares every record and file, looks for what has no owner yet, gives it to its
-owners with the documented commands, and goes on. Needs Docker, `npm ci` in app/frontend and
+owners with the documented commands, and goes on. "version" compares what Settings, About says
+with the server and the labels of the image, and with --next puts a later image in its place while
+a browser still has the earlier app. Needs Docker, `npm ci` in app/frontend and
 `npx playwright install chromium`.
 """
 import argparse
@@ -168,8 +170,8 @@ print(json.dumps({"library": library, "tables": tables, "files": files, "session
 """
 
 
-# Their browser scripts prepare the accounts in a step of its own, "earlier".
-EARLIER = ("community", "progress", "privacy")
+# Their browser scripts prepare the accounts in a step of its own.
+FIRST = {"community": "earlier", "progress": "earlier", "privacy": "fresh"}
 # Runs inside a container: what an upgrade has to leave as it was, as sorted rows of the columns that the older version had.
 OLD_ROWS = r"""
 import json, sqlite3, sys
@@ -189,11 +191,12 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
     parser.add_argument("--upgrade-from", metavar="IMAGE", help="the privacy suite can begin with this older image")
+    parser.add_argument("--next", metavar="IMAGE", help="the version suite can go on with this image, which has another version")
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
@@ -211,6 +214,8 @@ def main():
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
     if options.upgrade_from and options.suite != "privacy":
         parser.error("--upgrade-from belongs to the privacy suite")
+    if options.next and options.suite != "version":
+        parser.error("--next belongs to the version suite")
 
     def use(image):
         (work / "image.yml").write_text(f"services:\n  app:\n    image: {image}\n", encoding="utf-8")
@@ -226,7 +231,8 @@ def main():
 
     def browser(phase, port=None, name=None):
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
-                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs",
+                  "version": "test-version-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
@@ -236,6 +242,19 @@ def main():
         result = subprocess.run([*into, "run", "--rm", "--no-deps", "-T", "-v", f"{file.as_posix()}:/backup.zip:ro", "--entrypoint", "python", "app",
                                  "-m", "app.cli", "restore-backup", "/backup.zip"], capture_output=True, text=True, encoding="utf-8", env=clean, stdin=subprocess.DEVNULL)
         return {"exit": result.returncode, "said": [line for line in (result.stdout + result.stderr).splitlines() if not line.lstrip().startswith(("Container", "Network", "Volume"))]}
+
+    def versions():
+        """Each image with the browser of the one before it, which has kept the app."""
+        for phase, image in (("before", options.image), ("after", options.next)):
+            if image is None:
+                evidence[phase] = "left out: no --next image"
+                return
+            use(image)
+            run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
+            labels = json.loads(run("docker", "image", "inspect", "-f", "{{json .Config.Labels}}", run("docker", "inspect", "-f", "{{.Image}}", container)))
+            (output / "labels.json").write_text(json.dumps({key: labels[f"org.opencontainers.image.{key}"] for key in ("version", "revision")}), encoding="utf-8")
+            browser(phase)
+        evidence["next_image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
 
     def look(name):
         return json.loads(run("docker", "exec", "-i", name, "python", "-", input=INVENTORY))
@@ -444,8 +463,12 @@ networks:
             upgrade()
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
-        if options.suite in EARLIER and not options.upgrade_from:
-            browser("earlier")
+        if options.suite == "version":
+            versions()
+            evidence["result"] = "PASS"
+            return
+        if options.suite in FIRST and not options.upgrade_from:
+            browser(FIRST[options.suite])
         browser("before")
         if options.suite == "household":
             restore_elsewhere()

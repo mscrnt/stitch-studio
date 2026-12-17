@@ -2087,6 +2087,23 @@ const fr = {
     recordGiveUp: "Abandonner cette modification",
     unsentTimer_running: "Un minuteur tourne : l’envoi l’arrête et enregistre son temps.",
     unsentTimer_review: "Un minuteur attend votre réponse dans le projet.",
+
+    // Settings, About
+    settingsAbout: "À propos",
+    settingsAboutSub: "Version de l’application et du serveur",
+    aboutPrerelease: "Ceci est une version d’essai, pas une version définitive.",
+    aboutApp: "Cette fenêtre",
+    aboutServer: "Serveur",
+    aboutVersion: "Version",
+    aboutSource: "Construite à partir de",
+    aboutSource_modified: "Fichiers modifiés après le dernier commit",
+    aboutSource_unknown: "Non indiqué lors de la construction",
+    aboutUnknown: "Inconnue",
+    aboutSame: "Cette fenêtre et le serveur sont la même construction.",
+    aboutDifferent: "Le serveur est une autre construction que cette fenêtre. Rechargez l’application, ou choisissez « Mettre à jour » quand c’est proposé.",
+    aboutUnproven: "Les deux indiquent la même version. Sans commit, cela ne prouve pas que c’est la même construction.",
+    aboutSilent: "Le serveur n’indique pas sa version. Il est peut-être plus ancien que cette fenêtre.",
+    aboutUnreachable: "Le serveur est injoignable, sa version n’est donc pas connue pour l’instant.",
 };
 
 export default fr;

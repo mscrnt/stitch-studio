@@ -1,6 +1,6 @@
 /**
  * SettingsPage.js
- * User settings (appearance, account) + admin panel (users, backups, logs, mail).
+ * User settings (appearance, account, about) + admin panel (users, backups, logs, mail).
  * Admin sections are only rendered when user.is_admin === true.
  */
 
@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
   RefreshCw, Send, CheckCircle, XCircle, Smartphone, Pencil, Palette, Bot, ExternalLink,
-  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload,
+  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -29,6 +29,7 @@ import { changePassword, confirmTwoFactor, problemText, startTwoFactor, stopTwoF
 import BackupSection from '../household/BackupSection';
 import NewPassword, { useNewPassword } from '../household/NewPassword';
 import UsersSection from '../household/UsersSection';
+import AboutSection from '../about/AboutSection';
 
 export default function SettingsPage({ onBack }) {
   const { user, t, branding } = useApp();
@@ -38,6 +39,7 @@ export default function SettingsPage({ onBack }) {
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
+    { id: 'about',      icon: <Info size={18} />,       label: t('settingsAbout'), sub: t('settingsAboutSub') },
     ...(user?.is_admin ? [
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true },
       { id: 'backups',       icon: <HardDriveDownload size={18} />, label: t('backups'), sub: t('settingsBackupsSub') },
@@ -113,6 +115,7 @@ export default function SettingsPage({ onBack }) {
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'account'    && <AccountSection />}
+          {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection />}
           {user?.is_admin && activeSection === 'backups'       && <BackupSection />}
           {user?.is_admin && activeSection === 'logs'          && <LogsSection />}

@@ -359,7 +359,7 @@ never run two application versions against one writable volume.
 Local builds/image-save/load are truthful installation options while there is
 no published registry. The Unraid XML must match actual container behavior,
 with notice/source distribution material for the shipped image. Configure the
-existing Cloudflare tunnel only after owner authorization; ST-007 prepares
+public reverse proxy only after operator authorization; ST-007 prepares
 instructions and disposable proxy tests, not real public routing. Native iPhone
 packaging remains ST-106 with a configurable HTTPS server URL. Detailed package
 acceptance and platform limits are in docs/DEPLOYMENT.md and docs/RELEASE_READINESS.md.
@@ -565,13 +565,17 @@ of UI visibility or future client implementation.
 ## ADR-015: first named release and immutable artifact identity
 
 The owner-expanded 0.1.0 scope is [RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
-Product SemVer has one canonical source propagated to UI, API, frontend package
+Product SemVer has one canonical root VERSION file propagated to UI, API, frontend package
 metadata, OCI metadata and release automation. Development builds identify
 themselves as prereleases; final 0.1.0 is reserved for the accepted complete
 scope. Schema/migration/export versions are independent. Immutable Git/container
 release tags map to reviewed commits and exact tested image digests. Promotion
 does not rebuild and silently replace the tested artifact. Keep commit-based
 tags, complete corresponding sources/notices and digest-pinned deployment.
+ST-111 starts at 0.1.0-dev.1. A future final candidate must already carry its
+intended 0.1.0 metadata before artifact verification; promotion publishes that
+tested artifact without changing its bytes. Development commit builds do not
+claim final release, and named version tags require explicit release intent.
 No historical rewrite, automatic release of unfinished slices or production
 installation is required to establish versioning.
 

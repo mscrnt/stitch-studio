@@ -3,6 +3,16 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import path from 'node:path';
 import { defineConfig, transformWithEsbuild } from 'vite';
 import react from '@vitejs/plugin-react';
+import { identityText } from './identity.mjs';
+
+const json = name => JSON.parse(readFileSync(path.resolve(name), 'utf8'));
+const IDENTITY = identityText({
+  file: readFileSync(path.resolve('../../VERSION'), 'utf8'),   // in the Dockerfile this leads to /VERSION
+  packaged: json('package.json').version,
+  locked: json('package-lock.json').packages[''].version,
+  told: process.env.PRODUCT_VERSION,
+  source: process.env.SOURCE_REVISION ?? 'unknown',
+});
 
 /**
  * Writes sw.js after the build: src/offline/worker.ts with the exact list of
@@ -74,8 +84,17 @@ function notices(target) {
   };
 }
 
+/** The same words for the server as for the app. Dockerfile puts them beside the backend. */
+function identityFile(file) {
+  return { name: 'stitch-identity', apply: 'build', closeBundle() { writeFileSync(file, IDENTITY); } };
+}
+
 export default defineConfig({
-  plugins: [react(), serviceWorker(), process.env.STITCH_NOTICES && notices(process.env.STITCH_NOTICES)],
+  define: { __STITCH_IDENTITY__: JSON.stringify(IDENTITY) },
+  plugins: [
+    react(), serviceWorker(), process.env.STITCH_NOTICES && notices(process.env.STITCH_NOTICES),
+    process.env.STITCH_IDENTITY && identityFile(process.env.STITCH_IDENTITY),
+  ],
   server: {
     host: '0.0.0.0',
     proxy: {

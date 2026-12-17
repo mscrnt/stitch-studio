@@ -18,7 +18,7 @@ from app.projects.routes import router as projects_router
 from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
 from app import ownership
-from app.core import config, features, foundation, limits, security, static, visibility
+from app.core import config, features, foundation, identity, limits, security, static, visibility
 from app.ai import service as ai_service
 from app.backups import service as backups
 from app.db import upgrade
@@ -39,6 +39,7 @@ backups.recover()
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Stitch Studio",
+        version=identity.IDENTITY["version"],   # FastAPI would say 0.1.0
         # Disable the auto-generated docs endpoints in production.
         # They expose route names and models to anyone who can reach the server.
         docs_url=None,

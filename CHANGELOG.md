@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
+
 ### Nothing is shared any more
 
 - **Each person has their own patterns, labels, yarn, stash, tools, shopping list and statistics.** Other people do not see them, also not
@@ -18,6 +20,13 @@
 
 ### Added
 
+- **A version.** The app is now 0.1.0-dev.1, a development version; the number 1.0.0 that some files had before meant nothing. **Settings → About** shows
+  the version and source of the open window and of the server, and whether both are the same build. The window's is there offline, too.
+- `GET /api/version` says the same without signing in, with a number for what other programs can rely on. `/api/health` is unchanged.
+- Images say their version and the commit they were built from, or that there is none: a build from changed files never names a commit.
+- A workflow that gives a tested image the name of its version without building it again, only when a person starts it, and never gives a name
+  twice ([how](docs/RELEASING.md)). Nothing was released with it yet. `scripts/test_release.py` tests it with a pretend GitHub.
+- `scripts/smoke_compose.py --suite version`, which can update to a second image.
 - **Progress** in every project, seen only by its owner: parts to tick off, working time with a timer, reminders inside the app, and
   photos. Parts, reminders and times also work without a connection; photos can be kept on a device by choice.
 - The timer asks how much was work when the app was closed, the clock was changed or it ran for more than 12 hours. Overlapping

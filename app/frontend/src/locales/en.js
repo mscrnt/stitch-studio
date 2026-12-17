@@ -2122,6 +2122,23 @@ const en = {
     recordGiveUp: "Give up this change",
     unsentTimer_running: "A timer is running: sending stops it and saves its time.",
     unsentTimer_review: "A timer waits for your answer in the project.",
+
+    // Settings, About
+    settingsAbout: "About",
+    settingsAboutSub: "Version of the app and the server",
+    aboutPrerelease: "This is a version for trying it out, not a finished release.",
+    aboutApp: "This window",
+    aboutServer: "Server",
+    aboutVersion: "Version",
+    aboutSource: "Built from",
+    aboutSource_modified: "Files that were changed after the last commit",
+    aboutSource_unknown: "Not stated when it was built",
+    aboutUnknown: "Unknown",
+    aboutSame: "This window and the server are the same build.",
+    aboutDifferent: "The server is another build than this window. Reload the app, or choose “Update now” when it is offered.",
+    aboutUnproven: "Both say the same version. Without a commit that does not prove that they are the same build.",
+    aboutSilent: "The server does not say which version it is. It may be older than this window.",
+    aboutUnreachable: "The server cannot be reached, so its version is not known now.",
 };
 
 export default en;

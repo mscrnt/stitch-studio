@@ -2132,6 +2132,23 @@ const hu = {
     recordGiveUp: "Módosítás elvetése",
     unsentTimer_running: "Fut egy időmérő: küldéskor leáll, és az ideje mentésre kerül.",
     unsentTimer_review: "Egy időmérő a válaszodra vár a projektben.",
+
+    // Settings, About
+    settingsAbout: "Névjegy",
+    settingsAboutSub: "Az alkalmazás és a szerver verziója",
+    aboutPrerelease: "Ez kipróbálásra szánt verzió, nem kész kiadás.",
+    aboutApp: "Ez az ablak",
+    aboutServer: "Szerver",
+    aboutVersion: "Verzió",
+    aboutSource: "Ebből készült",
+    aboutSource_modified: "Az utolsó commit után módosított fájlok",
+    aboutSource_unknown: "A készítéskor nem adták meg",
+    aboutUnknown: "Ismeretlen",
+    aboutSame: "Ez az ablak és a szerver ugyanaz a build.",
+    aboutDifferent: "A szerver más build, mint ez az ablak. Töltsd újra az alkalmazást, vagy válaszd a „Frissítés most” lehetőséget, ha megjelenik.",
+    aboutUnproven: "Mindkettő ugyanazt a verziót mondja. Commit nélkül ez nem bizonyítja, hogy ugyanaz a build.",
+    aboutSilent: "A szerver nem mondja meg, melyik verzió. Lehet, hogy régebbi, mint ez az ablak.",
+    aboutUnreachable: "A szerver nem érhető el, ezért a verziója most nem ismert.",
 };
 
 export default hu;

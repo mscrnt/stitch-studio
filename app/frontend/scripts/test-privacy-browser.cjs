@@ -1,8 +1,8 @@
 // Three people on one server, and nobody sees anything of the others: on no page, in no answer that their browser got, in
 // none of six languages. Started by scripts/smoke_compose.py --suite privacy, which owns the disposable server. It can
-// begin with an older image, in which a household shared everything ("earlier" runs there, "hidden" after the upgrade and
+// begin with an older image, in which a household shared everything ("earlier" runs there in place of "fresh", "hidden" after the upgrade and
 // "given" after its records got their owners), and it recreates the container before "after".
-//   node scripts/test-privacy-browser.cjs <earlier|hidden|given|before|after> <base url> <fixture.pdf> <output dir>
+//   node scripts/test-privacy-browser.cjs <fresh|earlier|hidden|given|before|after> <base url> <fixture.pdf> <output dir>
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -174,13 +174,26 @@ async function tour(page, who, ids) {
 
 // ── On the version before, in which everything was shared ──────────────────
 
-async function earlier(browser) {
+async function accounts(browser) {
   const admin = await open(browser);
+  await setUp(admin, owner);
+  await admin.locator('.login-btn').click();
+  await admin.locator('.app-shell').waitFor();
+  for (const who of [ana, ben]) await addMember(admin, base, who);
+  return admin;
+}
+
+// Without an older image there is nothing from before: only the three people.
+async function fresh(browser) {
+  await step('three accounts', async () => {
+    await accounts(browser);
+    fs.writeFileSync(factsFile, '{}');
+  });
+}
+
+async function earlier(browser) {
   await step('a household that shares its patterns and stock', async () => {
-    await setUp(admin, owner);
-    await admin.locator('.login-btn').click();
-    await admin.locator('.app-shell').waitFor();
-    for (const who of [ana, ben]) await addMember(admin, base, who);
+    const admin = await accounts(browser);
     const [second, third] = [await open(browser, ana), await open(browser, ben)];
     const facts = { blanket: await pattern(admin, `${OLD} blanket`, { tags: `${OLD}-tag` }), cowl: await pattern(second, `${OLD} cowl`) };
     facts.lot = (await api(admin, 'POST', '/api/inventory', { type: 'yarn', unit: 'skein', name: `${OLD} wool`, quantity: '8', operation_id: id() })).id;
@@ -428,7 +441,7 @@ async function after(browser, facts) {
   fs.mkdirSync(output, { recursive: true });
   const browser = await chromium.launch();
   try {
-    await { earlier, hidden, given, before, after }[phase](browser, phase === 'earlier' ? {} : JSON.parse(fs.readFileSync(factsFile, 'utf8')));
+    await { fresh, earlier, hidden, given, before, after }[phase](browser, ['fresh', 'earlier'].includes(phase) ? {} : JSON.parse(fs.readFileSync(factsFile, 'utf8')));
     assert.deepEqual(problems, []);
     console.log(JSON.stringify({ phase, steps }));
   } catch (error) {

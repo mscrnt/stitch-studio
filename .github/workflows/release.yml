@@ -1,0 +1,87 @@
+# Gives the tested image of a commit the name of its version. Nothing starts this but a person, and nothing is built here.
+#
+# The image is named by its digest, from image.json in the release of its commit. Leave "publish" off to only look whether
+# everything is in order. docs/RELEASING.md says how a version comes about, and scripts/release.py what has to be true.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, exactly as the commit has it in VERSION
+        required: true
+        type: string
+      commit:
+        description: The full commit that the image was built from
+        required: true
+        type: string
+      digest:
+        description: The digest of the tested image, sha256 and 64 characters
+        required: true
+        type: string
+      kind:
+        description: A version with a suffix is a prerelease
+        required: true
+        type: choice
+        options: [prerelease, final]
+      publish:
+        description: Publish it. Without this, nothing is changed
+        required: true
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash   # with pipefail
+
+env:
+  PRODUCT_VERSION: ${{ inputs.version }}
+  SOURCE_COMMIT: ${{ inputs.commit }}
+  DIGEST: ${{ inputs.digest }}
+  KIND: ${{ inputs.kind }}
+
+jobs:
+  check:
+    if: github.repository == 'mscrnt/stitch-studio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tools
+        run: python3 scripts/test_release.py
+      - name: Is everything in order?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py --version "$PRODUCT_VERSION" --commit "$SOURCE_COMMIT" --digest "$DIGEST" --kind "$KIND" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Looks at everything again, as something can have changed since. Only this job sees drafts of releases, as GitHub shows them
+  # to nobody who may not write. It looks at them before it changes anything.
+  publish:
+    needs: check
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py --version "$PRODUCT_VERSION" --commit "$SOURCE_COMMIT" --digest "$DIGEST" --kind "$KIND" --publish | tee -a "$GITHUB_STEP_SUMMARY"

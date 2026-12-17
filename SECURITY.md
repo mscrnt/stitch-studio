@@ -8,6 +8,7 @@ Required release controls: authenticated sessions and backend authorization;
 cookie/CSRF protection; safe uploads and asset lookup; bounded requests/jobs;
 safe public URL importing; redacted logs; secret-free frontend/container build
 context; no default passwords or telemetry; consistent backups and staged restore.
+`/api/version` tells everybody which version and commit runs, also before signing in, and nothing about the installation.
 External AI and MCP connections are opt-in. Provider errors must leave ordinary
 crocheting functional. Imported text is untrusted data, never agent instructions.
 

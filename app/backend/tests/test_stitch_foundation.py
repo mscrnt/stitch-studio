@@ -33,7 +33,7 @@ def setup():
 PUBLIC = {
     ("GET", "/api/setup/status"), ("POST", "/api/setup/admin"), ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"), ("POST", "/api/auth/forgot-password"), ("POST", "/api/auth/2fa/challenge"),
-    ("GET", "/api/health"), ("GET", "/api/branding"), ("GET", "/api/branding/icon/{size}.png"),
+    ("GET", "/api/health"), ("GET", "/api/version"), ("GET", "/api/branding"), ("GET", "/api/branding/icon/{size}.png"),
     ("GET", "/api/branding/manifest.webmanifest"),
 }
 
@@ -222,6 +222,42 @@ class FoundationTests(unittest.TestCase):
             paths.DB_PATH.write_bytes(b'not a database' * 512)
             assert client.get('/api/health').status_code == 503
         """)
+
+    def test_the_server_says_which_version_it_is_and_nothing_else(self):
+        self.step("""
+            from pathlib import Path
+            from app.core import identity
+            anonymous = TestClient(app)
+            answer = anonymous.get('/api/version')
+            said = answer.json()
+            assert answer.status_code == 200 and answer.headers['cache-control'] == 'no-store'
+            assert set(said) == {'product', 'version', 'revision', 'source', 'api'} and said == {'product': 'stitch-studio', **identity.IDENTITY, 'api': 1}, said
+            assert app.version == said['version']
+            # Nobody vouches for the files of a test run.
+            assert said['revision'] is None and said['source'] in ('unknown', 'modified'), said
+
+            folder = Path(os.environ['KNITTING_DATA_DIR'])
+            commit, nothing = 'a' * 40, {'version': 'unknown', 'revision': None, 'source': 'unknown'}
+            def read(text):
+                (folder / 'identity.json').write_text(text if isinstance(text, str) else json.dumps(text), 'utf-8')
+                return identity.read(folder / 'identity.json')
+            good = {'version': '0.1.0-dev.1', 'revision': commit, 'source': 'commit'}
+            assert read(good) == good
+            assert read({**good, 'revision': None, 'source': 'modified'}) == {**good, 'revision': None, 'source': 'modified'}
+            for text in ('', 'null', '[]', '{}', '"0.1.0"', '{"version": "0.1.0"}', chr(0)):
+                assert read(text) == nothing, text
+            for wrong in ('1', 'v0.1.0', '0.1.0-dev', '0.1.0 ', '0.1.0\\n', 1, None, ['0.1.0']):
+                assert read({**good, 'version': wrong})['version'] == 'unknown', wrong
+            # A commit is never half true.
+            for wrong in ({'revision': commit[:12]}, {'revision': None}, {'source': 'unknown'}, {'source': 'modified'}, {'revision': commit.upper()}, {'revision': [commit]}, {'source': 'trust me'}):
+                found = read({**good, **wrong})
+                assert found['revision'] is None and found['source'] in ('unknown', 'modified'), (wrong, found)
+            assert identity.read(folder / 'nothing-here.json') == nothing
+            # A checkout has the file VERSION, and no source that anybody has looked at.
+            (folder / 'app/backend').mkdir(parents=True)
+            (folder / 'VERSION').write_bytes(b'0.2.0' + bytes([10]))
+            assert identity.read(folder / 'app/backend/identity.json') == {'version': '0.2.0', 'revision': None, 'source': 'unknown'}
+        """, STITCH_VERSION="9.9.9", PRODUCT_VERSION="9.9.9", SOURCE_REVISION="b" * 40)
 
     def test_no_private_answer_may_be_kept_by_a_shared_cache(self):
         self.step("""

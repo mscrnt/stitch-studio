@@ -46,6 +46,7 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 |---|---|---|---|
 | Patterns, labels, yarn, stash, tools, shopping list, photos, imports and statistics belong to one person, also for administrators. Nothing is shared except Community | ST-009C | Backend `test_privacy`: every route that takes the id of something, asked by two other people with real and invented ids; the database refuses the same. Suite `privacy`: three people on every page, after a change of accounts and in six languages. What the app shows administrators of the server's log and of a damaged backup names no pattern, file or search: `test_stitch_foundation`, `test_backups` | Whoever has the data folder or a backup can read everything. Two people cannot have a common stash yet (ST-107) |
 | Old records without a known owner are kept and hidden until the operator names one | ST-009C | Suite `privacy --upgrade-from` with the image that was published before; `test_privacy` with interrupted and refused assignments; package check with two older versions and a restored backup | Naming them is work on the command line. Tried with invented data only |
+| One version for the app, its server, packages, image and releases, with the commit only where nothing differs from it | ST-111 | Suite `version`: About page in six languages, offline, and while another version is installed. Package check of labels, `/api/version` and `identity.json`. `scripts/test_release.py`: every refusal and interruption of naming a release, against a pretend GitHub and registry | [The workflow that names a release](RELEASING.md#what-was-not-tried-yet) never ran on GitHub |
 | The workflow waits when GitHub lists a new release late | Image | `scripts/test_publication.py` runs that step against a pretend GitHub | |
 
 These were tested in a development image, on one computer and with invented data. They are not part of the candidate above, and there is no new one yet.
@@ -85,15 +86,21 @@ These were tested in a development image, on one computer and with invented data
 
 ## Still to be built before the release
 
-None of this is in the candidate. ST-009B comes from sections 6 and 7 of `PROJECT_SPEC.md`, and the owner asked for the others on 2026-12-16. They are
-built in this order:
+None of this is in the candidate. The [release plan](RELEASE_PLAN.md) says what each of them has to do before it counts as done. They are built in this order:
 
 | Ticket | What | State |
 |---|---|---|
 | ST-009C | Patterns, stock, tools and the shopping list belong to one person, and nothing is shared by default. Before any real data | Built, see [above](#since-that-candidate). Not in the candidate |
+| ST-111 | One version everywhere, and a careful way to name a release | Built, see [above](#since-that-candidate). Not in the candidate, and nothing is released |
 | ST-110 | The server's settings for guests who only read (off), what guests see of Community (nothing), and registration: open, by invitation (default) or after approval | Specified, not started |
 | ST-107 | Sharing on purpose, profiles, photos of finished work, likes, comments and following | Specified, not started |
+| ST-112 | Own versions of Community and shared patterns that name their source, and offering one's own patterns for Community | Specified, not started |
 | ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Queued, not started |
+| ST-108 | A list of yarn by barcode that the signed-in people of a server share, with suggestions that an administrator looks at. No such list is in a file, image or test | Specified, not started |
+| ST-105 | Forgotten password by email, as an option. Until then an administrator helps | Not started |
+| ST-101, ST-102 | Checking and converting patterns beside their source, with optional local models | Not started |
+| ST-301, ST-302 | Seeing and exporting a 3D model of supported patterns | Not started |
+| ST-106 | An iPhone app that asks for the server's address | Not started |
 
 After that come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
 
@@ -101,13 +108,10 @@ After that come a new candidate, the tests that they touch, an updated walkthrou
 
 | Ticket | What |
 |---|---|
-| ST-101 to ST-104 | Pattern checking, optional AI, MCP server, Ravelry |
-| ST-105 | Forgotten password by email (SMTP). Until then an administrator helps |
-| ST-106 | A separate iPhone app that asks for the server's address |
-| ST-108 | Private barcode reference for yarn. Its list is in no file, image or test of this release |
+| ST-103, ST-104 | MCP server, Ravelry |
 | ST-109 | Counting by voice and instructions read aloud, as an option |
 | ST-201 to ST-203 | Pattern editor, translating a pattern between US and UK terms, charts from pictures, artwork |
-| ST-301 to ST-303 | 3D viewing, conversion and simulation: experimental |
+| ST-303 | Simulating how a piece hangs and fits: experimental |
 
 ## Known findings
 
@@ -134,7 +138,7 @@ downloaded. What those build tools were built with themselves is not collected. 
 |---|---|
 | Claude, with Codex | First push and first image. An installation with a fresh folder can be prepared and tried |
 | Owner | If GitHub keeps the package private: make it public once, see [DEPLOYMENT.md](DEPLOYMENT.md#1-get-the-image) |
-| Claude, then Codex | Build and review ST-110, ST-107 and ST-009B |
+| Claude, then Codex | Build and review [what is still missing](#still-to-be-built-before-the-release) |
 | Claude, with Codex | After ST-009C: the installation that is really used, the administrator, then the `https` address |
 | Owner | Walk through what is there now, and say what is wrong. Final acceptance comes at the end |
 | Owner | Try the iPhone, the camera and offline use at the `https` address |

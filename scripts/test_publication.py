@@ -292,14 +292,17 @@ class Template(unittest.TestCase):
 
 class Workflow(unittest.TestCase):
     """GitHub's own rules are checked by actionlint. These are ours."""
-    TEXT = "\n".join(line for line in (ROOT / ".github/workflows/image.yml").read_text("utf-8").splitlines() if not line.lstrip().startswith("#"))
+    TEXT, RELEASE = ("\n".join(line for line in (ROOT / ".github/workflows" / name).read_text("utf-8").splitlines() if not line.lstrip().startswith("#")) for name in ("image.yml", "release.yml"))
+
+    def jobs(self, text):
+        jobs = dict(re.findall(r"^  (\w+):\n((?:    .*\n|\n)+)", text.split("\njobs:\n")[1] + "\n", re.M))
+        return jobs, {name: dict(line.split(": ") for line in re.search(r"^    permissions:\n((?:      .*\n)+)", job, re.M)[1].replace("      ", "").splitlines()) for name, job in jobs.items()}
 
     def test_rights(self):
-        self.assertEqual([path.name for path in (ROOT / ".github/workflows").iterdir()], ["image.yml"])
+        self.assertEqual([path.name for path in (ROOT / ".github/workflows").iterdir()], ["image.yml", "release.yml"])
         self.assertIn("\npermissions: {}\n", self.TEXT)
-        jobs = dict(re.findall(r"^  (\w+):\n((?:    .*\n|\n)+)", self.TEXT.split("\njobs:\n")[1] + "\n", re.M))
-        rights = {name: re.search(r"^    permissions:\n((?:      .*\n)+)", job, re.M)[1].split() for name, job in jobs.items()}
-        self.assertEqual(rights, {"build": ["contents:", "read"], "sources": ["contents:", "write"], "registry": ["packages:", "write"], "record": ["contents:", "write"]})
+        jobs, rights = self.jobs(self.TEXT)
+        self.assertEqual(rights, {"build": {"contents": "read"}, "sources": {"contents": "write"}, "registry": {"packages": "write"}, "record": {"contents": "write"}})
         self.assertIn("if: github.repository == 'mscrnt/stitch-studio' && github.ref == 'refs/heads/main'", jobs["build"])
         needs = {name: re.findall(r"\w+", re.search(r"^    needs: (.*)$", job, re.M)[1]) for name, job in jobs.items() if name != "build"}
         self.assertEqual(needs, {"sources": ["build"], "registry": ["build", "sources"], "record": ["build", "registry"]}, "the sources are public before the image")
@@ -308,10 +311,32 @@ class Workflow(unittest.TestCase):
                 self.assertNotIn("checkout", job, "only the job that cannot write runs code of the repository")
         self.assertEqual(set(re.findall(r"runs-on: (.*)", self.TEXT)), {"ubuntu-24.04"})
 
+    def test_a_name_needs_a_person(self):
+        """No push, schedule or other workflow publishes a version, and publishing builds nothing."""
+        self.assertEqual(re.findall(r"^  (\w+):", self.RELEASE.split("\non:\n")[1].split("\npermissions:")[0], re.M), ["workflow_dispatch"])
+        inputs = dict(re.findall(r"^      (\w+):\n((?:        .*\n)+)", self.RELEASE.split("\njobs:\n")[0], re.M))
+        self.assertEqual(list(inputs), ["version", "commit", "digest", "kind", "publish"])
+        for name, text in inputs.items():
+            self.assertIn("required: true", text, name)
+            self.assertEqual("default:" in text, name == "publish", name)
+        self.assertIn("default: false", inputs["publish"])
+        jobs, rights = self.jobs(self.RELEASE)
+        self.assertEqual(rights, {"check": {"actions": "read", "contents": "read", "packages": "read"}, "publish": {"actions": "read", "contents": "write", "packages": "write"}})
+        self.assertIn("if: github.repository == 'mscrnt/stitch-studio' && github.ref == 'refs/heads/main'", jobs["check"])
+        self.assertRegex(jobs["publish"], r"(?m)^    needs: check\n    if: inputs\.publish$")
+        # The job that may write runs one script of the standard library, from main. Nothing that somebody else wrote.
+        ask = 'python3 scripts/release.py --version "$PRODUCT_VERSION" --commit "$SOURCE_COMMIT" --digest "$DIGEST" --kind "$KIND"'
+        self.assertEqual([re.findall(r"run: (.*)", job) for job in jobs.values()], [["python3 scripts/test_release.py", ask + ' | tee -a "$GITHUB_STEP_SUMMARY"'], [ask + ' --publish | tee -a "$GITHUB_STEP_SUMMARY"']])
+        self.assertEqual({action.split("@")[0] for action in re.findall(r"uses: (\S+)", self.RELEASE)}, {"actions/checkout"})
+        self.assertNotIn("ref:", self.RELEASE, "the script is the one of main, whatever commit is named")
+        # What builds images never gives them the name of a version.
+        self.assertNotRegex(self.TEXT, r"scripts/release\.py|refs/tags|--tag \"?\$IMAGE:\$|:\$PRODUCT_VERSION")
+        self.assertEqual(self.TEXT.count('--build-arg "SOURCE_REVISION=$GITHUB_SHA"'), self.TEXT.count("docker build --platform"), "every build knows its commit")
+
     def test_nothing_unexpected(self):
         for word in ("secrets.", "pull_request", "self-hosted", "workflow_run", "id-token"):
-            self.assertNotIn(word, self.TEXT)
-        actions = re.findall(r"uses: (\S+)( # v\d+\.\d+\.\d+)?", self.TEXT)
+            self.assertNotIn(word, self.TEXT + self.RELEASE)
+        actions = re.findall(r"uses: (\S+)( # v\d+\.\d+\.\d+)?", self.TEXT + self.RELEASE)
         self.assertGreater(len(actions), 5)
         for action, version in actions:
             self.assertRegex(action, r"^actions/[a-z-]+@[0-9a-f]{40}$")
@@ -319,6 +344,7 @@ class Workflow(unittest.TestCase):
         # What GitHub fills in goes through the environment, never into the text of a command.
         for block in re.findall(r"^( +)run: \|\n((?:\1  .*\n|\n)+)", self.TEXT + "\n", re.M):
             self.assertNotIn("${{", block[1])
+        self.assertNotRegex(self.TEXT + self.RELEASE, r"run: .*\$\{\{")
 
 
 # Pretends to be gh, with a folder for GitHub. It knows only what the workflow asks for.
@@ -353,7 +379,7 @@ elif args[:2] == ["release", "upload"]:
     if os.environ.get("DAMAGED"):
         (assets / os.environ["DAMAGED"]).write_text("half of it")
 elif args[:2] == ["release", "edit"]:
-    assert args[2] == release["tag_name"] and args[3:] == ["--draft=false"], args
+    assert args[2] == release["tag_name"] and args[3:] == ["--draft=false", "--latest=false"], args
     state.write_text(json.dumps(release | {"draft": False}))
 else:
     sys.exit(f"unknown: {args}")
@@ -386,7 +412,7 @@ class SourcesFirst(unittest.TestCase):
         for count in self.github.glob("asked-*"):
             count.unlink()
         done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "../step.sh"], cwd=self.files.parent, capture_output=True, text=True, timeout=60, env={
-            "PATH": os.environ["PATH"], "PYTHON": sys.executable, "GITHUB_IS": str(self.github), "RELEASE": "image-abc", "GITHUB_SHA": "abc", "GH_REPO": "some/thing", "IMAGE": "i", "CONFIG": "c", **more})
+            "PATH": os.environ["PATH"], "PYTHON": sys.executable, "GITHUB_IS": str(self.github), "RELEASE": "image-abc", "GITHUB_SHA": "abc", "GH_REPO": "some/thing", "IMAGE": "i", "CONFIG": "c", "PRODUCT_VERSION": "0.1.0-dev.1", **more})
         return done.returncode, done.stdout + done.stderr
 
     def waited(self):

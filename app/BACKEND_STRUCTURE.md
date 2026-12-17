@@ -14,6 +14,7 @@ Functionality preservation is priority ONE. This refactor moved the old single-f
 - `backend/app/core/config.py` re-exports runtime paths and environment-backed settings.
 - `backend/app/core/paths.py` resolves `KNITTING_DATA_DIR`, `KNITTING_LOG_DIR`, and `KNITTING_STATIC_DIR` without import-time I/O. The foundation explicitly initializes data directories; the CLI shares the database path without importing the server or initializing a database.
 - `backend/app/core/security.py` contains HTTP security, CSRF, proxy, upload magic-byte, and SSRF/public URL validation helpers.
+- `backend/app/core/identity.py` reads which version and source this is from `identity.json`, which the build writes, and answers `/api/version`.
 - `backend/app/core/logging.py` contains auth and user-action logging helpers.
 - `backend/app/core/static.py` serves the built frontend and SPA fallback.
 - `backend/app/db/connection.py`, `backend/app/db/schema.py`, and `backend/app/db/migrations.py` point to the SQLite connection, schema setup, and migration helpers.

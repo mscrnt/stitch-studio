@@ -16,7 +16,7 @@ parts run at the same time, each on ports of its own:
 
 The two older images are built from their commits, see README.md. Without them their parts are left out.
 --licenses is the folder of notices that the image was built with, if it is not the one in the repository, and --revision the
-commit that the image has to name as its source.
+commit that the image has to name as its source. Without it the image may not name any, because nobody vouches for that.
 """
 import argparse
 import hashlib
@@ -42,6 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "app/backend/tests"), str(ROOT / "scripts")]
 import third_party  # noqa: E402
+import version  # noqa: E402
 from test_stitch_foundation import tiny_pdf  # noqa: E402
 
 TEMPLATE = ROOT / "templates/stitch-studio.xml"
@@ -384,6 +385,27 @@ def terms_of(expression):
 
 # ── The parts ────────────────────────────────────────────────────────────────
 
+def identity_of(image):
+    """What the labels of the image say it is, in the words of the app."""
+    labels = json.loads(docker("image", "inspect", "-f", "{{json .Config.Labels}}", image).stdout)
+    revision = labels.get("org.opencontainers.image.revision", "")
+    commit = bool(version.COMMIT.fullmatch(revision))
+    return {"version": labels.get("org.opencontainers.image.version"), "revision": revision if commit else None, "source": "commit" if commit else revision}
+
+
+def check_identity(image, options, files):
+    """The labels, the server and the app say the same, and it is the version of these files."""
+    said = identity_of(image)
+    expected = {"version": version.stated(lambda name: (ROOT / name).read_bytes()), "revision": options.revision, "source": "commit" if options.revision else said["source"]}
+    equal(said, expected, "the version and source that the image names")
+    true(options.revision or said["source"] in ("modified", "unknown"), f"a source called {said['source']!r}")
+    text = json.dumps(said, separators=(",", ":"))
+    equal(files.get("app/backend/identity.json"), text.encode(), "what the server was told")
+    scripts = [content for name, content in files.items() if re.fullmatch(r"app/frontend/build/assets/index-[\w-]+\.js", name)]
+    equal(sum(content.count(text.encode()) for content in scripts), 1, "how often the app has exactly this in it")
+    return said
+
+
 def check_image(image, options, port):
     about = json.loads(docker("image", "inspect", image).stdout)[0]
     config = about["Config"]
@@ -392,8 +414,7 @@ def check_image(image, options, port):
     true("/licenses" in config["Labels"]["org.opencontainers.image.description"], "the description has to name /licenses")
     true(not any("STITCH_AI_ENABLED" in line for line in config["Env"]), "AI has to be off")
     if options.revision:
-        named = {key: config["Labels"].get(f"org.opencontainers.image.{key}") for key in ("source", "revision")}
-        equal(named, {"source": ET.parse(TEMPLATE).findtext("Project"), "revision": options.revision}, "the source that the image names")
+        equal(config["Labels"].get("org.opencontainers.image.source"), ET.parse(TEMPLATE).findtext("Project"), "where the image says its source is")
     layers = [line for line in docker("history", "--format", "{{.Size}}", image).stdout.split() if line != "0B"]
     true(len(layers) <= 2, f"deleted files can be hidden in {len(layers)} layers")
 
@@ -401,11 +422,12 @@ def check_image(image, options, port):
     docker("create", "--name", name, image)
     exported = subprocess.run(["docker", "export", name], capture_output=True, check=True).stdout
     with tarfile.open(fileobj=io.BytesIO(exported)) as archive:
-        files = {member.name: archive.extractfile(member).read() if member.isfile() and member.name.startswith(("app/backend", "app/LICENSE", "licenses/", "entrypoint.sh")) else None
+        files = {member.name: archive.extractfile(member).read() if member.isfile() and member.name.startswith(("app/backend", "app/frontend/build/assets/index-", "app/LICENSE", "licenses/", "entrypoint.sh")) else None
                  for member in archive}
     tools = ("gcc", "cc", "g++", "pip", "pip3", "npm", "node")
     equal([name for name in files if name.rsplit("/", 1)[-1] in tools and not name.startswith("licenses/") or "/ensurepip/" in name or "/reportlab/fonts/" in name], [], "things the app does not need")
     equal([name for name in files if name.startswith("app/backend/tests") or name.endswith((".env", ".db"))], [], "tests or data")
+    identity = check_identity(image, options, files)
     compared = 0
     originals = {path.relative_to(ROOT).as_posix(): path for path in (*(ROOT / "app/backend").rglob("*"), ROOT / "entrypoint.sh")}
     originals |= {f"licenses/{path.relative_to(options.licenses).as_posix()}": path for path in options.licenses.rglob("*")}
@@ -435,7 +457,7 @@ def check_image(image, options, port):
     collected = check_sources(files, rows)
     true({"poppler", "cairo", "busybox"} <= set(listed["alpine"]) and {"zxing-wasm", "react", "lucide-react", "@fontsource/dm-sans"} <= set(listed["npm"]), "the list is not complete")
     true("usr/share/fonts/foxit/LICENSE_FOXIT" in files, "the notice of the symbol fonts")
-    return {"size": about["Size"], "layers_with_files": len(layers), "source_files_compared": compared, "labels": config["Labels"],
+    return {"identity": identity, "size": about["Size"], "layers_with_files": len(layers), "source_files_compared": compared, "labels": config["Labels"],
             "listed": {kind: len(found) for kind, found in listed.items()}, "alpine_without_own_notice": [row["name"] for row in rows if not row["notices"]], "collected": collected}
 
 
@@ -471,6 +493,8 @@ def check_start(image, options, port):
     true(made.startswith(time.strftime("%Y-%m-%dT%H", time.gmtime())), f"stored times are in UTC: {made}")
     status, _, content = first.person().ask("GET", "/api/health")
     equal((status, json.loads(content)), (200, {"status": "ok"}), "health")
+    status, headers, content = first.person().ask("GET", "/api/version")
+    equal((status, headers["Cache-Control"], json.loads(content)), (200, "no-store", {"product": "stitch-studio", **identity_of(image), "api": 1}), "what the server says it is")
     true("/api/health" not in first.log() + first.run("cat", "/data/logs/uvicorn.log"), "ordinary health checks fill the log")
 
     # A second server on the same folder, while the first one runs.

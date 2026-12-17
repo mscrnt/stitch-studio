@@ -6,7 +6,7 @@ cloud account, AI service or GPU.
 
 **Status: in preparation, not complete.** Some [project and workbench features](docs/RELEASE_READINESS.md#still-to-be-built-before-the-release)
 are still to be built. What exists was tested in containers, not yet on real phones or a server. The images that
-GitHub builds are interim versions for trying it, not the finished release. Each person has a
+GitHub builds are interim versions for trying it, not the finished release, which will be [0.1.0](docs/RELEASING.md). Each person has a
 [library of their own](#people); images from before this was built do not have that. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
 [walkthrough](docs/OWNER_WALKTHROUGH.md) to try it, and the [limitations](#current-limitations).
 
@@ -359,7 +359,8 @@ The status next to the project tells you where your work is:
 - When your sign-in expires, unsent changes wait until you sign in again. Nobody
   else who signs in on that browser can see or send them. What you are typing or drawing on a pattern page also stays
   while you sign in again, but only as long as that page is open: closing or reloading it loses the text.
-- A new app version waits until you choose **Update now**, and keeps unsent changes.
+- A new app version waits until you choose **Update now**, and keeps unsent changes. **Settings → About** shows the version of the open
+  window and of the server.
 
 ## Scan barcodes and use shop links
 
@@ -451,7 +452,8 @@ as three people, works on one without a connection, and restores a backup with t
 parts, working time, reminders and photos as two people, with lost connections, changed clocks and full storage, and goes on with them in
 a restored library. The tenth looks for the words of three people on every page and in every answer of the others, also after a change of
 accounts in one browser. With `--upgrade-from` and the name of an image from before the libraries were parted it starts there, and gives
-the old records to their owners with the commands for it. Run the fourth
+the old records to their owners with the commands for it. The eleventh compares what the app, its server and the image say about their version, online and
+offline. With `--next` and the name of an image with another version, it also updates to that one while a window is open. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -465,6 +467,7 @@ python scripts/smoke_compose.py --suite access --output smoke-output
 python scripts/smoke_compose.py --suite community --output smoke-output
 python scripts/smoke_compose.py --suite progress --output smoke-output
 python scripts/smoke_compose.py --suite privacy --output smoke-output
+python scripts/smoke_compose.py --suite version --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -477,14 +480,17 @@ git archive 5501070 | docker build -t stitch-studio:st006 -
 python scripts/check_package.py stitch-studio:local --before stitch-studio:st005 --backup stitch-studio:st006 --output package-output
 ```
 
-The collector of sources, the Unraid template and the rights of the workflow, with invented data and without a network:
+The collector of sources, the Unraid template and the rights of the workflows; and the version of the app and what gives a tested image its name.
+Both with invented data and without a network:
 
 ```sh
 python scripts/test_publication.py
+python scripts/test_release.py
 ```
 
 [The workflow](.github/workflows/image.yml) builds the image of a commit on `main`, runs the backend tests, the package checks and the first
-browser suite on it, and publishes exactly this image together with its sources.
+browser suite on it, and publishes exactly this image together with its sources. [Another one](.github/workflows/release.yml), which only a person starts,
+gives such an image the name of its version. [docs/RELEASING.md](docs/RELEASING.md) explains versions and both workflows.
 
 ## Current limitations
 
@@ -563,5 +569,5 @@ and the notices; [licenses/README.md](licenses/README.md) explains them.
 
 [Specification](docs/PROJECT_SPEC.md) · [Architecture](ARCHITECTURE.md) ·
 [Roadmap](ROADMAP.md) ·
-[Install and publish](docs/DEPLOYMENT.md) · [Old commit IDs](docs/COMMIT_IDS.md) · [Walkthrough](docs/OWNER_WALKTHROUGH.md) · [Release readiness](docs/RELEASE_READINESS.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
+[Install and publish](docs/DEPLOYMENT.md) · [Versions and releases](docs/RELEASING.md) · [Old commit IDs](docs/COMMIT_IDS.md) · [Walkthrough](docs/OWNER_WALKTHROUGH.md) · [Release readiness](docs/RELEASE_READINESS.md) · [Testing](TESTING.md) · [Export format](docs/EXPORT_FORMAT.md) · [Security](SECURITY.md) ·
 [Third-party licensing](THIRD_PARTY_LICENSES.md)

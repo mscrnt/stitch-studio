@@ -99,6 +99,6 @@ interim image as 0.1.0, rewrite old history for versioning, or generate releases
 from every in-progress commit. Release automation follows reviewed release intent.
 
 Each implementation is reviewed before finalization. No production installation,
-tunnel/DNS change or final release publication is implied by a progress reply.
+public routing change or final release publication is implied by a progress reply.
 Keep the approved handoff active, request updates for slow work, and resolve
 actual credential/device dependencies without inventing completion.

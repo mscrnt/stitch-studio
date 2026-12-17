@@ -19,29 +19,33 @@ without the owner's decision.
 
 GitHub builds the image from a commit on `main` for linux/amd64, runs the automatic checks on it, and publishes exactly that image at
 `ghcr.io/mscrnt/stitch-studio`. For each one there is a [release](https://github.com/mscrnt/stitch-studio/releases) with the name
-`image-` and the commit. It has the digest in `image.json`, the list of what is inside, and the sources that belong to it.
+`image-` and the commit. It has the digest and the version in `image.json`, the list of what is inside, and the sources that belong to it.
 
 | Name | Leads to |
 |---|---|
 | `ghcr.io/mscrnt/stitch-studio@sha256:…` | Always the same image. **Use this one on a server.** It is `pull` in `image.json` |
 | `ghcr.io/mscrnt/stitch-studio:sha-COMMIT` | The image of that commit, with the full ID |
 | `ghcr.io/mscrnt/stitch-studio:tested` | The newest one that passed the automatic checks. It changes, and it says nothing about phones or your server |
+| `ghcr.io/mscrnt/stitch-studio:0.1.0` | A released version. **There is none yet.** [RELEASING.md](RELEASING.md) says how an image gets one |
 
 ```sh
 IMAGE=ghcr.io/mscrnt/stitch-studio@sha256:DIGEST
 docker pull $IMAGE
 ```
 
+Which version runs is shown under **Settings → About**, and by `/api/version` without signing in.
+
 If this asks for a sign-in, the package is still private, as every new one is. Its owner opens it on GitHub and chooses **Package settings →
 Change visibility → Public**, once **(owner)**.
 
 ### Or build it yourself
 
-Give every build a name of its own, so that the previous one stays available:
+Give every build a name of its own, so that the previous one stays available. `SOURCE_REVISION` is what the app will say about where it comes from:
+the commit, or that there were changes after it.
 
 ```sh
 VERSION=$(git rev-parse --short HEAD)
-docker build --platform linux/amd64 -t stitch-studio:$VERSION .
+docker build --platform linux/amd64 --build-arg SOURCE_REVISION=$(python scripts/version.py source) -t stitch-studio:$VERSION .
 docker save stitch-studio:$VERSION | gzip > stitch-studio-$VERSION.tar.gz
 sha256sum stitch-studio-$VERSION.tar.gz > stitch-studio-$VERSION.tar.gz.sha256
 ```

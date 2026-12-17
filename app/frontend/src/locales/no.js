@@ -2121,6 +2121,23 @@ const no = {
     recordGiveUp: "Forkast endringen",
     unsentTimer_running: "Tiden går: Når du sender, stoppes den og lagres.",
     unsentTimer_review: "En tidtaking venter på svar i prosjektet.",
+
+    // Settings, About
+    settingsAbout: "Om appen",
+    settingsAboutSub: "Versjon av appen og serveren",
+    aboutPrerelease: "Dette er en versjon for utprøving, ikke en ferdig utgave.",
+    aboutApp: "Dette vinduet",
+    aboutServer: "Server",
+    aboutVersion: "Versjon",
+    aboutSource: "Bygd fra",
+    aboutSource_modified: "Filer som ble endret etter siste commit",
+    aboutSource_unknown: "Ikke oppgitt da den ble bygd",
+    aboutUnknown: "Ukjent",
+    aboutSame: "Dette vinduet og serveren er samme bygg.",
+    aboutDifferent: "Serveren er et annet bygg enn dette vinduet. Last appen på nytt, eller velg «Oppdater nå» når det tilbys.",
+    aboutUnproven: "Begge oppgir samme versjon. Uten en commit beviser det ikke at de er samme bygg.",
+    aboutSilent: "Serveren oppgir ikke hvilken versjon den er. Den kan være eldre enn dette vinduet.",
+    aboutUnreachable: "Serveren kan ikke nås, så versjonen er ikke kjent nå.",
 };
 
 export default no;

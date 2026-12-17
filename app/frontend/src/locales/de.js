@@ -2087,6 +2087,23 @@ const de = {
     recordGiveUp: "Änderung verwerfen",
     unsentTimer_running: "Eine Uhr läuft: Beim Senden wird sie gestoppt und ihre Zeit gespeichert.",
     unsentTimer_review: "Eine Uhr wartet im Projekt auf Ihre Antwort.",
+
+    // Settings, About
+    settingsAbout: "Über die App",
+    settingsAboutSub: "Version der App und des Servers",
+    aboutPrerelease: "Dies ist eine Version zum Ausprobieren, keine fertige Ausgabe.",
+    aboutApp: "Dieses Fenster",
+    aboutServer: "Server",
+    aboutVersion: "Version",
+    aboutSource: "Erstellt aus",
+    aboutSource_modified: "Dateien, die nach dem letzten Commit geändert wurden",
+    aboutSource_unknown: "Beim Erstellen nicht angegeben",
+    aboutUnknown: "Unbekannt",
+    aboutSame: "Dieses Fenster und der Server sind derselbe Build.",
+    aboutDifferent: "Der Server ist ein anderer Build als dieses Fenster. Lade die App neu, oder wähle „Jetzt aktualisieren“, wenn es angeboten wird.",
+    aboutUnproven: "Beide nennen dieselbe Version. Ohne Commit beweist das nicht, dass es derselbe Build ist.",
+    aboutSilent: "Der Server sagt nicht, welche Version er ist. Er ist vielleicht älter als dieses Fenster.",
+    aboutUnreachable: "Der Server ist nicht erreichbar, deshalb ist seine Version gerade nicht bekannt.",
 };
 
 export default de;

@@ -453,16 +453,16 @@ async function before(browser) {
     const small = await open(browser, { mobile: true, storageState: await admin.context().storageState() });
     for (const language of ['no', 'de', 'fr', 'es', 'hu', 'en']) {
       await api(small, 'PUT', '/api/auth/settings', { language });
-      for (const [index, name] of [[1, 'account'], [2, 'users'], [3, 'backups']]) {
+      for (const [name, icon] of [['account', 'lock'], ['about', 'info'], ['users', 'users'], ['backups', 'hard-drive-download']]) {
         await small.goto(base);
         await small.locator('.mobile-nav-item-main[aria-expanded]').click();
         await small.locator('.app-menu-item').last().click();
         if (await small.locator('.settings-page--section-open').count()) await small.locator('.settings-back').click();
-        await small.locator('.settings-mobile-row').nth(index).click();
-        await small.locator({ account: '#current-password', users: '.household-list > li', backups: '.backup-now' }[name]).first().waitFor();
+        await small.locator('.settings-mobile-row', { has: small.locator(`.lucide-${icon}`) }).click();
+        await small.locator({ account: '#current-password', about: '[data-about=server]', users: '.household-list > li', backups: '.backup-now' }[name]).first().waitFor();
         await small.evaluate(() => document.querySelectorAll('.settings-section details').forEach(item => { item.open = true; }));
         await fits(small, `${name} in ${language}`);
-        const raw = (await small.locator('.settings-section').innerText()).match(/\b(?:household|backup|user|temporary|password)[A-Z_]\w+/g);
+        const raw = (await small.locator('.settings-section').innerText()).match(/\b(?:household|backup|about|user|temporary|password)[A-Z_]\w+/g);
         assert.equal(raw, null, `${name} in ${language}`);
         if (language === 'de') await shot(small, `phone-10-german-${name}`);
       }

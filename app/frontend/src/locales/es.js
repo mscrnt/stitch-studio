@@ -2087,6 +2087,23 @@ const es = {
     recordGiveUp: "Descartar este cambio",
     unsentTimer_running: "Hay un tiempo en marcha: al enviar se detiene y se guarda.",
     unsentTimer_review: "Un tiempo espera tu respuesta en el proyecto.",
+
+    // Settings, About
+    settingsAbout: "Acerca de",
+    settingsAboutSub: "Versión de la aplicación y del servidor",
+    aboutPrerelease: "Esta es una versión de prueba, no una edición terminada.",
+    aboutApp: "Esta ventana",
+    aboutServer: "Servidor",
+    aboutVersion: "Versión",
+    aboutSource: "Creada a partir de",
+    aboutSource_modified: "Archivos modificados después del último commit",
+    aboutSource_unknown: "No se indicó al crearla",
+    aboutUnknown: "Desconocida",
+    aboutSame: "Esta ventana y el servidor son la misma compilación.",
+    aboutDifferent: "El servidor es otra compilación que esta ventana. Vuelve a cargar la aplicación, o elige «Actualizar ahora» cuando se ofrezca.",
+    aboutUnproven: "Ambos indican la misma versión. Sin un commit, eso no demuestra que sean la misma compilación.",
+    aboutSilent: "El servidor no dice qué versión es. Puede ser más antiguo que esta ventana.",
+    aboutUnreachable: "No se puede acceder al servidor, así que su versión no se conoce ahora.",
 };
 
 export default es;

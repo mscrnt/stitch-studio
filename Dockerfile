@@ -2,6 +2,12 @@
 # the image: it serves the frontend and the API from one uvicorn process on port 8080.
 # Base images are pinned by digest (inherited). Alpine's own packages are the newest of its
 # release on the day of the build; /licenses/inventory.tsv says which ones a build got.
+
+# Which version this is, and from which source. The first is a copy of the file VERSION, and a build that is told something
+# else fails. The second is a full commit only if nothing differs from it: see "source" in scripts/version.py.
+ARG PRODUCT_VERSION=0.1.0-dev.1
+ARG SOURCE_REVISION=unknown
+
 FROM node:24-alpine3.24@sha256:f777d4615e9f225aa23d72dc05bd8454a0fadcb033e00417c5b9257f5585677b AS builder
 WORKDIR /app
 COPY app/frontend/package.json app/frontend/package-lock.json ./
@@ -9,7 +15,11 @@ RUN npm ci --legacy-peer-deps
 COPY app/frontend/ .
 # Fonts are bundled from @fontsource packages; nothing is fetched at runtime.
 # The notices of the packages that really went into the build are collected on the way.
-RUN mkdir /notices && STITCH_NOTICES=/notices npm run build
+COPY VERSION /VERSION
+ARG PRODUCT_VERSION
+ARG SOURCE_REVISION
+RUN mkdir /notices && PRODUCT_VERSION="$PRODUCT_VERSION" SOURCE_REVISION="$SOURCE_REVISION" \
+    STITCH_IDENTITY=/identity.json STITCH_NOTICES=/notices npm run build
 
 # Alpine keeps the texts of all usual licenses in one package, and the notices of some libraries in others.
 FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS terms
@@ -60,6 +70,7 @@ RUN fc-cache -f
 
 COPY app/backend/ .
 COPY --from=builder /app/dist /app/frontend/build
+COPY --from=builder /identity.json /app/backend/identity.json
 COPY LICENSE /app/LICENSE
 COPY entrypoint.sh /entrypoint.sh
 
@@ -82,7 +93,11 @@ RUN chmod 755 /entrypoint.sh \
 # hold the compiler, pip and outdated packages, and everybody who gets such an image gets those, too.
 FROM scratch
 COPY --from=runtime / /
+ARG PRODUCT_VERSION
+ARG SOURCE_REVISION
 LABEL org.opencontainers.image.title="Stitch Studio" \
+      org.opencontainers.image.version="$PRODUCT_VERSION" \
+      org.opencontainers.image.revision="$SOURCE_REVISION" \
       org.opencontainers.image.description="Private crochet studio, based on ZeetLex/knitting-library 86eb5ee58ceaee98a5e48274c916bf1bead776bb. The app is MIT licensed. The image also holds software under other licenses: see /licenses."
 ENV PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 TZ=UTC
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 KNITTING_DATA_DIR=/data KNITTING_LOG_DIR=/data/logs
