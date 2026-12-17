@@ -235,8 +235,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   // Derived: cards are selectable if the explicit toggle is on OR ≥1 card is already checked
   const selectionMode = selectionModeActive || selectedIds.size > 0;
-  // A new word for one's own copies only is not the household's business.
-  const onlyPersonal = selectedIds.size > 0 && [...selectedIds].every(id => recipes.find(recipe => recipe.id === id)?.personal);
 
   // ── Load categories & tags ────────────────────────────────────────────────
   useEffect(() => {
@@ -640,6 +638,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
         ) : recipes.length === 0 ? (
           <div className="library-empty">
             <p className="library-empty-icon">🧶</p>
+            {user.records_waiting && !hasActiveFilters && <p className="project-note">{t('recordsWaiting')}</p>}
             <p className="library-empty-title">
               {hasActiveFilters ? t('noRecipesFiltered') : t('noRecipes')}
             </p>
@@ -741,7 +740,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
                 label={t('tagsLabel')}
                 values={bulkTags}
                 onChange={setBulkTags}
-                personal={onlyPersonal}
                 onChanged={refreshTaxonomy}
               />
               <TaxonomyField
@@ -749,7 +747,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
                 label={t('category')}
                 values={bulkCats}
                 onChange={setBulkCats}
-                personal={onlyPersonal}
                 onChanged={refreshTaxonomy}
               />
               {bulkError && <p className="project-error" role="alert">{bulkError}</p>}

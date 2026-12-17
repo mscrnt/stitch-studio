@@ -55,11 +55,12 @@ class CommunityTests(StorageCase):
         self.start()
         after = self.dump()
         for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions"}:
-            self.assertEqual(after[table], before[1][table], table)
+            self.assert_kept(after, before[1], table)
         self.assertEqual(after["schema_migrations"][:5], before[1]["schema_migrations"])
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual([(row["checksum"], row["name"]) for row in after["schema_migrations"][:5]], [(checksum, name) for name, checksum in RELEASED.items()])
-        self.assertEqual([after[table] for table in ("pattern_owners", "community_adoptions", "community_requests")], [[], [], []])
+        self.assertEqual([after[table] for table in ("community_adoptions", "community_requests")], [[], []])
+        self.assertEqual(after["pattern_owners"], [{"recipe_id": "waiting", "user_id": "guest"}], "only of an import that waits is the owner known")
         self.assertEqual(after["label_owners"], [{"kind": "tag", "name": "Secret", "user_id": "guest"}])
         self.assertEqual((len(after["community_entries"]), {row["number"] for row in after["community_versions"]}), (6, {1}))
         [snapshot] = (self.data / "backups").glob("before-v0006-*.db")
@@ -69,12 +70,11 @@ class CommunityTests(StorageCase):
             self.assertEqual((self.dump(), self.library_files()), (after, files))
         self.start("""
             owner, guest = (TestClient(app, headers={'X-Session-Token': token}) for token in ('kept', 'hers'))
-            for client in (owner, guest):   # the household's patterns are still everybody's
-                patterns = {item['id']: item['personal'] for item in client.get('/api/recipes').json()['recipes']}
-                assert 'bear' in patterns and 'waiting' not in patterns and not any(patterns.values()), patterns
-                assert client.get('/api/recipes/bear').status_code == 200 and client.put('/api/recipes/bear', data={'title': 'Bear', 'tags': 'Toys'}).status_code == 200
+            for client in (owner, guest):   # nobody knows whose the old patterns are, so they are nobody's until the person with the server says it
+                assert client.get('/api/recipes').json()['recipes'] == []
+                assert client.get('/api/recipes/bear').status_code == 404 and client.put('/api/recipes/bear', data={'title': 'Bear', 'tags': 'Toys'}).status_code == 404
             names = lambda client: {item['name'] for item in client.get('/api/tags?all=true&details=true').json()}
-            assert names(owner) == {'Toys', 'Unused'} and names(guest) == {'Toys', 'Unused', 'Secret'}, (names(owner), names(guest))
+            assert names(owner) == set() and names(guest) == {'Secret'}, (names(owner), names(guest))
         """)
 
     def test_a_copy_and_what_administrators_decided_survive_restarts(self):

@@ -1,0 +1,104 @@
+# Release plan: 0.1.0
+
+The first named product release is **0.1.0**. The owner expanded its scope to
+include personal ownership, explicit sharing and social features, server access
+policies, attributed remixes and user Community submissions, a shared moderated
+barcode catalog, SMTP recovery, native pattern conversion,
+a configurable iPhone client, and a first usable 3D workflow. This supersedes
+the earlier placement of these features after the core release. Existing core
+crafting requirements remain required. Earlier calendar dates are historical
+targets, not a promise about this expanded release.
+
+The published commit-based image is an interim build, not 0.1.0. Installation
+on the production server and public routing are on hold until the versioned
+release is prepared and reviewed. Disposable development/test installations
+remain part of implementation. No private owner dataset ships with the app.
+
+## Implementation order and acceptance
+
+Each row is a separately reviewed vertical slice. A row is not complete merely
+because it has a ticket, an experiment, an adapter stub or a successful build.
+
+| Order | Ticket | Required result for 0.1.0 |
+|---|---|---|
+| 1 | ST-009C | Personal library, yarn, stock, tools and shopping with backend ownership checks; preserve existing private projects and safely quarantine ambiguous legacy data |
+| 2 | ST-111 | One product version source, consistent app/package/image identity, tested prereleases and immutable final release tags |
+| 3 | ST-110 | Independent server controls for read-only guest browsing, Community visibility and open/invite/approval registration |
+| 4 | ST-107 | Explicit inventory/tool/pattern sharing; opt-in profiles and photo timeline; following, likes, comments, withdrawal and basic moderation |
+| 4a | ST-112 | Independent attributed remixes of Community/shared patterns and user submissions with snapshot review and approved Community publication |
+| 5 | ST-009B | Remaining crafting navigation, working steps, bookmarks, counting inputs, wake lock and personal Home/menu |
+| 6 | ST-108 | Shared approved barcode catalog, private user submissions/corrections until administrator approval, and stash-first suggestions without changing stock |
+| 7 | ST-105 | Optional administrator SMTP configuration and self-service recovery, preserving administrator reset as a fallback |
+| 8 | ST-101, ST-102 | Native source-linked reading and reviewed written/chart conversion with optional local-model/OCR/vision adapters; offline approved results |
+| 9 | ST-301, ST-302 | A working supported conversion/engine path and interactive 3D asset viewing, preparation and supported export, with honest limits |
+| 10 | ST-106 | Buildable iPhone client that accepts a server URL, connects and signs in, with tested server switching and documented private-device delivery |
+| 11 | ST-009 final | Exact-source/image regression, upgrade and restore, release scan and source/license completeness, refreshed walkthrough, device checks and owner acceptance |
+
+Barcode scanning, supported retailer-link preview/import, Community adoption,
+portable exports, administrator recovery and managed backups already exist.
+They must continue to work under the new ownership and access policies. A
+retailer refusing automated access is reported honestly with manual fallback;
+the release does not promise universal retailer scraping.
+
+## Product boundaries
+
+- Resources are private by default, including against another administrator's
+  normal app access. Only an explicit owner grant shares selected resources.
+  Sharing a photo or following someone does not expose a private project or stash.
+- Public social content requires an author choice. Anonymous reads also require
+  server-enabled guests; anonymous Community reads need a separate server flag.
+  Guests cannot mutate content. Registration defaults to invitation-only.
+- Community adoption and permitted shared-pattern copying create independent
+  personal copies with attribution and terms. Imported copyrighted patterns do
+  not become public automatically.
+- Users can create independent editable remixes when the source permissions
+  allow it, retaining the source version, original attribution, terms and remix
+  history. Users can submit their original patterns or permitted remixes to a
+  private Community review queue. Only the exact approved snapshot becomes a
+  Community entry; submission does not open the user's private library.
+- Approved barcode product references are shared with signed-in users; new
+  contributions and corrections stay private to their author and reviewing
+  administrators until approval. Inventory, quantities and purchases stay
+  personal. The existing private list is an administrator-imported runtime
+  baseline, not a shipped seed; a generic installation starts empty. Real lists, owner
+  PDFs, extracted content, addresses and credentials stay outside Git, images,
+  releases, public examples and CI fixtures. Tests use invented/licensed inputs.
+- Pattern conversion declares supported written and graphical formats before
+  implementation. Preserve original assets, all size alternatives, repeats,
+  source links and unresolved instructions. A diagram is not automatically a
+  stitch chart. Model output remains a reviewable draft; incomplete conversions
+  cannot be labelled verified instructions. A remote provider is never required
+  for ordinary reading, and transferring content requires explicit consent.
+- 3D must include an actual usable viewer and a tested supported conversion
+  path, not only an engine evaluation. It may reject unsupported constructions
+  with diagnostics and preserve source data. A rendered model is not proof of
+  crochet correctness or a physically validated garment. General simulation and
+  arbitrary pattern-to-model reconstruction remain research unless separately
+  proven and accepted.
+- The iPhone deliverable includes project/build artifacts and server-URL setup.
+  Simulator/build success does not establish physical camera, offline or signing
+  success. Apple account/device provisioning is an explicit delivery dependency,
+  not grounds to claim an uninstalled app works on a phone.
+
+MCP, extra provider discovery adapters, voice input, full structured authoring,
+general image-to-chart generation, generated artwork and full physical simulation
+remain later work except for a narrowly reviewed dependency needed by a row above.
+
+## Version and release gates
+
+Use SemVer for the product; migration/schema/export versions remain separate.
+Work toward 0.1.0 using clearly identified development/prerelease builds. Final
+Git tag `v0.1.0`, container tag `0.1.0`, app identity and release notes must name
+the same reviewed source and tested image. Publish the exact tested digest;
+never rebuild a different artifact merely to promote it. Retain commit tags and
+digest pinning. An already published version is immutable.
+
+Fixes after release use 0.1.1; subsequent feature releases use 0.2.0 and later.
+Document any pre-1.0 compatibility or migration changes. Do not retag the earlier
+interim image as 0.1.0, rewrite old history for versioning, or generate releases
+from every in-progress commit. Release automation follows reviewed release intent.
+
+Each implementation is reviewed before finalization. No production installation,
+tunnel/DNS change or final release publication is implied by a progress reply.
+Keep the approved handoff active, request updates for slow work, and resolve
+actual credential/device dependencies without inventing completion.

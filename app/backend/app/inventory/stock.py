@@ -1,4 +1,4 @@
-"""Stock rules shared by every route that can change a quantity.
+"""Stock rules for every route that can change a quantity.
 
 Quantities travel as decimal strings and are stored as whole thousandths of the
 lot's own unit. Every change is one transaction with the write lock taken first,
@@ -13,6 +13,7 @@ import re
 import uuid
 from fractions import Fraction
 
+from app.core.visibility import in_stash
 from app.projects.revisions import fail, now
 from app.projects.service import _identifier
 
@@ -98,21 +99,33 @@ def operation_id(data: dict) -> str:
     return _identifier(data.get("operation_id"), "operation_id")
 
 
-def new_id(request_id: str) -> str:
+def _key(user: dict, request_id: str) -> str:
+    """Requests are counted per person. Somebody else's with the same ID is another one, and nobody hears of it."""
+    return f"{user['id']}/{request_id}"
+
+
+def _carried_out(conn, user: dict, request_id: str):
+    """Before version 8 the ID alone was the key."""
+    return conn.execute("SELECT * FROM stock_operations WHERE operation_id IN (?,?) AND actor_id=?",
+                        (_key(user, request_id), request_id, user["id"])).fetchone()
+
+
+def new_id(conn, user: dict, request_id: str) -> str:
     """The same request makes the same record."""
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"stitch-studio:stock:{request_id}"))
+    known = _carried_out(conn, user, request_id)
+    name = request_id if known and known["operation_id"] == request_id else _key(user, request_id)
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"stitch-studio:stock:{name}"))
 
 
 def begin(conn, user: dict, request_id: str, subject: str, *facts) -> bool:
     """True when this request was already carried out. Another request under the same ID is refused."""
     fingerprint = hashlib.sha256(json.dumps([subject, *facts], ensure_ascii=False).encode()).hexdigest()
-    known = conn.execute("SELECT actor_id, fingerprint FROM stock_operations WHERE operation_id=?", (request_id,)).fetchone()
-    if known:
-        if (known["actor_id"], known["fingerprint"]) != (user["id"], fingerprint):
+    if known := _carried_out(conn, user, request_id):
+        if known["fingerprint"] != fingerprint:
             fail(409, "operation_reused", "This operation ID was already used for something else")
         return True
     conn.execute("INSERT INTO stock_operations (operation_id, actor_id, fingerprint, subject_id, created_at) VALUES (?,?,?,?,?)",
-                 (request_id, user["id"], fingerprint, subject, now()))
+                 (_key(user, request_id), user["id"], fingerprint, subject, now()))
     return False
 
 
@@ -122,8 +135,8 @@ LOT = ("SELECT i.*, b.on_hand, b.reserved, b.on_hand - b.reserved AS free "
        "FROM inventory_items i JOIN stock_balances b ON b.item_id=i.id")
 
 
-def lot(conn, item_id: str, *, usable: bool = False):
-    row = conn.execute(f"{LOT} WHERE i.id=?", (item_id,)).fetchone()
+def lot(conn, user: dict, item_id: str, *, usable: bool = False):
+    row = conn.execute(f"{LOT} WHERE i.id=? AND {in_stash('i')}", (item_id, user["id"])).fetchone()
     if not row:
         fail(404, "item_not_found", "Item not found")
     if usable and row["archived_at"]:
@@ -153,7 +166,7 @@ def move(conn, user: dict, row, kind: str, delta: int, request_id: str, *, reaso
         "price_currency, project_id, project_owner_id, reverses, actor_id, actor_name, operation_id, created_at) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (movement, row["id"], kind, delta, row["unit"], from_hold, after, reason, note, *price,
-         project_id, owner_id, reverses, user["id"], user["username"], request_id, now()))
+         project_id, owner_id, reverses, user["id"], user["username"], _key(user, request_id), now()))
     return movement
 
 

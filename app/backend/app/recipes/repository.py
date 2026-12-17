@@ -19,17 +19,12 @@ def _slugify(title: str) -> str:
     return slug or "recipe"
 
 
-def _unique_recipe_dir(title: str):
-    """Return (recipe_id, recipe_dir) using a slug-based folder name.
-    If the slug is already taken, appends -2, -3, etc.
+def _new_recipe_dir(title: str):
+    """Return (recipe_id, recipe_dir) for a folder name that a person can read.
+    It always ends in something random. A number would tell that somebody else has a pattern of this name.
     """
-    base = _slugify(title)
-    candidate = base
-    counter = 2
-    while (DATA_DIR / candidate).exists():
-        candidate = f"{base}-{counter}"
-        counter += 1
-    return candidate, DATA_DIR / candidate
+    recipe_id = f"{_slugify(title)[:80]}-{secrets.token_hex(5)}"
+    return recipe_id, DATA_DIR / recipe_id
 
 
 def _prune_orphan_categories(conn):
@@ -97,9 +92,9 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
     recipe["has_pdf"] = (recipe_dir / "recipe.pdf").is_file()
     recipe["pdf_generated"] = _pdf_is_app_generated(recipe_dir)
     from app.community import adoption
-    from app.recipes import details, texts, visibility
+    from app.recipes import details, texts
 
-    recipe["personal"] = visibility.owner(conn, recipe_id) is not None
+    del recipe["deleted_at"]
     recipe["community"] = adoption.provenance(conn, recipe_id)
     recipe["details"] = details.read(conn, recipe_id)
     recipe["text_state"] = texts.state(conn, recipe_id)
@@ -110,12 +105,12 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
     recipe["preferred_source"] = "pdf" if recipe["has_pdf"] else ("images" if recipe["has_images"] else recipe["file_type"])
     owner_sql, owner_params = _project_owner_filter(current_user, "ps")
     sessions = conn.execute(
-        """SELECT ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, ps.yarn_id, ps.yarn_colour_id,
+        """SELECT ps.id, ps.user_id, ps.username, ps.started_at, ps.finished_at, y.id AS yarn_id, yc.id AS yarn_colour_id,
                   ps.name, ps.status,
                   y.name as yarn_name, yc.name as yarn_colour
            FROM project_sessions ps
-           LEFT JOIN yarns y        ON ps.yarn_id=y.id
-           LEFT JOIN yarn_colours yc ON ps.yarn_colour_id=yc.id
+           LEFT JOIN yarns y        ON ps.yarn_id=y.id AND y.owner_id=ps.user_id   -- not a yarn from when they were shared
+           LEFT JOIN yarn_colours yc ON ps.yarn_colour_id=yc.id AND yc.yarn_id=y.id
            WHERE ps.recipe_id=?""" + owner_sql + " ORDER BY ps.started_at ASC",
         (recipe_id, *owner_params)
     ).fetchall()
@@ -315,10 +310,8 @@ def _get_recipes_summary(
 
     favorites = {row[0] for row in conn.execute(
         "SELECT recipe_id FROM pattern_favorites WHERE user_id=?", (current_user["id"] if current_user else "",))}
-    personal = {row[0] for row in conn.execute("SELECT recipe_id FROM pattern_owners")}
     for rid, item in by_id.items():
         item["favorite"] = rid in favorites
-        item["personal"] = rid in personal
         item["text_state"] = texts.state(conn, rid)
         if search:
             item["found_in_text"] = index.excerpt(conn, rid, search)
@@ -340,7 +333,7 @@ def list_recipes(
     per_page: int = _RECIPES_PER_PAGE,
     current_user: dict = Depends(get_current_user)
 ):
-    from app.recipes.visibility import in_library
+    from app.core.visibility import in_library
 
     # Clamp per_page to a safe range so one request can't load the whole DB
     per_page = max(1, min(per_page, 200))
@@ -662,8 +655,8 @@ def _reindex(conn, recipe_ids: list[str]) -> None:
 def bulk_update_recipes(data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Add tags and/or categories to multiple recipes (additive — never removes existing ones).
     If one of them cannot be changed, none is."""
+    from app.core.visibility import require_confirmed
     from app.projects.service import database, fail
-    from app.recipes.visibility import owner, require_confirmed
 
     ids, tags, categories = (data.get(key) or [] for key in ("ids", "tags", "categories"))
     if not all(isinstance(items, list) and all(isinstance(item, str) for item in items) for items in (ids, tags, categories)):
@@ -677,11 +670,7 @@ def bulk_update_recipes(data: dict = Body(...), current_user: dict = Depends(get
             # _save_cats_tags uses INSERT OR IGNORE so existing links are preserved
             _save_cats_tags(conn, recipe_id, ",".join(categories), ",".join(tags))
         _reindex(conn, ids)
-        # What somebody does with personal patterns is not for the household's activity, not even as a number.
-        own = [recipe_id for recipe_id in ids if owner(conn, recipe_id)]
-        for action, changed in (("recipes_labelled", len(ids) - len(own)), ("personal_patterns_labelled", len(own))):
-            if changed:
-                _log_user_action(conn, current_user, action, metadata={"patterns": changed, "tags": len(tags), "categories": len(categories)})
+        _log_user_action(conn, current_user, "recipes_labelled", metadata={"patterns": len(ids), "tags": len(tags), "categories": len(categories)})
     return {"status": "ok", "updated": len(ids)}
 
 
@@ -723,15 +712,13 @@ async def update_recipe(
 
 
 def _project_use(conn, recipe_id: str, user: dict) -> dict:
-    """How many projects keep this pattern from being deleted. For other people's projects the number is all that is told."""
-    row = conn.execute("SELECT COALESCE(SUM(user_id=?), 0) AS own, COUNT(*) AS total FROM project_sessions WHERE recipe_id=?",
-                       (user["id"], recipe_id)).fetchone()
-    return {"own": row["own"], "others": row["total"] - row["own"]}
+    """How many of the person's own projects keep this pattern from being deleted."""
+    return {"own": conn.execute("SELECT COUNT(*) FROM project_sessions WHERE recipe_id=? AND user_id=?", (recipe_id, user["id"])).fetchone()[0]}
 
 
 def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_user)):
     from app.core.database import database
-    from app.recipes.visibility import require_confirmed
+    from app.core.visibility import require_confirmed
 
     with database() as conn:
         require_confirmed(conn, [recipe_id], current_user)
@@ -740,7 +727,6 @@ def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_use
 
 def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)):
     from app.projects import revisions
-    from app.recipes.visibility import private_to
 
     with revisions.SOURCE_LOCK:
         conn = get_db()
@@ -750,21 +736,10 @@ def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)
             if not found:
                 raise HTTPException(status_code=404, detail="Recipe not found")
             use = _project_use(conn, recipe_id, current_user)
-            if use["own"] or use["others"]:
+            if use["own"]:
                 revisions.fail(409, "pattern_in_use", "This pattern still has projects. Delete those projects first.", projects=use)
-            for table in (
-                "recipe_categories", "recipe_tags", "project_feedback", "annotations", "recipe_viewer_progress",
-                "recipe_knitting_tools", "recipe_text_versions", "recipe_text_generation_audits", "recipe_charts",
-                "recipe_review_legends", "recipe_review_diagrams", "recipe_review_pages", "recipe_review_sessions",
-            ):
-                conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
-            conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
-            stored = revisions.delete_revisions(conn, recipe_id)
-            personal = private_to(conn, recipe_id) is not None
-            if personal:   # afterwards nothing says any more that its name is nobody else's business
-                conn.execute("UPDATE ai_text_jobs SET recipe_title='', dismissed=1 WHERE recipe_id=?", (recipe_id,))
-            conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
-            _log_user_action(conn, current_user, "personal_pattern_deleted" if personal else "recipe_deleted", recipe_id=recipe_id, recipe_title=found["title"])
+            stored = revisions.delete_pattern(conn, recipe_id, current_user["id"])
+            _log_user_action(conn, current_user, "recipe_deleted", recipe_id=recipe_id, recipe_title=found["title"])
             _prune_orphan_categories(conn)
             conn.commit()
             revisions.discard_unused(conn, stored)
@@ -786,7 +761,7 @@ def _list_labels(kind: str, user: dict, everything: bool, details: bool):
 
 
 def _add_label(kind: str, data: dict, user: dict):
-    """Body: name and, for a label that is about to go on a personal pattern, personal. The household does not hear of that one."""
+    """Body: name. Nobody else hears of it."""
     from app.core.database import database
     from app.recipes import labels
 
@@ -794,7 +769,7 @@ def _add_label(kind: str, data: dict, user: dict):
     if not name:
         raise HTTPException(status_code=400, detail="Name required")
     with database(write=True) as conn:
-        labels.add(conn, kind, name, user["id"] if data.get("personal") is True else None)
+        labels.add(conn, kind, name, user["id"])
     return {"message": f"{kind.title()} '{name}' added"}
 
 
@@ -803,10 +778,9 @@ def _delete_label(kind: str, name: str, user: dict):
     from app.recipes import labels
 
     with database(write=True) as conn:
-        changed, usage, shared = labels.delete(conn, kind, name, user)
+        changed, usage = labels.delete(conn, kind, name, user)
         _reindex(conn, changed)
-        own = [recipe_id for recipe_id in changed if conn.execute("SELECT 1 FROM pattern_owners WHERE recipe_id=?", (recipe_id,)).fetchone()]
-        _log_user_action(conn, user, f"{kind}_deleted" if shared else f"personal_{kind}_deleted", metadata={"patterns": usage - len(own) if shared else usage})
+        _log_user_action(conn, user, f"{kind}_deleted", metadata={"patterns": usage})
     return {"message": f"{kind.title()} '{name}' deleted", "usage_count": usage}
 
 
@@ -881,16 +855,12 @@ def _complete_session(conn, session_id: str) -> None:
                  (now, now, session_id))
 
 
-def _delete_sessions(conn, session_ids: list) -> list:
+def _delete_sessions(conn, recipe_id: str, session_ids: list) -> list:
     """Returns the hashes of their photos, for discard_unused() after the commit. Hold SOURCE_LOCK."""
-    from app.projects import photos
+    from app.projects import photos, service
 
     stored = photos.hashes_of(conn, session_ids)
-    for session_id in session_ids:
-        conn.execute("DELETE FROM project_feedback WHERE session_id=?", (session_id,))
-        conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (session_id,))
-        conn.execute("DELETE FROM project_sessions WHERE id=?", (session_id,))
-    return stored
+    return stored + service.delete_rows(conn, [{"id": session_id, "recipe_id": recipe_id} for session_id in session_ids])
 
 
 def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
@@ -987,6 +957,8 @@ def get_session_feedback(recipe_id: str, session_id: str, current_user: dict = D
 
 
 def update_project_session(recipe_id: str, session_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
+    from app.core import visibility
+
     conn = get_db()
     try:
         sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
@@ -995,12 +967,12 @@ def update_project_session(recipe_id: str, session_id: str, data: dict = Body(de
         yarn_colour_id = data.get("yarn_colour_id") or None
         if yarn_colour_id and not yarn_id:
             raise HTTPException(status_code=400, detail="yarn_id required when yarn_colour_id is set")
-        if yarn_id and not conn.execute("SELECT id FROM yarns WHERE id=?", (yarn_id,)).fetchone():
+        if yarn_id and not visibility.yarn(conn, current_user, yarn_id):
             raise HTTPException(status_code=400, detail="Yarn not found")
-        if yarn_colour_id and not conn.execute(
-            "SELECT id FROM yarn_colours WHERE id=? AND yarn_id=?", (yarn_colour_id, yarn_id)
-        ).fetchone():
+        if yarn_colour_id and not visibility.yarn_colour(conn, current_user, yarn_id, yarn_colour_id):
             raise HTTPException(status_code=400, detail="Yarn colour not found")
+        if not yarn_id and sess["yarn_id"] and not visibility.yarn(conn, current_user, sess["yarn_id"]):
+            yarn_id, yarn_colour_id = sess["yarn_id"], sess["yarn_colour_id"]   # nobody was shown that it has one, so nobody took it away
         conn.execute(
             "UPDATE project_sessions SET started_at=?, yarn_id=?, yarn_colour_id=?, updated_at=?, version=version+1 WHERE id=?",
             (started_at, yarn_id, yarn_colour_id, datetime.utcnow().isoformat(), session_id),
@@ -1051,7 +1023,7 @@ def delete_project_session(recipe_id: str, session_id: str, current_user: dict =
         try:
             conn.execute("BEGIN IMMEDIATE")
             sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
-            stored = _delete_sessions(conn, [session_id])
+            stored = _delete_sessions(conn, recipe_id, [session_id])
             _log_user_action(
                 conn,
                 current_user,
@@ -1082,7 +1054,7 @@ def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user
             mine = [row["id"] for row in conn.execute(
                 "SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=?", (recipe_id, current_user["id"])).fetchall()]
             if mine:
-                stored = _delete_sessions(conn, mine)
+                stored = _delete_sessions(conn, recipe_id, mine)
                 _log_user_action(conn, current_user, "project_sessions_cleared", recipe_id=recipe_id,
                                  recipe_title=found["title"], metadata={"projects": len(mine)})
             answer = _get_recipe_full(recipe_id, conn, current_user)

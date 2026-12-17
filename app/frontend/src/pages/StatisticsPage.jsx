@@ -160,6 +160,7 @@ export default function StatisticsPage() {
           <span className="stats-kicker">{t('statistics')}</span>
           <h1>{t('statsTitle')}</h1>
           <p>{t('statsSubLibrary')}</p>
+          <p>{t('statsMineSub')}</p>
         </div>
         <div className="stats-hero-mark" aria-hidden="true">
           <BarChart2 size={24} />
@@ -174,8 +175,7 @@ export default function StatisticsPage() {
       ) : stats ? (
         <>
           <section aria-labelledby="stats-mine">
-            <h2 id="stats-mine" className="stats-group">{t('statsMine')}</h2>
-            <p className="stats-group-sub">{t('statsMineSub')}</p>
+            <h2 id="stats-mine" className="stats-group">{t('tabProjects')}</h2>
             <div className="stats-tile-grid">
               <StatTile icon={<FolderKanban size={22} />} label={t('statsAllProjects')} value={fmtNum(stats.total_projects)} sub="" />
               <StatTile icon={<Activity size={22} />} label={t('statsOpen')} value={fmtNum(stats.open_projects)} sub={t('statsOpenSub')} tone="blue" />
@@ -192,9 +192,8 @@ export default function StatisticsPage() {
             </article>
           </section>
 
-          <section aria-labelledby="stats-household">
-          <h2 id="stats-household" className="stats-group">{t('statsHousehold')}</h2>
-          <p className="stats-group-sub">{t('statsHouseholdSub')}</p>
+          <section aria-labelledby="stats-collection">
+          <h2 id="stats-collection" className="stats-group">{t('statsCollection')}</h2>
           <div className="stats-tile-grid">
             <StatTile
               icon={<BookOpen size={22} />}
@@ -377,7 +376,6 @@ export default function StatisticsPage() {
               <div className="stats-list">
                 <span><strong>{fmtNum(stats.categories)}</strong>{t('statsCategories')}</span>
                 <span><strong>{fmtNum(stats.tags)}</strong>{t('statsTags')}</span>
-                <span><strong>{fmtNum(stats.users)}</strong>{t('statsUsers')}</span>
               </div>
             </article>
           </div>

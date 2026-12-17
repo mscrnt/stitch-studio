@@ -65,9 +65,9 @@ class Household(unittest.TestCase):
         self.assertEqual(response.json()["detail"]["code"], code)
         return response.json()["detail"]
 
-    def pattern(self, *files, title="Tiny ball"):
+    def pattern(self, *files, title="Tiny ball", client=None):
         files = files or [("ball.pdf", tiny_pdf(new_id()), "application/pdf")]
-        return self.ok(self.ana.post("/api/recipes", data={"title": title}, files=[("files", item) for item in files]))["id"]
+        return self.ok((client or self.ana).post("/api/recipes", data={"title": title}, files=[("files", item) for item in files]))["id"]
 
     def project(self, recipe_id, client=None, **fields):
         return self.ok((client or self.ana).post("/api/projects", json={"recipe_id": recipe_id, **fields}))
@@ -485,7 +485,7 @@ class ProjectScenarios(Household):
         event = {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1}
         photo = {"data": {"photo_id": new_id()}, "files": {"file": ("a.png", picture("red"), "image/png")}}
         requests = [
-            ("GET", "", None), ("PUT", "", {"version": 1, "status": "paused"}), ("GET", f"/assets/{asset}", None),
+            ("GET", "", None), ("PUT", "", {"version": 1, "status": "paused"}), ("DELETE", "", None), ("GET", f"/assets/{asset}", None),
             ("POST", "/render-pages", None), ("POST", "/earlier-progress", None), ("POST", "/counter-events", event),
             ("POST", "/counters", {"key": f"extra-{new_id()}", "label": "x"}), ("DELETE", "/counters/row", None),
             ("PUT", "/notes", {"base_revision": 1, "body": "x"}), ("PUT", "/position", {"base_revision": 0, "page": 1}),
@@ -512,40 +512,41 @@ class ProjectScenarios(Household):
                 self.assertNotIn(project["id"], client.get("/api/projects").text)
         self.assertEqual(self.read(project["id"]), before)
         # A file id only works inside the project that pins it, for its own owner.
-        bens = self.project(recipe, client=self.ben)
-        self.assertEqual(self.ben.get(f"/api/projects/{project['id']}/assets/{asset}").status_code, 404)
+        bens = self.project(self.pattern(client=self.ben), client=self.ben)
+        self.assertEqual(self.ben.get(f"/api/projects/{bens['id']}/assets/{asset}").status_code, 404)
         other = self.project(self.pattern())
         self.refused(self.ana.get(f"/api/projects/{other['id']}/assets/{asset}"), 404, "asset_not_found")
-        self.assertEqual(bens["revision_id"], project["revision_id"])
 
-        # Nobody else sees a trace of it in the library, the statistics or the activity log either.
+        # Nobody else sees a trace of it, or of the pattern, in the library, the statistics or the activity log either.
         for client in (self.ben, self.admin):
             for path, params in (("/api/recipes", {}), ("/api/recipes", {"project_scope": "global", "status": "active"}),
                                  (f"/api/recipes/{recipe}", {}), ("/api/stats", {}), ("/api/admin/user-actions", {}),
-                                 ("/api/admin/logs", {"source": "user_actions"})):
+                                 ("/api/admin/logs", {"source": "user_actions"}), ("/api/admin/logs", {})):
                 text = client.get(path, params=params).text
-                for private in ("Surprise gift", project["id"], "private words"):
+                for private in ("Surprise gift", project["id"], "private words", *([] if path.endswith(recipe) else [recipe])):
                     self.assertNotIn(private, text, path)
-                if "admin" not in path:   # her account and the patterns she added are no secret
+                if "admin" not in path:   # her account is no secret
                     self.assertNotIn('"ana"', text, path)
-        self.assertNotIn("Surprise gift", self.ben.put(f"/api/recipes/{recipe}", data={"title": "Renamed"}).text)
+        self.refused(self.ben.put(f"/api/recipes/{recipe}", data={"title": "Renamed"}), 404, "pattern_not_found")
         self.assertNotIn("project_started", "".join(item["action"] for item in self.ok(
             self.admin.get("/api/admin/user-actions", params={"user": "ana"}))["items"]))
 
     def test_the_older_routes_follow_the_same_rule(self):
         """They once let administrators edit, finish and delete what other people were making."""
-        recipe = self.pattern()
+        pattern = {client: self.pattern(client=client) for client in (self.ana, self.ben, self.admin)}
+        recipe = pattern[self.ana]
         project = self.project(recipe, name="Surprise gift")["id"]
         self.ok(self.count(project))
         self.ok(self.ana.post(f"/api/recipes/{recipe}/feedback", json={
             "session_id": project, "rating_recipe": 5, "rating_difficulty": 5, "rating_result": 5, "notes": "private words"}))
-        theirs = {client: self.project(recipe, client=client)["id"] for client in (self.ben, self.admin)}
+        theirs = {client: self.project(pattern[client], client=client)["id"] for client in (self.ben, self.admin)}
         tables = ("project_sessions", "project_feedback", "project_counters", "project_counter_events", "project_notes", "project_positions")
         hers = lambda: [self.rows(f"SELECT * FROM {table} WHERE {'id' if table == 'project_sessions' else 'session_id' if table == 'project_feedback' else 'project_id'}=?", project)
                         for table in tables]
-        before, base = hers(), f"/api/recipes/{recipe}"
+        before = hers()
         rating = {"rating_recipe": 1, "rating_difficulty": 1, "rating_result": 1, "finish_session": True}
         for client, own in theirs.items():
+            base = f"/api/recipes/{pattern[client]}"
             for method, path, body in (
                     ("PUT", "/sessions/{}", {"started_at": "2020-01-01T00:00"}), ("POST", "/sessions/{}/reopen", None), ("DELETE", "/sessions/{}", None),
                     ("GET", "/feedback/{}", None), ("POST", "/feedback", {**rating, "session_id": "{}"}), ("POST", "/finish", {"session_id": "{}"})):
@@ -556,15 +557,17 @@ class ProjectScenarios(Household):
                     answers.append((answer.status_code, answer.text))
                 self.assertEqual(answers[0], answers[1], f"{method} {path}")
                 self.assertIn(answers[0][0], (400, 404), f"{method} {path}")
+                at_hers = client.request(method, f"/api/recipes/{recipe}" + path.format(project), json=sent)
+                self.assertEqual(at_hers.status_code, 404, f"{method} {path}")
             self.assertEqual([row["id"] for row in self.ok(client.get(base))["sessions"]], [own])
             self.ok(client.post(f"{base}/finish"))   # without an id only their own is found
             self.assertEqual(self.ok(client.delete(f"{base}/sessions"))["sessions"], [])
             self.ok(client.delete(f"{base}/sessions"))   # and a second time there is nothing left to delete or to write down
             self.assertEqual(hers(), before)
             person = client.get("/api/auth/me").json()["id"]
-            self.assertEqual(self.rows("SELECT action, metadata_json FROM user_action_log WHERE user_id=? AND recipe_id=? AND action LIKE '%cleared'", person, recipe),
+            self.assertEqual(self.rows("SELECT action, metadata_json FROM user_action_log WHERE user_id=? AND recipe_id=? AND action LIKE '%cleared'", person, pattern[client]),
                              [("project_sessions_cleared", '{"projects": 1}')])
-        self.ok(self.ana.delete(f"{base}/sessions/{project}"))
+        self.ok(self.ana.delete(f"/api/recipes/{recipe}/sessions/{project}"))
         self.refused(self.ana.get(f"/api/projects/{project}"), 404, "project_not_found")
 
     def test_the_library_and_the_statistics_tell_the_real_status(self):
@@ -577,14 +580,14 @@ class ProjectScenarios(Household):
 
         for person in (self.ana, self.admin):
             before = self.ok(person.get("/api/stats"))
-            recipe = self.pattern()
+            recipe = self.pattern(client=person)
             self.assertEqual(told(person, recipe), "none")
             statuses = ("frogged", "abandoned", "completed", "planned", "paused", "active")
             for seen, status in enumerate(statuses, 1):   # each one matters more than those before it
                 project = self.project(recipe, client=person)
                 self.ok(person.put(f"/api/projects/{project['id']}", json={"version": 1, "status": status}))
                 self.assertEqual(told(person, recipe), status)
-                self.assertEqual(told(self.ben, recipe), "none")
+                self.assertNotIn(recipe, self.ben.get("/api/recipes", params={"per_page": 200}).text)
                 for wanted, matches in ((status, True), ("open", seen > 3), ("started", status == "active"), ("finished", seen > 2)):
                     found = self.ok(person.get("/api/recipes", params={"status": wanted, "per_page": 200}))["recipes"]
                     self.assertEqual(recipe in {item["id"] for item in found}, matches, (status, wanted))
@@ -594,21 +597,23 @@ class ProjectScenarios(Household):
             self.assertEqual({status: after["projects"][status] - before["projects"][status] for status in statuses}, dict.fromkeys(statuses, 1))
             self.assertEqual([after[key] - before[key] for key in ("open_projects", "active_projects", "finished_projects", "total_projects")], [3, 1, 1, 6])
 
-    def test_statistics_are_personal_for_projects_and_shared_for_the_library(self):
+    def test_statistics_are_about_ones_own_things(self):
         assert self.admin.post("/api/admin/users", json={"username": "cleo", "password": PASSWORD}).status_code == 200
         cleo = self.sign_in("/api/auth/login", "cleo")
         self.project(self.pattern())
         empty = self.ok(cleo.get("/api/stats"))
         self.assertEqual((set(empty["projects"].values()), empty["total_projects"], empty["completion_rate"]), ({0}, 0, 0))
         self.assertIsNone(empty["ai"])
-        self.assertNotIn("most_active_users", empty)
-        shared = ("recipes", "categories", "tags", "recipes_with_categories", "recipes_with_tags", "uncategorized_recipes")
-        # Somebody's import that is still waiting is nobody else's business, and no pattern of the household yet.
+        self.assertFalse({"most_active_users", "users"} & empty.keys())
+        counted = ("recipes", "categories", "tags", "recipes_with_categories", "recipes_with_tags", "uncategorized_recipes")
+        self.assertEqual([empty[key] for key in counted], [0] * 6)
+        hers = self.ok(self.ana.get("/api/stats"))
+        # An import that is still waiting is no pattern of hers yet, and nobody else's business.
         waiting = self.ok(self.ana.post("/api/import/text", json={"title": "Secret hat", "text": "Round 1: 6 sc"}))["recipe_id"]
         self.ok(self.ana.put(f"/api/recipes/{waiting}", data={"title": "Secret hat", "categories": new_id(), "tags": new_id()}))
-        for client, words in ((cleo, 0), (self.admin, 0), (self.ana, 1)):   # only she knows the new category and the new tag
-            now = self.ok(client.get("/api/stats"))
-            self.assertEqual([now[key] for key in shared], [empty[key] + words * (key in ("categories", "tags")) for key in shared])
+        self.assertEqual(self.ok(cleo.get("/api/stats")), empty)
+        now = self.ok(self.ana.get("/api/stats"))
+        self.assertEqual([now[key] for key in counted], [hers[key] + (key in ("categories", "tags")) for key in counted])
 
     def test_writes_need_the_csrf_token(self):
         project = self.project(self.pattern())["id"]
@@ -625,11 +630,13 @@ class ProjectScenarios(Household):
         gone, kept = self.project(first), self.project(second)
         self.ok(self.count(gone["id"]))
         stored = revisions.blob_path(sha(data))
-        mine, other = {"own": 1, "others": 0}, {"own": 0, "others": 1}
-        for client, use in ((self.ana, mine), (self.ben, other), (self.admin, other)):
-            refused = self.refused(client.delete(f"/api/recipes/{first}"), 409, "pattern_in_use")
-            self.assertEqual((refused["projects"], self.ok(client.get(f"/api/recipes/{first}/project-use"))), (use, use))
-        self.assertEqual(self.ben.get(f"/api/recipes/{new_id()}/project-use").status_code, 404)
+        refused = self.refused(self.ana.delete(f"/api/recipes/{first}"), 409, "pattern_in_use")
+        self.assertEqual((refused["projects"], self.ok(self.ana.get(f"/api/recipes/{first}/project-use"))), ({"own": 1}, {"own": 1}))
+        for client in (self.ben, self.admin):
+            for path in ("", "/project-use"):
+                method = "GET" if path else "DELETE"
+                hidden, unknown = (client.request(method, f"/api/recipes/{recipe}{path}") for recipe in (first, new_id()))
+                self.assertEqual((hidden.status_code, hidden.text), (404, unknown.text), method)
         self.assertTrue((DATA_DIR / first / "recipe.pdf").is_file())
         self.ok(self.ana.delete(f"/api/recipes/{first}/sessions/{gone['id']}"))
         for table in ("project_counters", "project_counter_events", "project_notes", "project_positions"):

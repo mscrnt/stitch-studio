@@ -45,7 +45,7 @@ export interface Duplicates { content_duplicates: Known[]; title_duplicates: Kno
 export const findDuplicates = (id: string, title: string) =>
   request<Duplicates>('GET', `/import/check-duplicate/${at(id)}?${new URLSearchParams({ title })}`);
 
-/** `base_updated_at` names the text that was edited, so that two people cannot undo each other's work unseen. */
+/** `base_updated_at` names the text that was edited, so that one window cannot undo the work of another unseen. */
 export const saveText = (id: string, data: { content_markdown: string; language: string; format_version: TextFormat; base_updated_at: string }) =>
   request<Record<string, unknown>>('PUT', `/recipes/${at(id)}/text-version`, data, 60_000);
 
@@ -54,8 +54,8 @@ export const labelPatterns = (ids: string[], labels: { tags: string[]; categorie
   request<{ updated: number }>('PUT', '/recipes/bulk-update', { ids, ...labels }, 60_000);
 
 export const savePattern = (id: string, body: FormData) => send<Record<string, unknown>>(`/recipes/${at(id)}`, body, 60_000, 'PUT');
-/** How many projects use a pattern: the person's own and, as a number only, those of others. */
-export interface ProjectUse { own: number; others: number }
+/** How many of the person's projects use a pattern. */
+export interface ProjectUse { own: number }
 export const projectUse = (id: string) => request<ProjectUse>('GET', `/recipes/${at(id)}/project-use`);
 export const deletePattern = (id: string) => request<unknown>('DELETE', `/recipes/${at(id)}`, undefined, 60_000);
 export const setFavorite = (id: string, favorite: boolean) =>

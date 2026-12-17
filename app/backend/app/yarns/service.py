@@ -1,8 +1,9 @@
 """Yarn catalogue, colour variants, yarn images, and URL scraping workflows."""
 from app.core.foundation import *
-from app.auth.service import get_current_user, require_admin, _verify_token_param
-from app.core import assets, outbound
+from app.auth.service import _authenticate, _request_session_token, get_current_user
+from app.core import assets, outbound, visibility
 from app.core.database import database
+from app.core.visibility import in_stash
 from app.inventory import pictures, products
 
 PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
@@ -37,7 +38,7 @@ def _remove_others(kept: Path) -> None:
 
 
 def _yarn_to_dict(row, conn) -> dict:
-    d = dict(row)
+    d = {key: row[key] for key in row.keys() if key != "owner_id"}
     d["colours"] = [dict(c) for c in conn.execute(
         "SELECT id, name, image_path, price FROM yarn_colours WHERE yarn_id=? ORDER BY created_date ASC",
         (d["id"],)
@@ -54,8 +55,8 @@ def list_yarns(
     current_user:     dict = Depends(get_current_user)
 ):
     conn   = get_db()
-    query  = "SELECT * FROM yarns WHERE 1=1"
-    params = []
+    query  = f"SELECT y.* FROM yarns y WHERE {in_stash('y')}"
+    params = [current_user["id"]]
     if search:
         like = f"%{search}%"
         if field == "name":
@@ -85,7 +86,7 @@ def yarn_autocomplete(field: str, current_user: dict = Depends(get_current_user)
         raise HTTPException(status_code=400, detail="Invalid field")
     conn = get_db()
     rows = conn.execute(
-        f"SELECT DISTINCT {field} FROM yarns WHERE {field} != '' ORDER BY {field}"
+        f"SELECT DISTINCT {field} FROM yarns y WHERE {in_stash('y')} AND {field} != '' ORDER BY {field}", (current_user["id"],)
     ).fetchall()
     conn.close()
     return {"values": [r[field] for r in rows]}
@@ -93,7 +94,7 @@ def yarn_autocomplete(field: str, current_user: dict = Depends(get_current_user)
 
 def get_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
     conn = get_db()
-    row  = conn.execute("SELECT * FROM yarns WHERE id=?", (yarn_id,)).fetchone()
+    row  = visibility.yarn(conn, current_user, yarn_id)
     if not row:
         conn.close()
         raise HTTPException(status_code=404, detail="Yarn not found")
@@ -105,19 +106,33 @@ def get_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
 _TEXTS = ("name", "colour", "wool_type", "yardage", "needles", "tension", "origin", "seller", "price_per_skein", "product_info")
 
 
-def _save_yarn(yarn_id: Optional[str], values: dict, image: Optional[UploadFile]) -> dict:
+def _require_yarn(conn, user: dict, yarn_id: str):
+    row = visibility.yarn(conn, user, yarn_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Yarn not found")
+    return row
+
+
+def _require_colour(conn, user: dict, yarn_id: str, colour_id: str):
+    row = visibility.yarn_colour(conn, user, yarn_id, colour_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Colour not found")
+    return row
+
+
+def _save_yarn(user: dict, yarn_id: Optional[str], values: dict, image: Optional[UploadFile]) -> dict:
     photo = _photo(image) if image and image.filename else None
     new, yarn_id = yarn_id is None, yarn_id or str(uuid.uuid4())
     with assets.PHOTOS:
         with database(write=True) as conn:
-            if not new and not conn.execute("SELECT 1 FROM yarns WHERE id=?", (yarn_id,)).fetchone():
-                raise HTTPException(status_code=404, detail="Yarn not found")
+            if not new:
+                _require_yarn(conn, user, yarn_id)
             if photo:
                 dest = YARN_DIR / yarn_id / f"yarn{photo[0]}"
                 assets.replace(dest, photo[1])
                 values["image_path"] = f"{yarn_id}/{dest.name}"
             if new:
-                values |= {"id": yarn_id, "created_date": datetime.utcnow().isoformat()}
+                values |= {"id": yarn_id, "owner_id": user["id"], "created_date": datetime.utcnow().isoformat()}
                 conn.execute(f"INSERT INTO yarns ({','.join(values)}) VALUES ({','.join('?' * len(values))})", tuple(values.values()))
             else:
                 conn.execute(f"UPDATE yarns SET {','.join(f'{key}=?' for key in values)} WHERE id=?", (*values.values(), yarn_id))
@@ -145,7 +160,7 @@ def create_yarn(
     if not name:
         raise HTTPException(status_code=400, detail="name is required")
     given = locals()
-    return _save_yarn(None, {key: given[key] for key in _TEXTS}, image)
+    return _save_yarn(current_user, None, {key: given[key] for key in _TEXTS}, image)
 
 
 def update_yarn(
@@ -164,23 +179,24 @@ def update_yarn(
     current_user:    dict           = Depends(get_current_user)
 ):
     given = locals()
-    return _save_yarn(yarn_id, {key: given[key] for key in _TEXTS}, image)
+    return _save_yarn(current_user, yarn_id, {key: given[key] for key in _TEXTS}, image)
 
 
-def _refuse_used_yarn(conn, column: str, value: str) -> None:
+def _refuse_used_yarn(conn, user: dict, column: str, value: str) -> None:
     """Stock and projects keep pointing at their yarn, so it stays while they do."""
-    for table in ("inventory_items", "project_sessions"):
-        if conn.execute(f"SELECT 1 FROM {table} WHERE {column}=?", (value,)).fetchone():
+    for table, person in (("inventory_items", "owner_id"), ("project_sessions", "user_id")):
+        if conn.execute(f"SELECT 1 FROM {table} WHERE {column}=? AND {person}=?", (value, user["id"])).fetchone():
             raise HTTPException(status_code=409, detail={
                 "code": "yarn_in_use", "message": "This is used by your stock or by a project, so it cannot be deleted"})
+        # Somebody else's, from when yarns were shared. They were not shown this yarn any more.
+        conn.execute(f"UPDATE {table} SET {'yarn_id=NULL, ' if column == 'yarn_id' else ''}yarn_colour_id=NULL WHERE {column}=?", (value,))
 
 
 def delete_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
     with assets.PHOTOS:
         with database(write=True) as conn:   # nothing can start using it in between
-            if not conn.execute("SELECT 1 FROM yarns WHERE id=?", (yarn_id,)).fetchone():
-                raise HTTPException(status_code=404, detail="Yarn not found")
-            _refuse_used_yarn(conn, "yarn_id", yarn_id)
+            _require_yarn(conn, current_user, yarn_id)
+            _refuse_used_yarn(conn, current_user, "yarn_id", yarn_id)
             conn.execute("DELETE FROM yarn_colours WHERE yarn_id=?", (yarn_id,))
             conn.execute("DELETE FROM yarns        WHERE id=?",      (yarn_id,))
         shutil.rmtree(YARN_DIR / yarn_id, ignore_errors=True)
@@ -188,9 +204,9 @@ def delete_yarn(yarn_id: str, current_user: dict = Depends(get_current_user)):
 
 
 def get_yarn_image(yarn_id: str, request: Request, token: Optional[str] = None):
-    _verify_token_param(request, token)
+    user = _authenticate(request, token or _request_session_token(request))   # an <img> has its sign-in in the address
     with database() as conn:
-        row = conn.execute("SELECT image_path FROM yarns WHERE id=?", (yarn_id,)).fetchone()
+        row = visibility.yarn(conn, user, yarn_id)
     return _photo_answer(yarn_id, row)
 
 
@@ -203,10 +219,10 @@ def _photo_answer(yarn_id: str, row) -> FileResponse:
 # ── Yarn colours ──────────────────────────────────────────────────────────────
 
 def list_yarn_colours(yarn_id: str, current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    rows = conn.execute("SELECT * FROM yarn_colours WHERE yarn_id=? ORDER BY created_date ASC", (yarn_id,)).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    with database() as conn:
+        return [dict(row) for row in conn.execute(
+            f"SELECT c.* FROM yarn_colours c JOIN yarns y ON y.id=c.yarn_id WHERE y.id=? AND {in_stash('y')} ORDER BY c.created_date ASC",
+            (yarn_id, current_user["id"]))]
 
 
 def add_yarn_colour(yarn_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -214,49 +230,38 @@ def add_yarn_colour(yarn_id: str, body: dict = Body(...), current_user: dict = D
     if not name:
         raise HTTPException(status_code=400, detail="name is required")
     colour_id = str(uuid.uuid4())
-    conn      = get_db()
-    conn.execute(
-        "INSERT INTO yarn_colours (id,yarn_id,name,image_path,price,created_date) VALUES (?,?,?,?,?,?)",
-        (colour_id, yarn_id, name, "", body.get("price",""), datetime.utcnow().isoformat())   # its photo arrives by upload only
-    )
-    conn.commit()
-    result = dict(conn.execute("SELECT * FROM yarn_colours WHERE id=?", (colour_id,)).fetchone())
-    conn.close()
-    return result
+    with database(write=True) as conn:
+        _require_yarn(conn, current_user, yarn_id)
+        conn.execute(
+            "INSERT INTO yarn_colours (id,yarn_id,name,image_path,price,created_date) VALUES (?,?,?,?,?,?)",
+            (colour_id, yarn_id, name, "", body.get("price",""), datetime.utcnow().isoformat())   # its photo arrives by upload only
+        )
+        return dict(_require_colour(conn, current_user, yarn_id, colour_id))
 
 
 def update_yarn_colour(yarn_id: str, colour_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    if not conn.execute("SELECT id FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Colour not found")
-    conn.execute(
-        "UPDATE yarn_colours SET name=?, price=? WHERE id=?", (body.get("name",""), body.get("price",""), colour_id)
-    )
-    conn.commit()
-    result = dict(conn.execute("SELECT * FROM yarn_colours WHERE id=?", (colour_id,)).fetchone())
-    conn.close()
-    return result
+    with database(write=True) as conn:
+        _require_colour(conn, current_user, yarn_id, colour_id)
+        conn.execute("UPDATE yarn_colours SET name=?, price=? WHERE id=?", (body.get("name",""), body.get("price",""), colour_id))
+        return dict(_require_colour(conn, current_user, yarn_id, colour_id))
 
 
 def delete_yarn_colour(yarn_id: str, colour_id: str, current_user: dict = Depends(get_current_user)):
     with assets.PHOTOS:
         with database(write=True) as conn:
-            colour = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
-            if not colour:
-                raise HTTPException(status_code=404, detail="Colour not found")
-            _refuse_used_yarn(conn, "yarn_colour_id", colour_id)
+            colour = _require_colour(conn, current_user, yarn_id, colour_id)
+            _refuse_used_yarn(conn, current_user, "yarn_colour_id", colour_id)
             conn.execute("DELETE FROM yarn_colours WHERE id=?", (colour_id,))
         if path := _inside(yarn_id, colour["image_path"]):
             path.unlink(missing_ok=True)
     return {"message": "Colour deleted"}
 
 
-def _save_photo(table: str, row_id: str, dest: Path, photo: tuple[str, bytes], missing: str, where: str = "", *more) -> dict:
+def _save_photo(table: str, row_id: str, dest: Path, photo: tuple[str, bytes], require) -> dict:
+    """require(conn) refuses what the person does not have."""
     with assets.PHOTOS:
         with database(write=True) as conn:
-            if not conn.execute(f"SELECT 1 FROM {table} WHERE id=?{where}", (row_id, *more)).fetchone():
-                raise HTTPException(status_code=404, detail=missing)
+            require(conn)
             assets.replace(dest, photo[1])
             rel_path = dest.relative_to(YARN_DIR).as_posix()
             conn.execute(f"UPDATE {table} SET image_path=? WHERE id=?", (rel_path, row_id))
@@ -272,13 +277,13 @@ def upload_colour_image(
 ):
     photo = _photo(file)
     return _save_photo("yarn_colours", colour_id, YARN_DIR / yarn_id / "colours" / colour_id / f"colour{photo[0]}", photo,
-                       "Colour not found", " AND yarn_id=?", yarn_id)
+                       lambda conn: _require_colour(conn, current_user, yarn_id, colour_id))
 
 
 def get_colour_image(yarn_id: str, colour_id: str, request: Request, token: Optional[str] = None):
-    _verify_token_param(request, token)
+    user = _authenticate(request, token or _request_session_token(request))
     with database() as conn:
-        row = conn.execute("SELECT image_path FROM yarn_colours WHERE id=? AND yarn_id=?", (colour_id, yarn_id)).fetchone()
+        row = visibility.yarn_colour(conn, user, yarn_id, colour_id)
     return _photo_answer(yarn_id, row)
 
 
@@ -288,7 +293,8 @@ def upload_yarn_image(
     current_user: dict = Depends(get_current_user)
 ):
     photo = _photo(file)
-    return _save_photo("yarns", yarn_id, YARN_DIR / yarn_id / f"yarn{photo[0]}", photo, "Yarn not found")
+    return _save_photo("yarns", yarn_id, YARN_DIR / yarn_id / f"yarn{photo[0]}", photo,
+                       lambda conn: _require_yarn(conn, current_user, yarn_id))
 
 # ── Inventory ─────────────────────────────────────────────────────────────────
 

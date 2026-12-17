@@ -61,7 +61,6 @@ export function TaxonomyManagerModal({
   onClose,
   onChanged,
   selectionEnabled = true,
-  personal = false,
 }) {
   const { t } = useApp();
   const { ask } = useQuestions();
@@ -119,7 +118,7 @@ export function TaxonomyManagerModal({
     }
     setSaving(true);
     try {
-      await cfg.add(name, personal);
+      await cfg.add(name);
       setQuery('');
       setError('');
       if (selectionEnabled && onChange) onChange(dedupe([...selected, name]));
@@ -235,8 +234,7 @@ export function TaxonomyManagerModal({
   );
 }
 
-/** `personal`: for the person's own copies only. Then the household does not hear of a new label. */
-export default function TaxonomyField({ type = 'category', label, values, onChange, onChanged, personal = false }) {
+export default function TaxonomyField({ type = 'category', label, values, onChange, onChanged }) {
   const { t } = useApp();
   const cfg = CONFIG[type] || CONFIG.category;
   const [open, setOpen] = useState(false);
@@ -266,7 +264,6 @@ export default function TaxonomyField({ type = 'category', label, values, onChan
           type={type}
           selected={values}
           onChange={onChange}
-          personal={personal}
           onClose={() => setOpen(false)}
           onChanged={onChanged}
         />

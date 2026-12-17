@@ -77,6 +77,7 @@ class StockTests(StorageCase):
         self.assertEqual(self.dump(), after)
         self.assertEqual(self.library_files(), files)
 
+        self.hand_over()
         self.start("""
             owner = sign_in(TestClient(app))
             waiting = owner.get('/api/inventory', params={'state': 'review'}).json()

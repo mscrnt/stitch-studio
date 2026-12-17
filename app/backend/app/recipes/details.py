@@ -58,7 +58,7 @@ def _favorite(recipe_id: str, user: dict, wanted: bool) -> dict:
     from app.projects.service import _require_pattern, database
 
     with database(write=True) as conn:
-        _require_pattern(conn, recipe_id)
+        _require_pattern(conn, recipe_id, user)
         conn.execute("INSERT OR IGNORE INTO pattern_favorites VALUES (?,?)" if wanted else
                      "DELETE FROM pattern_favorites WHERE recipe_id=? AND user_id=?", (recipe_id, user["id"]))
     return {"favorite": wanted}

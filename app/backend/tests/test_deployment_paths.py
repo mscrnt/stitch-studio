@@ -161,12 +161,12 @@ class DeploymentPathTests(unittest.TestCase):
                     assert f'files/recipes/{recipe_id}/pattern.png' in archive.namelist()
                     assert f'files/yarns/{yarn_id}/yarn.png' in archive.namelist()
 
-                foundation._auth_log.info('custom-path-test')
-                (paths.LOG_DIR / 'uvicorn.log').write_text('custom-server-output\\n', encoding='utf-8')
+                foundation._auth_log.info('AUTH_OK   ip=10.9.8.7 user=custom-path-test')
+                (paths.LOG_DIR / 'uvicorn.log').write_text('2026-12-01 10:00:00,000 INFO Started server process [98765]\\n', encoding='utf-8')
                 response = client.get('/api/admin/logs')
                 assert response.status_code == 200, response.text
                 assert any('custom-path-test' in line for line in response.json()['lines'])
-                assert any('custom-server-output' in line for line in response.json()['lines'])
+                assert any('process [98765]' in line for line in response.json()['lines'])
                 reset_password(paths.DB_PATH, 'admin', 'recovered-password-123')
                 assert client.get('/api/auth/me').status_code == 401
                 response = client.post('/api/auth/login', json={

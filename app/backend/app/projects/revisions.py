@@ -192,15 +192,47 @@ def add_pages(conn, revision_id: str, make) -> None:
         _insert_assets(conn, revision_id, make())
 
 
-def delete_revisions(conn, recipe_id: str) -> list[str]:
-    """Remove a deleted pattern's revisions; returns file hashes to hand to discard_unused()."""
-    hashes = [row[0] for row in conn.execute(
-        "SELECT DISTINCT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id "
-        "WHERE r.recipe_id=? UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
-        "UNION SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=? AND pdf_sha256<>''", (recipe_id,) * 3)]
-    conn.execute("DELETE FROM pattern_revisions WHERE recipe_id=?", (recipe_id,))
-    conn.execute("DELETE FROM project_legacy_state WHERE recipe_id=?", (recipe_id,))
-    return hashes
+# Everything about a pattern that is not a revision, in an order that the foreign keys allow.
+PATTERN_TABLES = ("recipe_categories", "recipe_tags", "recipe_text_versions", "recipe_text_generation_audits", "recipe_charts", "recipe_review_legends",
+                  "recipe_review_diagrams", "recipe_review_pages", "recipe_review_sessions", "pattern_favorites", "pattern_details", "pattern_search", "pattern_originals")
+# What one person has on a pattern besides projects.
+PERSONAL_TABLES = ("project_feedback", "annotations", "recipe_viewer_progress", "recipe_knitting_tools", "project_legacy_state")
+
+
+def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
+    """Remove a pattern whose owner has no project on it. Returns file hashes to hand to discard_unused().
+
+    From the time when patterns were shared, other people's projects can still be pinned to it. They keep the revisions
+    that they use and what those people wrote down, and the owner is not told. An empty row holds that together until
+    the last of these projects goes."""
+    used = conn.execute("SELECT 1 FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchone()
+    hashes = {row[0] for row in conn.execute(
+        "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "
+        "UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
+        "UNION SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=? AND pdf_sha256<>''", (recipe_id,) * 3)}
+    for table in PATTERN_TABLES:
+        conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
+    for table in PERSONAL_TABLES:
+        conn.execute(f"DELETE FROM {table} WHERE recipe_id=?" + (" AND user_id=?" if used else ""), (recipe_id, owner_id) if used else (recipe_id,))
+    conn.execute("DELETE FROM pattern_revisions WHERE recipe_id=? AND id NOT IN (SELECT revision_id FROM project_sessions WHERE recipe_id=? AND revision_id IS NOT NULL)",
+                 (recipe_id, recipe_id))
+    conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+    conn.execute("UPDATE ai_text_jobs SET recipe_title='', dismissed=1 WHERE recipe_id=?", (recipe_id,))   # its name goes with it
+    if used:
+        conn.execute("UPDATE community_adoptions SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+        conn.execute("DELETE FROM pattern_owners WHERE recipe_id=?", (recipe_id,))
+        conn.execute("UPDATE recipes SET title='', description='', file_type='deleted', thumbnail_path='', content_hash='', image_order='', deleted_at=? WHERE id=?", (now(), recipe_id))
+    else:
+        conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
+    return sorted(hashes)
+
+
+def forget_deleted_pattern(conn, recipe_id: str) -> list[str]:
+    """After a project was deleted: what delete_pattern() kept goes with the last one. Returns hashes like it."""
+    if not conn.execute("SELECT 1 FROM recipes r WHERE r.id=? AND r.deleted_at IS NOT NULL "
+                        "AND NOT EXISTS (SELECT 1 FROM project_sessions p WHERE p.recipe_id=r.id)", (recipe_id,)).fetchone():
+        return []
+    return delete_pattern(conn, recipe_id, "")
 
 
 def discard_unused(conn, hashes: list[str]) -> None:

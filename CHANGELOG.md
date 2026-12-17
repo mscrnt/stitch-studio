@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Nothing is shared any more
+
+- **Each person has their own patterns, labels, yarn, stash, tools, shopping list and statistics.** Other people do not see them, also not
+  administrators, in no list, search, number, file, export or address. Only Community patterns are there for everybody.
+- **Updating from an older version:** what is known to belong to one person goes to them. For everything else the app does not guess. It is kept,
+  nobody sees it, and the person who runs the server says whose it is with `ownership-report` and `assign-ownership`
+  ([how](docs/DEPLOYMENT.md#records-without-an-owner)). Old backups can still be restored.
+- A project that was started with a pattern that is now somebody else's keeps its version of it.
+- The database refuses a record without an owner, a change of owner, and links between records of two people.
+- Administrators see in the list of actions what concerns accounts, backups and Community, not what others do with their own things. The server's log in
+  the app shows requests, messages and errors without addresses, names of files or search words. Files that a backup lacks are counted, not named.
+- A project can be deleted from its own page.
+- `scripts/smoke_compose.py --suite privacy`, which can begin on an older image.
+
 ### Added
 
 - **Progress** in every project, seen only by its owner: parts to tick off, working time with a timer, reminders inside the app, and
@@ -9,15 +23,13 @@
 - The timer asks how much was work when the app was closed, the clock was changed or it ran for more than 12 hours. Overlapping
   times of a project count once, and a corrected time keeps what it said before.
 - Backups contain the new records and photos, and the export of a project has them, too.
-- `scripts/smoke_compose.py --suite progress`, which can begin on an older image.
+- `scripts/smoke_compose.py --suite progress`.
 - [A walkthrough](docs/OWNER_WALKTHROUGH.md) to try everything once, and [what is ready and what is not](docs/RELEASE_READINESS.md).
 - **Community patterns**: six crochet patterns to start with, written for Stitch Studio in English with US terms. Read one in full
   and choose **Add to my library** for a copy of your own. Nobody has made them by hand from these texts yet, and the app says so.
-- Patterns of your own: a copy from Community is seen only by you, in every list, search, label, count, file and address, and
-  not by administrators. Patterns of the household stay shared as they were.
 - Administrators write, offer, change and archive Community patterns. Every change is a new version, and copies never change.
 - Exports of such a copy name its source and contain its terms.
-- `scripts/smoke_compose.py --suite community`, which can begin on an older image and compare everything after the upgrade.
+- `scripts/smoke_compose.py --suite community`.
 - Windows and menus work with the keyboard alone: it starts inside, stays inside, Escape closes, and it returns to the
   button that opened them. A link at the start of every page skips the menu.
 - Closing a form in which something was typed asks **Keep editing** or **Discard**, also after a tap beside it.
@@ -59,11 +71,11 @@
 - Links to shop pages. On request the app reads a page and suggests the details and a picture;
   you review them before saving. The shop's price is kept apart from what you paid.
 - Pictures in the stash.
-- Household stash for yarn lots, hooks, tools and supplies, with exact amounts, units, dye
+- A stash for yarn lots, hooks, tools and supplies, with exact amounts, units, dye
   lots, places, prices with currency, and a history in which every change can be undone.
 - Materials per project: hold yarn without using it, record use, give back leftovers, and
   compare what the pattern needs with what is there.
-- Shopping list for the household. Only a recorded receipt changes the stash.
+- A shopping list. Only a recorded receipt changes the stash.
 - Suggestions for similar yarn, with the reasons and the missing label data.
 - Calculators for size from a swatch, another gauge, even increases and decreases, yarn
   needed and hook sizes.
@@ -93,13 +105,13 @@
 
 ### Changed
 
-- An account that still has patterns of its own cannot be deleted, only turned off.
+- An account that still has patterns, yarn or stock of its own cannot be deleted, only turned off.
 - **Projects are private from administrators too.** They no longer see, finish, edit or delete the projects of other people,
   also not through the older addresses (`/api/recipes/…/sessions`, `/api/admin/…`), which answer as if the project did not exist.
-  Clearing projects clears only one's own. Accounts, recovery, backups and the shared library are still theirs to manage.
-- Statistics show your own projects by their real status, and apart from them what the household shares. The ranking of people is
+  Clearing projects clears only one's own. Accounts, recovery and backups are still theirs to manage.
+- Statistics show your own projects by their real status. The ranking of people is
   gone, and imports that nobody confirmed yet are not counted.
-- A pattern with projects says how many there are before anything is deleted, without names of other people.
+- A pattern with projects says how many there are before anything is deleted.
 - Deleting patterns or projects and changing several patterns at once is recorded in the log, without private contents.
 - All eight palettes have readable text in light and dark. On a phone everything that can be touched is at least 44 pixels large,
   and German and Hungarian fit on 320 pixels.

@@ -57,7 +57,7 @@ def fill() -> None:
     from app.projects.service import database
 
     with database(write=True) as conn:
-        for [recipe_id] in conn.execute("SELECT id FROM recipes WHERE id NOT IN (SELECT recipe_id FROM pattern_search)").fetchall():
+        for [recipe_id] in conn.execute("SELECT id FROM recipes WHERE deleted_at IS NULL AND id NOT IN (SELECT recipe_id FROM pattern_search)").fetchall():
             update(conn, recipe_id)
 
 

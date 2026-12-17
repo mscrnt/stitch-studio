@@ -334,6 +334,15 @@ def same_rows(before, after, except_for=()):
     equal({name: after["files"].get(name) for name in before["files"]}, before["files"], "files")
 
 
+def say_whose(box, member, home):
+    """Before version 8 nothing said whose patterns and stock were. They are there and hidden until the operator names the owner, as in the guide."""
+    equal([member.ask("GET", path)[0] for path in (f"/api/recipes/{home['recipe']}", f"/api/inventory/{home['lot']}", f"/api/projects/{home['project']}")], [404, 404, 200], "records without an owner")
+    waiting = json.loads(box.run("python", "-m", "app.cli", "ownership-report"))["waiting"]
+    true(waiting["patterns"] and waiting["lots"] and not waiting["projects"], f"the report names {waiting}")
+    done = json.loads(box.run("python", "-m", "app.cli", "assign-ownership", "-", "--apply", input='{"assign": {"pack-member": "rest"}}'))
+    equal((done["applied"], set(done["still_waiting"].values())), (True, {0}), "giving the records to their owner")
+
+
 def wait_for_backup(admin):
     until(lambda: not admin.ok("GET", "/api/admin/backups")["running"], "the backup does not end", 120)
     return admin.ok("GET", "/api/admin/backups")["runs"][0]
@@ -599,6 +608,9 @@ def check_upgrade(image, options, port):
     same_rows(rows, after, except_for=("app_settings", "user_action_log", "schema_migrations"))
     true(len(versions(after)) > len(versions(rows)) and versions(after) == list(range(1, len(versions(after)) + 1)), "upgrades")
     equal(len(after["snapshots"]), len(rows["snapshots"]) + 1, "recovery snapshots")
+    say_whose(new, home["member"], home)
+    after = new.stored()
+    same_rows(rows, after, except_for=("app_settings", "user_action_log", "schema_migrations"))
     equal(seen(home), before, "what the member sees, with the sign-in from before")
     repeat(home)
     equal(seen(home), before, "after a count and a purchase were sent again")
@@ -641,7 +653,9 @@ def check_upgrade(image, options, port):
     equal(len(left["snapshots"]), len(untouched["snapshots"]) + 1, "snapshots, however often it was tried")
     edit("DROP TABLE backup_runs")
     failing.start()
-    equal(seen(home, failing.person("pack-member")), before, "after the obstacle was removed")
+    member = failing.person("pack-member")
+    say_whose(failing, member, home)
+    equal(seen(home, member), before, "after the obstacle was removed")
     failing.remove()
     return {"schema": [versions(rows)[-1], versions(after)[-1]], "tables_compared": len(rows["tables"]), "files_compared": len(rows["files"]), "failed_upgrade_restarts": restarts}
 
@@ -683,6 +697,7 @@ def check_move(image, options, port):
     true(library(rows) != library(after), "a restored library needs its own name, or browsers would trust old copies")
     equal(home["member"].ask("GET", "/api/auth/me")[0], 401, "a sign-in from before")
     member = new.person("pack-member")
+    say_whose(new, member, home)
     equal(seen(home, member), before, "the new installation")
     repeat(home, member)
     equal(seen(home, member), before, "after requests were sent again")

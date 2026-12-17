@@ -63,16 +63,14 @@ export default function Pattern({ entry }: { entry: Facts & Full }) {
 export interface Origin { entry_id: string; version: number; title: string; attribution: string; permission: string; terms_name: string; terms: string; tested: boolean }
 
 /** On the page of a personal copy. It says the same when the copy or the catalog changes. */
-export function CopyOrigin({ origin }: { origin: Origin | null }) {
+export function CopyOrigin({ origin }: { origin: Origin }) {
   const { t } = useApp();
   return (
     <div className="copy-origin">
       <p><UserRound size={15} aria-hidden="true" /> {t('onlyYouText')}</p>
-      {origin && <>
-        <p>{fill(t('copyFrom'), { title: origin.title, version: origin.version })} · {origin.attribution}</p>
-        {!origin.tested && <p>{t('communityUntested')}</p>}
-        <Terms name={origin.terms_name} terms={origin.terms} permission={origin.permission} />
-      </>}
+      <p>{fill(t('copyFrom'), { title: origin.title, version: origin.version })} · {origin.attribution}</p>
+      {!origin.tested && <p>{t('communityUntested')}</p>}
+      <Terms name={origin.terms_name} terms={origin.terms} permission={origin.permission} />
     </div>
   );
 }

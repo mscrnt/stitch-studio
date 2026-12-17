@@ -127,6 +127,7 @@ export default function UsersSection() {
         <button type="button" className="project-button project-button--main" onClick={() => setOpen('add')}><Plus size={16} />{t('addUser')}</button>
       </div>
       <p className="settings-row-sub">{t('usersPrivate')}</p>
+      {user.records_waiting && <p className="project-note">{t('recordsWaiting')}</p>}
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button></p>}
       {!accounts && !failed && <p className="loading-text">{t('loading')}</p>}
       <ul className="household-list">

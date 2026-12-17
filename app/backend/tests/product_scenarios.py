@@ -23,7 +23,7 @@ from PIL import Image
 
 from app.core import outbound
 from app.core.paths import DB_PATH
-from app.inventory import barcodes, pictures, productpage
+from app.inventory import barcodes, pictures, productpage, stock
 from app.main import app
 from project_scenarios import new_id, picture
 from stock_scenarios import StockScenarios
@@ -90,9 +90,9 @@ class ProductScenarios(StockScenarios):
         self.shop = Shop(self)
 
     # ── helpers ──
-    def change(self, sql):
+    def change(self, sql, *values):
         with closing(sqlite3.connect(DB_PATH)) as conn:
-            conn.execute(sql)
+            conn.execute(sql, values)
             conn.commit()
 
     def ask(self, url, client=None):
@@ -146,11 +146,12 @@ class ProductScenarios(StockScenarios):
         count = "SELECT (SELECT COUNT(*) FROM stock_movements), (SELECT COUNT(*) FROM stock_operations)"
         before = self.rows(count)
         for text, type in (("036000291452", ""), ("0036000291452", "ean13"), ("0 36000 29145 2", "upca")):
-            for client in (self.ana, self.ben):   # the stash belongs to the household
-                found = [item["id"] for item in self.find(text, type, client)["matches"]]
-                self.assertTrue({blue["id"], other["id"], empty["id"]} <= set(found))
-                self.assertEqual(found[-1], empty["id"])   # put away: last
-                self.assertFalse(any(item["name"] == "Free text" for item in self.find(text, type)["matches"]))
+            found = [item["id"] for item in self.find(text, type)["matches"]]
+            self.assertTrue({blue["id"], other["id"], empty["id"]} <= set(found))
+            self.assertEqual(found[-1], empty["id"])   # put away: last
+            self.assertFalse(any(item["name"] == "Free text" for item in self.find(text, type)["matches"]))
+            for client in (self.ben, self.admin):   # what somebody else has at home is not their business
+                self.assertEqual(self.find(text, type, client)["matches"], [])
         self.assertEqual(self.find("5901234123457")["matches"], [])
         for text, type in (("036000291453", ""), ("036000291452", "qr"), ("", "")):
             self.refused(self.ana.get("/api/inventory/barcode", params={"barcode": text, "type": type}), 400, "invalid_barcode")
@@ -366,8 +367,10 @@ class ProductScenarios(StockScenarios):
         self.assertEqual(self.ok(self.accept(found, 1, **request))["id"], lot["id"])
         self.refused(self.accept(found, 0, **request), 409, "operation_reused")
         self.refused(self.accept(found, 1), 410, "draft_expired")
-        # Everybody in the household sees the picture. The page's price is in the export, and is not the price paid.
-        image = self.ben.get(f"/api/inventory/pictures/{copy}")
+        # Nobody else sees the picture. The page's price is in the export, and is not the price paid.
+        for client in (self.ben, self.admin):
+            self.refused(client.get(f"/api/inventory/pictures/{copy}"), 404, "picture_not_found")
+        image = self.ana.get(f"/api/inventory/pictures/{copy}")
         self.assertEqual((image.status_code, image.headers["content-type"], image.headers["cache-control"]), (200, "image/jpeg", "no-store"))
         [row] = [row for row in csv.DictReader(io.StringIO(self.ana.get("/api/inventory/export.csv").text.lstrip("﻿"))) if row["id"] == lot["id"]]
         self.assertEqual([row[key] for key in ("barcode_type", "price_per_skein_or_piece", "product_page_price", "product_page_currency", "product_url")],
@@ -390,12 +393,13 @@ class ProductScenarios(StockScenarios):
     def test_a_request_from_before_this_version_is_still_recognised(self):
         """Sent before an upgrade and repeated after it: the fingerprint below was made by the version before this one."""
         body = {"operation_id": "from-the-version-before", "type": "yarn", "unit": "skein", "name": "Old request", "barcode": "036000291452", "quantity": "2"}
-        first = self.ok(self.ana.post("/api/inventory", json=body))
-        with closing(sqlite3.connect(DB_PATH)) as conn:
-            [known] = conn.execute("SELECT fingerprint FROM stock_operations WHERE operation_id=?", (body["operation_id"],)).fetchone()
+        with mock.patch.object(stock, "_key", lambda user, request_id: request_id):   # what it was then
+            first = self.ok(self.ana.post("/api/inventory", json=body))
+        [[known]] = self.rows("SELECT fingerprint FROM stock_operations WHERE operation_id=?", body["operation_id"])
         self.assertEqual(known, "ae008bc14f21ebf03d2c39154b6be895ee01ee055ab651e197b23128bde16c2c")
         again = self.ok(self.ana.post("/api/inventory", json=body))
         self.assertEqual((again["id"], again["on_hand"], again["barcode_type"]), (first["id"], "2", "upca"))
+        self.assertNotEqual(self.ok(self.ben.post("/api/inventory", json=body))["id"], first["id"])   # the same id from somebody else is another request
 
     def test_links_can_be_kept_changed_and_removed(self):
         found = self.read_page(page(title="Robot Check"))
@@ -454,7 +458,8 @@ class ProductScenarios(StockScenarios):
         put = lambda client, **body: client.put(f"/api/inventory/{lot['id']}", json=body)
         self.assertEqual(self.ok(put(self.ana, notes="n"))["picture"], name)
         self.change("DELETE FROM product_drafts")
-        self.assertEqual(self.ok(put(self.ben, picture=name))["picture"], name)   # unchanged
+        self.assertEqual(self.ok(put(self.ana, picture=name))["picture"], name)   # unchanged
+        self.refused(put(self.ben, picture=name), 404, "item_not_found")
         self.assertEqual(self.ok(put(self.ana, picture=""))["picture"], "")
         for wrong in (name, "../recipes.db", 7):
             self.refused(put(self.ana, picture=wrong), 410, "draft_expired")

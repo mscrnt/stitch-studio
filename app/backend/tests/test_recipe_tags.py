@@ -51,7 +51,10 @@ class RecipeTagTests(unittest.TestCase):
                 "INSERT INTO recipes (id,title,file_type,created_date) VALUES (?,?,?,?)",
                 [(name, name.title(), "pdf", "2026-11-13") for name in ("socks", "hat")],
             )
+            conn.execute("INSERT INTO users (id,username,password_hash,is_admin,created_date) VALUES ('tag-tester','tag-tester','',1,'2026-11-13')")
+            conn.executemany("INSERT INTO pattern_owners (recipe_id,user_id) VALUES (?,'tag-tester')", [("socks",), ("hat",)])
             conn.execute("INSERT INTO tags (name) VALUES ('existing')")
+            conn.execute("INSERT INTO label_owners (kind,name,user_id) VALUES ('tag','existing','tag-tester')")
 
     def assert_saved_tags(self, recipe_id, expected):
         # Each read opens a new database connection, as a refresh would.
@@ -117,11 +120,11 @@ class RecipeTagTests(unittest.TestCase):
     def test_import_confirmation_persists_tags_after_recipe_rename(self):
         (self.data_dir / "socks").mkdir()
         with closing(foundation.get_db()) as conn, conn:
-            conn.execute("INSERT INTO import_queue (recipe_id,group_name,status) VALUES ('socks','Socks','staged')")
+            conn.execute("INSERT INTO import_queue (recipe_id,group_name,status,user_id) VALUES ('socks','Socks','staged','tag-tester')")
         result = importing.confirm(
             "socks", {"title": "Imported socks", "tags": "existing,imported"}, self.user,
         )
-        self.assertEqual(result["recipe_id"], "imported-socks")
+        self.assertRegex(result["recipe_id"], r"^imported-socks-[0-9a-f]{10}$")
         self.assert_saved_tags(result["recipe_id"], {"existing", "imported"})
 
 

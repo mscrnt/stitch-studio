@@ -374,7 +374,7 @@ async function dialogs(browser, facts) {
     await page.context().close();
   });
 
-  await step('deleting a pattern says what still uses it, without names', async () => {
+  await step('deleting a pattern says how many projects of one’s own still use it', async () => {
     const page = await open(browser, 'desktop', stateFile);
     const errors = problems.length;
     await show(page, facts, 'pattern', { activeView: 'recipes', recipeId: facts.recipes[2] });
@@ -383,7 +383,6 @@ async function dialogs(browser, facts) {
     await question(page).waitFor();
     const said = await question(page).innerText();
     assert.match(said, /Your projects with this pattern: 3\./);
-    assert.match(said, /Projects of other people: 1\./);
     assert.doesNotMatch(said, /nora|secret/i);
     await shot(page, 'delete-in-use');
     await page.keyboard.press('Escape');
@@ -447,7 +446,9 @@ async function phone(browser, facts) {
       await hers.locator('#password').fill(nora.password);
       await hers.locator('.login-btn').click();
       await hers.locator('.app-shell').waitFor();
-      await api(hers, 'POST', '/api/projects', { recipe_id: facts.recipes[2], name: 'Secret present', status: 'active', creation_key: id() });
+      const made = await hers.request.post(`${base}/api/recipes`, { headers: await token(hers.context()), multipart: { title: 'Ribbed beanie', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
+      assert(made.ok(), await made.text());
+      await api(hers, 'POST', '/api/projects', { recipe_id: (await made.json()).id, name: 'Secret present', status: 'active', creation_key: id() });
       await hers.context().close();
       const stranger = await open(browser, 'phone');
       await stranger.locator('.login-page #username').fill('nora');

@@ -7,7 +7,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { setUp, addMember } = require('./accounts.cjs');
+const { setUp, addMember, token } = require('./accounts.cjs');
 
 const [phase, base, fixtures, output] = process.argv.slice(2);
 const owner = { username: 'library-owner', password: 'disposable-smoke-password' };
@@ -359,8 +359,8 @@ async function before(browser) {
     await shot(page, 'desktop-11-project');
   });
 
-  await step('editing the text makes a new version; two people cannot undo each other unseen', async () => {
-    const other = await open(browser, member);
+  await step('editing the text makes a new version; two devices cannot undo each other unseen', async () => {
+    const other = await open(browser, owner);
     for (const who of [page, other]) {
       await pattern(who, 'Tiny whale');
       await button(who.locator('.recipe-reader'), 'Text actions').click();
@@ -374,14 +374,13 @@ async function before(browser) {
     await page.locator('.text-origin[data-origin=edited]').waitFor();
     await other.locator('.text-version-editor').fill('My version');
     await button(other.locator('.text-version-actions'), 'Save Changes').click();
-    await other.getByRole('alert').filter({ hasText: 'Somebody else changed this text' }).waitFor();
+    await other.getByRole('alert').filter({ hasText: 'This text was changed elsewhere' }).waitFor();
     await other.getByText('Show the other text').click();
     await other.locator('.project-question pre', { hasText: 'Tiny whale, corrected' }).waitFor();
-    await shot(other, 'desktop-12-somebody-else');
+    await shot(other, 'desktop-12-changed-elsewhere');
     await button(other, 'Use the other text').click();
     await article(other).getByText('Tiny whale, corrected').waitFor();
     assert.equal((await api(page, 'GET', `/api/recipes/${facts['Tiny whale']}/text-version`)).content_markdown, facts.edited);
-    assert.equal((await api(other, 'GET', `/api/recipes/${facts['Tiny whale']}`)).favorite, false, 'a favorite belongs to one person');
     await other.context().close();
   });
 
@@ -497,7 +496,7 @@ async function before(browser) {
     await page.locator('.taxonomy-card-check').waitFor();
     await page.locator('.taxonomy-done').click();
     await page.waitForTimeout(800);   // a new tag must not load the list again, which would clear the selection
-    await api(page, 'DELETE', `/api/recipes/${made['Coaster B']}`);   // as another person could, in the meantime
+    await api(page, 'DELETE', `/api/recipes/${made['Coaster B']}`);   // as another device could, in the meantime
     await button(bar, 'Apply').click();
     await bar.getByRole('alert').getByText('Nothing was changed').waitFor();
     assert.deepEqual(await tags('Coaster A'), []);
@@ -624,15 +623,16 @@ async function after(browser) {
 
   await step('another person, an administrator and a stranger', async () => {
     const other = await open(browser, member);
-    const seen = [];
-    for (const url of [`/api/recipes/${facts['Tiny whale']}/export?format=json`, `/api/recipes/${facts['Tiny whale']}`, '/api/recipes?search=whale', '/api/recipes?search=nora', `/api/recipes/${facts['Tiny whale']}/originals`]) {
-      const answer = await send(other, 'GET', url);
-      assert.equal(answer.status(), 200, url);
-      seen.push(await answer.text());
+    for (const part of ['/export?format=json', '', '/originals', '/revisions', '/text-version', '/thumbnail', '/pdf']) {
+      const [hidden, missing] = await Promise.all([facts['Tiny whale'], 'never-there'].map(id => send(other, 'GET', `/api/recipes/${id}${part}`)));
+      assert.deepEqual([hidden.status(), await hidden.text()], [404, await missing.text()], part);
     }
-    for (const secret of ['Blue whale', 'Private: for Nora', facts.project]) assert(!seen.join('\n').includes(secret), `${secret} is private`);
-    assert.equal((await api(other, 'GET', '/api/recipes?favorites=true')).total, 0);
-    const theirs = await api(other, 'POST', '/api/projects', { recipe_id: facts.Stocking, name: 'Member socks', status: 'active', creation_key: 'creation-member-1' });
+    for (const query of ['search=whale', 'search=nora', 'favorites=true', '']) assert.equal((await api(other, 'GET', `/api/recipes?${query}`)).total, 0, query);
+    const refused = await send(other, 'POST', '/api/projects', { recipe_id: facts.Stocking, name: 'Not mine', status: 'active', creation_key: 'creation-member-0' });
+    assert.equal(refused.status(), 404, 'no project from a pattern of somebody else');
+    const made = await other.request.post(`${base}/api/recipes`, { headers: await token(other.context()), multipart: { title: 'Stocking', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(fixtures, 'pattern.pdf')) } } });
+    assert(made.ok(), await made.text());
+    const theirs = await api(other, 'POST', '/api/projects', { recipe_id: (await made.json()).id, name: 'Member socks', status: 'active', creation_key: 'creation-member-1' });
     for (const format of ['zip', 'json', 'original', 'text']) {
       assert.equal((await send(other, 'GET', `/api/projects/${facts.project}/export?format=${format}`)).status(), 404, format);
       assert.equal((await send(page, 'GET', `/api/projects/${theirs.id}/export?format=${format}`)).status(), 404, `${format}, asked by an administrator`);

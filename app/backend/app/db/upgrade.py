@@ -104,9 +104,13 @@ def pending(conn) -> list[Upgrade]:
     return [item for item in upgrades if item.version not in applied]
 
 
+def _named(prefix: str) -> list[Path]:
+    return sorted(BACKUP_DIR.glob(f"{prefix}-*.db"))
+
+
 def snapshots(version: int) -> list[Path]:
     """Recovery snapshots taken before this upgrade, oldest first."""
-    return sorted(BACKUP_DIR.glob(f"before-v{version:04d}-*.db"))
+    return _named(f"before-v{version:04d}")
 
 
 def _digest(path: Path) -> str:
@@ -114,7 +118,8 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def _take_snapshot(version: int) -> Path:
+def take_snapshot(prefix: str) -> Path:
+    """A complete copy of the database as it was last committed, or the identical one that is already there."""
     BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     staged = BACKUP_DIR / "snapshot.tmp"
     staged.unlink(missing_ok=True)
@@ -123,17 +128,17 @@ def _take_snapshot(version: int) -> Path:
             live.backup(copy)   # consistent even with a live write-ahead log
             copy.execute("PRAGMA journal_mode=DELETE")   # one self-contained file
             if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise UpgradeError("The database failed its integrity check, so it was not upgraded")
+                raise UpgradeError("The database failed its integrity check, so it was not changed")
         os.chmod(staged, 0o600)
         with staged.open("rb+") as handle:
             os.fsync(handle.fileno())
         # A restart loop must not fill the disk with identical copies.
         digest = _digest(staged)
-        for existing in snapshots(version):
+        for existing in _named(prefix):
             if _digest(existing) == digest:
                 return existing
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-        final = BACKUP_DIR / f"before-v{version:04d}-{stamp}.db"
+        final = BACKUP_DIR / f"{prefix}-{stamp}.db"
         os.replace(staged, final)
         return final
     finally:
@@ -163,7 +168,7 @@ def start(initialize) -> None:
         try:
             todo = pending(conn)
             if todo and "recipes" in _tables(conn):   # otherwise nothing of the owner's is in here yet
-                snapshot = _take_snapshot(todo[0].version)
+                snapshot = take_snapshot(f"before-v{todo[0].version:04d}")
                 print(f"Database upgrade to schema {todo[-1].version}: recovery snapshot {snapshot}", file=sys.stderr)
             _starting = conn
             initialize()

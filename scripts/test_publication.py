@@ -8,9 +8,13 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import re
+import subprocess
+import sys
 import tarfile
 import tempfile
+import textwrap
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -315,6 +319,123 @@ class Workflow(unittest.TestCase):
         # What GitHub fills in goes through the environment, never into the text of a command.
         for block in re.findall(r"^( +)run: \|\n((?:\1  .*\n|\n)+)", self.TEXT + "\n", re.M):
             self.assertNotIn("${{", block[1])
+
+
+# Pretends to be gh, with a folder for GitHub. It knows only what the workflow asks for.
+GH = '''
+import hashlib, json, os, shutil, subprocess, sys
+from pathlib import Path
+home, args = Path(os.environ["GITHUB_IS"]), sys.argv[1:]
+state, assets = home / "release.json", home / "assets"
+release = json.loads(state.read_text()) if state.exists() else None
+option = lambda name: args[args.index(name) + 1]
+def asked(what):
+    """Whether GitHub already answers with what it has. At first it can be behind."""
+    count = home / f"asked-{what}"
+    count.write_text(str(number := int(count.read_text()) + 1 if count.exists() else 1))
+    return number > int(os.environ.get(f"{what}_LAG", 0))
+def answer(data):
+    sys.exit(subprocess.run(["jq", "-r", option("--jq")], input=json.dumps(data), text=True).returncode)
+if args[0] == "api" and "/assets" in args[1]:
+    assert f"/releases/{release['id']}/" in args[1], args
+    answer([{"name": file.name, "digest": "sha256:" + hashlib.sha256(file.read_bytes()).hexdigest()} for file in assets.iterdir()] if asked("ASSETS") else [])
+elif args[0] == "api":
+    others = [{"id": 5, "tag_name": "image-other", "draft": False}]
+    answer(others + [release] if release and asked("LIST") else others)
+elif args[:2] == ["release", "create"]:
+    assert release is None and "--draft" in args, "a second release"
+    assets.mkdir()
+    state.write_text(json.dumps({"id": 77, "tag_name": args[2], "draft": True}))
+elif args[:2] == ["release", "upload"]:
+    assert release["draft"] and args[2] == release["tag_name"] and args[-1] == "--clobber", args
+    for file in args[3:-1]:
+        shutil.copy(file, assets)
+    if os.environ.get("DAMAGED"):
+        (assets / os.environ["DAMAGED"]).write_text("half of it")
+elif args[:2] == ["release", "edit"]:
+    assert args[2] == release["tag_name"] and args[3:] == ["--draft=false"], args
+    state.write_text(json.dumps(release | {"draft": False}))
+else:
+    sys.exit(f"unknown: {args}")
+'''
+
+
+@unittest.skipIf(os.name == "nt", "needs bash and jq, as on GitHub")
+class SourcesFirst(unittest.TestCase):
+    """The step of the workflow that publishes the sources, as it is in the file. The image is only published after it has succeeded."""
+    FILES = {"corresponding-source-1.tar": "sources", "inventory.tsv": "a list"}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.github, self.files = self.folder / "github", self.folder / "work/release"
+        self.github.mkdir()
+        self.files.mkdir(parents=True)
+        for name, text in self.FILES.items():
+            (self.files / name).write_text(text)
+        (self.files / "SHA256SUMS").write_text("".join(f"{hashlib.sha256(text.encode()).hexdigest()}  {name}\n" for name, text in self.FILES.items()))
+        (self.folder / "gh.py").write_text(GH)
+        text = (ROOT / ".github/workflows/image.yml").read_text("utf-8")
+        step = re.search(r"- name: Publish the sources.*?\n        run: \|\n((?:          .*\n|\n)+)", text)[1]
+        # Nobody waits here. How often the step would have waited is written down.
+        (self.folder / "step.sh").write_text('gh() { "$PYTHON" ../gh.py "$@"; }\nsleep() { echo "$1" >> ../waited; }\n' + textwrap.dedent(step))
+
+    def run_step(self, **more):
+        (self.folder / "waited").write_text("")
+        for count in self.github.glob("asked-*"):
+            count.unlink()
+        done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "../step.sh"], cwd=self.files.parent, capture_output=True, text=True, timeout=60, env={
+            "PATH": os.environ["PATH"], "PYTHON": sys.executable, "GITHUB_IS": str(self.github), "RELEASE": "image-abc", "GITHUB_SHA": "abc", "GH_REPO": "some/thing", "IMAGE": "i", "CONFIG": "c", **more})
+        return done.returncode, done.stdout + done.stderr
+
+    def waited(self):
+        return [int(line) for line in (self.folder / "waited").read_text().split()]
+
+    def state(self):
+        """(is there a public release, names of its files)"""
+        file = self.github / "release.json"
+        return (not json.loads(file.read_text())["draft"], sorted(path.name for path in (self.github / "assets").iterdir())) if file.exists() else None
+
+    @property
+    def all(self):
+        return sorted([*self.FILES, "SHA256SUMS"])
+
+    def test_list_is_behind(self):
+        for late in (0, 2, 29):
+            with self.subTest(late):
+                self.setUp()
+                code, said = self.run_step(LIST_LAG=str(late))
+                self.assertEqual((code, self.state(), self.waited()), (0, (True, self.all), [2] * late), said)
+
+    def test_release_never_listed(self):
+        code, said = self.run_step(LIST_LAG="999")
+        self.assertEqual((code, self.state()), (1, (False, [])), said)
+        self.assertIn("::error::GitHub does not list the draft of image-abc. Nothing was published.", said)
+        self.assertEqual(sum(self.waited()), 60, "it gives up after a minute")
+        # Running the failed job again finds the draft, and makes no second one.
+        code, said = self.run_step()
+        self.assertEqual((code, self.state()), (0, (True, self.all)), said)
+
+    def test_files_are_listed_late(self):
+        code, said = self.run_step(ASSETS_LAG="1")
+        self.assertEqual((code, self.state(), self.waited()), (0, (True, self.all), [20]), said)
+
+    def test_other_files(self):
+        code, said = self.run_step(DAMAGED="inventory.tsv")
+        self.assertEqual((code, self.state()), (1, (False, self.all)), said)
+        self.assertEqual(self.waited(), [20], "it looks twice and no more")
+        self.assertEqual(self.run_step()[0], 0, "the next run replaces the files of a draft")
+        # Nothing replaces what is public: equal files are fine, others are refused.
+        self.assertEqual(self.run_step()[0], 0)
+        (self.github / "assets/inventory.tsv").write_text("another list")
+        self.assertEqual(self.run_step()[0], 1)
+        self.assertEqual((self.github / "assets/inventory.tsv").read_text(), "another list")
+
+    def test_wrong_before_it_starts(self):
+        (self.files / "inventory.tsv").write_text("changed on the way")
+        code, said = self.run_step()
+        self.assertEqual((code, self.state()), (1, None), said)
 
 
 if __name__ == "__main__":

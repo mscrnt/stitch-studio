@@ -127,7 +127,7 @@ class HouseholdScenarios(Household):
     def test_a_reset_replaces_everything_before_it(self):
         made, client = self.member()
         second = self.enter(made["username"])
-        project = self.project(self.pattern(), client)
+        project = self.project(self.pattern(client=client), client)
         self.ok(self.count(project["id"], delta=3, client=client))
         first = self.ok(self.admin.put(f"/api/admin/users/{made['id']}/reset-password"))["temporary_password"]
         for old in (client, second):
@@ -177,7 +177,7 @@ class HouseholdScenarios(Household):
     # ── turning off, roles, deleting ──
     def test_an_account_that_is_turned_off(self):
         made, client = self.member()
-        project = self.project(self.pattern(), client)
+        project = self.project(self.pattern(client=client), client)
         self.ok(self.count(project["id"], delta=7, client=client))
         seen = self.ok(self.admin.put(f"/api/admin/users/{made['id']}", json={"active": False}))
         self.assertFalse(seen["active"])
@@ -265,7 +265,7 @@ class HouseholdScenarios(Household):
         self.assertEqual(self.rows("PRAGMA foreign_key_check"), [])
 
         keeper, client = self.member()
-        project = self.project(self.pattern(), client)["id"]
+        project = self.project(self.pattern(client=client), client)["id"]
         self.ok(self.admin.put(f"/api/admin/users/{keeper['id']}", json={"active": False}))
         self.refused(self.admin.delete(f"/api/admin/users/{keeper['id']}"), 409, "has_history")
         self.assertEqual(len(self.rows("SELECT 1 FROM project_sessions WHERE id=?", project)), 1)
@@ -354,7 +354,7 @@ class HouseholdScenarios(Household):
         self.assertEqual(self.values(self.read(project)["counters"])["row"], 0)
         # Whoever comes back with a temporary password cannot send it before the new password either.
         made, client = self.member()
-        project, event = self.project(self.pattern(), client)["id"], new_id()
+        project, event = self.project(self.pattern(client=client), client)["id"], new_id()
         temporary = self.ok(self.admin.put(f"/api/admin/users/{made['id']}/reset-password"))["temporary_password"]
         client = self.enter(made["username"], temporary)
         client.headers["X-Stitch-User"] = made["id"]

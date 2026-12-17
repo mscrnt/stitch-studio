@@ -30,4 +30,3 @@
 .copy-origin { display: grid; gap: 6px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 14px; }
 .copy-origin p { margin: 0; overflow-wrap: anywhere; }
 .copy-origin > p:first-child { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-weight: 600; }
-.recipe-card-own { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; color: var(--text-secondary); font-size: 12px; font-weight: 600; }

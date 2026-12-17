@@ -20,9 +20,10 @@ from fastapi.testclient import TestClient
 from app.community import adoption, catalog
 from app.core.database import database
 from app.core.paths import DATA_DIR, DATA_ROOT, DB_PATH
+from app.core import visibility
 from app.main import app
 from app.projects import revisions
-from app.recipes import importing, labels, visibility
+from app.recipes import importing, labels
 from project_scenarios import Household, new_id, picture
 
 RUG, BALL, SQUARE = "stitch-studio/sc-mug-rug", "stitch-studio/amigurumi-ball", "stitch-studio/granny-square"
@@ -75,6 +76,9 @@ class Community(Household):
 
     def library(self, client=None, **params) -> set[str]:
         return {item["id"] for item in self.ok((client or self.ana).get("/api/recipes", params={"per_page": 200, **params}))["recipes"]}
+
+    def logged(self, action: str) -> list:
+        return [(name, json.loads(facts)) for name, facts in self.rows("SELECT username, metadata_json FROM user_action_log WHERE action=?", action)]
 
     def state(self) -> tuple:
         """Every record and every file. Asking has to leave all of it alone."""
@@ -193,8 +197,8 @@ class Community(Household):
 
     # ── one's own copy ──
     def test_a_copy_is_an_ordinary_pattern_of_one_person(self):
-        shared = self.pattern(title="Single Crochet Mug Rug")
-        self.assertEqual(shared, "single-crochet-mug-rug")
+        earlier = self.pattern(title="Single Crochet Mug Rug")
+        self.assertRegex(earlier, "^single-crochet-mug-rug-[0-9a-f]{10}$")
         answer = self.ok(self.ask())
         recipe = answer["recipe_id"]
         self.assertEqual((answer["created"], answer["version"]), (True, 1))
@@ -203,11 +207,11 @@ class Community(Household):
         self.assertEqual(entry["mine"], {"recipe_id": recipe, "version": 1})
         self.assertIsNone(self.entries(self.ben)[RUG]["mine"])
         shown = self.ok(self.ana.get(f"/api/recipes/{recipe}"))
-        self.assertEqual((shown["title"], shown["file_type"], shown["personal"], shown["text_state"], shown["details"]["difficulty"], shown["details"]["terminology"]),
-                         ("Single Crochet Mug Rug", "text", True, "original", "beginner", "us"))
+        self.assertEqual((shown["title"], shown["file_type"], shown["text_state"], shown["details"]["difficulty"], shown["details"]["terminology"]),
+                         ("Single Crochet Mug Rug", "text", "original", "beginner", "us"))
         self.assertEqual((shown["community"]["attribution"], shown["community"]["terms_name"], shown["community"]["version"], shown["community"]["tested"]),
                          ("Stitch Studio starter collection", "MIT License", 1, False))
-        self.assertEqual({item["id"]: item["personal"] for item in self.ok(self.ana.get("/api/recipes"))["recipes"]}, {shared: False, recipe: True})
+        self.assertEqual(self.library(), {earlier, recipe})
         self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{recipe}/text-version"))["content_markdown"], entry["content"])
         [original] = self.ok(self.ana.get(f"/api/recipes/{recipe}/originals"))["originals"]
         self.assertEqual((original["origin"], original["filename"], original["sha256"]), ("community", "Single Crochet Mug Rug.md", hashlib.sha256(entry["content"].encode()).hexdigest()))
@@ -225,14 +229,12 @@ class Community(Household):
         self.assertEqual(self.library(favorites=True), {recipe})
         self.assertEqual(self.library(search="counted rows"), {recipe})
         # It cannot go while the project is there.
-        self.assertEqual(self.refused(self.ana.delete(f"/api/recipes/{recipe}"), 409, "pattern_in_use")["projects"], {"own": 1, "others": 0})
+        self.assertEqual(self.refused(self.ana.delete(f"/api/recipes/{recipe}"), 409, "pattern_in_use")["projects"], {"own": 1})
         # Somebody else's copy of the same entry has nothing to do with it.
         bens = self.add(client=self.ben)
         self.assertNotEqual(bens, recipe)
-        self.assertEqual((self.library(self.ben), self.library(self.ana), self.library(self.admin)), ({shared, bens}, {shared, recipe}, {shared}))
+        self.assertEqual((self.library(self.ben), self.library(self.ana), self.library(self.admin)), ({bens}, {earlier, recipe}, set()))
         self.assertEqual(self.ok(self.ben.get(f"/api/recipes/{bens}/text-version"))["content_markdown"], entry["content"])
-        # The next household pattern of that name gets its number from the household's patterns alone.
-        self.assertEqual(self.pattern(title="Single Crochet Mug Rug"), "single-crochet-mug-rug-2")
 
     def test_terms_go_along_with_every_export(self):
         self.ok(self.admin.post("/api/admin/community", json={"key": "edging-1", **written()}))
@@ -322,8 +324,9 @@ class Community(Household):
     # ── nobody else ──
     def test_nobody_else_learns_of_a_copy_or_changes_it(self):
         counted = ("recipes", "categories", "tags", "recipes_with_categories", "recipes_with_tags", "uncategorized_recipes", "untagged_recipes", "category_coverage", "tag_coverage")
-        self.ok(self.ben.post("/api/categories", json={"name": "Toys"}))   # the household has this one
         others = {"member": self.ben, "administrator": self.admin}
+        for client in others.values():
+            self.ok(client.post("/api/categories", json={"name": "Toys"}))   # they happen to use the same word
         numbers = {name: [self.ok(client.get("/api/stats"))[key] for key in counted] for name, client in others.items()}
         made = self.secret_copy()
         before = self.state()
@@ -342,7 +345,7 @@ class Community(Household):
         self.assertEqual(self.library(category=f"{WORD} category"), {made["recipe"]})
         self.assertEqual({item["name"]: item["usage_count"] for item in self.ok(self.ana.get("/api/categories", params={"all": True, "details": True}))}, {"Toys": 1, f"{WORD} category": 1})
         self.assertIn(made["job"], self.ana.get("/api/work-queue").text)
-        self.assertEqual(self.ok(self.ana.get("/api/stats"))["recipes"], numbers["member"][0] + 1)
+        self.assertEqual(self.ok(self.ana.get("/api/stats"))["recipes"], 1)
 
     def test_the_judge_of_privacy_notices_a_gap(self):
         """The same question with each part of the rule taken away. Otherwise an empty list would say nothing."""
@@ -350,7 +353,7 @@ class Community(Household):
         everything = lambda column: f"({column} IS NOT NULL AND ? IS NOT NULL)"
         gaps = {
             "lists": (mock.patch.object(visibility, "in_library", everything), mock.patch.object(labels, "in_library", everything), mock.patch.object(importing, "in_library", everything)),
-            "addresses": (mock.patch.object(visibility, "_state", lambda conn, recipe_id, user_id: "there"),),
+            "addresses": (mock.patch.object(visibility, "_state", lambda conn, recipe_id, user_id: "there" if recipe_id == made["recipe"] else "gone"),),
             "labels": (mock.patch.object(labels, "_KNOWN", "('{kind}'<>'' AND ? IS NOT NULL)"),),
         }
         expected = {"lists": ("member: library", "member: found by text", "member: duplicates", "member: work", "administrator: AI log"),
@@ -372,49 +375,41 @@ class Community(Household):
                     self.assertTrue(any(item.startswith(leak.rstrip()) for item in told), (leak, told))
 
     def test_changing_many_patterns_never_reaches_a_hidden_one(self):
-        shared, mine, bens = self.pattern(title="Household bear"), self.add(BALL), self.add(BALL, self.ben)
+        other, mine, bens = self.pattern(title="Another bear"), self.add(BALL), self.add(BALL, self.ben)
         before = self.state()
         change = lambda client, *ids: client.put("/api/recipes/bulk-update", json={"ids": list(ids), "tags": ["bulk"], "categories": ["Bulk"]})
-        for client, hidden in ((self.ben, mine), (self.admin, mine), (self.ana, bens)):
-            for ids in ((hidden,), (shared, hidden), (hidden, shared)):
+        for client, own, hidden in ((self.ben, bens, mine), (self.ben, bens, other), (self.ana, mine, bens)):
+            for ids in ((hidden,), (own, hidden), (hidden, own)):
                 self.assertEqual(self.refused(change(client, *ids), 404, "pattern_not_found")["recipe_ids"], [hidden])
-        self.assertEqual(self.refused(change(self.admin, shared, mine, "never-there", bens), 404, "pattern_not_found")["recipe_ids"], [mine, "never-there", bens])
+        self.assertEqual(self.refused(change(self.admin, mine, "never-there", bens), 404, "pattern_not_found")["recipe_ids"], [mine, "never-there", bens])
         self.assertEqual(self.state(), before)
-        self.assertEqual(self.ok(change(self.ana, shared, mine))["updated"], 2)
+        self.assertEqual(self.ok(change(self.ana, other, mine))["updated"], 2)
         self.assertEqual({item["name"]: item["usage_count"] for item in self.ok(self.ana.get("/api/tags", params={"details": True}))}, {"bulk": 2})
-        self.assertEqual({item["name"]: item["usage_count"] for item in self.ok(self.ben.get("/api/tags", params={"details": True}))}, {"bulk": 1})
-        told = [item["metadata"] for item in self.ok(self.admin.get("/api/admin/user-actions", params={"action": "recipes_labelled"}))["items"]]
-        self.assertEqual(told, [{"patterns": 1, "tags": 1, "categories": 1}])
+        self.assertEqual({item["name"]: item["usage_count"] for item in self.ok(self.ben.get("/api/tags", params={"details": True}))}, {})
+        self.assertEqual(self.logged("recipes_labelled"), [("ana", {"patterns": 2, "tags": 1, "categories": 1})])
+        self.assertEqual(self.ok(self.admin.get("/api/admin/user-actions", params={"action": "recipes_labelled"}))["items"], [])
 
-    def test_labels_of_personal_copies_are_the_owners_business(self):
+    def test_labels_are_each_persons_own(self):
         names = lambda client: {item["name"]: item["usage_count"] for item in self.ok(client.get("/api/tags", params={"all": True, "details": True}))}
         put = lambda client, recipe, tags: self.ok(client.put(f"/api/recipes/{recipe}", data={"title": "x", "tags": tags}))
-        shared, mine, bens = self.pattern(title="Household bear"), self.add(BALL), self.add(BALL, self.ben)
-        self.ok(self.ana.post("/api/tags", json={"name": "surprise", "personal": True}))   # typed into the label window of her copy
+        mine, bens = self.add(BALL), self.add(BALL, self.ben)
+        self.ok(self.ana.post("/api/tags", json={"name": "surprise"}))
         self.assertEqual((names(self.ana), names(self.ben), names(self.admin)), ({"surprise": 0}, {}, {}))
         put(self.ana, mine, "surprise,toys")
         put(self.ben, bens, "toys")
-        put(self.ana, shared, "household")
-        self.assertEqual((names(self.ana), names(self.ben), names(self.admin)), ({"household": 1, "surprise": 1, "toys": 1}, {"household": 1, "toys": 1}, {"household": 1}))
+        self.assertEqual((names(self.ana), names(self.ben), names(self.admin)), ({"surprise": 1, "toys": 1}, {"toys": 1}, {}))
         # Guessing the name of one is like guessing any other name.
         before = self.state()
         self.assertEqual(self.admin.delete("/api/tags/surprise").json(), self.admin.delete("/api/tags/never-there").json())
         self.assertEqual(self.state(), before)
-        # A label of the household goes from the household's patterns and one's own, and stays where nobody else can look.
-        put(self.ana, mine, "surprise,toys,household")
-        put(self.ben, bens, "toys,household")
-        answer = self.ok(self.admin.delete("/api/tags/household"))
-        self.assertEqual(answer["usage_count"], 1)
-        self.assertEqual((names(self.ana), names(self.ben), names(self.admin)), ({"household": 1, "surprise": 1, "toys": 1}, {"household": 1, "toys": 1}, {}))
-        self.assertEqual(self.library(tags="household"), {mine})
-        self.assertEqual(self.library(search="household"), {mine})
-        self.ok(self.ana.delete("/api/tags/toys"))
-        self.assertEqual((names(self.ana), names(self.ben)), ({"household": 1, "surprise": 1}, {"household": 1, "toys": 1}))
-        self.assertEqual([item["metadata"] for item in self.ok(self.admin.get("/api/admin/user-actions", params={"action": "tag_deleted"}))["items"]], [{"patterns": 1}])
-        self.assertNotIn("personal_", self.admin.get("/api/admin/user-actions", params={"limit": 1000}).text)
-        # Somebody else comes up with the same word for the household. It says nothing about hers.
-        self.ok(self.ben.post("/api/tags", json={"name": "surprise"}))
-        self.assertEqual((names(self.ben)["surprise"], names(self.admin), names(self.ana)["surprise"]), (0, {"surprise": 0}, 1))
+        self.assertEqual(self.ok(self.ana.delete("/api/tags/toys"))["usage_count"], 1)
+        self.assertEqual((names(self.ana), names(self.ben)), ({"surprise": 1}, {"toys": 1}))
+        self.assertEqual((self.library(tags="toys"), self.library(self.ben, tags="toys"), self.library(self.ben, search="toys")), (set(), {bens}, {bens}))
+        # Somebody else comes up with the same word. The answer says nothing about hers.
+        known, new = (self.admin.post("/api/tags", json={"name": name}) for name in ("surprise", "never-used"))
+        self.assertEqual((known.status_code, known.text), (new.status_code, new.text.replace("never-used", "surprise")))
+        self.assertEqual((names(self.admin)["surprise"], names(self.ana)["surprise"]), (0, 1))
+        self.assertNotIn("surprise", self.admin.get("/api/admin/user-actions", params={"limit": 1000}).text)
 
     # ── labels, where imports wait as well ──
     def waits(self, client, title, **labels) -> str:
@@ -438,36 +433,33 @@ class Community(Household):
             words = [sorted(conn.execute(f"SELECT x.id, x.name FROM {table} x JOIN {links} l ON l.{column}=x.id WHERE l.recipe_id=?", (recipe,))) for table, links, column in labels.KINDS.values()]
         return records, words, {path.name: path.read_bytes() for path in (DATA_DIR / recipe).rglob("*") if path.is_file()}
 
-    def mixed(self) -> dict:
-        """One category and one tag on a household pattern, on copies of two people, and on imports of both that still wait."""
-        on = {"categories": "Gifts", "tags": "winter"}
-        made = {"shared": self.pattern(title="Household bear"), "mine": self.add(BALL), "bens": self.add(BALL, self.ben)}
-        for name, client in (("shared", self.ana), ("mine", self.ana), ("bens", self.ben)):
-            self.ok(client.put(f"/api/recipes/{made[name]}", data={"title": name, **on}))
-        return {**made, "my import": self.waits(self.ana, "My import", **on), "ben's import": self.waits(self.ben, "Ben's import", **on)}
-
     def lost(self, who: str) -> list[str]:
-        """What of other people's is different after this person removed both labels. An empty list is the only good answer."""
-        self.tidy()
-        made, client = self.mixed(), {"member": self.ana, "administrator": self.admin}[who]
-        protected = ["bens", "ben's import"] + (["mine", "my import"] if who == "administrator" else [])
-        before = {name: self.belongings(made[name]) for name in protected}
-        self.told = [self.ok(client.delete(address)) for address in ("/api/categories/Gifts", "/api/tags/winter")]
-        self.made = made
-        return [name for name in protected if self.belongings(made[name]) != before[name]]
+        """What of other people's is different after this person removed both labels. An empty list is the only good answer.
 
-    def test_removing_a_label_leaves_what_waits_for_others_alone(self):
-        for who, client, counted in (("member", self.ana, 2), ("administrator", self.admin, 1)):
+        Everybody has one category and one tag of the same names on a copy, and on an import that waits."""
+        self.tidy()
+        on = {"categories": "Gifts", "tags": "winter"}
+        people = {"ana": self.ana, "ben": self.ben, "admin": self.admin}
+        self.made = {}
+        for name, client in people.items():
+            self.made[name] = self.add(BALL, client)
+            self.ok(client.put(f"/api/recipes/{self.made[name]}", data={"title": name, **on}))
+            self.made[f"{name}'s import"] = self.waits(client, f"Import of {name}", **on)
+        protected = [name for name in self.made if not name.startswith(who)]
+        before = {name: self.belongings(self.made[name]) for name in protected}
+        self.told = [self.ok(people[who].delete(address)) for address in ("/api/categories/Gifts", "/api/tags/winter")]
+        return [name for name in protected if self.belongings(self.made[name]) != before[name]]
+
+    def test_removing_a_label_leaves_everybody_elses_alone(self):
+        for who, client in (("ana", self.ana), ("admin", self.admin)):
             with self.subTest(who):
                 self.assertEqual(self.lost(who), [])
-                # Only what this person can see is counted, and only the household's patterns are in the log.
-                self.assertEqual([answer["usage_count"] for answer in self.told], [counted, counted])
+                self.assertEqual([answer["usage_count"] for answer in self.told], [1, 1])   # an import that waits is not counted
                 for action in ("category_deleted", "tag_deleted"):
-                    self.assertEqual([item["metadata"] for item in self.ok(self.admin.get("/api/admin/user-actions", params={"action": action}))["items"]], [{"patterns": 1}])
-                labelled = {name for name, recipe in self.made.items() if self.belongings(recipe)[1] != [[], []]}
-                self.assertEqual(labelled, {"bens", "ben's import"} | ({"mine", "my import"} if who == "administrator" else set()))
-                self.assertEqual(self.known(client), {})
-                self.assertEqual(self.known(self.ben), {"Gifts": 1, "winter": 1})   # an import that waits is not counted, also not for him
+                    self.assertEqual(self.logged(action), [(who, {"patterns": 1})])
+                    self.assertEqual(len(self.ok(self.admin.get("/api/admin/user-actions", params={"action": action}))["items"]), who == "admin")
+                self.assertEqual({name for name, recipe in self.made.items() if self.belongings(recipe)[1] == [[], []]}, {who, f"{who}'s import"})
+                self.assertEqual((self.known(client), self.known(self.ben)), ({}, {"Gifts": 1, "winter": 1}))
                 before = self.state()   # and for this person the labels are now like any that never were
                 for kind, name in (("categories", "Gifts"), ("tags", "winter")):
                     again, never = client.delete(f"/api/{kind}/{name}"), client.delete(f"/api/{kind}/never-there")
@@ -475,73 +467,49 @@ class Community(Household):
                 self.assertEqual(self.state(), before)
 
     def test_the_judge_of_removed_labels_notices_a_gap(self):
-        """The same question while waiting imports count as nobody's, in each of the two places that ask whose a pattern is."""
-        copies_only = lambda column: f"(SELECT o.user_id FROM pattern_owners o WHERE o.recipe_id={column})"
-        with mock.patch.object(labels, "private_owner", copies_only):
-            self.assertEqual((self.lost("member"), self.lost("administrator")), (["ben's import"], ["ben's import", "my import"]))
-        # The label stays on the import, but nobody is written down as knowing it. The database itself refuses to remove a word that is in use.
-        self.tidy()
-        self.waits(self.ben, "Only here", tags="winter")
-        self.ok(self.ana.post("/api/tags", json={"name": "winter"}))
-        before, real, asked = self.state(), visibility.private_owner, []
+        real = labels.delete
 
-        def second_time_wrong(column):
-            asked.append(column)
-            return (real if len(asked) == 1 else copies_only)(column)
-        with mock.patch.object(labels, "private_owner", second_time_wrong), self.assertRaises(sqlite3.IntegrityError):
-            self.ana.delete("/api/tags/winter")
-        self.assertEqual((len(asked), self.state()), (2, before))
+        def careless(conn, kind, name, user):
+            _, links, column = labels.KINDS[kind]
+            conn.execute(f"DELETE FROM {links} WHERE {column}=(SELECT id FROM {labels.KINDS[kind][0]} WHERE name=?) AND recipe_id NOT IN (SELECT recipe_id FROM pattern_owners WHERE user_id=?)", (name, user["id"]))
+            return real(conn, kind, name, user)
+        with mock.patch.object(labels, "delete", careless):
+            self.assertEqual(self.lost("ana"), ["ben", "ben's import", "admin", "admin's import"])
 
-    def test_a_label_that_only_a_waiting_import_still_has(self):
-        def left_over(client) -> str:
-            """The household knew both labels, and removes them while nothing but this import has them."""
-            self.tidy()
-            for kind, name in (("categories", "Gifts"), ("tags", "winter")):
-                self.ok(self.ana.post(f"/api/{kind}", json={"name": name}))
-            waiting = self.waits(client, "Only here", categories="Gifts", tags="winter")
-            before = self.belongings(waiting)
-            for client_, kind, name in ((self.ana, "categories", "Gifts"), (self.admin, "tags", "winter")):
-                self.assertEqual(self.ok(client_.delete(f"/api/{kind}/{name}"))["usage_count"], 0)
-            self.assertEqual(self.belongings(waiting), before)
-            self.assertEqual((self.known(client), self.known(self.ana), self.known(self.admin)), ({"Gifts": 0, "winter": 0}, {}, {}))
-            return waiting
+    def test_labels_of_an_import_that_waits(self):
         owners = lambda: self.rows("SELECT kind, name FROM label_owners ORDER BY kind")
+        words = lambda: (self.rows("SELECT name FROM categories"), self.rows("SELECT name FROM tags"), owners())
+        waiting = self.waits(self.ben, "Only here", categories="Gifts", tags="winter")
+        self.assertEqual((self.known(self.ben), self.known(self.ana), self.known(self.admin)), ({"Gifts": 0, "winter": 0}, {}, {}))
+        self.ok(self.ben.delete("/api/tags/winter"))
+        self.assertEqual(self.belongings(waiting)[1][1], [])
+        done = self.ok(self.ben.post(f"/api/import/confirm/{waiting}", json={"title": "Only here", "categories": "Gifts", "tags": "winter"}))["recipe_id"]
+        self.assertEqual((self.known(self.ben), self.known(self.ana), self.known(self.admin)), ({"Gifts": 1, "winter": 1}, {}, {}))
+        self.ok(self.ben.delete(f"/api/recipes/{done}"))
+        self.ok(self.ben.post(f"/api/import/discard/{self.waits(self.ben, 'Given up', categories='Gifts')}"))
+        self.assertEqual(self.known(self.ben), {"Gifts": 0, "winter": 0})   # he still knows them, and can remove them
+        self.ok(self.ben.delete("/api/categories/Gifts"))
+        self.assertEqual(words(), ([], [("winter",)], [("tag", "winter")]))
+        # The account goes, and with it the import and the words that nobody else knows.
+        eve = self.ok(self.admin.post("/api/admin/users", json={"username": f"eve-{new_id()[:6]}", "password": "a-disposable-password"}))
+        self.waits(self.sign_in("/api/auth/login", eve["username"]), "Hers", categories="Gifts", tags="winter")
+        self.ok(self.admin.put(f"/api/admin/users/{eve['id']}", json={"active": False}))
+        self.ok(self.admin.delete(f"/api/admin/users/{eve['id']}"))
+        self.assertEqual(words(), ([], [("winter",)], [("tag", "winter")]))
 
-        with self.subTest("confirmed: they come back to the household with the pattern"):
-            waiting = left_over(self.ben)
-            done = self.ok(self.ben.post(f"/api/import/confirm/{waiting}", json={"title": "Only here", "categories": "Gifts", "tags": "winter"}))["recipe_id"]
-            self.assertEqual((self.known(self.ana), self.known(self.admin), owners()), ({"Gifts": 1, "winter": 1}, {"Gifts": 1, "winter": 1}, []))
-            self.assertEqual(self.library(tags="winter"), {done})
-        with self.subTest("confirmed without them: they stay his alone"):
-            waiting = left_over(self.ben)
-            self.ok(self.ben.post(f"/api/import/confirm/{waiting}", json={"title": "Only here"}))
-            self.assertEqual((self.known(self.ben), self.known(self.ana), self.known(self.admin)), ({"Gifts": 0, "winter": 0}, {}, {}))
-        with self.subTest("discarded: he still knows them, and can remove them"):
-            waiting = left_over(self.ben)
-            self.ok(self.ben.post(f"/api/import/discard/{waiting}"))
-            self.assertEqual((self.known(self.ben), self.known(self.ana), self.known(self.admin)), ({"Gifts": 0, "winter": 0}, {}, {}))
-            self.ok(self.ben.delete("/api/categories/Gifts"))
-            self.assertEqual((self.known(self.ben), owners()), ({"winter": 0}, [("tag", "winter")]))
-        with self.subTest("the account goes: so do the words that nobody else knows"):
-            eve = self.ok(self.admin.post("/api/admin/users", json={"username": f"eve-{new_id()[:6]}", "password": "a-disposable-password"}))
-            left_over(self.sign_in("/api/auth/login", eve["username"]))
-            self.ok(self.ben.put(f"/api/recipes/{self.add(BALL, self.ben)}", data={"title": "x", "tags": "winter"}))
-            self.ok(self.admin.put(f"/api/admin/users/{eve['id']}", json={"active": False}))
-            self.ok(self.admin.delete(f"/api/admin/users/{eve['id']}"))
-            self.assertEqual((self.known(self.ben), self.known(self.admin)), ({"winter": 1}, {}))
-            self.assertEqual((self.rows("SELECT name FROM categories"), self.rows("SELECT name FROM tags"), owners()), ([], [("winter",)], [("tag", "winter")]))
-
-    def test_an_import_of_somebody_who_left_does_not_keep_a_label(self):
-        waiting = self.waits(self.ben, "Left behind", tags="winter")
+    def test_a_pattern_from_before_keeps_its_labels_and_nobody_hears_of_them(self):
+        with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+            conn.execute("INSERT INTO recipes (id, title, file_type, created_date) VALUES ('from-before', 'From before', 'text', '2026-01-01')")
+            conn.execute("INSERT INTO tags (name) VALUES ('winter')")
+            conn.execute("INSERT INTO recipe_tags SELECT 'from-before', id FROM tags")
+        before = self.belongings("from-before")
+        self.assertEqual([self.known(client) for client in (self.ana, self.ben, self.admin)], [{}, {}, {}])
         self.ok(self.ana.post("/api/tags", json={"name": "winter"}))
-        with closing(sqlite3.connect(DB_PATH)) as conn, conn:   # as versions before ST-006 could leave it
-            conn.execute("UPDATE import_queue SET user_id='no-account' WHERE recipe_id=?", (waiting,))
-        try:
-            self.assertEqual(self.ok(self.ana.delete("/api/tags/winter"))["usage_count"], 0)
-            self.assertEqual((self.rows("SELECT * FROM tags"), self.rows("SELECT * FROM label_owners")), ([], []))
-        finally:
-            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                conn.execute("UPDATE import_queue SET user_id=(SELECT id FROM users WHERE username='ben') WHERE recipe_id=?", (waiting,))
+        self.assertEqual(self.ok(self.ana.delete("/api/tags/winter"))["usage_count"], 0)
+        self.assertEqual((self.belongings("from-before"), self.rows("SELECT * FROM label_owners")), (before, []))
+        with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+            for table, column in (("recipe_tags", "recipe_id"), ("recipes", "id")):
+                conn.execute(f"DELETE FROM {table} WHERE {column}='from-before'")
 
     def test_giving_up_an_import_tells_nobody_its_name(self):
         for give_up in (lambda recipe: self.ben.delete(f"/api/recipes/{recipe}"), lambda recipe: self.ben.post(f"/api/import/discard/{recipe}")):
@@ -560,16 +528,16 @@ class Community(Household):
             self.assertNotIn(WORD, answer.text, path)
             self.assertNotIn(made["recipe"], answer.text, path)
 
-    def test_turning_pictures_into_pdfs_leaves_copies_alone(self):
+    def test_turning_pictures_into_pdfs_is_about_ones_own(self):
         from app.admin import service as admin
 
-        shown, mine = (self.pattern(("a.png", picture(colour), "image/png"), title=title) for title, colour in (("Shown", "red"), ("Mine", "blue")))
-        with closing(sqlite3.connect(DB_PATH)) as conn, conn:   # no way leads there yet, and the rule does not depend on that
-            conn.execute("INSERT INTO pattern_owners SELECT ?, id FROM users WHERE username='admin'", (mine,))
-            conn.execute("INSERT INTO recipe_pdf_migration_jobs (id, status, started_by, started_at) VALUES (?, 'running', 'admin', '2026-01-01')", (job := new_id(),))
+        own, hers = (self.pattern(("a.png", picture(colour), "image/png"), client=client) for client, colour in ((self.admin, "red"), (self.ana, "blue")))
+        person = self.ok(self.admin.get("/api/auth/me"))
+        with closing(sqlite3.connect(DB_PATH)) as conn, conn:
+            conn.execute("INSERT INTO recipe_pdf_migration_jobs (id, status, started_by, started_at, user_id) VALUES (?, 'running', 'admin', '2026-01-01', ?)", (job := new_id(), person["id"]))
         with mock.patch.object(admin, "convert_images_to_pdf") as converted:
-            admin._run_pdf_migration_job(job, self.ok(self.admin.get("/api/auth/me")))
-        self.assertEqual([call.args[0] for call in converted.call_args_list], [shown])
+            admin._run_pdf_migration_job(job, person)
+        self.assertEqual([call.args[0] for call in converted.call_args_list], [own])
 
     # ── accounts ──
     def test_an_account_stays_while_patterns_are_its_own(self):

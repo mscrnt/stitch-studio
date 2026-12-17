@@ -193,15 +193,27 @@ jobs:
           found=$(find_release)
           if [ -z "$found" ]; then
             gh release create "$RELEASE" --draft --target "$GITHUB_SHA" --title "Image of ${GITHUB_SHA:0:12}" --notes-file notes.md
-            found=$(find_release)
+            # GitHub's list can be a moment behind.
+            for _ in {1..30}; do
+              found=$(find_release)
+              [ -z "$found" ] || break
+              sleep 2
+            done
+          fi
+          if [ -z "$found" ]; then
+            echo "::error::GitHub does not list the draft of $RELEASE. Nothing was published. Run the failed jobs again."
+            exit 1
           fi
           read -r id draft <<< "$found"
           if [ "$draft" = true ]; then
             gh release upload "$RELEASE" release/* --clobber
           fi
-          gh api "repos/$GH_REPO/releases/$id/assets?per_page=100" --jq '.[] | select(.name != "image.json") | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > there
           (cd release && sha256sum -- *) | sort > here
-          diff here there
+          compare() {
+            gh api "repos/$GH_REPO/releases/$id/assets?per_page=100" --jq '.[] | select(.name != "image.json") | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > there
+            diff here there
+          }
+          compare || { sleep 20; compare; }
           if [ "$draft" = true ]; then
             gh release edit "$RELEASE" --draft=false
           fi

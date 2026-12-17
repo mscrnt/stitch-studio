@@ -4,10 +4,10 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: being prepared for one household, not complete.** Some [project and workbench features](docs/RELEASE_READINESS.md#still-to-be-built-before-the-release)
+**Status: in preparation, not complete.** Some [project and workbench features](docs/RELEASE_READINESS.md#still-to-be-built-before-the-release)
 are still to be built. What exists was tested in containers, not yet on real phones or a server. The images that
-GitHub builds are interim versions for trying it, not the finished release: everybody with an account still
-[shares the pattern library, the stock and the shopping list](#people). Wait with your real data until each person has their own. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
+GitHub builds are interim versions for trying it, not the finished release. Each person has a
+[library of their own](#people); images from before this was built do not have that. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
 [walkthrough](docs/OWNER_WALKTHROUGH.md) to try it, and the [limitations](#current-limitations).
 
 ## Run it
@@ -87,12 +87,15 @@ would keep wrong copies without noticing.
 The first account is an administrator. Under **Settings → User Management** an administrator
 adds people, makes them administrators or members, and turns accounts off and on.
 
-- **Everybody shares** the patterns, the stock and the shopping list. **Projects, notes,
-  imports that are still waiting and your copies of [Community patterns](#community-patterns) are
-  private**, also from administrators.
-- This is how the present version works, and it is going to change: patterns, stock, tools and the shopping list will
-  belong to one person, and nothing will be shared unless somebody chooses to ([ST-009C in the roadmap](ROADMAP.md)).
-  Until then, give an account only to people who may see and change all of that.
+- **Nothing is shared.** Patterns, labels, projects, notes, the stash, the shopping list and the numbers in Statistics
+  belong to the person who made them. Nobody else sees them in the app, also not an administrator, and an address of
+  somebody else's pattern or picture answers as if it did not exist.
+- Only the [Community patterns](#community-patterns) are there for everybody who signs in. Sharing something of your own
+  on purpose is planned ([ST-107 in the roadmap](ROADMAP.md)), not built.
+- **Whoever runs the server can read everything** in its data folder and in [backups](#backups). Accounts keep
+  people apart in the app. They are no protection from the person who has the disk.
+- Records from older versions, when patterns and the stash were shared, may have no known owner. They are kept, and nobody sees
+  them until [the person who runs the server says whose they are](docs/DEPLOYMENT.md#records-without-an-owner).
 - A new person gets a temporary password. It is shown once, works for 24 hours, and opens
   only the page to choose an own password. Give it to the person directly. The app never
   sends a password by email.
@@ -244,8 +247,7 @@ Nothing is in anybody's library until that person adds it.
 - **Nobody has made the starters from these texts yet.** The app says so on each of them. Their stitch counts
   were calculated and checked. How big they get depends on your yarn, hook and gauge.
 - **Add to my library** makes one copy that belongs to you. You can edit it, start projects and export
-  it like any other pattern. Nobody else sees it, also not administrators, and it cannot be shared with the
-  household yet. The library marks it **Only you**. Labels that you invent for it are yours alone, too.
+  it like any other pattern. Nobody else sees it, also not administrators.
 - **Pressing twice, or again after a lost answer, adds one copy.** After you delete it you can add it anew.
 - **A newer version never changes your copy.** Community shows which version you have and which one is there now.
 - **The terms go along.** Every export names who the pattern is from and contains the terms in full.
@@ -269,10 +271,10 @@ place in the pattern.
   elsewhere, you choose which to keep.
 - **Projects are private to their owner.** Other people, including administrators,
   cannot see, change, finish or delete them.
-- A pattern cannot be deleted while it has projects. The app then says how many are your own and
-  how many belong to other people, but not whose they are or what they are called.
-- **Statistics** count your own projects by their real status. What the household shares, such as
-  patterns and the stash, is shown apart and called that.
+- A pattern cannot be deleted while you have projects with it. Delete those first, in the project or on the pattern's page.
+- **Statistics** count your own patterns, stash and projects, the projects by their real status.
+- A project from an older version can be about a pattern that now belongs to somebody else. It keeps the version it was
+  started with, and says that the pattern is not in your library.
 
 Every project also has a **Progress** section. All of it is as private as the project itself:
 
@@ -294,18 +296,18 @@ them, and you decide.
 
 ## Stash, materials and shopping
 
-The **Stash** belongs to the household: yarn, hooks and tools, and
+Your **Stash** has your yarn, hooks and tools, and
 supplies such as stuffing or safety eyes. Each dye lot is its own entry, with its
 amount in skeins, grams, metres or pieces.
 
 - **Holding is not using.** A project can hold yarn. It is then still in the house, but
-  not available to others. Recording use takes it out of the stash, and you can give back
+  not available to your other projects. Recording use takes it out of the stash, and you can give back
   what is left over. Finishing or deleting a project releases what it still holds.
 - **Nothing disappears quietly.** Every change is a new line in the history and can be
-  undone with another line. More than there is, or than others left free, is refused.
+  undone with another line. More than there is, or than your other projects left free, is refused.
   A change sent twice after a lost answer counts once.
-- **Others see amounts, not your project.** The household sees how much is held and used.
-  Only you see for which project, and only you can change it.
+- **Nobody else sees it.** Another person with the same yarn has an entry of their own, and scanning a barcode
+  looks in your own stash only.
 - **Unknown stays unknown.** Grams and metres are compared with skeins only when you
   recorded both for that lot. Similar yarn is suggested from its label data, with what
   agrees, differs or is missing; make a swatch.
@@ -445,10 +447,11 @@ imports, finds, edits and exports patterns of every kind, with a pretend website
 accounts and backups, restores one into a second volume and compares the two. The seventh opens and leaves
 every kind of dialog with the keyboard alone, and measures all pages as they are drawn: contrast in eight
 palettes, light and dark, sizes on a phone, and all six languages. The eighth reads and adds Community patterns
-as three people, works on one without a connection, and restores a backup with two personal copies. With
-`--upgrade-from` and the name of an older image it starts there and compares everything after the upgrade. The ninth records
+as three people, works on one without a connection, and restores a backup with two personal copies. The ninth records
 parts, working time, reminders and photos as two people, with lost connections, changed clocks and full storage, and goes on with them in
-a restored library. It knows `--upgrade-from`, too. Run the fourth
+a restored library. The tenth looks for the words of three people on every page and in every answer of the others, also after a change of
+accounts in one browser. With `--upgrade-from` and the name of an image from before the libraries were parted it starts there, and gives
+the old records to their owners with the commands for it. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -461,6 +464,7 @@ python scripts/smoke_compose.py --suite household --output smoke-output
 python scripts/smoke_compose.py --suite access --output smoke-output
 python scripts/smoke_compose.py --suite community --output smoke-output
 python scripts/smoke_compose.py --suite progress --output smoke-output
+python scripts/smoke_compose.py --suite privacy --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -516,12 +520,11 @@ browser suite on it, and publishes exactly this image together with its sources.
   originals. Whether they were edited earlier is unknown, and they are labelled that way.
 - The PDF made from a text names the characters its font lacks, such as most emoji, by their number.
 - An export cannot be imported again yet.
-- Any signed-in household member can see, edit and delete every pattern of the household, and the stock and the shopping list. Only copies of Community
-  patterns belong to one person, and they cannot be shared or handed over. There are only two roles,
-  administrator and member.
+- Nothing of your own can be shared or handed over yet, and there is no common stash for people who live together. There are
+  only two roles, administrator and member.
 - The starter patterns were not made by hand yet, only calculated. They are in English, and the app says so in the
   other five languages.
-- An administrator does not see other people's copies, but the total number of patterns in the list of backups counts them.
+- An administrator does not see other people's patterns, but the list of backups says how many patterns, projects and yarns there are in all.
 - A backup needs about three times the database and twice the pattern pages as free space while it is
   made, and copies everything each time. Backups are not encrypted and are not sent anywhere.
 - Restoring works only on the server and only into empty storage. The preview in the browser

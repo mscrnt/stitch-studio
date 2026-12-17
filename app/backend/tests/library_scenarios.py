@@ -84,12 +84,12 @@ class LibraryScenarios(Household):
     def confirm(self, waiting, title, client=None, **more):
         return (client or self.ana).post(f"/api/import/confirm/{waiting['recipe_id']}", json={"title": title, **more})
 
-    def text_pattern(self, text=PLAIN, title=None, format="plain", **more):
+    def text_pattern(self, text=PLAIN, title=None, format="plain", client=None, **more):
         title = title or f"Text {new_id()}"
-        return self.ok(self.confirm(self.ok(self.paste(text, title, format)), title, **more))["recipe_id"]
+        return self.ok(self.confirm(self.ok(self.paste(text, title, format, client)), title, client, **more))["recipe_id"]
 
-    def staged_pattern(self, *items, title=None):
-        return self.ok(self.confirm(self.ok(self.stage(*items)), title or f"Files {new_id()}"))["recipe_id"]
+    def staged_pattern(self, *items, title=None, client=None):
+        return self.ok(self.confirm(self.ok(self.stage(*items, client=client)), title or f"Files {new_id()}", client))["recipe_id"]
 
     def found(self, words, client=None, **more):
         listed = self.ok((client or self.ana).get("/api/recipes", params={"search": words, "per_page": 100, **more}))["recipes"]
@@ -197,45 +197,48 @@ class LibraryScenarios(Household):
                   "pattern_revisions", "recipe_text_versions", "import_queue", "user_action_log")
         state = lambda: {table: sorted(map(tuple, self.rows(f"SELECT * FROM {table}"))) for table in tables}
         change = lambda client, *ids: client.put("/api/recipes/bulk-update", json={"ids": list(ids), "tags": ["new-tag"], "categories": ["New category"]})
+        own = {client: self.text_pattern(client=client) for client in (self.ben, self.admin)}
         before = state()
-        for name, client, answer in (("owner", self.ana, (409, "pattern_not_ready")), ("member", self.ben, (404, "pattern_not_found")),
-                                     ("administrator", self.admin, (404, "pattern_not_found"))):
-            for ids in ((waiting,), (first, waiting, second), (first, second, waiting)):
+        for name, client, mine, answer in (("owner", self.ana, (first, second), (409, "pattern_not_ready")), ("member", self.ben, (own[self.ben],), (404, "pattern_not_found")),
+                                           ("administrator", self.admin, (own[self.admin],), (404, "pattern_not_found"))):
+            for ids in ((waiting,), (mine[0], waiting, *mine[1:]), (*mine, waiting)):
                 with self.subTest(name, ids=len(ids)):
                     self.assertEqual(self.refused(change(client, *ids), *answer)["recipe_ids"], [waiting])
                     self.assertEqual(state(), before)
-        # A pattern that does not exist has the same answer as somebody else's, so nobody learns that one is waiting.
-        unknown, hidden = change(self.ben, first, "gone-away").json()["detail"], change(self.ben, first, waiting).json()["detail"]
-        self.assertEqual((unknown.pop("recipe_ids"), hidden.pop("recipe_ids")), (["gone-away"], [waiting]))
-        self.assertEqual(unknown, hidden)
+        # A pattern that does not exist has the same answer as somebody else's, so nobody learns that one is there or waiting.
+        answers = [change(self.ben, own[self.ben], recipe).json()["detail"] for recipe in ("gone-away", first, waiting)]
+        self.assertEqual([answer.pop("recipe_ids") for answer in answers], [["gone-away"], [first], [waiting]])
+        self.assertEqual(answers, [answers[0]] * 3)
         for wrong in ({"ids": first, "tags": ["x"]}, {"ids": [1], "tags": ["x"]}, {"ids": [first], "tags": [None]}):
             self.refused(self.ana.put("/api/recipes/bulk-update", json=wrong), 400, "invalid_request")
         self.assertEqual(state(), before)
-        # Everybody in the household may still do it with patterns of the library, the waiting one becoming one of them.
-        self.assertEqual(self.ok(change(self.ben, first, second, first))["updated"], 2)
+        self.assertEqual(self.ok(change(self.ana, first, second, first))["updated"], 2)
         self.assertEqual(self.rows("SELECT username, metadata_json FROM user_action_log WHERE action='recipes_labelled'"),
-                         [("ben", '{"categories": 1, "patterns": 2, "tags": 1}')])
+                         [("ana", '{"categories": 1, "patterns": 2, "tags": 1}')])
         confirmed = self.ok(self.ana.post(f"/api/import/confirm/{waiting}", json={"title": "Secret gift"}))["recipe_id"]
-        self.ok(change(self.admin, confirmed))
-        self.assertEqual(set(self.found("new-tag new category", self.ben)), {first, second, confirmed})
+        self.ok(change(self.ana, confirmed))
+        self.assertEqual(set(self.found("new-tag new category")), {first, second, confirmed})
         # Taking a label from all of them is written down too.
-        self.ok(self.ben.delete("/api/tags/new-tag"))
-        self.ok(self.ben.delete("/api/categories/New category"))
+        self.ok(self.ana.delete("/api/tags/new-tag"))
+        self.ok(self.ana.delete("/api/categories/New category"))
         self.assertEqual(self.rows("SELECT action, username, metadata_json FROM user_action_log WHERE action IN ('tag_deleted', 'category_deleted') ORDER BY action"),
-                         [("category_deleted", "ben", '{"patterns": 3}'), ("tag_deleted", "ben", '{"patterns": 3}')])
+                         [("category_deleted", "ana", '{"patterns": 3}'), ("tag_deleted", "ana", '{"patterns": 3}')])
 
     def test_converting_all_pictures_leaves_waiting_imports_alone(self):
         from app.admin import service as admin
 
-        shown = self.staged_pattern(("a.png", picture("red")), title="Shown pictures")
-        waiting = self.ok(self.stage(("b.png", picture("blue")), name="Secret gift"))["recipe_id"]
+        person = self.ok(self.admin.get("/api/auth/me"))
+        shown = self.staged_pattern(("a.png", picture("red")), title="Shown pictures", client=self.admin)
+        hers = self.staged_pattern(("c.png", picture("green")))
+        waiting = self.ok(self.stage(("b.png", picture("blue")), name="Not yet", client=self.admin))["recipe_id"]
+        self.addCleanup(lambda: self.ok(self.admin.post(f"/api/import/discard/{waiting}")))
         with mock.patch.object(admin, "convert_images_to_pdf", side_effect=lambda recipe_id, user: asked.append(recipe_id)):
             asked = []
             with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                conn.execute("INSERT INTO recipe_pdf_migration_jobs (id, status, started_by, started_at) VALUES ('job', 'running', 'admin', '2026-01-01')")
-            admin._run_pdf_migration_job("job", {"id": "admin"})
-        self.assertIn(shown, asked)
-        self.assertNotIn(waiting, asked)
+                conn.execute("INSERT INTO recipe_pdf_migration_jobs (id, status, started_by, started_at, user_id) VALUES ('job', 'running', 'admin', '2026-01-01', ?)", (person["id"],))
+            admin._run_pdf_migration_job("job", person)
+        self.assertEqual(asked, [shown])
+        self.assertTrue(hers)
         self.assertEqual(self.rows("SELECT status, processed, total FROM recipe_pdf_migration_jobs WHERE id='job'"), [("finished", len(asked), len(asked))])
 
     def test_a_deleted_member_leaves_no_waiting_import(self):
@@ -281,17 +284,17 @@ class LibraryScenarios(Household):
         with mock.patch.object(importing.revisions, "record", side_effect=OSError("disk full")), self.assertRaises(OSError):
             importing.confirm(waiting["recipe_id"], {"title": "Retry me"}, self.ana_user)
         self.assertEqual(self.traces(), before)
-        self.assertEqual(self.ok(self.confirm(waiting, "Retry me"))["recipe_id"], "retry-me")
+        self.assertEqual(self.ok(self.confirm(waiting, "Retry me"))["recipe_id"][:-10], "retry-me-")
 
     def test_two_confirmations_at_once_make_one_pattern_and_equal_names_make_two(self):
         waiting = self.ok(self.paste("Round 1", "Twice"))
         with ThreadPoolExecutor(2) as pool:
-            answers = sorted(answer.status_code for answer in pool.map(lambda _: self.confirm(waiting, "Twice"), range(2)))
-        self.assertEqual(answers, [200, 404])
+            answers = list(pool.map(lambda _: self.confirm(waiting, "Twice"), range(2)))
+        self.assertEqual(sorted(answer.status_code for answer in answers), [200, 404])
+        [first] = [answer.json()["recipe_id"] for answer in answers if answer.status_code == 200]
         other = self.text_pattern("Round 2", "Twice")
-        self.assertEqual({self.text(recipe)["content_markdown"] for recipe in ("twice", other)}, {"Round 1", "Round 2"})
-        # A name is free again after its pattern was deleted.
-        self.ok(self.admin.delete("/api/recipes/twice"))
+        self.assertEqual([self.text(recipe)["content_markdown"] for recipe in (first, other)], ["Round 1", "Round 2"])
+        self.ok(self.ana.delete(f"/api/recipes/{first}"))
         self.assertEqual(self.text(self.text_pattern("Round 3", "Twice"))["content_markdown"], "Round 3")
 
     def test_duplicates_are_shown_and_never_decided(self):
@@ -433,7 +436,7 @@ class LibraryScenarios(Household):
         self.ok(self.ana.put(f"/api/recipes/{recipe}", data={"title": "Dunnart cosy", "tags": "woollen"}))
         self.assertEqual((list(self.found("dunnart woollen")), self.found("wombat")), ([recipe], {}))
         gone = self.text_pattern("A potoroo")
-        self.ok(self.admin.delete(f"/api/recipes/{gone}"))
+        self.ok(self.ana.delete(f"/api/recipes/{gone}"))
         self.assertEqual(self.found("potoroo"), {})
 
     def test_favorites_are_each_persons_own(self):
@@ -442,7 +445,8 @@ class LibraryScenarios(Household):
         self.ok(self.ana.put(f"/api/recipes/{recipe}/favorite"))
         self.assertIn(recipe, self.found("", favorites="true"))
         self.assertNotIn(recipe, self.found("", self.ben, favorites="true"))
-        self.assertEqual([self.ok(client.get(f"/api/recipes/{recipe}"))["favorite"] for client in (self.ana, self.ben)], [True, False])
+        self.assertIs(self.ok(self.ana.get(f"/api/recipes/{recipe}"))["favorite"], True)
+        self.refused(self.ben.put(f"/api/recipes/{recipe}/favorite"), 404, "pattern_not_found")
         self.ok(self.ana.delete(f"/api/recipes/{recipe}/favorite"))
         self.assertNotIn(recipe, self.found("", favorites="true"))
 
@@ -456,7 +460,7 @@ class LibraryScenarios(Household):
         self.ok(self.ana.put(f"/api/projects/{project['id']}/position", json={"base_revision": 0, "source": "text", "page_offset": 0.5}))
         base = self.text(recipe)["updated_at"]
         self.ok(self.save_text(recipe, "Second", base_updated_at=base))
-        stale = self.refused(self.save_text(recipe, "Third", client=self.ben, base_updated_at=base), 409, "stale")
+        stale = self.refused(self.save_text(recipe, "Third", base_updated_at=base), 409, "stale")
         self.assertEqual(stale["current"]["content_markdown"], "Second")
         self.refused(self.save_text(recipe, " \n"), 400, "text_empty")
         self.refused(self.save_text(recipe, "x" * (1024 * 1024 + 1)), 413, "text_too_large")
@@ -594,10 +598,10 @@ class LibraryScenarios(Household):
                 return self.traces(), hashlib.sha256("".join(line for line in conn.iterdump() if not line.startswith('INSERT INTO "sessions"')).encode()).hexdigest()
         before = stored()
         for format in ("original", "text", "markdown", "pdf", "textpdf", "json", "zip"):
-            self.assertEqual(self.export(recipe, format, self.ben).status_code, 200, format)
+            self.assertEqual(self.export(recipe, format).status_code, 200, format)
             for client, status in ((self.ben, 404), (self.admin, 404), (anonymous, 401)):
                 self.assertEqual(client.get(f"/api/projects/{project['id']}/export", params={"format": format}).status_code, status, format)
-            self.assertEqual(self.export(recipe, format, anonymous).status_code, 401, format)
+                self.assertEqual(self.export(recipe, format, client).status_code, status, format)
             self.assertEqual(self.export(other, format, revision_id=revision).status_code, 404, format)
         self.refused(self.export(recipe, "exe"), 400, "invalid_request")
         self.assertEqual(stored(), before)

@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
                                     [--upgrade-from IMAGE] [--output DIR] [--keep]
 
@@ -9,7 +9,7 @@ docker-compose.yml under a throwaway project name, image name, environment file 
 the repository's own .env, data and image are never touched. "everyday" drives a browser
 through setup, import and two projects from one pattern, restarts and then recreates the
 container, and checks everything survived and stays private. "stock" does the same for the
-household stash, project materials, the shopping list and the calculators. "scan" reads
+stash, project materials, the shopping list and the calculators. "scan" reads
 drawn barcodes through a fake camera and imports from a pretend shop, which runs next to the
 app on an isolated network. "library" imports patterns from files, text and a pretend pattern
 site, finds, reads and edits them, keeps a text project offline, recreates the container and
@@ -23,8 +23,11 @@ they are drawn: contrast in every palette, sizes on a phone, and all six languag
 reads and adds starter patterns, looks after the catalog, and restores a backup with two
 personal copies into an empty volume. "progress" records parts, reminders, working time and
 photos as two people, without a connection, through lost answers and changed clocks, and goes
-on with all of it in a restored library. With --upgrade-from these two begin on an older image
-and compare every record and file after the upgrade. Needs Docker, `npm ci` in app/frontend and
+on with all of it in a restored library. "privacy" gives three people the same things and looks on every
+page, in every answer their browsers get and in six languages for anything of the others. With
+--upgrade-from it begins on an older image, in which a household shared everything: after the
+upgrade it compares every record and file, looks for what has no owner yet, gives it to its
+owners with the documented commands, and goes on. Needs Docker, `npm ci` in app/frontend and
 `npx playwright install chromium`.
 """
 import argparse
@@ -165,11 +168,16 @@ print(json.dumps({"library": library, "tables": tables, "files": files, "session
 """
 
 
-# What an upgrade adds, with the number of rows it has then.
-NEW_TABLES = {
-    "community": {"community_entries": 6, "community_versions": 6, "pattern_owners": 0, "label_owners": 0, "community_adoptions": 0, "community_requests": 0},
-    "progress": {"project_parts": 0, "project_reminders": 0, "project_work": 0, "project_photos": 0, "project_record_ops": 0},
-}
+# Their browser scripts prepare the accounts in a step of its own, "earlier".
+EARLIER = ("community", "progress", "privacy")
+# Runs inside a container: what an upgrade has to leave as it was, as sorted rows of the columns that the older version had.
+OLD_ROWS = r"""
+import json, sqlite3, sys
+conn = sqlite3.connect("file:/data/recipes.db?mode=ro", uri=True)
+wanted = json.loads(sys.argv[1]) if sys.argv[1:] else {name: [column[1] for column in conn.execute(f'PRAGMA table_info("{name}")')]
+          for [name] in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'pattern_search%'")}
+print(json.dumps({name: [columns, sorted(json.dumps(row, default=repr) for row in conn.execute(f'SELECT {",".join(columns)} FROM "{name}"'))] for name, columns in wanted.items()}))
+"""
 
 
 def run(*command, check=True, **options):
@@ -181,11 +189,11 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
-    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the community and progress suites can begin with this older image")
+    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the privacy suite can begin with this older image")
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
@@ -201,8 +209,8 @@ def main():
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS")) and key != "TZ"}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
-    if options.upgrade_from and options.suite not in ("community", "progress"):
-        parser.error("--upgrade-from belongs to the community and progress suites")
+    if options.upgrade_from and options.suite != "privacy":
+        parser.error("--upgrade-from belongs to the privacy suite")
 
     def use(image):
         (work / "image.yml").write_text(f"services:\n  app:\n    image: {image}\n", encoding="utf-8")
@@ -218,7 +226,7 @@ def main():
 
     def browser(phase, port=None, name=None):
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
-                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
@@ -233,7 +241,16 @@ def main():
         return json.loads(run("docker", "exec", "-i", name, "python", "-", input=INVENTORY))
 
     def upgrade():
-        """A household on the older image, then the new one on the same volume, started three times."""
+        """A household on the older image, then the new one on the same volume, started three times. Then its records get their owners."""
+        def rows(columns=None):
+            return json.loads(run("docker", "exec", "-i", container, "python", "-", *([json.dumps(columns)] if columns else []), input=OLD_ROWS))
+
+        def command(*arguments, mapping=None, code=0):
+            result = subprocess.run(["docker", "exec", "-i", container, "python", "-m", "app.cli", *arguments], input=json.dumps(mapping) if mapping else "",
+                                    capture_output=True, text=True, encoding="utf-8")
+            assert result.returncode == code, result.stdout + result.stderr
+            return json.loads(result.stdout) if result.stdout else result.stderr
+
         use(options.upgrade_from)
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["upgraded_from"] = run("docker", "inspect", "-f", "{{.Image}}", container)
@@ -241,19 +258,35 @@ def main():
         run(*compose, "stop", "app", env=clean)   # the browser has left, and nothing is written any more
         run(*compose, "start", "app", env=clean)
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
-        before = look(container)
+        before, old = look(container), rows()
         use(options.image)
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         after = look(container)
-        different = {name for name in before["tables"] if before["tables"][name] != after["tables"][name]}
+        columns = {name: columns for name, (columns, _) in old.items()}
+        now = rows(columns)
+        different = {name for name in old if old[name][1] != now[name][1]}
         assert different == {"schema_migrations"} and before["files"] == after["files"] and before["library"] == after["library"], different
-        new = {name: count for name, (count, _) in after["tables"].items() if name not in before["tables"]}
-        assert new and new == {name: count for tables in NEW_TABLES.values() for name, count in tables.items() if name not in before["tables"]}, new
         for _ in range(2):
             run(*compose, "restart", env=clean)
             run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
             assert look(container) == after, "another start changed something"
-        evidence["upgrade"] = {"schema": [before["schema"], after["schema"]], "same_tables": len(before["tables"]) - 1, "same_files": len(before["files"]), "new_tables": new}
+        evidence["upgrade"] = {"schema": [before["schema"], after["schema"]], "same_tables": len(old) - 1, "same_files": len(before["files"])}
+        facts = json.loads((output / "facts.json").read_text("utf-8"))
+        log = run("docker", "logs", container) + subprocess.run(["docker", "logs", container], capture_output=True, text=True, encoding="utf-8").stderr
+        assert "ownership-report" in log and "quagga" not in log, "the log says that records wait, and no names"
+        browser("hidden")
+        evidence["ownership_report"] = command("ownership-report")
+        assert evidence["ownership_report"]["waiting"] == {"patterns": 2, "yarns": 0, "lots": 1, "shopping": 1, "projects": 0}, evidence["ownership_report"]
+        mapping = {"assign": {"privacy-owner": {"patterns": [facts["blanket"]], "lots": "rest"}, "ana": {"patterns": [facts["cowl"]]}, "ben": {"shopping": [facts["entry"]]}}}
+        held = look(container)
+        evidence["refused"] = command("assign-ownership", "-", "--apply", mapping=mapping, code=1)   # what ana holds of the wool ties it to her project
+        mapping["separate"] = True
+        trial = command("assign-ownership", "-", mapping=mapping)
+        assert look(container) == held, "a refusal or a trial changed something"
+        done = evidence["assigned"] = command("assign-ownership", "-", "--apply", mapping=mapping)
+        assert (trial["assigned"], trial["still_waiting"]) == (done["assigned"], done["still_waiting"]) and not any(done["still_waiting"].values()), done
+        command("assign-ownership", "-", "--apply", mapping=mapping, code=1)
+        browser("given")
 
     def restore_anew():
         """The backup that the browser took away, in a volume that was empty."""
@@ -411,7 +444,7 @@ networks:
             upgrade()
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
-        if options.suite in NEW_TABLES and not options.upgrade_from:
+        if options.suite in EARLIER and not options.upgrade_from:
             browser("earlier")
         browser("before")
         if options.suite == "household":
@@ -440,7 +473,7 @@ networks:
             evidence["exports"] = check_exports(output / "downloads", json.loads((output / "facts.json").read_text("utf-8")), lambda data: subprocess.run(
                 ["docker", "exec", "-i", container, "pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=data, capture_output=True, check=True).stdout.decode("utf-8"))
         browser("after")
-        if options.suite in NEW_TABLES:
+        if options.suite in ("community", "progress"):
             restore_anew()
         evidence["health"] = run("docker", "inspect", "-f", "{{.State.Health.Status}}", container)
         evidence["integrity_check"] = inside(

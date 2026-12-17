@@ -17,16 +17,18 @@ from app.review.routes import router as review_router
 from app.projects.routes import router as projects_router
 from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
-from app.core import config, features, foundation, limits, security, static
+from app import ownership
+from app.core import config, features, foundation, limits, security, static, visibility
 from app.ai import service as ai_service
 from app.backups import service as backups
 from app.db import upgrade
 from app.projects import revisions
-from app.recipes import importing, search, visibility
+from app.recipes import importing, search
 
 
 wire_services()
 upgrade.start(foundation.init_db)
+ownership.remind()
 catalog.reconcile()
 revisions.clear_staging()
 importing.recover()

@@ -43,7 +43,13 @@ def _open_session(conn, user_id: str, challenge: bool = False) -> str:
 
 
 def _about(user: dict) -> dict:
-    return {**_user_dict(user), "library": library.current()}
+    from app import ownership
+
+    about = {**_user_dict(user), "library": library.current()}
+    if user.get("is_admin"):   # that there are some, and nothing about them
+        with database() as conn:
+            about["records_waiting"] = ownership.waiting(conn)
+    return about
 
 
 def _signed_in(request: Request, token: str, user: dict) -> Response:

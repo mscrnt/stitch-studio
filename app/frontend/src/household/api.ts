@@ -13,7 +13,8 @@ export interface Account {
 }
 export interface Temporary { temporary_password: string; temporary_until: string }
 
-export interface Lost { path: string; problem: 'missing' | 'damaged' | 'unusable_name' }
+/** path: only the folder, because the names of files can be about somebody's pattern. */
+export interface Lost { path: string; problem: 'missing' | 'damaged' | 'unusable_name'; count: number }
 export interface Run {
   id: string; kind: 'manual' | 'scheduled'; status: 'running' | 'succeeded' | 'incomplete' | 'failed'; started_at: string; finished_at: string | null;
   captured_at: string | null; size: number; sha256: string; problem: string; file_name: string; available: boolean; removed: boolean; problems: Lost[]; problem_count: number;

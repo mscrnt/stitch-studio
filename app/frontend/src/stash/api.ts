@@ -1,4 +1,4 @@
-/** Household stock, project materials and the shopping list. Online only: none of this is kept on the device or sent later. */
+/** A person's stash, project materials and shopping list. Online only: none of this is kept on the device or sent later. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, isOver, isUnreachable, newId, request, upload } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
@@ -40,7 +40,10 @@ export interface Movement {
   id: string; kind: 'opening' | 'purchase' | 'adjustment' | 'consumption' | 'return' | 'reversal' | 'legacy';
   change: Amount; unit?: Unit; on_hand_after?: Amount; created_at: string; reason: string; note: string;
   actor?: string | null; price?: string | null; currency?: string;
-  project_use: boolean; project?: { id: string; name: string } | null; reversed?: boolean; can_reverse: boolean;
+  project_use: boolean;
+  /** Entered by somebody else, from the time when the stash was shared. */
+  earlier: boolean;
+  project?: { id: string; name: string } | null; reversed?: boolean; can_reverse: boolean;
 }
 export interface Match { item: Lot; checks: Record<string, 'same' | 'different' | 'missing'> }
 export interface Need {
@@ -49,9 +52,11 @@ export interface Need {
 }
 export interface Materials {
   project_id: string; ended: boolean; lots: { item: Lot; reserved: Amount; used: Amount }[]; needs: Need[];
+  /** Amounts of lots that are not the person's, from the time when the stash was shared. */
+  earlier: { unit: Unit; reserved: Amount; used: Amount }[];
 }
 export interface Entry {
-  id: string; name: string; quantity: Amount | null; unit: Unit; basis: Basis; note: string; checked: boolean; version: number; added_by: string;
+  id: string; name: string; quantity: Amount | null; unit: Unit; basis: Basis; note: string; checked: boolean; version: number;
   item: { id: string; name: string; colour: string; dye_lot: string; unit: Unit; archived_at: string | null } | null;
   project: { id: string; name: string } | null;
   received: { movement_id: string; quantity: Amount; unit: Unit; at: string } | null;

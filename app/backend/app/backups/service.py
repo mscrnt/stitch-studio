@@ -218,7 +218,7 @@ def _public(row) -> dict:
     summary = json.loads(row["summary_json"])
     return {**{key: row[key] for key in ("id", "kind", "status", "started_at", "finished_at", "captured_at", "size", "sha256", "problem", "file_name")},
             "available": row["status"] in ("succeeded", "incomplete") and _file(row) is not None, "removed": row["removed_at"] is not None,
-            "problems": summary.get("problems", []), "problem_count": summary.get("problem_count", 0)}
+            "problems": archive.without_names(summary.get("problems", [])), "problem_count": summary.get("problem_count", 0)}
 
 
 def overview(admin: dict = Depends(require_admin)):
@@ -279,7 +279,7 @@ def _look(path: Path, work: Path) -> dict:
         (work / "data").mkdir()
         return archive.preview(archive.read(path, work / "data"))
     except archive.Invalid as exc:
-        fail(422, f"backup_{exc.code}", str(exc))
+        fail(422, f"backup_{exc.code}", exc.reason)
     except (OSError, sqlite3.Error) as exc:
         fail(507, "no_space" if capture.code_of(exc) == "no_space" else "storage_error", "The backup could not be checked on this server")
 

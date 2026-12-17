@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 
 from app.auth.service import get_current_user
 from app.core import outbound, webdata
+from app.core.visibility import in_stash
 from app.inventory import barcodes, links, pictures, productpage, stock
 from app.inventory.service import public
 from app.inventory.stock import fail, now
@@ -37,10 +38,11 @@ def fetch(address: str, types: tuple[str, ...], limit: int) -> outbound.Answer:
 
 # ── Barcodes ─────────────────────────────────────────────────────────────────
 
-def same_barcode(conn, numbers: set[str]) -> list[str]:
-    """Lots whose barcode is one of these products, however it was written down. Lots in use come first."""
+def same_barcode(conn, user: dict, numbers: set[str]) -> list[str]:
+    """The person's lots whose barcode is one of these products, however it was written down. Lots in use come first."""
     return [row["id"] for row in conn.execute(
-        "SELECT id, barcode, barcode_type FROM inventory_items WHERE barcode <> '' ORDER BY archived_at IS NOT NULL, created_date DESC, id")
+        f"SELECT i.id, i.barcode, i.barcode_type FROM inventory_items i WHERE {in_stash('i')} AND i.barcode <> '' "
+        "ORDER BY i.archived_at IS NOT NULL, i.created_date DESC, i.id", (user["id"],))
         if numbers & {reading.number for reading in barcodes.readings(row["barcode"], row["barcode_type"])}]
 
 
@@ -50,7 +52,7 @@ def find_barcode(barcode: str = "", type: str = "", current_user: dict = Depends
         fail(400, "invalid_barcode", "These digits are not an EAN or UPC number")
     with database() as conn:
         return {"readings": [{"type": reading.type, "digits": reading.digits} for reading in found],
-                "matches": [public(conn, stock.lot(conn, item_id)) for item_id in same_barcode(conn, {reading.number for reading in found})]}
+                "matches": [public(conn, stock.lot(conn, current_user, item_id)) for item_id in same_barcode(conn, current_user, {reading.number for reading in found})]}
 
 
 # ── Reading a shop's page ────────────────────────────────────────────────────
@@ -85,10 +87,12 @@ def read_page(body: dict = Body(...), current_user: dict = Depends(get_current_u
     with database(write=True) as conn:
         numbers = {reading.number for choice in page["choices"] if choice.get("barcode")
                    for reading in barcodes.readings(choice["barcode"], choice["barcode_type"])}
-        linked = [row[0] for row in conn.execute("SELECT item_id FROM product_links WHERE url=? ORDER BY item_id", (asked,))]
-        known = list(dict.fromkeys([*same_barcode(conn, numbers), *linked]))[:20]
+        linked = [row[0] for row in conn.execute(
+            f"SELECT l.item_id FROM product_links l JOIN inventory_items i ON i.id=l.item_id WHERE l.url=? AND {in_stash('i')} ORDER BY l.item_id",
+            (asked, current_user["id"]))]
+        known = list(dict.fromkeys([*same_barcode(conn, current_user, numbers), *linked]))[:20]
         return {**page, "draft_id": _add_draft(conn, current_user, asked, page), "asked": asked,
-                "matches": [public(conn, stock.lot(conn, item_id)) for item_id in known]}
+                "matches": [public(conn, stock.lot(conn, current_user, item_id)) for item_id in known]}
 
 
 def read_picture(draft_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -137,7 +141,7 @@ def upload_picture(file: UploadFile = File(...), current_user: dict = Depends(ge
 def get_picture(name: str, current_user: dict = Depends(get_current_user)):
     with database() as conn:
         known = pictures.NAME.fullmatch(name) and (
-            conn.execute("SELECT 1 FROM inventory_items WHERE picture=?", (name,)).fetchone() or pictures.in_drafts(conn, current_user["id"], name))
+            conn.execute(f"SELECT 1 FROM inventory_items i WHERE i.picture=? AND {in_stash('i')}", (name, current_user["id"])).fetchone() or pictures.in_drafts(conn, current_user["id"], name))
     if not known or not (pictures.FOLDER / name).is_file():
         fail(404, "picture_not_found", "Picture not found")
     return FileResponse(pictures.FOLDER / name, media_type="image/jpeg", headers={"Cache-Control": "no-store"})

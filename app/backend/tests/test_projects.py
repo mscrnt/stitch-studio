@@ -160,11 +160,12 @@ class StorageCase(unittest.TestCase):
             return {name: [dict(row) for row in conn.execute(f'SELECT * FROM "{name}"')] for name in names}
 
     # What later upgrades add to every row of an older table.
-    ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None}, "sessions": {"failures": 0}}
+    ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},
+             "yarns": {"owner_id": None}, "inventory_items": {"owner_id": None}, "shopping_items": {"owner_id": None}, "recipe_pdf_migration_jobs": {"user_id": ""}}
 
     def assert_kept(self, after, before, table):
-        rows = [row for row in after[table] if row.get("key") != "library_id"]   # every library gets a name
-        self.assertEqual(rows, [{**row, **self.ADDED.get(table, {})} for row in before[table]], table)
+        rows, old = ([row for row in content[table] if row.get("key") != "library_id"] for content in (after, before))   # every library gets a name
+        self.assertEqual(rows, [{**row, **self.ADDED.get(table, {})} for row in old], table)
 
     def everything(self, path=None):
         """The whole schema and every row, independent of how SQLite lays out its pages."""
@@ -175,6 +176,16 @@ class StorageCase(unittest.TestCase):
     def library_files(self):
         return {path.relative_to(self.data): hashlib.sha256(path.read_bytes()).hexdigest()
                 for folder in ("recipes", "yarns") for path in sorted((self.data / folder).rglob("*")) if path.is_file()}
+
+    def hand_over(self, to="owner", **more):
+        """Records from before have no owner, and no account sees them. The person with the server says whose they are."""
+        result = self.python("-c", f"""
+import io, json, sys
+from app import cli
+sys.stdin = io.StringIO(json.dumps({({"assign": {to: "rest"}, **more})!r}))
+sys.exit(cli.main(['assign-ownership', '-', '--apply']))""")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout)
 
     def fail_to_start(self, failure, version="v0001_projects"):
         result = self.python("-c", textwrap.dedent(f"""
@@ -306,8 +317,17 @@ class ProjectTests(StorageCase):
         self.assertEqual(report["owner_assumed_by_inherited_rule"], ["old"])
         self.assertEqual([row["reason"] for row in report["progress_unassigned"]], ["owner_unknown"])
         self.assertEqual({row["value"] for row in state["project_counters"]}, {0})
-        self.assertEqual(state["project_sessions"][0]["user_id"], "owner")
-        self.assertEqual([(row["user_id"], row["data"]) for row in state["annotations"]], [("owner", "[1]")])
+        # The first version that knew owners gave all of this to the first administrator. That was never known, so it is taken back.
+        self.assertIsNone(state["project_sessions"][0]["user_id"])
+        self.assertEqual([(row["user_id"], row["data"]) for row in state["annotations"]], [("", "[1]")])
+        self.assertEqual(json.loads(state["schema_migrations"][-1]["report_json"])["waiting_for_an_owner"],
+                         {"patterns": 1, "projects": 1, "drawings": 1, "yarns": 0, "lots": 0, "shopping": 0})
+        self.start("""
+            owner = sign_in(TestClient(app))
+            for path in ('/api/projects', '/api/recipes', '/api/projects/old', '/api/recipes/bear'):
+                assert '"old"' not in owner.get(path).text and 'Bear' not in owner.get(path).text, path
+            assert owner.get('/api/projects/old').status_code == owner.get('/api/recipes/bear').status_code == 404
+        """)
 
     def test_an_upgrade_waits_for_nobody_and_overwrites_nobody(self):
         self.run_step(OWNERLESS)

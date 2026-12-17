@@ -330,9 +330,9 @@ class Records(Household):
     def test_everything_here_is_the_owners_alone(self):
         part, reminder, work = self.make("part", name="Secret part", position=1), self.make("reminder", note="Secret reminder", due_at=at()), self.work(0, 30, note="Secret work")
         photo = self.ok(self.photo(photo_with_place((600, 400)), caption="Secret photo"))["photos"][0]
+        theirs = self.project(self.pattern(client=self.ben), self.ben)["id"]
         before, files = self.everything(), blobs()
         mine = f"/api/projects/{self.id}"
-        theirs = self.project(self.recipe, self.ben)["id"]
         asked = set()
         for client in (self.ben, self.admin):
             for method, path, body in (
@@ -427,7 +427,7 @@ class Records(Household):
     def test_an_account_with_records_cannot_be_deleted(self):
         user = self.ok(self.admin.post("/api/admin/users", json={"username": "cleo", "password": "a-disposable-password"}))["id"]
         cleo = self.sign_in("/api/auth/login", "cleo")
-        project = self.project(self.recipe, cleo)["id"]
+        project = self.project(self.pattern(client=cleo), cleo)["id"]
         photo = self.ok(self.photo(client=cleo, project=project))["photos"][0]
         self.ok(self.admin.put(f"/api/admin/users/{user}", json={"active": False}))
         self.refused(self.admin.delete(f"/api/admin/users/{user}"), 409, "has_history")

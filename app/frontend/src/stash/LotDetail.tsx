@@ -64,6 +64,7 @@ function Entry({ entry, lot, onUndo, t, language }: { entry: Movement; lot: Lot;
         {entry.project && `: ${entry.project.name}`}
         {entry.reason && entry.reason !== 'migration' && entry.kind !== 'legacy' && ` — ${entry.reason}`}
         {entry.note && ` — ${entry.note}`}
+        {entry.earlier && ` — ${t('moveEarlier')}`}
         {entry.price && ` — ${money(entry.price, entry.currency ?? '', language)}`}
         <small>{formatDate(entry.created_at, language)}{entry.actor && ` · ${entry.actor}`}{entry.reversed && ` · ${t('moveUndone')}`}</small>
       </span>
@@ -115,7 +116,7 @@ function Matches({ lot, onOpen }: { lot: Lot; onOpen: (id: string) => void }) {
   );
 }
 
-/** The shop's page, and what it said on one day. That is kept apart from what the household recorded itself. */
+/** The shop's page, and what it said on one day. That is kept apart from what the person recorded. */
 function ProductPage({ product: { url, read_at, page }, t, language }: { product: NonNullable<Lot['product']>; t: Translate; language: string }) {
   const said = [page.name, page.variant, page.sku].filter(Boolean).join(' · ');
   return (

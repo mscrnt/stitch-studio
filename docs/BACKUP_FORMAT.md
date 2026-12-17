@@ -16,12 +16,17 @@ compression, so a checker never has to unpack anything that could grow.
 | `files/recipes/…`, `files/yarns/…` | Pattern pages and yarn pictures as the app works with them |
 | `files/revisions/blobs/…` | Every original, every pattern version and every progress photo in two sizes, named after its SHA-256 hash |
 | `files/stock/…` | Pictures in the stash, named after their hash |
-| `files/branding/…` | The household's own icon |
+| `files/branding/…` | The installation's own icon |
 
-The database holds the Community catalog with all its versions and terms, and whose the personal copies are. After a
-restore they are private again, and the app does not add or change anything in the catalog that is already there.
+**It holds everybody's data**, whoever makes it: all patterns, projects, notes, photos and stashes, and whose each of them is. After a
+restore each person has their own again. Administrators can make and download it, so they can read in the file what the app does not show them.
 
-It also holds the parts, reminders, working times and photos of every project (since schema version 7). A backup from before that has none of
+It also holds the Community catalog with all its versions and terms. The app does not add or change anything in the catalog that is already there.
+
+A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
+[somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
+
+There are also the parts, reminders, working times and photos of every project (since schema version 7). A backup from before that has none of
 them and can still be restored; the first start adds the empty tables. A timer that was running is not in a backup, because
 only the browser knows about it.
 
@@ -39,7 +44,7 @@ copied under the same locks that every change takes.
 | `schema_version` | The database version |
 | `database` | `path`, `size` and `sha256` of the database |
 | `files` | `path` (below `files/`), `size` and `sha256` of every file |
-| `problems` | Files that the library itself had already lost: `path` and `missing`, `damaged` or `unusable_name`. Empty for a complete backup |
+| `problems` | Files that the library itself had already lost: `path` and `missing`, `damaged` or `unusable_name`. Empty for a complete backup. The app only says how many of which folder, because names of files can be somebody's. `python -m app.cli check-backup` on the server lists them |
 | `included`, `excluded` | The two lists below, as words |
 
 ## Left out

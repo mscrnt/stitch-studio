@@ -858,6 +858,8 @@ async def _run_ai_text_job(job_id: str) -> None:
                 failure_status = "blocked_auth"
             elif detail == "ai_disabled":
                 failure_status = "interrupted"
+        if detail in {"approval_required", "connection_changed"} and cg_connection.status().get("owner_id", row["requester_id"]) != row["requester_id"]:
+            failure_status, detail = "failed", "owner_required"   # whoever could approve it does not see this pattern
         if not _ai_job_cancelled(job_id):
             _update_ai_job(
                 job_id,
@@ -955,7 +957,9 @@ async def create_recipe_text_job(
             if status not in {"blocked_auth", "blocked_usage"}:
                 status = "queued"
         else:
-            status = "awaiting_approval"
+            # Every run has to be approved by the person whose ChatGPT account it uses, and that person does not see other people's patterns.
+            conn.close()
+            raise HTTPException(status_code=403, detail="owner_required")
     conn.execute(
         "INSERT INTO ai_text_jobs (id,recipe_id,recipe_title,status,progress_stage,language,provider,model,generated_by,created_at) "
         "VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -1033,7 +1037,7 @@ async def approve_subscription_job(job_id: str, data: dict = Body(default={}), c
 
 
 def get_work_queue(current_user: dict = Depends(get_current_user)):
-    from app.recipes.visibility import in_library
+    from app.core.visibility import in_library
 
     conn = get_db()
     _cleanup_stale_import_queue(conn)
@@ -1047,7 +1051,7 @@ def get_work_queue(current_user: dict = Depends(get_current_user)):
     import_rows = conn.execute(
         "SELECT iq.recipe_id, iq.group_name, r.title, r.file_type "
         "FROM import_queue iq JOIN recipes r ON r.id=iq.recipe_id "
-        "WHERE iq.status='staged' AND iq.user_id IN (?, '') ORDER BY iq.rowid", (current_user["id"],)
+        "WHERE iq.status='staged' AND iq.user_id=? ORDER BY iq.rowid", (current_user["id"],)
     ).fetchall()
     ai_jobs = []
     current_subscription = cg_connection.status()

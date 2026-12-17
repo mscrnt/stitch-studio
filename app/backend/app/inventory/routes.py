@@ -1,4 +1,4 @@
-"""Routes for household stock, project materials and the shopping list."""
+"""Routes for stock, project materials and the shopping list."""
 from fastapi import APIRouter
 
 from app.inventory import materials, products, service, shopping

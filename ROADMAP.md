@@ -1,7 +1,10 @@
 # Roadmap
 
-Target: Christmas-ready P0 on December 25, 2026. Dates below are targets, not
-completion claims. Codex coordinates and reviews; Claude implements. Current
+Release target: **0.1.0**, with the owner-expanded scope in
+[RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Installation is deferred until the
+versioned release is prepared and reviewed. Earlier dates below are historical
+targets, not completion claims or deadlines for the expanded scope.
+Codex coordinates and reviews; Claude implements. Current
 requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and checkpoints are kept outside the repository.
 
 | Ticket | Priority | Complete vertical slice | Dependencies | Target | State |
@@ -17,24 +20,26 @@ requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and chec
 | ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Complete: 87c74ba (combined with ST-007) |
 | ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Complete: dcaf8e7; one correction round |
 | ST-009A | P0 original scope | Private project components, progress photos, working-time timer and in-app reminders | ST-008A; after ST-009 preparation commit | Before final acceptance | Complete: 622524b; ADR-013 |
-| ST-009C | P0 owner change | Personal patterns, inventory, tools and shopping; owner isolation, migration and private defaults | ST-009A | Before real household data | Specified; next product slice |
+| ST-009C | 0.1.0 | Personal patterns, inventory, tools and shopping; owner isolation, migration and private defaults | ST-009A | Before real household data | Revision 2 reviewed; awaiting local finalization |
+| ST-111 | 0.1.0 | Canonical product version, prerelease identity, consistent app/OCI/package metadata and immutable release promotion | ST-009C | Before named release | Specified |
 | ST-110 | P0 owner addition | Optional read-only guest browsing, independent public Community policy, open/invite/approval registration | ST-009C, ST-006 | Before social public access | Specified; guest access off and invite-only by default |
 | ST-107 | P0 owner addition | Explicit resource sharing, opt-in profiles, project-photo timeline, likes/comments and following; author-selected Public visibility | ST-009C, ST-110 | After ownership/access controls | Specified; not implemented |
+| ST-112 | 0.1.0 | Attributed remixes of Community/shared patterns; user submissions, private review queue and approved Community publication | ST-009C, ST-107, ST-110 | After explicit sharing | Specified; not implemented |
 | ST-009B | P0 original scope | Row/step crafting views, bookmarks, project full screen, abbreviation lookup, counting keys/wake lock, Home shopping and menu preferences | ST-009C | Before final acceptance | Queued after owner social slice |
-| ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and final household acceptance | ST-009A/B/C, ST-110, ST-107 | Dec 24–25 | Interim packaging prepared; acceptance after remaining product/device work |
-| ST-108 | P1 | Private per-user yarn barcode reference, reviewed CSV import and editable scan suggestions; invented fixtures only | ST-004A, ST-006, ST-009C, ST-009 | Post-core inventory feature | Reviewed backlog; no real data in Git/image |
-| ST-101 | P1 | Native pattern reader from source-linked structured drafts: sizes, sections, rows/repeats, supported written/chart parsing and deterministic QA | ST-009 | After P0 | Specified; not integrated |
-| ST-102 | P1 | Optional local/remote provider adapters, OCR/vision conversion drafts, privacy consent, bounded correction and AI-outage resilience | ST-101 | After P0 | Local-model private feasibility trial only; not integrated |
+| ST-009 | 0.1.0 final | Release candidate, restore rehearsal, owner walkthrough and final acceptance | All 0.1.0 slices in RELEASE_PLAN.md | After product/device work | Interim packaging prepared; final release pending |
+| ST-108 | 0.1.0 | Shared approved barcode catalog; private user submissions/corrections, admin review and runtime baseline import | ST-004A, ST-006, ST-009C | After ownership and crafting | Specified; no real data in Git/image |
+| ST-101 | 0.1.0 | Native pattern reader from source-linked structured drafts: sizes, sections, rows/repeats, supported written/chart parsing and deterministic QA | ST-009B/C | Before final release | Specified; not integrated |
+| ST-102 | 0.1.0 | Optional local/remote provider adapters, OCR/vision conversion drafts, privacy consent, bounded correction and AI-outage resilience | ST-101 contract | Before final release | Local-model private feasibility trial only; not integrated |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
-| ST-105 | P1 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006 | After P0 | Planned |
-| ST-106 | P1 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable core, ST-004A | After core release | Feasibility recorded; no iOS build yet |
+| ST-105 | 0.1.0 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006, ST-110 | Before final release | Specified; not implemented |
+| ST-106 | 0.1.0 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable 0.1.0 web/API candidate, ST-004A | Before final release | Feasibility recorded; no iOS build yet |
 | ST-109 | P1 optional | Opt-in voice counting and spoken instructions with permission, privacy and offline-capability review | ST-009B, stable input/session guards | After core release | Backlog; original optional capability |
 | ST-201 | P2 | Revisioned structured editor, terminology-aware exports and printable PDFs | ST-101 | After P1 | Planned |
 | ST-202 | P2 | Deterministic image/colorwork chart conversion, gauge/palette/yarn mapping and supported-technique exports | ST-201 | After P1 | Planned |
 | ST-203 | P2 | Optional ComfyUI concept art/branding and explicitly labeled generated imagery | ST-102 | After P1 | Planned |
-| ST-301 | P3 | CrochetPARADE/Remesher engine adapter evaluation, license review and known-good/incorrect benchmark | ST-101 | Experimental | Planned; not integrated |
-| ST-302 | P3 | View attached/imported 3D models, mesh inspection/preparation, supported model exports and construction viewer | ST-301 for conversion; standalone model viewer independent | Experimental | Planned |
+| ST-301 | 0.1.0 supported subset | CrochetPARADE/Remesher adapter review, actual supported conversion path and known-good/incorrect benchmark | ST-101 | Before final release | Specified; not integrated |
+| ST-302 | 0.1.0 supported subset | Interactive imported/generated 3D models, mesh inspection/preparation and supported exports | ST-301 for conversion; standalone viewer independent | Before final release | Specified; not integrated |
 | ST-303 | P3 | Simulation diagnostics/geometry comparison, bounded correction and physical sample records | ST-302 | Experimental | Planned |
 
 Each ticket receives a concrete acceptance specification before assignment.
@@ -52,5 +57,5 @@ explicit work, not capabilities established by the foundation smoke test.
 
 The commits were made again on 2026-12-16, before the first push: docs/COMMIT_IDS.md has the
 first and the final IDs, and this table the final ones. The owner authorized publishing the
-sources and an interim image. Until ST-009C is done, the pattern library, the stock and the
-shopping list are shared by everybody with an account, so no real household data belongs in it yet.
+sources and an interim image. Images from before ST-009C (database version 7 and older) let everybody
+with an account use one pattern library, stock and shopping list, so no real data belongs in those.

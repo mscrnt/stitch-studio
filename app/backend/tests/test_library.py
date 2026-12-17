@@ -53,6 +53,7 @@ class LibraryTests(StorageCase):
         self.assertEqual(self.dump(), after)
         self.assertEqual(self.library_files(), files)
 
+        self.hand_over()
         self.start("""
             from app.recipes import search
             owner = sign_in(TestClient(app))
@@ -92,6 +93,7 @@ class LibraryTests(StorageCase):
             conn.close()
         """.replace("\n            ", "\n"))
         self.start()
+        self.hand_over()
         folders = {name: self.data / "recipes" / name for name in ("after", "before")}
         expected = {name: [(file, hashlib.sha256((folder / path).read_bytes()).hexdigest()) for file, path in
                            (("b.png", ".originals/b.png"), ("a.png", "a.png"), ("c.png", "c.png"))] for name, folder in folders.items()}

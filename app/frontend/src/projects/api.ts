@@ -172,6 +172,7 @@ export const createProject = (data: {
 /** `library`: of the project on screen, whose version this is. */
 export const updateProject = (id: string, data: { version: number; name?: string; status?: ProjectStatus }, library?: string) =>
   request<Project>('PUT', at(id), data, undefined, library);
+export const deleteProject = (id: string) => request<unknown>('DELETE', at(id), undefined, 60_000);
 export const renderPages = (id: string, lasting = false) => request<Project>('POST', `${at(id)}/render-pages`, undefined, undefined, undefined, lasting);
 export const adoptEarlierProgress = (id: string) => request<Project>('POST', `${at(id)}/earlier-progress`);
 export const addCounter = (id: string, key: string, label: string) =>

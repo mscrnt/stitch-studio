@@ -1,7 +1,7 @@
 # Security and privacy policy
 
 Stitch Studio is under development and is not approved for public exposure.
-Default deployment is private household access behind HTTPS/VPN as appropriate.
+Default deployment is private access behind HTTPS/VPN as appropriate.
 The owner's credentials and private patterns are never testing fixtures.
 
 Required release controls: authenticated sessions and backend authorization;
@@ -17,12 +17,20 @@ to exactly the address it checked, checks each redirect again, and limits time a
 It sends no cookies, credentials or stock data. A page's text is data: it is parsed with
 a depth limit, shown as suggestions, and its picture is redrawn before it is stored.
 
+Every pattern, yarn, lot, purchase, tool, shopping entry, project, photo and waiting import belongs to one account, and the server decides from the
+signed-in account, never from a field of the request, what may be read or written. One module, `app/core/visibility.py`, says which records those are, and lists, pages, files,
+searches, labels, counts, exports, jobs and barcode lookups use it. What is somebody else's gives the same answer as what does not exist. Rules in the
+database itself refuse a record without an owner, a change of owner, and a link between records of two people. Administrators have no exception. In the list of actions they see
+accounts, backups and the Community catalog of others, and no more. The log view takes every line apart and shows only what it knows to be about the server
+(`app/admin/log_view.py`); everything else is left out with a note. The files themselves are for whoever runs the server. Records without a known owner are shown to nobody; only commands on the server list their ids and give them to
+somebody. Whoever can read the data folder or a backup can read everything.
+
 An imported file is untrusted. It is checked by its content, waits where only the person who
 brought it can see it, and is stored under its hash, never under its own name. A web page is kept
 as it arrived but never served as a page: the app shows only text taken from it, and hands the
 file out as a plain download. Markdown is shown without HTML or remote pictures. Exports hold
 one pattern, or one project of the person asking; administrators cannot see,
-change, delete or export other people's projects, and get the same answer as for a project that does not exist. The database, accounts and settings are never part of them.
+change, delete or export other people's patterns or projects, and get the same answer as for a project that does not exist. The database, accounts and settings are never part of them.
 
 Keep `.env`, `.secrets`, runtime data, local handoff state and generated artifacts
 out of commits and build contexts. Preserve existing ignore rules. Never print

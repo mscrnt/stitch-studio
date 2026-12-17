@@ -134,7 +134,7 @@ export default function MaterialsPanel({ projectId, stamp }: { projectId: string
       {error && <p className="project-error" role="alert">{error}</p>}
       {note && <p className="project-note" role="status">{note}</p>}
       {state?.ended && <p className="project-note">{t('materialsEnded')}</p>}
-      {state && !state.lots.length && <p className="project-hint">{t('materialsNone')}</p>}
+      {state && !state.lots.length && !state.earlier.length && <p className="project-hint">{t('materialsNone')}</p>}
       {state?.lots.map(held => (
         <article key={held.item.id} className="material" data-material={held.item.id}>
           <strong>{describe(held.item, t)}</strong>
@@ -152,6 +152,7 @@ export default function MaterialsPanel({ projectId, stamp }: { projectId: string
           </div>
         </article>
       ))}
+      {state?.earlier.map(({ unit, reserved, used }) => <p key={unit} className="project-note" data-earlier={unit}>{fill(t('materialsEarlier'), { held: name(reserved, unit), used: name(used, unit) })}</p>)}
       <div className="lot-actions">
         {!state?.ended && <button type="button" className="project-button" disabled={!online || !state} onClick={() => setOpen({ action: 'hold' })}><Link2 size={16} /> {t('material_hold')}</button>}
         <button type="button" className="project-button" disabled={!online || !state} onClick={() => setOpen({ action: 'use' })}><Plus size={16} /> {t('material_use')}</button>
@@ -186,8 +187,11 @@ export default function MaterialsPanel({ projectId, stamp }: { projectId: string
 
 /** What ending the project will do to its material, or an empty text when there is nothing to say. */
 export async function endingText(projectId: string, status: string, t: (key: string) => string, language: string): Promise<string> {
-  const { lots } = await loadMaterials(projectId);
-  const list = lots.filter(held => Number(held.reserved) > 0).map(held => `• ${describe(held.item, t)}: ${amount(held.reserved, held.item.unit, t, language)}`);
-  const used = lots.some(held => Number(held.used) > 0);
+  const { lots, earlier } = await loadMaterials(projectId);
+  const list = [
+    ...lots.filter(held => Number(held.reserved) > 0).map(held => `• ${describe(held.item, t)}: ${amount(held.reserved, held.item.unit, t, language)}`),
+    ...earlier.filter(held => Number(held.reserved) > 0).map(held => `• ${amount(held.reserved, held.unit, t, language)}`),
+  ];
+  const used = [...lots, ...earlier].some(held => Number(held.used) > 0);
   return [list.length && `${t('endingReleases')}\n${list.join('\n')}`, status === 'frogged' && used && t('endingFrogged')].filter(Boolean).join('\n\n');
 }

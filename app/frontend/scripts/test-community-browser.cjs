@@ -1,6 +1,6 @@
 // Community patterns in a real browser: looking around, taking a copy that nobody else sees, working with it, and looking
-// after the catalog. Started by scripts/smoke_compose.py --suite community, which owns the disposable server. It can begin
-// with an older image and upgrade it ("earlier" runs there), recreates the container before "after", and restores the
+// after the catalog. Started by scripts/smoke_compose.py --suite community, which owns the disposable server. It prepares the
+// accounts in "earlier", recreates the container before "after", and restores the
 // backup of that phase into an empty volume for "restored".
 //   node scripts/test-community-browser.cjs <earlier|before|after|restored> <base url> <fixture.pdf> <output dir>
 // COMMUNITY_STEPS=text runs only the steps of "before" whose name has that text, after the first one.
@@ -68,7 +68,9 @@ const card = (page, entry) => page.locator(`.community-card[data-entry="${entry}
 const box = page => page.locator('.project-dialog[role=dialog]:not([inert])').last();
 const submit = page => box(page).locator('footer button[type=submit]');
 const closeBox = async page => { await box(page).locator('header .project-icon-button').click(); await page.locator('.project-dialog').waitFor({ state: 'detached' }); };
-const copies = async page => (await api(page, 'GET', '/api/recipes?per_page=200')).recipes.filter(item => item.personal);
+// The PDF that everybody has already is called like one of the starters. A copy of a starter is a text.
+const copies = async page => (await api(page, 'GET', '/api/recipes?per_page=200')).recipes.filter(item => item.file_type === 'text');
+const copyCards = page => page.locator('.recipe-card').filter({ has: page.locator('.recipe-type-badge', { hasText: 'TXT' }) });
 const focused = page => page.evaluate(() => { const at = document.activeElement; return `${at.tagName} ${at.className} ${at.dataset.entry ?? ''}`.trim(); });
 
 /** By the menu, and not by the place that was saved last. */
@@ -97,20 +99,25 @@ async function measured(page, label, phone, besides = '') {
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
 }
 
-// ── On the version before, if there is one ─────────────────────────────────
+// ── The accounts ───────────────────────────────────────────────────────────
 
 async function earlier(browser) {
   const page = await open(browser);
-  await step('a household with a pattern that everybody sees', async () => {
+  await step('three people who each have a pattern of their own already', async () => {
     await setUp(page, owner);
     await page.locator('.login-btn').click();
     await page.locator('.app-shell').waitFor();
     for (const who of [ana, ben]) await addMember(page, base, who);
-    const made = await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
-      title: 'Single Crochet Mug Rug', tags: 'household', categories: 'Home', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
-    assert(made.ok(), await made.text());
+    const pattern = async one => {
+      const made = await one.request.post(`${base}/api/recipes`, { headers: await token(one.context()), multipart: {
+        title: 'Single Crochet Mug Rug', tags: 'market', categories: 'Home', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
+      assert(made.ok(), await made.text());
+      return (await made.json()).id;
+    };
+    await pattern(page);
+    await pattern(await open(browser, ben));
     const member = await open(browser, ana);
-    const project = await api(member, 'POST', '/api/projects', { recipe_id: (await made.json()).id, name: 'An older project', status: 'active', creation_key: crypto.randomUUID() });
+    const project = await api(member, 'POST', '/api/projects', { recipe_id: await pattern(member), name: 'An older project', status: 'active', creation_key: crypto.randomUUID() });
     await api(member, 'POST', `/api/projects/${project.id}/counter-events`, { event_id: crypto.randomUUID(), kind: 'delta', counter: 'row', delta: 7 });
   });
 }
@@ -123,10 +130,10 @@ async function before(browser) {
   const page = await open(browser, ana);
   const other = await open(browser, ben);
 
-  await step('nobody got a copy by itself, and the household pattern is there for everybody', async () => {
+  await step('nobody got a copy by itself', async () => {
     for (const who of [admin, page, other]) {
       const { recipes } = await api(who, 'GET', '/api/recipes');
-      assert.deepEqual(recipes.map(item => [item.title, item.personal]), [['Single Crochet Mug Rug', false]]);
+      assert.deepEqual(recipes.map(item => [item.title, item.file_type]), [['Single Crochet Mug Rug', 'pdf']]);
     }
   });
 
@@ -276,7 +283,7 @@ async function before(browser) {
     await page.locator('.viewer-sidebar .meta-pill', { hasText: 'surprise for ben' }).waitFor();
 
     await page.locator('.viewer-back:visible').click();
-    await page.locator('.recipe-card', { hasText: 'Only you' }).first().waitFor();
+    await copyCards(page).first().waitFor();
     assert.equal(await page.locator('.recipe-card').count(), 3);
     await measured(page, 'the library', false);
     await shot(page, 'desktop-08-library');
@@ -294,15 +301,15 @@ async function before(browser) {
         const [hidden, missing] = await Promise.all([facts.rug, 'never-there'].map(id => send(who, method, `/api/recipes/${id}${url}`, method === 'GET' ? undefined : {})));
         assert.deepEqual([hidden.status(), await hidden.text()], [404, await missing.text()], `${name}: ${method} ${url}`);
       }
-      const { recipes: [shared] } = await api(who, 'GET', '/api/recipes');
-      const mixed = await send(who, 'PUT', '/api/recipes/bulk-update', { ids: [shared.id, facts.rug], tags: ['bulk'], categories: [] });
+      const { recipes: [own] } = await api(who, 'GET', '/api/recipes');
+      const mixed = await send(who, 'PUT', '/api/recipes/bulk-update', { ids: [own.id, facts.rug], tags: ['bulk'], categories: [] });
       assert.deepEqual([mixed.status(), (await mixed.json()).detail.recipe_ids], [404, [facts.rug]], name);
-      assert(!(await api(who, 'GET', `/api/recipes/${shared.id}`)).tags.includes('bulk'), 'all of them or none');
+      assert(!(await api(who, 'GET', `/api/recipes/${own.id}`)).tags.includes('bulk'), 'all of them or none');
     }
   });
 
   await step('a project from the copy: kept on the device, worked on without a connection, sent once', async () => {
-    await page.locator('.recipe-card', { hasText: 'Only you' }).filter({ hasText: /mug rug/i }).click();
+    await copyCards(page).filter({ hasText: /mug rug/i }).click();
     await page.locator('.ps-btn--start:visible').click();
     await page.locator('.project-dialog input').first().fill('Rugs for the market');
     await page.locator('.project-dialog button[type=submit]').click();
@@ -523,10 +530,10 @@ async function before(browser) {
     // The copy and the library on a phone.
     await small.reload();
     await small.locator('.mobile-nav-item-main[aria-label="Patterns"]').click();
-    await small.locator('.recipe-card', { hasText: 'Only you' }).first().waitFor();
+    await copyCards(small).first().waitFor();
     await measured(small, 'phone library', true);
     await shot(small, 'phone-library');
-    await small.locator('.recipe-card', { hasText: /mug rug/i }).filter({ hasText: 'Only you' }).click();
+    await copyCards(small).filter({ hasText: /mug rug/i }).click();
     await small.locator('.viewer').waitFor();
     await small.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'info' })));
     await small.locator('.mobile-panel--info .copy-origin').waitFor();

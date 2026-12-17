@@ -50,7 +50,7 @@ Use the private window for `robin` from here on, and the first window for yourse
 | Do | What you should see |
 |---|---|
 | **Community** in the menu, then open the mug rug | The whole pattern, its terms and **Not physically tested**: nobody has made it from this text yet |
-| **Add to my library**, then **Open my copy** | The pattern, marked **Only you** |
+| **Add to my library**, then **Open my copy** | The pattern, in your library |
 | **Text actions** (the three dots) **→ Edit**. Change a line, then **Save Changes** | Your text. The one in Community is unchanged |
 | As `robin`: **Patterns** | Your copy is not there |
 | **Start project**, give it a name, then **Start project** | The project with its own counters. It keeps the pattern as it is now |
@@ -86,7 +86,7 @@ Open your project. On a phone, choose **Progress**. On a computer, scroll down b
 | Do | What you should see |
 |---|---|
 | **Add something → Import pattern → Paste text**. Paste two lines, then **Look at it first** | A preview where you can correct the name and details. `robin` does not see it yet |
-| **Save & next**. Do the same under **Files → Select files** with a PDF that `robin` may see, and **Start import** | Both are in **Patterns**, for both people. Only copies from Community are private |
+| **Save & next**. Do the same under **Files → Select files** with a PDF of your own, and **Start import** | Both are in **Patterns**. As `robin`, they are not |
 | On the PDF's page: **Export → Original PDF, exactly as it arrived** | The same file that you added |
 
 A web address can be read too, if its page is public. Pages behind a login or payment are refused.
@@ -95,8 +95,8 @@ A web address can be read too, if its page is public. Pages behind a login or pa
 
 | Do | What you should see |
 |---|---|
-| **Stash → Add to stash**: an invented yarn with a dye lot, two skeins, and the barcode `2012345678903` | One entry, for both people |
-| In your project, under **Materials**: **Hold material**, one skein | The stash says one held and one available. `robin` sees that it is held, but not for which project |
+| **Stash → Add to stash**: an invented yarn with a dye lot, two skeins, and the barcode `2012345678903` | One entry. `robin`'s stash stays empty |
+| In your project, under **Materials**: **Hold material**, one skein | The stash says one held and one available |
 | **Stash → Shopping list → Add an entry**, with a quantity. Then **Received**: choose your yarn, say how much came, and **Add to the stash** | Only now does the stash grow |
 | **Stash → Scan barcode → Or type the number**, with the number above | Your yarn is found. Scanning alone never changes the stock |
 | **Scan barcode → Use the camera**, with the barcode of something in the house | The number is read, and the camera goes off. A number the app has not seen says nothing about the product, so you fill that in |
@@ -105,7 +105,7 @@ A web address can be read too, if its page is public. Pages behind a login or pa
 
 | Do | What you should see |
 |---|---|
-| As `robin`: open the PDF pattern, then **Edit pattern**, and type a note without saving it | |
+| As `robin`: import a short text under **Paste text** and open it, then **Edit pattern**, and type a note without saving it | |
 | As administrator: **User Management → Manage** at `robin`, then **Reset password** | A new **Temporary password** |
 | Back at `robin`'s window, after a few seconds | **Your sign-in has ended**, with the note still there |
 | **Sign in again**, choose a new password, then **Save Changes** | The same window and note, now saved. Had somebody else signed in, nothing of `robin`'s would be there |

@@ -1,4 +1,4 @@
-// The household stash, project materials, shopping list and calculators in a real browser against the built container.
+// The stash, project materials, shopping list and calculators in a real browser against the built container.
 // Started by scripts/smoke_compose.py --suite stock, which owns the disposable server and recreates it between the phases.
 //   node scripts/test-stock-browser.cjs <before|after> <base url> <pdf fixture> <output dir>
 const assert = require('node:assert/strict');
@@ -493,23 +493,20 @@ async function after(browser) {
     await shot(page, 'phone-09-yarn');
   });
 
-  await step('the household sees amounts, never the project', async () => {
+  await step('somebody else has a stash of their own, and learns nothing of this one', async () => {
     other = await open(browser, member);
     await stash(other);
-    await lotCard(other, 'A17').click();
-    const detail = dialog(other, 'Sea Cotton');
-    await levels(detail, '5.25 skeins', '9.25 skeins', '4 skeins');
-    await detail.locator('.lot-entry', { hasText: 'Used in a project' }).first().waitFor();
     await shot(other, 'desktop-15-other-person');
+    assert.equal(await other.locator('.lot-card[data-lot]').count(), 0);
     const seen = [];
-    for (const url of ['/api/inventory', `/api/inventory/${ids.lot}`, `/api/inventory/${ids.lot}/log`, '/api/shopping', '/api/shopping/export.csv',
-      '/api/inventory/export.csv', '/api/stats', '/api/projects']) {
+    for (const url of ['/api/inventory', '/api/shopping', '/api/shopping/export.csv', '/api/inventory/export.csv', '/api/stats', '/api/projects', '/api/yarns']) {
       const answer = await other.request.get(base + url);
       assert.equal(answer.status(), 200, url);
       seen.push(await answer.text());
     }
     const all = seen.join('\n');
-    for (const secret of ['Blue blanket', 'Green blanket', ids['Blue blanket'], ids['Green blanket']]) assert(!all.includes(secret), `${secret} is private`);
+    for (const secret of ['Sea Cotton', 'A17', ids.lot, 'Blue blanket', 'Green blanket', ids['Blue blanket'], ids['Green blanket']]) assert(!all.includes(secret), `${secret} is private`);
+    for (const url of ['', '/log', '/matches']) assert.equal((await other.request.get(`${base}/api/inventory/${ids.lot}${url}`)).status(), 404, url);
     const mine = `/api/projects/${ids['Blue blanket']}`;
     // Each request is valid in itself, so that only the owner check can refuse it.
     const id = { operation_id: 'intruder-operation-1' };

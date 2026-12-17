@@ -32,7 +32,7 @@ class ProductTests(StorageCase):
         for table in set(before[1]) - {"inventory_items", "schema_migrations", "sqlite_sequence"}:
             self.assert_kept(after, before[1], table)
         for old, new in zip(before[1]["inventory_items"], after["inventory_items"], strict=True):
-            self.assertEqual(new, {**old, "barcode_type": "", "picture": ""})
+            self.assertEqual(new, {**old, "barcode_type": "", "picture": "", "owner_id": None})
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual(after["schema_migrations"][:2], before[1]["schema_migrations"])
         [snapshot] = (self.data / "backups").glob("before-v0003-*.db")
@@ -40,6 +40,7 @@ class ProductTests(StorageCase):
         self.start()
         self.assertEqual(self.dump(), after)
         self.assertEqual(self.library_files(), files)
+        self.hand_over()
         self.start("""
             owner = sign_in(TestClient(app))
             [found] = owner.get('/api/inventory/barcode', params={'barcode': '0036000291452'}).json()['matches']

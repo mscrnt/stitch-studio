@@ -49,6 +49,8 @@ interface ProjectBase {
   updated_at: string;
   section: string;
   page: number;
+  /** False: the project is from the time when patterns were shared, and its pattern is not in the person's library. Copies from before do not say. */
+  pattern_available?: boolean;
 }
 
 // ── Parts, reminders, working time and photos ──

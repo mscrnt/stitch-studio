@@ -21,17 +21,17 @@ from anyio import from_thread
 from fastapi import BackgroundTasks, Body, Depends, File, Form, UploadFile
 
 from app.auth.service import get_current_user
-from app.core import outbound, webdata
+from app.core import outbound, visibility, webdata
 from app.core.foundation import MAX_IMAGE_BYTES, MAX_PDF_BYTES, MAX_TEXT_BYTES, _log_user_action, _validate_file_magic
 from app.core.paths import DATA_DIR
+from app.core.visibility import in_library
 from app.inventory import pictures
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, fail
 from app.projects.service import _fields, _text, database
 from app.recipes import details, originals, search, texts, webpage
 from app.recipes import files as library
-from app.recipes.repository import _get_recipe_full, _save_cats_tags, _unique_recipe_dir
-from app.recipes.visibility import in_library
+from app.recipes.repository import _get_recipe_full, _new_recipe_dir, _save_cats_tags
 
 NOTE = ".import.json"
 TEXT_TYPES = {".txt": ("text", "text/plain"), ".md": ("markdown", "text/markdown"), ".markdown": ("markdown", "text/markdown")}
@@ -120,6 +120,7 @@ def stage(user: dict, file_type: str, incoming: list[dict], title: str, *, origi
             names = [item["stored_as"] for item in incoming] if file_type == "images" else []
             conn.execute("INSERT INTO recipes (id, title, description, file_type, thumbnail_path, created_date, content_hash, image_order) "
                          "VALUES (?,?,'',?,?,?,?,?)", (recipe_id, title[:MAX_TITLE], file_type, thumbnail, revisions.now(), "", json.dumps(names) if names else ""))
+            visibility.own_pattern(conn, recipe_id, user)
             recorded = originals.add(conn, recipe_id, incoming, origin, source_url, user["id"])
             conn.execute("UPDATE recipes SET content_hash=? WHERE id=?", (originals.content_hash([item["sha256"] for item in recorded]), recipe_id))
             if file_type == "text":
@@ -152,9 +153,9 @@ def _forget_folder(folder: Path) -> None:
 
 
 def _staged(conn, recipe_id: str, user: dict) -> dict:
-    """The person's own waiting import. Those from before imports had an owner belong to whoever opens them."""
+    """The person's own waiting import."""
     row = conn.execute("SELECT r.*, q.group_name FROM import_queue q JOIN recipes r ON r.id=q.recipe_id "
-                       "WHERE q.recipe_id=? AND q.status='staged' AND q.user_id IN (?, '')", (recipe_id, user["id"])).fetchone()
+                       "WHERE q.recipe_id=? AND q.status='staged' AND q.user_id=?", (recipe_id, user["id"])).fetchone()
     if not row:
         fail(404, "import_not_found", "This import is no longer waiting")
     return dict(row)
@@ -322,7 +323,7 @@ def _import_answer(answer: outbound.Answer, asked: str, user: dict) -> dict:
 def queue(current_user: dict = Depends(get_current_user)):
     with database() as conn:
         items = [_waiting(conn, row["recipe_id"], current_user) for row in conn.execute(
-            "SELECT q.recipe_id FROM import_queue q JOIN recipes r ON r.id=q.recipe_id WHERE q.status='staged' AND q.user_id IN (?, '') "
+            "SELECT q.recipe_id FROM import_queue q JOIN recipes r ON r.id=q.recipe_id WHERE q.status='staged' AND q.user_id=? "
             "ORDER BY q.rowid", (current_user["id"],)).fetchall()]
     return {"items": items, "count": len(items)}
 
@@ -373,15 +374,12 @@ def _publish(recipe_id: str, title: str, description: str, categories: str, tags
         try:
             with database(write=True) as conn:
                 _staged(conn, recipe_id, user)
-                final, new = _unique_recipe_dir(title)
-                while conn.execute("SELECT 1 FROM recipes WHERE id=?", (final,)).fetchone():   # its folder is gone, but the pattern is not
-                    final, new = _unique_recipe_dir(f"{title} {uuid.uuid4().hex[:4]}")
+                final, new = _new_recipe_dir(title)
                 for table in ("recipe_categories", "recipe_tags"):
                     conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
                 conn.execute("UPDATE recipes SET id=?, title=?, description=? WHERE id=?", (final, title, description, recipe_id))
                 for table in ("annotations", "recipe_text_versions"):
                     conn.execute(f"UPDATE {table} SET recipe_id=? WHERE recipe_id=?", (final, recipe_id))
-                conn.execute("DELETE FROM import_queue WHERE recipe_id=?", (final,))   # a deleted pattern may have had this id
                 conn.execute("UPDATE import_queue SET recipe_id=?, status='done' WHERE recipe_id=?", (final, recipe_id))
                 _save_cats_tags(conn, final, categories, tags)
                 details.save(conn, final, stated)
@@ -410,9 +408,7 @@ def discard(recipe_id: str, current_user: dict = Depends(get_current_user)):
     with SOURCE_LOCK:
         with database(write=True) as conn:
             _staged(conn, recipe_id, current_user)
-            _remove_rows(conn, recipe_id)
-            hashes = revisions.delete_revisions(conn, recipe_id)
-            conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
+            hashes = revisions.delete_pattern(conn, recipe_id, current_user["id"])
             conn.execute("UPDATE import_queue SET status='discarded' WHERE recipe_id=?", (recipe_id,))
         with database(write=True) as conn:
             revisions.discard_unused(conn, hashes)
@@ -426,11 +422,6 @@ def discard_all(user_id: str) -> None:
                                                   "WHERE q.status='staged' AND q.user_id=?", (user_id,))]
     for recipe_id in waiting:
         discard(recipe_id, {"id": user_id})
-
-
-def _remove_rows(conn, recipe_id: str) -> None:
-    for table in ("recipe_categories", "recipe_tags", "annotations", "recipe_text_versions", "recipe_viewer_progress"):
-        conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
 
 
 async def create_pattern(background_tasks: BackgroundTasks, title: str = Form(...), description: str = Form(""), categories: str = Form(""),

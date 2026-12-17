@@ -1119,7 +1119,7 @@ def save_recipe_text_version(recipe_id: str, data: dict = Body(...), current_use
     with IMAGE_PDF_CONVERSION_LOCK:
         with database() as conn:
             recipe_type = conn.execute("SELECT file_type FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-            _require_pattern(conn, recipe_id)
+            _require_pattern(conn, recipe_id, current_user)
             row = conn.execute("SELECT * FROM recipe_text_versions WHERE recipe_id=?", (recipe_id,)).fetchone()
             fingerprint = _source_fingerprint(recipe_id, conn)
         if "base_updated_at" in data and (data["base_updated_at"] or "") != (row["updated_at"] if row else ""):

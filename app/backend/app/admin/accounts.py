@@ -1,4 +1,4 @@
-"""Accounts of the household, as an administrator manages them.
+"""Accounts, as an administrator manages them.
 
 Nobody changes the role or the state of their own account here, and every change checks
 under the write lock that whoever asks for it still is an administrator who can sign in.
@@ -135,18 +135,20 @@ def _keeps(conn, user_id: str) -> bool:
     """Whether something in the library still belongs to this person or tells what they did."""
     return any(conn.execute(f"SELECT 1 FROM {table} WHERE {column}=?", (user_id,)).fetchone() for table, column in (
         ("project_sessions", "user_id"), ("project_feedback", "user_id"), ("annotations", "user_id"), ("project_legacy_state", "user_id"), ("stock_movements", "actor_id"),
-        ("stock_operations", "actor_id"), ("pattern_owners", "user_id")))
+        ("stock_operations", "actor_id"), ("yarns", "owner_id"), ("inventory_items", "owner_id"), ("shopping_items", "owner_id"),
+        # Imports that still wait go with the account.
+        ("(SELECT * FROM pattern_owners WHERE recipe_id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged'))", "user_id")))
 
 
 def delete_user(user_id: str, admin: dict = Depends(require_admin)):
-    """Only an account that was turned off first, and only when no project, personal pattern, note or stock history belongs to it."""
+    """Only an account that was turned off first, and only when no pattern, project, note or stock belongs to it."""
     from app.recipes import importing, labels
 
     def check(conn, target):
         if target["disabled_at"] is None:
             fail(409, "still_active", "Turn this account off first")
         if _keeps(conn, user_id):
-            fail(409, "has_history", "This account has patterns, projects, notes or stock history of its own. Leave it turned off instead.")
+            fail(409, "has_history", "This account has patterns, projects, notes or stock of its own. Leave it turned off instead.")
 
     with _change(admin, "account_deleted", user_id, only_check=True) as (conn, target):
         check(conn, target)

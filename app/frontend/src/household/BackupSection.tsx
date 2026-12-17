@@ -16,7 +16,7 @@ function Problems({ count, problems }: { count: number; problems: Lost[] }) {
     <details className="backup-problems">
       <summary>{fill(t('backupLost'), { n: count })}</summary>
       <p>{t('backupLostText')}</p>
-      <ul>{problems.map(item => <li key={item.path}><code>{item.path}</code>: {t(`backupLost_${item.problem}`)}</li>)}</ul>
+      <ul>{problems.map(item => <li key={item.path + item.problem}><code>{item.path}</code> {t(`backupLost_${item.problem}`)}: {item.count}</li>)}</ul>
     </details>
   );
 }

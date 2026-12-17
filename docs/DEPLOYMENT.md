@@ -8,8 +8,9 @@ computer, the [README](../README.md#run-it) is enough.
 page, not on an Unraid server. The proxy rules were checked with a pretend
 proxy, not with a real one. No real server, proxy, DNS entry or phone was touched.
 
-**Wait with real data.** In the present version everybody with an account shares the pattern library, the stock and the shopping list. Each
-person will have their own with ST-009C in the [roadmap](../ROADMAP.md). Until then, use an installation to try things out, and do not give it a public address.
+**Not the finished release.** Every person has their own patterns, projects and stash, and nothing is shared. Images from before
+that was built (database version 7 and older) let everybody with an account see and change the patterns and the stash, so do not use them with real
+data. An update from one of them needs [one more step](#records-without-an-owner).
 
 Steps marked **(owner)** change a real server or what the internet can reach. Nobody should do them
 without the owner's decision.
@@ -140,6 +141,10 @@ enough. Exit code 0 is an ordinary end. 1 means that unfinished work was left or
 says which. 137 means that it was killed. A backup that was interrupted is marked as failed,
 and the good ones stay.
 
+The files in `/data/logs` and `docker logs` have whole addresses and error messages, and those can name patterns, pictures and search words of
+everybody. **Settings → Live Logs** in the app shows administrators less: which kind of request it was, the app's own messages, and of an error its type and
+where in the code it happened. Read the files on the server when that is not enough.
+
 Times in the logs follow `TZ`. The app stores everything in UTC, and the browser shows your own time. An
 automatic backup comes 24 hours or 7 days after the one before, whatever the time zone, so in summer it is an hour later on
 the clock than in winter.
@@ -203,6 +208,57 @@ database at the start, completely or not at all. Going back then means restoring
 new folder with the old image. An older version refuses to start on an upgraded folder. The
 `before-v….db` files in `/data/backups` only help to find out what happened: they hold no pattern files, and putting one
 into a newer folder would mix two states and leave browsers with wrong copies.
+
+### Records without an owner
+
+Up to database version 7, everybody shared the patterns, the stash and the shopping list, and for most of them nothing
+says whose they were. Version 8 gives each record to the one person who is known to own it. It does not guess: the others are kept
+completely, but **nobody sees them in the app, also not an administrator**, until you say whose they are. The log names their number at every start,
+and administrators find a note in **Settings → User Management**. Projects belonged to one person before, and stay theirs.
+Only very old ones that name no account can be among the records without an owner.
+
+1. Ask the running app what there is. The answer has ids and numbers, no titles. Ids of old patterns were made from their titles, though:
+
+   ```sh
+   docker exec stitch-studio python -m app.cli ownership-report
+   ```
+
+   `patterns` and `stash` list the ids. What is in one group of `stash` belongs together, for example a yarn, its dye lots and a project that holds
+   some of them. `known_to_accounts` and `entries_by_accounts` are hints from old records: who imported a pattern, has a project with it or changed
+   the amount. They do not prove whose it is. Both name the ids of accounts, and `accounts` lists those, the oldest account first.
+2. Write down whose they are, in a file `owners.json`. People are named by account name or id. `"rest"` means everything that is not
+   named elsewhere in the file, and there can be a list of `"projects"`, too. If it all belongs to one person, `{"assign": {"anna": "rest"}}` is enough:
+
+   ```json
+   {
+     "assign": {
+       "anna": {"patterns": "rest", "yarns": "rest", "lots": "rest", "shopping": "rest"},
+       "robin": {"patterns": ["an-id-from-the-report", "another-id"]}
+     }
+   }
+   ```
+
+3. Try it. This checks the whole file against the database and changes nothing:
+
+   ```sh
+   docker exec -i stitch-studio python -m app.cli assign-ownership - < owners.json
+   ```
+
+4. Make a backup in **Settings → Backups**. Then do it:
+
+   ```sh
+   docker exec -i stitch-studio python -m app.cli assign-ownership - --apply < owners.json
+   ```
+
+It happens completely or not at all, and the database from just before is kept as `before-ownership-….db` in `/data/backups`. You can leave
+records out and name them later. An owner can only be given once and is never changed by the command, so a mistake means restoring the backup from step 4.
+
+Refused are unknown ids and accounts, accounts that are turned off, records that already have an owner, and giving two people what belongs
+together. If that is what you want, for example because one person's project holds yarn that is now somebody else's, add `"separate": true` beside
+`"assign"`. Then those links are taken apart: the hold ends, and the amounts and the history stay as they are.
+
+A project whose pattern goes to somebody else keeps the version it was started with. So does a project when that other person deletes the pattern.
+A backup from before version 8 can still be restored; it is upgraded at the first start and then needs the same steps.
 
 ### From a version without backups
 

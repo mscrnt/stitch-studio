@@ -11,9 +11,10 @@ import re
 import sqlite3
 import uuid
 
-from fastapi import Body, Depends, Request, Response
+from fastapi import Body, Depends, HTTPException, Request, Response
 
 from app.auth.service import get_current_user
+from app.core import visibility
 from app.core.foundation import _log_user_action
 from app.core.database import database
 from app.db.versions.v0001_projects import (
@@ -146,10 +147,13 @@ def _is_untouched(conn, project) -> bool:
                              (project["id"],)).fetchone()
 
 
-def _revision(conn, revision_id: str) -> dict:
+def _revision(conn, project) -> dict:
+    """latest_number is the pattern's, and only for whoever has the pattern."""
+    revision_id = project["revision_id"]
     row = conn.execute("""SELECT id, recipe_id, number, title, description, file_type, origin, captured_at, facts_json,
-                          (SELECT MAX(number) FROM pattern_revisions WHERE recipe_id=r.recipe_id) AS latest_number
-                          FROM pattern_revisions r WHERE id=?""", (revision_id,)).fetchone()
+                          CASE WHEN ? THEN (SELECT MAX(number) FROM pattern_revisions WHERE recipe_id=r.recipe_id) ELSE number END AS latest_number
+                          FROM pattern_revisions r WHERE id=?""",
+                       (visibility.has_pattern(conn, project["recipe_id"], {"id": project["user_id"]}), revision_id)).fetchone()
     assets = revisions.assets_of(conn, revision_id)
 
     def public(asset):
@@ -191,6 +195,8 @@ def _summary(conn, project) -> dict:
     return {
         **{key: project[key] for key in ("id", "name", "status", "version", "recipe_id", "revision_id", "started_at",
                                          "finished_at", "created_at", "updated_at")},
+        # False: from the time when patterns were shared. The pattern is somebody else's now, or gone; this project keeps its revision.
+        "pattern_available": visibility.has_pattern(conn, project["recipe_id"], {"id": project["user_id"]}),
         "pattern_title": revision["title"], "revision_number": revision["number"],
         "thumbnail_asset_id": revision["thumbnail"], "section": position["section"], "page": position["page"],
         "counters": [dict(row) for row in conn.execute(
@@ -206,7 +212,7 @@ def _detail(conn, project_id: str, user: dict) -> dict:
     project = _own(conn, project_id, user)
     return {
         **_summary(conn, project),
-        "revision": _revision(conn, project["revision_id"]),
+        "revision": _revision(conn, project),
         "counters": _counters(conn, project_id), "notes": _notes(conn, project_id),
         "position": _position(conn, project_id), "records": records.state(conn, project_id),
         "earlier_progress": bool(_is_untouched(conn, project) and _legacy_tools(conn, project)),
@@ -261,20 +267,16 @@ def _free_name(conn, user_id: str, title: str) -> str:
     return name
 
 
-def _require_pattern(conn, recipe_id: str) -> sqlite3.Row:
-    recipe = conn.execute("SELECT id, title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-    if not recipe:
-        fail(404, "pattern_not_found", "Pattern not found")
-    if conn.execute("SELECT 1 FROM import_queue WHERE recipe_id=? AND status='staged'", (recipe_id,)).fetchone():
-        fail(409, "pattern_not_ready", "Finish importing this pattern first")
-    return recipe
+def _require_pattern(conn, recipe_id: str, user: dict) -> sqlite3.Row:
+    visibility.require_confirmed(conn, [recipe_id], user)
+    return conn.execute("SELECT id, title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
 
 
-def _capture(recipe_id: str, use):
+def _capture(recipe_id: str, user: dict, use):
     """Snapshot the current pattern files, then record them and whatever `use` adds in one transaction."""
     with SOURCE_LOCK:
         with database() as conn:
-            _require_pattern(conn, recipe_id)
+            _require_pattern(conn, recipe_id, user)
             source = revisions.read_source(conn, recipe_id)
         if not source["assets"]:
             fail(409, "pattern_files_missing", "This pattern has no files to work from")
@@ -298,7 +300,13 @@ def start(user: dict, recipe_id: str, revision_id: str | None = None, name: str 
         found = existing(conn)
         if found:
             return found
-        recipe = _require_pattern(conn, recipe_id)
+        recipe = _require_pattern(conn, recipe_id, user)
+        if yarn_colour_id and not yarn_id:
+            raise HTTPException(status_code=400, detail="yarn_id required when yarn_colour_id is set")
+        if yarn_id and not visibility.yarn(conn, user, yarn_id):
+            raise HTTPException(status_code=400, detail="Yarn not found")
+        if yarn_colour_id and not visibility.yarn_colour(conn, user, yarn_id, yarn_colour_id):
+            raise HTTPException(status_code=400, detail="Yarn colour not found")
         project_id, stamp = str(uuid.uuid4()), now()
         conn.execute(
             "INSERT INTO project_sessions (id, recipe_id, user_id, username, started_at, yarn_id, yarn_colour_id, name, "
@@ -315,7 +323,7 @@ def start(user: dict, recipe_id: str, revision_id: str | None = None, name: str 
     if found:
         return found
     if revision_id is None:
-        return _capture(recipe_id, lambda conn, source: insert(
+        return _capture(recipe_id, user, lambda conn, source: insert(
             conn, revisions.record(conn, source, user_id=user["id"])))
     with database(write=True) as conn:
         if not conn.execute("SELECT 1 FROM pattern_revisions WHERE id=? AND recipe_id=?",
@@ -332,8 +340,6 @@ def create_project(data: dict = Body(...), current_user: dict = Depends(get_curr
         fail(400, "invalid_request", "A new project is either planned or active")
     revision_id, creation_key = data.get("revision_id"), data.get("creation_key")
     recipe_id = _text(data.get("recipe_id"), "recipe_id", 200, required=True)
-    from app.recipes import visibility
-
     with database() as conn:
         visibility.require_confirmed(conn, [recipe_id], current_user)
     project_id = start(
@@ -363,10 +369,35 @@ def update_project(project_id: str, data: dict = Body(...), current_user: dict =
             conn.execute("UPDATE project_sessions SET name=?, status=?, finished_at=?, started_at=?, updated_at=?, "
                          "version=version+1 WHERE id=?", (name, status, finished, started, stamp, project_id))
             action = "project_finished" if status == "completed" != project["status"] else "project_session_updated"
-            title = conn.execute("SELECT title FROM recipes WHERE id=?", (project["recipe_id"],)).fetchone()["title"]
+            title = conn.execute("SELECT title FROM pattern_revisions WHERE id=?", (project["revision_id"],)).fetchone()["title"]
             _log_user_action(conn, current_user, action, recipe_id=project["recipe_id"], recipe_title=title,
                              metadata={"session_id": project_id, "status": status})
         return _detail(conn, project_id, current_user)
+
+
+def delete_project(project_id: str, current_user: dict = Depends(get_current_user)):
+    """The project with its counts, notes, parts, times and photos. Stock that it used stays used; what it held is free again."""
+    from app.projects import photos
+
+    with SOURCE_LOCK:
+        with database(write=True) as conn:
+            project = _own(conn, project_id, current_user)
+            title = conn.execute("SELECT title FROM pattern_revisions WHERE id=?", (project["revision_id"],)).fetchone()["title"]
+            stored = photos.hashes_of(conn, [project_id]) + delete_rows(conn, [project])
+            _log_user_action(conn, current_user, "project_session_deleted", recipe_id=project["recipe_id"], recipe_title=title,
+                             metadata={"session_id": project_id})
+        with database() as conn:
+            revisions.discard_unused(conn, stored)
+    return {"deleted": project_id}
+
+
+def delete_rows(conn, projects: list) -> list[str]:
+    """Rows with id and recipe_id. Returns hashes for discard_unused() after the commit, without those of photos. Hold SOURCE_LOCK."""
+    for project in projects:
+        conn.execute("DELETE FROM project_feedback WHERE session_id=?", (project["id"],))
+        conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (project["id"],))
+        conn.execute("DELETE FROM project_sessions WHERE id=?", (project["id"],))
+    return [item for recipe_id in {project["recipe_id"] for project in projects} for item in revisions.forget_deleted_pattern(conn, recipe_id)]
 
 
 def render_project_pages(project_id: str, current_user: dict = Depends(get_current_user)):
@@ -413,7 +444,7 @@ _REVISIONS = """SELECT r.id, r.number, r.title, r.origin, r.captured_at,
 def list_revisions(recipe_id: str, current_user: dict = Depends(get_current_user)):
     """Saved revisions, newest first, and which one matches the pattern right now."""
     with SOURCE_LOCK, database() as conn:
-        _require_pattern(conn, recipe_id)
+        _require_pattern(conn, recipe_id, current_user)
         current = revisions.current_revision(conn, revisions.read_source(conn, recipe_id))
         rows = conn.execute(_REVISIONS + "WHERE r.recipe_id=? ORDER BY number DESC", (recipe_id,)).fetchall()
         return {"current_revision_id": current, "revisions": [dict(row) for row in rows]}
@@ -423,7 +454,7 @@ def capture_revision(recipe_id: str, current_user: dict = Depends(get_current_us
     def save(conn, source):
         row = conn.execute(_REVISIONS + "WHERE r.id=?", (revisions.record(conn, source, user_id=current_user["id"]),)).fetchone()
         return dict(row)
-    return _capture(recipe_id, save)
+    return _capture(recipe_id, current_user, save)
 
 
 # ── Counters ─────────────────────────────────────────────────────────────────

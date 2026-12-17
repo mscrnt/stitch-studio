@@ -868,16 +868,12 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   };
   const startWriting = () => { setWriting(true); setMobilePanel(null); updateViewMode('text'); };
 
-  const inUse = ({ own, others }) => tell([
-    t('patternHasProjects'),
-    own > 0 && fill(t('patternUseOwn'), { n: own }),
-    others > 0 && fill(t('patternUseOthers'), { n: others }),
-  ].filter(Boolean).join('\n'));
+  const inUse = ({ own }) => tell(`${t('patternHasProjects')}\n${fill(t('patternUseOwn'), { n: own })}`);
   const handleDelete = async () => {
     try {
       // Known before the question is asked, so that nobody agrees to something that is refused afterwards.
       const use = await projectUse(recipeId);
-      if (use.own || use.others) { await inUse(use); return; }
+      if (use.own) { await inUse(use); return; }
       if (!await ask({
         title: t('deleteConfirmTitle'), text: `${t('deleteConfirmText')} “${recipe.title}” ${t('deleteConfirmText2')}`, confirm: t('deleteRecipe'), danger: true,
       })) return;
@@ -2211,6 +2207,7 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
   }, [textVersion?.content_markdown]);
 
   const hasText = !!textVersion?.content_markdown;
+  const mayGenerate = aiEnabled && !textVersion?.requires_owner_approval;   // a ChatGPT plan is its owner's alone
   const saved = !!textVersion?.exists;          // the text inside a PDF is readable without anybody having saved it
   const format = textVersion?.format_version || (aiEnabled ? 'gfm-v1' : 'plain');
   const origin = textVersion?.text_state ? t(`textState_${textVersion.text_state}`) : t('textVersionReadyHint');
@@ -2302,17 +2299,18 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
       {(!hasText || editing) && <div className="text-version-header">
         <div>
           <h2>{t('textVersion')}</h2>
-          <p>{hasText ? origin : t(aiEnabled ? 'textVersionEmptyHint' : 'textWriteHint')}</p>
+          <p>{hasText ? origin : t(mayGenerate ? 'textVersionEmptyHint' : 'textWriteHint')}</p>
         </div>
         <div className="text-version-actions">
           {hasText && !editing && <button className="btn-secondary btn-icon-label" onClick={() => setEditing(true)}><Pencil size={15} />{t('edit')}</button>}
-          {(editing || (!hasText && !aiEnabled)) && <button className="btn-primary btn-icon-label" onClick={() => save()} disabled={saving || !draft.trim()}><Save size={15} />{saving ? t('saving') : t('saveChanges')}</button>}
+          {(editing || (!hasText && !mayGenerate)) && <button className="btn-primary btn-icon-label" onClick={() => save()} disabled={saving || !draft.trim()}><Save size={15} />{saving ? t('saving') : t('saveChanges')}</button>}
           {editing && <button className="btn-secondary" onClick={() => { setDraft(textVersion?.content_markdown || ''); setEditing(false); setError(''); setTheirs(null); }}>{t('cancel')}</button>}
-          {aiEnabled && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
-            <Sparkles size={15} />{textVersion?.requires_owner_approval ? t('chatgptRequestOcr') : hasText ? t('regenerateTextVersion') : (t('queueTextVersion') || t('createTextVersion'))}
+          {mayGenerate && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
+            <Sparkles size={15} />{hasText ? t('regenerateTextVersion') : (t('queueTextVersion') || t('createTextVersion'))}
           </button>}
         </div>
       </div>}
+      {aiEnabled && !mayGenerate && !hasText && <p className="project-hint">{t('chatgptError_owner_required')}</p>}
       {textVersion?.is_outdated && editing && <p className="text-version-warning">{t('textVersionOutdated')}</p>}
       {error && <p className="status-error" role="alert">{error}</p>}
       {theirs && <div className="project-question">
@@ -2348,12 +2346,12 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
         <RecipeReader content={textVersion.content_markdown} formatVersion={textVersion.format_version} outdated={textVersion.is_outdated}
           note={textVersion.text_state && <p className="text-origin" data-origin={textVersion.text_state}>{origin}{textVersion.unreadable > 0 && ` ${fill(t('textUnreadable'), { n: textVersion.unreadable })}`}</p>}
           documentControls={<>
-            <p className="recipe-reader-hint">{t('textSharedHint')}</p>
+            <p className="recipe-reader-hint">{t('textHistoryHint')}</p>
             {textVersion.is_outdated && <p className="text-version-warning">{t('textVersionOutdated')}</p>}
             <div className="recipe-reader-document-actions">
               <button className="btn-secondary btn-icon-label" onClick={() => setEditing(true)}><Pencil size={15} />{t('edit')}</button>
-              {aiEnabled && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
-                <Sparkles size={15} />{textVersion.requires_owner_approval ? t('chatgptRequestOcr') : t('regenerateTextVersion')}
+              {mayGenerate && <button className="btn-secondary btn-icon-label" onClick={generate} disabled={loading || saving}>
+                <Sparkles size={15} />{t('regenerateTextVersion')}
               </button>}
             </div>
             <GenerationAuditBar audit={textVersion.generation_audit} t={t} />
@@ -2471,7 +2469,7 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
 
       <h2 className="viewer-title">{recipe.title}</h2>
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
-      {recipe.personal && <CopyOrigin origin={recipe.community} />}
+      {recipe.community && <CopyOrigin origin={recipe.community} />}
       {recipe.details && <DetailsList value={recipe.details} />}
       {recipe.missing_fonts?.length > 0 && <p className="project-note">{fill(t('missingFonts'), { names: recipe.missing_fonts.join(', ') })}</p>}
       {(recipe.text_state === 'none' || recipe.text_state === 'failed') && (
@@ -2564,7 +2562,6 @@ function EditModal({ t, recipe, onClose, onSaved }) {
             label={t('categoryLabel')}
             values={selCats}
             onChange={setSelCats}
-            personal={recipe.personal}
           />
 
           <TaxonomyField
@@ -2572,7 +2569,6 @@ function EditModal({ t, recipe, onClose, onSaved }) {
             label={t('tagsLabel')}
             values={selTags}
             onChange={setSelTags}
-            personal={recipe.personal}
           />
           {stated && <details className="iw-details" open={Object.values(stated).some(Boolean)}>
             <summary>{t('detailsTitle')}</summary>

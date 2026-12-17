@@ -1,5 +1,6 @@
 """Admin users, logs, mail, AI settings, 2FA administration, and announcements."""
 from app.core.foundation import *
+from app.admin import log_view
 from app.ai import chatgpt_connection as cg_connection
 from app.ai.chatgpt_protocol import ChatGPTError
 from app.core.mail import (
@@ -8,7 +9,6 @@ from app.core.mail import (
     send_mail,
     validate_mail_settings,
 )
-from app.core.redaction import redact_credentials
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 import threading
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, convert_images_to_pdf, _pdf_is_app_generated
@@ -37,7 +37,7 @@ def send_welcome_mail(user_id: str, request: Request, admin: dict = Depends(requ
 
 
 def _ai_log_lines(limit: int, admin: dict) -> list[str]:
-    from app.recipes.visibility import in_library
+    from app.core.visibility import in_library
 
     conn = get_db()
     rows = conn.execute(f"""
@@ -87,8 +87,12 @@ def _user_action_dict(row: sqlite3.Row) -> dict:
         data["metadata"] = {}
     return data
 
-# What other people do with their projects and personal patterns is theirs. It stays written down, but is not shown to administrators.
-_SHOWN_ACTIONS = "((action NOT LIKE 'project!_%' ESCAPE '!' AND action NOT LIKE 'personal!_%' ESCAPE '!') OR user_id=?)"
+# Of other people, an administrator sees what concerns accounts, backups and the Community catalog. Whatever else they did with
+# their own patterns, projects and stock is theirs: it stays written down, but is not shown. A new kind of action is not shown either.
+_ABOUT_THE_SERVER = ("account_created", "account_changed", "account_email_changed", "account_deleted", "password_reset", "password_updated", "two_factor_reset",
+                     "two_factor_enabled", "two_factor_disabled", "ownership_assigned")
+_SHOWN_ACTIONS = (f"(user_id=? OR action IN ({','.join(repr(action) for action in _ABOUT_THE_SERVER)}) "
+                  "OR action LIKE 'backup!_%' ESCAPE '!' OR action LIKE 'community!_%' ESCAPE '!')")
 
 def _user_action_log_lines(limit: int, admin: dict) -> list[str]:
     conn = get_db()
@@ -142,8 +146,8 @@ def get_user_actions(
     conn.close()
     return {"items": [_user_action_dict(row) for row in rows], "count": len(rows)}
 
-def get_logs(lines: int = 200, source: str = "all", admin: dict = Depends(require_admin)):
-    """Return the last N lines from the configured persistent log directory.
+def get_logs(request: Request, lines: int = 200, source: str = "all", admin: dict = Depends(require_admin)):
+    """Return the last N lines from the configured persistent log directory, as log_view.py shows them.
     source: 'all' | 'uvicorn' | 'supervisord' | 'auth' | 'ai' | 'user_actions'
     """
     lines = max(10, min(lines, 1000))
@@ -171,14 +175,9 @@ def get_logs(lines: int = 200, source: str = "all", admin: dict = Depends(requir
             collected.append(f"[{src}] no log file yet — check the service log destination")
             continue
         try:
-            with open(path, "r", errors="replace") as f:
-                file_lines = f.readlines()
-            for line in file_lines:
-                stripped = redact_credentials(line.rstrip())
-                if stripped:
-                    collected.append(f"[{src}] {stripped}")
-        except Exception as e:
-            collected.append(f"[{src}] could not read log: {e}")
+            collected += [f"[{src}] {line}" for line in log_view.read(path, request.app.routes)]
+        except OSError as e:
+            collected.append(f"[{src}] could not read log: {e.strerror}")
 
     result = collected[-lines:] if len(collected) > lines else collected
     return {"lines": result}
@@ -512,26 +511,27 @@ def _get_pdf_migration_job(job_id: str) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def _latest_pdf_migration_job(conn) -> Optional[sqlite3.Row]:
+def _latest_pdf_migration_job(conn, admin: dict) -> Optional[sqlite3.Row]:
+    """The administrator's own: it names their patterns."""
     return conn.execute(
-        "SELECT * FROM recipe_pdf_migration_jobs ORDER BY started_at DESC LIMIT 1"
+        "SELECT * FROM recipe_pdf_migration_jobs WHERE user_id=? ORDER BY started_at DESC LIMIT 1", (admin["id"],)
     ).fetchone()
 
 
 def _run_pdf_migration_job(job_id: str, admin_user: dict) -> None:
-    """Sequentially convert every image recipe that doesn't already have an
-    up-to-date generated PDF. Runs on a dedicated thread: convert_images_to_pdf
+    """Sequentially convert every image recipe of this administrator that doesn't
+    already have an up-to-date generated PDF. Runs on a dedicated thread: convert_images_to_pdf
     is fully synchronous (Pillow + poppler subprocess work), and the whole job
     is inherently sequential anyway because IMAGE_PDF_CONVERSION_LOCK only
     allows one conversion at a time — a thread that just loops and calls the
     engine directly is simpler than juggling asyncio.to_thread per item."""
-    from app.recipes.visibility import in_library
+    from app.core.visibility import in_library
 
     conn = get_db()
     try:
         rows = conn.execute(
             "SELECT id, title FROM recipes WHERE file_type='images' "
-            f"AND {in_library('id')} ORDER BY created_date", ("",)   # only the household's: every administrator can see this report
+            f"AND {in_library('id')} ORDER BY created_date", (admin_user["id"],)
         ).fetchall()
         recipes = [(r["id"], r["title"]) for r in rows]
         conn.execute("UPDATE recipe_pdf_migration_jobs SET total=? WHERE id=?", (len(recipes), job_id))
@@ -603,14 +603,13 @@ def _run_pdf_migration_job(job_id: str, admin_user: dict) -> None:
 
 def start_pdf_migration(admin: dict = Depends(require_admin)):
     conn = get_db()
-    existing = _latest_pdf_migration_job(conn)
-    if existing and existing["status"] == "running":
+    if conn.execute("SELECT 1 FROM recipe_pdf_migration_jobs WHERE status='running'").fetchone():   # also somebody else's: one at a time
         conn.close()
         raise HTTPException(status_code=409, detail="A PDF migration is already running")
     job_id = str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO recipe_pdf_migration_jobs (id, status, started_by, started_at) VALUES (?, 'running', ?, ?)",
-        (job_id, admin.get("username", ""), datetime.utcnow().isoformat())
+        "INSERT INTO recipe_pdf_migration_jobs (id, status, started_by, user_id, started_at) VALUES (?, 'running', ?, ?, ?)",
+        (job_id, admin.get("username", ""), admin["id"], datetime.utcnow().isoformat())
     )
     conn.commit()
     conn.close()
@@ -620,14 +619,14 @@ def start_pdf_migration(admin: dict = Depends(require_admin)):
 
 def get_pdf_migration_status(admin: dict = Depends(require_admin)):
     conn = get_db()
-    row = _latest_pdf_migration_job(conn)
+    row = _latest_pdf_migration_job(conn, admin)
     conn.close()
     return {"job": dict(row) if row else None}
 
 
 def cancel_pdf_migration(admin: dict = Depends(require_admin)):
     conn = get_db()
-    row = _latest_pdf_migration_job(conn)
+    row = _latest_pdf_migration_job(conn, admin)
     if not row or row["status"] != "running":
         conn.close()
         raise HTTPException(status_code=400, detail="No migration is currently running")

@@ -229,7 +229,10 @@ class StockScenarios(Household):
         self.assertEqual(self.levels(item), ("70", "0", "70"))
         operation = new_id()
         self.ok(self.buy(item, "1", operation))
-        self.refused(self.buy(item, "1", operation, client=self.ben), 409, "operation_reused")   # somebody else's
+        bens = self.lot("0", self.ben)["id"]
+        self.ok(self.buy(bens, "1", operation, client=self.ben))   # somebody else may happen to have the same id
+        self.refused(self.buy(bens, "2", operation, client=self.ben), 409, "operation_reused")
+        self.refused(self.buy(item, "1", operation, client=self.ben), 404, "item_not_found")
         self.refused(self.buy(self.lot()["id"], "1", operation), 409, "operation_reused")        # another lot
 
     def test_the_same_request_many_times_at_once(self):
@@ -279,11 +282,11 @@ class StockScenarios(Household):
             self.assert_books()
 
     # ── limits ──
-    def test_what_is_held_for_a_project_is_safe_from_everyone_else(self):
-        item, mine, other = self.lot("10")["id"], self.own_project(), self.own_project(self.ben)
+    def test_what_is_held_for_a_project_is_safe_from_every_other(self):
+        item, mine, other = self.lot("10")["id"], self.own_project(), self.own_project()
         self.ok(self.reserve(mine, item, "8"))
-        self.refused(self.reserve(other, item, "2.001", client=self.ben), 409, "not_enough_stock")
-        self.refused(self.use(other, item, "3", beyond="3", client=self.ben), 409, "not_enough_stock")
+        self.refused(self.reserve(other, item, "2.001"), 409, "not_enough_stock")
+        self.refused(self.use(other, item, "3", beyond="3"), 409, "not_enough_stock")
         self.refused(self.adjust(item, "-2.001"), 409, "not_enough_stock")
         self.assertEqual(self.refused(self.use(mine, item, "9"), 409, "confirm_beyond_reservation")["beyond_reservation"], "1")
         self.refused(self.use(mine, item, "9", beyond="0.5"), 409, "confirm_beyond_reservation")
@@ -376,9 +379,9 @@ class StockScenarios(Household):
                 self.ok(self.use(project, item, "2"))
                 self.ok(status("paused")(project))
                 self.assertEqual(self.levels(item)[1], "3")   # a pause keeps the hold
-                self.assertEqual([   # nobody else ends it, an administrator neither: clearing is about their own projects only
+                self.assertEqual([   # nobody else ends it, an administrator neither
                     self.admin.post(f"/api/recipes/{recipe}/finish", json={"session_id": project}).status_code,
-                    self.admin.delete(f"{sessions}/{project}").status_code, self.admin.delete(sessions).status_code], [400, 404, 200])
+                    self.admin.delete(f"{sessions}/{project}").status_code, self.admin.delete(sessions).status_code], [404, 404, 404])
                 self.assertEqual((self.levels(item)[1], self.read(project)["status"]), ("3", "paused"))
                 self.ok(end(project))
                 stock_left -= 2
@@ -395,9 +398,9 @@ class StockScenarios(Household):
         self.assertEqual(self.levels(item)[0], "9.5")
 
     # ── who may see and do what ──
-    def test_other_people_see_amounts_but_not_the_project(self):
+    def test_other_people_see_nothing_of_it(self):
         secret = "Surprise for Ben"
-        item = self.lot("20")["id"]
+        item = self.lot("20", barcode="4006381333931")["id"]
         project = self.ok(self.ana.post("/api/projects", json={"recipe_id": self.pattern(title="Secret bear"), "name": secret}))["id"]
         self.ok(self.reserve(project, item, "5"))
         self.ok(self.use(project, item, "2", note=secret))
@@ -409,6 +412,9 @@ class StockScenarios(Household):
         self.assertEqual((movement["project"]["name"], movement["note"]), (secret, secret))
         materials_url = f"/api/projects/{project}/materials"
         need = self.ok(self.ana.get(materials_url))["needs"][0]["id"]
+        tables = ("inventory_items", "stock_balances", "stock_movements", "stock_operations", "stock_reservations", "project_material_needs", "shopping_items", "shopping_receipts")
+        stored = lambda: [self.rows(f"SELECT * FROM {table}") for table in tables]
+        before = stored()
         for client in (self.ben, self.admin):
             refused = [
                 client.get(materials_url), client.get(f"{materials_url}.csv"), self.reserve(project, item, "1", "3", client),
@@ -420,38 +426,43 @@ class StockScenarios(Household):
             ]
             for response in refused:
                 self.refused(response, 404, "project_not_found")
-            refused.append(self.undo(movement["id"], client))
-            self.refused(refused[-1], 403, "project_use")
-            refused.append(client.post(f"/api/inventory/{item}/adjust", json={
-                "operation_id": new_id(), "change": "-19", "reason": "x"}))
-            self.refused(refused[-1], 409, "not_enough_stock")
-            seen = [client.get(path) for path in (
-                f"/api/inventory/{item}", f"/api/inventory/{item}/log", "/api/inventory", "/api/inventory/export.csv",
-                f"/api/inventory/{item}/matches", "/api/shopping", "/api/shopping/export.csv", "/api/stats")]
+            edited = {"version": 1, "name": "x", "quantity": None, "unit": "g", "basis": "unknown", "checked": True}
+            buying = {"operation_id": new_id(), "name": "x", "unit": "g", "basis": "unknown"}
+            for code, ask in (   # each with the real id and with one that nobody has: the answers are the same
+                    ("movement_not_found", lambda at: self.undo(movement["id"] if at else new_id(), client)),
+                    ("item_not_found", lambda at: self.adjust(item if at else new_id(), "-1", client=client)),
+                    ("item_not_found", lambda at: self.buy(item if at else new_id(), "1", client=client)),
+                    ("item_not_found", lambda at: client.get(f"/api/inventory/{item if at else new_id()}")),
+                    ("item_not_found", lambda at: client.get(f"/api/inventory/{item if at else new_id()}/log")),
+                    ("item_not_found", lambda at: client.get(f"/api/inventory/{item if at else new_id()}/matches")),
+                    ("item_not_found", lambda at: client.put(f"/api/inventory/{item if at else new_id()}", json={"location": "Attic"})),
+                    ("item_not_found", lambda at: client.post(f"/api/inventory/{item if at else new_id()}/archive", json={"archived": True})),
+                    ("item_not_found", lambda at: client.post(f"/api/inventory/{item if at else new_id()}/review")),
+                    ("item_not_found", lambda at: client.delete(f"/api/inventory/{item if at else new_id()}")),
+                    ("item_not_found", lambda at: client.post("/api/shopping", json={**buying, "item_id": item if at else new_id()})),
+                    ("entry_not_found", lambda at: client.put(f"/api/shopping/{entry['id'] if at else new_id()}", json=edited)),
+                    (None, lambda at: client.delete(f"/api/shopping/{entry['id'] if at else new_id()}")),   # gone is gone: deleting twice is no error
+                    ("entry_not_found", lambda at: client.post(f"/api/shopping/{entry['id'] if at else new_id()}/receipts", json={"operation_id": new_id(), "item_id": item, "quantity": "1"}))):
+                hidden, unknown = ask(True), ask(False)
+                if code:
+                    self.refused(hidden, 404, code)
+                self.assertEqual((hidden.status_code, hidden.text), (unknown.status_code, unknown.text))
+                refused.append(hidden)
+            seen = [client.get(path) for path in ("/api/inventory", "/api/inventory/export.csv", "/api/shopping", "/api/shopping/export.csv", "/api/stats",
+                                                  "/api/inventory/barcode?barcode=4006381333931")]
             for response in seen:
                 self.assertEqual(response.status_code, 200, response.text)
             for response in refused + seen:
-                self.assertNotIn(secret, response.text)
-                self.assertNotIn(project, response.text)
-            log = seen[1].json()[0]
-            self.assertEqual((log["change"], log["project_use"], log["project"], log["actor"], log["can_reverse"]),
-                             ("-2", True, None, None, False))
-            self.assertEqual(seen[0].json()["reserved"], "3")
-            shown = next(row for row in seen[5].json()["entries"] if row["id"] == entry["id"])
-            self.assertIsNone(shown["project"])
-            changed = client.put(f"/api/shopping/{entry['id']}", json={
-                **{key: shown[key] for key in ("version", "name", "quantity", "unit", "basis")}, "item_id": item, "note": client.cookies["knitting_csrf"][:8], "checked": False})
-            self.assertEqual(changed.status_code, 200, changed.text)
-            self.assertNotIn(project, changed.text)
+                for private in (secret, project, item, entry["id"], '"ana"'):
+                    self.assertNotIn(private, response.text)
+            self.assertEqual(stored(), before)
         mine = next(row for row in self.ok(self.ana.get("/api/shopping"))["entries"] if row["id"] == entry["id"])
-        self.assertEqual(mine["project"]["id"], project)   # edited by others, still linked for its owner
+        self.assertEqual(mine["project"]["id"], project)
         self.assertNotIn(secret, self.ana.get("/api/shopping/export.csv").text)
         self.assertIn(secret, self.ana.get(f"{materials_url}.csv").text)
 
-    def test_members_share_the_stash_and_strangers_do_not(self):
-        item = self.lot("5")["id"]
-        self.ok(self.buy(item, "1", client=self.ben))
-        self.ok(self.ben.put(f"/api/inventory/{item}", json={"version": 1, "location": "Attic"}))
+    def test_strangers_are_refused_before_anything_else(self):
+        item = self.lot("6")["id"]
         stranger, unprotected = TestClient(app), TestClient(app, cookies=self.ana.cookies)
         for client, status in ((stranger, 401), (unprotected, 403)):
             for method, path in (("POST", "/api/inventory"), ("PUT", f"/api/inventory/{item}"), ("DELETE", f"/api/inventory/{item}"),

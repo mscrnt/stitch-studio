@@ -38,11 +38,12 @@ EXCLUDED = ["sign_ins", "temporary_passwords", "mail_password", "ai_key_and_conn
 
 
 class Invalid(Exception):
-    """This archive is not used. The code is for the screen, the text for everybody else."""
+    """This archive is not used. The code and the reason are for the screen. Which entry it is about can name somebody's pattern
+    or picture, so only whoever works on the server reads that."""
 
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
+    def __init__(self, code: str, reason: str, entry: str = ""):
+        super().__init__(f"{reason}: {entry}" if entry else reason)
+        self.code, self.reason = code, reason
 
 
 def allowed_name(path: str) -> bool:
@@ -104,6 +105,16 @@ def problems(needed: dict[str, str], present: dict[str, str]) -> list[dict]:
     return sorted(found, key=lambda item: item["path"])
 
 
+def without_names(found: list[dict]) -> list[dict]:
+    """The same for the screen: how many files of which folder. Their names can be about somebody's pattern. Also for lists that this has made."""
+    counts: dict[tuple[str, str], int] = {}
+    for item in found:
+        folder = item["path"].split("/")[0]
+        key = f"{folder}/…" if folder in ("recipes", "yarns", "revisions", "stock", "branding") else "…", item["problem"]
+        counts[key] = counts.get(key, 0) + item.get("count", 1)
+    return [{"path": path, "problem": problem, "count": count} for (path, problem), count in sorted(counts.items())]
+
+
 def _examine(path: Path) -> tuple[dict, dict[str, str]]:
     """What is in this database, and the files it needs. Opens it without being able to change it."""
     try:
@@ -131,7 +142,7 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
                 return conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}").fetchone()[0]
             facts = {"schema_version": max(applied), "accounts": count("users"),
                      "administrators": count("users", "is_admin=1 AND disabled_at IS NULL"),
-                     "patterns": count("recipes"), "projects": count("project_sessions"), "yarns": count("yarns"),
+                     "patterns": count("recipes", "deleted_at IS NULL" if max(applied) >= 8 else "1"), "projects": count("project_sessions"), "yarns": count("yarns"),
                      "project_photos": count("project_photos") if "project_photos" in tables else 0, "stock_items": count("inventory_items"), "stock_movements": count("stock_movements")}
             if count("sessions"):
                 raise Invalid("inconsistent", "This backup still has sign-ins in it")
@@ -165,19 +176,19 @@ def _entries(archive: zipfile.ZipFile, size: int) -> dict[str, zipfile.ZipInfo]:
         name, kind = info.filename, info.external_attr >> 16
         shown = ascii(name[:120])
         if info.orig_filename != name or not (name in (MANIFEST, DATABASE) or (name.startswith(FILES) and allowed_name(name[len(FILES):]))):
-            raise Invalid("unsafe", f"This backup has an entry with a name that is not allowed: {shown}")
+            raise Invalid("unsafe", "This backup has an entry with a name that is not allowed", shown)
         if name in entries:
-            raise Invalid("unsafe", f"This backup has the same entry twice: {shown}")
+            raise Invalid("unsafe", "This backup has the same entry twice", shown)
         if stat.S_IFMT(kind) not in (0, stat.S_IFREG) or info.external_attr & 0x10:
-            raise Invalid("unsafe", f"This backup has an entry that is not a file: {shown}")
+            raise Invalid("unsafe", "This backup has an entry that is not a file", shown)
         if info.compress_type != zipfile.ZIP_STORED or info.flag_bits & 0x1 or info.compress_size != info.file_size:
-            raise Invalid("unsafe", f"This backup has a compressed or encrypted entry: {shown}")
+            raise Invalid("unsafe", "This backup has a compressed or encrypted entry", shown)
         entries[name] = info
         places.update(name[:index] for index, char in enumerate(name) if char == "/")
     if len(entries) > MAX_ENTRIES:
         raise Invalid("too_large", "This backup has more files than the app supports")
     if inside := places & entries.keys():
-        raise Invalid("unsafe", f"This backup has a file where it also has a folder: {ascii(min(inside)[:120])}")
+        raise Invalid("unsafe", "This backup has a file where it also has a folder", ascii(min(inside)[:120]))
     if sum(info.file_size for info in entries.values()) > size:
         raise Invalid("unsafe", "The files in this backup claim to be larger than the backup")
     return entries
@@ -264,7 +275,7 @@ def _admitted(found: list[dict], declared: list[dict]) -> bool:
 def _read_entry(archive, info, item, target: Path | None) -> None:
     shown = ascii(item["path"][:120])
     if info.file_size != item["size"]:
-        raise Invalid("damaged", f"A file in this backup does not have the size that the manifest gives: {shown}")
+        raise Invalid("damaged", "A file in this backup does not have the size that the manifest gives", shown)
     sha, writer = hashlib.sha256(), target.open("xb") if target else None
     try:
         with archive.open(info) as reader:
@@ -276,7 +287,7 @@ def _read_entry(archive, info, item, target: Path | None) -> None:
         if writer:
             writer.close()
     if sha.hexdigest() != item["sha256"]:
-        raise Invalid("damaged", f"A file in this backup is not what it was when the backup was made: {shown}")
+        raise Invalid("damaged", "A file in this backup is not what it was when the backup was made", shown)
 
 
 def preview(checked: dict) -> dict:
@@ -284,5 +295,5 @@ def preview(checked: dict) -> dict:
     manifest = checked["manifest"]
     return {"id": manifest["id"], "kind": manifest["kind"], "captured_at": manifest["captured_at"], "format_version": manifest["format_version"],
             "size": checked["size"], "files": len(manifest["files"]), **checked["facts"],
-            "problem_count": len(manifest["problems"]), "problems": manifest["problems"][:50], "can_restore": True,
+            "problem_count": len(manifest["problems"]), "problems": without_names(manifest["problems"]), "can_restore": True,
             "included": INCLUDED, "excluded": EXCLUDED}

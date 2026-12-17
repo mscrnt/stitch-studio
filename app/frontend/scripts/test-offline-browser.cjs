@@ -232,6 +232,16 @@ const scenario = async (name, work) => {
 
 // ── Scenarios ──────────────────────────────────────────────────────────────
 
+/** For whoever is signed in there. */
+async function addPattern(page, title) {
+  const csrf = decodeURIComponent((await page.context().cookies(base)).find(cookie => cookie.name === 'knitting_csrf').value);
+  const made = await page.request.post(`${base}/api/recipes`, { headers: { 'X-CSRF-Token': csrf }, multipart: {
+    title, files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) },
+  } });
+  assert.equal(made.status(), 200, await made.text());
+  return (await made.json()).id;
+}
+
 async function main() {
   fs.mkdirSync(output, { recursive: true });
   await new Promise(resolve => { server.listen(0, '127.0.0.1', resolve); });
@@ -247,12 +257,7 @@ async function main() {
       await setUp(page, owner);
       await page.locator('.login-btn').click();
       await page.locator('.app-shell').waitFor();
-      const csrf = decodeURIComponent((await context.cookies(base)).find(cookie => cookie.name === 'knitting_csrf').value);
-      const made = await page.request.post(`${base}/api/recipes`, { headers: { 'X-CSRF-Token': csrf }, multipart: {
-        title: 'Offline square', files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) },
-      } });
-      assert.equal(made.status(), 200, await made.text());
-      recipe = (await made.json()).id;
+      recipe = await addPattern(page, 'Offline square');
       for (const name of ['Blue', 'Green', 'Red']) {
         ids[name] = (await api(page, 'POST', '/api/projects', { recipe_id: recipe, name, status: 'active', creation_key: `creation-${name}-key` })).id;
       }
@@ -1175,7 +1180,7 @@ async function main() {
       const tab = await faulty(context);
       await signIn(tab, member);
       await tab.locator('.app-shell').waitFor();
-      const mine = (await api(tab, 'POST', '/api/projects', { recipe_id: recipe, name: 'Mine', status: 'active', creation_key: 'creation-Mine-key' })).id;
+      const mine = (await api(tab, 'POST', '/api/projects', { recipe_id: await addPattern(tab, 'Their square'), name: 'Mine', status: 'active', creation_key: 'creation-Mine-key' })).id;
       const memberId = (await api(tab, 'GET', '/api/auth/me')).id;
       await tab.reload();   // the app reopens the last page: its list may be older than this project
       await tab.locator('.app-shell').waitFor();

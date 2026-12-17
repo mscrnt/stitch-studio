@@ -46,14 +46,7 @@ class SubscriptionScenarios(unittest.TestCase):
         self.other = TestClient(app)
         self.assertEqual(self.other.post('/api/auth/login', json={'username': 'household', 'password': 'subscription-test-password'}).status_code, 200)
         self.other.headers['X-CSRF-Token'] = self.other.cookies['knitting_csrf']
-        buf = io.BytesIO()
-        Image.new('RGB', (60, 90), 'white').save(buf, 'PNG')
-        response = self.owner.post('/api/recipes', data={'title': 'Subscription recipe'}, files=[
-            ('files', ('first.png', buf.getvalue(), 'image/png')),
-            ('files', ('second.png', buf.getvalue(), 'image/png')),
-        ])
-        self.assertEqual(response.status_code, 200)
-        self.recipe_id = response.json()['id']
+        self.recipe_id, self.other_recipe_id = self.pattern(self.owner), self.pattern(self.other)
         self.credentials = {'access_token': 'test-access-secret', 'refresh_token': 'test-refresh-secret',
                             'id_token': 'test-id', 'client_id': 'issued-client', 'scope': protocol.SCOPES, 'expires_at': time.time() + 3600}
         with connection.locked():
@@ -62,6 +55,16 @@ class SubscriptionScenarios(unittest.TestCase):
                 'health': 'connected', 'models': [{'id': 'test-model', 'name': 'Test model'}]})
         self.save_settings()
 
+    def pattern(self, client):
+        buf = io.BytesIO()
+        Image.new('RGB', (60, 90), 'white').save(buf, 'PNG')
+        response = client.post('/api/recipes', data={'title': 'Subscription recipe'}, files=[
+            ('files', ('first.png', buf.getvalue(), 'image/png')),
+            ('files', ('second.png', buf.getvalue(), 'image/png')),
+        ])
+        self.assertEqual(response.status_code, 200)
+        return response.json()['id']
+
     def save_settings(self, **changes):
         values = {'ai_enabled': 'true', 'ai_provider': 'chatgpt_subscription', 'ai_chatgpt_model': 'test-model',
                   'ai_chatgpt_mode': 'legacy', 'ai_chatgpt_concurrency': '1',
@@ -69,9 +72,16 @@ class SubscriptionScenarios(unittest.TestCase):
         self.assertEqual(self.owner.put('/api/admin/ai', json=values).status_code, 200)
 
     def enqueue(self, actor=None):
-        response = (actor or self.other).post(f'/api/recipes/{self.recipe_id}/text-version/jobs', json={'language': 'no'})
+        response = (actor or self.owner).post(f'/api/recipes/{self.recipe_id}/text-version/jobs', json={'language': 'no'})
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()['job']
+
+    def waiting(self):
+        """A job of the owner that has to be approved again, as after a change of the pattern."""
+        job = self.enqueue()
+        with contextlib.closing(foundation.get_db()) as conn, conn:
+            conn.execute("UPDATE ai_text_jobs SET status='awaiting_approval', approved_by='' WHERE id=?", (job['id'],))
+        return job
 
     def row(self, job_id):
         conn = foundation.get_db()
@@ -94,24 +104,40 @@ class SubscriptionScenarios(unittest.TestCase):
             asyncio.run(jobs._run_ai_text_job(job_id))
         return request
 
-    def test_household_waits_and_direct_endpoints_cannot_bypass(self):
-        job = self.enqueue()
-        self.assertEqual(job['status'], 'awaiting_approval')
-        self.assertNotIn('config_snapshot', job)
-        self.assertNotIn('checkpoint_json', job)
-        self.assertEqual(self.enqueue()['id'], job['id'])
+    def test_nobody_else_can_use_the_subscription(self):
+        """Every use has to be approved by its owner, who does not see other people's patterns. So there is nothing to approve."""
+        with patch.object(connection, 'request') as request:
+            for path in ('jobs', 'generate'):
+                answer = self.other.post(f'/api/recipes/{self.other_recipe_id}/text-version/{path}', json={})
+                self.assertEqual((answer.status_code, answer.json()['detail']), (403, 'owner_required'), path)
+                self.assertEqual(self.other.post(f'/api/recipes/{self.recipe_id}/text-version/{path}', json={}).status_code, 404, path)
+            request.assert_not_called()
+        with contextlib.closing(foundation.get_db()) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_text_jobs').fetchone()[0], 0)
+        self.assertTrue(self.other.get(f'/api/recipes/{self.other_recipe_id}/text-version').json()['requires_owner_approval'])
+        self.assertFalse(self.owner.get(f'/api/recipes/{self.recipe_id}/text-version').json()['requires_owner_approval'])
+        job = self.waiting()
         self.assertEqual(self.other.post(f"/api/work-queue/ai/{job['id']}/approve", json={}).status_code, 403)
-        direct = self.other.post(f'/api/recipes/{self.recipe_id}/text-version/generate', json={})
-        self.assertEqual(direct.status_code, 200)
-        self.assertEqual(direct.json()['job']['id'], job['id'])
+        self.assertEqual(self.other.get('/api/work-queue').json()['ai_jobs'], [])
         with patch.object(connection, 'request') as request:
             asyncio.run(jobs._run_ai_text_job(job['id']))
             request.assert_not_called()
-        self.assertTrue(self.other.get(f'/api/recipes/{self.recipe_id}/text-version').json()['requires_owner_approval'])
+
+    def test_a_job_that_waited_while_the_provider_changed(self):
+        """It was asked for when everybody could use the service, and starts when only one person can."""
+        self.save_settings(ai_provider='openai_compatible', ai_base_url='http://127.0.0.1:9', ai_model='m')
+        answer = self.other.post(f'/api/recipes/{self.other_recipe_id}/text-version/jobs', json={})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        self.save_settings()
+        self.run_job(answer.json()['job']['id']).assert_not_called()
+        row = self.row(answer.json()['job']['id'])
+        self.assertEqual((row['status'], row['error']), ('failed', 'owner_required'))
+        self.assertNotIn(answer.json()['job']['id'], self.owner.get('/api/work-queue').text)
 
     def test_owner_approval_runs_scanning_and_cleanup_and_records_usage(self):
         self.save_settings(ai_cleanup_enabled='true')
-        job = self.enqueue()
+        job = self.waiting()
+        self.assertFalse({'config_snapshot', 'checkpoint_json'} & self.context(job['id']).keys())
         self.approve(job['id'])
         request = self.run_job(job['id'])
         self.assertEqual(request.call_count, 4)
@@ -127,7 +153,7 @@ class SubscriptionScenarios(unittest.TestCase):
         self.assertEqual(self.row(job['id'])['approved_by'], self.owner_id)
 
     def test_stale_confirmation_cannot_approve_changed_settings(self):
-        job = self.enqueue()
+        job = self.waiting()
         context = self.context(job['id'])
         self.save_settings(ai_cleanup_enabled='true')
         response = self.owner.post(f"/api/work-queue/ai/{job['id']}/approve", json={'approval_token': context['approval_token']})
@@ -238,13 +264,15 @@ class SubscriptionScenarios(unittest.TestCase):
         self.assertFalse(connection.status()['connected'])
         self.assertFalse((self.root / '.chatgpt/connection.enc').exists())
 
-    def test_household_cannot_hide_another_owners_job(self):
+    def test_nobody_else_can_reach_the_owners_job(self):
         job = self.enqueue(self.owner)
         conn = foundation.get_db()
         conn.execute("UPDATE ai_text_jobs SET status='interrupted' WHERE id=?", (job['id'],))
         conn.commit()
         conn.close()
-        self.assertEqual(self.other.post(f"/api/work-queue/ai/{job['id']}/dismiss").status_code, 403)
+        for action in ('dismiss', 'cancel'):
+            answers = [self.other.post(f"/api/work-queue/ai/{name}/{action}") for name in (job['id'], 'nothing')]
+            self.assertEqual((answers[0].status_code, answers[0].text), (404, answers[1].text))
 
     def test_static_traversal_cannot_serve_runtime_credentials(self):
         from app.core import static
@@ -328,7 +356,7 @@ class SubscriptionScenarios(unittest.TestCase):
         self.assertEqual(row['active_pages_json'], '[]')
 
     def test_processing_changes_require_fresh_owner_approval(self):
-        job = self.enqueue()
+        job = self.waiting()
         for key,value in [('ai_chatgpt_mode','formatted'), ('ai_chatgpt_reasoning','medium'),
                           ('ai_chatgpt_detail','high'), ('ai_chatgpt_concurrency','2')]:
             self.save_settings(ai_chatgpt_mode='legacy', ai_chatgpt_reasoning='low', ai_chatgpt_detail='original', ai_chatgpt_concurrency='1')

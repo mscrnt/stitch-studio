@@ -27,40 +27,42 @@ def _ai_range_start(scope: str) -> str:
     return (datetime.utcnow() - delta).isoformat() if delta else ""
 
 
-def _effective_ai_stats_start(conn, scope: str) -> str:
+def _effective_ai_stats_start(conn, user: dict, scope: str) -> str:
     starts = [_ai_range_start(scope)]
-    row = conn.execute(
-        "SELECT reset_at FROM ai_stats_resets WHERE scope=?",
-        (scope,)
-    ).fetchone()
-    if row and row["reset_at"]:
-        starts.append(row["reset_at"])
+    # Before version 8 a reset was for everybody.
+    starts.extend(row["reset_at"] for row in conn.execute("SELECT reset_at FROM ai_stats_resets WHERE scope IN (?,?)", (scope, f"{user['id']}/{scope}")))
     return max((start for start in starts if start), default="")
 
 
-def _ai_event_where(start_at: str, success_only: bool = False) -> tuple[str, tuple]:
-    clauses = []
-    params = []
+# What this person asked for. Jobs from before they had a name count for whoever has the pattern.
+_OWN_EVENTS = ("(job_id IN (SELECT id FROM ai_text_jobs WHERE requester_id=?) OR (recipe_id IN (SELECT recipe_id FROM pattern_owners WHERE user_id=?) "
+               "AND job_id NOT IN (SELECT id FROM ai_text_jobs WHERE requester_id<>'')))")
+
+
+def _ai_event_where(user: dict, start_at: str, success: Optional[int] = None) -> tuple[str, tuple]:
+    clauses = [_OWN_EVENTS]
+    params = [user["id"], user["id"]]
     if start_at:
         clauses.append("created_at >= ?")
         params.append(start_at)
-    if success_only:
-        clauses.append("success=1")
-    return (f" WHERE {' AND '.join(clauses)}" if clauses else "", tuple(params))
+    if success is not None:
+        clauses.append(f"success={success}")
+    return f" WHERE {' AND '.join(clauses)}", tuple(params)
 
 
-def _ai_usage_stats(conn, scope: str = "all") -> dict:
+def _ai_usage_stats(conn, user: dict, scope: str = "all") -> dict:
     scope = _normalise_ai_stats_range(scope)
-    start_at = _effective_ai_stats_start(conn, scope)
+    start_at = _effective_ai_stats_start(conn, user, scope)
 
     def scalar(sql: str, params: tuple = ()):
         return conn.execute(sql, params).fetchone()["value"]
 
-    where, params = _ai_event_where(start_at)
-    success_where, success_params = _ai_event_where(start_at, success_only=True)
+    where, params = _ai_event_where(user, start_at)
+    success_where, success_params = _ai_event_where(user, start_at, success=1)
+    failed_where, failed_params = _ai_event_where(user, start_at, success=0)
     ai_total_jobs = scalar(f"SELECT COUNT(*) as value FROM ai_usage_events{where}", params)
     ai_finished_jobs = scalar(f"SELECT COUNT(*) as value FROM ai_usage_events{success_where}", success_params)
-    ai_failed_jobs = scalar(f"SELECT COUNT(*) as value FROM ai_usage_events WHERE success=0{' AND created_at >= ?' if start_at else ''}", (start_at,) if start_at else ())
+    ai_failed_jobs = scalar(f"SELECT COUNT(*) as value FROM ai_usage_events{failed_where}", failed_params)
     ai_prompt_tokens = scalar(f"SELECT COALESCE(SUM(prompt_tokens), 0) as value FROM ai_usage_events{where}", params)
     ai_completion_tokens = scalar(f"SELECT COALESCE(SUM(completion_tokens), 0) as value FROM ai_usage_events{where}", params)
     ai_total_tokens = scalar(f"SELECT COALESCE(SUM(total_tokens), 0) as value FROM ai_usage_events{where}", params)
@@ -72,7 +74,7 @@ def _ai_usage_stats(conn, scope: str = "all") -> dict:
         SELECT provider, model, COUNT(*) as count
         FROM ai_usage_events
         {success_where}
-        {"AND" if success_where else "WHERE"} (provider!='' OR model!='')
+        AND (provider!='' OR model!='')
         GROUP BY provider, model
         ORDER BY count DESC
         LIMIT 1
@@ -99,52 +101,49 @@ def _ai_usage_stats(conn, scope: str = "all") -> dict:
 
 
 def get_stats(ai_range: str = "all", current_user: dict = Depends(get_current_user)):
-    """The library and the stock are counted for the household, projects only for the person asking."""
+    """Everything is counted for the person asking, and nothing of anybody else's."""
     conn = get_db()
     def scalar(sql: str, params: tuple = ()):
         return conn.execute(sql, params).fetchone()["value"]
 
+    from app.core.visibility import in_library, in_stash
     from app.recipes import labels
-    from app.recipes.visibility import in_library
 
-    # The same patterns and labels that this person finds in the library. What is somebody else's alone is not even counted.
     mine = (current_user["id"],)
     recipes = scalar(f"SELECT COUNT(*) as value FROM recipes WHERE {in_library('id')}", mine)
-    yarns  = scalar("SELECT COUNT(*) as value FROM yarns")
-    users  = scalar("SELECT COUNT(*) as value FROM users")
+    yarns  = scalar(f"SELECT COUNT(*) as value FROM yarns y WHERE {in_stash('y')}", mine)
     projects = dict.fromkeys((*OPEN_STATUSES, *ENDED_STATUSES), 0)
     projects.update({row["status"]: row["value"] for row in conn.execute(
-        "SELECT status, COUNT(*) AS value FROM project_sessions WHERE user_id=? GROUP BY status", (current_user["id"],))})
+        "SELECT status, COUNT(*) AS value FROM project_sessions WHERE user_id=? GROUP BY status", mine)})
     total_projects = sum(projects.values())
     categories, tags = (len(labels.listed(conn, kind, current_user)) for kind in ("category", "tag"))
-    items = scalar("SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL")
+    items = scalar(f"SELECT COUNT(*) as value FROM inventory_items i WHERE {in_stash('i')} AND archived_at IS NULL", mine)
     recipes_with_categories = scalar(
         f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_categories WHERE {in_library('recipe_id')}", mine
     )
     recipes_with_tags = scalar(
         f"SELECT COUNT(DISTINCT recipe_id) as value FROM recipe_tags WHERE {in_library('recipe_id')}", mine
     )
-    yarn_colours = scalar("SELECT COUNT(*) as value FROM yarn_colours")
+    yarn_colours = scalar(f"SELECT COUNT(*) as value FROM yarn_colours c JOIN yarns y ON y.id=c.yarn_id WHERE {in_stash('y')}", mine)
     inventory_yarn_items = scalar(
-        "SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL AND type='yarn'"
+        f"SELECT COUNT(*) as value FROM inventory_items i WHERE {in_stash('i')} AND archived_at IS NULL AND type='yarn'", mine
     )
     inventory_tool_items = scalar(
-        "SELECT COUNT(*) as value FROM inventory_items WHERE archived_at IS NULL AND type<>'yarn'"
+        f"SELECT COUNT(*) as value FROM inventory_items i WHERE {in_stash('i')} AND archived_at IS NULL AND type<>'yarn'", mine
     )
-    tool_category_rows = conn.execute("""
+    tool_category_rows = conn.execute(f"""
         SELECT COALESCE(NULLIF(category, ''), 'other') as category, COUNT(*) as count
-        FROM inventory_items
-        WHERE archived_at IS NULL AND type<>'yarn'
+        FROM inventory_items i
+        WHERE {in_stash('i')} AND archived_at IS NULL AND type<>'yarn'
         GROUP BY COALESCE(NULLIF(category, ''), 'other')
-    """).fetchall()
+    """, mine).fetchall()
     tool_categories = {row["category"]: row["count"] for row in tool_category_rows}
-    inventory_summary = stock_summary(conn)
-    ai = _ai_usage_stats(conn, ai_range) if features.ai_enabled() else None
+    inventory_summary = stock_summary(conn, current_user)
+    ai = _ai_usage_stats(conn, current_user, ai_range) if features.ai_enabled() else None
     conn.close()
     return {
         "recipes": recipes,
         "yarns": yarns,
-        "users": users,
         "projects": projects,
         "open_projects": sum(projects[status] for status in OPEN_STATUSES),
         "active_projects": projects["active"],
@@ -183,9 +182,9 @@ def reset_ai_stats(data: dict = Body(default={}), admin: dict = Depends(require_
         INSERT INTO ai_stats_resets (scope, reset_at, reset_by)
         VALUES (?, ?, ?)
         ON CONFLICT(scope) DO UPDATE SET reset_at=excluded.reset_at, reset_by=excluded.reset_by
-    """, (scope, now, admin["username"]))
+    """, (f"{admin['id']}/{scope}", now, admin["username"]))
     conn.commit()
-    ai = _ai_usage_stats(conn, scope)
+    ai = _ai_usage_stats(conn, admin, scope)
     conn.close()
     return {"message": "AI stats reset", "range": scope, "reset_at": now, "ai": ai}
 

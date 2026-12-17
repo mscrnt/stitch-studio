@@ -42,9 +42,9 @@ def build(household) -> dict:
     made = {"pdf": case.pattern(), "images": case.pattern(("one.png", picture("red"), "image/png"), ("two.png", picture("blue"), "image/png"))}
     made["project"] = case.project(made["pdf"])["id"]
     ok(case.count(made["project"], "row", 8))
-    yarn = ok(case.admin.post("/api/yarns", data={"name": "Wool"}, files={"image": ("wool.png", picture("green"), "image/png")}))["id"]
-    colour = ok(case.admin.post(f"/api/yarns/{yarn}/colours", json={"name": "Sea"}))["id"]
-    ok(case.admin.post(f"/api/yarns/{yarn}/colours/{colour}/image", files={"file": ("sea.png", picture("teal"), "image/png")}))
+    yarn = ok(case.ana.post("/api/yarns", data={"name": "Wool"}, files={"image": ("wool.png", picture("green"), "image/png")}))["id"]
+    colour = ok(case.ana.post(f"/api/yarns/{yarn}/colours", json={"name": "Sea"}))["id"]
+    ok(case.ana.post(f"/api/yarns/{yarn}/colours/{colour}/image", files={"file": ("sea.png", picture("teal"), "image/png")}))
     made |= {"yarn": yarn, "colour": colour}
     draft = ok(case.ana.post("/api/inventory/pictures", files={"file": ("lot.png", picture("pink"), "image/png")}))
     made["operation"] = {"type": "yarn", "unit": "g", "name": "Lot", "quantity": "50", "operation_id": new_id(), "picture": draft["picture"]}
@@ -191,14 +191,14 @@ class Backups(Household):
 
         def then_change(copies):
             real_first(copies)
-            self.ok(self.admin.delete(f"/api/recipes/{gone}"))
+            self.ok(self.ana.delete(f"/api/recipes/{gone}"))
             added.append(self.pattern(("new.pdf", tiny_pdf("added meanwhile"), "application/pdf"), title="Added"))
             self.ok(self.ana.post(f"/api/recipes/{kept}/add-images", files=[("files", ("b.png", picture("blue"), "image/png"))]))
-            self.ok(self.admin.put(f"/api/yarns/{self.made['yarn']}", data={"name": "Wool"}, files={"image": ("w.png", picture("black"), "image/png")}))
+            self.ok(self.ana.put(f"/api/yarns/{self.made['yarn']}", data={"name": "Wool"}, files={"image": ("w.png", picture("black"), "image/png")}))
 
         def nobody_else(conn, copies):
             def delete():
-                outcome["status"] = self.admin.delete(f"/api/recipes/{kept}").status_code
+                outcome["status"] = self.ana.delete(f"/api/recipes/{kept}").status_code
             outcome["thread"] = threading.Thread(target=delete)
             outcome["thread"].start()
             time.sleep(0.4)
@@ -230,10 +230,10 @@ class Backups(Household):
 
         def patterns(name):
             recipe = self.pattern((f"{name}.pdf", tiny_pdf(name), "application/pdf"), title=name)
-            self.ok(self.admin.delete(f"/api/recipes/{recipe}"))
+            self.ok(self.ana.delete(f"/api/recipes/{recipe}"))
 
         def photos(name):
-            self.ok(self.admin.put(f"/api/yarns/{self.made['yarn']}", data={"name": "Wool"},
+            self.ok(self.ana.put(f"/api/yarns/{self.made['yarn']}", data={"name": "Wool"},
                                    files={"image": (f"w.{'webp' if rounds[0] % 2 else 'png'}", picture((rounds[0] % 255, 1, 2), "WEBP" if rounds[0] % 2 else "PNG"), "image/png")}))
             self.ok(self.admin.post("/api/admin/branding/icon", files={"icon": ("icon.png", picture("gold", size=(64, 64)), "image/png")}))
             draft = self.ok(self.ana.post("/api/inventory/pictures", files={"file": ("p.png", picture((rounds[0] % 255, 7, 9)), "image/png")}))
@@ -329,8 +329,16 @@ class Backups(Household):
         odd.write_bytes(b"x")
         path = self.back_up("incomplete")
         [run] = self.runs()
-        self.assertEqual({(item["path"].rsplit("/", 1)[-1], item["problem"]) for item in run["problems"]},
-                         {("recipe.pdf", "missing"), (blob.name, "damaged"), ("a\\\\b.png", "unusable_name")})
+        checked = restore.check(path)
+        found = checked["manifest"]["problems"]
+        self.assertEqual({(item["path"].rsplit("/", 1)[-1], item["problem"]) for item in found}, {("recipe.pdf", "missing"), (blob.name, "damaged"), ("a\\\\b.png", "unusable_name")})
+        # Names of files can be somebody's. The app says how many of which folder, also where an earlier version wrote down more, and the command on the server says which.
+        folders = [{"path": "recipes/…", "problem": "missing", "count": 1}, {"path": "recipes/…", "problem": "unusable_name", "count": 1}, {"path": "revisions/…", "problem": "damaged", "count": 1}]
+        self.assertEqual((run["problems"], self.ok(self.admin.post(f"/api/admin/backups/{run['id']}/validate"))["problems"]), (folders, folders))
+        with database(write=True) as conn:
+            conn.execute("UPDATE backup_runs SET summary_json=? WHERE id=?", (json.dumps({"problems": found, "problem_count": 3}), run["id"]))
+        self.assertEqual(self.runs()[0]["problems"], folders)
+        self.assertIn(recipe, restore.describe(checked))
         self.assertEqual((run["available"], self.ok(self.admin.get("/api/admin/backups"))["last_success"]), (True, None))
         self.assertEqual(self.ok(self.admin.post(f"/api/admin/backups/{run['id']}/validate"))["problem_count"], 3)
         with tempfile.TemporaryDirectory() as folder:   # the rest can still be restored
@@ -339,7 +347,7 @@ class Backups(Household):
         blob.write_bytes(tiny_pdf("to be lost"))
         working.write_bytes(tiny_pdf("to be lost"))
         self.back_up()
-        self.ok(self.admin.delete(f"/api/recipes/{recipe}"))
+        self.ok(self.ana.delete(f"/api/recipes/{recipe}"))
 
     # ── schedule and retention ──
     def set(self, **values):
@@ -508,6 +516,8 @@ class Backups(Household):
                 with self.assertRaises(archive.Invalid) as caught:
                     restore.check(path)
                 self.assertEqual(caught.exception.code, code, caught.exception)
+                for part in ("recipes", "evil", self.made["pdf"], ".pdf"):   # what the screen gets
+                    self.assertNotIn(part, caught.exception.reason)
                 target = folder / "target"
                 with self.assertRaises(archive.Invalid):
                     restore.restore(path, target)

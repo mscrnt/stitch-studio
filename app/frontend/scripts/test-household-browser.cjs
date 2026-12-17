@@ -188,7 +188,7 @@ async function before(browser) {
     await inside(admin);
   });
 
-  await step('the household gets a pattern, a lot with a photo, and its own name', async () => {
+  await step('the administrator adds a pattern and a lot with a photo, and gives the place its own name', async () => {
     ids.pattern = (await api(admin, 'POST', '/api/recipes', undefined, { multipart: {
       title: 'Household square', files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } })).id;
     const picture = async (width, height) => ({ name: 'photo.png', mimeType: 'image/png', buffer: await admin.screenshot({ type: 'png', clip: { x: 0, y: 0, width, height } }) });
@@ -245,6 +245,17 @@ async function before(browser) {
   });
 
   await step('her project counts and holds stock, and stays hers', async () => {
+    // The same file, the same photo and even the same request as the administrator's. They are hers all the same.
+    const theirs = { ...ids };
+    ids.pattern = (await api(phone, 'POST', '/api/recipes', undefined, { multipart: {
+      title: 'Household square', files: { name: 'square.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } })).id;
+    const photo = await admin.request.get(`${base}/api/inventory/pictures/${facts.lot.picture}`);
+    assert.equal(await status(phone, `/api/inventory/pictures/${facts.lot.picture}`), 404, 'until she sends it, too');
+    const kept = await api(phone, 'POST', '/api/inventory/pictures', undefined, { multipart: { file: { name: 'photo.png', mimeType: photo.headers()['content-type'], buffer: await photo.body() } } });
+    facts.lot = { ...facts.lot, picture: kept.picture };
+    ids.lot = (await api(phone, 'POST', '/api/inventory', facts.lot)).id;
+    assert(ids.pattern !== theirs.pattern && ids.lot !== theirs.lot);
+    for (const url of [`/api/recipes/${theirs.pattern}`, `/api/inventory/${theirs.lot}`]) assert.equal(await status(phone, url), 404, url);
     ids.project = (await api(phone, 'POST', '/api/projects', { recipe_id: ids.pattern, name: 'Nora shawl', status: 'active', creation_key: 'household-creation' })).id;
     await api(phone, 'PUT', `/api/projects/${ids.project}/materials/${ids.lot}`, { operation_id: 'household-hold-0001', quantity: '3', expected: '0' });
     await phone.goto(base);
@@ -257,7 +268,7 @@ async function before(browser) {
     await phone.waitForTimeout(1_200);
     await saved(phone);
     await phone.locator('.workbench-tabs button', { hasText: 'Counters' }).click();
-    for (const url of [`/api/projects/${ids.project}`, `/api/projects/${ids.project}/materials`]) assert.equal(await status(admin, url), 404, `an administrator cannot read ${url}`);
+    for (const url of [`/api/projects/${ids.project}`, `/api/projects/${ids.project}/materials`, `/api/recipes/${ids.pattern}`, `/api/inventory/${ids.lot}`]) assert.equal(await status(admin, url), 404, `an administrator cannot read ${url}`);
   });
 
   const tablet = await open(browser);
@@ -365,7 +376,7 @@ async function before(browser) {
     await button(row, 'Check').click();
     await row.getByText('This backup is complete and can be restored.').waitFor();
     const seen = Object.fromEntries(await row.locator('dl > div').evaluateAll(items => items.map(item => [item.children[0].textContent, item.children[1].textContent])));
-    assert.deepEqual([seen.Accounts, seen.Administrators, seen.Patterns, seen.Projects, seen['Stock items']], ['2', '1', '1', '1', '1'], JSON.stringify(seen));
+    assert.deepEqual([seen.Accounts, seen.Administrators, seen.Patterns, seen.Projects, seen['Stock items']], ['2', '1', '2', '1', '2'], JSON.stringify(seen));
     facts.preview = seen;
     await fits(admin, 'backups');
     await shot(admin, 'desktop-07-backups');
@@ -459,7 +470,7 @@ async function before(browser) {
     await small.context().close();
   });
 
-  facts.original = sha(await (await admin.request.get(`${base}/api/recipes/${ids.pattern}/pdf`)).body());
+  facts.original = sha(await (await phone.request.get(`${base}/api/recipes/${ids.pattern}/pdf`)).body());
   assert.equal(facts.original, sha(fs.readFileSync(fixture)));
   facts.password = nora.password;
   facts.ownerState = await admin.context().storageState();
@@ -508,7 +519,7 @@ async function after(browser) {
     const admin = await open(browser);
     await enter(admin, owner.username, owner.password);
     await inside(admin);
-    assert.equal((await api(admin, 'POST', '/api/inventory', facts.lot)).id, ids.lot, 'the same addition again');
+    assert.equal((await api(page, 'POST', '/api/inventory', facts.lot)).id, ids.lot, 'the same addition again');
     assert.deepEqual(await lot(), ['7', '3', '4'], 'is not counted twice');
     assert.equal(await status(admin, `/api/projects/${ids.project}`), 404, 'and her project is still private');
     await settings(admin, 'Backups');

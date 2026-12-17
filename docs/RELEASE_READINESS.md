@@ -1,11 +1,19 @@
 # Release readiness
 
+**Current release target: 0.1.0.** The owner expanded the required scope in
+[RELEASE_PLAN.md](RELEASE_PLAN.md), including features this historical evidence
+page previously called "Later". They are now required as specified there, not
+implemented by this scheduling change. Production installation is on hold.
+The candidate, test counts and scan below remain evidence about the earlier
+interim build; they are not validation of the new scope or final release.
+
 Candidate `stitch-studio:st009a-rc1` (`sha256:9937f27f9c7d…`), built on 2026-12-16 from the app files of commit
 `622524b`, before that commit existed. All suites, the backend tests, the package checks and the walk below passed on exactly this image.
 
-**It is an interim version.** The owner decided to publish the sources and an image before everything is built. **Real household data does not belong in it yet:** everybody with an
-account shares the pattern library, the stock and the shopping list, until [ST-009C](#still-to-be-built-before-the-release) gives each person their own. An image that GitHub builds is
-not this candidate: it has the same app, its own packages and its own checks, which are in its release. The vulnerability scan below is not about it.
+**It is an interim version.** The owner decided to publish the sources and an image before everything is built. In this candidate, and in every image with database version 7 or
+older, **everybody with an account shares the pattern library, the stock and the shopping list**, so real data does not belong in them. The sources have changed since: each person has
+their own ([ST-009C](#since-that-candidate)). An image that GitHub builds is not this candidate: it has its own packages and its own checks, which are in its release. The vulnerability
+scan below is not about it.
 
 | | State |
 |---|---|
@@ -32,6 +40,16 @@ is wrong.
 Nobody has used a real phone, Safari, Firefox, a screen reader or an installed Home Screen app. A "phone" in a suite is
 Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the proxy are pretend ones.
 
+## Since that candidate
+
+| What | Ticket | Evidence | Remaining limit |
+|---|---|---|---|
+| Patterns, labels, yarn, stash, tools, shopping list, photos, imports and statistics belong to one person, also for administrators. Nothing is shared except Community | ST-009C | Backend `test_privacy`: every route that takes the id of something, asked by two other people with real and invented ids; the database refuses the same. Suite `privacy`: three people on every page, after a change of accounts and in six languages. What the app shows administrators of the server's log and of a damaged backup names no pattern, file or search: `test_stitch_foundation`, `test_backups` | Whoever has the data folder or a backup can read everything. Two people cannot have a common stash yet (ST-107) |
+| Old records without a known owner are kept and hidden until the operator names one | ST-009C | Suite `privacy --upgrade-from` with the image that was published before; `test_privacy` with interrupted and refused assignments; package check with two older versions and a restored backup | Naming them is work on the command line. Tried with invented data only |
+| The workflow waits when GitHub lists a new release late | Image | `scripts/test_publication.py` runs that step against a pretend GitHub | |
+
+These were tested in a development image, on one computer and with invented data. They are not part of the candidate above, and there is no new one yet.
+
 ## Christmas scope (P0): what is built
 
 | Requirement | Ticket | Evidence | Remaining limit |
@@ -46,7 +64,7 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 | Offline use and reconnect without counting twice | ST-003 | Suite `offline`, walk | Only projects that were kept. Needs `https` on a phone. Not tried as an installed app |
 | Ended sign-in and forced new password keep open work, on every page | ST-008, ST-009, ST-009A | Suite `offline`, parts `recovery` and `viewer`; walk | Unsaved text on a pattern page lives in that page. Closing or reloading it loses the text, and the notice says so |
 | Yarn and tools, holding and using, shopping list, calculators | ST-004 | Suite `stock`, walk | Needs a connection |
-| Accounts, roles, private projects, password rules | ST-006 | Suite `household`, backend | Two roles. Everybody can edit household patterns |
+| Accounts, roles, private projects, password rules | ST-006 | Suite `household`, backend | Two roles. In this candidate everybody can edit all patterns; [no longer](#since-that-candidate) |
 | Backups by hand and on a schedule, download, check, restore into empty storage | ST-006 | Suites `household` and `community`, package, walk | Not encrypted. On the same disk until somebody copies them |
 | One container without root, health, shutdown, upgrades that happen completely or not at all | ST-007 | Package | linux/amd64 on Docker Desktop |
 | Unraid template and guide | ST-007 | Package uses the template's own options | **Not installed on Unraid** |
@@ -72,7 +90,7 @@ built in this order:
 
 | Ticket | What | State |
 |---|---|---|
-| ST-009C | Patterns, stock, tools and the shopping list belong to one person, and nothing is shared by default. Before any real household data | Specified, not started |
+| ST-009C | Patterns, stock, tools and the shopping list belong to one person, and nothing is shared by default. Before any real data | Built, see [above](#since-that-candidate). Not in the candidate |
 | ST-110 | The server's settings for guests who only read (off), what guests see of Community (nothing), and registration: open, by invitation (default) or after approval | Specified, not started |
 | ST-107 | Sharing on purpose, profiles, photos of finished work, likes, comments and following | Specified, not started |
 | ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Queued, not started |
@@ -110,13 +128,13 @@ The three gaps that were named here are closed in the sources, and [THIRD_PARTY_
 The workflow collects this again for every image, refuses to publish one with a gap, and puts the sources into its release before the image can be
 downloaded. What those build tools were built with themselves is not collected. This is an engineering check, not a legal opinion.
 
-## Open before it is the household's
+## Open before it is used for real
 
 | Who | What |
 |---|---|
 | Claude, with Codex | First push and first image. An installation with a fresh folder can be prepared and tried |
 | Owner | If GitHub keeps the package private: make it public once, see [DEPLOYMENT.md](DEPLOYMENT.md#1-get-the-image) |
-| Claude, then Codex | Build and review ST-009C, ST-110, ST-107 and ST-009B |
+| Claude, then Codex | Build and review ST-110, ST-107 and ST-009B |
 | Claude, with Codex | After ST-009C: the installation that is really used, the administrator, then the `https` address |
 | Owner | Walk through what is there now, and say what is wrong. Final acceptance comes at the end |
 | Owner | Try the iPhone, the camera and offline use at the `https` address |

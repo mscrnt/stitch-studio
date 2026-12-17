@@ -27,7 +27,7 @@ function EntryForm({ entry, onClose, onSaved }: { entry?: Entry; onClose: () => 
   return (
     <FormDialog title={t(entry ? 'shoppingEdit' : 'shoppingAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
       disabled={!name.trim() || (basis !== 'unknown' && !isAmount(quantity, unit))} onSubmit={() => void submit()} onClose={onClose}>
-      <Field label={t('shoppingWhat')} hint={t('shoppingShared')}><input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></Field>
+      <Field label={t('shoppingWhat')}><input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></Field>
       <div className="stash-form">
         {basis !== 'unknown' && <AmountInput label={t('inventoryQuantity')} unit={unit} value={quantity} onChange={setQuantity} t={t} />}
         <UnitSelect value={unit} onChange={setUnit} t={t} />

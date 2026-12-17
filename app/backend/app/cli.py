@@ -123,11 +123,18 @@ def build_parser() -> argparse.ArgumentParser:
     restore = subparsers.add_parser("restore-backup", help="restore a backup archive into a new, empty data folder or volume")
     restore.add_argument("archive", type=Path)
     restore.add_argument("--into", type=Path, default=DATA_ROOT, metavar="FOLDER", help=f"the empty data folder (default: {DATA_ROOT})")
+    subparsers.add_parser("ownership-report", help="list the ids of records from before version 8 that have no owner, which no account sees")
+    assign = subparsers.add_parser("assign-ownership", help="give these records to accounts, as a mapping file says")
+    assign.add_argument("mapping", help="a JSON file, or - to read it from standard input")
+    assign.add_argument("--apply", action="store_true", help="do it. Without this the mapping is only checked")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command in ("ownership-report", "assign-ownership"):
+        from app import ownership
+        return ownership.command(args)
     if args.command != "reset-password":
         from app.backups import restore
         return restore.command(args)

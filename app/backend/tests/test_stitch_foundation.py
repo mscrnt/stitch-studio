@@ -343,7 +343,7 @@ class FoundationTests(unittest.TestCase):
             path = f"/api/recipes/{pdf.json()['id']}/pdf"
             token = owner.cookies['knitting_session']
             log_file = serve.LOG_DIR / 'uvicorn.log'
-            log_file.write_text(f'old entry "GET /f?%74oken={token} HTTP/1.1" 200\\n')
+            log_file.write_text(f'INFO:     10.9.8.7:5 - "GET /f?%74oken={token} HTTP/1.1" 200 OK\\n')
             server = uvicorn.Server(uvicorn.Config('main:app', host='127.0.0.1', port=0, log_config=serve.log_config()))
             thread = threading.Thread(target=server.run)
             thread.start()
@@ -370,10 +370,84 @@ class FoundationTests(unittest.TestCase):
             assert emitted.count('[REDACTED]') == 8, emitted
             # The admin log viewer also cleans lines written before this filter existed.
             viewer = owner.get('/api/admin/logs', params={'lines': 500})
-            assert viewer.status_code == 200 and 'old entry' in viewer.text, viewer.text
+            assert viewer.status_code == 200 and '10.9.8.7:5 - ' in viewer.text, viewer.text
             assert token not in viewer.text and 'dummy-' not in viewer.text
             print('{}')
         """, PDF=tiny_pdf().decode("latin-1"))
+
+    def test_the_log_in_the_app_names_nothing_that_is_somebodys(self):
+        """A real server writes its real log about a member: addresses, an error with a message of several lines, and lines of older versions."""
+        self.step("""
+            import http.client, io, threading, time
+            from unittest import mock
+            from PIL import Image
+            import serve, uvicorn
+            from app.recipes import files
+            owner = setup()
+            made = owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD})
+            assert made.status_code == 200, made.text
+            ana = sign_in(TestClient(app), username='ana')
+            picture = io.BytesIO()
+            Image.new('RGB', (60, 80), 'red').save(picture, 'PNG')
+            made = ana.post('/api/recipes', data={'title': 'Zyxomma blanket', 'tags': 'zyxomma'}, files=[('files', (name, picture.getvalue() + name.encode(), 'image/png')) for name in ('Zyxomma für Oma.png', 'zyxomma-broken.png')])
+            assert made.status_code == 200, made.text
+            recipe, token = made.json()['id'], ana.cookies['knitting_session']
+            log_file = serve.LOG_DIR / 'uvicorn.log'
+            log_file.write_bytes('\\r\\n'.join((
+                'INFO:     Started server process [7]', f'INFO:     172.17.0.1:5 - "GET /api/recipes/{recipe}/images/zyxomma%20front.png?token={token} HTTP/1.1" 200 OK',
+                'INFO:     172.17.0.1:5 - "GET /api/an-address-of-then/zyxomma HTTP/1.1" 404 Not Found', 'INFO:     172.17.0.1:5 - "PUT /api/tags/zyxomma%2Fwool HTTP/1.1" 200 OK',
+                f"Thumbnail generation failed: cannot identify image file '/data/recipes/{recipe}/zyxomma.png'", 'PDF converted: 2 pages → /data/recipes/zyxomma/pdf-pages', 'WARNING: zyxomma',
+                f'INFO:     172.17.0.1:5 - "GET /api/%72ecipes/{recipe} HTTP/1.1" 200 OK', 'AUTH_FAIL ip=172.17.0.1 user=token=zyxomma reason=bad_password',
+                'Traceback (most recent call last):', '  File "/app/backend/app/recipes/files.py", line 7, in of_then', '    open("zyxomma.png")', 'OSError: zyxomma',
+                '2026-12-01 10:00:00,000 ERROR zyxomma happened', '  zyxomma', '', 'KeyError: zyxomma', '')).encode() + b'\\xff zyxomma\\n')
+
+            def broken(path):
+                if 'broken' not in path:
+                    return files_response(path)
+                try:
+                    open('/nowhere/zyxomma.png')
+                except OSError as error:
+                    raise ValueError('zyxomma.png is broken\\nGrandma: zyxomma for her birthday\\n  File "/data/recipes/zyxomma.py", line 3, in zyxomma\\n    zyxomma\\nzyxomma.Zyxomma: zyxomma') from error
+
+            files_response = files.FileResponse
+            server = uvicorn.Server(uvicorn.Config('main:app', host='127.0.0.1', port=0, log_config=serve.log_config()))
+            thread = threading.Thread(target=server.run)
+            with mock.patch.object(files, 'FileResponse', broken):
+                thread.start()
+                deadline = time.monotonic() + 30
+                while not server.started and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                port = server.servers[0].sockets[0].getsockname()[1]
+                def get(path, method='GET'):
+                    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+                    connection.request(method, path, headers={'X-Session-Token': token})
+                    response = connection.getresponse()
+                    response.read()
+                    return response.status
+                answers = [get(path) for path in (
+                    f'/api/recipes/{recipe}/images/zyxomma%20f%C3%BCr%20oma.png', f'/api/recipes/{recipe}/images/zyxomma%2520f%25C3%25BCr.png', f'/api/recipes/{recipe}/images/zyxomma%2Foma.png?token={token}&zyxomma',
+                    f'/api/recipes/{recipe}/images/zyxomma-broken.png', '/api/recipes?search=zyxomma', f'/api/recipes/{recipe}/zyxomma', '/api/zyxomma', '/zyxomma/zyxomma.png', '/api/inventory?search=%7A%79xomma%0A')]
+                server.should_exit = True
+                thread.join(30)
+            assert answers == [200, 404, 404, 500, 200, 404, 404, 404, 200], answers
+            written = log_file.read_text('utf-8', errors='replace')
+            assert written.lower().count('zyxomma') > 20 and 'Grandma' in written and 'für' not in written, 'the file itself has all of it, for whoever runs the server'
+            for source in ('uvicorn', 'all'):
+                viewer = owner.get('/api/admin/logs', params={'lines': 1000, 'source': source})
+                assert viewer.status_code == 200, viewer.text
+                for name in ('zyxomma', 'yxomma', 'Grandma', 'für', 'f%C3', recipe, token, '/data/', '/nowhere'):
+                    assert name.lower() not in viewer.text.lower(), (name, viewer.text)
+            # What helps to find a fault is still there.
+            said = '\\n'.join(viewer.json()['lines'])
+            for useful in ('Started server process [7]', '172.17.0.1:5 - "GET /api/recipes/{recipe_id}/images/{filename}?... HTTP/1.1" 200', '"GET /api/... HTTP/1.1" 404', '"GET /api/recipes/{recipe_id}/images/{filename} HTTP/1.1" 500',
+                           '172.17.0.1:5 - "GET /api/recipes/{recipe_id} HTTP/1.1" 200', 'AUTH_FAIL ip=172.17.0.1 user=token=[REDACTED] reason=bad_password', 'files.py", line 7, in of_then', 'OSError: (not shown here',
+                           '"GET /api/recipes?... HTTP/1.1" 200', '"GET /... HTTP/1.1" 404', 'ERROR Exception in ASGI application', 'Traceback (most recent call last):', '/app/recipes/files.py", line ', ', in get_image',
+                           'FileNotFoundError: (not shown here', 'The above exception was the direct cause of the following exception:', 'ValueError: (not shown here', '2026-12-01 10:00:00,000 ERROR (not shown here',
+                           'WARNING: (not shown here', 'lines not shown here', 'Application shutdown complete.'):
+                assert useful in said, (useful, said)
+            assert ana.get('/api/admin/logs').status_code == 403
+            print('{}')
+        """)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { ArrowLeft, Check, CloudOff, Download, FileText, HardDrive, Loader, Minus, MoreHorizontal, Pencil, Plus, Redo2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, CloudOff, Download, FileText, HardDrive, Loader, Minus, MoreHorizontal, Pencil, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react';
 import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
 import { useDialog, useQuestions } from '../components/dialog.tsx';
+import { removeKept } from '../offline/keep.ts';
 import { isCurrent } from '../offline/visit.ts';
 import { useApp } from './app.ts';
 import {
-  ApiError, addCounter, adoptEarlierProgress, assetUrl, followServer, freshProject, isOver, isUnreachable, newId, openProject, projectSync,
+  ApiError, addCounter, adoptEarlierProgress, assetUrl, deleteProject, discardWork, followServer, freshProject, isOver, isUnreachable, newId, openProject, projectSync,
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages from './PatternPages.tsx';
@@ -246,6 +247,22 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     }
     if (isCurrent(visit)) await save({ status });
   };
+  const remove = async () => {
+    if (!await ask({ text: t('deleteProjectSessionConfirm'), confirm: t('deleteProjectSession'), danger: true }) || !isCurrent(visit)) return;
+    setMessage('');
+    try {
+      await deleteProject(id);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) {   // otherwise it is gone already, perhaps after an answer that was lost
+        if (mounted.current) setMessage(t(isUnreachable(error) ? 'needsConnection' : 'projectActionFailed'));
+        return;
+      }
+    }
+    // What this device still has of it goes as well. If it cannot be removed now, the list of projects offers to do it.
+    await discardWork(user.id, id).catch(() => undefined);
+    await removeKept(id).catch(() => undefined);
+    onBack();
+  };
 
   const pdf = project.revision.sources.find(item => item.source === 'pdf');
   const sources = project.revision.sources.filter(item => item.pages.length > 0 || (item.source === 'text' && item.original));
@@ -283,9 +300,10 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             {project.name !== project.revision.title && <span>{project.revision.title}</span>}
             <span>{fill(t('projectPinned'), { n: project.revision.number })}</span>
             {online && <button type="button" className="workbench-rename" onClick={() => setName(project.name)}><Pencil size={14} /> {t('projectRename')}</button>}
-            {online && <button type="button" onClick={() => onOpenPattern(project.recipe_id)}><FileText size={14} /> {t('projectOpenPattern')}</button>}
+            {online && project.pattern_available !== false && <button type="button" onClick={() => onOpenPattern(project.recipe_id)}><FileText size={14} /> {t('projectOpenPattern')}</button>}
             {online && <button type="button" onClick={() => setExporting(true)}><Download size={14} /> {t('exportAction')}</button>}
             <OfflineControl projectId={id} onRemoved={onForgotten} />
+            {online && <button type="button" onClick={() => void remove()}><Trash2 size={14} /> {t('deleteProjectSession')}</button>}
           </div>
         </div>
         <select className="workbench-status" value={project.status} aria-label={t('projectStatus')} disabled={!online} title={online ? undefined : t('needsConnection')}
@@ -329,6 +347,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           </div>
         )}
         {project.revision.symbols_missing && <p className="project-note">{t('symbolsMissing')}</p>}
+        {project.pattern_available === false && <p className="project-note">{t('projectPatternGone')}</p>}
         {project.revision.latest_number > project.revision.number && <p className="project-note">{fill(t('projectPinnedOlder'), { n: project.revision.number })}</p>}
       </div>
 

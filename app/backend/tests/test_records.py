@@ -34,8 +34,8 @@ class RecordTests(StorageCase):
             self.assertEqual(self.everything(), before)
         self.start()
         after = self.dump()
-        for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions", "community_entries", "community_versions"}:
-            self.assertEqual(after[table], before[1][table], table)
+        for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions", "community_entries", "community_versions", "pattern_owners", "label_owners"}:
+            self.assert_kept(after, before[1], table)
         self.assertEqual(after["schema_migrations"][:6], before[1]["schema_migrations"])
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual({table: after[table] for table in TABLES}, {table: [] for table in TABLES})

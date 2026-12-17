@@ -2,12 +2,16 @@
 
 Holding something takes it out of what others can plan with, and changes no
 stock. Using it does. Both are measured per lot: two dye lots are never added up.
+
+A project uses its person's own stock. Older ones can have used lots that are somebody
+else's by now, or that still wait for an owner. Those are named nowhere, only their amounts.
 """
 from fractions import Fraction
 
 from fastapi import Body, Depends
 
 from app.auth.service import get_current_user
+from app.core.visibility import in_stash
 from app.inventory import stock
 from app.inventory.service import as_csv, public
 from app.inventory.stock import SCALE, fail, now, show
@@ -23,14 +27,23 @@ def _held(conn, project_id: str, item_id: str) -> int:
     return row["quantity"] if row else 0
 
 
-def _needs(conn, project_id: str) -> list[dict]:
+def _own_lots(conn, user: dict, item_ids) -> dict:
+    """The lots among these that the person has, by id."""
+    ids = [item_id for item_id in item_ids if item_id]
+    return {row["id"]: row for row in conn.execute(
+        f"{stock.LOT} WHERE {in_stash('i')} AND i.id IN ({','.join('?' * len(ids))})", (user["id"], *ids))}
+
+
+def _needs(conn, project_id: str, user: dict) -> list[dict]:
     """Needs in the order they were written. Two needs for one lot share it: the first one is served first."""
     left, result = {}, []
-    for need in conn.execute("SELECT * FROM project_material_needs WHERE project_id=? ORDER BY created_at, id", (project_id,)).fetchall():
+    needs = conn.execute("SELECT * FROM project_material_needs WHERE project_id=? ORDER BY created_at, id", (project_id,)).fetchall()
+    lots = _own_lots(conn, user, [need["item_id"] for need in needs])
+    for need in needs:
         shortage = suggestion = None
-        problem = "no_lot" if not need["item_id"] else "unknown_quantity" if need["quantity"] is None else None
+        row = lots.get(need["item_id"])
+        problem = "no_lot" if not row else "unknown_quantity" if need["quantity"] is None else None
         if not problem:
-            row = stock.lot(conn, need["item_id"])
             wanted = stock.convert(need["quantity"], need["unit"], row["unit"], row)
             if wanted is None:
                 problem = "no_measurements"
@@ -43,7 +56,7 @@ def _needs(conn, project_id: str) -> list[dict]:
                 if missing:   # shops sell whole skeins
                     step = SCALE if row["unit"] in ("skein", "each") else 1
                     suggestion = {"quantity": show(int(-(-missing // step) * step)), "unit": row["unit"]}
-        result.append({**{key: need[key] for key in ("id", "name", "unit", "basis", "item_id", "note", "version")},
+        result.append({**{key: need[key] for key in ("id", "name", "unit", "basis", "note", "version")}, "item_id": row["id"] if row else None,
                        "quantity": show(need["quantity"]), "shortage": shortage, "to_buy": suggestion, "problem": problem})
     return result
 
@@ -53,11 +66,16 @@ def _state(conn, project_id: str, user: dict) -> dict:
     ids = [row[0] for row in conn.execute(
         "SELECT item_id FROM stock_reservations WHERE project_id=? UNION SELECT item_id FROM stock_movements WHERE project_id=?",
         (project_id, project_id))]
-    lots = []
-    for row in sorted((stock.lot(conn, item_id) for item_id in ids), key=lambda row: (row["type"] != "yarn", row["name"], row["id"])):
+    own, lots, earlier = _own_lots(conn, user, ids), [], {}
+    for item_id in sorted(set(ids) - set(own)):
+        unit = conn.execute("SELECT unit FROM inventory_items WHERE id=?", (item_id,)).fetchone()[0]
+        held, used = earlier.get(unit, (0, 0))
+        earlier[unit] = held + _held(conn, project_id, item_id), used + stock.used_by(conn, project_id, item_id)
+    for row in sorted(own.values(), key=lambda row: (row["type"] != "yarn", row["name"], row["id"])):
         lots.append({"item": public(conn, row), "reserved": show(_held(conn, project_id, row["id"])),
                      "used": show(stock.used_by(conn, project_id, row["id"]))})
-    return {"project_id": project_id, "ended": project["status"] in ENDED_STATUSES, "lots": lots, "needs": _needs(conn, project_id)}
+    return {"project_id": project_id, "ended": project["status"] in ENDED_STATUSES, "lots": lots, "needs": _needs(conn, project_id, user),
+            "earlier": [{"unit": unit, "reserved": show(held), "used": show(used)} for unit, (held, used) in sorted(earlier.items()) if held or used]}
 
 
 def get_materials(project_id: str, current_user: dict = Depends(get_current_user)):
@@ -72,7 +90,7 @@ def reserve(project_id: str, item_id: str, body: dict = Body(...), current_user:
     _fields(body, {"operation_id", "quantity", "expected"})
     request_id = stock.operation_id(body)
     with database(write=True) as conn:
-        project, row = _own(conn, project_id, current_user), stock.lot(conn, item_id)
+        project, row = _own(conn, project_id, current_user), stock.lot(conn, current_user, item_id)
         wanted = stock.parse(body.get("quantity"), "quantity", unit=row["unit"], zero=True)
         expected = stock.parse(body.get("expected"), "expected", unit=row["unit"], zero=True)
         if not stock.begin(conn, current_user, request_id, project_id, "reserve", item_id, wanted, expected):
@@ -82,7 +100,7 @@ def reserve(project_id: str, item_id: str, body: dict = Body(...), current_user:
             if wanted and project["status"] in ENDED_STATUSES:
                 fail(409, "project_ended", "Reopen this project before holding material for it")
             if wanted > held:
-                stock.lot(conn, item_id, usable=True)
+                stock.lot(conn, current_user, item_id, usable=True)
             if wanted - held > row["free"]:
                 fail(409, "not_enough_stock", "There is not that much available", **stock.levels(row))
             if not wanted:
@@ -108,7 +126,7 @@ def use(project_id: str, item_id: str, body: dict = Body(...), current_user: dic
     request_id, note = stock.operation_id(body), _text(body.get("note", ""), "note", 2000)
     with database(write=True) as conn:
         _own(conn, project_id, current_user)
-        row = stock.lot(conn, item_id)
+        row = stock.lot(conn, current_user, item_id)
         amount = stock.parse(body.get("quantity"), "quantity", unit=row["unit"])
         confirmed = stock.parse(body.get("beyond_reservation", "0"), "beyond_reservation", unit=row["unit"], zero=True)
         if not stock.begin(conn, current_user, request_id, project_id, "use", item_id, amount, confirmed, note):
@@ -138,10 +156,10 @@ def give_back(project_id: str, item_id: str, body: dict = Body(...), current_use
     request_id, note = stock.operation_id(body), _text(body.get("note", ""), "note", 2000)
     with database(write=True) as conn:
         _own(conn, project_id, current_user)
-        row = stock.lot(conn, item_id)
+        row = stock.lot(conn, current_user, item_id)
         amount = stock.parse(body.get("quantity"), "quantity", unit=row["unit"])
         if not stock.begin(conn, current_user, request_id, project_id, "return", item_id, amount, note):
-            stock.lot(conn, item_id, usable=True)
+            stock.lot(conn, current_user, item_id, usable=True)
             used = stock.used_by(conn, project_id, item_id)
             if amount > used:
                 fail(409, "more_than_used", "That is more than this project used", used=show(used), unit=row["unit"])
@@ -160,9 +178,9 @@ def read_amount(data: dict) -> dict:
     return {"quantity": quantity, "unit": unit, "basis": basis}
 
 
-def _need(conn, body: dict) -> dict:
+def _need(conn, user: dict, body: dict) -> dict:
     if body.get("item_id"):
-        stock.lot(conn, body["item_id"])
+        stock.lot(conn, user, body["item_id"])
     return {"name": _text(body.get("name"), "name", 200, required=True).strip(), **read_amount(body),
             "item_id": body.get("item_id") or None, "note": _text(body.get("note", ""), "note", 2000)}
 
@@ -172,10 +190,10 @@ def add_need(project_id: str, body: dict = Body(...), current_user: dict = Depen
     request_id = stock.operation_id(body)
     with database(write=True) as conn:
         _own(conn, project_id, current_user)
-        values = _need(conn, body)
+        values = _need(conn, current_user, body)
         if not stock.begin(conn, current_user, request_id, project_id, "need", *values.values()):
             conn.execute("INSERT INTO project_material_needs (id, project_id, name, quantity, unit, basis, item_id, note, created_at) "
-                         "VALUES (?,?,?,?,?,?,?,?,?)", (stock.new_id(request_id), project_id, *values.values(), now()))
+                         "VALUES (?,?,?,?,?,?,?,?,?)", (stock.new_id(conn, current_user, request_id), project_id, *values.values(), now()))
         return _state(conn, project_id, current_user)
 
 
@@ -187,7 +205,9 @@ def update_need(project_id: str, need_id: str, body: dict = Body(...), current_u
         row = conn.execute("SELECT * FROM project_material_needs WHERE id=? AND project_id=?", (need_id, project_id)).fetchone()
         if not row:
             fail(404, "need_not_found", "This need is no longer in the list")
-        values = _need(conn, body)
+        values = _need(conn, current_user, body)
+        if not values["item_id"] and row["item_id"] and not _own_lots(conn, current_user, [row["item_id"]]):
+            values["item_id"] = row["item_id"]   # nobody was shown that it names a lot, so nobody took it away
         if any(row[key] != value for key, value in values.items()):
             if version != row["version"]:
                 fail(409, "stale", "This was changed somewhere else", current=_state(conn, project_id, current_user))
@@ -210,13 +230,14 @@ def export_materials(project_id: str, current_user: dict = Depends(get_current_u
         lots = {row["item"]["id"]: row["item"] for row in state["lots"]}
         for need in state["needs"]:
             if need["item_id"] and need["item_id"] not in lots:
-                lots[need["item_id"]] = public(conn, stock.lot(conn, need["item_id"]))
+                lots[need["item_id"]] = public(conn, stock.lot(conn, current_user, need["item_id"]))
     described = lambda item: [item["id"], item["name"], item["brand"], item["colour"] or item["colour_name"], item["dye_lot"]] \
         if item else [""] * 5
     rows = [["lot", name, *described(row["item"]), "", row["item"]["unit"], row["reserved"], row["used"], "", "", "", ""]
             for row in state["lots"]]
     rows += [["need", name, *described(lots.get(need["item_id"])), need["name"], need["unit"], "", "", need["quantity"],
               need["basis"], need["shortage"], need["note"]] for need in state["needs"]]
+    rows += [["earlier", name, *[""] * 5, "", item["unit"], item["reserved"], item["used"], "", "", "", ""] for item in state["earlier"]]
     return as_csv("stitch-studio-project-materials.csv", (
         "row", "project", "lot_id", "lot", "brand", "colour", "dye_lot", "need", "unit", "reserved", "used",
         "needed", "basis", "shortage", "note"), rows)

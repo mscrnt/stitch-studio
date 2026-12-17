@@ -4,6 +4,14 @@ Status: approved engineering direction, 2026-12-15. Product requirements are in
 [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Implementation status is tracked in
 [ROADMAP.md](ROADMAP.md) and [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 
+## Current release direction
+
+The owner-expanded first named release is 0.1.0; see
+[RELEASE_PLAN.md](docs/RELEASE_PLAN.md). The private ownership and access rules
+below supersede older household-sharing defaults. Optional conversion engines
+remain optional at runtime even though their supported workflows now belong to
+the release. Earlier P0/P1 scheduling is historical where the release plan changes it.
+
 ## ADR-001: foundation and deployment
 
 Adopt the MIT-licensed [ZeetLex/knitting-library](https://github.com/ZeetLex/knitting-library)
@@ -515,3 +523,106 @@ completion fraction without guessing progress from photos or arbitrary PDFs.
 Account deletion, private activity logs and all auxiliary APIs retain the same
 ownership policy. Implementation choices within this contract are proposed in
 the first UPDATE; an incompatible architecture change needs Codex review.
+
+## ADR-014: personal resources and explicit publication
+
+ST-009C supersedes household sharing in ADR-007/008/009/012. New patterns,
+yarns, colours, lots, purchases, tools, shopping rows, photos, drafts and operation
+records have authenticated owners. Keep existing project and adopted-pattern
+owners. A single visibility service must govern lists, direct and body IDs,
+assets, background jobs, exports, counts, barcode suggestions and cleanup.
+Another administrator's normal app access is subject to the same ownership
+rules as a member. Managed full-installation recovery backups remain a separate
+privileged operation, not a personal export or a browse-all feature.
+
+Use an additive numbered migration; do not change released migration files.
+Preserve stable IDs, immutable revisions, project pins, balances and ledger
+history. Reuse pattern_owners and existing visibility/domain services. Concrete
+owner columns/mapping tables, constraints and API projections are proposed in
+Claude's first UPDATE against the actual schema, then implemented within this
+contract. Owner fields are server-assigned. Cross-owner or mixed-owner writes
+must fail before any side effect. Hidden objects answer as unknown ones.
+
+Recorded unambiguous owners survive upgrades. Ambiguous legacy household rows
+are quarantined with their connected dependencies, never made shared by default,
+assigned to the first signer-in, assigned silently to an administrator or copied
+to every user. Preserve private pinned project snapshots without exposing a
+different person's original. A validated offline recovery command operates from
+an explicit owner mapping, with backup, dry run, count/ID-only reporting and one
+transaction. Normal app endpoints cannot browse quarantine. Existing full
+backups must restore and upgrade coherently, including ambiguous old data.
+
+ST-107 later adds explicit, revocable grants and public content projections;
+following, a Public photo, moderation or an administrator role never implicitly
+grants library, inventory or private-project access. Community catalog versions
+are shared under separate curation rules; adopted copies belong to their users.
+ST-110 independently governs anonymous browsing, anonymous Community visibility
+and open/invited/pending registration. These controls default to private access
+and invitations. Delayed reads/writes and offline replay preserve person, library
+and Visit boundaries. Resource ownership is enforced in the backend regardless
+of UI visibility or future client implementation.
+
+## ADR-015: first named release and immutable artifact identity
+
+The owner-expanded 0.1.0 scope is [RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
+Product SemVer has one canonical source propagated to UI, API, frontend package
+metadata, OCI metadata and release automation. Development builds identify
+themselves as prereleases; final 0.1.0 is reserved for the accepted complete
+scope. Schema/migration/export versions are independent. Immutable Git/container
+release tags map to reviewed commits and exact tested image digests. Promotion
+does not rebuild and silently replace the tested artifact. Keep commit-based
+tags, complete corresponding sources/notices and digest-pinned deployment.
+No historical rewrite, automatic release of unfinished slices or production
+installation is required to establish versioning.
+
+## ADR-016: shared product references with moderated contributions
+
+The owner clarified ST-108: approved barcode product references are accessible
+to all signed-in users on the installation. They are a deliberate shared catalog,
+separate from private yarn ownership, stock, purchases, tools and scan drafts.
+The existing private input list supplies a reviewed administrator runtime import,
+never shipped seed data. A generic installation starts with no owner-specific
+catalog. This supersedes the earlier per-user reference design, not personal
+inventory isolation in ADR-014.
+
+Users explicitly submit selected descriptive fields as a new entry or correction.
+Pending submissions are visible only to the contributor and reviewing admins.
+That limited moderation access is part of submission, not permission to browse
+the contributor's private inventory. Lookup uses approved revisions only, after
+checking the requester's own stash; another person's stash or private submission
+never becomes a barcode match. Guest access to the reference is not implied.
+
+Explicit administrator approval atomically creates or revises a catalog entry.
+Corrections leave the current approved revision active until approval. Normalize
+barcode identity, prevent duplicate/stale approvals, preserve review provenance
+and enforce idempotency. Review, imports and lookups never affect stock balances.
+Approved product projections exclude private account and inventory metadata.
+Managed backups preserve catalog and moderation integrity. Public code, images,
+release artifacts and fixtures contain no actual owner catalog rows or raw input.
+ST-108 implements this separately after ST-009C; it does not widen current
+private inventory or resource endpoints.
+
+## ADR-017: attributed remixes and explicit Community submissions
+
+ST-112 adds first-class remixes as independent private pattern identities with
+their own revisions, not edits to parent patterns or adopted copies. Capture
+the exact immutable parent version, attribution, permission/terms and derivation
+chain; later source edits do not rewrite the fork. Preserve original credit and
+add the remixer's chosen credit/change notes. Shared-pattern view permission is
+distinct from copy, derivative and republication permission; source terms bound
+all of them. Unknown rights require an explicit decision, not inferred consent.
+
+Community submission is an explicit owner action that grants curators access
+only to a selected immutable content/metadata snapshot. Pending content stays
+private to submitter and reviewers. Library edits after submission cannot change
+reviewed bytes; publish only the approved revision under the existing stable
+Community/version system. An independent remix gets a separate Community entry,
+not control over its parent. Retain attribution/terms in previews and supported
+exports. Public lineage must not expose private source routes, account metadata
+or project assets; blocked publication retains the private draft and explanation.
+
+Enforce fork/submission/review idempotency and stale version checks in backend
+services. Preserve lineage, review states, source references and isolation across
+backups, account/asset cleanup, Visit changes and share withdrawal. Already
+permitted independent copies have the same honest revocation limits as ST-107.
+This follows ownership/access/sharing work and does not expand ST-009C now.

@@ -1,7 +1,7 @@
-// Parts, reminders, working time and progress photos in a real browser, for two people of one household: with and without a
+// Parts, reminders, working time and progress photos in a real browser, for two people: with and without a
 // connection, through lost answers, an ended sign-in, changed clocks and full storage. Started by
-// scripts/smoke_compose.py --suite progress, which owns the disposable servers. It can begin with an older image and
-// upgrade it ("earlier" runs there), recreates the container before "after", and restores the backup of that phase into
+// scripts/smoke_compose.py --suite progress, which owns the disposable servers. It prepares the
+// accounts in "earlier", recreates the container before "after", and restores the backup of that phase into
 // an empty volume. For "restored", that installation answers at the address that this browser already knows.
 //   node scripts/test-progress-browser.cjs <earlier|before|after|restored> <container url> <folder with fixtures> <output dir> <container name>
 // PROGRESS_STEPS=text runs only the steps of "before" whose name has that text, after the first one.
@@ -220,25 +220,29 @@ async function choosePhoto(page, name, caption) {
   if (caption) await box(page).getByLabel('Caption').fill(caption);
 }
 
-// ── On the version before, if there is one ─────────────────────────────────
+// ── The accounts ───────────────────────────────────────────────────────────
 
 async function earlier(browser) {
   const admin = await open(browser);
-  await step('a household with projects of two people', async () => {
+  await step('two people with projects from patterns of their own', async () => {
     await setUp(admin, owner);
     await admin.locator('.login-btn').click();
     await admin.locator('.app-shell').waitFor();
     await addMember(admin, target, ana);
-    const made = await admin.request.post(`${target}/api/recipes`, { headers: await token(admin.context()), multipart: {
-      title: 'Plush animal', tags: 'toys', categories: 'Home', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture('pattern.pdf')) } } });
-    assert(made.ok(), await made.text());
-    ids.pattern = (await made.json()).id;
+    const pattern = async one => {
+      const made = await one.request.post(`${target}/api/recipes`, { headers: await token(one.context()), multipart: {
+        title: 'Plush animal', tags: 'toys', categories: 'Home', files: { name: 'p.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture('pattern.pdf')) } } });
+      assert(made.ok(), await made.text());
+      return (await made.json()).id;
+    };
     const page = await open(browser, ana);
+    ids.pattern = await pattern(page);
+    const owners = await pattern(admin);
     for (const [who, name] of [[page, 'Bear'], [page, 'Scarf'], [admin, 'Owner bear']]) {
-      ids[name] = (await api(who, 'POST', '/api/projects', { recipe_id: ids.pattern, name, status: 'active', creation_key: crypto.randomUUID() })).id;
+      ids[name] = (await api(who, 'POST', '/api/projects', { recipe_id: who === page ? ids.pattern : owners, name, status: 'active', creation_key: crypto.randomUUID() })).id;
       await api(who, 'POST', `/api/projects/${ids[name]}/counter-events`, { event_id: crypto.randomUUID(), kind: 'delta', counter: 'row', delta: 7 });
     }
-    await api(page, 'PUT', `/api/projects/${ids.Bear}/notes`, { body: 'Written before the upgrade', base_revision: 0 });
+    await api(page, 'PUT', `/api/projects/${ids.Bear}/notes`, { body: 'Written before anything else', base_revision: 0 });
   });
 }
 
@@ -255,7 +259,7 @@ async function before(browser) {
     await signIn(page, ana);
     other = await open(browser, ana);
     const detail = await api(other, 'GET', `/api/projects/${ids.Bear}`);
-    assert.equal(detail.notes.body, 'Written before the upgrade');
+    assert.equal(detail.notes.body, 'Written before anything else');
     assert.deepEqual([detail.records.parts, detail.records.work_count, detail.records.worked_seconds, detail.records.photos], [[], 0, 0, []]);
     await openProject(page, 'Bear');
     await page.locator('.workbench-counters [data-counter=row] .counter-value', { hasText: /^7$/ }).waitFor();

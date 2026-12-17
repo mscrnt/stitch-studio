@@ -2,7 +2,7 @@
 
 The copy is an ordinary pattern with an original, a text and a first revision, so reading,
 editing, projects, exports and backups treat it like any other. It belongs to one person
-(app/recipes/visibility.py). Every request to add one is remembered: asked again it makes
+(app/core/visibility.py). Every request to add one is remembered: asked again it makes
 nothing, also when the person has deleted the copy in between.
 """
 import hashlib
@@ -14,6 +14,7 @@ from fastapi import Body, Depends
 
 from app.auth.service import get_current_user
 from app.community import catalog
+from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
@@ -29,7 +30,7 @@ def add(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     _fields(body, {"operation_id", "entry_id", "version"})
     operation = _identifier(body.get("operation_id"), "operation_id")
     entry_id, version = _text(body.get("entry_id"), "entry_id", 200, required=True), _integer(body.get("version"), "version", 1, 2**53)
-    recipe_id = str(uuid.uuid4())   # not from the title: the next household pattern of that name must not get a number from it
+    recipe_id = str(uuid.uuid4())
     folder = DATA_DIR / recipe_id
     with SOURCE_LOCK:
         try:
@@ -80,7 +81,7 @@ def _make(conn, recipe_id: str, version: dict, user: dict) -> dict:
     importing._write_note(folder, recipe_id, [sha256])
     conn.execute("INSERT INTO recipes (id, title, description, file_type, created_date, content_hash) VALUES (?,?,?,'text',?,?)",
                  (recipe_id, version["title"], version["summary"], now(), originals.content_hash([sha256])))
-    conn.execute("INSERT INTO pattern_owners VALUES (?,?)", (recipe_id, user["id"]))
+    visibility.own_pattern(conn, recipe_id, user)
     name = re.sub(r"[^\w .()-]", "_", version["title"]).strip(" .")[:80] or "pattern"
     originals.add(conn, recipe_id, [{"kind": "text" if plain else "markdown", "filename": f"{name}{'.txt' if plain else '.md'}",
                                      "media_type": "text/plain" if plain else "text/markdown", "data": content}], "community", user_id=user["id"])

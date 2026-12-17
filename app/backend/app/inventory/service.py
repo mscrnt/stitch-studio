@@ -1,7 +1,8 @@
-"""Household lots: yarn, tools and supplies, their history and their export.
+"""A person's stash: yarn, tools and supplies in lots, their history and their export.
 
-Every signed-in member can see and manage them. What they are held or used for
-belongs to the project's owner: everybody else sees the amounts, not the project.
+A lot belongs to one person, and nobody else learns of it (app/core/visibility.py). Lots from
+the time when stock was shared can have entries of other people: their owner sees the
+amounts, not who it was or for which project.
 """
 import csv
 import io
@@ -10,6 +11,8 @@ import uuid
 from fastapi import Body, Depends, Response
 
 from app.auth.service import get_current_user
+from app.core import visibility
+from app.core.visibility import in_stash
 from app.inventory import barcodes, links, pictures, stock
 from app.inventory.stock import fail, now, show
 from app.projects.service import _fields, _integer, _text, database
@@ -28,8 +31,8 @@ DETAILS = {*TEXTS, *CHOICES, *MEASUREMENTS, "barcode_type", "yarn_id", "yarn_col
 # ── Reading ──────────────────────────────────────────────────────────────────
 
 def public(conn, row) -> dict:
-    yarn = conn.execute("SELECT name, image_path FROM yarns WHERE id=?", (row["yarn_id"],)).fetchone()
-    colour = conn.execute("SELECT name, image_path FROM yarn_colours WHERE id=?", (row["yarn_colour_id"],)).fetchone()
+    owner = {"id": row["owner_id"]}
+    yarn, colour = visibility.yarn(conn, owner, row["yarn_id"]), visibility.yarn_colour(conn, owner, row["yarn_id"], row["yarn_colour_id"])
     issue = conn.execute("SELECT issue, recorded, log_total FROM stock_legacy_issues WHERE item_id=? AND reviewed_at IS NULL",
                          (row["id"],)).fetchone()
     return {
@@ -46,8 +49,8 @@ def public(conn, row) -> dict:
     }
 
 
-def _matching(conn, type: str, search: str, state: str, category: str) -> list:
-    where, params = ["i.archived_at IS " + ("NOT NULL" if state == "archived" else "NULL")], []
+def _matching(conn, user: dict, type: str, search: str, state: str, category: str) -> list:
+    where, params = [in_stash("i"), "i.archived_at IS " + ("NOT NULL" if state == "archived" else "NULL")], [user["id"]]
     for column, value in (("type", type), ("category", category)):
         if value:
             where.append(f"i.{column}=?")
@@ -72,18 +75,18 @@ def _matching(conn, type: str, search: str, state: str, category: str) -> list:
 def list_inventory(type: str = "", search: str = "", state: str = "", category: str = "",
                    current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        return [public(conn, row) for row in _matching(conn, type, search[:200], state, category)]
+        return [public(conn, row) for row in _matching(conn, current_user, type, search[:200], state, category)]
 
 
 def get_inventory_item(item_id: str, current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 def _entry(conn, row, viewer: dict) -> dict:
-    """One movement. Somebody else's project use shows the amount and nothing that tells whose or what for."""
+    """One movement. What somebody else entered while stock was shared shows the amount, and nothing that tells who or what for."""
     used, mine = row["project_id"] is not None, row["project_owner_id"] == viewer["id"]
-    hidden = used and not mine
+    hidden = used and not mine or row["actor_id"] not in (None, viewer["id"])
     project = conn.execute("SELECT id, name FROM project_sessions WHERE id=? AND user_id=?",
                            (row["project_id"], viewer["id"])).fetchone() if mine else None
     undone = conn.execute("SELECT 1 FROM stock_movements WHERE reverses=?", (row["id"],)).fetchone() is not None
@@ -94,14 +97,14 @@ def _entry(conn, row, viewer: dict) -> dict:
         "actor": None if hidden else row["actor_name"] or None,
         "price": stock.show_price(row["price_minor"]), "currency": row["price_currency"],
         "project_use": used, "project": dict(project) if project else None, "reversed": undone,
-        "can_reverse": not hidden and not undone and row["kind"] != "reversal" and row["reason"] != "migration",
+        "earlier": hidden, "can_reverse": (mine or not used) and not undone and row["kind"] != "reversal" and row["reason"] != "migration",
     }
 
 
 def get_inventory_log(item_id: str, current_user: dict = Depends(get_current_user)):
     """Movements, newest first, and after them what the app before this one had written down."""
     with database() as conn:
-        stock.lot(conn, item_id)
+        stock.lot(conn, current_user, item_id)
         rows = [_entry(conn, row, current_user) for row in conn.execute(
             "SELECT * FROM stock_movements WHERE item_id=? ORDER BY seq DESC", (item_id,)).fetchall()]
         for row in conn.execute(
@@ -111,13 +114,13 @@ def get_inventory_log(item_id: str, current_user: dict = Depends(get_current_use
             hidden = used and row["owner"] != current_user["id"]
             rows.append({"id": row["id"], "kind": "legacy", "change": str(row["change"]), "created_at": row["created_at"],
                          "reason": "" if hidden else row["reason"], "note": "" if hidden else row["note"],
-                         "project_use": used, "can_reverse": False})
+                         "project_use": used, "earlier": hidden, "can_reverse": False})
         return rows
 
 
 # ── Creating and describing ──────────────────────────────────────────────────
 
-def _details(conn, data: dict, type: str) -> dict:
+def _details(conn, user: dict, data: dict, type: str) -> dict:
     values = {}
     for key, limit in TEXTS.items():
         if key in data:
@@ -141,9 +144,9 @@ def _details(conn, data: dict, type: str) -> dict:
         values["price_minor"], values["price_currency"] = stock.parse_price(data.get("price"), data.get("currency"))
     if "yarn_id" in data or "yarn_colour_id" in data:
         yarn, colour = data.get("yarn_id") or None, data.get("yarn_colour_id") or None
-        if yarn and not conn.execute("SELECT 1 FROM yarns WHERE id=?", (yarn,)).fetchone():
+        if yarn and not visibility.yarn(conn, user, yarn):
             fail(400, "yarn_not_found", "Yarn not found")
-        if colour and not conn.execute("SELECT 1 FROM yarn_colours WHERE id=? AND yarn_id=?", (colour, yarn)).fetchone():
+        if colour and not visibility.yarn_colour(conn, user, yarn, colour):
             fail(400, "colour_not_found", "This yarn does not have that colour")
         values["yarn_id"], values["yarn_colour_id"] = yarn, colour
     if type != "yarn" and (values.get("yarn_id") or values.get("weight_class")):
@@ -175,24 +178,24 @@ def create_inventory_item(body: dict = Body(...), current_user: dict = Depends(g
     amount = stock.parse(amount, "quantity", unit=unit, zero=True)
     _text(body.get("name"), "name", TEXTS["name"], required=True)
     request_id = _request_id(body)
-    item_id = stock.new_id(request_id)   # the same request finds the same lot again
     link = links.wanted(body["product"]) if "product" in body else None
     with database(write=True) as conn:
-        values = _details(conn, body, type)
+        item_id = stock.new_id(conn, current_user, request_id)   # the same request finds the same lot again
+        values = _details(conn, current_user, body, type)
         # A request from before these fields existed keeps its fingerprint.
         facts = [item for item in sorted(values.items()) if item[0] != "barcode_type" or body.get("barcode_type")]
         extra = [[key, body[key]] for key in ("picture", "product") if body.get(key)]
         if not stock.begin(conn, current_user, request_id, item_id, "create", type, unit, amount, facts, *extra):
             stamp = now()
-            values = {"id": item_id, "type": type, "unit": unit, "created_date": stamp, "updated_at": stamp, **values,
+            values = {"id": item_id, "owner_id": current_user["id"], "type": type, "unit": unit, "created_date": stamp, "updated_at": stamp, **values,
                       "picture": pictures.choose(conn, current_user, body.get("picture"))}
             conn.execute(f"INSERT INTO inventory_items ({','.join(values)}) VALUES ({','.join('?' * len(values))})",
                          tuple(values.values()))
             if amount:
-                stock.move(conn, current_user, stock.lot(conn, item_id), "opening", amount, request_id)
+                stock.move(conn, current_user, stock.lot(conn, current_user, item_id), "opening", amount, request_id)
             if link:
                 links.save(conn, current_user, item_id, link)
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 def update_inventory_item(item_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -200,12 +203,12 @@ def update_inventory_item(item_id: str, body: dict = Body(...), current_user: di
     _fields(body, DETAILS | {"type", "unit", "version"})
     link = links.wanted(body["product"]) if "product" in body else None
     with database(write=True) as conn:
-        row = stock.lot(conn, item_id)
+        row = stock.lot(conn, current_user, item_id)
         if body.get("type", row["type"]) != row["type"]:
             fail(400, "invalid_request", "The type of an item cannot be changed")
         if "version" in body and _integer(body["version"], "version", 1, 2**53) != row["version"]:
             fail(409, "stale", "This item was changed somewhere else", current=public(conn, row))
-        values = _details(conn, body, row["type"])
+        values = _details(conn, current_user, body, row["type"])
         unit = stock.parse_unit(body.get("unit", row["unit"]))
         if unit != row["unit"]:
             _check_unit(row["type"], unit)
@@ -220,7 +223,7 @@ def update_inventory_item(item_id: str, body: dict = Body(...), current_user: di
         if values:
             conn.execute(f"UPDATE inventory_items SET {','.join(f'{key}=?' for key in values)}, version=version+1, updated_at=? "
                          "WHERE id=?", (*values.values(), now(), item_id))
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 # ── Stock changes that belong to no project ──────────────────────────────────
@@ -230,12 +233,12 @@ def add_purchase(item_id: str, body: dict = Body(...), current_user: dict = Depe
     request_id, note = stock.operation_id(body), _text(body.get("note", ""), "note", 2000)
     price = stock.parse_price(body.get("price"), body.get("currency"))
     with database(write=True) as conn:
-        row = stock.lot(conn, item_id)
+        row = stock.lot(conn, current_user, item_id)
         amount = stock.parse(body.get("quantity"), "quantity", unit=row["unit"])
         if not stock.begin(conn, current_user, request_id, item_id, "purchase", amount, price, note):
-            stock.move(conn, current_user, stock.lot(conn, item_id, usable=True), "purchase", amount, request_id,
+            stock.move(conn, current_user, stock.lot(conn, current_user, item_id, usable=True), "purchase", amount, request_id,
                        note=note, price=price)
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 def adjust_inventory(item_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -251,36 +254,35 @@ def adjust_inventory(item_id: str, body: dict = Body(...), current_user: dict = 
         change = str(change)   # the earlier version sent whole numbers
     request_id = _request_id(body)
     with database(write=True) as conn:
-        delta = stock.parse(change, "change", unit=stock.lot(conn, item_id)["unit"], signed=True)
+        delta = stock.parse(change, "change", unit=stock.lot(conn, current_user, item_id)["unit"], signed=True)
         if not stock.begin(conn, current_user, request_id, item_id, "adjustment", delta, reason, note):
-            row = stock.lot(conn, item_id, usable=True)
+            row = stock.lot(conn, current_user, item_id, usable=True)
             stock.refuse_below_holds(row, delta)
             stock.move(conn, current_user, row, "adjustment", delta, request_id, reason=reason, note=note)
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 def reverse_movement(movement_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    """Undo one movement with a second one. What a project used can be undone by its owner only."""
+    """Undo one movement with a second one. What somebody else's project used while stock was shared stays as it is."""
     _fields(body, {"operation_id", "note"})
     request_id, note = stock.operation_id(body), _text(body.get("note", ""), "note", 2000)
     with database(write=True) as conn:
-        entry = conn.execute("SELECT * FROM stock_movements WHERE id=?", (movement_id,)).fetchone()
+        entry = conn.execute(f"SELECT m.* FROM stock_movements m JOIN inventory_items i ON i.id=m.item_id WHERE m.id=? AND {in_stash('i')}",
+                             (movement_id, current_user["id"])).fetchone()
         if not entry:
             fail(404, "movement_not_found", "Stock movement not found")
-        if entry["project_id"] and entry["project_owner_id"] != current_user["id"]:
-            fail(403, "project_use", "Only the person who used this can undo it")
         if not stock.begin(conn, current_user, request_id, movement_id, "reversal", note):
-            if entry["kind"] == "reversal" or entry["reason"] == "migration":
+            if entry["kind"] == "reversal" or entry["reason"] == "migration" or entry["project_owner_id"] not in (None, current_user["id"]):
                 fail(409, "not_reversible", "This entry cannot be undone. Use a correction instead.")
             if conn.execute("SELECT 1 FROM stock_movements WHERE reverses=?", (movement_id,)).fetchone():
                 fail(409, "already_reversed", "This entry was already undone")
-            row = stock.lot(conn, entry["item_id"], usable=True)
+            row = stock.lot(conn, current_user, entry["item_id"], usable=True)
             if entry["kind"] == "consumption" and stock.used_by(conn, entry["project_id"], entry["item_id"]) < -entry["delta"]:
                 fail(409, "already_returned", "Some of this was already returned. Undo that return first.")
             stock.refuse_below_holds(row, -entry["delta"])
             stock.move(conn, current_user, row, "reversal", -entry["delta"], request_id, note=note, reverses=movement_id,
                        project=(entry["project_id"], entry["project_owner_id"]) if entry["project_id"] else None)
-        return public(conn, stock.lot(conn, entry["item_id"]))
+        return public(conn, stock.lot(conn, current_user, entry["item_id"]))
 
 
 # ── Putting away ─────────────────────────────────────────────────────────────
@@ -291,28 +293,28 @@ def archive_item(item_id: str, body: dict = Body(...), current_user: dict = Depe
     if not isinstance(body.get("archived"), bool):
         fail(400, "invalid_request", "archived must be true or false")
     with database(write=True) as conn:
-        row = stock.lot(conn, item_id)
+        row = stock.lot(conn, current_user, item_id)
         if body["archived"] and row["on_hand"]:
             fail(409, "stock_remaining", "There is still stock in this lot", **stock.levels(row))
         if body["archived"] != bool(row["archived_at"]):
             conn.execute("UPDATE inventory_items SET archived_at=?, version=version+1, updated_at=? WHERE id=?",
                          (now() if body["archived"] else None, now(), item_id))
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 def review_item(item_id: str, current_user: dict = Depends(get_current_user)):
     """Somebody looked at a record from the earlier version and settled it."""
     with database(write=True) as conn:
-        stock.lot(conn, item_id)
+        stock.lot(conn, current_user, item_id)
         conn.execute("UPDATE stock_legacy_issues SET reviewed_at=?, reviewed_by=? WHERE item_id=? AND reviewed_at IS NULL",
                      (now(), current_user["username"], item_id))
-        return public(conn, stock.lot(conn, item_id))
+        return public(conn, stock.lot(conn, current_user, item_id))
 
 
 def delete_inventory_item(item_id: str, current_user: dict = Depends(get_current_user)):
     """Only for an entry made by mistake. Anything with a history is archived instead."""
     with database(write=True) as conn:
-        stock.lot(conn, item_id)
+        stock.lot(conn, current_user, item_id)
         for table in ("stock_movements", "inventory_log", "stock_reservations", "stock_legacy_issues"):
             if conn.execute(f"SELECT 1 FROM {table} WHERE item_id=?", (item_id,)).fetchone():
                 fail(409, "item_has_history", "This item has a history. Archive it instead.")
@@ -345,12 +347,12 @@ def _compare(wanted, row) -> dict:
 def get_matches(item_id: str, current_user: dict = Depends(get_current_user)):
     """Yarn in the stash that its labels call similar: what agrees, what differs and what nobody recorded."""
     with database() as conn:
-        wanted = stock.lot(conn, item_id)
+        wanted = stock.lot(conn, current_user, item_id)
         if wanted["type"] != "yarn":
             fail(400, "invalid_request", "Only yarn can be compared")
         found = []
-        for row in conn.execute(f"{stock.LOT} WHERE i.type='yarn' AND i.archived_at IS NULL AND i.id<>? AND b.on_hand > b.reserved",
-                                (item_id,)).fetchall():
+        for row in conn.execute(f"{stock.LOT} WHERE {in_stash('i')} AND i.type='yarn' AND i.archived_at IS NULL AND i.id<>? AND b.on_hand > b.reserved",
+                                (current_user["id"], item_id)).fetchall():
             checks = _compare(wanted, row)
             thickness = [checks[key] for key in ("weight_class", "length_per_weight", "gauge_stitches")]
             if "same" in thickness and "different" not in thickness:
@@ -362,10 +364,10 @@ def get_matches(item_id: str, current_user: dict = Depends(get_current_user)):
 
 # ── Totals for the statistics page ───────────────────────────────────────────
 
-def stock_summary(conn) -> dict:
+def stock_summary(conn, user: dict) -> dict:
     """Amounts per unit and exact values per currency. Nothing is converted, and old price texts are not guessed at."""
     totals, values, low, unpriced = dict.fromkeys(stock.UNITS, 0), {}, 0, 0
-    for row in conn.execute(f"{stock.LOT} WHERE i.archived_at IS NULL").fetchall():
+    for row in conn.execute(f"{stock.LOT} WHERE {in_stash('i')} AND i.archived_at IS NULL", (user["id"],)).fetchall():
         totals[row["unit"]] += row["on_hand"]
         # Prices are for one skein or piece.
         sold_as = stock.convert(row["on_hand"], row["unit"], "each" if row["unit"] == "each" else "skein", row)
@@ -422,6 +424,7 @@ def _page_cells(item: dict) -> list:
 
 def export_inventory(current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        items = [public(conn, row) for row in conn.execute(f"{stock.LOT} ORDER BY i.type, i.name, i.id").fetchall()]
+        items = [public(conn, row) for row in conn.execute(
+            f"{stock.LOT} WHERE {in_stash('i')} ORDER BY i.type, i.name, i.id", (current_user["id"],)).fetchall()]
     return as_csv("stitch-studio-stock.csv", [*STOCK_COLUMNS, *PAGE_COLUMNS],
                   ([item[key] for key in STOCK_COLUMNS.values()] + _page_cells(item) for item in items))

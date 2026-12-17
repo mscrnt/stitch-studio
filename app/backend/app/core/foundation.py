@@ -352,7 +352,8 @@ def get_db() -> sqlite3.Connection:
         if "background" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN background TEXT NOT NULL DEFAULT 'floral'")
             conn.commit()
-    if "project_sessions" in tables and "users" in tables:
+    if "project_sessions" in tables and "users" in tables and "schema_migrations" not in tables:
+        # Only what is older than the numbered upgrades. The first of them writes these projects down, and version 8 takes them back.
         fallback_user = conn.execute(
             "SELECT id, username FROM users ORDER BY is_admin DESC, created_date ASC LIMIT 1"
         ).fetchone()

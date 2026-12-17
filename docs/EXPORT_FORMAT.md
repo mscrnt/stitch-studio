@@ -88,7 +88,7 @@ browser are not in it. The app says so before you download when it knows of any 
 | `page_pictures`, `thumbnails` | Pictures that the app draws from the files |
 | `drawings_and_bookmarks` | Drawings on the pages and bookmarks |
 | `other_revisions` | Other versions of the pattern |
-| `other_projects` | Other projects, yours and other people's |
+| `other_projects` | Your other projects. Nothing of other people is in an export |
 | `stock_and_materials` | The stash, what a project holds or used, and the shopping list |
 | `accounts_and_settings` | Accounts, sessions, passwords, settings and the database |
 | `text_not_available` | The pattern has no readable text, for example a scan |

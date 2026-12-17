@@ -20,6 +20,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from app.auth.service import get_current_user
 from app.community import adoption
+from app.core import visibility
 from app.core.paths import DATA_DIR
 from app.projects import records, revisions
 from app.projects import service as projects
@@ -65,7 +66,6 @@ WORDS = {
 
 def pattern(conn, recipe_id: str) -> dict:
     """The pattern as it is today."""
-    projects._require_pattern(conn, recipe_id)
     recipe = conn.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
     folder = DATA_DIR / recipe_id
     names = library._source_image_names(folder, recipe["image_order"] or "") if recipe["file_type"] == "images" else []
@@ -76,15 +76,19 @@ def pattern(conn, recipe_id: str) -> dict:
             "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id), "community": adoption.provenance(conn, recipe_id)}
 
 
-def revision(conn, recipe_id: str, revision_id: str) -> dict:
-    """The pattern as one revision recorded it. Its labels are today's, because revisions do not record them."""
+def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
+    """The pattern as one revision recorded it. Its labels are today's, because revisions do not record them.
+
+    A project from the time when patterns were shared can be pinned to a pattern of somebody else. Then the
+    revision is all there is: labels, and where the files came from, are that person's business."""
     row = conn.execute("SELECT * FROM pattern_revisions WHERE id=? AND recipe_id=?", (revision_id, recipe_id)).fetchone()
     if not row:
         fail(404, "revision_not_found", "Pattern revision not found")
     assets = [{**item, "path": revisions.blob_path(item["sha256"])} for item in revisions.assets_of(conn, revision_id)]
     role = lambda *names: [item for item in assets if item["role"] in names]
     facts = json.loads(row["facts_json"])
-    arrived = {item["sha256"]: item for item in originals.listed(conn, recipe_id)}
+    own = visibility.has_pattern(conn, recipe_id, user)
+    arrived = {item["sha256"]: item for item in originals.listed(conn, recipe_id)} if own else {}
     sources = []
     for item in role("source") or role("pdf", "image"):   # revisions from before originals were recorded have the files as found
         known = arrived.get(item["sha256"], {})
@@ -99,9 +103,9 @@ def revision(conn, recipe_id: str, revision_id: str) -> dict:
             text = {"content": found["content"], "format": "plain", "origin": "extracted", "language": "", "unreadable": found["unreadable"]}
     return {"id": recipe_id, "title": row["title"], "description": row["description"], "kind": row["file_type"],
             "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")},
-            "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **_labels(conn, recipe_id),
+            "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **(_labels(conn, recipe_id) if own else {"categories": [], "tags": []}),
             "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
-            "community": adoption.provenance(conn, recipe_id)}
+            "community": adoption.provenance(conn, recipe_id) if own else None}
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -335,11 +339,11 @@ def _format(value: str) -> str:
 
 
 def export_pattern(recipe_id: str, format: str = "original", revision_id: str = "", current_user: dict = Depends(get_current_user)):
-    """A pattern of the household as it is now, or as one of its revisions."""
+    """The person's own pattern as it is now, or as one of its revisions."""
     wanted = _format(format)
     with SOURCE_LOCK, database() as conn:
-        projects._require_pattern(conn, recipe_id)
-        subject = revision(conn, recipe_id, revision_id) if revision_id else pattern(conn, recipe_id)
+        projects._require_pattern(conn, recipe_id, current_user)
+        subject = revision(conn, recipe_id, revision_id, current_user) if revision_id else pattern(conn, recipe_id)
         return _answer(subject, wanted, current_user.get("language") or "en")
 
 
@@ -348,19 +352,19 @@ def export_project(project_id: str, format: str = "zip", current_user: dict = De
     wanted = _format(format)
     with SOURCE_LOCK, database() as conn:
         project = projects._own(conn, project_id, current_user)
-        subject = revision(conn, project["recipe_id"], project["revision_id"])
+        subject = revision(conn, project["recipe_id"], project["revision_id"], current_user)
         return _answer(subject, wanted, current_user.get("language") or "en", _own_state(conn, project))
 
 
 def list_originals(recipe_id: str, current_user: dict = Depends(get_current_user)):
     with SOURCE_LOCK, database() as conn:
-        projects._require_pattern(conn, recipe_id)
+        projects._require_pattern(conn, recipe_id, current_user)
         return {"originals": [{key: item[key] for key in originals.PUBLIC} for item in originals.available(conn, recipe_id)]}
 
 
 def revision_text(recipe_id: str, revision_id: str, current_user: dict = Depends(get_current_user)):
     """The text a revision recorded, for reading the pattern's history."""
     with database() as conn:
-        projects._require_pattern(conn, recipe_id)
-        subject = revision(conn, recipe_id, revision_id)
+        projects._require_pattern(conn, recipe_id, current_user)
+        subject = revision(conn, recipe_id, revision_id, current_user)
     return {"revision": subject["revision"], "title": subject["title"], "text": subject["text"]}
