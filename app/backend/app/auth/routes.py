@@ -16,7 +16,6 @@ router.add_api_route('/api/auth/knitting-tools', services.get_user_knitting_tool
 router.add_api_route('/api/auth/knitting-tools', services.save_user_knitting_tools, methods=['PUT'])
 router.add_api_route('/api/auth/settings', services.update_settings, methods=['PUT'])  # legacy line 1572
 router.add_api_route('/api/auth/change-password', services.change_password, methods=['PUT'])  # legacy line 1599
-router.add_api_route('/api/auth/forgot-password', services.forgot_password, methods=['POST'])  # legacy line 1622
 router.add_api_route('/api/auth/2fa/setup', services.setup_2fa, methods=['GET'])  # legacy line 7181
 router.add_api_route('/api/auth/2fa/verify', services.verify_2fa_setup, methods=['POST'])  # legacy line 7201
 router.add_api_route('/api/auth/2fa/disable', services.disable_2fa, methods=['POST'])  # legacy line 7221

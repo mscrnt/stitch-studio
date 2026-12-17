@@ -341,13 +341,6 @@ def change_password(data: dict, request: Request, current_user: dict = Depends(g
     return _signed_in(request, token, user)
 
 
-def forgot_password():
-    """The same for everybody: nobody can change a password, or find out whether an account exists, from here."""
-    return {"code": "ask_administrator", "message": (
-        "An administrator of this Stitch Studio can give you a temporary password under Settings, Users. "
-        "Administrators who cannot sign in themselves use the command on the server that the README describes.")}
-
-
 # ── Admin: user management ────────────────────────────────────────────────────
 
 

@@ -120,22 +120,42 @@ A new installation is closed: nobody sees anything without signing in, and only 
 |---|---|
 | **By invitation only** (at first) | An administrator makes an invitation or creates the account |
 | **After approval** | Whoever can open the app can ask for an account, with a name and a password. Nothing opens for them before an administrator lets them in under **User Management**. They hear how it stands when they sign in |
-| **Open to everybody** | Whoever can open the app becomes a member at once |
+| **Open to everybody** | Whoever can open the app enters an email address, gets a link there, and chooses a name and a password with it. Then they are a member. Needs [a mail server](#mail) |
 
 - **An invitation** is a link that you give to one person yourself. It is shown once, works once, ends after 1, 7 or 30 days, and
   can be withdrawn. It can be for one name only. It works in all three settings, and the app never sends it.
 - Everybody who joins is an ordinary member. Only an administrator can make somebody an administrator.
 - Changing the setting changes nothing for members, nor for requests that are already waiting.
-- **The app does not check an email address yet.** Such a check for open registration is
-  [planned before 0.1.0](docs/RELEASE_PLAN.md). Until then, do not choose **Open to everybody** on an address that strangers can reach.
+- **Open to everybody** works only while the app can send mail. Until then nobody can make an account that way, and the page says so. There is no account
+  before the link was used, so nothing waits for anybody's approval. Invitations, requests and existing accounts need no mail.
+- A confirmed address shows that somebody reads that mailbox, not who they are. On an address that strangers can reach, **Open to everybody** means everybody.
 - **Guests** can look at the published Community patterns, and at nothing else. That needs both settings, **Let guests in without an
   account** and **Show Community patterns to guests**. They see each pattern in full, with who it is from, why it may be offered and its
   terms. They see no drafts, no names of members and no numbers about the library. Their browser keeps no copy for offline use, but
   what somebody has read or saved cannot be taken back.
 
+### Mail
+
+The app works without mail. With a mail server of yours it can send links for new accounts and forgotten passwords, a welcome message
+and your update notes. Under **Settings → Mail Server** an administrator enters it, and these two things:
+
+- **Connection security.** Encrypted with STARTTLS or from the start, with a certificate that is valid for the name of the server. If that does not work, nothing is
+  sent: the app never goes on without it. **Not encrypted** is for a mail server in your own network, and addresses on the internet are refused then.
+- **Address of this Stitch Studio**, where the links lead. Outside your home network it has to start with `https://`.
+
+**Send Test** sends one message with the saved settings and says in words what is wrong. The password of the mail server is never shown again, and you
+enter it again for another server. Whoever runs the server can also set all of this [in the environment](docs/DEPLOYMENT.md#mail-from-the-environment).
+
+A link works once. One for a new account or an address ends after two hours, one for a forgotten password after 30 minutes, and each ends when a newer one has arrived.
+Opening it changes nothing; the button on the page does.
+
 ### A forgotten password
 
-Ask an administrator, who chooses **Reset password** and gives you a temporary one. Your
+**With a confirmed address** you choose a new password yourself: **Forgot your password?** sends a link there. You confirm your address under
+**Settings → My Account** with your password and the link in the message. An address that only an administrator typed in does not count, and a new
+one counts only after you confirmed it. The new password signs you out everywhere. Two-factor sign-in stays. The page says the same for every address, so it does not tell who has an account.
+
+**Otherwise** ask an administrator, who chooses **Reset password** and gives you a temporary one. Your
 projects stay. Changes on your device that were not sent yet are sent after you have
 chosen a new password, and never as somebody else.
 
@@ -169,7 +189,7 @@ before it counts as good.
 - They are in `/data/backups/full`, **on the same disk as everything else**. Download one now
   and then, or copy that folder, and keep it somewhere else.
 - **Keep them private.** They are not encrypted and hold everybody's notes and password records.
-- **Not in a backup:** sign-ins, temporary passwords, open invitations, the mail password, the AI key and
+- **Not in a backup:** sign-ins, temporary passwords, open invitations, links in messages, the mail password, the AI key and
   connection, your `.env` and proxy, logs, and what browsers keep offline or have not sent yet.
   [docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md) has the details.
 - **Incomplete** means that files had already been missing or damaged in the library. The list
@@ -216,7 +236,8 @@ there first: what was recorded after a backup is not in it.
 4. To move over, stop the old one with `docker compose stop`. Then add the line
    `COMPOSE_PROJECT_NAME=stitch-restored` to `.env`, and run `docker compose up -d --wait`.
    To go back, remove that line again.
-5. Everybody signs in again. Enter the mail password and the AI connection again if you use them.
+5. Everybody signs in again. Mail is off, so that a copy writes to nobody: enter its password and turn it on under **Settings → Mail Server**, and check the
+   address of this Stitch Studio there. Enter the AI connection again if you use it.
 6. Delete `backup.zip`, and later the old volume, when you are sure.
 
 To restore into another version of the app, build or load that version under a name of its own, for example with
@@ -412,15 +433,16 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 ## Privacy
 
 - Patterns, files and all other personal data require signing in. Without it, only
-  first-time setup, sign-in, sign-out, the advice for a forgotten password, the health check
-  and the app's name and icons answer.
+  first-time setup, sign-in, sign-out, joining and a forgotten password, the health check, the version
+  and the app's name and icons answer, and the Community patterns if guests may see them.
 - The app makes no network connections on its own. Fonts and icons are bundled.
 - A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
   other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
 - AI text recognition is off and hidden. `STITCH_AI_ENABLED=true` only reveals
   its settings; an administrator must still configure and enable a provider.
-- Mail is sent only if an administrator configures SMTP, and never contains a password.
+- Mail is sent only if an administrator sets up a mail server, and never contains a password. Your address is seen by you and by administrators,
+  and goes to that server only for messages to you.
 
 ## Develop
 
@@ -494,6 +516,7 @@ python scripts/smoke_compose.py --suite progress --output smoke-output
 python scripts/smoke_compose.py --suite privacy --output smoke-output
 python scripts/smoke_compose.py --suite version --output smoke-output
 python scripts/smoke_compose.py --suite admission --output smoke-output
+python scripts/smoke_compose.py --suite mail --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -561,7 +584,9 @@ gives such an image the name of its version. [docs/RELEASING.md](docs/RELEASING.
   made, and copies everything each time. Backups are not encrypted and are not sent anywhere.
 - Restoring works only on the server and only into empty storage. The preview in the browser
   restores nothing. It was tested with made-up data on one computer, not on Unraid.
-- Whoever may register can find out whether a username exists, because it is refused then.
+- Whoever may register can find out whether a username exists, because it is refused then. Whether an address has an account is told to nobody but its owner.
+- A message is sent once, or twice if the mail server was away. If the app stops before that, ask again. Whether it arrives is up to the mail servers:
+  this was tested with a pretend one only. Links that were asked for are counted per address, three in an hour, in memory.
 - Wrong passwords, requests and registrations are counted per internet address, at most ten in 15 minutes, in memory. The count starts again when the app
   restarts. Behind a proxy everybody shares one count unless `TRUSTED_PROXIES` is set.
 - The viewer substitutes Helvetica, Times, Courier, Symbol and ZapfDingbats when a PDF does not

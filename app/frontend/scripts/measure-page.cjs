@@ -131,7 +131,7 @@ function measure({ phone, contrastOnly }) {
   const front = document.querySelector(':is([aria-modal=true],[role=alertdialog]):not([inert],[inert] *)');
   result.headings = headings.filter(level => level === 1).length === (front ? 0 : 1) ? [] : [`main headings: ${headings.filter(level => level === 1).length} (${headings.join('')})`];
   // A name in one language must not be a forgotten key
-  result.keys = [...texts].filter(element => !element.matches('input,select,textarea')).map(words).filter(text => /^[a-z]+(?:[A-Z][a-z0-9]+)+$/.test(text) || /\{\w+\}/.test(text));
+  result.keys = [...texts].filter(element => !element.matches('input,select,textarea')).map(words).filter(text => /^[a-z]+(?:[A-Z][a-z0-9]+)+$/.test(text) || /\{(?!USERNAME\}|APP_URL\})\w+\}/.test(text));   // those two are explained to administrators, who write them into the welcome message
   return result;
 }
 

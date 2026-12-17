@@ -305,8 +305,26 @@ not have to be public: a proxy at home is enough. The app asks for four things:
 
 **Before the address is public:** create the administrator at the private address. Until then, whoever opens the
 page first becomes the administrator. Nothing else is open to visitors at first. Before you change that under **Settings → Guests and registration**,
-[read what each setting does](../README.md#guests-and-new-members): no email address is checked yet, so **Open to everybody** does not belong on a public
-address. Limits for guests and registration are counted per visitor only if **Trusted proxies** is right.
+[read what each setting does](../README.md#guests-and-new-members): **Open to everybody** lets in whoever has an email address. Limits for guests and registration are counted per visitor only if **Trusted proxies** is right.
+
+### Mail from the environment
+
+Mail is usually set up in the app, under [Settings → Mail Server](../README.md#mail). Each of these variables replaces one field there, which is then shown and locked.
+Give them to the container, with Compose under `environment:` in a `docker-compose.override.yml` of your own. An empty one counts as not set.
+
+| Variable | Value |
+|---|---|
+| `KNITTING_MAIL_ENABLED` | `true` or `false`. If you set it, only you can switch mail on and off |
+| `KNITTING_MAIL_HOST`, `KNITTING_MAIL_PORT` | The mail server, and its port (587) |
+| `KNITTING_MAIL_SECURITY` | `starttls`, `ssl` (encrypted from the start, usually port 465) or `none` (only a server in the local network) |
+| `KNITTING_MAIL_USERNAME`, `KNITTING_MAIL_PASSWORD` | Both or neither |
+| `KNITTING_MAIL_FROM` | The sender, for example `Stitch Studio <stitch@example.com>` |
+| `KNITTING_MAIL_ORIGIN` | The address that people open, for example `https://stitch.example.com`. Links in messages lead there, never to an address from a request |
+| `KNITTING_MAIL_ANNOUNCEMENTS_ENABLED` | `true` sends update notes to the members, too |
+
+Whoever may look at the container's settings in Docker can read a password there. A wrong value only stops mail: the app starts, and the page says what is wrong.
+
+**Changing the address** of the app: change it under **Mail Server**, too. Links that are on their way lead to the old one.
 
 ### An example: Cloudflare Tunnel
 

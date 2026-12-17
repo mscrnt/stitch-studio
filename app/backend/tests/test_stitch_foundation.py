@@ -36,6 +36,8 @@ PUBLIC = {
     ("GET", "/api/health"), ("GET", "/api/version"), ("GET", "/api/branding"), ("GET", "/api/branding/icon/{size}.png"),
     ("GET", "/api/branding/manifest.webmanifest"),
     ("GET", "/api/access"), ("POST", "/api/access/invitation"), ("POST", "/api/access/register"),
+    ("POST", "/api/access/enroll"), ("POST", "/api/access/enroll/check"), ("POST", "/api/access/enroll/complete"),
+    ("POST", "/api/auth/recovery/check"), ("POST", "/api/auth/recovery/complete"),   # each needs a link that went to a mailbox
     ("GET", "/api/public/community"), ("GET", "/api/public/community/entries/{entry_id:path}"),   # they refuse until an administrator opens them
 }
 

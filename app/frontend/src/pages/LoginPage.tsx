@@ -13,13 +13,15 @@ import { invited } from '../access/invite.ts';
 import AppBrand from '../components/AppBrand.jsx';
 import { ask, problemText, type SignedIn } from '../household/api.ts';
 import NewPassword, { useNewPassword } from '../household/NewPassword.tsx';
+import { EnrollCard, ForgotCard, LinkCard } from '../mail/Links.tsx';
+import { mailed, purposeOf } from '../mail/link.ts';
 import { finishSignOut } from '../offline/session.ts';
 import { ApiError } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import '../household/household.css';
 import './LoginPage.css';
 
-type Step = 'password' | 'code' | 'change' | 'forgot' | 'join' | 'invitation' | 'waiting' | 'guest';
+type Step = 'password' | 'code' | 'change' | 'forgot' | 'join' | 'enroll' | 'link' | 'invitation' | 'waiting' | 'guest';
 /** The address of the page for guests, for a link or a bookmark. */
 const GUESTS = '#community';
 const markAddress = (hash: string) => window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + hash);
@@ -57,13 +59,15 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   const [applicant, setApplicant] = useState<Applicant | null>(null);
   const { code: opened } = useSyncExternalStore(invited.subscribe, invited.get);
   const [invitation, setInvitation] = useState('');
+  const { code: fromMail } = useSyncExternalStore(mailed.subscribe, mailed.get);
+  const [link, setLink] = useState('');
+  const [note, setNote] = useState('');
   useEffect(() => {
-    if (overlay) return undefined;
     let current = true;
     const look = () => access().then(found => {
       if (!current) return;
       setOffered(found);
-      if (window.location.hash === GUESTS) setStep(before => (before === 'password' ? 'guest' : before));
+      if (!overlay && window.location.hash === GUESTS) setStep(before => (before === 'password' ? 'guest' : before));
     }, () => undefined);   // signing in works all the same
     void look();
     window.addEventListener('online', look);
@@ -71,9 +75,11 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   }, [overlay]);
   // From here on it belongs to this page, so it is gone with it.
   useEffect(() => { if (opened && !overlay) { invited.set({ code: '' }); setInvitation(opened); setStep('join'); } }, [opened, overlay]);
+  // One that confirms an address waits until its account is signed in, see App.jsx.
+  useEffect(() => { if (fromMail && !overlay && purposeOf(fromMail) !== 'address') { mailed.set({ code: '' }); setLink(fromMail); setNote(''); setStep('link'); } }, [fromMail, overlay]);
 
   const go = (next: Step) => { setStep(next); setError(''); setCode(''); };
-  const leave = () => { setInvitation(''); setApplicant(null); if (window.location.hash === GUESTS) markAddress(''); go('password'); };
+  const leave = () => { setInvitation(''); setLink(''); setApplicant(null); if (window.location.hash === GUESTS) markAddress(''); go('password'); };
   const run = async (event: FormEvent, work: () => Promise<void>) => {
     event.preventDefault();
     if (busy) return;
@@ -118,17 +124,17 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   if (step === 'guest') return <GuestPage onSignIn={leave} />;
   if (step === 'invitation') return <CodeCard onCode={text => invited.set({ code: text })} onBack={leave} />;
   if (step === 'join') return (
-    <Join key={invitation} code={invitation} asks={offered?.registration_mode === 'approval_required'} onEntered={enter} onBack={leave}
+    <Join key={invitation} code={invitation} onEntered={enter} onBack={leave}
       onWaiting={who => { setApplicant(who); go('waiting'); }} />
   );
   if (step === 'waiting' && applicant) return <WaitingCard applicant={applicant} onEntered={enter} onBack={leave} />;
-  if (step === 'forgot') return (
-    <SignInCard title={t('forgotPassword')}>
-      <p className="login-forgot-sent">{t('forgotAsk')}</p>
-      <p className="login-forgot-sent">{t('forgotAdmin')}</p>
-      {back(() => go('password'))}
-    </SignInCard>
-  );
+  if (step === 'forgot') return <ForgotCard canSend={Boolean(offered?.recovery)} onBack={() => go('password')} />;
+  if (step === 'enroll') return <EnrollCard onBack={leave} />;
+  if (step === 'link') {
+    const kind = purposeOf(link) === 'reset' ? 'reset' : 'join';
+    const signInAs = (name: string) => { setUsername(name); setPassword(''); setNote(t(kind === 'reset' ? 'resetDone' : 'joinMailDone')); leave(); };
+    return <LinkCard key={link} link={link} kind={kind} onDone={signInAs} onBack={leave} onAgain={() => { setLink(''); go(kind === 'reset' ? 'forgot' : offered?.open_signup ? 'enroll' : 'password'); }} />;
+  }
   if (step === 'code') return (
     <SignInCard title={t('twoFA')}>
       <form className="login-form" onSubmit={confirm}>
@@ -165,6 +171,8 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
     <SignInCard title={t('signInTitle')}>
       {signInNote.reason && signInNote.reason !== 'change_password' && <p className="login-2fa-hint" role="status">{t(`signIn_${signInNote.reason}`)}</p>}
       {signInNote.waiting && <p className="login-2fa-hint" role="status">{t('signInWaiting')}</p>}
+      {note && <p className="login-2fa-hint" role="status" data-note>{note}</p>}
+      {fromMail && purposeOf(fromMail) === 'address' && <p className="login-2fa-hint" role="status" data-confirms>{t('emailSignInFirst')}</p>}
       <form className="login-form" onSubmit={signIn}>
         <div className="login-field">
           <label htmlFor="username">{t('username')}</label>
@@ -178,11 +186,13 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
         <button type="submit" className="login-btn" disabled={busy || !username || !password}>{t(busy ? 'signingIn' : 'signIn')}</button>
         {back(() => go('forgot'), t('forgotPassword'))}
       </form>
-      {offered && (
+      {offered && !overlay && (
         <div className="login-more">
-          {offered.registration_mode !== 'invite_only' && <button type="button" data-join onClick={() => go('join')}>{t(offered.registration_mode === 'open' ? 'joinCreate' : 'joinAsk')}</button>}
+          {offered.registration_mode === 'approval_required' && <button type="button" data-join onClick={() => go('join')}>{t('joinAsk')}</button>}
+          {offered.open_signup && <button type="button" data-enroll onClick={() => { setNote(''); go('enroll'); }}>{t('joinCreate')}</button>}
+          {offered.registration_mode === 'open' && !offered.open_signup && <p data-no-signup>{t('joinNoMail')}</p>}
           {offered.registration_mode === 'invite_only' && <p>{t('joinInviteOnly')}</p>}
-          {offered.registration_mode !== 'open' && <button type="button" data-invitation onClick={() => go('invitation')}>{t('joinHaveInvitation')}</button>}
+          {!offered.open_signup && <button type="button" data-invitation onClick={() => go('invitation')}>{t('joinHaveInvitation')}</button>}
           {offered.community && <button type="button" data-guest onClick={() => { markAddress(GUESTS); go('guest'); }}>{t('communityBrowse')}</button>}
         </div>
       )}

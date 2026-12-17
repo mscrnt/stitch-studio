@@ -32,8 +32,18 @@ again for every answer, which nothing may store. Drafts, archived patterns and u
 turned off, and every way to sign in, every session and every command asks for both. A request gets no session; how it stands is told only to whoever knows its
 password. Registration has no field for a role. Invitations are 256 random bits, stored as a hash, used up in the same transaction that makes the account, and
 end with the role of the administrator who made them and with a restore. Their code is behind the `#` of the link, which browsers send to nobody, and the app
-takes it out of the address before anything else. Registration is limited per internet address, but it cannot tell people from programs, and no email address
-is checked yet. A name that is taken is refused, so registration tells whether a username exists.
+takes it out of the address before anything else. Registration is limited per internet address, but it cannot tell people from programs.
+A name that is taken is refused, so registration tells whether a username exists.
+
+Mail is in `app/mail/` and `app/core/mail.py`. Open registration makes no account before somebody used a link that went to the mailbox, with a name and a password chosen
+then. Links are 256 random bits behind the `#`, kept only as a hash over their purpose, the name of the library and the code. They end after two hours (30 minutes for a forgotten password),
+with use, with a newer one that was delivered, with the address, the password or the account they belong to, with closing registration, and with a restore. Opening one changes
+nothing. They lead to the address that an administrator entered, never to one from a request. An address counts after its account and its mailbox were proven together, and
+the one before it counts until then and is told. Asking for a new password gets one answer for every address, before anything is looked up or sent. Using the link ends all sessions, half-finished sign-ins and other links, keeps the second factor, and signs nobody in.
+
+Connections to the mail server check its certificate, and nothing is sent if encryption fails. One deadline covers a whole message: when it is over, the connection is cut at whatever step it is, and
+neither the login nor the text is sent any more. Without encryption only addresses in the local network are used. Its password is
+stored readable for the server, never shown, and not handed to another server, or sent without encryption, unless somebody enters it again. What a mail server answers is told to nobody, and neither codes nor addresses go to the logs.
 
 An imported file is untrusted. It is checked by its content, waits where only the person who
 brought it can see it, and is stored under its hash, never under its own name. A web page is kept
@@ -60,8 +70,8 @@ authorization; a UI-hidden route is not an access control.
 
 A backup holds the whole library, including private notes, bcrypt records and two-factor
 secrets, and is not encrypted. Only administrators can make, download or check one, each is recorded,
-and it is stored readable only for the app's own user. Sign-ins, temporary passwords, the mail password
-and AI credentials are left out. Every archive is untrusted until `app/backups/archive.py` has checked its
+and it is stored readable only for the app's own user. Sign-ins, temporary passwords, links in messages, the mail password
+and AI credentials are left out, and mail is off after a restore. Every archive is untrusted until `app/backups/archive.py` has checked its
 paths, sizes, hashes and database, also one that the app made itself. A restore writes only into empty
 storage, and the app does not start on storage where a restore did not finish. The hashes
 show damage, not who made the file.

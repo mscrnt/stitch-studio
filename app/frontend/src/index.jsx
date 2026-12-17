@@ -3,7 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import { startShell } from './offline/shell';
-import { watchInvitations } from './access/invite.ts';
+import { invited } from './access/invite.ts';
+import { mailed } from './mail/link.ts';
 import './index.css';
 import './safeAreas.css';
 import './recipeSurface.css';
@@ -17,7 +18,8 @@ import '@fontsource/dm-sans/500.css';
 import '@fontsource/dm-sans/600.css';
 
 startShell(import.meta.env.PROD);
-watchInvitations();
+invited.watch();
+mailed.watch();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

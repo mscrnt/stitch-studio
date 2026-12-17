@@ -145,7 +145,7 @@ export default function AccessSection() {
       {saved && wanted && (
         <form onSubmit={event => { event.preventDefault(); void save(); }}>
           <p className="project-note" data-effective role="status">
-            <strong>{t('accessNow')}</strong> {t(`accessNow_${saved.registration_mode}`)} {t(saved.effective.community ? 'accessNowCommunity' : 'accessNowClosed')}
+            <strong>{t('accessNow')}</strong> {t(saved.registration_mode === 'open' && !saved.effective.mail ? 'accessNow_openNoMail' : `accessNow_${saved.registration_mode}`)} {t(saved.effective.community ? 'accessNowCommunity' : 'accessNowClosed')}
           </p>
           <fieldset className="access-choices" disabled={busy}>
             <legend>{t('accessRegistration')}</legend>
@@ -155,6 +155,7 @@ export default function AccessSection() {
                 <span><strong>{t(`accessMode_${mode}`)}</strong><small>{t(`accessMode_${mode}Text`)}</small></span>
               </label>
             ))}
+            {wanted.registration_mode === 'open' && !saved.effective.mail && <p className="project-note" data-no-mail role="status">{t('accessNeedsMail')}</p>}
             <p className="project-hint">{t('accessRegistrationHint')}</p>
           </fieldset>
           <fieldset className="access-choices" disabled={busy}>

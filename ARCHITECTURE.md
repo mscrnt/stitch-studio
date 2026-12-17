@@ -726,3 +726,48 @@ production installation. Native pattern reading and reviewed written/chart
 conversion (ST-101/ST-102), existing portable pattern exports and mobile-web/PWA
 validation remain required. This changes scheduling, not claims of implementation
 or authorization for a deployment. The canonical scope remains RELEASE_PLAN.md.
+
+## ADR-021: verified mail identities and recovery boundaries
+
+ST-105 builds on schema 9 and the existing mail/account services. Existing
+accounts remain admitted; their stored addresses are not retroactively verified.
+Distinguish open enrollment awaiting mailbox proof, administrator approval
+requests, and established accounts adding/replacing a recovery address. Generic
+approval, role changes, password resets and email edits cannot accidentally
+activate unverified open enrollment. Administrator-issued invitations and
+explicit approval requests retain their separate mail-free admission paths.
+Open-enrollment completion rechecks the current registration policy; a stale
+verification flow cannot bypass a later invitation/approval requirement.
+
+Use one documented address comparison policy throughout. Preserve original
+spelling, normalize domains consistently, and make no provider-specific alias
+guesses. Enforce unique verified recovery ownership transactionally; legacy
+duplicate unverified addresses do not become recovery identities. Unverified
+attempts must not permanently reserve somebody else's mailbox. Proof of the
+intended signup credentials, or a fresh-credential completion that revokes all
+old pending credentials/grants, accompanies open-enrollment verification. An
+established account's email replacement instead requires its existing account
+authority and preserves the old verified recovery destination until completion.
+
+Security mail uses a validated administrator-configured public origin, never a
+request Host or untrusted forwarded origin. Use bounded TLS delivery with normal
+certificate validation, write-only credentials and safe failures. A trusted
+unencrypted local relay, if retained for compatibility, needs explicit setup and
+clear limitations; never silently downgrade encrypted delivery. Public effective
+signup availability must describe a disabled/unconfigured mail path truthfully.
+
+Verification and recovery grants are random, hashed, purpose/account/address/
+library-bound, expiring and one-use. A link opening/preview does not consume one;
+secrets are removed from browser addresses and sent only in intended request
+bodies. Apply account/address/client rate limits and bounded retry. Recovery
+requests return generic feedback; a valid reset changes only the intended
+password and revokes sessions/challenges and conflicting grants atomically,
+preserves MFA, and requires normal sign-in afterward. Requesting recovery alone
+does not revoke an account's working sessions or change its password.
+
+Expire/revoke stale grants on relevant account, address and admission changes.
+Managed backup copies contain neither usable grants nor mail credentials;
+restore invalidates grants again while preserving member/approval decisions.
+Keep administrator/CLI recovery available and preserve private unsent work with
+the existing Visit and library separation. No real mail, credentials, public
+routing or deployment is part of the implementation fixture evidence.

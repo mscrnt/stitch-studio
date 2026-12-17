@@ -5,11 +5,11 @@
 // Then the same backup is restored once more, as somebody does who was not happy with the first attempt.
 //   node scripts/test-household-browser.cjs <before|after|recovered|later|moved|again> <base url> <fixture.pdf> <output dir>
 const assert = require('node:assert/strict');
-const { createHash, createHmac } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { setUp, token } = require('./accounts.cjs');
+const { setUp, token, code } = require('./accounts.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'household-owner', password: 'disposable-owner-password' };
@@ -141,16 +141,6 @@ async function openProject(page, name) {
   await page.locator('.project-card', { hasText: name }).first().click();
   await heading(page, name).waitFor();
   await page.locator('.workbench-tabs button', { hasText: 'Counters' }).click();
-}
-
-/** What an authenticator app shows (RFC 6238). */
-function code(secret, ahead = 0) {
-  const bits = [...secret.replace(/=+$/, '')].map(letter => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2)));
-  const time = Buffer.alloc(8);
-  time.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead));
-  const mac = createHmac('sha1', key).update(time).digest();
-  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
 
 const runs = page => page.locator('.backup-section .household-list > li');

@@ -15,6 +15,7 @@ from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
 from app.review.routes import router as review_router
+from app.mail.routes import router as mail_router
 from app.projects.routes import router as projects_router
 from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(access_router)
     app.include_router(admin_router)
+    app.include_router(mail_router)
     app.include_router(core_router)
     only_visible = [Depends(visibility.only_visible)]
     app.include_router(recipes_router, dependencies=only_visible)

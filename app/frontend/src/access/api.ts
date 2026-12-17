@@ -7,8 +7,14 @@ export const MODES = ['invite_only', 'approval_required', 'open'] as const;
 export type Mode = typeof MODES[number];
 
 /** All that the pages before the sign-in are told about the settings. */
-export interface Access { registration_mode: Mode; community: boolean }
-export interface Policy { allow_guest_browsing: boolean; community_visible_to_guests: boolean; registration_mode: Mode; revision: number; effective: { community: boolean } }
+export interface Access {
+  registration_mode: Mode; community: boolean;
+  /** Whether somebody can make an account with a mailbox now. False in open mode: the server cannot send mail. */
+  open_signup: boolean;
+  /** Whether a forgotten password can be replaced with a message. */
+  recovery: boolean;
+}
+export interface Policy { allow_guest_browsing: boolean; community_visible_to_guests: boolean; registration_mode: Mode; revision: number; effective: { community: boolean; mail: boolean } }
 export interface Invitation {
   id: string; username: string; created_at: string; expires_at: string; closed_at: string | null; created_by: string; used_by: string;
   state: 'open' | 'expired' | 'used' | 'withdrawn' | 'restored';

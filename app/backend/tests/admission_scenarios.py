@@ -123,8 +123,8 @@ class Admission(Household):
             for community in (False, True):
                 for number, mode in enumerate(MODES):
                     shown = self.policy(allow_guest_browsing=guests, community_visible_to_guests=community, registration_mode=mode)
-                    self.assertEqual((shown["allow_guest_browsing"], shown["community_visible_to_guests"], shown["effective"]), (guests, community, {"community": guests and community}))
-                    self.assertEqual(self.ok(people["anonymous"].get("/api/access")), {"registration_mode": mode, "community": guests and community})
+                    self.assertEqual((shown["allow_guest_browsing"], shown["community_visible_to_guests"], shown["effective"]), (guests, community, {"community": guests and community, "mail": False}))
+                    self.assertEqual(self.ok(people["anonymous"].get("/api/access")), {"registration_mode": mode, "community": guests and community, "open_signup": False, "recovery": False})
                     for who, client in people.items():
                         with self.subTest(guests=guests, community=community, mode=mode, who=who):
                             for path in ("/api/public/community", f"/api/public/community/entries/{RUG}"):
@@ -140,16 +140,16 @@ class Admission(Household):
                         self.refused(self.enter(name), 403, code)
                     name = f"new-{guests}-{community}-{number}"
                     answer = self.join(name)
-                    self.assertEqual(answer.status_code, {"invite_only": 403, "approval_required": 202, "open": 200}[mode], answer.text)
+                    self.assertEqual(answer.status_code, {"invite_only": 403, "approval_required": 202, "open": 409}[mode], answer.text)
                     self.assertEqual(self.rows("SELECT admission, is_admin FROM users WHERE username=?", name),
-                                     {"invite_only": [], "approval_required": [("pending", 0)], "open": [("active", 0)]}[mode])
+                                     [("pending", 0)] if mode == "approval_required" else [])   # open begins with a mailbox, see mail_scenarios.py
         self.assertEqual(cases, 4 * 3 * 6)
 
     # ── the settings ──
     def test_everything_is_closed_until_an_administrator_opens_it(self):
         closed = {"allow_guest_browsing": False, "community_visible_to_guests": False, "registration_mode": "invite_only", "revision": 1}
-        self.assertEqual(self.ok(self.admin.get("/api/admin/access")), {**closed, "effective": {"community": False}})
-        self.assertEqual(self.ok(TestClient(app).get("/api/access")), {"registration_mode": "invite_only", "community": False})
+        self.assertEqual(self.ok(self.admin.get("/api/admin/access")), {**closed, "effective": {"community": False, "mail": False}})
+        self.assertEqual(self.ok(TestClient(app).get("/api/access")), {"registration_mode": "invite_only", "community": False, "open_signup": False, "recovery": False})
         self.refused(self.join(), 403, "registration_closed")
         self.refused(TestClient(app).get("/api/public/community"), 403, "community_not_public")
 
@@ -272,7 +272,7 @@ class Admission(Household):
 
     # ── registering ──
     def test_nobody_asks_for_more_than_an_ordinary_account(self):
-        self.policy(registration_mode="open")
+        self.policy(registration_mode="approval_required")
         for more in ({"is_admin": True}, {"role": "admin"}, {"admission": "active"}, {"owner_id": "x"}, {"id": self.ana_user["id"]}, {"email": "a@example.invalid"}, {"temporary_until": None},
                      {"invitation": ""}, {"invitation": " "}, {"invitation": 5}, {"language": "x" * 11}, {"language": "<b>"}):
             self.refused(self.join(**more), 400, "invalid_request")
@@ -281,25 +281,25 @@ class Admission(Household):
         for password, code in (("elevenchars", "password_too_short"), ("a" * 73, "password_too_long"), (None, "password_too_short")):
             self.refused(self.join(password=password), 400, code)
         self.assertEqual(self.rows("SELECT COUNT(*) FROM users"), [(3,)])
-        client = TestClient(app)
-        answer = self.ok(self.join("  kim ", client, language="de"))
+        client, made = TestClient(app), self.invite()
+        answer = self.ok(self.join("  kim ", client, language="de", invitation=made["invitation"]))
         self.assertEqual((answer["user"]["username"], answer["user"]["is_admin"], answer["user"]["language"]), ("kim", False, "de"))
         self.assertNotIn("applicants_waiting", answer["user"])
         self.assertEqual(self.ok(client.get("/api/auth/me"))["username"], "kim")
         self.assertEqual(client.get("/api/admin/users").status_code, 403)
-        self.assertEqual(self.logged("account_registered"), [{"target_id": self.id_of("kim"), "target": "kim", "outcome": "active"}])
+        self.assertEqual(self.logged("account_registered"), [{"target_id": self.id_of("kim"), "target": "kim", "outcome": "active", "invitation": made["id"]}])
 
     def test_a_name_that_looks_taken_is_taken(self):
-        self.policy(registration_mode="open")
+        self.policy(registration_mode="approval_required")
         for name in ("ana", "ANA", "Ａna", " Admin "):
             self.refused(self.join(name), 400, "username_taken")
         self.refused(self.admin.post("/api/admin/invitations", json={"days": 1, "username": "Ana"}), 400, "username_taken")
 
     def test_one_name_is_given_once(self):
-        self.policy(registration_mode="open")
+        self.policy(registration_mode="approval_required")
         with ThreadPoolExecutor(6) as pool:
             answers = list(pool.map(lambda _: self.join("kim").status_code, range(6)))
-        self.assertEqual(sorted(answers), [200] + [400] * 5)
+        self.assertEqual(sorted(answers), [202] + [400] * 5)
         self.assertEqual(self.rows("SELECT COUNT(*) FROM users WHERE username='kim'"), [(1,)])
 
     def test_the_way_in_is_looked_at_again_when_the_account_is_made(self):
@@ -312,20 +312,20 @@ class Admission(Household):
                 work()
                 return real(password)
             registration.new_password_hash = slow
-        self.policy(registration_mode="open")
-        meanwhile(lambda: self.policy(registration_mode="approval_required"))
-        self.assertEqual(self.join("kim").status_code, 202)
-        self.policy(registration_mode="open")
+        self.policy(registration_mode="approval_required")
+        meanwhile(lambda: self.policy(registration_mode="open"))
+        self.refused(self.join("kim"), 409, "email_proof_needed")
+        self.policy(registration_mode="approval_required")
         meanwhile(lambda: self.policy(registration_mode="invite_only"))
         self.refused(self.join("lou"), 403, "registration_closed")
         made = self.invite()
         meanwhile(lambda: self.ok(self.admin.delete(f"/api/admin/invitations/{made['id']}")))
         self.refused(self.join("lou", invitation=made["invitation"]), 403, "invitation_invalid")
-        self.assertEqual(self.rows("SELECT username, admission FROM users WHERE username IN ('kim', 'lou')"), [("kim", "pending")])
+        self.assertEqual(self.rows("SELECT username, admission FROM users WHERE username IN ('kim', 'lou')"), [])
 
     def test_accounts_cannot_be_made_by_the_hundred(self):
-        self.policy(registration_mode="open")
-        self.assertEqual([self.join(f"kim-{number}").status_code for number in range(12)], [200] * 10 + [429] * 2)
+        self.policy(registration_mode="approval_required")
+        self.assertEqual([self.join(f"kim-{number}").status_code for number in range(12)], [202] * 10 + [429] * 2)
         self.ok(self.enter("ana"))   # that did not lock anybody out
         attempts._attempts.clear()
         self.assertEqual([self.look(f"guess {number}").status_code for number in range(12)], [403] * 10 + [429] * 2)

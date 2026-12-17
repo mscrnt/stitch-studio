@@ -112,6 +112,8 @@ def _sync_all(folder: Path) -> None:
 def _prepare(database: Path, manifest: dict) -> None:
     with closing(sqlite3.connect(database)) as conn, conn:
         archive.forget_sign_ins(conn)   # also when the archive was made by something that did not
+        # Nobody should get mail from a copy that somebody only wanted to look at. An administrator turns it on again.
+        conn.execute("UPDATE app_settings SET value='false' WHERE key='mail_enabled'")
         library.rename(conn)   # what browsers kept of the old one no longer counts, whatever its numbers are
         conn.execute("INSERT INTO user_action_log (id, user_id, username, action, recipe_id, recipe_title, metadata_json, created_at) VALUES (?,NULL,'','backup_restored',NULL,'',?,?)",
                      (str(uuid.uuid4()), json.dumps({"backup": manifest["id"], "captured_at": manifest["captured_at"]}),
@@ -140,8 +142,9 @@ def command(args) -> int:
             print("This backup can be restored. Nothing was changed.")
         else:
             print(describe(restore(args.archive, args.into)))
-            print(f"Restored into {args.into}. Everybody has to sign in again. Temporary passwords and invitations from before no longer work.\n"
-                  "Enter the mail password and the AI connection again if you use them. Keep the old installation until you have looked at this one.")
+            print(f"Restored into {args.into}. Everybody has to sign in again. Temporary passwords, invitations and links in messages from before no longer work.\n"
+                  "Outgoing mail is off: enter its password again and turn it on under Settings, Mail server. Until then nobody can sign up by themselves or replace a forgotten password by email. "
+                  "Enter the AI connection again if you use it. Keep the old installation until you have looked at this one.")
         return 0
     except (Refused, archive.Invalid, sqlite3.Error) as exc:
         print(f"Error: {exc}", file=sys.stderr)

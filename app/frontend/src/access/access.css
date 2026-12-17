@@ -20,6 +20,7 @@
 .login-more button { min-height: 44px; padding: 8px 14px; border: 1.5px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-primary); font: 600 15px 'DM Sans', sans-serif; cursor: pointer; }
 .login-more button:hover { border-color: var(--accent); }
 .login-more p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.login-card > .login-error + .login-btn, .login-card > .login-2fa-hint + .login-btn { margin-top: 16px; }
 .login-card > .login-back-link { display: block; margin: 16px auto 0; }
 .login-field input[readonly] { background: var(--bg-hover); }
 
@@ -30,3 +31,8 @@
 .guest-bar .brand-mark-title { overflow: hidden; font-size: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .guest-bar .project-button { flex: none; }
 .guest-page main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 48px; outline: none; }
+.mail-section form { display: grid; gap: 16px; margin: 16px 0; }
+.mail-section form > p { margin: 0; }
+.mail-section form > button { justify-self: start; }
+.mail-section form .access-saved { margin-left: 0; }
+.mail-here { height: auto; min-height: 44px; overflow-wrap: anywhere; white-space: normal; text-align: start; }

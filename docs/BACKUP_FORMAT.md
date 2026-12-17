@@ -57,7 +57,8 @@ copied under the same locks that every change takes.
 | `sign_ins` | Sessions and half-finished sign-ins. Everybody signs in again with their own password |
 | `temporary_passwords` | They stop working. An administrator gives a new one |
 | `open_invitations` | They stop working. An administrator makes new ones. Which ones there were stays in the list |
-| `mail_password` | Enter it again in the mail settings |
+| `mail_links` | Links that were sent for new accounts, addresses and forgotten passwords. They stop working, and people ask for new ones. Confirmed addresses stay. Since database version 10 |
+| `mail_password` | Mail is off after a restore. Enter the password again under **Settings → Mail Server**, check the address of the app there, and turn it on. Until then nobody can make an account by email or replace a forgotten password themselves |
 | `ai_key_and_connection` | The key and the ChatGPT connection of the optional AI. Set them up again. Jobs that were waiting are marked as interrupted, so nothing is sent by itself |
 | `server_configuration` | `.env`, the Compose file, certificates, proxy and tunnel. Keep these yourself |
 | `logs` | Log files |

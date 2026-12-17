@@ -1,4 +1,4 @@
-"""Becoming a member: by oneself, after an administrator said yes, or with an invitation.
+"""Becoming a member after an administrator said yes, or with an invitation. Without either of them it starts with a mailbox: app/mail/join.py.
 
 Whatever the page showed, the answer is decided inside the transaction that makes the account: whether the server is set
 up, which way in is open now, whether the invitation still counts, and whether the name is free. A new account is an
@@ -19,7 +19,7 @@ from fastapi import Body, Depends, Request
 from fastapi.responses import JSONResponse
 
 from app.access import policy
-from app.admin.accounts import _audit, _change, _public
+from app.admin.accounts import _LISTED, _audit, _change, _public
 from app.auth import attempts
 from app.auth.service import _given, _open_session, _signed_in, _try, new_password_hash, new_username, require_admin
 from app.core.database import database
@@ -73,10 +73,11 @@ def _way_in(conn, code: str, username: str) -> tuple[str, sqlite3.Row | None]:
         mode = policy.read(conn)["registration_mode"]
         if mode == "invite_only":
             fail(403, "registration_closed", "New accounts need an invitation")
-        if mode != "open":
-            admission = "pending"
-            if conn.execute("SELECT COUNT(*) FROM users WHERE admission='pending'").fetchone()[0] >= MOST_WAITING:
-                fail(409, "registration_full", "Too many requests are waiting already. Try again later")
+        if mode == "open":   # an account only comes out of the link that goes to the mailbox, see app/mail/join.py
+            fail(409, "email_proof_needed", "Ask for a link with your email address first")
+        admission = "pending"
+        if conn.execute("SELECT COUNT(*) FROM users WHERE admission='pending'").fetchone()[0] >= MOST_WAITING:
+            fail(409, "registration_full", "Too many requests are waiting already. Try again later")
     _free(conn, username)
     return admission, invitation
 
@@ -147,7 +148,7 @@ def decide(user_id: str, body: dict = Body(...), admin: dict = Depends(require_a
                 fail(409, "admission_stale", "Another administrator has decided about this request in the meantime")
             conn.execute("UPDATE users SET admission=? WHERE id=?", (decision, user_id))
             _audit(conn, admin, action, target, "done")
-        return _public(conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone())
+        return _public(conn.execute(_LISTED + "WHERE u.id=?", (user_id,)).fetchone())
 
 
 def _listed(row) -> dict:

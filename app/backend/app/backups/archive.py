@@ -35,7 +35,7 @@ _PLACES = re.compile(r"(?:recipes|yarns)/[^/]+/.+|revisions/blobs/([0-9a-f]{2})/
                      + "|".join(map(re.escape, ICONS)))
 
 INCLUDED = ["accounts_and_passwords", "patterns_and_originals", "projects_and_notes", "stock_and_yarns", "pictures", "settings"]
-EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies"]
+EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_links", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies"]
 
 
 class Invalid(Exception):
@@ -72,6 +72,8 @@ def forget_sign_ins(conn) -> None:
     conn.execute("UPDATE users SET temporary_until='2000-01-01T00:00:00+00:00' WHERE temporary_until IS NOT NULL")
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='invitations'").fetchone():   # since version 9
         conn.execute("UPDATE invitations SET grant_sha256=NULL, closed_at=?, closed_as='restored' WHERE closed_at IS NULL", (datetime.utcnow().isoformat(),))
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mail_grants'").fetchone():   # since version 10
+        conn.execute("DELETE FROM mail_grants")
 
 
 def references(conn) -> dict[str, str]:
@@ -153,6 +155,8 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
                 raise Invalid("inconsistent", "This backup still has sign-ins in it")
             if "invitations" in tables and count("invitations", "grant_sha256 IS NOT NULL"):
                 raise Invalid("inconsistent", "This backup still has open invitations in it")
+            if "mail_grants" in tables and count("mail_grants"):
+                raise Invalid("inconsistent", "This backup still has working links from messages in it")
             return facts, references(conn)
     except sqlite3.Error as exc:
         raise Invalid("damaged", f"The database in this backup cannot be read: {exc}") from exc

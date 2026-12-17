@@ -7,13 +7,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
-  RefreshCw, Send, CheckCircle, XCircle, Smartphone, Pencil, Palette, Bot, ExternalLink,
+  RefreshCw, Send, CheckCircle, XCircle, Smartphone, Palette, Bot, ExternalLink,
   Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
 import {
-  fetchLogs, fetchMailSettings, saveMailSettings, testMail, testMailTemplate,
+  fetchLogs,
   listReleases, syncReleases,
   fetchAISettings, saveAISettings, fetchAIModels, testAISettings,
   saveBrandingTitle, uploadBrandingIcon, deleteBrandingIcon, resetBranding,
@@ -31,6 +31,8 @@ import NewPassword, { useNewPassword } from '../household/NewPassword';
 import UsersSection from '../household/UsersSection';
 import AccessSection from '../access/AccessSection';
 import AboutSection from '../about/AboutSection';
+import EmailPanel from '../mail/EmailPanel';
+import MailSection from '../mail/MailSection';
 
 export default function SettingsPage({ onBack }) {
   const { user, t, branding } = useApp();
@@ -756,6 +758,8 @@ function AccountSection() {
         </button>
       </div>
 
+      <EmailPanel />
+
       {/* ── 2FA self-service ─────────────────────────────────────────── */}
       <h4 className="subsection-heading" style={{ marginTop: '2rem' }}>{t('twoFA')}</h4>
       <div className="form-stack">
@@ -899,171 +903,6 @@ function LogsSection() {
         )}
         <div ref={bottomRef} />
       </div>
-    </div>
-  );
-}
-
-/* ─── Mail default templates (mirrors backend _DEFAULT_* constants) ──────── */
-const defaultWelcomeSubject = (t) => t('defaultWelcomeSubject');
-const defaultWelcomeBody = (t) => t('defaultWelcomeBody');
-
-/* ─── Mail Section (Admin) ────────────────────────────────────────────────── */
-function MailSection() {
-  const { t } = useApp();
-  const [cfg, setCfg]         = useState({ mail_host: '', mail_port: '587', mail_username: '', mail_password: '', mail_from: '', mail_security: 'starttls', mail_enabled: 'false', mail_announcements_enabled: 'false', mail_tmpl_welcome_subject: '', mail_tmpl_welcome_body: '' });
-  const [managed, setManaged] = useState([]);
-  const [configError, setConfigError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving]   = useState(false);
-  const [testTo, setTestTo]   = useState('');
-  const [testing, setTesting] = useState(false);
-  const [status, setStatus]   = useState(null);
-  const [templateModal, setTemplateModal] = useState(null); // null | 'welcome'
-
-  useEffect(() => {
-    fetchMailSettings()
-      .then(data => {
-        const { environment_managed = [], configuration_error = '', ...settings } = data;
-        setManaged(environment_managed);
-        setConfigError(configuration_error);
-        setCfg(prev => ({ ...prev, ...settings }));
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
-
-  const handleSave = async () => {
-    setSaving(true); setStatus(null);
-    try {
-      const payload = Object.fromEntries(Object.entries(cfg).filter(([key]) => !managed.includes(key) && key !== 'mail_tls'));
-      await saveMailSettings(payload);
-      setConfigError('');
-      setStatus('saved');
-    } catch (e) { setStatus('error:' + e.message); }
-    finally { setSaving(false); }
-  };
-
-  const handleTest = async () => {
-    if (!testTo) return;
-    setTesting(true); setStatus(null);
-    try {
-      await testMail(testTo);
-      setStatus('test_ok');
-    } catch (e) { setStatus('error:' + e.message); }
-    finally { setTesting(false); }
-  };
-
-  const f = (key, val) => setCfg(prev => ({ ...prev, [key]: val }));
-  const isManaged = (key) => managed.includes(key);
-
-  const handleTemplateSave = (subjectKey, bodyKey, subject, body) => {
-    setCfg(prev => ({ ...prev, [subjectKey]: subject, [bodyKey]: body }));
-    setTemplateModal(null);
-    // Save to backend immediately
-    saveMailSettings({ [subjectKey]: subject, [bodyKey]: body }).catch(console.error);
-  };
-
-  if (loading) return <div className="settings-section"><p className="loading-text">{t('loading')}…</p></div>;
-
-  return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('adminMail')}</h3>
-      <p className="settings-row-sub" style={{ marginBottom: '1.5rem' }}>{t('mailDesc')}</p>
-      {managed.length > 0 && <p className="settings-row-sub" style={{ marginBottom: '1rem' }}>{t('mailManagedEnvironment')}</p>}
-      {configError && <p className="status-error" style={{ marginBottom: '1rem' }}>{configError}</p>}
-
-      <div className="form-stack">
-        <div className="settings-row" style={{ padding: '0.5rem 0', marginBottom: '0.25rem' }}>
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('mailEnable')}</p>
-            <p className="settings-row-sub">{t('mailEnableSub')}</p>
-          </div>
-          <button type="button" role="switch" aria-checked={cfg.mail_enabled === 'true'} aria-label={t('mailEnable')} className={`theme-toggle ${cfg.mail_enabled === 'true' ? 'dark' : ''}`}
-            disabled={isManaged('mail_enabled')}
-            onClick={() => f('mail_enabled', cfg.mail_enabled === 'true' ? 'false' : 'true')}>
-            <span className="theme-toggle-knob" />
-          </button>
-        </div>
-
-        <div className="settings-divider" style={{ margin: '0.25rem 0 0.75rem' }} />
-
-        <div className="form-row-two">
-          <div className="form-field">
-            <label className="form-label" htmlFor="settings-field-3">{t('mailHost')}</label>
-            <input id="settings-field-3" className="form-input" value={cfg.mail_host} disabled={isManaged('mail_host')} onChange={e => f('mail_host', e.target.value)} placeholder="smtp.gmail.com" />
-          </div>
-          <div className="form-field" style={{ maxWidth: 100 }}>
-            <label className="form-label" htmlFor="settings-field-4">{t('mailPort')}</label>
-            <input id="settings-field-4" className="form-input" type="number" value={cfg.mail_port} disabled={isManaged('mail_port')} onChange={e => f('mail_port', e.target.value)} placeholder="587" />
-          </div>
-        </div>
-        <div className="form-field">
-          <label className="form-label" htmlFor="settings-field-5">{t('mailUsername')}</label>
-          <input id="settings-field-5" className="form-input" value={cfg.mail_username} disabled={isManaged('mail_username')} onChange={e => f('mail_username', e.target.value)} placeholder="you@gmail.com" autoComplete="off" />
-        </div>
-        <div className="form-field">
-          <label className="form-label" htmlFor="settings-field-6">{t('mailPassword')}</label>
-          <input id="settings-field-6" className="form-input" type="password" value={cfg.mail_password} disabled={isManaged('mail_password')} onChange={e => f('mail_password', e.target.value)} autoComplete="new-password" />
-        </div>
-        <div className="form-field">
-          <label className="form-label" htmlFor="settings-field-7">{t('mailFrom')}</label>
-          <input id="settings-field-7" className="form-input" value={cfg.mail_from} disabled={isManaged('mail_from')} onChange={e => f('mail_from', e.target.value)} placeholder="Stitch Studio <you@gmail.com>" />
-        </div>
-        <div className="form-field">
-          <label className="form-label" htmlFor="settings-field-8">{t('mailSecurity')}</label>
-          <select id="settings-field-8" className="form-input" value={cfg.mail_security} disabled={isManaged('mail_security')} onChange={e => f('mail_security', e.target.value)}>
-            <option value="none">{t('mailSecurityNone')}</option>
-            <option value="starttls">{t('mailSecurityStarttls')}</option>
-            <option value="ssl">{t('mailSecuritySsl')}</option>
-          </select>
-        </div>
-
-        {status === 'saved'   && <p className="status-success">{t('saved')}</p>}
-        {status === 'test_ok' && <p className="status-success">{t('mailTestOk')}</p>}
-        {status?.startsWith('error:') && <p className="status-error" role="alert">{t('projectActionFailed')} ({status.slice(6)})</p>}
-
-        <button className="btn-primary" onClick={handleSave} disabled={saving}>
-          {saving ? t('saving') : t('saveSettings')}
-        </button>
-
-        <div className="mail-test-row">
-          <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)}
-            placeholder={t('mailTestPlaceholder')} aria-label={t('testAddress')} type="email" />
-          <button className="btn-secondary" onClick={handleTest} disabled={testing || !testTo}>
-            <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
-          </button>
-        </div>
-
-        {/* ── Email Templates ── */}
-        <div className="settings-divider" />
-        <h4 className="section-subheading">{t('emailTemplates')}</h4>
-
-        <div className="settings-row">
-          <div className="settings-row-info">
-            <p className="settings-row-label">{t('welcomeEmail')}</p>
-            <p className="settings-row-sub">{t('welcomeEmailSub')} <code>{'{USERNAME}'}</code>.</p>
-          </div>
-          <button className="btn-secondary btn-icon-label" onClick={() => setTemplateModal('welcome')}>
-            <Pencil size={14} /> {t('edit')}
-          </button>
-        </div>
-
-      </div>
-
-      {templateModal === 'welcome' && (
-        <TemplateEditorModal
-          t={t}
-          title={t('welcomeEmail')}
-          subjectKey="mail_tmpl_welcome_subject"
-          bodyKey="mail_tmpl_welcome_body"
-          subject={cfg.mail_tmpl_welcome_subject || defaultWelcomeSubject(t)}
-          body={cfg.mail_tmpl_welcome_body || defaultWelcomeBody(t)}
-          requiredTokens={['{USERNAME}']}
-          availableTokens={['{USERNAME}', '{APP_URL}']}
-          onClose={() => setTemplateModal(null)}
-          onSave={handleTemplateSave}
-        />
-      )}
     </div>
   );
 }
@@ -1655,98 +1494,5 @@ function RecipesSection() {
         )}
       </div>
     </div>
-  );
-}
-
-/* ─── Template Editor Modal ──────────────────────────────────────────────── */
-function TemplateEditorModal({ t, title, subjectKey, bodyKey, subject, body, requiredTokens, availableTokens, onClose, onSave }) {
-  const [subj, setSubj]     = useState(subject || '');
-  const [bodyText, setBody] = useState(body || '');
-  const dirty = useDirty([subj, bodyText]);
-  const [testTo, setTestTo] = useState('');
-  const [testing, setTesting] = useState(false);
-  const [testStatus, setTestStatus] = useState(null);
-  const [error, setError]   = useState('');
-
-  const validate = () => {
-    for (const tok of requiredTokens) {
-      if (!subj.includes(tok) && !bodyText.includes(tok)) {
-        return t('requiredTokenMissing').replace('{TOKEN}', tok);
-      }
-    }
-    return '';
-  };
-
-  const handleSave = () => {
-    const err = validate();
-    if (err) { setError(err); return; }
-    onSave(subjectKey, bodyKey, subj, bodyText);
-  };
-
-  const handleTest = async () => {
-    if (!testTo) return;
-    setTesting(true); setTestStatus(null);
-    try {
-      await testMailTemplate(testTo, subj, bodyText);
-      setTestStatus('ok');
-    } catch (e) { setTestStatus('error:' + e.message); }
-    finally { setTesting(false); }
-  };
-
-  const insertToken = (tok) => {
-    setBody(prev => prev + tok);
-  };
-
-  return (
-    <Dialog label={title} className="settings-modal settings-modal--wide" onClose={onClose} dirty={dirty}>
-      {close => <>
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button className="modal-close" onClick={close} aria-label={t('close')}><X size={20} /></button>
-        </div>
-        <div className="modal-body">
-          <div className="form-field">
-            <label className="form-label" htmlFor="template-subject">{t('emailSubject')}</label>
-            <input id="template-subject" className="form-input" value={subj} onChange={e => { setSubj(e.target.value); setError(''); }} placeholder={t('emailSubjectPlaceholder')} />
-          </div>
-          <div className="form-field" style={{ marginTop: '0.75rem' }}>
-            <label className="form-label" htmlFor="template-body">{t('emailBody')}</label>
-            <textarea
-              id="template-body"
-              className="form-input form-textarea"
-              value={bodyText}
-              onChange={e => { setBody(e.target.value); setError(''); }}
-              rows={10}
-              placeholder={t('emailBodyPlaceholder')}
-            />
-          </div>
-          <div className="template-tokens">
-            <span className="template-tokens-label">{t('insertToken')}</span>
-            {availableTokens.map(tok => (
-              <button key={tok} className={`token-chip ${requiredTokens.includes(tok) ? 'token-chip--required' : ''}`} onClick={() => insertToken(tok)} type="button">
-                {tok}
-              </button>
-            ))}
-            <span className="template-tokens-hint">{t('requiredTokensHint')}</span>
-          </div>
-          {error && <p className="status-error" style={{ marginTop: '0.5rem' }}>{error}</p>}
-
-          <div className="settings-divider" style={{ margin: '1rem 0' }} />
-          <p className="settings-row-sub" style={{ marginBottom: '0.5rem' }}>{t('templateTestHint')}</p>
-          <div className="mail-test-row">
-            <input className="form-input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="test@example.com" aria-label={t('testAddress')} type="email" />
-            <button className="btn-secondary" onClick={handleTest} disabled={testing || !testTo}>
-              <Send size={15} /> {testing ? t('sending') : t('sendTestEmail')}
-            </button>
-          </div>
-          {testStatus === 'ok' && <p className="status-success" style={{ marginTop: '0.5rem' }}>{t('mailTestOk')}</p>}
-          {testStatus?.startsWith('error:') && <p className="status-error" style={{ marginTop: '0.5rem' }} role="alert">{t('projectActionFailed')} ({testStatus.slice(6)})</p>}
-        </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={close}>{t('cancel')}</button>
-          <button className="btn-primary" onClick={handleSave}>{t('saveTemplate')}</button>
-        </div>
-      </>}
-    </Dialog>
   );
 }

@@ -16,6 +16,7 @@ from app.auth.service import MAY_SIGN_IN, new_password_hash, new_username, requi
 from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
+from app.mail import addresses, own
 from app.projects.service import _fields, _text
 
 # What belongs to a person and is gone with the account. Everything else keeps the account from being deleted.
@@ -23,9 +24,13 @@ PERSONAL = ("sessions", "recipe_viewer_progress", "app_navigation_progress", "re
             "github_release_reads", "announcement_reads", "product_drafts", "community_requests", "community_adoptions")
 
 
+# With verified_email: the address that this person has shown to be theirs. It can be another one than an administrator typed in.
+_LISTED = "SELECT u.*, COALESCE(m.address, '') AS verified_email FROM users u LEFT JOIN mail_identities m ON m.user_id=u.id "
+
+
 def _public(row) -> dict:
-    """Says nothing about what the person keeps in here."""
-    return {"id": row["id"], "username": row["username"], "email": row["email"], "is_admin": bool(row["is_admin"]),
+    """A row of _LISTED. Says nothing about what the person keeps in here."""
+    return {"id": row["id"], "username": row["username"], "email": row["email"], "verified_email": row["verified_email"], "is_admin": bool(row["is_admin"]),
             "created_date": row["created_date"], "active": row["disabled_at"] is None, "admission": row["admission"], "two_factor": bool(row["totp_enabled"]),
             "temporary_until": row["temporary_until"]}
 
@@ -75,9 +80,15 @@ def withdraw_invitations_of(conn, user_id: str) -> None:
                  (datetime.utcnow().isoformat(), user_id))
 
 
+def _address(body: dict) -> str:
+    """What an administrator types in is where messages go. It does not show that the mailbox belongs to this person."""
+    text = _text(body.get("email") or "", "email", 254).strip()
+    return addresses.given(text).text if text else ""
+
+
 def list_users(admin: dict = Depends(require_admin)):
     with database() as conn:
-        return [_public(row) for row in conn.execute("SELECT * FROM users ORDER BY created_date, id")]
+        return [_public(row) for row in conn.execute(_LISTED + "ORDER BY u.created_date, u.id")]
 
 
 def create_user(body: dict = Body(...), admin: dict = Depends(require_admin)):
@@ -85,7 +96,7 @@ def create_user(body: dict = Body(...), admin: dict = Depends(require_admin)):
 
     With a password in the body the account starts with that one, which then has to follow the same rule as any other."""
     _fields(body, {"username", "email", "is_admin", "password"})
-    username, email = new_username(body.get("username")), _text(body.get("email") or "", "email", 254).strip().lower()
+    username, email = new_username(body.get("username")), _address(body)
     if not isinstance(body.get("is_admin", False), bool):
         fail(400, "invalid_request", "is_admin must be true or false")
     made = None if body.get("password") is not None else passwords.temporary()
@@ -96,7 +107,7 @@ def create_user(body: dict = Body(...), admin: dict = Depends(require_admin)):
         conn.execute("INSERT INTO users (id, username, password_hash, is_admin, email, created_date) VALUES (?,?,?,?,?,?)",
                      (uid, username, password_hash, int(body.get("is_admin", False)), email, datetime.utcnow().isoformat()))
         secret = _temporary(conn, uid, made, password_hash) if made else {}
-        row = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        row = conn.execute(_LISTED + "WHERE u.id=?", (uid,)).fetchone()
         _audit(conn, admin, "account_created", row, "done", role="administrator" if row["is_admin"] else "member")
     return {**_public(row), **secret}
 
@@ -116,13 +127,17 @@ def update_user(user_id: str, body: dict = Body(...), admin: dict = Depends(requ
         elif "active" in body:
             conn.execute("UPDATE users SET disabled_at=COALESCE(disabled_at, ?) WHERE id=?", (datetime.utcnow().isoformat(), user_id))
             conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-        return _public(conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone())
+        return _public(conn.execute(_LISTED + "WHERE u.id=?", (user_id,)).fetchone())
 
 
 def update_user_email(user_id: str, body: dict = Body(...), admin: dict = Depends(require_admin)):
-    email = _text(_fields(body, {"email"}).get("email") or "", "email", 254).strip().lower()
+    """An address that was confirmed before stays the one for a forgotten password until another is confirmed. Emptying it ends that too."""
+    email = _address(_fields(body, {"email"}))
     with _change(admin, "account_email_changed", user_id, own=True) as (conn, _):
-        conn.execute("UPDATE users SET email=? WHERE id=?", (email, user_id))
+        if email:
+            conn.execute("UPDATE users SET email=? WHERE id=?", (email, user_id))
+        else:
+            own.take_away(conn, user_id)
     return {"message": "Email updated"}
 
 

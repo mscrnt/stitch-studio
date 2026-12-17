@@ -90,7 +90,7 @@ class AdmissionTests(StorageCase):
             assert {answer.status_code for path, answer in answers if 'setup' not in path} <= {200, 409}
             with database() as conn:
                 assert [tuple(row) for row in conn.execute("SELECT username FROM users WHERE is_admin=1")] == [('owner',)]
-            assert TestClient(app).post('/api/access/register', json={'username': 'later', 'password': PASSWORD}).status_code == 200
+            assert TestClient(app).post('/api/access/register', json={'username': 'later', 'password': PASSWORD}).json()['detail']['code'] == 'email_proof_needed'
         """)
 
     def test_everything_is_the_same_after_a_restart(self):
@@ -103,7 +103,7 @@ class AdmissionTests(StorageCase):
         """).splitlines()[-1])
         before = self.dump()
         self.start(f"""
-            assert TestClient(app).get('/api/access').json() == {{'registration_mode': 'approval_required', 'community': True}}
+            assert TestClient(app).get('/api/access').json() == {{'registration_mode': 'approval_required', 'community': True, 'open_signup': False, 'recovery': False}}
             assert TestClient(app).post('/api/auth/login', json={{'username': 'kim', 'password': PASSWORD}}).json()['detail']['code'] == 'account_pending'
             assert TestClient(app).get('/api/public/community').status_code == 200
         """)
@@ -116,7 +116,7 @@ class AdmissionTests(StorageCase):
         target = self.root / "restored"
         result = self.python("-m", "app.cli", "restore-backup", str(self.root / "one.zip"), "--into", str(target))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("invitations from before no longer work", result.stdout)
+        self.assertIn("links in messages from before no longer work", result.stdout)
         self.data.rename(self.root / "old")
         target.rename(self.data)
 
@@ -180,7 +180,7 @@ class AdmissionTests(StorageCase):
         self.restored()
         self.assertNotIn("invitations", self.dump())
         self.start("""
-            assert TestClient(app).get('/api/access').json() == {'registration_mode': 'invite_only', 'community': False}
+            assert TestClient(app).get('/api/access').json() == {'registration_mode': 'invite_only', 'community': False, 'open_signup': False, 'recovery': False}
             owner = sign_in(TestClient(app))
             assert {item['admission'] for item in owner.get('/api/admin/users').json()} == {'active'}
             assert owner.post('/api/admin/invitations', json={'days': 1}).status_code == 200

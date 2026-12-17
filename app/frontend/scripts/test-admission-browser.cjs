@@ -182,7 +182,7 @@ async function before(browser) {
     assert.equal(await visitor.locator('[data-join], [data-guest]').count(), 0);
     await measured(visitor, 'the sign-in page', false);
     await shot(visitor, '01-closed');
-    assert.deepEqual(await api(visitor, 'GET', '/api/access'), { registration_mode: 'invite_only', community: false });
+    assert.deepEqual(await api(visitor, 'GET', '/api/access'), { registration_mode: 'invite_only', community: false, open_signup: false, recovery: false });
     assert.deepEqual(await answer(visitor, 'POST', '/api/access/register', person('early')), [403, 'registration_closed']);
     await nothingPrivate(visitor);
     for (const id of ['', `/entries/${RUG}`, '/entries/nothing-like-this']) assert.deepEqual(await answer(visitor, 'GET', `/api/public/community${id}`), [403, 'community_not_public']);
@@ -517,21 +517,17 @@ async function before(browser) {
     await (await ask(browser, person('waits'))).context().close();
   });
 
-  await step('open to everybody: in at once, also when the first answer is lost', async () => {
+  // With a mail server it opens, see test-mail-browser.cjs.
+  await step('open to everybody lets nobody in as long as no mail server is set up', async () => {
     await allow(admin, { mode: 'open' });
-    const dora = person('dora'), page = await open(browser);
-    await page.locator('[data-join]').click();
-    await card(page, 'Create an account').waitFor();
-    await join(page, { ...dora, username: 'ana' });
-    await page.locator('.login-error', { hasText: 'Somebody already has this username.' }).waitFor();
-    const lost = proxy.lose(item => item.url === '/api/access/register');
-    await join(page, dora);
-    await inside(page);   // Chrome asks again by itself, and hears that the name is taken
-    assert.equal(lost.times, 0);
-    assert.deepEqual(proxy.log.filter(item => item.url === '/api/access/register').slice(-2).map(item => [item.status, item.lost]), [[200, true], [400, false]]);
-    assert.equal(database("SELECT COUNT(*) FROM users WHERE username='dora'")[0][0], 1);
-    const me = await api(page, 'GET', '/api/auth/me');
-    assert.deepEqual([me.username, me.is_admin], ['dora', false]);
+    assert.match(await effective(admin), /nobody can make an account yet/);
+    await admin.locator('[data-no-mail]').waitFor();
+    const page = await open(browser);
+    await page.locator('[data-no-signup]').waitFor();
+    assert.equal(await page.locator('[data-join], [data-enroll]').count(), 0);
+    assert.deepEqual(await answer(page, 'POST', '/api/access/register', person('dora')), [409, 'email_proof_needed']);
+    await noSession(page);
+    assert.equal(database("SELECT COUNT(*) FROM users WHERE username='dora'")[0][0], 0);
     await page.context().close();
     await allow(admin, { mode: 'invite_only' });
   });
@@ -767,7 +763,7 @@ async function after(browser) {
     await settings(admin, 'User Management');
     await applicant(admin, 'waits').waitFor();
     assert.deepEqual(database('SELECT username, is_admin, admission FROM users ORDER BY username'),
-      [['admission-owner', 1, 'active'], ['ana', 0, 'active'], ['bea', 0, 'active'], ['dora', 0, 'active'], ['emil', 0, 'active'], ['fay', 0, 'active'], ['gus', 0, 'active'], ['waits', 0, 'pending']]);
+      [['admission-owner', 1, 'active'], ['ana', 0, 'active'], ['bea', 0, 'active'], ['emil', 0, 'active'], ['fay', 0, 'active'], ['gus', 0, 'active'], ['waits', 0, 'pending']]);
     await page.context().close();
   });
 }

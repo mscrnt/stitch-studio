@@ -18,10 +18,23 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - A project can be deleted from its own page.
 - `scripts/smoke_compose.py --suite privacy`, which can begin on an older image.
 
+### Mail, accounts with a confirmed address, and forgotten passwords
+
+- **Open to everybody** now needs a mailbox: whoever wants an account gets a link by email and chooses a name and a password with it. Before that there is no account.
+  Without a working mail server nobody can join that way. If you had chosen it already, set up mail, or choose another way.
+- **Forgot your password?** sends a link, if you confirmed an address under **My Account**. Addresses from before are kept, and count only after you confirmed them.
+  A temporary password from an administrator and the command on the server work as before.
+- **Settings → Mail Server** is new: the address for links, a test that says what is wrong, and a switch that always works. The saved password is not handed to another
+  mail server. Existing settings stay. Add the address of your Stitch Studio there, or `KNITTING_MAIL_ORIGIN`.
+- **Not encrypted** is refused now for mail servers on the internet. The app checks certificates and never goes on without encryption.
+- The app no longer tells an address to anybody who asks for a new password. It tells you by email when your password or address was changed.
+- After a restore mail is off, and links from before do not work. Database version 10.
+- `scripts/smoke_compose.py --suite mail`.
+
 ### Guests and new members
 
 - **Settings → Guests and registration**, for administrators: new members by invitation only (as before, and at first), after approval, or open to
-  everybody. Whoever joins is an ordinary member. Existing accounts stay as they are.
+  everybody with a confirmed address. Whoever joins is an ordinary member. Existing accounts stay as they are.
 - Invitations: a link that is shown once, works once, ends by itself and can be withdrawn. The app does not send it.
 - Requests for an account wait under **User Management**. Until somebody says yes they open nothing.
 - Guests can look at the published Community patterns if two settings allow it. Both are off at first, and guests never see anything else.

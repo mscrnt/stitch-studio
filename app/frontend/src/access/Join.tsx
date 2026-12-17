@@ -1,4 +1,4 @@
-/** Becoming a member, before the sign-in: with an invitation, by oneself, or after an administrator said yes. */
+/** Becoming a member, before the sign-in: with an invitation, or after an administrator said yes. */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ask, problemText, type SignedIn } from '../household/api.ts';
 import NewPassword, { useNewPassword } from '../household/NewPassword.tsx';
@@ -54,10 +54,9 @@ export function CodeCard({ onCode, onBack }: { onCode: (code: string) => void; o
   );
 }
 
-export default function Join({ code, asks, onEntered, onWaiting, onBack }: {
+/** Without an invitation an administrator decides first. Where everybody may join it begins with a mailbox instead, see mail/Links.tsx. */
+export default function Join({ code, onEntered, onWaiting, onBack }: {
   code: string;
-  /** Without an invitation an administrator decides first. */
-  asks: boolean;
   onEntered: Entered; onWaiting: (applicant: Applicant) => void; onBack: () => void;
 }) {
   const { t, language } = useApp();
@@ -120,8 +119,8 @@ export default function Join({ code, asks, onEntered, onWaiting, onBack }: {
     </SignInCard>
   );
   return (
-    <SignInCard title={t(code ? 'joinInvited' : asks ? 'joinAsk' : 'joinCreate')}>
-      <p className="login-2fa-hint">{t(code ? 'joinInvitedText' : asks ? 'joinAskText' : 'joinCreateText')}</p>
+    <SignInCard title={t(code ? 'joinInvited' : 'joinAsk')}>
+      <p className="login-2fa-hint">{t(code ? 'joinInvitedText' : 'joinAskText')}</p>
       <form className="login-form" onSubmit={event => void submit(event)}>
         <div className="login-field">
           <label htmlFor="join-username">{t('username')}</label>
@@ -131,7 +130,7 @@ export default function Join({ code, asks, onEntered, onWaiting, onBack }: {
         </div>
         <NewPassword value={fresh} disabled={busy} fieldClass="login-field" />
         {error && <p className="login-error" role="alert">{error}</p>}
-        <button type="submit" className="login-btn" disabled={busy || !username.trim() || !fresh.first || !fresh.second}>{t(busy ? 'joinSending' : !code && asks ? 'joinAskSend' : 'setupCreate')}</button>
+        <button type="submit" className="login-btn" disabled={busy || !username.trim() || !fresh.first || !fresh.second}>{t(busy ? 'joinSending' : !code ? 'joinAskSend' : 'setupCreate')}</button>
         {back}
       </form>
     </SignInCard>

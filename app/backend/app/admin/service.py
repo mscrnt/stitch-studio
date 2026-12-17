@@ -1,36 +1,12 @@
-"""Admin users, logs, mail, AI settings, 2FA administration, and announcements."""
+"""Admin users, logs, AI settings, 2FA administration, and announcements."""
 from app.core.foundation import *
 from app.admin import log_view
 from app.ai import chatgpt_connection as cg_connection
 from app.ai.chatgpt_protocol import ChatGPTError
-from app.core.mail import (
-    parse_mail_boolean,
-    resolve_mail_settings,
-    send_mail,
-    validate_mail_settings,
-)
+from app.mail import settings as mail_settings
 from app.auth.service import get_current_user, require_admin, _verify_token_param
 import threading
 from app.recipes.files import IMAGE_PDF_CONVERSION_LOCK, convert_images_to_pdf, _pdf_is_app_generated
-
-def send_welcome_mail(user_id: str, request: Request, admin: dict = Depends(require_admin)):
-    conn = get_db()
-    user = conn.execute("SELECT username, email FROM users WHERE id=?", (user_id,)).fetchone()
-    if not user or not user["email"]:
-        conn.close()
-        raise HTTPException(status_code=400, detail="User has no email address")
-    cfg_rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'mail_tmpl_%'").fetchall()
-    conn.close()
-    cfg = {r["key"]: r["value"] for r in cfg_rows}
-    subject  = cfg.get("mail_tmpl_welcome_subject", _DEFAULT_WELCOME_SUBJECT)
-    body     = cfg.get("mail_tmpl_welcome_body",    _DEFAULT_WELCOME_BODY)
-    tokens   = _mail_tokens(user["username"], request)
-    try:
-        _send_app_mail(user["email"], _render_template(subject, tokens), _render_template(body, tokens))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not send email: {e}")
-    return {"message": "Welcome email sent"}
-
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -91,7 +67,7 @@ def _user_action_dict(row: sqlite3.Row) -> dict:
 # their own patterns, projects and stock is theirs: it stays written down, but is not shown. A new kind of action is not shown either.
 _ABOUT_THE_SERVER = ("account_created", "account_changed", "account_email_changed", "account_deleted", "password_reset", "password_updated", "two_factor_reset",
                      "two_factor_enabled", "two_factor_disabled", "ownership_assigned", "account_registered", "account_admitted", "account_declined",
-                     "policy_changed", "invitation_created", "invitation_withdrawn")
+                     "policy_changed", "invitation_created", "invitation_withdrawn", "mail_changed", "recovery_address_confirmed", "recovery_address_removed")
 _SHOWN_ACTIONS = (f"(user_id=? OR action IN ({','.join(repr(action) for action in _ABOUT_THE_SERVER)}) "
                   "OR action LIKE 'backup!_%' ESCAPE '!' OR action LIKE 'community!_%' ESCAPE '!')")
 
@@ -182,173 +158,6 @@ def get_logs(request: Request, lines: int = 200, source: str = "all", admin: dic
 
     result = collected[-lines:] if len(collected) > lines else collected
     return {"lines": result}
-
-# ── Mail helpers ──────────────────────────────────────────────────────────────
-
-_DEFAULT_WELCOME_SUBJECT = "Welcome to Stitch Studio!"
-_DEFAULT_WELCOME_BODY = (
-    "Hi {USERNAME},\n\n"
-    "Your Stitch Studio account is ready.\n\n"
-    "────────────────────────────\n"
-    "  Username: {USERNAME}\n"
-    "  App URL:  {APP_URL}\n"
-    "────────────────────────────\n\n"
-    "Your administrator gives you a temporary password in person. When you sign in with it, "
-    "you choose a password of your own.\n\n"
-    "Stitch Studio lets you store and organise your patterns, track your projects, "
-    "and keep an inventory of your yarn stash — all in one place.\n\n"
-    "Happy crocheting,\n"
-    "Stitch Studio"
-)
-
-def _render_template(text: str, tokens: dict) -> str:
-    """Substitute {TOKEN} placeholders in a template string."""
-    for key, value in tokens.items():
-        text = text.replace("{" + key + "}", value)
-    return text
-
-
-def _mail_tokens(username: str, request: Request) -> dict:
-    """Passwords are never sent by mail. Templates from before that still have a place for one."""
-    return {"USERNAME": username, "PASSWORD": "(ask your administrator)", "APP_URL": str(request.base_url).rstrip("/")}
-
-
-def _load_stored_mail_settings(conn=None) -> dict:
-    owns_connection = conn is None
-    if owns_connection:
-        conn = get_db()
-    try:
-        rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'mail_%'").fetchall()
-        return {row["key"]: row["value"] for row in rows}
-    finally:
-        if owns_connection:
-            conn.close()
-
-
-def _load_effective_mail_settings(conn=None) -> tuple[dict, set[str]]:
-    return resolve_mail_settings(_load_stored_mail_settings(conn))
-
-
-def _send_app_mail(to: str, subject: str, body: str) -> None:
-    """Send a plain-text email using effective database/environment settings."""
-    settings, _managed = _load_effective_mail_settings()
-    send_mail(settings, to, subject, body)
-
-
-# ── Admin: mail settings ──────────────────────────────────────────────────────
-
-def get_mail_settings(admin: dict = Depends(require_admin)):
-    settings, managed = _load_effective_mail_settings()
-    try:
-        normalized = validate_mail_settings(settings, require_enabled=False)
-        settings["mail_enabled"] = "true" if normalized["enabled"] else "false"
-        settings["mail_port"] = str(normalized["port"])
-        settings["mail_security"] = str(normalized["security"])
-    except ValueError as exc:
-        settings["configuration_error"] = str(exc)
-    try:
-        announcements = parse_mail_boolean(settings["mail_announcements_enabled"], "Announcement email enabled")
-        settings["mail_announcements_enabled"] = "true" if announcements else "false"
-    except ValueError as exc:
-        settings["configuration_error"] = "; ".join(filter(None, [settings.get("configuration_error"), str(exc)]))
-    # Never return the password in plaintext — return a mask if set
-    if settings.get("mail_password"):
-        settings["mail_password"] = "••••••••"
-    settings["environment_managed"] = sorted(managed)
-    return settings
-
-
-def save_mail_settings(data: dict, admin: dict = Depends(require_admin)):
-    operational = {
-        "mail_host", "mail_port", "mail_username", "mail_password",
-        "mail_from", "mail_tls", "mail_security", "mail_enabled", "mail_announcements_enabled",
-    }
-    allowed = {
-        *operational,
-        "mail_tmpl_welcome_subject", "mail_tmpl_welcome_body",
-    }
-    conn = get_db()
-    stored = _load_stored_mail_settings(conn)
-    _effective, managed = resolve_mail_settings(stored)
-    attempted_managed = sorted(key for key in data if key in managed)
-    if "mail_tls" in data and "mail_security" in managed:
-        attempted_managed.append("mail_tls")
-    if attempted_managed:
-        conn.close()
-        raise HTTPException(
-            status_code=409,
-            detail="These mail settings are managed by environment variables: " + ", ".join(attempted_managed),
-        )
-
-    data = dict(data)
-    if "mail_tls" in data and "mail_security" not in data:
-        try:
-            data["mail_security"] = "starttls" if parse_mail_boolean(data["mail_tls"], "Mail TLS") else "ssl"
-        except ValueError as exc:
-            conn.close()
-            raise HTTPException(status_code=400, detail=str(exc))
-    proposed = dict(stored)
-    for key, value in data.items():
-        if key in allowed and not (key == "mail_password" and value == "••••••••"):
-            proposed[key] = str(value)
-    if any(key in operational for key in data):
-        try:
-            effective, _managed = resolve_mail_settings(proposed)
-            # The off switch must remain usable even with broken transport settings.
-            if parse_mail_boolean(effective["mail_enabled"], "Mail enabled"):
-                validate_mail_settings(effective)
-                if "mail_announcements_enabled" in data:
-                    parse_mail_boolean(data["mail_announcements_enabled"], "Announcement email enabled")
-        except ValueError as exc:
-            conn.close()
-            raise HTTPException(status_code=400, detail=str(exc))
-
-    for key, value in data.items():
-        if key not in allowed:
-            continue
-        if key == "mail_password" and value == "••••••••":
-            continue
-        conn.execute(
-            "INSERT INTO app_settings (key, value) VALUES (?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (key, str(value))
-        )
-    conn.commit()
-    conn.close()
-    return {"message": "Mail settings saved", "environment_managed": sorted(managed)}
-
-
-def test_mail(data: dict, admin: dict = Depends(require_admin)):
-    """Send a plain test email using the stored SMTP settings."""
-    to_addr = data.get("to", "").strip()
-    if not to_addr:
-        raise HTTPException(status_code=400, detail="Recipient email required")
-    try:
-        _send_app_mail(to_addr, "Stitch Studio — Test Email",
-                       "This is a test email from Stitch Studio. Mail is working correctly.")
-        return {"message": "Test email sent successfully"}
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Mail send failed: {e}")
-
-
-def test_mail_template(data: dict, request: Request, admin: dict = Depends(require_admin)):
-    """Send a test email with a template, substituting mock values for all tokens."""
-    to_addr  = data.get("to", "").strip()
-    subject  = data.get("subject", "Test template")
-    body     = data.get("body", "")
-    if not to_addr:
-        raise HTTPException(status_code=400, detail="Test recipient required")
-    tokens   = _mail_tokens("TestUser", request)
-    try:
-        _send_app_mail(to_addr, _render_template(subject, tokens), _render_template(body, tokens))
-        return {"message": "Test email sent successfully"}
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Mail send failed: {e}")
-
 
 # ── Admin: AI text recognition settings ─────────────────────────────────────
 
@@ -652,7 +461,7 @@ def get_2fa_status(admin: dict = Depends(require_admin)):
 # ── User: 2FA setup ───────────────────────────────────────────────────────────
 
 
-def create_announcement(data: dict, background_tasks: BackgroundTasks, admin: dict = Depends(require_admin)):
+def create_announcement(data: dict, admin: dict = Depends(require_admin)):
     """Admin pushes a new update note / patch note to all users."""
     title = data.get("title", "").strip()
     body  = data.get("body",  "").strip()
@@ -666,29 +475,7 @@ def create_announcement(data: dict, background_tasks: BackgroundTasks, admin: di
         (ann_id, title, body, now, admin["username"])
     )
     conn.commit()
-    # Email users if announcement emails are enabled
-    effective_mail, _managed = _load_effective_mail_settings(conn)
-    try:
-        announcements_enabled = parse_mail_boolean(
-            effective_mail.get("mail_announcements_enabled", "false"),
-            "Announcement email enabled",
-        )
-    except ValueError:
-        announcements_enabled = False
-    if announcements_enabled:
-        recipients = [r["email"] for r in conn.execute(
-            "SELECT email FROM users WHERE email != '' AND admission='active'"
-        ).fetchall()]
-        if recipients:
-            mail_subject = f"Stitch Studio — {title}"
-            mail_body    = (body + "\n\n— Stitch Studio") if body else f"{title}\n\n— Stitch Studio"
-            def _send_all(addresses, subj, msg):
-                for addr in addresses:
-                    try:
-                        _send_app_mail(addr, subj, msg)
-                    except Exception:
-                        pass
-            background_tasks.add_task(_send_all, recipients, mail_subject, mail_body)
+    mail_settings.announce(conn, title, body)
     conn.close()
     return {"id": ann_id, "title": title, "body": body, "created_at": now, "created_by": admin["username"]}
 

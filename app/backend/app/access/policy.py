@@ -12,6 +12,7 @@ from app.auth.service import require_admin
 from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
+from app.mail import post
 from app.projects.service import _fields, _integer
 
 MODES = ("invite_only", "approval_required", "open")
@@ -32,11 +33,12 @@ def guests_see_community(conn) -> bool:
 def for_everybody() -> dict:
     """What the pages before the sign-in have to know, and no more than that."""
     with database() as conn:
-        return {"registration_mode": read(conn)["registration_mode"], "community": guests_see_community(conn)}
+        mode, mail = read(conn)["registration_mode"], post.ready(conn)
+        return {"registration_mode": mode, "community": guests_see_community(conn), "open_signup": mode == "open" and mail, "recovery": mail}
 
 
 def _shown(conn) -> dict:
-    return {**read(conn), "effective": {"community": guests_see_community(conn)}}
+    return {**read(conn), "effective": {"community": guests_see_community(conn), "mail": post.ready(conn)}}
 
 
 def show(admin: dict = Depends(require_admin)):

@@ -13,6 +13,8 @@ import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import { invited } from './access/invite.ts';
+import { ConfirmDialog } from './mail/EmailPanel.tsx';
+import { mailed, purposeOf } from './mail/link.ts';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import StashPage from './stash/StashPage';
@@ -79,6 +81,7 @@ function AppInner() {
   const [needsConnection, setNeedsConnection] = useState(false);
   const signingIn                             = useSigningIn();
   const invitation = useSyncExternalStore(invited.subscribe, invited.get).code;
+  const mailLink = useSyncExternalStore(mailed.subscribe, mailed.get).code;
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -358,6 +361,11 @@ function AppInner() {
           <p>{fill(t('inviteOpenedText'), { name: user.username })}</p>
         </FormDialog>
       )}
+      {mailLink && !invitation && !signingOut && !signingIn && (purposeOf(mailLink) === 'address' ? <ConfirmDialog key={`${user.id} ${mailLink}`} link={mailLink} /> : (
+        <FormDialog title={t('linkOpened')} action={t('inviteSignOut')} t={t} local onSubmit={logout} onClose={() => mailed.set({ code: '' })}>
+          <p>{fill(t(purposeOf(mailLink) === 'reset' ? 'linkOpenedReset' : 'linkOpenedJoin'), { name: user.username })}</p>
+        </FormDialog>
+      ))}
     </>
   );
 

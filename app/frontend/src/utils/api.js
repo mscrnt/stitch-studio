@@ -830,43 +830,6 @@ export async function fetchUserActions({ limit = 200, action = '', user = '' } =
   return res.json();
 }
 
-// ── Admin: mail settings ──────────────────────────────────────────────────────
-export async function fetchMailSettings() {
-  const res = await fetch(`${API_BASE}/admin/mail`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load mail settings');
-  return res.json();
-}
-export async function saveMailSettings(data) {
-  const res = await fetch(`${API_BASE}/admin/mail`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(data),
-  });
-  const result = await said(res);
-  if (!res.ok) throw new Error(result.detail || 'Failed to save mail settings');
-  return result;
-}
-export async function testMail(to) {
-  const res = await fetch(`${API_BASE}/admin/mail/test`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ to }),
-  });
-  const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Mail test failed');
-  return data;
-}
-export async function testMailTemplate(to, subject, body) {
-  const res = await fetch(`${API_BASE}/admin/mail/templates/test`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ to, subject, body }),
-  });
-  const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Test failed');
-  return data;
-}
-
 // ── Admin: AI settings ───────────────────────────────────────────────────────
 export async function fetchAISettings() {
   const res = await fetch(`${API_BASE}/admin/ai`, { headers: authHeaders() });

@@ -50,7 +50,7 @@ function AddDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () 
   const welcome = async () => {
     setMail('sending');
     setError('');
-    try { await sendWelcome(made!.id); setMail('sent'); } catch { setMail(''); setError(t('welcomeFailed')); }
+    try { await sendWelcome(made!.id); setMail('sent'); } catch (problem) { setMail(''); setError(`${problemText(t, problem)} ${t('welcomeFailed')}`); }
   };
   if (made) return (
     <FormDialog title={t('userCreated')} t={t} error={error} onClose={onClose}>
@@ -108,7 +108,7 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
   if (given) return <FormDialog title={title} t={t} onClose={onClose}><TemporaryPassword name={account.username} given={given} /></FormDialog>;
   return (
     <FormDialog title={`${title}: ${account.username}`} action={title} t={t} busy={busy} error={error} onSubmit={() => void submit()} onClose={onClose}>
-      {action === 'email' ? <Field label={t('emailAddress')} hint={t('leaveBlankToRemove')}><input type="email" value={email} maxLength={254} onChange={event => setEmail(event.target.value)} /></Field>
+      {action === 'email' ? <Field label={t('emailAddress')} hint={t('emailAdminHint')}><input type="email" value={email} maxLength={254} onChange={event => setEmail(event.target.value)} /></Field>
         : <p>{fill(t(action === 'role' ? `${role}Text` : `userAction_${action}Text`), name)}</p>}
       {(action === 'reset' || action === 'disable') && <p className="project-hint">{t('userOfflineCopies')}</p>}
     </FormDialog>
@@ -178,7 +178,8 @@ export default function UsersSection({ onWaiting }: { onWaiting?: (count: number
                 {!account.active && badge(t('userOff'))}
                 {account.two_factor && badge(t('userTwoFactor'))}
                 {account.temporary_until && badge(t('userTemporary'))}
-                <small>{account.email || t('userNoEmail')}</small>
+                <small>{account.email || t('userNoEmail')}{account.email && ` · ${t(account.email === account.verified_email ? 'emailConfirmed' : 'emailNotConfirmed')}`}
+                  {account.verified_email && account.verified_email !== account.email && <> · {fill(t('emailConfirmedOther'), { address: account.verified_email })}</>}</small>
               </div>
               <details>
                 <summary aria-label={`${t('userManage')}: ${account.username}`}>{t('userManage')}</summary>

@@ -7,7 +7,9 @@ import { isCurrent, shownVisit, visitHeaders } from '../offline/visit.ts';
 
 export interface SignedIn { token: string; user: Profile & { must_change_password: boolean } }
 export interface Account {
-  id: string; username: string; email: string; is_admin: boolean; created_date: string; active: boolean; two_factor: boolean;
+  id: string; username: string; email: string;
+  /** What this person has shown to be theirs, or ''. It can be another address than the one above. */
+  verified_email: string; is_admin: boolean; created_date: string; active: boolean; two_factor: boolean;
   /** Only who is 'active' was let in. The others are requests. */
   admission: 'active' | 'pending' | 'rejected';
   /** Set while the account still has a temporary password, also after it expired. */
@@ -33,11 +35,11 @@ export interface Preview {
  * For the pages where somebody signs in. Unlike request(), it does not say whose window this is:
  * on top of open work, another person may be the one who signs in.
  */
-export async function ask<T>(method: string, path: string, body: unknown): Promise<T> {
+export async function ask<T>(method: string, path: string, body: unknown, timeout = 20_000): Promise<T> {
   let response: Response;
   try {
     response = await window.fetch(`/api${path}`, {
-      method, credentials: 'include', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000),
+      method, credentials: 'include', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout),
     });
   } catch { throw new ApiError(0, 'unreachable', 'No connection'); }
   const data = await response.json().catch(() => null);

@@ -246,7 +246,7 @@ class HouseholdScenarios(Household):
         self.assertEqual(self.admin.get(f"/api/projects/{project['id']}").status_code, 404)
         self.assertEqual(self.ok(self.admin.get("/api/import/queue"))["items"], [])
         [seen] = [user for user in self.ok(self.admin.get("/api/admin/users")) if user["username"] == "ana"]
-        self.assertEqual(set(seen), {"id", "username", "email", "is_admin", "created_date", "active", "admission", "two_factor", "temporary_until"})
+        self.assertEqual(set(seen), {"id", "username", "email", "is_admin", "created_date", "active", "admission", "two_factor", "temporary_until", "verified_email"})
         for path in ("/api/admin/users", "/api/admin/user-actions", "/api/admin/logs"):
             text = self.admin.get(path).text
             for private in ("a private thought", "$2b$", self.ana.cookies["knitting_session"]):
@@ -290,7 +290,7 @@ class HouseholdScenarios(Household):
     # ── signing in ──
     def test_forgotten_passwords_change_nothing_and_tell_nothing(self):
         before = self.rows("SELECT * FROM users ORDER BY id"), self.rows("SELECT * FROM sessions ORDER BY token")
-        answers = [TestClient(app).post("/api/auth/forgot-password", json={"username": name}) for name in ("ana", "nobody", "")]
+        answers = [TestClient(app).post("/api/auth/forgot-password", json={"email": name}) for name in ("ana@example.com", "nobody@example.com", "")]
         self.assertEqual({(answer.status_code, answer.text) for answer in answers}, {(200, answers[0].text)})
         self.assertEqual(answers[0].json()["code"], "ask_administrator")
         self.assertEqual((self.rows("SELECT * FROM users ORDER BY id"), self.rows("SELECT * FROM sessions ORDER BY token")), before)
