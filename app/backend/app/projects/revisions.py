@@ -207,7 +207,8 @@ def discard_unused(conn, hashes: list[str]) -> None:
     """Delete files that nothing uses any more, and what was read from them. Hold SOURCE_LOCK, after commit."""
     for sha256 in hashes:
         if not conn.execute("SELECT 1 FROM pattern_revision_assets WHERE sha256=? UNION SELECT 1 FROM pattern_originals "
-                            "WHERE sha256=? UNION SELECT 1 FROM pattern_search WHERE pdf_sha256=?", (sha256,) * 3).fetchone():
+                            "WHERE sha256=? UNION SELECT 1 FROM pattern_search WHERE pdf_sha256=? UNION SELECT 1 FROM project_photos "
+                            "WHERE sha256=? UNION SELECT 1 FROM project_photos WHERE thumb_sha256=?", (sha256,) * 5).fetchone():
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
     conn.commit()

@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, saveStatus, withoutBase } from './sync.ts';
 
+/** Records with nothing to do. */
+const still = { waiting: 0, decisions: [], run: null, problem: null, unstored: false, storage: null };
+
 /** What one browser has stored for one project, shared by its windows. Behaves like offline/store.ts. */
 class Browser {
   library = 1; changes = new Map(); drafts = new Map(); windows = []; broken = null; readOnly = null; kept = {};
@@ -700,17 +703,17 @@ test('after a restore there is no question about text that is the same or was no
   assert.deepEqual([sync.view().state, sync.view().value, server.body], ['saved', 'start', 'start']);
 });
 
-test('the project is saved only when counters, notes and place all are, and stored work is not called sent', () => {
+test('the project is saved only when counters, notes, place and records all are, and stored work is not called sent', () => {
   const counts = { waiting: 0, problem: null, refused: [], unstored: false, storage: null };
   const draft = { state: 'saved', problem: null, rejected: null, unstored: false, storage: null };
-  const status = (c = {}, n = {}, p = {}) => {
-    const result = saveStatus({ ...counts, ...c }, { ...draft, ...n }, { ...draft, ...p });
+  const status = (c = {}, n = {}, p = {}, r = {}) => {
+    const result = saveStatus({ ...counts, ...c }, { ...draft, ...n }, { ...draft, ...p }, { ...still, ...r });
     return result.about ?? result.problem ?? result.kind;
   };
   assert.equal(status(), 'saved');
-  for (const busy of [[{ waiting: 1 }], [{}, { state: 'saving' }], [{}, {}, { state: 'saving' }]]) assert.equal(status(...busy), 'saving');
+  for (const busy of [[{ waiting: 1 }], [{}, { state: 'saving' }], [{}, {}, { state: 'saving' }], [{}, {}, {}, { waiting: 1 }]]) assert.equal(status(...busy), 'saving');
   const lost = { state: 'saving', problem: 'retrying' };
-  for (const waiting of [[{ waiting: 1, problem: 'retrying' }], [{}, lost], [{}, {}, lost]]) assert.equal(status(...waiting), 'device');
+  for (const waiting of [[{ waiting: 1, problem: 'retrying' }], [{}, lost], [{}, {}, lost], [{}, {}, {}, { waiting: 1, problem: 'retrying' }]]) assert.equal(status(...waiting), 'device');
   assert.equal(status({ waiting: 1 }, { ...lost, unstored: true }), 'saving', 'not yet stored is not "on this device"');
   assert.equal(status({ waiting: 1, problem: 'signed_out' }), 'signed_out');
   assert.equal(status({}, {}, { state: 'saving', problem: 'not_found' }), 'not_found');
@@ -720,9 +723,12 @@ test('the project is saved only when counters, notes and place all are, and stor
   assert.equal(status({ waiting: 3 }, lost, { state: 'saving', rejected: 'x' }), 'place');
   assert.equal(status({ waiting: 3 }, lost, { state: 'conflict' }), 'place');
   assert.equal(status({ waiting: 3, refused: [{}] }, lost, lost), 'counters');
+  assert.equal(status({ waiting: 3 }, lost, {}, { decisions: [{}] }), 'records');
+  assert.equal(status({}, {}, {}, { run: { state: 'review' } }), 'records');
+  assert.equal(status({}, {}, {}, { run: { state: 'running' } }), 'saved', 'a running timer is shown by itself');
   // Work that only this window holds is the most urgent of all.
-  for (const part of [0, 1, 2]) {
-    const parts = [{ refused: [{}] }, { state: 'conflict' }, { state: 'conflict' }];
+  for (const part of [0, 1, 2, 3]) {
+    const parts = [{ refused: [{}] }, { state: 'conflict' }, { state: 'conflict' }, { decisions: [{}] }];
     parts[part] = { ...parts[part], unstored: true, storage: 'full' };
     assert.equal(status(...parts), 'unstored');
   }
@@ -743,13 +749,13 @@ test('when storage fails the work goes on, is never called stored, and is stored
   sync.count('row', 1); draft.edit('not stored');
   await settle();
   assert.equal(sync.view().values.row, 2);
-  assert.equal(saveStatus(sync.view(), quiet, quiet).kind, 'unstored');
-  assert.equal(saveStatus(counts, draft.view(), quiet).kind, 'unstored');
+  assert.equal(saveStatus(sync.view(), quiet, quiet, still).kind, 'unstored');
+  assert.equal(saveStatus(counts, draft.view(), quiet, still).kind, 'unstored');
   assert.equal(browser.size, safe, 'what was stored before is still there');
   browser.broken = null;
   t.mock.timers.tick(2_000); await settle();
-  assert.equal(saveStatus(sync.view(), quiet, quiet).kind, 'device');
-  assert.equal(saveStatus(counts, draft.view(), quiet).kind, 'device');
+  assert.equal(saveStatus(sync.view(), quiet, quiet, still).kind, 'device');
+  assert.equal(saveStatus(counts, draft.view(), quiet, still).kind, 'device');
   assert.deepEqual([browser.changes.size, browser.drafts.get('notes').value], [2, 'not stored']);
   browser.broken = 'blocked';   // what is already stored still reaches the server, once
   server.refuse = text.failure = null;
@@ -779,7 +785,7 @@ for (const how of ['broken', 'readOnly']) {
     t.mock.timers.tick(60_000); await settle();
     sync.retry(); await settle();
     assert.equal(server.calls.length, 0, 'the server was reachable all the time');
-    assert.deepEqual([sync.view().values.row, sync.view().waiting, saveStatus(sync.view(), quiet, quiet).kind], [2, 3, 'unstored']);
+    assert.deepEqual([sync.view().values.row, sync.view().waiting, saveStatus(sync.view(), quiet, quiet, still).kind], [2, 3, 'unstored']);
 
     browser[how] = null;
     server.lose = 1;   // counted, but the answer is lost and the window is gone

@@ -1,10 +1,10 @@
 /** Downloads a project's pinned files, so that it can be opened without a connection. */
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, assetUrl, fetchAsset, loadForCopy, newId, renderPages } from '../projects/api.ts';
-import type { PinnedFile, Project } from '../projects/types.ts';
-import { currentUser } from './session.ts';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { ApiError, assetUrl, fetchAsset, fetchPhoto, loadForCopy, newId, renderPages } from '../projects/api.ts';
+import type { Photo, PinnedFile, Project } from '../projects/types.ts';
+import { currentUser, status } from './session.ts';
 import { shellObstacle, shellReady, type ShellObstacle } from './shell.ts';
-import { StoreError, deviceStore, type Kept, type KeepReason } from './store.ts';
+import { StoreError, deviceStore, photoAsset, type Kept, type KeepReason } from './store.ts';
 
 export interface KeepState {
   /** `interrupted`: a window was closed during the download. `incomplete`: the browser removed some files. */
@@ -44,6 +44,12 @@ export function filesOf(detail: Project): PinnedFile[] {
   return detail.revision.sources.flatMap(({ original, pages }) => [...(original ? [original] : []), ...pages]);
 }
 
+/** Leave room for the changes that are made while offline. Some browsers report more than they allow; then a refused write says the same. */
+async function needRoom(needed: number): Promise<void> {
+  const { quota, usage } = await navigator.storage.estimate().catch(() => ({ quota: undefined, usage: undefined }));
+  if (quota !== undefined && usage !== undefined && quota - usage < needed * 1.1 + 5_000_000) throw new KeepError('full');
+}
+
 async function download(user: string, project: string, attempt: string, signal: AbortSignal): Promise<void> {
   const keep = async (change: Parameters<typeof deviceStore.keep>[3], start = false) => {
     if (!await deviceStore.keep(user, project, attempt, change, start)) throw new KeepError('storage');
@@ -58,11 +64,7 @@ async function download(user: string, project: string, attempt: string, signal: 
   const present = await deviceStore.assetHashes(user, project);
   const missing = files.filter(file => present.get(file.id) !== file.sha256);
 
-  const { quota, usage } = await navigator.storage.estimate().catch(() => ({ quota: undefined, usage: undefined }));
-  const needed = missing.reduce((sum, file) => sum + file.size, 0);
-  // Leave room for the changes that are made while offline. Some browsers report more than they allow;
-  // then the refused write below says the same.
-  if (quota !== undefined && usage !== undefined && quota - usage < needed * 1.1 + 5_000_000) throw new KeepError('full');
+  await needRoom(missing.reduce((sum, file) => sum + file.size, 0));
 
   let done = files.length - missing.length;
   await keep({ total: files.length, done, bytes, assets: files.map(file => file.id) });
@@ -156,8 +158,107 @@ export async function removeKept(project: string): Promise<void> {
 
 /** Signing out: nothing more may be fetched for the person who leaves. */
 export function stopDownloads(): void {
-  running.forEach(control => control.abort());
+  [...running.values(), ...fetching.values()].forEach(control => control.abort());
   failures.clear();
+  photoFailures.clear();
+}
+
+// ── Progress photos, which are a choice of their own ───────────────────────
+
+const SIDES = ['small', 'full'] as const;
+const fetching = new Map<string, AbortController>();
+const photoFailures = new Map<string, KeepReason>();
+
+const missingOf = (photos: Photo[], there: Set<string>) => photos.filter(({ id }) => !SIDES.every(side => there.has(photoAsset(id, side))));
+
+/** Fetches what is not here yet. What is claimed afterwards is counted from the files that are. */
+export async function keepPhotos(project: string): Promise<void> {
+  const user = currentUser();
+  if (!user || fetching.has(project) || shellObstacle()) return;
+  const control = new AbortController();
+  fetching.set(project, control);
+  photoFailures.delete(project);
+  try {
+    await navigator.locks.request(`stitch-photos:${user}:${project}`, { ifAvailable: true }, async lock => {
+      if (!lock) return;   // another window is at it
+      await deviceStore.wantPhotos(user, project, true);
+      const photos = (await deviceStore.kept(user, project))?.detail?.records?.photos ?? [];
+      const missing = missingOf(photos, await deviceStore.photoAssets(user, project));
+      await needRoom(missing.reduce((sum, photo) => sum + photo.size + photo.thumb_size, 0));
+      for (const photo of missing) for (const side of SIDES) {
+        control.signal.throwIfAborted();
+        const [sha, size] = side === 'full' ? [photo.sha256, photo.size] : [photo.thumb_sha256, photo.thumb_size];
+        const data = await fetchPhoto(project, photo.id, side, control.signal, true);
+        if (data.byteLength !== size || await sha256(data) !== sha) throw new KeepError('damaged');
+        control.signal.throwIfAborted();
+        if (!await deviceStore.putPhoto(user, project, photo.id, { asset: photoAsset(photo.id, side), sha256: sha, type: 'image/jpeg', data })) break;   // removed meanwhile
+      }
+    });
+  } catch (error) {
+    if (!control.signal.aborted) photoFailures.set(project, reasonOf(error));
+  } finally {
+    fetching.delete(project);
+    listeners.forEach(listener => listener());
+  }
+}
+
+export const cancelPhotos = (project: string): void => fetching.get(project)?.abort();
+
+export async function dropPhotos(project: string): Promise<void> {
+  const user = currentUser();
+  cancelPhotos(project);
+  photoFailures.delete(project);
+  if (user) await deviceStore.wantPhotos(user, project, false).catch(error => { photoFailures.set(project, reasonOf(error)); listeners.forEach(listener => listener()); });
+}
+
+export interface PhotoCopies {
+  /** The project itself is kept. Without it there is nothing to look at its photos in. */
+  project: boolean; wanted: boolean; kept: number; busy: boolean; reason: KeepReason | null;
+  /** Of what is not here. */
+  bytes: number;
+}
+
+export function usePhotoCopies(project: string, photos: Photo[]): PhotoCopies | null {
+  const user = currentUser();
+  const [state, setState] = useState<PhotoCopies | null>(null);
+  const load = useCallback(() => {
+    if (!user) return;
+    void Promise.all([deviceStore.kept(user, project), deviceStore.photoAssets(user, project)]).then(([row, there]) => {
+      const missing = missingOf(photos, there);
+      setState({
+        project: row?.state === 'ready', wanted: Boolean(row?.photos), kept: photos.length - missing.length, busy: fetching.has(project),
+        reason: photoFailures.get(project) ?? null, bytes: missing.reduce((sum, photo) => sum + photo.size + photo.thumb_size, 0),
+      });
+    }, () => setState(null));
+  }, [user, project, photos]);
+  useEffect(() => {
+    load();
+    listeners.add(load);
+    const unwatch = deviceStore.watch(message => { if (message.topic === 'kept' && message.project === project) load(); });
+    return () => { listeners.delete(load); unwatch(); };
+  }, [load, project]);
+  return state;
+}
+
+/** A photo from this device if it is here, otherwise from the server. It is never left in the browser's own cache. */
+export function usePhoto(project: string, photo: Photo, side: 'full' | 'small'): { source?: string; missing: boolean } {
+  const user = currentUser();
+  const { online } = useSyncExternalStore(status.subscribe, status.get);
+  const [state, setState] = useState<{ source?: string; missing: boolean }>({ missing: false });
+  const shown = state.source !== undefined;
+  useEffect(() => {
+    if (shown) return undefined;
+    const control = new AbortController();
+    const load = async () => {
+      const copy = user ? await deviceStore.asset(user, project, photoAsset(photo.id, side)).catch(() => null) : null;
+      const data = copy?.data ?? await fetchPhoto(project, photo.id, side, control.signal);
+      if (!control.signal.aborted) setState({ source: URL.createObjectURL(new Blob([data], { type: 'image/jpeg' })), missing: false });
+    };
+    load().catch(() => { if (!control.signal.aborted) setState({ missing: true }); });
+    return () => control.abort();
+  }, [user, project, photo.id, side, online, shown]);   // try again when the connection returns
+  useEffect(() => () => { if (state.source) URL.revokeObjectURL(state.source); }, [state.source]);
+  return state;
 }
 
 async function stateOf(project: string, row: Kept | null): Promise<KeepState> {

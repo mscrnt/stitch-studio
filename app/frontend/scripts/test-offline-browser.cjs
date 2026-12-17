@@ -9,11 +9,11 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
+const { startProxy, database: query } = require('./proxy.cjs');
 
 const [target, fixture, output, container, wanted] = process.argv.slice(2);
 const owner = { username: 'offline-owner', password: 'disposable-offline-password' };
@@ -23,52 +23,14 @@ const sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 
 // ── The proxy ──────────────────────────────────────────────────────────────
 
-const proxy = { up: true, rules: [], log: [], worker: null };
-const server = http.createServer((request, response) => {
-  if (!proxy.up) { request.socket.destroy(); return; }
-  const entry = { method: request.method, url: request.url, user: request.headers['x-stitch-user'] ?? null, library: request.headers['x-stitch-library'] ?? null, status: 0, lost: false, body: '' };
-  proxy.log.push(entry);
-  const rule = proxy.rules.find(item => item.times > 0 && item.match(entry));
-  if (rule) rule.times -= 1;
-  const chunks = [];
-  request.on('data', chunk => chunks.push(chunk));
-  request.on('end', async () => {
-    entry.body = Buffer.concat(chunks).toString('utf8');
-    if (rule?.before) await rule.before;   // the server has not heard of it yet
-    if (rule?.status) { entry.status = rule.status; response.writeHead(rule.status).end(); return; }
-    const { hostname, port } = new URL(target);
-    const upstream = http.request({ hostname, port, path: request.url, method: request.method, headers: { ...request.headers, host: `${hostname}:${port}` } }, answer => {
-      const parts = [];
-      answer.on('data', chunk => parts.push(chunk));
-      answer.on('end', async () => {
-        entry.status = answer.statusCode;
-        // The server has finished its work. From here on only the answer can get lost.
-        if (rule?.hold) await rule.hold;
-        if (rule?.lose || !proxy.up) { entry.lost = true; request.socket.destroy(); return; }
-        let body = Buffer.concat(parts);
-        if (rule?.damage) body[body.length >> 1] ^= 0xff;
-        const headers = { ...answer.headers };
-        if (request.url === '/sw.js' && proxy.worker) { body = Buffer.from(proxy.worker(body.toString('utf8'))); headers['content-length'] = String(body.length); }
-        response.writeHead(answer.statusCode, headers);
-        if (rule?.content) { response.flushHeaders(); entry.begun = true; await rule.content; }   // the first lines are there, the rest takes its time
-        response.end(body);
-      });
-    });
-    upstream.on('error', () => request.socket.destroy());
-    upstream.end(Buffer.concat(chunks));
-  });
-});
-const lose = (match, times = 1) => { const rule = { match, times, lose: true }; proxy.rules.push(rule); return rule; };
+const proxy = startProxy(target);
+const { server, lose } = proxy;
 const isEvent = entry => entry.method === 'POST' && entry.url.endsWith('/counter-events');
 const isSave = entry => entry.method !== 'GET' && /\/api\/projects\/[^/]+\/(counter-events|notes|position)$/.test(entry.url);
 
 // ── Server side facts ──────────────────────────────────────────────────────
 
-function database(statement, ...values) {
-  const script = 'import json,sqlite3,sys\nc=sqlite3.connect("/data/recipes.db",timeout=15)\n'
-    + 'r=c.execute(sys.argv[1],json.loads(sys.argv[2])).fetchall()\nc.commit()\nprint(json.dumps(r))';
-  return JSON.parse(execFileSync('docker', ['exec', container, 'python', '-c', script, statement, JSON.stringify(values)], { encoding: 'utf8' }));
-}
+const database = (statement, ...values) => query(container, statement, ...values);
 const eventsOf = project => database('SELECT event_id, kind, counter_key, delta, target_event_id, value_after FROM project_counter_events WHERE project_id=? ORDER BY id', project);
 const countersOf = project => Object.fromEntries(database('SELECT key, value FROM project_counters WHERE project_id=?', project));
 const notesOf = project => database('SELECT body, revision FROM project_notes WHERE project_id=?', project)[0];
@@ -728,7 +690,7 @@ async function main() {
       await card(page, 'Blue').waitFor();
       assert.equal(await page.locator('.left-behind').count(), 0);
       const rows = await stored(page);
-      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.equal(rows[name].filter(row => row.project === ids.Red).length, 0, name);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs']) assert.equal(rows[name].filter(row => row.project === ids.Red).length, 0, name);
       assert.equal(rows.kept.length, 2);
     });
 
@@ -824,7 +786,7 @@ async function main() {
       await dialog(second, 'Sign Out').getByRole('button', { name: 'Discard them and sign out' }).click();
       for (const tab of [page, second]) await tab.locator('.login-card', { hasText: 'signed out on this device' }).waitFor();
       const rows = await stored(second);
-      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.deepEqual(rows[name], [], name);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs']) assert.deepEqual(rows[name], [], name);
       assert.equal(rows.meta[0].user, null);
       await page.reload();
       await page.locator('.login-card').waitFor();
@@ -873,7 +835,7 @@ async function main() {
       await sleep(1_500);
       await deaf.close();
       const rows = await stored(page);
-      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.deepEqual(rows[name], [], name);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs']) assert.deepEqual(rows[name], [], name);
       const files = await cached(page);
       assert(files.length > 10 && files.every(file => !file.startsWith('/api') && !file.startsWith('/data')), files.join());
       evidence.cache_after_sign_out = files.length;
@@ -1303,7 +1265,7 @@ async function main() {
       await fault(tab, 'fail-deletes', null);
       await tab.reload();
       await tab.locator('.app-shell').waitFor();
-      assert.deepEqual(await rowsOf(tab, memberId), { assets: [], drafts: [], kept: [], outbox: [] }, 'tried again on the next start');
+      assert.deepEqual(await rowsOf(tab, memberId), { assets: [], drafts: [], kept: [], outbox: [], records: [], runs: [] }, 'tried again on the next start');
       assert.deepEqual((await rowsOf(tab, ownerId)).kept, owners.kept);
       assert.deepEqual((await rowsOf(tab, ownerId)).assets, owners.assets);
       assert.equal(await tab.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_leaving')).length), 0);
@@ -1331,7 +1293,7 @@ async function main() {
       await page.locator('.login-card').waitFor();
       assert.equal(countersOf(ids.Blue).row, start + 2);
       const rows = await stored(page);
-      for (const name of ['outbox', 'drafts', 'kept', 'assets']) assert.deepEqual(rows[name], [], name);
+      for (const name of ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs']) assert.deepEqual(rows[name], [], name);
       assert.equal((await page.request.get(`${base}/api/auth/me`)).status(), 401);
       await signIn(page, owner);
       await page.locator('.app-shell').waitFor();
@@ -1373,7 +1335,7 @@ async function main() {
 
       // A later version also changes the database while this window still has it open.
       await page.evaluate(() => new Promise((resolve, reject) => {
-        const request = indexedDB.open('stitch-studio', 2);
+        const request = indexedDB.open('stitch-studio', 3);
         request.onupgradeneeded = () => undefined;
         request.onsuccess = () => { request.result.close(); resolve(); };
         request.onerror = () => reject(request.error);

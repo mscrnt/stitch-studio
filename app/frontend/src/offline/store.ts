@@ -15,13 +15,17 @@
 import {
   withoutBase, type DraftRow, type LegacyProject, type ServerState, type StoreProblem, type WaitingChange, type WorkMessage, type WorkStore,
 } from '../projects/sync.ts';
+import { withoutVersions, type RecordChange, type RecordState, type RecordStore } from '../projects/records.ts';
+import { review, type Run, type RunReason } from '../projects/timer.ts';
 import type { Project } from '../projects/types.ts';
 import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
 
-const VERSION = 1;
-const STORES = ['meta', 'outbox', 'drafts', 'kept', 'assets'] as const;
+const VERSION = 2;
+const STORES = ['meta', 'outbox', 'drafts', 'kept', 'assets', 'records', 'runs'] as const;
 type StoreName = typeof STORES[number];
-const PRIVATE: StoreName[] = ['outbox', 'drafts', 'kept', 'assets'];
+const PRIVATE: StoreName[] = ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs'];
+/** Where there is something that only this device knows. */
+const UNSENT: StoreName[] = ['outbox', 'drafts', 'records', 'runs'];
 
 export class StoreError extends Error {
   problem: StoreProblem;
@@ -67,13 +71,18 @@ export interface KeptRow {
   saved_at: number;
   /** The library was restored since, so this has to be fetched again. Files that are still the same stay. */
   renew?: boolean;
+  /** The person wants the progress photos here too. That says nothing about which of them are. */
+  photos?: boolean;
 }
 /** What the screen may claim about a kept project. "Ready" is checked against the files that are really there. */
 export interface Kept extends KeptRow { missing: number }
 
+/** In the same place as the pinned files, so whatever removes those removes these as well. */
+export const photoAsset = (id: string, side: 'full' | 'small') => `photo:${id}:${side}`;
+
 export interface Asset { asset: string; sha256: string; type: string; data: ArrayBuffer }
 /** `at` is this device's clock. It only decides which project is offered first, never which version counts. */
-export interface Unsent { project: string; name: string; changes: WaitingChange[]; drafts: { name: string; value: unknown }[]; at: number }
+export interface Unsent { project: string; name: string; changes: WaitingChange[]; drafts: { name: string; value: unknown }[]; records: RecordChange[]; run: Run | null; at: number }
 
 export type StoreMessage = WorkMessage & { user: string; project: string; library?: string | null } | { topic: 'kept'; user: string; project: string }
   /** `left`: this person signed out, even if their data could not be removed yet. */
@@ -97,6 +106,32 @@ function problemOf(error: unknown): StoreError {
 const below = (...parts: string[]) => IDBKeyRange.bound(parts, [...parts, []]);
 
 type Open = (name: StoreName) => IDBObjectStore;
+type RunRow = Run & { user: string; project: string };
+/** After a pause nothing is left that could be lost. */
+const counts = (run: Run) => run.state !== 'paused';
+
+async function holdsWork(open: Open, user: string): Promise<boolean> {
+  for (const name of ['outbox', 'drafts', 'records'] as const) if (await ask(open(name).count(below(user)))) return true;
+  return (await ask(open('runs').getAll(below(user))) as RunRow[]).some(counts);
+}
+
+/** Whoever signs in next has not started these, and after a restore nobody has. */
+async function halt(open: Open, reason: RunReason, user?: string): Promise<void> {
+  for (const row of await ask(user === undefined ? open('runs').getAll() : open('runs').getAll(below(user))) as RunRow[]) {
+    if (row.state === 'running') await ask(open('runs').put({ ...row, ...review(row, reason) }));
+  }
+}
+
+const photosOf = (user: string, project: string) => IDBKeyRange.bound([user, project, 'photo:'], [user, project, 'photo;']);
+
+/** Photos that are no longer in the project are not kept either. */
+async function prune(open: Open, { user, project, detail }: KeptRow): Promise<void> {
+  if (!detail?.records) return;
+  const there = new Set(detail.records.photos.map(photo => photo.id));
+  for (const key of await ask(open('assets').getAllKeys(photosOf(user, project)))) {
+    if (!there.has((key as string[])[2]!.split(':')[1]!)) await ask(open('assets').delete(key));
+  }
+}
 
 export class DeviceStore {
   readonly window = Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -146,6 +181,8 @@ export class DeviceStore {
         create('drafts', ['user', 'project', 'name']);
         create('kept', ['user', 'project']);
         create('assets', ['user', 'project', 'asset']);
+        create('records', ['user', 'project', 'id']);
+        create('runs', ['user', 'project']);
       };
       request.onerror = () => { clearTimeout(timer); reject(request.error); };
       request.onsuccess = () => {
@@ -218,11 +255,10 @@ export class DeviceStore {
   // ── Who uses this browser ────────────────────────────────────────────────
 
   session(): Promise<Session> {
-    return this.#transact('readonly', ['outbox', 'drafts'], async open => {
+    return this.#transact('readonly', UNSENT, async open => {
       const row = await ask(open('meta').get('session')) as Partial<Session> | undefined;
       const id = row?.user?.id;
-      const waiting = id !== undefined
-        && await ask(open('outbox').count(below(id))) + await ask(open('drafts').count(below(id))) > 0;
+      const waiting = id !== undefined && await holdsWork(open, id);
       return {
         user: row?.user ?? null, generation: row?.generation ?? 0, library: row?.library ?? null, denied: row?.denied ?? false,
         signOutPending: row?.signOutPending ?? false, waiting,
@@ -244,7 +280,7 @@ export class DeviceStore {
     const mine = this.#session;
     let switched = false, restored = false;
     const left = leaving.of(id);
-    const accepted = await this.#transact('readwrite', left ? PRIVATE : ['drafts', 'kept'], async open => {
+    const accepted = await this.#transact('readwrite', left ? PRIVATE : ['drafts', 'kept', 'records', 'runs'], async open => {
       const row = await ask(open('meta').get('session')) as Session | undefined;
       const before = row?.generation ?? 0;
       if (since && (overtaken(since) || (since.generation !== null && before !== since.generation && row?.user?.id !== id))) return false;
@@ -254,6 +290,7 @@ export class DeviceStore {
       const generation = switched ? before + 1 : before;
       restored = (row?.library ?? null) !== library;
       if (restored) await this.#supersede(open);
+      else if (!since || switched) await halt(open, 'signed_out');
       await ask(open('meta').put({ key: 'session', user: profile, generation, library, denied: false }));
       mine.generation = generation;
       if (since) mine.mark = since.mark;
@@ -277,6 +314,8 @@ export class DeviceStore {
   /** The server has another library than the one these copies are from. This is about everybody who uses this browser. */
   async #supersede(open: Open): Promise<void> {
     for (const row of await ask(open('drafts').getAll()) as DraftRow<unknown>[]) await ask(open('drafts').put(withoutBase(row)));
+    for (const row of await ask(open('records').getAll()) as RecordChange[]) await ask(open('records').put(withoutVersions({ changes: [row], run: null }).changes[0]));
+    await halt(open, 'restored');
     for (const row of await ask(open('kept').getAll()) as KeptRow[]) {
       // Without an attempt, a download that is still running finds that it was overtaken.
       await ask(open('kept').put({ ...row, detail: null, attempt: '', ...(row.state === 'failed' ? {} : { state: 'downloading', done: 0, renew: true }) }));
@@ -294,9 +333,11 @@ export class DeviceStore {
 
   /** The server refused this person. Their work stays for them, but nothing opens without signing in. */
   async deny(user?: string): Promise<void> {
-    await this.#transact('readwrite', [], async open => {
+    await this.#transact('readwrite', ['runs'], async open => {
       const row = await ask(open('meta').get('session')) as Session | undefined;
-      if (row?.user && (user === undefined || row.user.id === user)) await ask(open('meta').put({ ...row, denied: true }));
+      if (!row?.user || (user !== undefined && row.user.id !== user)) return;
+      await ask(open('meta').put({ ...row, denied: true }));
+      await halt(open, 'signed_out', row.user.id);
     });
   }
 
@@ -313,7 +354,7 @@ export class DeviceStore {
     const removed = await this.#transact('readwrite', PRIVATE, async open => {
       const row = await ask(open('meta').get('session')) as Session | undefined;
       if (again && !leaving.of(user)) return null;   // settled in another window, where they may have signed in again
-      if (!discard && await ask(open('outbox').count(below(user))) + await ask(open('drafts').count(below(user))) > 0) return false;
+      if (!discard && await holdsWork(open, user)) return false;
       await this.#remove(open, user);
       if (!row || row.user?.id === user) {
         await ask(open('meta').put({ key: 'session', user: null, generation: (row?.generation ?? 0) + 1, library: row?.library ?? null, signOutPending: true }));
@@ -340,19 +381,50 @@ export class DeviceStore {
 
   // ── Work that the server has not confirmed ───────────────────────────────
 
-  work(user: string, project: string): WorkStore {
+  work(user: string, project: string): WorkStore & RecordStore {
     const own = <T>(mode: IDBTransactionMode, stores: StoreName[], work: (open: Open, same: boolean) => Promise<T>) => this.#own(user, mode, stores, work);
 
     /** A kept project follows what the server confirms, and never goes back to an older version. */
     const follow = async (open: Open, same: boolean, server?: ServerState) => {
       if (!server || !same) return;
       const row = await ask(open('kept').get([user, project])) as KeptRow | undefined;
-      if (row?.detail && freshen(row.detail, server)) await ask(open('kept').put(row));
+      if (!row?.detail || !freshen(row.detail, server)) return;
+      await ask(open('kept').put(row));
+      if (server.records) await prune(open, row);
     };
     const strip = ({ user: _user, project: _project, at: _at, ...row }: Record<string, unknown>) => row;
 
+    const recorded = async (open: Open): Promise<RecordState> => {
+      const changes = (await ask(open('records').getAll(below(user, project))) as Record<string, unknown>[]).map(strip) as unknown as RecordChange[];
+      const run = await ask(open('runs').get([user, project])) as Record<string, unknown> | undefined;
+      return { changes: changes.sort((a, b) => a.order - b.order), run: run ? strip(run) as unknown as Run : null };
+    };
+
     return {
       window: this.window,
+      records: () => own('readonly', ['records', 'runs'], async (open, same) => (same ? await recorded(open) : withoutVersions(await recorded(open)))),
+
+      editRecords: async (edit, confirmed, quiet = false) => {
+        const library = this.#library, server = confirmed && { records: confirmed };
+        const result = await own('readwrite', ['records', 'runs', 'kept', 'assets'], async (open, same) => {
+          const before = await recorded(open), edited = edit(before), next = edited && !same ? withoutVersions(edited) : edited;
+          if (next) {
+            const known = new Map(before.changes.map(row => [row.id, JSON.stringify(row)]));
+            for (const row of next.changes) {
+              if (known.get(row.id) !== JSON.stringify(row)) await ask(open('records').put({ ...row, at: Date.now(), user, project }));
+              known.delete(row.id);
+            }
+            for (const id of known.keys()) await ask(open('records').delete([user, project, id]));
+            if (!next.run) await ask(open('runs').delete([user, project]));
+            else if (next.run !== before.run) await ask(open('runs').put({ ...next.run, user, project }));
+          }
+          await follow(open, same, server);
+          return next ?? before;
+        });
+        if (!quiet) this.#tell({ topic: 'records', server, user, project, library });
+        return result;
+      },
+
       changes: () => own('readonly', ['outbox'], async open =>
         (await ask(open('outbox').getAll(below(user, project))) as Record<string, unknown>[]).map(strip) as unknown as WaitingChange[]),
 
@@ -420,10 +492,10 @@ export class DeviceStore {
 
   /** Every project of this person with something the server has not confirmed. */
   unsent(user: string): Promise<Unsent[]> {
-    return this.#own(user, 'readonly', ['outbox', 'drafts', 'kept'], async open => {
+    return this.#own(user, 'readonly', [...UNSENT, 'kept'], async open => {
       const found = new Map<string, Unsent>();
       const entry = (project: string, at = 0) => {
-        if (!found.has(project)) found.set(project, { project, name: '', changes: [], drafts: [], at: 0 });
+        if (!found.has(project)) found.set(project, { project, name: '', changes: [], drafts: [], records: [], run: null, at: 0 });
         const item = found.get(project)!;
         item.at = Math.max(item.at, at);
         return item;
@@ -434,20 +506,28 @@ export class DeviceStore {
       for (const row of await ask(open('drafts').getAll(below(user))) as (Row & { name: string; value: unknown })[]) {
         entry(row.project, row.at).drafts.push({ name: row.name, value: row.value });
       }
+      const records = await ask(open('records').getAll(below(user))) as (Row & RecordChange)[];
+      for (const row of records.sort((a, b) => a.order - b.order)) entry(row.project, row.at).records.push(row);
+      for (const row of await ask(open('runs').getAll(below(user))) as RunRow[]) if (counts(row)) entry(row.project, row.seen).run = row;
       for (const item of found.values()) {
-        item.name = (await ask(open('kept').get([user, item.project])) as KeptRow | undefined)?.detail?.name ?? '';
+        item.name = (await ask(open('kept').get([user, item.project])) as KeptRow | undefined)?.detail?.name ?? item.run?.label ?? '';
       }
       return [...found.values()];
     });
   }
 
+  /** Every timer of this person in this browser, also paused ones. */
+  runs(user: string): Promise<(Run & { project: string })[]> {
+    return this.#own(user, 'readonly', ['runs'], async open => await ask(open('runs').getAll(below(user))) as RunRow[]);
+  }
+
   /** The person decided to give up the unsent work of one project. */
   async discardWork(user: string, project: string): Promise<void> {
-    await this.#own(user, 'readwrite', ['outbox', 'drafts'], async open => {
-      await ask(open('outbox').delete(below(user, project)));
-      await ask(open('drafts').delete(below(user, project)));
+    await this.#own(user, 'readwrite', UNSENT, async open => {
+      for (const name of ['outbox', 'drafts', 'records'] as const) await ask(open(name).delete(below(user, project)));
+      await ask(open('runs').delete([user, project]));
     });
-    for (const topic of ['changes', 'notes', 'place'] as const) this.#tell({ topic, user, project });
+    for (const topic of ['changes', 'notes', 'place', 'records'] as const) this.#tell({ topic, user, project });
   }
 
   /**
@@ -517,6 +597,7 @@ export class DeviceStore {
       if (next.detail && row?.detail) next.detail = newest(next.detail, row.detail);
       if (next.state === 'ready' && (!next.detail || (await this.#inspect(open, next)).missing > 0)) return false;
       await ask(open('kept').put(next));
+      await prune(open, next);
       return true;
     });
     this.#tell({ topic: 'kept', user, project }, true);
@@ -530,6 +611,34 @@ export class DeviceStore {
       await ask(open('assets').put({ ...asset, user, project }));
       return true;
     });
+  }
+
+  /** Whether the photos of a kept project are wanted here. Without, they go at once. */
+  async wantPhotos(user: string, project: string, photos: boolean): Promise<void> {
+    await this.#own(user, 'readwrite', ['kept', 'assets'], async open => {
+      const row = await ask(open('kept').get([user, project])) as KeptRow | undefined;
+      if (row) await ask(open('kept').put({ ...row, photos }));
+      if (!photos) await ask(open('assets').delete(photosOf(user, project)));
+    });
+    this.#tell({ topic: 'kept', user, project }, true);
+  }
+
+  /** False when it is not wanted any more, or no longer in the project. */
+  async putPhoto(user: string, project: string, id: string, asset: Asset): Promise<boolean> {
+    const done = await this.#own(user, 'readwrite', ['kept', 'assets'], async (open, same) => {
+      const row = await ask(open('kept').get([user, project])) as KeptRow | undefined;
+      if (!same || !row?.photos || !row.detail?.records?.photos.some(photo => photo.id === id)) return false;
+      await ask(open('assets').put({ ...asset, user, project }));
+      return true;
+    });
+    if (done) this.#tell({ topic: 'kept', user, project }, true);
+    return done;
+  }
+
+  /** Only what had the right fingerprint is stored, and a photo never changes, so being there is enough. */
+  async photoAssets(user: string, project: string): Promise<Set<string>> {
+    return this.#own(user, 'readonly', ['assets'], async open =>
+      new Set((await ask(open('assets').getAllKeys(photosOf(user, project)))).map(key => (key as string[])[2]!)));
   }
 
   asset(user: string, project: string, asset: string): Promise<Asset | null> {
@@ -568,10 +677,15 @@ export class DeviceStore {
 
   /** The server sent this project: a kept copy follows it. */
   async refresh(user: string, detail: Project): Promise<void> {
-    await this.#own(user, 'readwrite', ['kept'], async (open, same) => {
+    const photos = await this.#own(user, 'readwrite', ['kept', 'assets'], async (open, same) => {
       const row = await ask(open('kept').get([user, detail.id])) as KeptRow | undefined;
-      if (same && row?.detail) await ask(open('kept').put({ ...row, detail: newest(detail, row.detail) }));
+      if (!same || !row?.detail) return false;
+      const next = { ...row, detail: newest(detail, row.detail) };
+      await ask(open('kept').put(next));
+      await prune(open, next);
+      return row.photos && next.detail.records?.revision !== row.detail.records?.revision;
     });
+    if (photos) this.#tell({ topic: 'kept', user, project: detail.id }, true);   // some may not be kept yet
   }
 }
 
@@ -588,6 +702,7 @@ function freshen(detail: Project, server: ServerState): boolean {
     detail.page = server.place.value.page;
     return true;
   }
+  if (server.records && server.records.revision >= (detail.records?.revision ?? 0)) { detail.records = server.records; return true; }
   return false;
 }
 
@@ -599,6 +714,7 @@ function newest(next: Project, known: Project): Project {
     ...base, position, section: position.section, page: position.page,
     counters: next.counters.revision >= known.counters.revision ? next.counters : known.counters,
     notes: next.notes.revision >= known.notes.revision ? next.notes : known.notes,
+    records: next.records && next.records.revision >= (known.records?.revision ?? 0) ? next.records : known.records,
   };
 }
 

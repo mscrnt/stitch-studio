@@ -449,6 +449,12 @@ async function after(browser) {
   const browser = await chromium.launch();
   try {
     console.log(JSON.stringify({ phase, ...(await (phase === 'before' ? before : after)(browser)) }));
+  } catch (error) {
+    for (const [index, page] of browser.contexts().flatMap(context => context.pages()).entries()) {
+      await page.screenshot({ path: path.join(output, `failure-${phase}-${index}.png`), timeout: 5_000 }).catch(() => undefined);
+      console.error(`page ${index}:`, await page.locator('.save-state, .counter-value').allInnerTexts().catch(() => []));
+    }
+    throw error;
   } finally {
     await browser.close();
   }

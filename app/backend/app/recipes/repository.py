@@ -881,11 +881,16 @@ def _complete_session(conn, session_id: str) -> None:
                  (now, now, session_id))
 
 
-def _delete_sessions(conn, session_ids: list) -> None:
+def _delete_sessions(conn, session_ids: list) -> list:
+    """Returns the hashes of their photos, for discard_unused() after the commit. Hold SOURCE_LOCK."""
+    from app.projects import photos
+
+    stored = photos.hashes_of(conn, session_ids)
     for session_id in session_ids:
         conn.execute("DELETE FROM project_feedback WHERE session_id=?", (session_id,))
         conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (session_id,))
         conn.execute("DELETE FROM project_sessions WHERE id=?", (session_id,))
+    return stored
 
 
 def finish_project(recipe_id: str, data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
@@ -1039,40 +1044,51 @@ def reopen_project_session(recipe_id: str, session_id: str, current_user: dict =
 
 
 def delete_project_session(recipe_id: str, session_id: str, current_user: dict = Depends(get_current_user)):
-    conn = get_db()
-    try:
-        sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
-        _delete_sessions(conn, [session_id])
-        _log_user_action(
-            conn,
-            current_user,
-            "project_session_deleted",
-            recipe_id=recipe_id,
-            recipe_title=sess["title"],
-            metadata={"session_id": session_id},
-        )
-        conn.commit()
-        recipe = _get_recipe_full(recipe_id, conn, current_user)
-    finally:
-        conn.close()
+    from app.projects import revisions
+
+    with revisions.SOURCE_LOCK:
+        conn = get_db()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            sess = _get_editable_project_session(conn, recipe_id, session_id, current_user)
+            stored = _delete_sessions(conn, [session_id])
+            _log_user_action(
+                conn,
+                current_user,
+                "project_session_deleted",
+                recipe_id=recipe_id,
+                recipe_title=sess["title"],
+                metadata={"session_id": session_id},
+            )
+            conn.commit()
+            revisions.discard_unused(conn, stored)
+            recipe = _get_recipe_full(recipe_id, conn, current_user)
+        finally:
+            conn.close()
     return recipe
 
 
 def clear_sessions(recipe_id: str, current_user: dict = Depends(get_current_user)):
     """Delete the person's own projects on this pattern. Other people's are neither touched nor mentioned."""
     from app.core.database import database
+    from app.projects import revisions
 
-    with database(write=True) as conn:
-        found = conn.execute("SELECT title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-        if not found:
-            raise HTTPException(status_code=404, detail="Recipe not found")
-        mine = [row["id"] for row in conn.execute(
-            "SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=?", (recipe_id, current_user["id"])).fetchall()]
-        if mine:
-            _delete_sessions(conn, mine)
-            _log_user_action(conn, current_user, "project_sessions_cleared", recipe_id=recipe_id,
-                             recipe_title=found["title"], metadata={"projects": len(mine)})
-        return _get_recipe_full(recipe_id, conn, current_user)
+    with revisions.SOURCE_LOCK:
+        stored = []
+        with database(write=True) as conn:
+            found = conn.execute("SELECT title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+            if not found:
+                raise HTTPException(status_code=404, detail="Recipe not found")
+            mine = [row["id"] for row in conn.execute(
+                "SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=?", (recipe_id, current_user["id"])).fetchall()]
+            if mine:
+                stored = _delete_sessions(conn, mine)
+                _log_user_action(conn, current_user, "project_sessions_cleared", recipe_id=recipe_id,
+                                 recipe_title=found["title"], metadata={"projects": len(mine)})
+            answer = _get_recipe_full(recipe_id, conn, current_user)
+        with database() as conn:
+            revisions.discard_unused(conn, stored)
+    return answer
 
 
 # ── Annotations ───────────────────────────────────────────────────────────────

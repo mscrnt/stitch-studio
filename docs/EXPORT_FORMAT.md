@@ -21,6 +21,7 @@ ignore the ones you do not know.
 | `originals/01-<name>` … | The files exactly as they arrived, in their order |
 | `images/01-<name>` … | The pictures as they are now. Only there when pages were turned, cropped, reordered or removed |
 | `text/pattern.txt` or `text/pattern.md` | The readable text, when there is one |
+| `photos/001-<date>.jpg` … | The progress photos of a project, the earliest first. Never in the export of a pattern |
 | `terms.txt` | Whose pattern it is and its terms in full. Only there for a copy of a Community pattern |
 
 Names are made safe for any computer. `filename` in the manifest is the original name.
@@ -43,8 +44,9 @@ print(all(hashlib.sha256(z.read(f['path'])).hexdigest() == f['sha256'] for f in 
 | `text.state` | Where the text comes from: `original`, `website`, `edited`, `extracted` (read from a PDF) or `generated` (by AI recognition). With `none` (a scan), `pending` (not read yet) or `failed` there is no text, and `content` is `null` |
 | `text.format` | `plain`, `gfm-v1` (Markdown) or `legacy` (Markdown from an earlier version) |
 | `text.unreadable_characters` | Letters whose meaning the PDF does not give |
-| `files[]` | `role` (`original`, `edited_image`, `text` or `terms`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
+| `files[]` | `role` (`original`, `edited_image`, `text`, `terms` or `progress_photo`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
 | `files[]` of an original | Also `origin` (`upload`, `paste`, `website`, or `found` for files from before originals were recorded), `source_url` and `added_at` |
+| `files[]` of a progress photo | Also `caption`, `taken_on` (a date, or empty) and `added_at`. The picture as the app stores it, without the place where it was taken |
 | `project` | The project below, or `null` |
 | `included`, `excluded` | What is in this export and what is deliberately not |
 
@@ -65,9 +67,18 @@ version the project keeps, not today's.
 
 `project` holds `id`, `name`, `status`, `started_at`, `finished_at`, `updated_at`, the
 visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and
-`reading_position`.
+`reading_position`. These came later:
 
-This is what the server has saved. Counts and notes that still wait on a phone or in another
+| Field | Meaning |
+|---|---|
+| `parts[]` | `name`, `done`, `done_at` |
+| `reminders[]` | `note`, `due_at`, `state` (`open`, `done` or `dismissed`), `settled_at` |
+| `work[]` | `started_at`, `ended_at`, `note`, `source` (`timer` or `typed`). Removed times are not in it |
+| `worked_seconds` | The time that these stretches cover together, so overlap counts once |
+
+All times are UTC.
+
+This is what the server has saved. Counts, notes and times that still wait on a phone or in another
 browser are not in it. The app says so before you download when it knows of any on this device.
 
 ## Never included

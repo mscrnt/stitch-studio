@@ -2,10 +2,12 @@
 import { authHeaders } from '../utils/api.js';
 import { checkConnection, currentUser, status } from '../offline/session.ts';
 import { deviceStore } from '../offline/store.ts';
-import { isCurrent, shownVisit } from '../offline/visit.ts';
+import { isCurrent, onVisitEnd, shownVisit, visitIsOver } from '../offline/visit.ts';
 import type {
-  CounterChange, Counters, EventAnswer, Project, ProjectStatus, ProjectSummary, ReadingPlace, RevisionSummary, Versioned,
+  CounterChange, Counters, DueReminder, EventAnswer, Photo, Project, ProjectStatus, ProjectSummary, ReadingPlace, RecordAnswer, Records, RevisionSummary, Versioned, Work,
 } from './types.ts';
+import { RecordSync, projectRecords } from './records.ts';
+import type { Moment } from './timer.ts';
 import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, type Legacy } from './sync.ts';
 
 export class ApiError extends Error {
@@ -45,13 +47,22 @@ interface CallInit extends RequestInit {
   lasting?: boolean;
 }
 
+/** How far the server's clock was in front of this device's, to about a second. */
+let offset: number | null = null;
+export const clock = (): Moment => ({ wall: Date.now(), mono: performance.now(), offset });
+
+function hear(response: Response, asked: number): void {
+  const said = Date.parse(response.headers.get('date') ?? ''), now = Date.now();
+  if (said && now >= asked && now - asked < 10_000) offset = said + 500 - (asked + now) / 2;
+}
+
 /** `read` takes the answer in. It can end long after the first lines of the answer, so whose it is, is looked at again then. */
 async function call<T>(path: string, read: (response: Response) => Promise<T>, init: CallInit = {}): Promise<T> {
   const { timeout = 20_000, library = deviceStore.library, lasting = false, signal, headers, ...rest } = init;
   const user = currentUser(), visit = shownVisit();
   const check = () => { if (lasting ? currentUser() !== user : !isCurrent(visit)) throw over(); };
   check();
-  const limit = AbortSignal.timeout(timeout);
+  const limit = AbortSignal.timeout(timeout), asked = Date.now();
   let response: Response;
   try {
     response = await window.fetch(`/api${path}`, {
@@ -67,6 +78,7 @@ async function call<T>(path: string, read: (response: Response) => Promise<T>, i
   if (response.ok) {
     let answer: T;
     try {
+      hear(response, asked);
       answer = await read(response);
     } catch {
       signal?.throwIfAborted();
@@ -126,6 +138,29 @@ export const fetchAsset = (projectId: string, assetId: string, signal: AbortSign
 
 const at = (projectId: string) => `/projects/${encodeURIComponent(projectId)}`;
 
+// ── Progress photos. Every answer is the whole of the project's records ──
+
+const photoAt = (projectId: string, id: string) => `${at(projectId)}/photos/${encodeURIComponent(id)}`;
+
+/** Sending it again after a lost answer uses the same `id`, and makes no second photo. */
+export function addPhoto(projectId: string, id: string, file: Blob, caption: string, takenOn: string): Promise<Records> {
+  const body = new FormData();
+  for (const [name, value] of [['photo_id', id], ['caption', caption], ['taken_on', takenOn]] as const) body.append(name, value);
+  body.append('file', file, 'photo');
+  return send<Records>(`${at(projectId)}/photos`, body);
+}
+export const changePhoto = (projectId: string, photo: Photo, data: { op_id: string; caption: string; taken_on: string }) =>
+  request<Records>('PUT', photoAt(projectId, photo.id), { ...data, version: photo.version });
+export const removePhoto = (projectId: string, id: string) => request<Records>('DELETE', photoAt(projectId, id));
+/** `lasting`: for the copy on this device. */
+export const fetchPhoto = (projectId: string, id: string, side: 'full' | 'small', signal: AbortSignal, lasting = false) =>
+  call(`${photoAt(projectId, id)}/${side}`, async response => response.arrayBuffer(), { signal, timeout: 120_000, cache: 'no-store', lasting });
+
+export const loadWork = (projectId: string, offset: number) => request<{ work: Work[]; work_count: number }>('GET', `${at(projectId)}/work?offset=${offset}`);
+export interface PastWork { started_at: string; ended_at: string; note: string; removed: boolean; saved_at: string }
+export const workHistory = (projectId: string, id: string) =>
+  request<{ history: PastWork[] }>('GET', `${at(projectId)}/work/${encodeURIComponent(id)}/history`).then(answer => answer.history);
+
 export const listProjects = (filter: { status?: string; recipe_id?: string } = {}) =>
   request<{ projects: ProjectSummary[] }>('GET', `/projects?${new URLSearchParams(filter)}`).then(answer => answer.projects);
 export const loadProject = (id: string) => request<Project>('GET', at(id));
@@ -164,6 +199,11 @@ export function readPlace(current: unknown): Versioned<ReadingPlace> {
 
 // ── Reading with or without a connection ─────────────────────────────────
 
+function partsDone(...of: Parameters<typeof projectRecords>) {
+  const { parts } = projectRecords(...of);
+  return { done: parts.filter(part => part.done).length, total: parts.length };
+}
+
 /** This person's kept projects, with the changes that only this device knows. */
 async function keptProjects(user: string): Promise<ProjectSummary[]> {
   const [kept, unsent] = await Promise.all([deviceStore.allKept(user), deviceStore.unsent(user)]);
@@ -175,6 +215,7 @@ async function keptProjects(user: string): Promise<ProjectSummary[]> {
     return [{ at: Math.max(time(detail.updated_at), work?.at ?? 0), summary: {
       ...detail, section: place?.section ?? detail.section, page: place?.page ?? detail.page,
       counters: detail.counters.items.map(item => ({ key: item.key, label: item.label, value: projectCounter(item, work?.changes ?? []).value })),
+      parts: partsDone(detail.records ?? null, work?.records ?? []),
     } }];
   }).sort((a, b) => b.at - a.at).map(({ summary }) => summary);
 }
@@ -190,6 +231,35 @@ export async function browseProjects(): Promise<ProjectList> {
   } catch (error) {
     if (!user || !isUnreachable(error)) throw error;
     return { projects: await keptProjects(user), local: true };
+  }
+}
+
+export interface Upcoming { reminders: (DueReminder & { waiting?: boolean })[]; local: boolean }
+
+/** Open reminders of all projects, the next one first, with what only this device knows. Without a connection, those of the kept projects. */
+export async function browseReminders(): Promise<Upcoming> {
+  const user = currentUser();
+  const combine = async (of: Map<string, { name: string; reminders: DueReminder[] }>, local: boolean): Promise<Upcoming> => {
+    for (const { project, name, records } of user ? await deviceStore.unsent(user).catch(() => []) : []) {
+      if (!of.has(project)) of.set(project, { name, reminders: [] });
+      of.get(project)!.reminders = projectRecords({ reminders: of.get(project)!.reminders }, records).reminders as DueReminder[];
+    }
+    return { local, reminders: [...of].flatMap(([id, { name, reminders }]) => reminders.filter(item => item.state === 'open')
+      .map(item => ({ ...item, project_id: id, project_name: item.project_name ?? name }))).sort((a, b) => a.due_at.localeCompare(b.due_at)) };
+  };
+  const kept = async () => combine(new Map((user ? await deviceStore.allKept(user) : []).flatMap(({ project, detail }) => (
+    detail ? [[project, { name: detail.name, reminders: (detail.records?.reminders ?? []) as DueReminder[] }]] : []))), true);
+  if (!status.get().online) return kept();
+  try {
+    const of = new Map<string, { name: string; reminders: DueReminder[] }>();
+    for (const item of (await request<{ reminders: DueReminder[] }>('GET', '/reminders')).reminders) {
+      if (!of.has(item.project_id)) of.set(item.project_id, { name: item.project_name, reminders: [] });
+      of.get(item.project_id)!.reminders.push(item);
+    }
+    return await combine(of, false);
+  } catch (error) {
+    if (!isUnreachable(error)) throw error;
+    return kept();
   }
 }
 
@@ -234,7 +304,7 @@ const exclusive = async (name: string, work: () => Promise<void>): Promise<boole
   });
 };
 
-export interface ProjectSync { counters: CounterSync; notes: DraftSync<string>; place: DraftSync<ReadingPlace> }
+export interface ProjectSync { counters: CounterSync; notes: DraftSync<string>; place: DraftSync<ReadingPlace>; records: RecordSync }
 
 const live = new Map<string, ProjectSync>();
 
@@ -258,17 +328,28 @@ export function projectSync(userId: string, projectId: string): ProjectSync {
         ...shared, delay: 800, read: readPlace, combine: one => one,
         save: (base, place) => deliverWork<unknown>('PUT', `${at(projectId)}/position`, { base_revision: base, ...place }).then(readPlace),
       }),
+      records: new RecordSync(prefix, {
+        ...shared, clock,
+        send: change => deliverWork<RecordAnswer>('POST', `${at(projectId)}/records`, change),
+        load: () => deliverWork<Records>('GET', `${at(projectId)}/records`),
+      }),
     };
     live.set(prefix, sync);
   }
   return sync;
 }
 
-const parts = (sync: ProjectSync) => [sync.counters, sync.notes, sync.place];
+const parts = (sync: ProjectSync) => [sync.counters, sync.notes, sync.place, sync.records];
 const everySync = () => [...live.values()].flatMap(parts);
 
 // In the same step in which requests begin to name the other library.
 deviceStore.watch(message => { if (message.topic === 'library') everySync().forEach(sync => sync.renew()); });
+
+// A timer is looked at whenever the page goes and comes, because in between the device may sleep or forget the page.
+const lookAtTimers = () => live.forEach(sync => void sync.records.look());
+document.addEventListener('visibilitychange', lookAtTimers);
+window.addEventListener('pageshow', lookAtTimers);
+onVisitEnd(() => { if (visitIsOver()) live.forEach(sync => sync.records.visitEnded()); });
 
 // What storage refused exists only in this window, so closing it needs a decision. The browser asks the question.
 window.addEventListener('beforeunload', event => {
@@ -293,7 +374,7 @@ export function closeProjects(): void {
   live.clear();
 }
 
-export interface UnsentWork { project: string; name: string; count: number }
+export interface UnsentWork { project: string; name: string; count: number; timer?: 'running' | 'review' }
 
 /** `unknown`: this browser could not read what it has stored, so there may be more. That is never the same as nothing. */
 export interface UnsentReport { items: UnsentWork[]; unknown: boolean }
@@ -303,11 +384,12 @@ export async function unsentWork(userId: string, only?: string): Promise<UnsentR
   const found = new Map<string, UnsentWork>();
   const stored = await deviceStore.unsent(userId).catch(() => null);
   for (const item of stored ?? []) {
-    found.set(item.project, { project: item.project, name: item.name, count: item.changes.length + item.drafts.length });
+    found.set(item.project, { project: item.project, name: item.name, count: item.changes.length + item.drafts.length + item.records.length,
+      timer: item.run ? item.run.state === 'review' ? 'review' : 'running' : undefined });
   }
   for (const [prefix, sync] of live) {
     const project = decodeURIComponent(prefix.split(':')[2]!);
-    const views = [sync.counters.view(), sync.notes.view(), sync.place.view()];
+    const views = parts(sync).map(part => part.view());
     if (!prefix.startsWith(projectPrefix(userId, '')) || found.has(project) || !views.some(view => view.unstored)) continue;
     found.set(project, { project, name: '', count: views.filter(view => view.unstored).length });
   }
@@ -324,15 +406,18 @@ function oldRecords(userId: string): Pick<Legacy, 'work' | 'unreadable'> {
   try { return readLegacy(localStorage, userId); } catch { return { work: [], unreadable: [] }; }
 }
 
-/** Try to send now, and report what is still left when nothing moves any more. */
+/** Try to send now, and report what is still left when nothing moves any more. A timer that runs is stopped, so that its time can be sent. */
 export async function deliver(userId: string, only?: string): Promise<UnsentReport> {
   const known = await resumeWaiting(userId);
+  const mine = [...live].filter(([prefix]) => prefix.startsWith(only === undefined ? projectPrefix(userId, '') : projectPrefix(userId, only))).map(([, sync]) => sync);
+  await Promise.all(mine.flatMap(parts).map(part => part.ready));
+  for (const { records } of mine) if (records.view().run?.state === 'running') await records.stop();
   const until = Date.now() + 20_000;
   for (;;) {
     const left = await unsentWork(userId, only);
     if (!known || left.unknown) return { ...left, unknown: true };
-    const views = [...live.values()].flatMap(sync => [sync.counters.view(), sync.notes.view(), sync.place.view()]);
-    const stuck = views.some(view => view.problem || (view.unstored && view.storage));
+    const stuck = everySync().some(sync => { const { problem, unstored, storage } = sync.view(); return problem || (unstored && storage); })
+      || !mine.some(({ counters, notes, place, records }) => counters.view().waiting || records.view().waiting || [notes.view(), place.view()].some(draft => draft.state === 'saving' && !draft.rejected));
     if (!left.items.length || Date.now() > until || !status.get().online || stuck) return left;
     await new Promise(resolve => { setTimeout(resolve, 250); });
   }

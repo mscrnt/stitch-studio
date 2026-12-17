@@ -7,7 +7,7 @@
  * Several windows share the same stored queue. Nothing here depends on React, on
  * IndexedDB itself (see offline/store.ts) or on the device clock.
  */
-import type { Counter, CounterChange, CounterKind, Counters, EventAnswer, PastChange, ReadingPlace, Versioned } from './types.ts';
+import type { Counter, CounterChange, CounterKind, Counters, EventAnswer, PastChange, ReadingPlace, Records, Versioned } from './types.ts';
 
 /** What went wrong with sending, in the terms the screen needs. */
 export type SaveProblem = 'retrying' | 'signed_out' | 'not_found';
@@ -39,9 +39,9 @@ export interface DraftRow<T> {
  */
 export const withoutBase = <T>(row: DraftRow<T>): DraftRow<T> => ({ ...row, base: null, theirs: row.theirs && { ...row.theirs, revision: null } });
 
-export interface ServerState { counters?: Counters; notes?: Versioned<string>; place?: Versioned<ReadingPlace> }
+export interface ServerState { counters?: Counters; notes?: Versioned<string>; place?: Versioned<ReadingPlace>; records?: Records }
 export type DraftName = 'notes' | 'place';
-export interface WorkMessage { topic: 'changes' | DraftName; server?: ServerState }
+export interface WorkMessage { topic: 'changes' | 'records' | DraftName; server?: ServerState }
 
 /** Durable storage for one project. Every promise resolves only once the change is really stored. */
 export interface WorkStore {
@@ -56,8 +56,8 @@ export interface WorkStore {
   watch(listener: (message: WorkMessage) => void): () => void;
 }
 
-interface SharedPorts {
-  store: WorkStore;
+export interface SharedPorts {
+  store: Pick<WorkStore, 'watch'>;
   newId(): string;
   /** Runs the work unless another window is already doing it; then returns false. */
   exclusive(name: string, work: () => Promise<void>): Promise<boolean>;
@@ -70,23 +70,23 @@ const RETRY_DELAYS = [2_000, 5_000, 15_000, 30_000];
 const MAX_ATTEMPTS = 8;
 const OTHER_WINDOW_DELAY = 3_000;
 /** Storage failed: how long until it is tried again. This costs the server nothing. */
-const STORAGE_DELAY = 5_000;
+export const STORAGE_DELAY = 5_000;
 const MAX_SENT = 8;
 
-const failure = (error: unknown): Failure => (error && typeof error === 'object' ? error as Failure : {});
+export const failure = (error: unknown): Failure => (error && typeof error === 'object' ? error as Failure : {});
 
-function problemOf({ status }: Failure): SaveProblem {
+export function problemOf({ status }: Failure): SaveProblem {
   if (status === 401 || status === 403) return 'signed_out';
   return status === 404 ? 'not_found' : 'retrying';
 }
 
 /** The server understood the request and will never accept it; sending it again is pointless. */
-const isFinal = ({ status }: Failure) => status === 400 || status === 409 || status === 422;
+export const isFinal = ({ status }: Failure) => status === 400 || status === 409 || status === 422;
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Shared by counters and drafts: one listener set, one retry timer, one stop switch. */
-abstract class Sync<View> {
+/** Shared by counters, drafts and records: one listener set, one retry timer, one stop switch. */
+export abstract class Sync<View> {
   protected problem: SaveProblem | null = null;
   protected storage: StoreProblem | null = null;
   /** The last write failed. Reading may still work, which says nothing about new work. */
@@ -225,6 +225,7 @@ export interface CounterView {
 }
 
 export interface CounterPorts extends SharedPorts {
+  store: WorkStore;
   send(change: CounterChange): Promise<EventAnswer>;
   load(): Promise<Counters>;
 }
@@ -458,6 +459,7 @@ export interface DraftView<T> {
 }
 
 export interface DraftPorts<T> extends SharedPorts {
+  store: WorkStore;
   save(base: number | null, value: T): Promise<Versioned<T>>;
   /** Turns the `current` part of a conflict answer into a version. */
   read(current: unknown): Versioned<T>;
@@ -654,23 +656,26 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
 
 export type SaveStatus =
   | { kind: 'unstored' }
-  | { kind: 'attention'; about: 'notes' | 'place' | 'counters' }
+  | { kind: 'attention'; about: 'notes' | 'place' | 'counters' | 'records' }
   | { kind: 'problem'; problem: 'signed_out' | 'not_found' }
   | { kind: 'device' }
   | { kind: 'saving' }
   | { kind: 'saved' };
 
+type RecordPart = Pick<CounterView, 'waiting' | 'unstored' | 'problem' | 'storage'> & { decisions: unknown[]; run: { state: string } | null };
+
 /**
  * Work that only this window holds comes first, then what only the person can solve.
- * "Saved" means on the server, and needs all three; "device" means stored here but not sent.
+ * "Saved" means on the server, and needs all of them; "device" means stored here but not sent.
  */
-export function saveStatus(counters: CounterView, notes: DraftView<unknown>, place: DraftView<unknown>): SaveStatus {
-  const parts = [counters, notes, place];
+export function saveStatus(counters: CounterView, notes: DraftView<unknown>, place: DraftView<unknown>, records: RecordPart): SaveStatus {
+  const parts = [counters, notes, place, records];
   if (parts.some(part => part.unstored && part.storage)) return { kind: 'unstored' };
   if (notes.rejected || notes.state === 'conflict') return { kind: 'attention', about: 'notes' };
   if (place.rejected || place.state === 'conflict') return { kind: 'attention', about: 'place' };
   if (counters.refused.length) return { kind: 'attention', about: 'counters' };
-  if (counters.waiting === 0 && notes.state === 'saved' && place.state === 'saved') return { kind: 'saved' };
+  if (records.decisions.length || records.run?.state === 'review') return { kind: 'attention', about: 'records' };
+  if (counters.waiting === 0 && records.waiting === 0 && notes.state === 'saved' && place.state === 'saved') return { kind: 'saved' };
   const problem = parts.map(part => part.problem).find(Boolean);
   if (problem === 'signed_out' || problem === 'not_found') return { kind: 'problem', problem };
   return { kind: (problem || parts.some(part => part.storage)) && !parts.some(part => part.unstored) ? 'device' : 'saving' };

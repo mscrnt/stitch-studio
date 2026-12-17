@@ -441,12 +441,13 @@ class ProductScenarios(StockScenarios):
         records[0x0112] = 6   # turned by 90 degrees
         records[0x010F] = "Secret camera"
         buffer = io.BytesIO()
-        Image.effect_noise((2400, 1200), 40).convert("RGB").save(buffer, "JPEG", exif=records)
+        Image.effect_noise((2400, 1200), 40).convert("RGB").save(buffer, "JPEG", exif=records, comment=b"secret comment")
         self.assertIn(b"Secret camera", buffer.getvalue())
         name = self.ok(self.upload(buffer.getvalue()))["picture"]
         stored = (pictures.FOLDER / name).read_bytes()
         with Image.open(io.BytesIO(stored)) as image:
             self.assertEqual((image.format, image.size, len(image.getexif())), ("JPEG", (800, 1600), 0))
+            self.assertNotIn("comment", image.info)
         self.assertNotIn(b"Secret camera", stored)
         lot = self.lot(picture=name)
         self.assertEqual(lot["picture"], name)

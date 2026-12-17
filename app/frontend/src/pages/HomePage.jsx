@@ -8,6 +8,7 @@ import { fetchRecipes, fetchStats, thumbnailUrl } from '../utils/api';
 import { browseProjects } from '../projects/api';
 import { useStatus } from '../offline/Offline';
 import ProjectCard from '../projects/ProjectCard';
+import Upcoming from '../projects/Upcoming';
 import { isEnded } from '../projects/types';
 import AppBrand from '../components/AppBrand';
 import './HomePage.css';
@@ -196,6 +197,8 @@ export default function HomePage({ onOpenRecipe, onOpenProject, onNavigate, onAd
           <ProjectCard project={latest} onOpen={onOpenProject} highlight={t('projectContinue')} />
         </section>
       )}
+
+      <Upcoming onOpen={onOpenProject} />
 
       {first && (
         <section className="home-first">

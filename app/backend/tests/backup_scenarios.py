@@ -49,6 +49,7 @@ def build(household) -> dict:
     draft = ok(case.ana.post("/api/inventory/pictures", files={"file": ("lot.png", picture("pink"), "image/png")}))
     made["operation"] = {"type": "yarn", "unit": "g", "name": "Lot", "quantity": "50", "operation_id": new_id(), "picture": draft["picture"]}
     made["lot"] = ok(case.ana.post("/api/inventory", json=made["operation"]))["id"]
+    ok(case.ana.post(f"/api/projects/{made['project']}/photos", data={"photo_id": new_id()}, files={"file": ("work.jpg", picture("coral", "JPEG", (900, 600)), "image/jpeg")}))
     ok(case.admin.post("/api/admin/branding/icon", files={"icon": ("icon.png", picture("gold", size=(64, 64)), "image/png")}))
     with database(write=True) as conn:
         for key, value in (("mail_password", MAIL_PASSWORD), ("ai_api_key", AI_KEY), ("mail_host", "mail.invalid")):
@@ -110,7 +111,8 @@ class Backups(Household):
             with closing(sqlite3.connect(copy)) as conn:
                 self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
-                for [digest] in conn.execute("SELECT sha256 FROM pattern_revision_assets UNION SELECT sha256 FROM pattern_originals").fetchall():
+                for [digest] in conn.execute("SELECT sha256 FROM pattern_revision_assets UNION SELECT sha256 FROM pattern_originals UNION "
+                                             "SELECT sha256 FROM project_photos UNION SELECT thumb_sha256 FROM project_photos").fetchall():
                     self.assertEqual(sha(entries[f"files/revisions/blobs/{digest[:2]}/{digest}"]), digest)
                 for [name] in conn.execute("SELECT picture FROM inventory_items WHERE picture<>''"):
                     self.assertEqual(sha(entries[f"files/stock/{name}"]) + ".jpg", name)

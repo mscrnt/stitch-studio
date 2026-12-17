@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
                                     [--upgrade-from IMAGE] [--output DIR] [--keep]
 
@@ -21,8 +21,10 @@ time, each with its own container on the next port; --part runs only the named o
 be repeated. "access" uses every dialog with the keyboard alone and measures all pages as
 they are drawn: contrast in every palette, sizes on a phone, and all six languages. "community"
 reads and adds starter patterns, looks after the catalog, and restores a backup with two
-personal copies into an empty volume; with --upgrade-from it begins on an older image and
-compares every record and file after the upgrade. Needs Docker, `npm ci` in app/frontend and
+personal copies into an empty volume. "progress" records parts, reminders, working time and
+photos as two people, without a connection, through lost answers and changed clocks, and goes
+on with all of it in a restored library. With --upgrade-from these two begin on an older image
+and compare every record and file after the upgrade. Needs Docker, `npm ci` in app/frontend and
 `npx playwright install chromium`.
 """
 import argparse
@@ -118,6 +120,27 @@ def check_exports(folder: Path, facts: dict, words) -> dict:
     return {"archives": found, "pdf_pages": {name: text.count("\f") for name, text in pdfs.items()}}
 
 
+def photo_files(folder: Path, pattern: Path) -> None:
+    """Progress photos: one as a phone takes it, lying on its side and with the place in it, and two that are no use."""
+    from PIL import Image, ImageDraw
+    folder.mkdir()
+    shutil.copy(pattern, folder / "pattern.pdf")
+    photo = Image.new("RGB", (800, 600), "#b98")
+    ImageDraw.Draw(photo).ellipse((200, 100, 600, 500), fill="#753")
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    exif[0x010E] = "secret place"
+    exif.get_ifd(0x8825).update({1: "N", 2: (60.0, 23.0, 30.0), 3: "E", 4: (5.0, 19.0, 20.0)})
+    photo.save(folder / "with-place.jpg", exif=exif, comment=b"secret place")
+    assert b"secret place" in (folder / "with-place.jpg").read_bytes()
+    for name, colour in (("second.png", "#79a"), ("third.png", "#a79")):
+        photo = Image.new("RGB", (500, 700), colour)
+        ImageDraw.Draw(photo).rectangle((150, 100, 350, 600), fill="white")
+        photo.save(folder / name)
+    (folder / "broken.jpg").write_bytes((folder / "with-place.jpg").read_bytes()[:200])
+    (folder / "large.jpg").write_bytes(bytes(20 * 1024 * 1024 + 1))
+
+
 # Runs inside a container: every record and every file of an installation, as hashes. What a backup leaves out on
 # purpose (app/backups/archive.py) is left out here too, so everything else has to be the same after a restore.
 INVENTORY = r"""
@@ -142,6 +165,13 @@ print(json.dumps({"library": library, "tables": tables, "files": files, "session
 """
 
 
+# What an upgrade adds, with the number of rows it has then.
+NEW_TABLES = {
+    "community": {"community_entries": 6, "community_versions": 6, "pattern_owners": 0, "label_owners": 0, "community_adoptions": 0, "community_requests": 0},
+    "progress": {"project_parts": 0, "project_reminders": 0, "project_work": 0, "project_photos": 0, "project_record_ops": 0},
+}
+
+
 def run(*command, check=True, **options):
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", **options)
     if check and result.returncode:
@@ -151,11 +181,11 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
-    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the community suite begins with this older image")
+    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the community and progress suites can begin with this older image")
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
@@ -171,8 +201,8 @@ def main():
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS")) and key != "TZ"}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
-    if options.upgrade_from and options.suite != "community":
-        parser.error("--upgrade-from belongs to the community suite")
+    if options.upgrade_from and options.suite not in ("community", "progress"):
+        parser.error("--upgrade-from belongs to the community and progress suites")
 
     def use(image):
         (work / "image.yml").write_text(f"services:\n  app:\n    image: {image}\n", encoding="utf-8")
@@ -186,11 +216,11 @@ def main():
     def inside(script):
         return run("docker", "exec", container, "sh", "-c", script)
 
-    def browser(phase, port=None):
+    def browser(phase, port=None, name=None):
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
-                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
-                   str(work / ("library" if options.suite == "library" else "pattern.pdf")), str(output), cwd=ROOT / "app/frontend").splitlines()[-1]
+                   str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
 
     def restore_into(into, file):
@@ -218,16 +248,16 @@ def main():
         different = {name for name in before["tables"] if before["tables"][name] != after["tables"][name]}
         assert different == {"schema_migrations"} and before["files"] == after["files"] and before["library"] == after["library"], different
         new = {name: count for name, (count, _) in after["tables"].items() if name not in before["tables"]}
-        assert new == {"community_entries": 6, "community_versions": 6, "pattern_owners": 0, "label_owners": 0, "community_adoptions": 0, "community_requests": 0}, new
+        assert new and new == {name: count for tables in NEW_TABLES.values() for name, count in tables.items() if name not in before["tables"]}, new
         for _ in range(2):
             run(*compose, "restart", env=clean)
             run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
             assert look(container) == after, "another start changed something"
         evidence["upgrade"] = {"schema": [before["schema"], after["schema"]], "same_tables": len(before["tables"]) - 1, "same_files": len(before["files"]), "new_tables": new}
 
-    def restore_community():
-        """The backup with the catalog and two personal copies, in a volume that was empty."""
-        saved = output / "community-backup.zip"
+    def restore_anew():
+        """The backup that the browser took away, in a volume that was empty."""
+        saved = output / f"{options.suite}-backup.zip"
         (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
         second = ["docker", "compose", "--env-file", str(work / "restored.env"), "-p", f"{project}-restored", *compose[compose.index("-f"):]]
         try:
@@ -236,10 +266,13 @@ def main():
             run(*second, "up", "-d", "--no-build", "--wait", env=clean)
             before, restored = look(container), look(f"{project}-restored-app-1")
             different = [name for part in ("tables", "files") for name in {**before[part], **restored[part]} if before[part].get(name) != restored[part].get(name)]
-            assert set(different) <= {"app_navigation_progress"} and before["library"] != restored["library"], different
+            # The browser went on after its backup: another page, and one more part of a project, which was worked on last then.
+            later = {"community": set(), "progress": {"project_sessions", "project_parts", "project_record_ops"}}[options.suite]
+            assert set(different) <= {"app_navigation_progress", *later} and before["library"] != restored["library"], different
             evidence["same_in_both"] = {"tables": {name: count for name, (count, _) in restored["tables"].items()}, "files": len(restored["files"])}
-            browser("restored", options.port + 1)
+            browser("restored", options.port + 1, f"{project}-restored-app-1")
         finally:
+            shutil.rmtree(output / "profile", ignore_errors=True)
             saved.unlink(missing_ok=True)   # made-up people, but a backup all the same
             if not options.keep:
                 run(*second, "down", "-v", "--remove-orphans", check=False, env=clean)
@@ -356,6 +389,8 @@ networks:
 """, encoding="utf-8")
         if options.suite == "library":
             library_files(work / "library")
+        if options.suite == "progress":
+            photo_files(work / "photos", work / "pattern.pdf")
         if options.suite == "scan":
             films(work / "films")
             if not options.no_build:
@@ -376,7 +411,7 @@ networks:
             upgrade()
         run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
         evidence["image"] = run("docker", "inspect", "-f", "{{.Image}}", container)
-        if options.suite == "community" and not options.upgrade_from:
+        if options.suite in NEW_TABLES and not options.upgrade_from:
             browser("earlier")
         browser("before")
         if options.suite == "household":
@@ -405,8 +440,8 @@ networks:
             evidence["exports"] = check_exports(output / "downloads", json.loads((output / "facts.json").read_text("utf-8")), lambda data: subprocess.run(
                 ["docker", "exec", "-i", container, "pdftotext", "-layout", "-enc", "UTF-8", "-", "-"], input=data, capture_output=True, check=True).stdout.decode("utf-8"))
         browser("after")
-        if options.suite == "community":
-            restore_community()
+        if options.suite in NEW_TABLES:
+            restore_anew()
         evidence["health"] = run("docker", "inspect", "-f", "{{.State.Health.Status}}", container)
         evidence["integrity_check"] = inside(
             "python -c \"import sqlite3; print(sqlite3.connect('file:/data/recipes.db?mode=ro', uri=True)"
@@ -426,6 +461,7 @@ networks:
     finally:
         for name in ("session.json", "facts.json"):
             (output / name).unlink(missing_ok=True)
+        shutil.rmtree(output / "profile", ignore_errors=True)
         if not options.keep:
             run(*compose, "down", "-v", "--remove-orphans", check=False, env=clean)
         text = json.dumps(evidence, indent=2)

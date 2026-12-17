@@ -270,6 +270,18 @@ place in the pattern.
 - **Statistics** count your own projects by their real status. What the household shares, such as
   patterns and the stash, is shown apart and called that.
 
+Every project also has a **Progress** section. All of it is as private as the project itself:
+
+- **Parts** that you name, for example a body, two arms and a head. Tick them off, and the project shows how many are done.
+  Nothing is guessed from the pattern, and without parts there is no percentage.
+- **Working time** runs only between **Start** and **Pause** or **Stop**. Nothing else is watched. Times can be added and corrected, and
+  what an entry said before stays readable. Times of one project that overlap count once.
+- **The timer asks when it cannot know.** If the app was closed, the device's clock was changed or the timer ran for more than
+  12 hours, you say how much was work. Until then nothing is counted. When your sign-in ends, the timer pauses and keeps the time until then.
+- **Reminders** appear in the app only: in the project, on Home and on Projects. There is no message, sound or mail.
+- **Photos** are stored as new pictures without the place where they were taken and without other hidden details. Adding one needs a connection,
+  and it counts as saved only when the server has it.
+
 The counters under Tools are general ones and belong to no project.
 
 Counts and notes kept per pattern by an earlier version move to the project they
@@ -310,8 +322,9 @@ number, or differs from its history is marked **Needs a look**. Nothing is delet
 
 Open a project while connected and choose **Keep offline**. Its pattern files are
 downloaded and checked against their recorded hashes. From then on the app starts
-and the project opens without a connection: pages, counters, undo and redo, notes
-and place. The rest of the app says that it needs a connection.
+and the project opens without a connection: pages, counters, undo and redo, notes,
+place, parts, reminders and working time. The rest of the app says that it needs a connection.
+Progress photos are kept only if you choose that too, in the project under **Progress photos**.
 
 When the connection returns, your changes are sent in order and each counts once.
 The status next to the project tells you where your work is:
@@ -429,7 +442,9 @@ accounts and backups, restores one into a second volume and compares the two. Th
 every kind of dialog with the keyboard alone, and measures all pages as they are drawn: contrast in eight
 palettes, light and dark, sizes on a phone, and all six languages. The eighth reads and adds Community patterns
 as three people, works on one without a connection, and restores a backup with two personal copies. With
-`--upgrade-from` and the name of an older image it starts there and compares everything after the upgrade. Run the fourth
+`--upgrade-from` and the name of an older image it starts there and compares everything after the upgrade. The ninth records
+parts, working time, reminders and photos as two people, with lost connections, changed clocks and full storage, and goes on with them in
+a restored library. It knows `--upgrade-from`, too. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -441,6 +456,7 @@ python scripts/smoke_compose.py --suite library --output smoke-output
 python scripts/smoke_compose.py --suite household --output smoke-output
 python scripts/smoke_compose.py --suite access --output smoke-output
 python scripts/smoke_compose.py --suite community --output smoke-output
+python scripts/smoke_compose.py --suite progress --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -459,6 +475,8 @@ python scripts/check_package.py stitch-studio:local --before stitch-studio:st005
   adding counters, the pattern library and stock need a connection. It was tested in
   desktop Chromium, also at phone size, but not yet on real phones, in Safari or
   Firefox, or as an installed app.
+- The timer belongs to one browser. Another device does not see that it runs, only what was saved.
+- Photos cannot be added without a connection. A removed photo cannot be brought back.
 - Undo and redo reach back over the 25 newest changes of a counter while offline.
 - A browser that refuses to store anything can read and save notes online, but not count.
 - Changes that storage refused exist only in their own window, and are not listed when

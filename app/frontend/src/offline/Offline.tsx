@@ -4,13 +4,16 @@ import { CloudOff, Download, HardDriveDownload, LogOut, RefreshCw, TriangleAlert
 import { Dialog as Box } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { deliver, discardWork, sendWaiting, unsentWork, type UnsentReport } from '../projects/api.ts';
-import { fill, type Translate } from '../projects/text.ts';
+import { describeRecord } from '../projects/Progress.tsx';
+import { decisionsOf, type Fields } from '../projects/records.ts';
+import { fill, formatTime, type Translate } from '../projects/text.ts';
 import type { ProjectSummary } from '../projects/types.ts';
 import { askSignIn } from './Ended.tsx';
 import { cancelKeep, keepOffline, obstacle, removeKept, useKeepState, type KeepState } from './keep.ts';
-import { checkConnection, removeUnreadable, status, type Status } from './session.ts';
+import { Signal, checkConnection, currentUser, removeUnreadable, status, type Status } from './session.ts';
 import { shell, updateApp } from './shell.ts';
 import { deviceStore, type Unsent } from './store.ts';
+import type { Run } from '../projects/timer.ts';
 import '../projects/projects.css';
 import './offline.css';
 
@@ -164,7 +167,7 @@ function UnsentDialog({ title, only, intro, discardLabel, onDone, onCancel }: {
       {items.length > 0 && <>
         <p>{t('unsentText')}</p>
         <ul className="unsent-list">
-          {items.map(item => <li key={item.project}>{item.name || t('projectUnnamed')}: {fill(t('unsentCount'), { n: item.count })}</li>)}
+          {items.map(item => <li key={item.project}>{item.name || t('projectUnnamed')}: {[item.count > 0 && fill(t('unsentCount'), { n: item.count }), item.timer && t(`unsentTimer_${item.timer}`)].filter(Boolean).join('. ')}</li>)}
         </ul>
         {(!online || ended) && <p className="project-note">{t(ended ? 'sessionEnded' : 'unsentOffline')}</p>}
       </>}
@@ -181,7 +184,7 @@ export function SignOutDialog({ onDone, onCancel }: { onDone: (discard: boolean)
 
 // ── Keeping one project ────────────────────────────────────────────────────
 
-const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_000_000).toFixed(1);
+export const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_000_000).toFixed(1);
 
 function keepLabel(t: Translate, { state, done, total }: KeepState): string {
   if (state === 'downloading') return total ? fill(t('keepDownloading'), { done, total }) : t('keepStarting');
@@ -251,6 +254,27 @@ function RemoveDialog({ projectId, onDone, onCancel }: { projectId: string; onDo
     }} />;
 }
 
+// ── Timers, seen from outside their project ────────────────────────────────
+
+const runs = new Signal<{ list: (Run & { project: string })[] }>({ list: [] });
+let reading: Promise<void> | null = null;
+const readRuns = (): void => {
+  reading ??= Promise.resolve().then(async () => {
+    reading = null;
+    const user = currentUser();
+    runs.set({ list: user ? await deviceStore.runs(user).catch(() => []) : [] });
+  });
+};
+
+/** What the timer of this project does in this browser. */
+export function useRunState(project: string): Run['state'] | undefined {
+  useEffect(() => {
+    readRuns();
+    return deviceStore.watch(message => { if (message.topic === 'records' || message.topic === 'session') readRuns(); });
+  }, []);
+  return useSyncExternalStore(runs.subscribe, runs.get).list.find(run => run.project === project)?.state;
+}
+
 export function KeptBadge({ projectId }: { projectId: string }) {
   const { t } = useApp();
   const keep = useKeepState(projectId);
@@ -262,7 +286,7 @@ export function KeptBadge({ projectId }: { projectId: string }) {
 
 /** Shows what was never sent, so that it can be copied, and removes it only on request. */
 export function Leftover({ projectId, onRemoved }: { projectId: string; onRemoved: () => void }) {
-  const { t, user } = useApp();
+  const { t, user, language } = useApp();
   const [work, setWork] = useState<Unsent | null>();
   const [stored, setStored] = useState(false);
   const [problem, setProblem] = useState<'' | 'unsentUnknown' | 'removeFailed'>('');
@@ -282,6 +306,9 @@ export function Leftover({ projectId, onRemoved }: { projectId: string; onRemove
     <div className="project-question leftover">
       <p>{t(work ? 'goneText' : 'goneStored')}</p>
       {work && work.changes.length > 0 && <p>{fill(t('goneClicks'), { n: work.changes.length })}</p>}
+      {work && work.records.length > 0 && <ul>{decisionsOf(work.records.map((row, index, all) => ({ ...row, theirs: undefined, refused: all.findIndex(other => other.record === row.record) === index ? 'gone' : undefined })))
+        .map(({ record, kind, mine }) => <li key={record}>{describeRecord(kind, mine as Fields, t, language)}</li>)}</ul>}
+      {work?.run && <p>{t('timerTitle')}: {formatTime(work.run.started, language)} – {formatTime(work.run.seen, language)}</p>}
       {place?.section && <p>{t('projectSection')}: {place.section}</p>}
       {notes && <><p>{t('projectNotes')}:</p><pre>{notes}</pre></>}
       <div><button type="button" className="project-button" onClick={() => void (async () => {

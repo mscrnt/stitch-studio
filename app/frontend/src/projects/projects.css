@@ -95,6 +95,13 @@
 .project-rename { display: flex; align-items: center; gap: 4px; }
 .save-state { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--text-secondary); font-size: 14px; }
 .save-state svg { flex: none; }
+/* A fixed place: the header must not change its height while a count is saved, or the next tap misses the counter. */
+.workbench-state { display: flex; flex: 0 0 clamp(300px, 36%, 440px); flex-direction: column; align-items: flex-end; gap: 4px; }
+.workbench-state .save-state { min-height: 40px; line-height: 20px; }
+.save-short { display: none; }
+@media (min-width: 900px) and (max-width: 1199px) {   /* no room beside the title: a row of its own */
+  .workbench-state { flex: 1 1 100%; flex-direction: row; align-items: center; justify-content: space-between; }
+}
 .save-state--problem { color: var(--rose); font-weight: 600; }
 .save-state button { min-height: 32px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .workbench-messages { grid-area: messages; display: grid; gap: 8px; }
@@ -149,18 +156,23 @@
   .workbench-links button { min-height: 44px; padding: 4px 10px; border-radius: var(--radius-sm); font-size: 16px; text-align: left; }
   .workbench-status { max-width: 140px; padding: 6px 4px 6px 10px; }
   .workbench-more, .workbench-links .workbench-rename { display: inline-flex; }
-  .save-state { flex: 1 1 100%; min-height: 22px; margin-top: 2px; padding-left: 12px; font-size: 13px; }
+  .workbench-state { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 4px 14px; padding: 0 8px 0 12px; }
+  .workbench-state .save-state { flex: 1; min-width: 0; min-height: 36px; font-size: 13px; line-height: 18px; }
+  .save-state button { line-height: inherit; }
+  .save-short { display: inline; }
+  .save-short + span { display: none; }
+  .workbench-state:has(.timer-chip--ask) { flex-direction: column; align-items: stretch; }
   .workbench-messages { max-height: 45%; overflow-y: auto; flex: none; }
-  .workbench-tabs { display: flex; flex: none; border-bottom: 1px solid var(--border); background: var(--card-bg); }
-  .workbench-tabs button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
+  .workbench-tabs { display: flex; flex: none; overflow-x: auto; scrollbar-width: none; font-size: clamp(13px, 3.9vw, 16px); border-bottom: 1px solid var(--border); background: var(--card-bg); }
+  .workbench-tabs button { flex: 1 0 auto; min-height: 44px; padding: 4px 3px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
   .workbench-tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--text-primary); }
   .workbench-pattern { flex: 1; }
   .workbench-side { display: none; flex: 1; padding-bottom: 32px; border: 0; }
   .workbench:not(.workbench--pattern) .workbench-pattern { display: none; }
   .workbench:not(.workbench--pattern) .workbench-side { display: flex; }
   .workbench-side > section { display: none; }
-  .workbench--counters .workbench-counters, .workbench--materials .workbench-materials { display: block; }
-  .workbench--materials .workbench-section { display: none; }
+  .workbench--counters .workbench-counters, .workbench--materials .workbench-materials, .workbench--progress .workbench-progress { display: block; }
+  :is(.workbench--materials, .workbench--progress) .workbench-section { display: none; }
   .workbench--notes .workbench-notes { display: flex; flex: 1; flex-direction: column; }
   .workbench--notes .notes-panel { flex: 1; align-content: start; }
   .notes-panel textarea { min-height: 38dvh; }
@@ -176,4 +188,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .save-state svg.lucide-loader { animation: spin 1.2s linear infinite; }
+}
+@media (max-width: 379px) {
+  .workbench-state { min-height: 54px; }   /* three lines, also when the text now has fewer */
+  .timer-word { display: none; }
 }

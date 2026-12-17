@@ -14,12 +14,16 @@ compression, so a checker never has to unpack anything that could grow.
 | `manifest.json` | The description below |
 | `database/recipes.db` | The whole SQLite database, written anew without the records listed under [Left out](#left-out) |
 | `files/recipes/…`, `files/yarns/…` | Pattern pages and yarn pictures as the app works with them |
-| `files/revisions/blobs/…` | Every original and every pattern version, named after its SHA-256 hash |
+| `files/revisions/blobs/…` | Every original, every pattern version and every progress photo in two sizes, named after its SHA-256 hash |
 | `files/stock/…` | Pictures in the stash, named after their hash |
 | `files/branding/…` | The household's own icon |
 
 The database holds the Community catalog with all its versions and terms, and whose the personal copies are. After a
 restore they are private again, and the app does not add or change anything in the catalog that is already there.
+
+It also holds the parts, reminders, working times and photos of every project (since schema version 7). A backup from before that has none of
+them and can still be restored; the first start adds the empty tables. A timer that was running is not in a backup, because
+only the browser knows about it.
 
 The database and the files are from one moment: files that the library changes are
 copied under the same locks that every change takes.
@@ -88,6 +92,9 @@ the kept projects again, and takes whatever numbers the server has. Going back t
   has. An undo of a count that the backup does not have is refused, and the app asks what to do with it.
 - Notes and places that were not sent lose the version they were written on (`base_revision: null`). The server
   saves them only where nothing has been written yet, or the same. Otherwise the app shows both versions and asks.
+
+- The same goes for parts, reminders and working times: new ones are sent, and a change of one that is different on the server is asked about.
+- A timer that was running does not run on. The app asks how much of it was work.
 
 The name does not change when somebody copies the data folder or puts back an old database by hand. Browsers
 cannot notice that, so use `restore-backup`.

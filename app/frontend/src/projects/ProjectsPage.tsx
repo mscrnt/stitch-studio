@@ -5,6 +5,7 @@ import { LeftBehind, useStatus } from '../offline/Offline.tsx';
 import { browseProjects } from './api.ts';
 import NewProjectDialog from './NewProjectDialog.tsx';
 import ProjectCard from './ProjectCard.tsx';
+import Upcoming from './Upcoming.tsx';
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type ProjectStatus, type ProjectSummary } from './types.ts';
 import './projects.css';
 
@@ -45,6 +46,7 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
           <Plus size={18} /> {t('projectNew')}
         </button>
       </header>
+      <Upcoming onOpen={onOpen} />
       <div className="projects-filter" role="group" aria-label={t('projectsFilter')}>
         {FILTERS.map(item => (
           <button type="button" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>

@@ -41,34 +41,41 @@ def check(data: bytes, name: str = "") -> None:
         fail(400, "unreadable_file", f"This picture cannot be read: {name}".rstrip(": "), file=name)
 
 
-def store(data: bytes) -> str:
-    """The name of the stored copy. ValueError when this is not a usable picture."""
+def redraw(data: bytes, side: int = SIDE) -> tuple[bytes, tuple[int, int]]:
+    """A new JPEG without any of the old file's records, and its width and height. ValueError when this is not a usable picture."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)   # the limit below is stricter
             with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as image:
                 if image.width * image.height > MAX_PIXELS or min(image.size) < 8:
                     raise ValueError("The picture is too large or too small")
-                image.draft("RGB", (SIDE, SIDE))
+                image.draft("RGB", (side, side))
                 image.load()
                 image = ImageOps.exif_transpose(image)
-                image.thumbnail((SIDE, SIDE))
+                image.thumbnail((side, side))
                 if image.mode != "RGB":
                     image = image.convert("RGBA")
                     paper = Image.new("RGB", image.size, "white")
                     paper.paste(image, mask=image.getchannel("A"))
                     image = paper
+                image.info = {}   # otherwise a comment in the old file is written into the new one
                 buffer = io.BytesIO()
-                image.save(buffer, "JPEG", quality=85)   # a new file without any of the old one's records
+                image.save(buffer, "JPEG", quality=85)
+                return buffer.getvalue(), image.size
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError("This is not a picture that can be read") from exc
-    name = hashlib.sha256(buffer.getvalue()).hexdigest() + ".jpg"
+
+
+def store(data: bytes) -> str:
+    """The name of the stored copy. ValueError when this is not a usable picture."""
+    drawn, _ = redraw(data)
+    name = hashlib.sha256(drawn).hexdigest() + ".jpg"
     FOLDER.mkdir(mode=0o750, exist_ok=True)
     with assets.PHOTOS:
         if (FOLDER / name).is_file():
             os.utime(FOLDER / name)   # fresh again for clean_up()
         else:
-            assets.replace(FOLDER / name, buffer.getvalue())
+            assets.replace(FOLDER / name, drawn)
     return name
 
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { beginVisit, changeLibrary, currentVisit, endVisit, isCurrent, onVisitEnd, showVisit, visitHeaders, visitIsOver } from './visit.ts';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-globalThis.document = { cookie: 'knitting_csrf=abc' };
+globalThis.document = { cookie: 'knitting_csrf=abc', addEventListener() {} };
 globalThis.BroadcastChannel = undefined;   // it would keep this process alive
 const sent = [];
 let answer = async () => Response.json({});

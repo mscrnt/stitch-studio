@@ -21,7 +21,7 @@ from fastapi.responses import Response, StreamingResponse
 from app.auth.service import get_current_user
 from app.community import adoption
 from app.core.paths import DATA_DIR
-from app.projects import revisions
+from app.projects import records, revisions
 from app.projects import service as projects
 from app.projects.revisions import SOURCE_LOCK, fail
 from app.projects.service import database
@@ -113,8 +113,15 @@ def _labels(conn, recipe_id: str) -> dict:
 def _own_state(conn, project) -> dict:
     """The owner's progress as the server has it. Changes still waiting on a device are not here yet."""
     position = projects._position(conn, project["id"])
+    kept, work = records.state(conn, project["id"]), []
+    while page := records.work_from(conn, project["id"], len(work)):
+        work += page
     return {
         **{key: project[key] for key in ("id", "name", "status", "started_at", "finished_at", "updated_at")},
+        "parts": [{key: item[key] for key in ("name", "done", "done_at")} for item in kept["parts"]],
+        "reminders": [{key: item[key] for key in ("note", "due_at", "state", "settled_at")} for item in kept["reminders"]],
+        "work": [{key: item[key] for key in ("started_at", "ended_at", "note", "source")} for item in work if not item["removed"]],
+        "worked_seconds": kept["worked_seconds"], "photos": kept["photos"],
         "counters": [dict(row) for row in conn.execute("SELECT key, label, value FROM project_counters WHERE project_id=? AND hidden=0 "
                                                        "ORDER BY position, key", (project["id"],))],
         "counter_revision": project["counter_revision"], "notes": projects._notes(conn, project["id"]), "reading_position": position}
@@ -269,6 +276,13 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         data = _terms(subject["community"]).encode("utf-8")
         add("terms", "terms.txt", {"filename": "terms.txt", "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
         entries[-1] = (entries[-1][0], data)
+    pictured = project["photos"][::-1] if project else []   # the earliest first
+    if project:
+        project = {key: value for key, value in project.items() if key != "photos"}
+    for number, item in enumerate(pictured, 1):
+        name = f"{item['taken_on'] or item['created_at'][:10]}.jpg"
+        add("progress_photo", f"photos/{number:03d}-{name}", {"filename": name, "media_type": "image/jpeg", "sha256": item["sha256"], "size": item["size"],
+            "path": revisions.blob_path(item["sha256"])}, caption=item["caption"], taken_on=item["taken_on"], added_at=item["created_at"])
     manifest = {
         "schema": SCHEMA, "version": VERSION, "exported_at": revisions.now(),
         "pattern": {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
@@ -277,7 +291,8 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
                  "content": text["content"] if text else None},
         "files": files, "project": project,
-        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []), *(["own_project_state_saved_on_the_server"] if project else [])],
+        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []), *(["own_project_state_saved_on_the_server"] if project else []),
+                     *(["progress_photos" if with_files else "progress_photo_descriptions"] if pictured else [])],
         "excluded": [*EXCLUDED, *([] if text else ["text_not_available"]), *([] if project else ["project_state"]),
                      *([] if with_files else ["file_contents"])],
     }

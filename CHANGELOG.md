@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Progress** in every project, seen only by its owner: parts to tick off, working time with a timer, reminders inside the app, and
+  photos. Parts, reminders and times also work without a connection; photos can be kept on a device by choice.
+- The timer asks how much was work when the app was closed, the clock was changed or it ran for more than 12 hours. Overlapping
+  times of a project count once, and a corrected time keeps what it said before.
+- Backups contain the new records and photos, and the export of a project has them, too.
+- `scripts/smoke_compose.py --suite progress`, which can begin on an older image.
 - [A walkthrough](docs/OWNER_WALKTHROUGH.md) to try everything once, and [what is ready and what is not](docs/RELEASE_READINESS.md).
 - **Community patterns**: six crochet patterns to start with, written for Stitch Studio in English with US terms. Read one in full
   and choose **Add to my library** for a copy of your own. Nobody has made them by hand from these texts yet, and the app says so.

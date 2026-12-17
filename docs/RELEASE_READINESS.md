@@ -1,14 +1,14 @@
 # Release readiness
 
-Candidate `stitch-studio:st009-rc1` (`sha256:0b429516df7b…`), built on 2026-12-16 from commit `acb57ff` and the changes of ST-009.
-All suites, the package checks and the walk below passed on exactly this image. The backend tests are the exception, as explained there.
+Candidate `stitch-studio:st009a-rc1` (`sha256:9937f27f9c7d…`), built on 2026-12-16 from commit `753d0cd` and the changes of ST-009A.
+All suites, the backend tests, the package checks and the walk below passed on exactly this image.
 
 | | State |
 |---|---|
-| Christmas scope (P0) | **Not complete.** What the [table below](#christmas-scope-p0-what-is-built) lists is built, and was tested in containers on one computer. [ST-009A and ST-009B](#still-to-be-built-before-the-release) are still to come |
+| Christmas scope (P0) | **Not complete.** What the [table below](#christmas-scope-p0-what-is-built) lists is built, and was tested in containers on one computer. [ST-009B](#still-to-be-built-before-the-release) is still to come |
 | On real devices, on Unraid, through Cloudflare | **Not done** |
 | Owner walkthrough | **Pending**: [OWNER_WALKTHROUGH.md](OWNER_WALKTHROUGH.md) covers what is built now |
-| Owner's final acceptance | **Pending**, and only possible after ST-009A and ST-009B |
+| Owner's final acceptance | **Pending**, and only possible after ST-009B |
 | Published, pushed or deployed | No |
 | Passing the image on to others | **Not cleared**, see [below](#passing-the-image-on) |
 
@@ -21,7 +21,7 @@ is wrong.
 |---|---|
 | Suite | `scripts/smoke_compose.py --suite NAME`: the finished image in a fresh container, used through desktop Chromium, also at phone size |
 | Package | `scripts/check_package.py`: start, stop, refusals, updates, restore, proxy rules |
-| Backend | 128 Python tests inside the image. They ran on the image of ST-008A. All backend files of this candidate are identical to it |
+| Backend | 134 Python tests, run inside this image |
 | Walk | The steps of the walkthrough, done by a program in two browsers with the words on the screen |
 
 Nobody has used a real phone, Safari, Firefox, a screen reader or an installed Home Screen app. A "phone" in a suite is
@@ -35,10 +35,11 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 | Responsive interface, light and dark, six languages, keyboard, 44-pixel targets, contrast | ST-008 | Suite `access`, viewer and navigation browser tests | Measured by a program. Translations not read by native speakers |
 | Pattern library: PDF, pictures, text, Markdown, search, labels, favorites, duplicates, history | ST-005 | Suite `library`, walk | The text of a scan has to be typed, unless the optional AI is set up |
 | Originals kept apart from edits | ST-005 | Suite `library`, walk (byte for byte) | Files from before ST-005 are recorded as they were found |
-| Several projects per pattern, pinned to a version | ST-002 | Suites `everyday`, `offline` | Parts, photos, time and reminders are ST-009A |
+| Several projects per pattern, pinned to a version | ST-002 | Suites `everyday`, `offline` | |
+| Parts, working time, reminders in the app, progress photos, each only for the project's owner | ST-009A | Suite `progress` (upgraded from the candidate before, two people, backup and restore), backend, walk | The timer is in one browser; another device sees only what was saved. A sleeping phone was imitated by moving clocks. New photos need a connection |
 | Workbench: counters, undo and redo, notes, exact place | ST-002, ST-003 | Suites `everyday`, `offline`, walk | The rest of the workbench is ST-009B |
 | Offline use and reconnect without counting twice | ST-003 | Suite `offline`, walk | Only projects that were kept. Needs `https` on a phone. Not tried as an installed app |
-| Ended sign-in and forced new password keep open work, on every page | ST-008, ST-009 | Suite `offline`, parts `recovery` and `viewer`; walk | Unsaved text on a pattern page lives in that page. Closing or reloading it loses the text, and the notice says so |
+| Ended sign-in and forced new password keep open work, on every page | ST-008, ST-009, ST-009A | Suite `offline`, parts `recovery` and `viewer`; walk | Unsaved text on a pattern page lives in that page. Closing or reloading it loses the text, and the notice says so |
 | Yarn and tools, holding and using, shopping list, calculators | ST-004 | Suite `stock`, walk | Needs a connection |
 | Accounts, roles, private projects, password rules | ST-006 | Suite `household`, backend | Two roles. Everybody can edit household patterns |
 | Backups by hand and on a schedule, download, check, restore into empty storage | ST-006 | Suites `household` and `community`, package, walk | Not encrypted. On the same disk until somebody copies them |
@@ -66,10 +67,9 @@ they are not in this candidate:
 
 | Ticket | What | State |
 |---|---|---|
-| ST-009A | Parts of a project to tick off, photos of progress, a timer and working time, reminders inside the app | Queued, not started |
-| ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Queued after ST-009A, not started |
+| ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Queued, not started |
 
-After them come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
+After that come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
 
 ## Later, on purpose
 
@@ -87,7 +87,7 @@ After them come a new candidate, the tests that they touch, an updated walkthrou
 ## Known findings
 
 - **Known vulnerabilities:** the scan of the image's packages in ST-008 found 20 entries. Each was assessed then, and none is known to be
-  reachable by a visitor. That is a judgement from reading the code; nobody tried an attack. The packages have not changed since.
+  reachable by a visitor. That is a judgement from reading the code; nobody tried an attack. The packages have not changed since, also not in ST-009A.
   **This is not a clean scan**, and entries published later are not in it. Scan again before every update.
 - The other limits are in the [README](../README.md#current-limitations).
 
@@ -105,8 +105,9 @@ The archive (`corresponding-source.tar`, SHA-256 `625f791b71c617ee941080d87803ff
 
 | Who | What |
 |---|---|
-| Claude, then Codex | Build and review ST-009A and ST-009B |
-| Owner | Walk through what is there now, and say what is wrong. Final acceptance comes after ST-009A and ST-009B |
+| Codex | Review ST-009A |
+| Claude, then Codex | Build and review ST-009B |
+| Owner | Walk through what is there now, and say what is wrong. Final acceptance comes after ST-009B |
 | Owner | Name the public address (`PUBLIC_HOSTNAME`), the server's address and port (`UNRAID_ADDRESS:PORT`), how `cloudflared` runs there, and whether a Cloudflare Access policy protects it. The sender's address for **Trusted proxies** is then [read from the log](DEPLOYMENT.md#4-an-https-address-through-the-cloudflare-tunnel) |
 | Owner | Try the iPhone, the camera and offline use at the `https` address |
 | Claude, then Codex | Clean up the commit messages, as the owner asked, after the last commit of the source and before the first push |

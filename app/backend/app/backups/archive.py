@@ -74,6 +74,9 @@ def references(conn) -> dict[str, str]:
     for table in ("pattern_revision_assets", "pattern_originals"):
         for [sha] in conn.execute(f"SELECT DISTINCT sha256 FROM {table}"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_photos'").fetchone():   # a backup from before there were any
+        for [sha] in conn.execute("SELECT sha256 FROM project_photos UNION SELECT thumb_sha256 FROM project_photos"):
+            needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]
     for recipe, kind, order in conn.execute("SELECT id, file_type, image_order FROM recipes"):
@@ -129,7 +132,7 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
             facts = {"schema_version": max(applied), "accounts": count("users"),
                      "administrators": count("users", "is_admin=1 AND disabled_at IS NULL"),
                      "patterns": count("recipes"), "projects": count("project_sessions"), "yarns": count("yarns"),
-                     "stock_items": count("inventory_items"), "stock_movements": count("stock_movements")}
+                     "project_photos": count("project_photos") if "project_photos" in tables else 0, "stock_items": count("inventory_items"), "stock_movements": count("stock_movements")}
             if count("sessions"):
                 raise Invalid("inconsistent", "This backup still has sign-ins in it")
             return facts, references(conn)

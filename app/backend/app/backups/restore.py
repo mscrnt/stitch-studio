@@ -124,7 +124,7 @@ def describe(checked: dict) -> str:
     facts, manifest = checked["facts"], checked["manifest"]
     lines = [f"Backup {manifest['id']} of {manifest['captured_at']} (schema {facts['schema_version']}, {checked['size'] / 1024 ** 2:.1f} MB)",
              f"  {facts['accounts']} accounts, {facts['administrators']} of them administrators who can sign in",
-             f"  {facts['patterns']} patterns, {facts['projects']} projects, {facts['yarns']} yarns, {facts['stock_items']} stock items, {len(manifest['files'])} files",
+             f"  {facts['patterns']} patterns, {facts['projects']} projects, {facts['project_photos']} progress photos, {facts['yarns']} yarns, {facts['stock_items']} stock items, {len(manifest['files'])} files",
              "  Every file has the size and SHA-256 hash from the manifest; the database is sound."]
     if manifest["problems"]:
         lines.append(f"  {len(manifest['problems'])} files were already missing or damaged in the library when this backup was made:")

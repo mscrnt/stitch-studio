@@ -88,9 +88,11 @@ export function BasisSelect({ value, onChange, t }: { value: Basis; onChange: (b
  * A dialog with one form. While nobody knows whether a change arrived, its fields stay as they were sent, because
  * only the same change again is sure to count once. `dirty`: something was typed or chosen that closing would lose.
  */
-export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, wide = false, done = false, onSubmit, onClose, children, footer }: {
+export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, wide = false, done = false, local = false, onSubmit, onClose, children, footer }: {
   /** There is nothing to cancel any more, although there is still a button to press. */
-  done?: boolean; title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
+  done?: boolean;
+  /** It is stored in this browser first, so it needs no connection. */
+  local?: boolean; title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
   onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode;
 }) {
   const id = useId();
@@ -100,7 +102,7 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
   const submit = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!busy && !disabled && online) onSubmit?.();
+    if (!busy && !disabled && (online || local)) onSubmit?.();
   };
   return createPortal(
     <div className="modal-overlay" {...backdrop}>
@@ -112,11 +114,11 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
           <button type="button" className="project-icon-button" onClick={request} disabled={busy} aria-label={t('close')}><X size={20} /></button>
         </header>
         <fieldset className="stash-fieldset" disabled={busy || unsure}><div className="project-dialog-body stash-fields">{children}</div></fieldset>
-        {(error || !online) && <p className="project-error stash-dialog-error" role="alert">{error || t('stockNeedsConnection')}</p>}
+        {(error || (!online && !local)) && <p className="project-error stash-dialog-error" role="alert">{error || t('stockNeedsConnection')}</p>}
         <footer>
           {footer}
           <button type="button" className="project-button" onClick={request} disabled={busy}>{t(onSubmit && !done ? 'cancel' : 'close')}</button>
-          {onSubmit && <button type="submit" className="project-button project-button--main" disabled={busy || disabled || !online}>{unsure ? t('saveRetryNow') : action}</button>}
+          {onSubmit && <button type="submit" className="project-button project-button--main" disabled={busy || disabled || (!online && !local)}>{unsure ? t('saveRetryNow') : action}</button>}
         </footer>
       </form>
     </div>,

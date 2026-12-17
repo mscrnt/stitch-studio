@@ -182,6 +182,8 @@ def _symbols_missing(conn, revision, assets: list[dict], pdf: dict) -> bool:
 
 
 def _summary(conn, project) -> dict:
+    from app.projects import records
+
     revision = conn.execute("""SELECT r.number, r.title,
         (SELECT a.id FROM pattern_revision_assets a WHERE a.revision_id=r.id AND a.role='thumbnail') AS thumbnail
         FROM pattern_revisions r WHERE r.id=?""", (project["revision_id"],)).fetchone()
@@ -194,16 +196,19 @@ def _summary(conn, project) -> dict:
         "counters": [dict(row) for row in conn.execute(
             "SELECT key, label, value FROM project_counters WHERE project_id=? AND hidden=0 ORDER BY position, key",
             (project["id"],))],
+        "parts": records.parts_done(conn, project["id"]),
     }
 
 
 def _detail(conn, project_id: str, user: dict) -> dict:
+    from app.projects import records
+
     project = _own(conn, project_id, user)
     return {
         **_summary(conn, project),
         "revision": _revision(conn, project["revision_id"]),
         "counters": _counters(conn, project_id), "notes": _notes(conn, project_id),
-        "position": _position(conn, project_id),
+        "position": _position(conn, project_id), "records": records.state(conn, project_id),
         "earlier_progress": bool(_is_untouched(conn, project) and _legacy_tools(conn, project)),
     }
 

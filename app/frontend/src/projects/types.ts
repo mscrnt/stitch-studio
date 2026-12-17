@@ -51,7 +51,30 @@ interface ProjectBase {
   page: number;
 }
 
-export interface ProjectSummary extends ProjectBase { counters: CounterValue[] }
+// ── Parts, reminders, working time and photos ──
+
+export type RecordKind = 'part' | 'reminder' | 'work';
+interface RecordBase { id: string; version: number; removed: boolean }
+export interface Part extends RecordBase { name: string; done: boolean; position: number; done_at: string | null }
+export interface Reminder extends RecordBase { note: string; due_at: string; state: 'open' | 'done' | 'dismissed'; settled_at: string | null }
+/** One stretch of work. `typed`: the person said from when to when. */
+export interface Work extends RecordBase { started_at: string; ended_at: string; note: string; source: 'timer' | 'typed' }
+export type ProjectRecord = Part | Reminder | Work;
+export interface Photo {
+  id: string; version: number; caption: string; taken_on: string; width: number; height: number; created_at: string;
+  sha256: string; size: number; thumb_sha256: string; thumb_size: number;
+}
+export interface Records {
+  revision: number; parts: Part[]; reminders: Reminder[]; photos: Photo[];
+  /** Only the latest. */
+  work: Work[]; work_count: number;
+  /** Time that is in several stretches counts once. `overlap_seconds` is how much of it that was. */
+  worked_seconds: number; overlap_seconds: number;
+}
+export interface RecordAnswer { replayed: boolean; applied_version: number; record: ProjectRecord; records: Records }
+export interface DueReminder extends Reminder { project_id: string; project_name: string }
+
+export interface ProjectSummary extends ProjectBase { counters: CounterValue[]; parts: { done: number; total: number } }
 
 export interface PinnedFile { id: string; filename: string; media_type: string; sha256: string; size: number; available: boolean }
 export type TextFormat = 'plain' | 'gfm-v1' | 'legacy';
@@ -70,6 +93,8 @@ export interface Project extends ProjectBase {
   counters: Counters;
   notes: { body: string; revision: number };
   position: ReadingPlace & { revision: number };
+  /** Not in copies that an earlier version of the app kept. */
+  records?: Records;
   earlier_progress: boolean;
 }
 

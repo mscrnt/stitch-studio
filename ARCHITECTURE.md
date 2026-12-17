@@ -457,3 +457,62 @@ Once an administrator authors a version, later shipped content waits instead;
 archival is always preserved. This changes the catalog default only, never a
 person's adopted copy or pinned project. The common label policy must preserve
 other people's private waiting imports as well as their personal adoptions.
+
+## ADR-013: private project records and durable working time
+
+ST-009A extends an existing project, not its pinned pattern revision. Parts,
+reminders, work intervals and progress photos belong to that project's owner;
+administrators get the ordinary missing response. Use focused project-domain
+services and an additive v0007 migration, keeping v0001-v0006 unchanged. Existing
+project IDs, statuses, counter events, notes and source fingerprints keep their
+meaning. Do not add a cloud service, inference dependency or second database.
+
+Parts and reminders use stable IDs and versioned mutations with durable request
+identity. Repeating completion or dismissal sets the intended state once; it is
+not an unguarded toggle. Retain unsent work before sending, scope it by person
+and library, and surface genuine stale conflicts without losing either version.
+The same person's intentional durable replay can survive a new sign-in; an old
+confirmation, transient callback or another person's work cannot. Reuse the
+existing local store, sync/error handling and owner/library headers, with a
+compatible device-store upgrade if needed.
+
+The timer measures explicitly requested elapsed work, not input activity. A
+running interval and its stable ID are recorded locally before the UI claims
+durability. Coordinate this owner's same-project timer across windows of one
+browser. Completed intervals are idempotently recorded and can be deliberately
+corrected/removed with a recoverable history. Do not double-count overlapping
+intervals for a project; document the authoritative total and provisional local
+time separately. A backward/discontinuous clock or untrustworthy recovered run
+must be shown for review, not silently turned into invented or negative time.
+Restarts, offline work, sign-in expiry and restored-library identity need explicit
+semantics and tests. Ended sign-in pauses the transient run while preserving
+its legitimate recorded/unsent work. No old run is silently restarted after a
+context switch. A running local interval not yet sent is not claimed to be in a
+server backup. No background activity monitoring or cross-account timer exists.
+
+Progress photos are bounded, validated, redrawn locally with location metadata
+removed, and served only through the owning project. Store their immutable bytes
+in the existing content-addressed revision blob store with separate project-photo
+references; do not add them to the immutable pattern revision. Use the LIBRARY
+asset lock before the database transaction, durably promote bytes, and delete
+unreferenced files only after commit under the same lock. Reference validation,
+garbage collection, project deletion, backup capture/preview/restore and project
+ZIP export must include these references. Older backups without the new tables
+must remain readable; table-aware validation precedes the normal upgrade.
+Pattern-only exports never acquire project records or photographs.
+
+Photo addition may require a connection in this slice, with that stated before
+selection. Never label an unpersisted upload as queued or saved. The owner can
+choose to keep existing project photos offline with a size estimate; selected
+photos must actually be stored and hash-checked before that state is claimed.
+New server photos are not silently prefetched as large background downloads;
+show what needs refreshing and what was not kept. Local copies remain private
+and follow the existing sign-out purge/restore boundary.
+
+Reminders are in-app project records with explicit due times, UTC storage and
+local display, completion/dismissal and an owner-only upcoming view. No email,
+push or microphone permission is implied. Explain how parts supply the displayed
+completion fraction without guessing progress from photos or arbitrary PDFs.
+Account deletion, private activity logs and all auxiliary APIs retain the same
+ownership policy. Implementation choices within this contract are proposed in
+the first UPDATE; an incompatible architecture change needs Codex review.

@@ -1,0 +1,69 @@
+/* Parts, reminders, working time and photos of a project. Buttons, fields and dialogs come from projects.css. */
+.progress-panel { display: grid; gap: 22px; }
+.record-section { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.record-section > * { margin-block: 0; }
+.record-section :is(h3, summary) { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
+.record-section summary { display: list-item; min-height: 44px; line-height: 44px; cursor: pointer; }
+.record-section ul, .upcoming ul { display: grid; gap: 6px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.record-section ul:empty { display: none; }
+.record-section details { width: 100%; }
+.record-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.record-waiting { color: var(--text-secondary); font-style: italic; }
+.record-name { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.record-name input {
+  flex: 1 1 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--input-bg); color: var(--text-primary); font: inherit; font-size: 16px;
+}
+
+/* ── Timer ── */
+.timer-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.timer-clock { flex: 1 0 100%; font-size: 32px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.timer-review { width: 100%; }
+.timer-review p + p { margin-top: 6px; color: var(--text-secondary); }
+.timer-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 1px solid var(--border); border-radius: 18px; color: var(--text-primary); font-size: 14px; }
+.timer-chip--running { border-color: var(--accent); background: var(--accent-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+button.timer-chip, .timer-chip button { display: inline-flex; align-items: center; gap: 6px; min-width: 36px; min-height: 36px; padding: 0 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.timer-chip button { border: 0; }
+button.timer-chip { min-height: 38px; padding: 0 14px; }
+.timer-chip--ask { border-color: var(--rose); color: var(--rose); font-weight: 600; }
+.timer-chip-failed { padding-right: 8px; color: var(--rose); }
+
+/* ── Parts ── */
+.parts-count { display: grid; gap: 4px; width: 100%; }
+.parts-count progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.part-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+.part-list .project-check { flex: 1 1 130px; min-width: 0; }
+.part-list .record-buttons { flex-wrap: nowrap; gap: 0; }
+.part-list .project-icon-button { min-width: 40px; }
+
+/* ── Reminders and times ── */
+.work-row, .reminder-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.work-copy { display: grid; flex: 1 1 150px; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.work-copy svg { display: inline; vertical-align: -2px; }
+.work-copy strong { white-space: nowrap; }
+.work-row--removed .work-copy > span { color: var(--text-secondary); text-decoration: line-through; }
+.work-past { flex: 1 1 100%; margin: 0; padding-left: 20px; color: var(--text-secondary); font-size: 14px; }
+.reminder-row--due { padding-left: 10px; border-left: 4px solid var(--rose); }
+.reminder-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.reminder-links button { min-height: 36px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; cursor: pointer; }
+.upcoming { display: grid; gap: 8px; justify-items: start; margin: 16px 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary); }
+.upcoming > * { margin: 0; }
+.upcoming h2 { font: 600 20px 'Playfair Display', Georgia, serif; }
+.record-decision dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; overflow-wrap: anywhere; }
+.record-decision dt { color: var(--text-secondary); }
+.record-decision dd { margin: 0; }
+
+/* ── Photos ── */
+.record-section .photo-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.photo-grid button { display: grid; gap: 4px; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.photo-grid small { display: block; color: var(--text-secondary); }
+.photo-grid img, .photo-grid .photo-missing { width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--bg-secondary); object-fit: cover; }
+.photo-missing { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 96px; padding: 6px; color: var(--text-secondary); font-size: 13px; text-align: center; }
+.photo-dialog { width: min(100%, 900px); }
+.photo-dialog img { width: auto; max-width: 100%; max-height: 66dvh; margin: 0 auto; border-radius: var(--radius-sm); object-fit: contain; }
+.photo-dialog h2 { overflow-wrap: anywhere; }
+.photo-preview { max-width: 100%; max-height: 34dvh; align-self: center; border-radius: var(--radius-sm); object-fit: contain; }
+.photo-copies { display: grid; gap: 8px; width: 100%; }
+.photo-copies p { margin: 0; }
+.photo-copies svg { display: inline; vertical-align: -3px; }
+.photo-copies .record-buttons { justify-content: flex-start; }

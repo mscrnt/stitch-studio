@@ -16,12 +16,12 @@ checkpoint: [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 | ST-007 | P0 | Single-container production image, Compose, Unraid XML, UID/GID, migration/restart/shutdown/health and upgrade documentation | ST-006 | Dec 21–22 | Complete: c6db863 (combined with ST-008) |
 | ST-008 | P0 | Craft-studio visual polish, accessible desktop/tablet/mobile flows, dark mode, hidden advanced modules and full release regression | ST-007 | Dec 22–24 | Complete: c6db863 (combined with ST-007) |
 | ST-008A | P0 owner addition | Curated Community starter patterns, preview, Add to my library and independent personal adoption | ST-008 | Before walkthrough | Complete: acb57ff; one correction round |
-| ST-009A | P0 original scope | Private project components, progress photos, working-time timer and in-app reminders | ST-008A; after ST-009 preparation commit | Before final acceptance | Queued; original section 7 gap |
+| ST-009A | P0 original scope | Private project components, progress photos, working-time timer and in-app reminders | ST-008A; after ST-009 preparation commit | Before final acceptance | Implementing; baseline 753d0cd; ADR-013 |
 | ST-009B | P0 original scope | Row/step crafting views, bookmarks, project full screen, abbreviation lookup, counting keys/wake lock, Home shopping and menu preferences | ST-009A | Before final acceptance | Queued; original sections 6/7 gaps |
-| ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008A, ST-009A, ST-009B | Dec 24–25 | Preparation approved for local commit; acceptance after core follow-ups |
+| ST-009 | P0 | Release candidate, restore rehearsal, owner walkthrough and Christmas acceptance | ST-008A, ST-009A, ST-009B | Dec 24–25 | Preparation committed: 753d0cd; acceptance after core follow-ups |
 | ST-108 | P1 | Private household yarn barcode reference, admin CSV preview/import and editable scan suggestions; invented fixtures only | ST-004A, ST-006, ST-009 | First post-core-release inventory feature | Reviewed backlog; no real data in Git/image |
-| ST-101 | P1 | Versioned canonical representation, supported parsing and StitchProof deterministic-core evaluation/QA benchmark | ST-009 | After P0 | Planned; not integrated |
-| ST-102 | P1 | Optional provider adapters/OCR/retrieval with privacy consent, bounded correction drafts and AI-outage resilience | ST-101 | After P0 | Planned |
+| ST-101 | P1 | Native pattern reader from source-linked structured drafts: sizes, sections, rows/repeats, supported written/chart parsing and deterministic QA | ST-009 | After P0 | Specified: tickets/ST-101.md; not integrated |
+| ST-102 | P1 | Optional local/remote provider adapters, OCR/vision conversion drafts, privacy consent, bounded correction and AI-outage resilience | ST-101 | After P0 | Local-model private feasibility trial only; not integrated |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
 | ST-105 | P1 | Optional administrator SMTP configuration and safe self-service email password recovery | ST-006 | After P0 | Planned |

@@ -483,6 +483,7 @@ class ProjectScenarios(Household):
         self.ok(self.ana.put(f"/api/projects/{project['id']}/notes", json={"base_revision": 0, "body": "private words"}))
         asset = project["revision"]["sources"][0]["original"]["id"]
         event = {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1}
+        photo = {"data": {"photo_id": new_id()}, "files": {"file": ("a.png", picture("red"), "image/png")}}
         requests = [
             ("GET", "", None), ("PUT", "", {"version": 1, "status": "paused"}), ("GET", f"/assets/{asset}", None),
             ("POST", "/render-pages", None), ("POST", "/earlier-progress", None), ("POST", "/counter-events", event),
@@ -494,6 +495,9 @@ class ProjectScenarios(Household):
             ("POST", "/materials/lot/return", {"operation_id": new_id(), "quantity": "1"}),
             ("POST", "/needs", {"operation_id": new_id(), "name": "x", "unit": "g", "quantity": "1"}),
             ("PUT", "/needs/need", {"version": 1, "name": "x", "unit": "g", "quantity": "1"}), ("DELETE", "/needs/need", None),
+            ("GET", "/records", None), ("GET", "/work", None), ("GET", "/work/x/history", None), ("GET", "/photos/x/full", None),
+            ("POST", "/records", {"op_id": new_id(), "kind": "part", "id": new_id(), "base_version": 0, "set": {"name": "x", "position": 1}}),
+            ("POST", "/photos", photo), ("PUT", "/photos/x", {"op_id": new_id(), "version": 1, "caption": "", "taken_on": ""}), ("DELETE", "/photos/x", None),
         ]
         covered = {(method, route.path) for route in app.routes for method in getattr(route, "methods", ())
                    if getattr(route, "path", "").startswith("/api/projects/{project_id}")}
@@ -501,7 +505,7 @@ class ProjectScenarios(Household):
         before = self.read(project["id"])
         for client, status in ((self.ben, 404), (self.admin, 404), (TestClient(app), 401)):
             for method, path, body in requests:
-                answer = client.request(method, f"/api/projects/{project['id']}{path}", json=body)
+                answer = client.request(method, f"/api/projects/{project['id']}{path}", **(body if body is photo else {"json": body}))
                 self.assertEqual(answer.status_code, status, f"{method} {path}: {answer.text}")
                 self.assertNotIn("private words", answer.text)
             if status == 404:

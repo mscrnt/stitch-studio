@@ -9,6 +9,8 @@ import {
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages from './PatternPages.tsx';
+import Photos from './Photos.tsx';
+import ProgressPanel, { Decisions, TimerChip } from './Progress.tsx';
 import ExportDialog from '../library/ExportDialog.tsx';
 import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
@@ -16,27 +18,30 @@ import { counterName, describeChange, fill, isStandard, type Translate } from '.
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Counter, type Project, type ProjectStatus } from './types.ts';
 import './projects.css';
 
-type Panel = 'pattern' | 'counters' | 'notes' | 'materials';
+type Panel = 'pattern' | 'counters' | 'progress' | 'notes' | 'materials';
 
 const STATUS_TEXT: Record<Exclude<SaveStatus['kind'], 'problem'>, string> = {
   unstored: 'saveUnstored', attention: 'saveAttention', device: 'saveDevice', saving: 'saveBusy', saved: 'saveDone',
 };
 
-function SaveState({ sync, t, onShowNotes, onGone }: { sync: ProjectSync; t: Translate; onShowNotes: () => void; onGone: () => void }) {
+function SaveState({ sync, t, onShow, onGone }: { sync: ProjectSync; t: Translate; onShow: (panel: 'notes' | 'progress') => void; onGone: () => void }) {
   const counters = useSyncExternalStore(sync.counters.subscribe, sync.counters.view);
   const notes = useSyncExternalStore(sync.notes.subscribe, sync.notes.view);
   const place = useSyncExternalStore(sync.place.subscribe, sync.place.view);
-  const status = saveStatus(counters, notes, place);
+  const records = useSyncExternalStore(sync.records.subscribe, sync.records.view);
+  const status = saveStatus(counters, notes, place, records);
   const trouble = status.kind === 'attention' || status.kind === 'problem' || status.kind === 'unstored';
   const gone = status.kind === 'problem' && status.problem === 'not_found';
   // A newer version of the app owns the storage now. Waiting does not help this window.
-  const outdated = status.kind === 'unstored' && [counters, notes, place].some(part => part.storage === 'outdated');
+  const outdated = status.kind === 'unstored' && [counters, notes, place, records].some(part => part.storage === 'outdated');
   return (
     <div className={`save-state ${trouble ? 'save-state--problem' : ''}`} role="status" data-save={status.kind}>
       {trouble ? <CloudOff size={16} /> : status.kind === 'saving' ? <Loader size={16} /> : status.kind === 'device' ? <HardDrive size={16} /> : <Check size={16} />}
+      {status.kind === 'device' && <span className="save-short">{t('saveDeviceShort')}</span>}
       <span>{t(status.kind === 'problem' ? (gone ? 'saveNotFound' : 'saveSignedOut') : outdated ? 'storageOutdated' : STATUS_TEXT[status.kind])}</span>
       {gone && <button type="button" onClick={onGone}>{t('goneShow')}</button>}
-      {status.kind === 'attention' && status.about === 'notes' && <button type="button" onClick={onShowNotes}>{t('projectNotes')}</button>}
+      {status.kind === 'attention' && status.about === 'notes' && <button type="button" onClick={() => onShow('notes')}>{t('projectNotes')}</button>}
+      {status.kind === 'attention' && status.about === 'records' && <button type="button" onClick={() => onShow('progress')}>{t('projectProgress')}</button>}
       {(status.kind === 'device' || (status.kind === 'unstored' && !outdated)) && <button type="button" onClick={sendWaiting}>{t('saveRetryNow')}</button>}
     </div>
   );
@@ -186,6 +191,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const mounted = useRef(true);
   const side = useRef<HTMLElement>(null);
   const notesSection = useRef<HTMLElement>(null);
+  const progressSection = useRef<HTMLElement>(null);
   const { id } = project;
 
   // An answer that was overtaken by a newer one must not bring old details back.
@@ -194,6 +200,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     sync.counters.accept(next.counters);
     sync.notes.accept(readNotes(next.notes));
     sync.place.accept(readPlace(next.position));
+    sync.records.accept(next.records);
     if (mounted.current) setProject(current => (next.version >= current.version ? next : current));
   }, [sync]);
 
@@ -254,17 +261,17 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     setDock(key);
     try { localStorage.setItem(dockKey, key); } catch { /* only a convenience */ }
   };
-  // On a wide screen the notes are always there, but may be scrolled out of sight.
-  const showNotes = () => {
-    setPanel('notes');
-    requestAnimationFrame(() => notesSection.current?.scrollIntoView({ block: 'nearest' }));
+  // On a wide screen these are always there, but may be scrolled out of sight.
+  const show = (next: 'notes' | 'progress') => {
+    setPanel(next);
+    requestAnimationFrame(() => (next === 'notes' ? notesSection : progressSection).current?.scrollIntoView({ block: next === 'notes' ? 'nearest' : 'start' }));
   };
   const hasText = sources.some(item => item.source === 'text');
   const kind = pdf ? 'pdf' : project.revision.sources.some(item => item.source === 'images') ? 'images' : 'text';
   const items = counters.counters?.items ?? [];
   const docked = items.find(item => item.key === dock) ?? items[0];
   const ended = isEnded(project.status);
-  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['counters', t('projectCounters')], ['notes', t('projectNotes')], ['materials', t('materialsTitle')]];
+  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['counters', t('projectCounters')], ['progress', t('projectProgress')], ['notes', t('projectNotes')], ['materials', t('materialsTitle')]];
 
   return (
     <div className={`workbench workbench--${panel}`}>
@@ -286,7 +293,10 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           {[...OPEN_STATUSES, ...ENDED_STATUSES].map(status => <option key={status} value={status}>{t(`project_${status}`)}</option>)}
         </select>
         <button type="button" className="project-icon-button workbench-more" aria-expanded={more} onClick={() => setMore(!more)} aria-label={t('projectMore')} title={t('projectMore')}><MoreHorizontal size={20} /></button>
-        <SaveState sync={sync} t={t} onShowNotes={showNotes} onGone={onGone} />
+        <div className="workbench-state">
+          <SaveState sync={sync} t={t} onShow={show} onGone={onGone} />
+          <TimerChip sync={sync.records} projectId={id} name={project.name} ended={ended} onShow={() => show('progress')} />
+        </div>
       </header>
 
       <div className="workbench-messages">
@@ -301,6 +311,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             </div>
           </div>
         )}
+        <Decisions sync={sync.records} />
         {place.rejected && <p className="project-error" role="alert">{t('placeRefused')} <button type="button" onClick={sync.place.retry}>{t('saveRetryNow')}</button></p>}
         {place.state === 'conflict' && (
           <div className="project-question" role="alert">
@@ -355,6 +366,10 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           <h2>{t('projectCounters')}</h2>
           <CounterPanel projectId={id} sync={sync.counters} view={counters} ended={ended} t={t} />
         </section>
+        <section ref={progressSection} className="workbench-progress" aria-label={t('projectProgress')}>
+          <h2>{t('projectProgress')}</h2>
+          <ProgressPanel projectId={id} name={project.name} sync={sync} ended={ended}><Photos projectId={id} sync={sync.records} /></ProgressPanel>
+        </section>
         <section ref={notesSection} className="workbench-notes" aria-label={t('projectNotes')}>
           <h2>{t('projectNotes')}</h2>
           <NotesPanel sync={sync.notes} t={t} />
@@ -388,16 +403,18 @@ export default function ProjectWorkbench({ projectId, onBack, onOpenPattern }: {
     let current = true;
     setProblem('');
     // Waiting work is read first, so the first thing shown already contains it.
-    const reading = Promise.all([sync.counters.ready, sync.notes.ready, sync.place.ready]);
+    const reading = Promise.all([sync.counters.ready, sync.notes.ready, sync.place.ready, sync.records.ready]);
     Promise.all([openProject(projectId), reading]).then(([{ project: next, local }]: [OpenedProject, unknown]) => {
       if (local) {
         sync.counters.restore(next.counters);
         sync.notes.restore(readNotes(next.notes));
         sync.place.restore(readPlace(next.position));
+        sync.records.restore(next.records);
       } else {
         sync.counters.accept(next.counters);
         sync.notes.accept(readNotes(next.notes));
         sync.place.accept(readPlace(next.position));
+        sync.records.accept(next.records);
       }
       if (current) setProject(next);
     }, (error: unknown) => {
