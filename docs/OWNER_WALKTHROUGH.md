@@ -259,6 +259,14 @@ Installing on Unraid, the `https` address, updates and the way back are in [DEPL
 
 ## Only you can check these
 
+Before physical checks, try an approved chart in a project started on that version.
+Choose a size, move between cells/rows and repeat turns, and add a bookmark or your
+own working step. Counts and timers should not change. Keep the project offline,
+disconnect, move once and reload: the chart and place should return. Reconnect and
+check that place on another browser. A size that cannot keep the current place
+should ask before moving it. **The source** keeps the crop and exact original file
+available for comparison. Existing projects stay on their original versions.
+
 No program can do them, and nobody has done them yet:
 
 - On the iPhone that will be used, at the `https` address: **Share → Add to Home Screen** in Safari. Then sign in, scan a real yarn label with the camera, keep a project offline,

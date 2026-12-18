@@ -77,8 +77,8 @@ ANCHOR = {"source": _one_of("", "pdf", "images", "text"), "asset": lambda value,
 _ORDER = lambda value, name: _number(value, name, -1e12, 1e12)
 # Or a place in the project's approved written pattern (ADR-031): checked with the others in _anchor(). With them it is one
 # group: a request that sets some of these and not the rest sets the rest to nothing, so two places never mix.
-NATIVE = {"native": lambda value, name: value}
-GROUP = (*ANCHOR, "native")
+NATIVE = {"native": lambda value, name: value, "chart": lambda value, name: value}
+GROUP = (*ANCHOR, "native", "chart")
 
 FIELDS = {
     "part": {"name": _words(120), "done": _flag, "position": _ORDER, "removed": _flag},
@@ -89,7 +89,7 @@ FIELDS = {
 }
 NEEDED = {"part": {"name", "position"}, "reminder": {"note", "due_at"}, "work": {"started_at", "ended_at", "source"},
           "cue": {"body", "position"}, "bookmark": {"name", "position", *ANCHOR}}
-BLANK_ANCHOR = {"source": "", "asset": "", "page": 0, "page_offset": 0.0, "zoom": 1.0, "quote": "", "native": ""}
+BLANK_ANCHOR = {"source": "", "asset": "", "page": 0, "page_offset": 0.0, "zoom": 1.0, "quote": "", "native": "", "chart": ""}
 # Marks that Markdown shows differently, and all spacing: the screen and the source arrange both differently.
 _MARKUP = re.compile(r"[*_`#>|\[\]()!~\\\s]+")
 _MOST_PARTS = 2000   # as in PatternText.tsx
@@ -147,6 +147,10 @@ def _anchor(conn, project, values: dict) -> None:
     """
     from app.projects import revisions
 
+    if values["chart"] != "":
+        if values["native"] or values["source"] or values["asset"] or values["quote"] or values["page"]:
+            fail(400, "anchor_unknown", "A chart place names no other file or written place")
+        return
     if values["native"] != "":
         if values["source"] or values["asset"] or values["quote"] or values["page"]:
             fail(400, "anchor_unknown", "A place in the written pattern names no file")
@@ -185,7 +189,8 @@ def _anchor(conn, project, values: dict) -> None:
 def _public(kind: str, row) -> dict:
     from app.native import places
 
-    read = {"removed": lambda: bool(row["removed_at"]), "done": lambda: bool(row["done"]), "native": lambda: places.read(row["native"])}
+    read = {"removed": lambda: bool(row["removed_at"]), "done": lambda: bool(row["done"]), "native": lambda: places.read(row["native"]),
+            "chart": lambda: places.read(row["chart"])}
     return {"id": row["id"], "version": row["version"], **{name: read.get(name, lambda: row[name])() for name in FIELDS[kind]},
             **{name: row[name] for name in ("done_at", "settled_at") if name in row.keys()}}
 
@@ -319,9 +324,12 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
     wanted = {name: FIELDS[kind][name](value, name) for name, value in given.items()}
     if kind in AIDS and wanted.keys() & set(GROUP):
         wanted = {**BLANK_ANCHOR, **wanted}   # the whole place, always: what a request leaves out of it is nothing
-    if kind == "bookmark" and wanted.get("source") == "" and wanted.get("native") == "":
+    if kind == "bookmark" and wanted.get("source") == "" and wanted.get("native") == "" and wanted.get("chart") == "":
         fail(400, "anchor_unknown", "A bookmark is a place in the pattern")
-    content, table = fingerprint(kind, record_id, wanted), TABLES[kind]
+    # Old queued requests and lost answers keep their original fingerprint across
+    # the v22 boundary. The new blank still joins the atomic anchor validation.
+    fingerprint_values = {key: value for key, value in wanted.items() if key != "chart" or "chart" in given}
+    content, table = fingerprint(kind, record_id, fingerprint_values), TABLES[kind]
 
     with database(write=True) as conn:
         project = _own(conn, project_id, current_user)
@@ -339,6 +347,10 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
             from app.native import places
 
             wanted["native"] = places.read(checked_place(conn, project, wanted["native"], kind))
+        if kind in AIDS and "chart" in wanted:
+            from app.projects.service import checked_chart_place
+            from app.charts import places as chart_places
+            wanted["chart"] = chart_places.read(checked_chart_place(conn, project, wanted["chart"], kind))
         current, stamp = _record(conn, project_id, kind, record_id), now()
         if current is None and base != 0:
             fail(409, "record_missing", "This is no longer in the project")
@@ -359,8 +371,9 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
                 fail(409, "too_many_records", f"A project can have {MOST[kind]} of these")
         if changed:
             columns = {name: value for name, value in changed.items() if name != "removed"}
-            if isinstance(columns.get("native"), dict):
-                columns["native"] = json.dumps(columns["native"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            for key in ("native", "chart"):
+                if isinstance(columns.get(key), dict):
+                    columns[key] = json.dumps(columns[key], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
             columns |= {_SINCE[name]: stamp if value and value != "open" else None for name, value in changed.items() if name in _SINCE}
             columns["updated_at"] = stamp
             if current is None:

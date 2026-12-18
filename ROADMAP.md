@@ -4,7 +4,8 @@ Release target: **0.1.0**, with the owner-expanded scope in
 [RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Installation is deferred until the
 versioned release is prepared and reviewed. Earlier dates below are historical
 targets, not completion claims or deadlines for the expanded scope.
-Codex coordinates and reviews; Claude implements. Current
+Codex now implements and reviews the remaining work directly, following the
+owner's takeover instruction; no further Claude assignments. Current
 requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and checkpoints are kept outside the repository.
 
 | Ticket | Priority | Complete vertical slice | Dependencies | Target | State |
@@ -38,9 +39,10 @@ requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and chec
 | ST-101C2 | 0.1.0 slice | Native content through explicit pattern shares, permitted copies/remixes and reviewed Community publishing/adoption with safe source projections | ST-101C1, ST-112 | Before final release | Complete locally: eff34cd; not pushed; exact approved transfer with private notes excluded |
 | ST-101D | 0.1.0 slice | Supported structured colourwork/glyph chart conversion, explicit review and pinned chart reading, source comparison, offline places and permitted transfer | ST-101A/B/C | Before provider/OCR slices and final release | Design reviewed; delivered as D1/D2/D3, all required |
 | ST-101D1 | 0.1.0 slice | Private structured chart conversion, source-linked review, immutable approval, library chart panel, export and recovery | ST-101C2 | Before D2/D3 | Complete locally; independently reviewed and corrected; not pushed; D2/D3 remain |
-| ST-101D2 | 0.1.0 slice | Pinned project chart reading, durable size/row/cell/repeat places, cues/bookmarks, offline and old-window preservation | ST-101D1 | Before D3 | Planned |
+| ST-101D2 | 0.1.0 slice | Pinned project chart reading, durable size/row/cell/repeat places, cues/bookmarks, offline and old-window preservation | ST-101D1 | Before D3 | Complete locally; upgrade/offline/restore and account-switch checks pass; not pushed |
 | ST-101D3 | 0.1.0 slice | Explicit chart sharing, permitted copies/remixes, reviewed Community publication/adoption and source consent | ST-101D2 | Before provider/OCR slices | Planned |
-| ST-102 | 0.1.0 | Configurable local/hosted OpenAI-compatible, OpenAI, Claude and Ollama adapters; usage/cost controls; practical PDF text/OCR and optional AI OCR/vision drafts | ST-101 contract | Before final release | Preflight reviewed; connections/consent/usage safeguards before live adapters; OCR feasibility pending |
+| ST-101E | 0.1.0 slice | Native-first import: uploaded files and permitted websites automatically enter extraction/conversion, source-linked review and an explicitly chosen native revision | ST-101D2/D3 | Before final import acceptance | Owner clarified; native crafting is the primary result, originals remain for comparison |
+| ST-102 | 0.1.0 | Strong pattern importing using text extraction, practical OCR and optional local/hosted OpenAI-compatible, OpenAI, Claude or Ollama assistance where it improves supported imports; usage/cost controls | ST-101 contract | Before final release | Import-only scope; benchmark common formats; consent/usage safeguards before paid imports; OCR feasibility pending |
 | ST-113 | 0.1.0 | Full English UI voice pass: warm, natural and welcoming copy across all screens, with precise consent, costs, warnings and recovery | Remaining 0.1.0 feature screens | Before final walkthrough and owner acceptance | Owner-requested; queued after feature screens stabilize |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
 | ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |

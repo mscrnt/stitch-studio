@@ -9,6 +9,8 @@ import { usePreferences } from './preferences.ts';
 import StepsPanel, { CurrentStep, placeOf, type Locate, type NameNative } from './Steps.tsx';
 import NativeReader, { placeName, startPlace, useNativeIndex } from './NativeReader.tsx';
 import { check, startOf } from './nativeNav.ts';
+import ChartReader, { chartPlaceName, useChartIndexes } from './ChartReader.tsx';
+import { checkChart, firstChartPlace } from './chartNav.ts';
 import { browserWake, WakeLease, type WakeState } from './wake.ts';
 import { useApp } from './app.ts';
 import {
@@ -22,7 +24,7 @@ import ExportDialog from '../library/ExportDialog.tsx';
 import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
 import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
-import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Anchor, type Bookmark, type Counter, type Cue, type NativePlace, type Project, type ProjectStatus } from './types.ts';
+import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Anchor, type Bookmark, type ChartPlace, type Counter, type Cue, type NativePlace, type Project, type ProjectStatus, type ReadingPlace } from './types.ts';
 import './projects.css';
 
 type Panel = 'pattern' | 'steps' | 'counters' | 'progress' | 'notes' | 'materials';
@@ -348,19 +350,59 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   // The approved written pattern of the pinned version (ADR-031), if it has one: read only from its approved bytes.
   const nativeFile = project.revision.native ?? null;
   const { index: nativeIndex, problem: nativeProblem } = useNativeIndex(id, nativeFile?.file, online);
+  const chartFiles = project.revision.charts ?? [];
+  const chartIndexes = useChartIndexes(id, chartFiles, online);
+  const [chartFocus, setChartFocus] = useState<string | null>(null);
+  const chartSaved = place.value?.chart || '';
+  const chartReading = chartFocus !== null || Boolean(chartSaved && chartSaved.view === 'chart');
+  const chartId = chartFocus ?? (chartSaved ? chartSaved.document : chartFiles[0]?.sha256);
+  const chartFile = chartFiles.find(file => file.sha256 === chartId);
   const kept = place.value?.native || '';
-  const reading = Boolean(nativeFile && kept && kept.view === 'native');
+  const reading = !chartReading && Boolean(nativeFile && kept && kept.view === 'native');
   const start = nativeIndex && reading ? startPlace(nativeIndex, kept) : null;
-  const locate: Locate = anchor => placeOf(anchor, sources, textParts, nativeIndex);
-  const nameNative: NameNative = at => placeName(nativeIndex, at, t);
+  const locate: Locate = anchor => placeOf(anchor, sources, textParts, nativeIndex, chartIndexes);
+  const nameNative: NameNative = at => 'row' in at ? chartPlaceName(chartIndexes, at, t) : placeName(nativeIndex, at, t);
+  const chartHidden = (value: ReadingPlace) => {
+    if (!value.chart || !chartIndexes.has(value.chart.document)) return '' as const;
+    const index = chartIndexes.get(value.chart.document);
+    return index === undefined || (index && checkChart(index, value.chart, true)) ? { ...value.chart, view: 'source' as const } : '' as const;
+  };
+  const nativeHidden = (value: ReadingPlace) => value.native && (nativeIndex === undefined || (nativeIndex && check(nativeIndex, value.native, 'position')))
+    ? { ...value.native, view: 'source' as const } : '' as const;
+  const readChartAt = (next: ChartPlace) => {
+    const value = sync.place.view().value, index = chartIndexes.get(next.document);
+    if (value && index && checkChart(index, next, true)) {
+      setChartFocus(next.document);
+      sync.place.edit({ ...value, native: nativeHidden(value), chart: { ...next, view: 'chart' } });
+    }
+  };
+  const openChart = (sha: string) => {
+    setChartFocus(sha);
+    const value = sync.place.view().value, index = chartIndexes.get(sha);
+    if (!value || !index) return;
+    if (value.chart && value.chart.document === sha) {
+      const known = checkChart(index, value.chart, true);
+      if (known) readChartAt(known); // stale content remains visible as stale until the person chooses a new start
+    } else {
+      const size = Array.from({ length: Math.max(index.doc.review.sizes.set.length, 1) }, (_, i) => i)
+        .map(i => firstChartPlace(index, i)).find(Boolean);
+      if (size) readChartAt(size);
+    }
+  };
+  const closeChart = () => {
+    setChartFocus(null);
+    const value = sync.place.view().value;
+    if (value) sync.place.edit({ ...value, chart: chartHidden(value), native: nativeHidden(value) });
+  };
   /** Shows the written pattern or the pattern's pages. Only what is shown changes: the place in it stays as it was. */
   const showNative = (on: boolean) => {
     const value = sync.place.view().value;
     if (!value || !nativeFile) return;
+    setChartFocus(null);
     const current = value.native || null;
     if (on) {
       const first = current ?? (nativeIndex ? startOf(nativeIndex, 0, 'native') : null);
-      if (first) sync.place.edit({ ...value, native: { ...first, view: 'native' } });
+      if (first) sync.place.edit({ ...value, chart: chartHidden(value), native: { ...first, view: 'native' } });
     } else if (current) {
       // A place that is not one in this document is not kept by showing the pages: it could never be read again.
       const known = nativeIndex && check(nativeIndex, current, 'position');
@@ -369,7 +411,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   };
   const readAt = (next: NativePlace) => {
     const value = sync.place.view().value;
-    if (value) sync.place.edit({ ...value, native: { ...next, view: 'native' } });
+    if (value) { setChartFocus(null); sync.place.edit({ ...value, chart: chartHidden(value), native: { ...next, view: 'native' } }); }
   };
   const nativeAt = (anchor: Anchor): NativePlace | null => {
     if (!anchor.native || typeof anchor.native !== 'object') return null;
@@ -388,21 +430,30 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     const value = sync.place.view().value;
     if (!value) return;
     const here = cue && locate(cue) === 'here';
+    if (cue && here && cue.chart) {
+      const index = chartIndexes.get(cue.chart.document), at = index && checkChart(index, cue.chart);
+      if (at) { readChartAt(at); const latest = sync.place.view().value; if (latest) sync.place.edit({ ...latest, cue: cue.id }); }
+      return;
+    }
     const written = cue && here ? nativeAt(cue) : null;
-    if (written) { sync.place.edit({ ...value, cue: cue!.id, native: written }); return; }
-    sync.place.edit({ ...value, cue: cue?.id ?? '', ...(here ? { source: cue.source as 'pdf' | 'images' | 'text', page: cue.page, page_offset: cue.page_offset, zoom: cue.zoom, scroll_y: 0 } : {}) });
+    if (written) { setChartFocus(null); sync.place.edit({ ...value, cue: cue!.id, chart: chartHidden(value), native: written }); return; }
+    if (here) setChartFocus(null);
+    sync.place.edit({ ...value, cue: cue?.id ?? '', ...(here ? { chart: chartHidden(value), native: nativeHidden(value), source: cue.source as 'pdf' | 'images' | 'text', page: cue.page, page_offset: cue.page_offset, zoom: cue.zoom, scroll_y: 0 } : {}) });
     if (here) setJump(count => count + 1);
   };
   const jumpTo = (mark: Bookmark) => {
     const value = sync.place.view().value;
     if (!value || locate(mark) !== 'here') return;
+    if (mark.chart) { readChartAt(mark.chart); if (panel === 'steps') setPanel('pattern'); return; }
     const written = nativeAt(mark);
     if (written) {
-      sync.place.edit({ ...value, native: written });
+      setChartFocus(null);
+      sync.place.edit({ ...value, chart: chartHidden(value), native: written });
       if (panel === 'steps') setPanel('pattern');
       return;
     }
-    sync.place.edit({ ...value, source: mark.source as 'pdf' | 'images' | 'text', page: mark.page, page_offset: mark.page_offset, zoom: mark.zoom, scroll_y: 0 });
+    setChartFocus(null);
+    sync.place.edit({ ...value, chart: chartHidden(value), native: nativeHidden(value), source: mark.source as 'pdf' | 'images' | 'text', page: mark.page, page_offset: mark.page_offset, zoom: mark.zoom, scroll_y: 0 });
     setJump(count => count + 1);
     if (panel === 'steps') setPanel('pattern');
   };
@@ -530,6 +581,9 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           <CurrentStep sync={sync.records} place={sync.place} locate={locate} name={nameNative} scale={stepScale} onScale={chooseScale} onGo={goTo}
             onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />
           <div className="crafting-tools" role="group" aria-label={t('craftingTools')}>
+            {chartFiles.map(file => <button type="button" key={file.sha256} className="project-button" data-project-chart={file.position}
+              aria-pressed={chartReading && chartId === file.sha256} onClick={() => openChart(file.sha256)}>{file.title || fill(t('chartNumbered'), { n: file.position + 1 })}</button>)}
+            {chartReading && <button type="button" className="project-button" data-chart-close onClick={closeChart}>{t('readerShowPages')}</button>}
             {/* Kept while the focus view is open, so that the focus can come back to it. */}
             <button type="button" className="project-button" data-focus-enter hidden={Boolean(focus)} onClick={() => void enterFocus()}><Maximize2 size={16} /> {t('focusEnter')}</button>
             {nativeFile && <button type="button" className="project-button" aria-pressed={reading} disabled={!reading && !kept && !nativeIndex} data-native-toggle={reading ? 'native' : 'source'} onClick={() => showNative(!reading)}>
@@ -544,7 +598,9 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           </div>
         </div>
         {textSource && <TextParts key={textSource.original!.id} projectId={id} source={textSource} onParts={setTextParts} />}
-        {reading ? (
+        {chartReading ? (chartFile ? <ChartReader key={chartFile.sha256} project={id} file={chartFile} index={chartIndexes.get(chartFile.sha256)}
+          saved={chartSaved && chartSaved.document === chartFile.sha256 ? chartSaved : ''} onPlace={readChartAt} t={t} />
+          : <p role="alert" data-chart-unavailable>{t('projectChartUnavailable')}</p>) : reading ? (
           nativeIndex === undefined ? <p className="pattern-none" role="status">{t('readerLoading')}</p>
             : !nativeIndex ? <div className="pattern-none" role="alert" data-native-problem={nativeProblem || 'missing'}>
               <p>{t(`readerProblem_${nativeProblem || 'missing'}`)}</p>
@@ -581,7 +637,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
         </label>
         <section ref={stepsSection} className="workbench-steps" aria-label={t('stepsTitle')}>
           <h2>{t('stepsTitle')}</h2>
-          <StepsPanel sync={sync.records} place={sync.place} sources={sources} native={nativeIndex} locate={locate} name={nameNative} onGo={goTo} onJump={jumpTo} t={t} />
+          <StepsPanel sync={sync.records} place={sync.place} sources={sources} native={nativeIndex} charts={chartIndexes} locate={locate} name={nameNative} onGo={goTo} onJump={jumpTo} t={t} />
         </section>
         <section className="workbench-counters" aria-label={t('projectCounters')}>
           <h2>{t('projectCounters')}</h2>

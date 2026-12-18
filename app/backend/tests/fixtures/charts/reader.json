@@ -1,0 +1,633 @@
+{
+  "schema": "stitch-chart",
+  "version": 1,
+  "profile": {
+    "name": "stitch-chart-extract",
+    "version": 1,
+    "settings_sha256": "992cec4d26ef8130992ac73d30c2d6179a28e200d0c1af331d12b3e59b1dd0c0"
+  },
+  "detection": {
+    "source": {
+      "file_sha256": "c43696fc327c973b74ee1e011240299fe52fe901cd09d6cc09b632edc55ac2b4",
+      "file_size": 1870,
+      "media_type": "application/pdf",
+      "kind": "pdf_vector",
+      "page": 1,
+      "pages": 1,
+      "frame": {
+        "width": 595.28,
+        "height": 841.89,
+        "unit": "pt"
+      },
+      "rotate": 0,
+      "orientation": null,
+      "render": null,
+      "region": [
+        100.0,
+        198.0,
+        332.0,
+        346.0
+      ],
+      "legend_region": [
+        118.0,
+        360.0,
+        320.0,
+        412.0
+      ],
+      "text_layer": true,
+      "scope": "selected_region"
+    },
+    "grid": {
+      "columns": 8,
+      "rows": 6,
+      "x_edges": [
+        119.86,
+        143.82,
+        167.8,
+        191.77,
+        215.74,
+        239.71,
+        263.68,
+        287.65,
+        311.62
+      ],
+      "y_edges": [
+        200.21,
+        224.18,
+        248.16,
+        272.12,
+        296.1,
+        320.07,
+        344.04
+      ],
+      "inferred": 0
+    },
+    "observed": [
+      {
+        "id": "o1",
+        "kind": "fill",
+        "rgb": [
+          245,
+          237,
+          214
+        ],
+        "text": null,
+        "cells": 20,
+        "spread": 0.0
+      },
+      {
+        "id": "o2",
+        "kind": "fill",
+        "rgb": [
+          26,
+          115,
+          120
+        ],
+        "text": null,
+        "cells": 16,
+        "spread": 0.0
+      },
+      {
+        "id": "o3",
+        "kind": "fill",
+        "rgb": [
+          178,
+          76,
+          38
+        ],
+        "text": null,
+        "cells": 12,
+        "spread": 0.0
+      }
+    ],
+    "cells": [
+      [
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2"
+      ],
+      [
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1"
+      ],
+      [
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1"
+      ],
+      [
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2"
+      ],
+      [
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3"
+      ],
+      [
+        "o1",
+        "o3",
+        "o1",
+        "o3",
+        "o1",
+        "o3",
+        "o1",
+        "o3"
+      ]
+    ],
+    "texts": [
+      {
+        "id": "t1",
+        "box": [
+          112.11,
+          210.97,
+          116.0,
+          217.45
+        ],
+        "text": "6",
+        "length": 1,
+        "sha256": "e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683"
+      },
+      {
+        "id": "t2",
+        "box": [
+          316.0,
+          234.97,
+          319.89,
+          241.45
+        ],
+        "text": "5",
+        "length": 1,
+        "sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+      },
+      {
+        "id": "t3",
+        "box": [
+          112.11,
+          258.97,
+          116.0,
+          265.45
+        ],
+        "text": "4",
+        "length": 1,
+        "sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+      },
+      {
+        "id": "t4",
+        "box": [
+          316.0,
+          282.97,
+          319.89,
+          289.45
+        ],
+        "text": "3",
+        "length": 1,
+        "sha256": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+      },
+      {
+        "id": "t5",
+        "box": [
+          112.11,
+          306.97,
+          116.0,
+          313.45
+        ],
+        "text": "2",
+        "length": 1,
+        "sha256": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
+      },
+      {
+        "id": "t6",
+        "box": [
+          316.0,
+          330.97,
+          319.89,
+          337.45
+        ],
+        "text": "1",
+        "length": 1,
+        "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      },
+      {
+        "id": "t7",
+        "box": [
+          136.0,
+          366.54,
+          174.01,
+          374.86
+        ],
+        "text": "A: Cream",
+        "length": 8,
+        "sha256": "bbf5b4d7df61637be0116969b71e0b4bd9efc7479b5c6eacb3297abb95adb928"
+      },
+      {
+        "id": "t8",
+        "box": [
+          136.0,
+          382.54,
+          164.51,
+          390.86
+        ],
+        "text": "B: Teal",
+        "length": 7,
+        "sha256": "a9a076560f7ef34947f64dc3f66e21ca5229681f33ae848c82385bf302b6d950"
+      },
+      {
+        "id": "t9",
+        "box": [
+          136.0,
+          398.54,
+          166.01,
+          406.86
+        ],
+        "text": "C: Rust",
+        "length": 7,
+        "sha256": "debbde52486a275b7ae6a02c4b7fdc0a8fdc5aa0b4e7d137e1eb2f23eed8acb6"
+      }
+    ],
+    "suggestions": {
+      "printed": [
+        {
+          "row": 1,
+          "printed": 6,
+          "at": "left",
+          "text": "t1"
+        },
+        {
+          "row": 2,
+          "printed": 5,
+          "at": "right",
+          "text": "t2"
+        },
+        {
+          "row": 3,
+          "printed": 4,
+          "at": "left",
+          "text": "t3"
+        },
+        {
+          "row": 4,
+          "printed": 3,
+          "at": "right",
+          "text": "t4"
+        },
+        {
+          "row": 5,
+          "printed": 2,
+          "at": "left",
+          "text": "t5"
+        },
+        {
+          "row": 6,
+          "printed": 1,
+          "at": "right",
+          "text": "t6"
+        }
+      ]
+    },
+    "preview": {
+      "sha256": "b899b759cbd785054bd74209814cfc97bc5f5c53166a21635347766e6c711be8",
+      "size": 3110,
+      "width": 484,
+      "height": 309,
+      "media_type": "image/png"
+    }
+  },
+  "review": {
+    "grid": "761bf260393ba954497b6f9a87fb16a31e8351db5ec0feb96e253e673929a29f",
+    "construction": "flat",
+    "craft": "knitting",
+    "terminology": "not_applicable",
+    "title": "Chart A",
+    "title_ref": null,
+    "sizes": {
+      "set": [
+        "S",
+        "M",
+        "L"
+      ],
+      "applies": "all"
+    },
+    "typed": [],
+    "legend": [
+      {
+        "id": "l1",
+        "kind": "colour",
+        "observed": [
+          "o1"
+        ],
+        "label": "t7",
+        "key": "A",
+        "rs": null,
+        "ws": null
+      },
+      {
+        "id": "l2",
+        "kind": "colour",
+        "observed": [
+          "o2"
+        ],
+        "label": "t8",
+        "key": "B",
+        "rs": null,
+        "ws": null
+      },
+      {
+        "id": "l3",
+        "kind": "colour",
+        "observed": [
+          "o3"
+        ],
+        "label": "t9",
+        "key": "C",
+        "rs": null,
+        "ws": null
+      }
+    ],
+    "distinct": [],
+    "merge": [],
+    "rows": [
+      {
+        "row": 1,
+        "printed": 6,
+        "side": "ws",
+        "direction": "left_to_right",
+        "basis": "confirmed",
+        "text": null
+      },
+      {
+        "row": 2,
+        "printed": 5,
+        "side": "rs",
+        "direction": "right_to_left",
+        "basis": "confirmed",
+        "text": null
+      },
+      {
+        "row": 3,
+        "printed": 4,
+        "side": "ws",
+        "direction": "left_to_right",
+        "basis": "confirmed",
+        "text": null
+      },
+      {
+        "row": 4,
+        "printed": 3,
+        "side": "rs",
+        "direction": "right_to_left",
+        "basis": "confirmed",
+        "text": null
+      },
+      {
+        "row": 5,
+        "printed": 2,
+        "side": "ws",
+        "direction": "left_to_right",
+        "basis": "confirmed",
+        "text": null
+      },
+      {
+        "row": 6,
+        "printed": 1,
+        "side": "rs",
+        "direction": "right_to_left",
+        "basis": "confirmed",
+        "text": null
+      }
+    ],
+    "repeats": [
+      {
+        "id": "r1",
+        "axis": "vertical",
+        "columns": [
+          1,
+          8
+        ],
+        "rows": [
+          1,
+          2
+        ],
+        "times": {
+          "per_size": [
+            0,
+            2,
+            null
+          ]
+        },
+        "order": 2,
+        "within": null,
+        "text": "t1"
+      },
+      {
+        "id": "r2",
+        "axis": "horizontal",
+        "columns": [
+          2,
+          3
+        ],
+        "rows": [
+          1,
+          1
+        ],
+        "times": {
+          "count": 3
+        },
+        "order": 1,
+        "within": "r1",
+        "text": "t1"
+      }
+    ],
+    "counts": [],
+    "cells": [],
+    "notes": "",
+    "outdated": 0
+  },
+  "derived": {
+    "cells": [
+      [
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2"
+      ],
+      [
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1"
+      ],
+      [
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1"
+      ],
+      [
+        "o2",
+        "o1",
+        "o1",
+        "o2",
+        "o2",
+        "o1",
+        "o1",
+        "o2"
+      ],
+      [
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3",
+        "o3"
+      ],
+      [
+        "o1",
+        "o3",
+        "o1",
+        "o3",
+        "o1",
+        "o3",
+        "o1",
+        "o3"
+      ]
+    ],
+    "counts": [
+      {
+        "row": 1,
+        "cells": 8,
+        "consumed": null,
+        "produced": null,
+        "why": "colour_placement"
+      },
+      {
+        "row": 2,
+        "cells": 8,
+        "consumed": null,
+        "produced": null,
+        "why": "colour_placement"
+      },
+      {
+        "row": 3,
+        "cells": 8,
+        "consumed": null,
+        "produced": null,
+        "why": "colour_placement"
+      },
+      {
+        "row": 4,
+        "cells": 8,
+        "consumed": null,
+        "produced": null,
+        "why": "colour_placement"
+      },
+      {
+        "row": 5,
+        "cells": 8,
+        "consumed": null,
+        "produced": null,
+        "why": "colour_placement"
+      },
+      {
+        "row": 6,
+        "cells": 8,
+        "consumed": null,
+        "produced": null,
+        "why": "colour_placement"
+      }
+    ],
+    "corrections": []
+  },
+  "diagnostics": [
+    {
+      "code": "repeat_times_unknown",
+      "severity": "advisory",
+      "count": 1,
+      "cells": [],
+      "ref": "r1"
+    },
+    {
+      "code": "stitch_count_unknown",
+      "severity": "advisory",
+      "count": 6,
+      "cells": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          6,
+          1
+        ]
+      ],
+      "ref": null
+    }
+  ],
+  "summary": {
+    "cells": 48,
+    "observations": 3,
+    "unmapped": 0,
+    "unresolved": 0,
+    "corrected": 0,
+    "blocking": 0,
+    "advisory": 2,
+    "approvable": true
+  }
+}

@@ -1395,3 +1395,32 @@ approval refuses unsupported or ambiguous multi-cell symbol semantics; preservin
 them as unresolved source is not conversion. Repeat axes and size alternatives
 are explicit. Carried written/chart components must resolve without unbounded
 indirection and remain referenced while any pinned revision uses them.
+
+## ADR-034: durable places in pinned charts
+
+A chart place names its exact document hash, selected size, drawn row/column and
+the turns of the containing reviewed repeats. It is reading progress only.
+Known zero has no working place; unknown turns remain labelled and bounded at
+999. Absent/no-stitch cells are not working positions. Row navigation follows
+the reviewed numbering and direction; repeat turns use explicit controls rather
+than silently recording completion. A size change that invalidates the place
+asks before choosing a new start. Missing or stale content never jumps elsewhere.
+
+v0022 adds a separate chart JSON value to positions/cues and widens the bookmark
+CHECK through a preserving rebuild. File, written-native and chart anchors form
+one conflict group and cannot mix. Old position requests preserve omitted fields;
+old queued anchor requests retain their operation fingerprints. Checks and writes
+re-read the owning active member and pinned component in the write transaction.
+Project file reads re-check ownership, membership and pin before bytes or 304.
+
+The existing DraftSync/RecordSync, sign-out, restore and library identity rules
+carry chart places. IndexedDB 4→5 preserves all stores, queues, drafts, files and
+running timers, while older windows close their connections and become outdated.
+Kept projects include hash-verified chart JSON, its exact source and source crop;
+missing files cannot be called ready. No parser or provider runs during reading.
+
+Native-first importing remains a required later integration: uploading a file or
+importing a permitted website leads into source-linked conversion/review and the
+native crafting system. Source files are retained for comparison, not treated as
+a completed native conversion. AI is considered only for demonstrated import
+benefits, with the same review, consent and usage controls.

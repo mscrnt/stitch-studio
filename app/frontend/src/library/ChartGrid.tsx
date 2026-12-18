@@ -104,8 +104,8 @@ export default function ChartGrid({ doc, t, marked, selected, onSelect, label }:
     } else if ((event.key === 'Enter' || event.key === ' ') && onSelect) {
       event.preventDefault();
       onSelect(cursor);
-    } else if (event.key === '+' || event.key === '=') setZoom(z => Math.min(SIZES.length - 1, z + 1));
-    else if (event.key === '-') setZoom(z => Math.max(0, z - 1));
+    } else if (event.key === '+' || event.key === '=') { event.preventDefault(); setZoom(z => Math.min(SIZES.length - 1, z + 1)); }
+    else if (event.key === '-') { event.preventDefault(); setZoom(z => Math.max(0, z - 1)); }
   };
   const pick = (event: React.PointerEvent) => {
     const element = box.current;

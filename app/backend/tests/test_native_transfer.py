@@ -208,10 +208,12 @@ class TransferScenarios(StorageCase):
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))
         for name, sql in schema_before.items():   # every other table, index and trigger as it was
-            self.assertEqual(kept[name], sql, name)
+            if name not in ("project_positions", "project_cues", "project_bookmarks"):  # v22 chart places
+                self.assertEqual(kept[name], sql, name)
         self.assertEqual({name for name in schema_after if name in ADDED}, set(ADDED))
         for table in set(before[1]) - {"schema_migrations", "sessions", "pattern_search"}:
-            self.assertEqual(after[table], before[1][table], table)
+            old_columns = before[1][table][0].keys() if before[1][table] else ()
+            self.assertEqual([{key: row[key] for key in old_columns} for row in after[table]], before[1][table], table)
         for table in ADDED:
             self.assertEqual(after[table], [], table)   # nothing was passed on before; nothing is now without being chosen
         self.assertTrue(before[1]["pattern_revision_native"] and before[1]["shares"] and before[1]["community_versions"])
@@ -232,6 +234,12 @@ earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sq
 upgrade.available = lambda: earlier
 import native_scenarios
 from project_scenarios import new_id
+from app.projects import service as projects
+from app.native import places
+def old_position(conn, project_id):
+    row = dict(conn.execute('SELECT source,page,page_offset,scroll_y,zoom,section,cue,native,revision FROM project_positions WHERE project_id=?', (project_id,)).fetchone())
+    return {**row, 'native': places.read(row['native'])}
+projects._position = old_position
 native_scenarios.Native.setUpClass()
 h = native_scenarios.Native()
 recipe, _source, _extraction, draft = h.drafted(terminology='us')

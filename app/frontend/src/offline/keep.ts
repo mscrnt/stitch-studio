@@ -47,6 +47,12 @@ export function filesOf(detail: Project): PinnedFile[] {
   const files = detail.revision.sources.flatMap(({ original, pages }) => [...(original ? [original] : []), ...pages]);
   const native = detail.revision.native;
   for (const file of native ? [native.file, native.source.file] : []) if (file && !files.some(item => item.id === file.id)) files.push(file);
+  for (const chart of detail.revision.charts ?? []) {
+    // Missing source identity is missing content, never a ready offline chart.
+    const source = chart.source ?? { id: `chart-source-${chart.sha256}`, sha256: chart.file_sha256,
+      size: 0, media_type: '', filename: '', available: false };
+    for (const file of [chart.file, chart.preview, source]) if (!files.some(item => item.id === file.id)) files.push(file);
+  }
   return files;
 }
 

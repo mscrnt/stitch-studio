@@ -6,6 +6,11 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Since schema version 22, project reading positions, working steps and bookmarks
+can also name an exact approved chart, size, drawn cell and repeat turns. Existing
+file and written-pattern places are preserved on upgrade and restore. Chart JSON,
+source files and source crops are kept through their pinned revision references.
+
 A ZIP file named `stitch-studio-<UTC time>-<id>.zip`. Every entry is stored without
 compression, so a checker never has to unpack anything that could grow.
 

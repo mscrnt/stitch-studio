@@ -7,9 +7,9 @@
  */
 import { Sync, failure, isFinal, problemOf, same, STORAGE_DELAY, type SaveProblem, type SharedPorts, type StoreProblem, type WorkMessage } from './sync.ts';
 import { aligned, begin, judge, jumped, justSeen, review, SEEN_EVERY, stretch, timeOf, type Moment, type Run, type RunReason } from './timer.ts';
-import { ANCHOR_FIELDS, type Bookmark, type Cue, type NativePlace, type Part, type ProjectRecord, type RecordAnswer, type RecordKind, type Records, type Reminder, type Work } from './types.ts';
+import { ANCHOR_FIELDS, type Bookmark, type ChartPlace, type Cue, type NativePlace, type Part, type ProjectRecord, type RecordAnswer, type RecordKind, type Records, type Reminder, type Work } from './types.ts';
 
-export type Fields = Record<string, string | number | boolean | NativePlace>;
+export type Fields = Record<string, string | number | boolean | NativePlace | ChartPlace>;
 
 export interface RecordChange {
   id: string;
@@ -83,7 +83,7 @@ const WRITABLE: Record<RecordKind, string[]> = {
   part: ['name', 'done', 'position', 'removed'], reminder: ['note', 'due_at', 'state', 'removed'], work: ['started_at', 'ended_at', 'note', 'source', 'removed'],
   cue: ['label', 'body', 'position', 'removed', ...ANCHOR_FIELDS], bookmark: ['name', 'position', 'removed', ...ANCHOR_FIELDS],
 };
-const NOWHERE: Fields = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '', native: '' };
+const NOWHERE: Fields = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '', native: '', chart: '' };
 const START: Record<RecordKind, Fields> = {
   part: { done: false, removed: false, done_at: '' }, reminder: { state: 'open', removed: false, settled_at: '' }, work: { note: '', removed: false },
   cue: { label: '', removed: false, ...NOWHERE }, bookmark: { removed: false, ...NOWHERE },

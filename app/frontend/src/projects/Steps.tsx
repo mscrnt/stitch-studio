@@ -15,15 +15,18 @@ import type { DraftSync } from './sync.ts';
 import { fill, type Translate } from './text.ts';
 import { textPlace } from './anchors.ts';
 import { check, type NativeIndex } from './nativeNav.ts';
-import { ANCHOR_FIELDS, type Anchor, type Bookmark, type Cue, type NativePlace, type PinnedSource, type ReadingPlace } from './types.ts';
+import { checkChart } from './chartNav.ts';
+import type { ChartIndexes } from './ChartReader.tsx';
+import { ANCHOR_FIELDS, type Anchor, type Bookmark, type ChartPlace, type Cue, type NativePlace, type PinnedSource, type ReadingPlace } from './types.ts';
 
-const NOWHERE: Anchor = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '', native: '' };
+const NOWHERE: Anchor = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '', native: '', chart: '' };
+const hasPlace = (anchor: Anchor) => Boolean(anchor.source || anchor.native || anchor.chart);
 const anchorOf = (item: Anchor): Anchor => Object.fromEntries(ANCHOR_FIELDS.map(name => [name, item[name]])) as unknown as Anchor;
 
 export type Where = 'none' | 'here' | 'unavailable' | 'checking';
 export type Locate = (anchor: Anchor) => Where;
 /** What a place in the written pattern is called, such as "Row 7 · size M"; null when it is not one in it. */
-export type NameNative = (place: NativePlace) => string | null;
+export type NameNative = (place: NativePlace | ChartPlace) => string | null;
 
 const nativeOf = (anchor: Anchor): NativePlace | null => (anchor.native && typeof anchor.native === 'object' ? anchor.native : null);
 
@@ -31,7 +34,12 @@ const nativeOf = (anchor: Anchor): NativePlace | null => (anchor.native && typeo
  * Where an anchor is in the sources that this device can show, or why it is not there. Never another source instead.
  * `text`: the parts of the pinned text as this device shows them (see anchors.ts); `undefined` while it reads them.
  */
-export function placeOf(anchor: Anchor, sources: PinnedSource[], text: string[] | null | undefined, native?: NativeIndex | null): Where {
+export function placeOf(anchor: Anchor, sources: PinnedSource[], text: string[] | null | undefined, native?: NativeIndex | null, charts?: ChartIndexes): Where {
+  if (anchor.chart) {
+    if (!charts?.has(anchor.chart.document)) return 'unavailable';
+    const index = charts.get(anchor.chart.document);
+    return index === undefined ? 'checking' : index && checkChart(index, anchor.chart) ? 'here' : 'unavailable';
+  }
   // A place in the written pattern is there only in the very document it was made in (ADR-031); undefined: still reading it.
   const written = nativeOf(anchor);
   if (written) return native === undefined ? 'checking' : check(native, written, 'cue') ? 'here' : 'unavailable';
@@ -44,7 +52,13 @@ export function placeOf(anchor: Anchor, sources: PinnedSource[], text: string[] 
 }
 
 /** The place that is on the screen now, as an anchor. In a text, words that the person selected there go with it. */
-export function currentAnchor(place: ReadingPlace, sources: PinnedSource[], selected = '', native?: NativeIndex | null): Anchor | null {
+export function currentAnchor(place: ReadingPlace, sources: PinnedSource[], selected = '', native?: NativeIndex | null, charts?: ChartIndexes): Anchor | null {
+  if (place.chart && place.chart.view === 'chart') {
+    const index = charts?.get(place.chart.document), known = index && checkChart(index, place.chart, true);
+    if (!known) return null;
+    const { view: _view, ...chart } = known;
+    return { ...NOWHERE, chart };
+  }
   // Reading the written pattern: the place in it, with the words chosen in its step when they are that step's own.
   if (place.native && place.native.view === 'native') {
     if (!native) return null;
@@ -98,6 +112,7 @@ export function useSteps(sync: RecordSync) {
 }
 
 function describePlace(anchor: Anchor, t: Translate, name?: NameNative): string {
+  if (anchor.chart) return name?.(anchor.chart) ?? t('projectChart');
   const written = nativeOf(anchor);
   if (written) {
     const where = name?.(written) ?? t('readerPlace');
@@ -166,10 +181,10 @@ function StepForm({ kind, item, here, name, onSave, onClose, t }: {
   const [body, setBody] = useState(kind === 'cue' ? (item as Cue | null)?.body ?? '' : '');
   const kept = item ? anchorOf(item) : NOWHERE;
   // A bookmark is a place; a step may have one. A new one takes the place on the screen when the person says so.
-  const [placed, setPlaced] = useState<'keep' | 'here' | 'none'>(kind === 'bookmark' && !item ? 'here' : item?.source || (item && nativeOf(item)) ? 'keep' : 'none');
+  const [placed, setPlaced] = useState<'keep' | 'here' | 'none'>(kind === 'bookmark' && !item ? 'here' : item && hasPlace(item) ? 'keep' : 'none');
   const dirty = useDirty([label, body, placed]);
   const anchor = placed === 'here' ? here : placed === 'keep' ? kept : NOWHERE;
-  const missing = kind === 'cue' ? !body.trim() : !label.trim() || !(anchor?.source || (anchor && nativeOf(anchor)));
+  const missing = kind === 'cue' ? !body.trim() : !label.trim() || !(anchor && hasPlace(anchor));
   const id = useId();
   return (
     <FormDialog title={t(item ? (kind === 'cue' ? 'stepEdit' : 'bookmarkEdit') : (kind === 'cue' ? 'stepAdd' : 'bookmarkAdd'))} action={t('save')} t={t} local dirty={dirty}
@@ -181,7 +196,7 @@ function StepForm({ kind, item, here, name, onSave, onClose, t }: {
       </Field>}
       <fieldset className="step-place" aria-describedby={`${id}-where`}>
         <legend>{t('stepPlace')}</legend>
-        {(item?.source || (item && nativeOf(item))) && <label><input type="radio" name={`${id}-place`} checked={placed === 'keep'} onChange={() => setPlaced('keep')} /> {describePlace(kept, t, name)}</label>}
+        {item && hasPlace(item) && <label><input type="radio" name={`${id}-place`} checked={placed === 'keep'} onChange={() => setPlaced('keep')} /> {describePlace(kept, t, name)}</label>}
         <label><input type="radio" name={`${id}-place`} checked={placed === 'here'} disabled={!here} data-step-place-here onChange={() => setPlaced('here')} />
           {here ? `${t('stepPlaceHere')} · ${describePlace(here, t, name)}` : t('stepPlaceHereNone')}</label>
         {kind === 'cue' && <label><input type="radio" name={`${id}-place`} checked={placed === 'none'} onChange={() => setPlaced('none')} /> {t('stepNoPlace')}</label>}
@@ -226,8 +241,8 @@ export function LookupDialog({ onClose }: { onClose: () => void }) {
 
 // ── All steps and bookmarks ──
 
-export default function StepsPanel({ sync, place, sources, native, locate, name, onGo, onJump, t }: {
-  sync: RecordSync; place: DraftSync<ReadingPlace>; sources: PinnedSource[]; native?: NativeIndex | null; locate: Locate; name?: NameNative; onGo: (target: Cue | null) => void; onJump: (target: Bookmark) => void; t: Translate;
+export default function StepsPanel({ sync, place, sources, native, charts, locate, name, onGo, onJump, t }: {
+  sync: RecordSync; place: DraftSync<ReadingPlace>; sources: PinnedSource[]; native?: NativeIndex | null; charts?: ChartIndexes; locate: Locate; name?: NameNative; onGo: (target: Cue | null) => void; onJump: (target: Bookmark) => void; t: Translate;
 }) {
   const { ask } = useQuestions();
   const { cues, bookmarks } = useSteps(sync);
@@ -238,10 +253,10 @@ export default function StepsPanel({ sync, place, sources, native, locate, name,
 
   const open = (kind: 'cue' | 'bookmark', item: Cue | Bookmark | null) => {
     const value = placeView.value;
-    const reading = value?.native && value.native.view === 'native';
+    const reading = (value?.native && value.native.view === 'native') || (value?.chart && value.chart.view === 'chart');
     const selected = reading ? null : textSelection();
-    const here = !value ? null : reading ? currentAnchor(value, sources, nativeSelection(), native)
-      : currentAnchor(selected ? { ...value, source: 'text', page: selected.page } : value, sources, selected?.quote);
+    const here = !value ? null : reading ? currentAnchor(value, sources, nativeSelection(), native, charts)
+      : currentAnchor(selected ? { ...value, source: 'text', page: selected.page } : value, sources, selected?.quote, native, charts);
     setEditing({ kind, item, here });
   };
   const save = (values: Fields) => {
@@ -305,7 +320,7 @@ export default function StepsPanel({ sync, place, sources, native, locate, name,
         ))}
       </ul>
       {!bookmarks.length && <p className="project-hint">{t('bookmarksNone')}</p>}
-      <button type="button" className="project-button" data-bookmark-add disabled={!sources.length && !(placeView.value?.native && native)} onClick={() => open('bookmark', null)}><Plus size={16} /> {t('bookmarkAdd')}</button>
+      <button type="button" className="project-button" data-bookmark-add disabled={!sources.length && !(placeView.value?.native && native) && !placeView.value?.chart} onClick={() => open('bookmark', null)}><Plus size={16} /> {t('bookmarkAdd')}</button>
 
       <details className="steps-keys" data-keys-help>
         <summary>{t('keysTitle')}</summary>

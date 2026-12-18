@@ -208,6 +208,10 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 
 ### Reviewed charts of your own patterns
 
+- Projects can read the approved charts of their pinned version, with saved size, row, cell and repeat turns, source comparison,
+  working steps and bookmarks. Moving through a chart never changes counters or timers. Kept projects include the exact chart and
+  source files; older saved copies ask for a download when those are missing. Existing offline work survives the device upgrade.
+
 - Review the printed row numbers and source-linked stitch counts, and keep repeat directions, bounds and per-size counts visible in
   History. Zero repeats and unknown counts stay distinct. Stitch arithmetic shown for a grid row describes one pass over its cells.
 

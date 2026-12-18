@@ -231,6 +231,16 @@ each with its own approval, and the chart. Approving a written pattern or anothe
 pattern's files makes a version without them. A project stays on the version it was started on. Charts are not passed on with a
 share, a copy or Community.
 
+## Project chart places
+
+Since schema version 22, `reading_position`, working-step and bookmark places may
+also contain `chart`: empty, or `{v:1, document, size, row, column, repeats}`.
+`document` is the exact approved chart SHA256; size is zero-based (0 for one size),
+row/column are one-based as drawn, and repeats are `{id, turn}` in containing order
+with zero-based turns. Reading positions additionally have `view: chart|source`.
+File, written-native and chart bookmark anchors are mutually exclusive. Navigation
+does not imply a counted stitch, a completed repeat or physical pattern testing.
+
 ## Your product suggestions
 
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the

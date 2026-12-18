@@ -74,6 +74,27 @@ Deliver and review smaller slices in this order; all remain part of 0.1.0:
    included merely to offer another option. Vision-capable providers remain
    optional and consented. The owner's practicality condition still applies.
 
+Owner clarification: AI is included only where it improves pattern importing.
+The goal is reliable import of the common written patterns, PDFs, scanned pages
+and supported charts used by knitters and crocheters, with preserved originals
+and reviewable results. There is no general chat or unrelated AI feature in
+this scope. Evaluate import paths against a representative, licensed or invented
+format matrix: knitting/crochet, US/UK wording, multiple sizes, columns, repeats,
+tables, scans and chart legends. Report coverage and failures rather than claiming
+universal recognition. Prefer text-layer extraction and deterministic recognition;
+use OCR or an optional provider where supported-case evidence shows a benefit.
+Consent, usage estimates and budget controls still apply to paid import attempts.
+
+Native-first import is the product goal: uploading a PDF/image/text file or
+importing a permitted website starts reading and conversion automatically.
+Present sizes, materials/gauge, sections, instructions, rows/repeats and supported
+charts in the native system. Preserve originals for source comparison and honest
+recovery; a PDF viewer or extracted-text wrapper is not completion of this goal.
+ST-101E joins the existing extraction, conversion, review and revision services
+into this import flow after D2/D3. Unresolved content stays visible and source-linked
+for review; no guessed instructions or automatic approval. Optional OCR/AI improves
+coverage inside this same flow, rather than becoming a separate general AI tool.
+
 Extraction does not certify semantic completeness. A draft with unresolved
 crafting-critical content cannot become verified instructions just by ticking
 diagnostics. Provider execution is not enabled before metering and budget gates.

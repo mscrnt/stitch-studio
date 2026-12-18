@@ -43,6 +43,13 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+ST-101D2 adds native chart reading inside pinned projects: size, drawn row/cell
+and repeat-turn places, chart working steps/bookmarks, exact source comparison
+and hash-checked offline files. IndexedDB 4→5 keeps earlier queued work and timers;
+older copies missing chart files ask for a download. Focused browser evidence
+includes the actual D1→D2 upgrade, offline reload, recreate and managed restore.
+This remains local development work, absent from the interim published candidate.
+
 | What | Ticket | Evidence | Remaining limit |
 |---|---|---|---|
 | Patterns, labels, yarn, stash, tools, shopping list, photos, imports and statistics belong to one person, also for administrators. Nothing is shared except Community | ST-009C | Backend `test_privacy`: every route that takes the id of something, asked by two other people with real and invented ids; the database refuses the same. Suite `privacy`: three people on every page, after a change of accounts and in six languages. What the app shows administrators of the server's log and of a damaged backup names no pattern, file or search: `test_stitch_foundation`, `test_backups` | Whoever has the data folder or a backup can read everything. Two people cannot have a common stash yet (ST-107) |
@@ -112,7 +119,7 @@ None of this is in the candidate. The [release plan](RELEASE_PLAN.md) says what 
 | ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Built, see [above](#since-that-candidate). Not in the candidate |
 | ST-108 | A list of yarn by barcode that the signed-in people of a server share, with suggestions that an administrator looks at. No such list is in a file, image or test | Built, see [above](#since-that-candidate). Not in the candidate. The catalog starts empty |
 | ST-105 | Checking the email address before open registration lets somebody in, and a forgotten password by email, as an option | Built, see [above](#since-that-candidate). Not in the candidate |
-| ST-101, ST-102 | Checking and converting patterns beside their source, with optional local models | Reading the source text of one's own pattern without any model (ST-101A), written-pattern drafts and their approval (ST-101B) reading an approved written pattern (ST-101C1), passing one on inside a server (ST-101C2) and reviewed charts of a chosen region (ST-101D1) built, see [above](#since-that-candidate). Not in the candidate. Following a chart while working, passing charts on, moving a written pattern between servers, OCR and local models not started |
+| ST-101, ST-102 | Native pattern importing, review and crafting, with optional import assistance | Source extraction, written conversion/review, native written reading/transfer, chart conversion/review and pinned project chart reading built locally. Not in the candidate. Chart transfer, the joined native-first import flow, OCR and optional model-assisted imports remain open |
 
 After that come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
 

@@ -28,7 +28,10 @@ import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
  * would send them without it, so it is closed out in the same way. Nothing is moved or removed by this upgrade either:
  * what it had waiting is sent once by the new app.
  */
-const VERSION = 4;
+// 5: chart places join the same durable drafts/records. Preserve every row;
+// older windows close on versionchange and report outdated instead of reading
+// chart anchors as file anchors. No store, key or queued operation is rewritten.
+const VERSION = 5;
 const STORES = ['meta', 'outbox', 'drafts', 'kept', 'assets', 'records', 'runs'] as const;
 type StoreName = typeof STORES[number];
 const PRIVATE: StoreName[] = ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs'];
@@ -580,7 +583,9 @@ export class DeviceStore {
     const present = new Set((await ask(open('assets').getAllKeys(below(row.user, row.project)))).map(key => (key as string[])[2]));
     // A copy made before written patterns were kept (ADR-031) did not list them: what the project needs now counts too.
     const native = row.detail?.revision?.native;
-    const wanted = new Set([...row.assets, ...(native ? [native.file.id, native.source.file?.id ?? ''] : [])].filter(Boolean));
+    const charts = row.detail?.revision?.charts ?? [];
+    const chartFiles = charts.flatMap(chart => [chart.file.id, chart.preview.id, chart.source?.id ?? `chart-source-${chart.sha256}`]);
+    const wanted = new Set([...row.assets, ...(native ? [native.file.id, native.source.file?.id ?? ''] : []), ...chartFiles].filter(Boolean));
     return { ...row, missing: [...wanted].filter(id => !present.has(id)).length };
   }
 

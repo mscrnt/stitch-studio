@@ -36,6 +36,17 @@ export interface ReadingPlace {
   cue?: string;
   /** Where the person is in the approved written pattern, and whether it is shown (ADR-031). Copies from before do not say; '' is none. */
   native?: NativePlace | '';
+  chart?: ChartPlace | '';
+}
+
+export interface ChartPlace {
+  v: 1; document: string; size: number; row: number; column: number; repeats: { id: string; turn: number }[];
+  view?: 'chart' | 'source';
+}
+export interface ChartFile {
+  position: number; schema: 'stitch-chart'; version: 1; sha256: string; size: number; title: string;
+  page: number | null; file_sha256: string; source_number: number; approved_at: string | null;
+  advisory: number; carried: boolean; file: PinnedFile; preview: PinnedFile; source: PinnedFile | null;
 }
 
 /**
@@ -95,8 +106,9 @@ export interface Anchor {
   source: '' | 'pdf' | 'images' | 'text'; asset: string; page: number; page_offset: number; zoom: number; quote: string;
   /** Or a place in the written pattern, then source is ''. One group with the rest: copies from before do not say. */
   native?: NativePlace | '';
+  chart?: ChartPlace | '';
 }
-export const ANCHOR_FIELDS = ['source', 'asset', 'page', 'page_offset', 'zoom', 'quote', 'native'] as const;
+export const ANCHOR_FIELDS = ['source', 'asset', 'page', 'page_offset', 'zoom', 'quote', 'native', 'chart'] as const;
 /** A working step that the person wrote for themselves. Never part of the pattern, and never checked against it. */
 export interface Cue extends RecordBase, Anchor { label: string; body: string; position: number }
 export interface Bookmark extends RecordBase, Anchor { name: string; position: number }
@@ -134,6 +146,7 @@ export interface Project extends ProjectBase {
     symbols_missing: boolean;
     /** Copies from before do not say. */
     native?: NativeFile | null;
+    charts?: ChartFile[];
   };
   counters: Counters;
   notes: { body: string; revision: number };

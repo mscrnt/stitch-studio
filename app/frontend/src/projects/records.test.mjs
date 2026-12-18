@@ -112,12 +112,12 @@ test('steps go in their order, and a place always travels whole', async () => {
   await settle();
   // Only the page differs, but the server gets the whole place, so it is never half of one place and half of another.
   // A place in the written pattern is part of the same group (ADR-031): it goes too, so the two never mix.
-  assert.deepEqual(Object.keys(server.calls.at(-1).set).sort(), ['asset', 'native', 'page', 'page_offset', 'quote', 'source', 'zoom']);
+  assert.deepEqual(Object.keys(server.calls.at(-1).set).sort(), ['asset', 'chart', 'native', 'page', 'page_offset', 'quote', 'source', 'zoom']);
   assert.equal(server.records.get(first.id).page, 3);
   const written = { v: 1, document: 'a'.repeat(64), size: 0, node: 'row:p1r9:39', range: 0, repeats: [] };
   sync.change('cue', sync.view().cues[1], { native: written, source: '', asset: '', page: 0, quote: '' });
   await settle();
-  assert.deepEqual([Object.keys(server.calls.at(-1).set).sort(), server.calls.at(-1).set.native], [['asset', 'native', 'page', 'page_offset', 'quote', 'source', 'zoom'], written]);
+  assert.deepEqual([Object.keys(server.calls.at(-1).set).sort(), server.calls.at(-1).set.native], [['asset', 'chart', 'native', 'page', 'page_offset', 'quote', 'source', 'zoom'], written]);
   sync.change('cue', sync.view().cues[0], { body: 'Round 1: 6 sc' });
   await settle();
   assert.deepEqual(Object.keys(server.calls.at(-1).set), ['body']);

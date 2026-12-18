@@ -128,9 +128,9 @@ def _notes(conn, project_id: str) -> dict:
 def _position(conn, project_id: str) -> dict:
     from app.native import places
 
-    row = dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, native, revision "
+    row = dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, native, chart, revision "
                             "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
-    return {**row, "native": places.read(row["native"])}
+    return {**row, "native": places.read(row["native"]), "chart": places.read(row["chart"])}
 
 
 def _legacy_tools(conn, project) -> dict | None:
@@ -176,10 +176,33 @@ def _revision(conn, project) -> dict:
     if text:
         sources.append({"source": "text", "original": public(text), "pages": [], **facts["text"]})
     return {**{key: row[key] for key in row.keys() if key != "facts_json"}, "sources": sources, "details": facts.get("details", {}),
-            "symbols_missing": bool(pdf) and _symbols_missing(conn, row, assets, pdf), "native": _native(conn, revision_id, assets, public)}
+            "symbols_missing": bool(pdf) and _symbols_missing(conn, row, assets, pdf), "native": _native(conn, revision_id, assets, public),
+            "charts": _charts(conn, revision_id, assets, public, project["user_id"])}
 
 
 NATIVE_FILE = "native-"   # + its hash: the approved written pattern among the files of a project (ADR-031)
+CHART_FILE, CHART_PREVIEW = "chart-", "chart-preview-"
+
+
+def _charts(conn, revision_id, assets, public, user_id):
+    from app.charts import service as charts
+
+    result = []
+    rows = charts.charts_of(conn, revision_id)
+    if rows:
+        from app.sharing import access
+        access.member_now(conn, {"id": user_id})
+    for row in rows:
+        source = next((asset for asset in assets if asset["role"] in ("pdf", "image", "source", "text")
+                       and asset["sha256"] == row["file_sha256"] and asset["size"] == row["file_size"]
+                       and asset["media_type"] == row["media_type"]), None)
+        def file(prefix, sha, size, name, media):
+            return {"id": prefix + sha, "sha256": sha, "size": size, "filename": name, "media_type": media,
+                    "available": revisions.is_present({"sha256": sha, "size": size})}
+        result.append({**charts.described(row), "file": file(CHART_FILE, row["chart_sha256"], row["chart_size"], "chart.stitch-chart.json", "application/json"),
+                       "preview": file(CHART_PREVIEW, row["preview_sha256"], row["preview_size"], "chart-source.png", "image/png"),
+                       "source": public(source) if source else None})
+    return result
 
 
 def _native(conn, revision_id: str, assets: list[dict], public) -> dict | None:
@@ -275,6 +298,8 @@ def get_project(project_id: str, current_user: dict = Depends(get_current_user))
 def get_project_asset(project_id: str, asset_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     with database() as conn:
         project = _own(conn, project_id, current_user)
+        from app.sharing import access
+        access.member_now(conn, current_user)
         row = conn.execute("SELECT * FROM pattern_revision_assets WHERE id=? AND revision_id=?",
                            (asset_id, project["revision_id"])).fetchone()
         if not row and asset_id.startswith(NATIVE_FILE):   # the approved written pattern of exactly this project's revision
@@ -283,6 +308,13 @@ def get_project_asset(project_id: str, asset_id: str, request: Request, current_
             found = native.native_of(conn, project["revision_id"])
             if found and asset_id == NATIVE_FILE + found["native_sha256"]:
                 row = {"sha256": found["native_sha256"], "size": found["native_size"], "media_type": "application/json"}
+        if not row and asset_id.startswith(CHART_FILE):
+            from app.charts import service as charts
+            for chart in charts.charts_of(conn, project["revision_id"]):
+                if asset_id == CHART_FILE + chart["chart_sha256"]:
+                    row = {"sha256": chart["chart_sha256"], "size": chart["chart_size"], "media_type": "application/json"}
+                elif asset_id == CHART_PREVIEW + chart["preview_sha256"]:
+                    row = {"sha256": chart["preview_sha256"], "size": chart["preview_size"], "media_type": "image/png"}
     if not row:
         fail(404, "asset_not_found", "File not found in this project")
     data = revisions.read_asset(dict(row))
@@ -627,7 +659,7 @@ def remove_counter(project_id: str, key: str, current_user: dict = Depends(get_c
 
 # ── Notes and reading position ───────────────────────────────────────────────
 
-_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": "", "cue": "", "native": ""}}
+_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": "", "cue": "", "native": "", "chart": ""}}
 _STORED = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) if isinstance(value, dict) else value
 
 
@@ -641,7 +673,16 @@ def _save_versioned(table: str, read, project_id: str, data: dict, values: dict,
     if base is not None:
         _integer(base, "base_revision", 0, 2**53)
     with database(write=True) as conn:
-        _own(conn, project_id, user)
+        project = _own(conn, project_id, user)
+        if table == "project_positions":
+            from app.sharing import access
+            from app.native import places
+            access.member_now(conn, user)
+            values = dict(values)
+            if "native" in values:
+                values["native"] = places.read(checked_place(conn, project, values["native"], "position"))
+            if "chart" in values:
+                values["chart"] = places.read(checked_chart_place(conn, project, values["chart"], "position"))
         current = read(conn, project_id)
         if all(current[key] == value for key, value in values.items()):
             return current   # already saved, for example by a retry whose answer was lost
@@ -662,14 +703,9 @@ def save_notes(project_id: str, data: dict = Body(...), current_user: dict = Dep
 def save_position(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     from app.native import places
 
-    _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section", "cue", "native"})
+    _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section", "cue", "native", "chart"})
     if data.get("source", "") not in ("", "pdf", "images", "text"):
         fail(400, "invalid_request", "source must be pdf, images or text")
-    native = {}
-    if "native" in data:   # one value: an earlier app does not send it, and leaves it as it is
-        with database() as conn:
-            project = _own(conn, project_id, current_user)
-            native = {"native": places.read(checked_place(conn, project, data["native"], "position"))}
     return _save_versioned("project_positions", _position, project_id, data, {
         "source": data.get("source", ""),
         "page": _integer(data.get("page", 0), "page", 0, 9999),
@@ -680,7 +716,7 @@ def save_position(project_id: str, data: dict = Body(...), current_user: dict = 
         # The working step that the person is on: only its id, so a step that was removed since is simply not there.
         # A window of an earlier version does not send it, and leaves it as it is.
         **({"cue": "" if data["cue"] == "" else _identifier(data["cue"], "cue")} if "cue" in data else {}),
-        **native,
+        **{key: data[key] for key in ("native", "chart") if key in data},
     }, current_user)
 
 
@@ -694,3 +730,14 @@ def checked_place(conn, project, value, kind: str) -> str:
         if error.code in ("native_unsupported", "native_damaged"):
             fail(409, "native_unavailable", "This project's written pattern cannot be read, so no place can be set in it")
         fail(400, error.code, "That place is not in this project's written pattern")
+
+
+def checked_chart_place(conn, project, value, kind):
+    from app.charts import places
+    try:
+        document = places.document_of(conn, project["revision_id"], value.get("document")) if isinstance(value, dict) and isinstance(value.get("document"), str) else None
+        return places.check(document, value, kind)
+    except places.Invalid as error:
+        if str(error) in ("chart_unsupported", "chart_damaged"):
+            fail(409, "chart_unavailable", "This project's chart cannot be read right now")
+        fail(400, str(error), "That place is not in this project's approved chart")
