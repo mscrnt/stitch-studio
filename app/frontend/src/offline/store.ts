@@ -20,7 +20,12 @@ import { review, type Run, type RunReason } from '../projects/timer.ts';
 import type { Project } from '../projects/types.ts';
 import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
 
-const VERSION = 2;
+/**
+ * 3: working steps and bookmarks are records too (ADR-026). An app from before would not know them, so it may not read
+ * this store any more: the upgrade closes its connection, and it then says that the app was updated in another window.
+ * Nothing is moved or removed by the upgrade.
+ */
+const VERSION = 3;
 const STORES = ['meta', 'outbox', 'drafts', 'kept', 'assets', 'records', 'runs'] as const;
 type StoreName = typeof STORES[number];
 const PRIVATE: StoreName[] = ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs'];

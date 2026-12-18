@@ -193,3 +193,78 @@
   .workbench-state { min-height: 54px; }   /* three lines, also when the text now has fewer */
   .timer-word { display: none; }
 }
+
+/* Working steps, keys, screen lock and the focus view (ADR-026). The bar keeps its height while things are saved. */
+.crafting-bar { display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--card-bg); }
+.crafting-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.crafting-tools .project-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; font-size: 14px; }
+.crafting-tools .project-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.crafting-tools .project-button[hidden] { display: none; }
+.current-step { --step-scale: 1; display: grid; gap: 4px; }
+.current-step--empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-secondary); }
+.current-step--empty p { margin: 0; }
+.current-step-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.current-step-count { min-width: 6em; font-weight: 600; text-align: center; }
+.current-step-size { display: inline-flex; margin-left: auto; }
+.current-step-body { display: grid; gap: 2px; max-height: 28vh; overflow-y: auto; }
+.current-step-kind { color: var(--text-secondary); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.current-step-label { font-size: calc(16px * var(--step-scale)); }
+.current-step-text { margin: 0; font-size: calc(22px * var(--step-scale)); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.current-step-text--none { color: var(--text-secondary); font-size: 16px; }
+.current-step-place { color: var(--text-secondary); }
+.pattern-part--marked { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pattern-page.pattern-part--marked { outline-offset: -3px; }
+
+.steps-panel { display: grid; gap: 10px; }
+.steps-heading { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 15px; }
+.steps-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.steps-item { display: flex; align-items: stretch; gap: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); }
+.steps-item--chosen { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.steps-item-main { display: grid; flex: 1; min-width: 0; min-height: 44px; gap: 2px; padding: 8px 10px; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.steps-item-main span, .steps-item-main small { overflow-wrap: anywhere; }
+.steps-item-main small { color: var(--text-secondary); }
+.steps-item-main:disabled { cursor: default; opacity: .75; }
+.steps-item-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.step-place { display: grid; gap: 4px; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.step-place label { display: flex; align-items: center; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
+.step-place small { color: var(--text-secondary); }
+.lookup-dialog { max-width: 760px; }
+.lookup-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lookup-table th, .lookup-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.lookup-warning { color: var(--danger, #9a3412); }
+.lookup-source { font-size: 13px; }
+
+.focus-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--card-bg); font-weight: 600; }
+.workbench--focus {
+  position: fixed; z-index: 2000; inset: 0; display: flex; flex-direction: column; height: 100dvh;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); background: var(--bg-primary, var(--card-bg));
+}
+.workbench--focus > :is(.workbench-head, .workbench-messages, .workbench-tabs, .workbench-side) { display: none; }
+.workbench--focus .workbench-pattern { display: flex; flex: 1; min-height: 0; }
+.workbench--focus .workbench-dock { display: block; flex: none; padding: 6px 10px 10px; border-top: 1px solid var(--border); background: var(--card-bg); }
+.workbench--focus .workbench-dock .counter { padding: 0; border: 0; background: none; }
+
+/* The shared success colour is too pale for text on its own background: the words take the text colour. */
+.menu-preferences .status-success { color: var(--text-primary); }
+.menu-preferences-list { display: grid; gap: 4px; margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.menu-preference { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
+.menu-preference small { color: var(--text-secondary); }
+.menu-preference--scale select { min-height: 44px; margin-left: auto; }
+.form-why { margin: 0 16px; color: var(--text-secondary); }
+
+@media (max-width: 899px) {
+  .workbench--steps .workbench-steps { display: block; }
+  .workbench--steps .workbench-section { display: none; }
+  .crafting-bar { padding: 6px 8px; }
+  .current-step-text { font-size: calc(19px * var(--step-scale)); }
+  .current-step-body { max-height: 22vh; }
+}
+@media (max-width: 899px) and (max-height: 480px) {
+  .crafting-tools { display: none; }
+  .current-step-body { max-height: 30vh; }
+}
+.steps-keys summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.steps-keys dl { display: grid; gap: 4px; margin: 0; }
+.steps-keys dl div { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 8px; }
+.steps-keys dt { font-family: ui-monospace, monospace; }
+.steps-keys dd { margin: 0; }

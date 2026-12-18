@@ -74,6 +74,31 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
   Database version 13. Your social export has your blocks and reports.
 - `scripts/smoke_compose.py --suite moderation`.
 
+### While you crochet
+
+- **Working steps** in every project: your own words, in your order, each with a place in the pattern that you choose, or none. The chosen step
+  is shown large above the pattern, its page is highlighted, and **Next step** and **Previous step** go there. Moving between steps never
+  counts anything. Steps are yours only, are never read from the pattern, and point only at the version of the pattern that the project keeps:
+  if that file is gone, the step says its place is not available and does not jump elsewhere.
+- **Bookmarks** take you back to a page. The chosen step, the page and the step's text size come back after a reload, without a connection,
+  and with **Continue**.
+- In a pattern that is text, a step or bookmark can keep words that you select. Its place is that paragraph, and the words have to be in it:
+  the same words further down are another place. Until the text is there, the place says that it is being looked for, and a place that
+  this device cannot find is shown as not available, never guessed.
+- **Keys** for each project, when you turn them on: Space, the up and down arrows, + and − count the chosen counter, Page Up and Page Down go
+  between steps, which is also what most page turners and presentation remotes send. The list is under **Working steps**. Keys held down, typing,
+  dialogs and menus count nothing.
+- **Focus view** shows only the pattern, the step and one counter, full screen where the browser allows it.
+- **Keep screen on** while a project is open, if you ask for it and the browser can. It is given back when you leave.
+- **Stitch abbreviations**: US and UK terms side by side, with a warning where the same letters mean different stitches. It works without a
+  connection and never changes your pattern.
+- **Home** shows your own shopping list. **Settings → Menu and reading** hides sections that you do not use from your menu, and sets the size
+  of working steps, on a phone as well; this changes only what you see, not what you may open.
+- A browser window that still has the app from before stops storing when another window updates, and says so: nothing that waits to be
+  sent is moved, removed or sent twice.
+- The shopping list says what is missing before you save an entry.
+- `scripts/smoke_compose.py --suite crafting`, which can begin on an older image.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

@@ -1002,3 +1002,56 @@ in the design update. Managed restore preserves lineage, review decisions,
 permissions and media, excludes sign-ins as before and applies expiry before
 serving review evidence. No curator approval is a claim of legal verification,
 physical testing or owner release acceptance. No public deployment is implied.
+
+## ADR-026: private working cues and device-safe crafting controls
+
+ST-009B closes the remaining original workbench/Home/navigation requirements
+after ST-112. Working cues and bookmarks belong to an owner and project pinned
+to an immutable pattern revision. They are personal working aids, never edits
+to original instructions or automatically verified conversion. User-written
+steps and explicitly chosen source text/page anchors work without an AI service;
+general written/chart conversion remains ST-101/102. Source anchors are validated
+against the project's pinned assets. A later source change cannot silently move
+a cue to another pattern. Unavailable/stale anchors are shown honestly.
+
+Large current-step text, next/previous, cue highlighting, adjustable reading size,
+bookmarks and a focus/full-screen crafting view coexist with current counters,
+notes, records and timers. Changing a step or bookmark never implicitly changes
+counts, marks work complete, edits the source or advances another project. Reuse
+the existing reading-place representation and offline durability/operation IDs
+and conflict machinery. Cues/bookmarks are durable on the device before success
+is shown, replay safely, reconcile field conflicts and remain part of unsent
+work, sign-out decisions, restore handling, export and project cleanup. Do not
+invent a second authority or silently clear existing outboxes/timers on upgrade.
+
+Keyboard counting targets an explicitly visible selected counter in the active
+crafting region, through the same durable counter service as taps. Ignore repeat
+and composition events, text-editing and other interactive controls, dialogs,
+menus, background windows and ended/replaced visits. Plain keyboard/HID events
+support an already paired remote; the app does not scan or pair Bluetooth devices.
+Optional wake lock uses capability detection and explicit opt-in, with a truthful
+unavailable/refused state. Release on hidden/left/ended/account-changed views.
+Reacquisition requires the same still-current explicit intent and capability;
+no background or cross-account lease. A viewport focus view is a valid fallback
+when browser full screen is unavailable, labelled accurately and easy to exit.
+
+Home shows only the current person's shopping and project data; the obsolete
+shared-household shopping wording no longer applies. Menu visibility is a
+per-user preference, never permission, and cannot reveal feature-disabled or
+role-restricted functionality. Home and Settings remain reachable, defaults can
+be restored, and current project recovery remains accessible. Persist preferences
+with a versioned owner-scoped contract and a correctly scoped cached view;
+routine navigation saves must not overwrite menu choices. Specify whether
+preference editing queues offline or clearly requires a connection before edit.
+Private project reading/cues/bookmarks/counting must continue offline regardless.
+
+The local stitch abbreviation reference labels US/UK terminology and documents
+its factual sources; it never silently converts a pattern or assumes a symbol's
+meaning. Six-language controls and phone/tablet/desktop layouts use the current
+dialog/contrast/touch foundation. Preserve stable counter targets during saves
+and timer updates. New server/device migrations and read/write contracts must
+be concrete in the first design update, with active-owner/Visit/library checks,
+bounded data and historical row/version preservation. A necessary CHECK rebuild
+must be proposed explicitly and preserve existing rows/sequences/triggers; old
+migration files remain untouched. Final real-device/remote/wake-lock validation
+remains an owner/device gate, not inferred from synthetic browser events.

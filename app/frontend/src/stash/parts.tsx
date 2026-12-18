@@ -52,13 +52,15 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   return <label className="project-field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
 
-export function AmountInput({ label, value, unit, onChange, t, hint, autoFocus }: {
+export function AmountInput({ label, value, unit, onChange, t, hint, autoFocus, invalid = false, required = false }: {
   label: string; value: string; unit?: Unit; onChange: (value: string) => void; t: Translate; hint?: string; autoFocus?: boolean;
+  /** Shown as wrong, with the hint saying why. */
+  invalid?: boolean; required?: boolean;
 }) {
   return (
     <Field label={unit ? `${label} (${t(`unit_${unit}`)})` : label} hint={hint}>
       <input inputMode={unit === 'each' ? 'numeric' : 'decimal'} autoComplete="off" maxLength={14} value={value} autoFocus={autoFocus}
-        onChange={event => onChange(event.target.value)} />
+        aria-invalid={invalid || undefined} aria-required={required || undefined} onChange={event => onChange(event.target.value)} />
     </Field>
   );
 }
@@ -88,7 +90,9 @@ export function BasisSelect({ value, onChange, t }: { value: Basis; onChange: (b
  * A dialog with one form. While nobody knows whether a change arrived, its fields stay as they were sent, because
  * only the same change again is sure to count once. `dirty`: something was typed or chosen that closing would lose.
  */
-export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, wide = false, done = false, local = false, onSubmit, onClose, children, footer }: {
+export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, why = '', wide = false, done = false, local = false, onSubmit, onClose, children, footer }: {
+  /** Why the main button cannot be pressed yet, said beside it rather than left to a grey button. */
+  why?: string;
   /** There is nothing to cancel any more, although there is still a button to press. */
   done?: boolean;
   /** It is stored in this browser first, so it needs no connection. */
@@ -115,10 +119,12 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
         </header>
         <fieldset className="stash-fieldset" disabled={busy || unsure}><div className="project-dialog-body stash-fields">{children}</div></fieldset>
         {(error || (!online && !local)) && <p className="project-error stash-dialog-error" role="alert">{error || t('stockNeedsConnection')}</p>}
+        {disabled && why && <p className="form-why" id={`${id}-why`} role="status" data-form-why>{why}</p>}
         <footer>
           {footer}
           <button type="button" className="project-button" onClick={request} disabled={busy}>{t(onSubmit && !done ? 'cancel' : 'close')}</button>
-          {onSubmit && <button type="submit" className="project-button project-button--main" disabled={busy || disabled || (!online && !local)}>{unsure ? t('saveRetryNow') : action}</button>}
+          {onSubmit && <button type="submit" className="project-button project-button--main" disabled={busy || disabled || (!online && !local)}
+            aria-describedby={disabled && why ? `${id}-why` : undefined}>{unsure ? t('saveRetryNow') : action}</button>}
         </footer>
       </form>
     </div>,

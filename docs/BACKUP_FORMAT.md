@@ -26,6 +26,9 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 15 it has each person's working steps and project bookmarks, the step that a project was last at, and each person's menu and
+reading-size preferences. A backup from before has none of them: nobody has steps or bookmarks, and every menu shows everything.
+
 Since schema version 14 it has remixes with everything they were made from, submissions to Community with each round that was sent and its files,
 and the files of Community versions that are a PDF or pictures. What was not published and whose 90 days are over when a restored backup starts is
 forgotten then, as it would have been. A backup from before has no remix and no submission; its Community starters get their rights at the first start.

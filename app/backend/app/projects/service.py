@@ -126,7 +126,7 @@ def _notes(conn, project_id: str) -> dict:
 
 
 def _position(conn, project_id: str) -> dict:
-    return dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, revision "
+    return dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
                              "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
 
 
@@ -576,7 +576,7 @@ def remove_counter(project_id: str, key: str, current_user: dict = Depends(get_c
 
 # ── Notes and reading position ───────────────────────────────────────────────
 
-_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": ""}}
+_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": "", "cue": ""}}
 
 
 def _save_versioned(table: str, read, project_id: str, data: dict, values: dict, user: dict) -> dict:
@@ -608,7 +608,7 @@ def save_notes(project_id: str, data: dict = Body(...), current_user: dict = Dep
 
 
 def save_position(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section"})
+    _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section", "cue"})
     if data.get("source", "") not in ("", "pdf", "images", "text"):
         fail(400, "invalid_request", "source must be pdf, images or text")
     return _save_versioned("project_positions", _position, project_id, data, {
@@ -618,4 +618,7 @@ def save_position(project_id: str, data: dict = Body(...), current_user: dict = 
         "scroll_y": _integer(data.get("scroll_y", 0), "scroll_y", 0, 2**31),
         "zoom": round(_number(data.get("zoom", 1), "zoom", 0.5, 4), 3),
         "section": _text(data.get("section", ""), "section", 120),
+        # The working step that the person is on: only its id, so a step that was removed since is simply not there.
+        # A window of an earlier version does not send it, and leaves it as it is.
+        **({"cue": "" if data["cue"] == "" else _identifier(data["cue"], "cue")} if "cue" in data else {}),
     }, current_user)

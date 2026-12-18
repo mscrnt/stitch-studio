@@ -361,10 +361,14 @@ export function describeRecord(kind: RecordKind, of: Fields, t: Translate, langu
   const removed = of.removed && t('recordRemoved');
   if (kind === 'part') return [of.name, t(of.done ? 'partIsDone' : 'partIsOpen'), removed].filter(Boolean).join(' · ');
   if (kind === 'reminder') return [of.note, formatTime(String(of.due_at), language), t(`reminder_${of.state}`), removed].filter(Boolean).join(' · ');
+  if (kind === 'cue' || kind === 'bookmark') {
+    const place = of.source ? fill(t(of.source === 'text' ? 'stepPlaceText' : 'stepPlacePage'), { n: Number(of.page) + 1 }) : t('stepNoPlace');
+    return [t(kind === 'cue' ? 'stepOwn' : 'bookmarkOwn'), of.label || of.name, of.body, place, removed].filter(Boolean).join(' · ');
+  }
   return [`${formatTime(String(of.started_at), language)} – ${formatTime(String(of.ended_at), language, String(of.started_at))}`, of.note, removed].filter(Boolean).join(' · ');
 }
 
-const REFUSALS = ['stale', 'record_missing', 'too_many_records', 'work_in_future', 'work_backwards', 'work_too_long'];
+const REFUSALS = ['stale', 'record_missing', 'too_many_records', 'work_in_future', 'work_backwards', 'work_too_long', 'anchor_unknown', 'anchor_unavailable'];
 
 export function Decisions({ sync }: { sync: RecordSync }) {
   const { t, language } = useApp();

@@ -506,7 +506,8 @@ async function main() {
       await page.reload();
       await bar(page, 'cannot be read').waitFor();
       const keys = await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_project_v1') || key === 'unrelated').sort());
-      assert.deepEqual(keys.filter(key => !key.endsWith(':dock')), [`${prefix}:count:damaged-00001`, `stitch_project_v1:somebody-else:${ids.Green}:count:foreign-00001`, 'unrelated'].sort());
+      // Settings of this device's display live beside them, so that signing out forgets them too; the takeover leaves them alone.
+      assert.deepEqual(keys.filter(key => !/:(?:dock|keys|step-size)$|:preferences:/.test(key)), [`${prefix}:count:damaged-00001`, `stitch_project_v1:somebody-else:${ids.Green}:count:foreign-00001`, 'unrelated'].sort());
       const { outbox, drafts } = await stored(page);
       assert.deepEqual(outbox.sort((a, b) => a.order - b.order).map(row => row.id), old.map(item => item.id));
       assert.equal(drafts[0].value, 'Green: from the old version');
@@ -1338,13 +1339,19 @@ async function main() {
       assertLedger(ids.Blue);
       assertLedger(ids.Green);
 
-      // A later version also changes the database while this window still has it open.
+      // A later version also changes the database while this window still has it open: one past the version of now.
       await page.evaluate(() => new Promise((resolve, reject) => {
-        const request = indexedDB.open('stitch-studio', 3);
-        request.onupgradeneeded = () => undefined;
-        request.onsuccess = () => { request.result.close(); resolve(); };
-        request.onerror = () => reject(request.error);
-        request.onblocked = () => reject(new Error('the open window blocks the upgrade'));
+        const now = indexedDB.open('stitch-studio');
+        now.onerror = () => reject(now.error);
+        now.onsuccess = () => {
+          const next = now.result.version + 1;
+          now.result.close();
+          const request = indexedDB.open('stitch-studio', next);
+          request.onupgradeneeded = () => undefined;
+          request.onsuccess = () => { request.result.close(); resolve(); };
+          request.onerror = () => reject(request.error);
+          request.onblocked = () => reject(new Error('the open window blocks the upgrade'));
+        };
       }));
       proxy.log.length = 0;
       await press(second, 'round', 'add one');

@@ -7,7 +7,7 @@
  */
 import { Sync, failure, isFinal, problemOf, same, STORAGE_DELAY, type SaveProblem, type SharedPorts, type StoreProblem, type WorkMessage } from './sync.ts';
 import { aligned, begin, judge, jumped, justSeen, review, SEEN_EVERY, stretch, timeOf, type Moment, type Run, type RunReason } from './timer.ts';
-import type { Part, ProjectRecord, RecordAnswer, RecordKind, Records, Reminder, Work } from './types.ts';
+import { ANCHOR_FIELDS, type Bookmark, type Cue, type Part, type ProjectRecord, type RecordAnswer, type RecordKind, type Records, type Reminder, type Work } from './types.ts';
 
 export type Fields = Record<string, string | number | boolean>;
 
@@ -58,6 +58,8 @@ export interface RecordView {
   records: Records | null;
   parts: Waiting<Part>[];
   reminders: Waiting<Reminder>[];
+  cues: Waiting<Cue>[];
+  bookmarks: Waiting<Bookmark>[];
   work: Waiting<Work>[];
   /** Work that the server does not have yet. It is not in the total. */
   waitingSeconds: number;
@@ -79,10 +81,15 @@ export interface RecordPorts extends SharedPorts {
 
 const WRITABLE: Record<RecordKind, string[]> = {
   part: ['name', 'done', 'position', 'removed'], reminder: ['note', 'due_at', 'state', 'removed'], work: ['started_at', 'ended_at', 'note', 'source', 'removed'],
+  cue: ['label', 'body', 'position', 'removed', ...ANCHOR_FIELDS], bookmark: ['name', 'position', 'removed', ...ANCHOR_FIELDS],
 };
+const NOWHERE: Fields = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '' };
 const START: Record<RecordKind, Fields> = {
   part: { done: false, removed: false, done_at: '' }, reminder: { state: 'open', removed: false, settled_at: '' }, work: { note: '', removed: false },
+  cue: { label: '', removed: false, ...NOWHERE }, bookmark: { removed: false, ...NOWHERE },
 };
+/** A place is one thing: when any part of it changes, all of it is sent, so a place is never half of one and half of another. */
+const WHOLE: Partial<Record<RecordKind, readonly string[]>> = { cue: ANCHOR_FIELDS, bookmark: ANCHOR_FIELDS };
 
 const pick = (from: object, names: string[]): Fields =>
   Object.fromEntries(names.filter(name => name in from).map(name => [name, (from as Fields)[name]!]));
@@ -133,10 +140,11 @@ const SORTED = {
   part: (a: Part, b: Part) => a.position - b.position,
   reminder: (a: Reminder, b: Reminder) => a.due_at.localeCompare(b.due_at),
   work: (a: Work, b: Work) => b.started_at.localeCompare(a.started_at),
+  placed: (a: Cue | Bookmark, b: Cue | Bookmark) => a.position - b.position,
 };
 
 /** The records once these changes are applied. What waits for a decision is left out: until then the server's version holds. */
-export function projectRecords(records: Partial<Pick<Records, 'parts' | 'reminders' | 'work'>> | null, changes: RecordChange[]) {
+export function projectRecords(records: Partial<Pick<Records, 'parts' | 'reminders' | 'work' | 'cues' | 'bookmarks'>> | null, changes: RecordChange[]) {
   const held = new Set(changes.filter(row => row.refused).map(row => row.record));
   const apply = <T extends ProjectRecord>(kind: RecordKind, items: T[]): Waiting<T>[] => {
     const found = new Map<string, Waiting<T>>(items.map(item => [item.id, item]));
@@ -151,6 +159,8 @@ export function projectRecords(records: Partial<Pick<Records, 'parts' | 'reminde
     parts: apply<Part>('part', records?.parts ?? []).sort(SORTED.part),
     reminders: apply<Reminder>('reminder', records?.reminders ?? []).sort(SORTED.reminder),
     work: apply<Work>('work', records?.work ?? []).sort(SORTED.work),
+    cues: apply<Cue>('cue', records?.cues ?? []).sort(SORTED.placed),
+    bookmarks: apply<Bookmark>('bookmark', records?.bookmarks ?? []).sort(SORTED.placed),
   };
 }
 
@@ -184,11 +194,11 @@ export class RecordSync extends Sync<RecordView> {
 
   protected render(): RecordView {
     const changes = [...this.#state.changes, ...this.#loose];
-    const { parts, reminders, work } = projectRecords(this.#server, changes);
+    const { parts, reminders, work, cues, bookmarks } = projectRecords(this.#server, changes);
     const known = new Set(this.#server?.work.map(item => item.id));
     const decisions = decisionsOf(changes);
     return {
-      records: this.#server, parts, reminders, work,
+      records: this.#server, parts, reminders, work, cues, bookmarks,
       waitingSeconds: work.filter(item => item.waiting && !item.removed && !known.has(item.id)).reduce((sum, item) => sum + seconds(item), 0),
       run: this.#state.run, waiting: changes.filter(row => !decisions.some(item => item.record === row.record)).length, decisions,
       unstored: this.#loose.length > 0, problem: this.problem, storage: this.unwritten ?? this.storage,
@@ -238,6 +248,8 @@ export class RecordSync extends Sync<RecordView> {
   change(kind: RecordKind, item: ProjectRecord, set: Fields): void {
     const changed = Object.fromEntries(Object.entries(set).filter(([name, value]) => !same((item as unknown as Fields)[name], value)));
     if (!Object.keys(changed).length) return;
+    const whole = WHOLE[kind];
+    if (whole?.some(name => name in changed)) for (const name of whole) changed[name] ??= (item as unknown as Fields)[name] ?? NOWHERE[name]!;
     this.#put({ kind, record: item.id, set: changed, was: pick(item, Object.keys(changed)), full: { ...pick(item, WRITABLE[kind]), ...changed }, base: item.version });
   }
 

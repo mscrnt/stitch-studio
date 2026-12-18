@@ -1,7 +1,7 @@
 """Routes for project instances and pattern revisions."""
 from fastapi import APIRouter
 
-from app.projects import photos, records, service
+from app.projects import photos, preferences, records, service
 
 router = APIRouter()
 
@@ -27,5 +27,7 @@ router.add_api_route("/api/projects/{project_id}/photos/{photo_id}", photos.chan
 router.add_api_route("/api/projects/{project_id}/photos/{photo_id}", photos.remove, methods=["DELETE"])
 router.add_api_route("/api/projects/{project_id}/photos/{photo_id}/{side}", photos.picture, methods=["GET"])
 router.add_api_route("/api/reminders", records.upcoming, methods=["GET"])
+router.add_api_route("/api/me/preferences", preferences.get_preferences, methods=["GET"])
+router.add_api_route("/api/me/preferences", preferences.save_preferences, methods=["PUT"])
 router.add_api_route("/api/recipes/{recipe_id}/revisions", service.list_revisions, methods=["GET"])
 router.add_api_route("/api/recipes/{recipe_id}/revisions", service.capture_revision, methods=["POST"])

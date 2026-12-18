@@ -9,7 +9,7 @@ import {
   ChevronLeft, ChevronDown, ChevronRight,
   BookOpen, Search, Eye, PenTool, Activity,
   Package, Upload, Scissors, Settings,
-  ArrowRight, Info, ExternalLink, FileText,
+  ArrowRight, Info, ExternalLink, FileText, Keyboard,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import './HelpPage.css';
@@ -70,6 +70,21 @@ function useSections(t) {
         { labelKey: 'helpLabelIncreaseDecrease', key: 'helpS4IncreaseDecrease' },
         { labelKey: 'helpLabelSavedRows',   key: 'helpS4SaveRow' },
         { labelKey: 'toolNotes',            key: 'helpS4Notes' },
+      ],
+    },
+    {
+      id: 'crafting',
+      icon: <Keyboard size={20} />,
+      titleKey: 'helpCraftTitle',
+      items: [
+        { key: 'helpCraftIntro' },
+        { labelKey: 'stepsTitle',       key: 'helpCraftSteps' },
+        { labelKey: 'bookmarksTitle',   key: 'helpCraftBookmarks' },
+        { labelKey: 'helpCraftKeysLabel', key: 'helpCraftKeys' },
+        { labelKey: 'focusEnter',       key: 'helpCraftFocus' },
+        { labelKey: 'helpCraftWakeLabel', key: 'helpCraftWake' },
+        { labelKey: 'lookupTitle',      key: 'helpCraftLookup' },
+        { labelKey: 'menuPreferences',  key: 'helpCraftMenu' },
       ],
     },
     {

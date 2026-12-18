@@ -67,7 +67,7 @@ version the project keeps, not today's.
 
 `project` holds `id`, `name`, `status`, `started_at`, `finished_at`, `updated_at`, the
 visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and
-`reading_position`. These came later:
+`reading_position`, which since schema version 15 also names the chosen step as `cue`. These came later:
 
 | Field | Meaning |
 |---|---|
@@ -75,6 +75,8 @@ visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and
 | `reminders[]` | `note`, `due_at`, `state` (`open`, `done` or `dismissed`), `settled_at` |
 | `work[]` | `started_at`, `ended_at`, `note`, `source` (`timer` or `typed`). Removed times are not in it |
 | `worked_seconds` | The time that these stretches cover together, so overlap counts once |
+| `working_steps[]` | Your own steps, in order: `id`, `label`, `body`, and their place in the kept version of the pattern: `source` (`pdf`, `images`, `text`, or empty for none), `asset`, `page`, `page_offset`, `zoom`, `quote`. They are your words, never part of the pattern |
+| `bookmarks[]` | `id`, `name` and the same place fields. A bookmark always has a place |
 
 All times are UTC.
 

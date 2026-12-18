@@ -145,7 +145,7 @@ async function openProject(page, name) {
   await menu(page, 'Projects').click();
   await page.locator('.projects-page .project-card', { hasText: name }).click();
   await page.locator('.workbench-title h1', { hasText: name }).waitFor();
-  if (page.viewportSize().width < 900) await page.locator('.workbench-tabs button').nth(2).click();
+  if (page.viewportSize().width < 900) await page.locator('.workbench-tabs [data-panel="progress"]').click();
   await panel(page).waitFor();
 }
 /** What this browser has stored, with hashes in place of files. */
@@ -889,7 +889,7 @@ async function before(browser) {
         if (['en', 'de'].includes(language)) await shot(who, `${size}-${language}-${theme}-home`);
         await who.locator('.mobile-nav-item-main').nth(1).click();
         await who.locator('.projects-page .project-card', { hasText: 'Bear' }).click();
-        await who.locator('.workbench-tabs button').nth(2).click();
+        await who.locator('.workbench-tabs [data-panel="progress"]').click();
         await panel(who).waitFor();
         await photos(who).first().locator('img').waitFor();
         await measured(who, `${label} project`, true, 'headings');

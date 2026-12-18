@@ -143,6 +143,25 @@ docker rm -f stitch-rehearsal && docker volume rm stitch-rehearsal-data
 rm backup.zip
 ```
 
+### 8. While you crochet
+
+Open your project with a PDF. On a phone, choose **Working steps** for the list, and **Pattern** for the rest.
+
+| Do | What you should see |
+|---|---|
+| Scroll to a page, then **Add a step**: a short name, what to do, and **Where I am reading now**. **Save**. Add a second one with **No place in the pattern** | Both are listed as **Your working step**, and the first says its page. Nothing was read from the pattern for them |
+| Choose the first step, then **Next step** and **Previous step** | The step in large letters, its page highlighted and shown. No counter changes |
+| **Larger step text** twice, then reload the page | The same step, page and size |
+| On another page: **Bookmark this place**, give it a name. Scroll away, then choose the bookmark | Back on that page |
+| In a project whose pattern is text: select a few words, then **Add a step** with **Where I am reading now** | It says **Paragraph** with the number and your words. Choosing the step later highlights that paragraph, also after a reload and without a connection once the project is kept |
+| **Stitch abbreviations**, and look for `dc` | The US and the UK meaning side by side, with a warning that the same letters mean different stitches. Nothing in your pattern is changed |
+| **Keys: off** to turn them on, then press Space, the up arrow and the down arrow | The chosen counter goes up twice and down once. Typing in a note or in a dialog counts nothing |
+| **Focus view**, then Escape | The pattern, the step and the counter fill the screen, then everything is back, with the focus where it was |
+| **Keep screen on** | **Screen stays on**, or a clear word that this browser cannot or will not. Leaving the project gives it back |
+| **Home** | Your projects, **Continue project**, and **Your shopping list** with what is still to buy. Without a connection it says the list needs one, and your kept projects are still there |
+| **Settings → Menu and reading**: untick two sections, **Save**, then **Restore defaults** | They leave the menu and come back. Home, Settings, signing out and the project you are in always stay. `robin`'s menu does not change |
+| On the phone: **Menu → Settings → Appearance**, untick Projects, Patterns and Stash, **Save** | The bar at the bottom shows Home, Tools and Menu. Opening a project from Home brings **Projects** back while you are in it. **Restore defaults** puts everything back |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these
@@ -156,3 +175,6 @@ No program can do them, and nobody has done them yet:
 - The installation on your Unraid server, a restart of the server, and a backup kept on another disk.
 - Whether the starters work up as written. Only somebody who has made one can say so.
 - Whether it is pleasant to use while crocheting.
+- Counting with a real Bluetooth page turner or presentation remote: which keys it sends, and that one press counts once. Only made-up key presses were tested.
+- Keeping the screen on, on the phone or tablet that will be used: whether the browser allows it, and whether it is given back when the screen is locked.
+  Only a pretend screen lock was tested. On an iPhone the focus view fills the page, because Safari does not offer full screen for pages there.

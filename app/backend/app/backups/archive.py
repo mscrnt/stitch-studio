@@ -162,7 +162,8 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
             facts = {"schema_version": max(applied), "accounts": count("users"),
                      "administrators": count("users", "is_admin=1 AND disabled_at IS NULL"),
                      "patterns": count("recipes", "deleted_at IS NULL" if max(applied) >= 8 else "1"), "projects": count("project_sessions"), "yarns": count("yarns"),
-                     "project_photos": count("project_photos") if "project_photos" in tables else 0, "stock_items": count("inventory_items"), "stock_movements": count("stock_movements")}
+                     "project_photos": count("project_photos") if "project_photos" in tables else 0,
+                     "working_steps": count("project_cues", "removed_at IS NULL") if "project_cues" in tables else 0, "stock_items": count("inventory_items"), "stock_movements": count("stock_movements")}
             if count("sessions"):
                 raise Invalid("inconsistent", "This backup still has sign-ins in it")
             if "invitations" in tables and count("invitations", "grant_sha256 IS NOT NULL"):

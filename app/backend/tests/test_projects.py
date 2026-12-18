@@ -161,7 +161,8 @@ class StorageCase(unittest.TestCase):
 
     # What later upgrades add to every row of an older table.
     ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None, "admission": "active"}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},
-             "yarns": {"owner_id": None}, "inventory_items": {"owner_id": None}, "shopping_items": {"owner_id": None}, "recipe_pdf_migration_jobs": {"user_id": ""}}
+             "yarns": {"owner_id": None}, "inventory_items": {"owner_id": None}, "shopping_items": {"owner_id": None}, "recipe_pdf_migration_jobs": {"user_id": ""},
+             "project_positions": {"cue": ""}}
 
     def assert_kept(self, after, before, table):
         rows, old = ([row for row in content[table] if row.get("key") != "library_id"] for content in (after, before))   # every library gets a name

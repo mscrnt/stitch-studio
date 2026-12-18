@@ -44,6 +44,9 @@ function settle() {
   }
 }
 
+/** Whether a dialog or a small menu is open: then keys belong to it, not to the page below. */
+export const dialogOpen = (): boolean => stack.length > 0;
+
 /** Safari does not focus a button that is clicked, so what was pressed last counts as well. */
 function here(): Place | undefined {
   const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : pressed ?? stack.at(-1)?.box;

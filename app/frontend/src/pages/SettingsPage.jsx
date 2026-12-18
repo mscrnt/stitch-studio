@@ -33,6 +33,7 @@ import AccessSection from '../access/AccessSection';
 import AboutSection from '../about/AboutSection';
 import EmailPanel from '../mail/EmailPanel';
 import SharingName from '../sharing/SharingName.tsx';
+import MenuPreferences from '../projects/MenuPreferences.tsx';
 import ProfileSection from '../social/ProfileSection.tsx';
 import MySafety from '../moderation/MySafety.tsx';
 import ReportsSection from '../moderation/ReportsSection.tsx';
@@ -672,6 +673,7 @@ function AppearanceSection() {
           ))}
         </div>
       </div>
+      <MenuPreferences />
     </div>
   );
 }

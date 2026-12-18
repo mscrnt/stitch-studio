@@ -3,6 +3,7 @@ import { ZoomIn, ZoomOut } from 'lucide-react';
 import { usePinnedFile, usePinnedText } from '../offline/keep.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import PatternText from '../library/PatternText.tsx';
+import { plainWords } from './anchors.ts';
 import type { DraftSync } from './sync.ts';
 import { fill, type Translate } from './text.ts';
 import type { PinnedFile, PinnedSource, ReadingPlace } from './types.ts';
@@ -31,6 +32,29 @@ function PinnedText({ projectId, file, source, t }: { projectId: string; file: P
 }
 
 /**
+ * The parts of a pinned text as the reader shows them, in words for comparing (anchors.ts), so that a place in the text
+ * is said to be here only when it really is. Drawn once, out of sight, with the reader's own component: the same parts
+ * as on the screen, for plain text and Markdown alike. `undefined` while the text is read, `null` when it cannot be.
+ */
+export function TextParts({ projectId, source, onParts }: { projectId: string; source: PinnedSource; onParts: (parts: string[] | null | undefined) => void }) {
+  const { online } = useStatus();
+  const { text, failed } = usePinnedText(projectId, source.original!, online);
+  const box = useRef<HTMLDivElement>(null);
+  const [read, setRead] = useState<string | null>(null);
+  const report = useRef(onParts);
+  report.current = onParts;
+  useLayoutEffect(() => {
+    if (text === null) { report.current(failed ? null : undefined); return; }
+    if (read === text) return;
+    const shown = box.current?.querySelector('.recipe-markdown')?.children;
+    report.current(Array.from(shown ?? [], part => plainWords(part.textContent ?? '')));
+    setRead(text);
+  }, [text, failed, read]);
+  return text !== null && read !== text
+    ? <div hidden ref={box}><PatternText content={text} format={source.format ?? 'plain'} prefix="pinned-parts" /></div> : null;
+}
+
+/**
  * The pinned pages, kept at the reader's place.
  *
  * The place is a page plus a fraction of its height, so it means the same on
@@ -38,8 +62,10 @@ function PinnedText({ projectId, file, source, t }: { projectId: string; file: P
  * whenever a page finishes loading and shifts the ones below it. The "pages"
  * of a text are its paragraphs, headings, lists and tables.
  */
-export default function PatternPages({ projectId, sources, place, jump, t }: {
+export default function PatternPages({ projectId, sources, place, jump, mark = null, t }: {
   projectId: string; sources: PinnedSource[]; place: DraftSync<ReadingPlace>; jump: number; t: Translate;
+  /** The place of the chosen working step: outlined, and the pattern itself stays as it is. */
+  mark?: { source: string; page: number } | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -71,11 +97,20 @@ export default function PatternPages({ projectId, sources, place, jump, t }: {
   }, [jump, source, place, align]);
 
   useEffect(() => {
-    const observer = new ResizeObserver(align);
+    const observer = new ResizeObserver(() => { align(); setLoaded(count => count + 1); });
     observer.observe(list.current!);
     observer.observe(box.current!);
     return () => observer.disconnect();
   }, [align, source.source]);
+
+  // Looked for again when a text finishes loading, which changes the size of the list.
+  const [loaded, setLoaded] = useState(0);
+  useEffect(() => {
+    const target = mark && mark.source === source.source ? partsNow.current().at(mark.page) : undefined;
+    target?.classList.add('pattern-part--marked');
+    target?.setAttribute('data-step-mark', '');
+    return () => { target?.classList.remove('pattern-part--marked'); target?.removeAttribute('data-step-mark'); };
+  }, [mark?.source, mark?.page, source.source, loaded]);
 
   const remember = (change: Partial<ReadingPlace>) => place.edit({ ...place.view().value!, source: source.source, ...change });
 

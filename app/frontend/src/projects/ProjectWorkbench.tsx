@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { ArrowLeft, Check, CloudOff, Download, FileText, HardDrive, Loader, Minus, MoreHorizontal, Pencil, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, CloudOff, Download, FileText, HardDrive, Keyboard, Loader, Maximize2, Minimize2, Minus, MoreHorizontal, Pencil, Plus, Redo2, Sun, Trash2, Undo2, X } from 'lucide-react';
 import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
-import { useDialog, useQuestions } from '../components/dialog.tsx';
+import { dialogOpen, useDialog, useQuestions } from '../components/dialog.tsx';
 import { removeKept } from '../offline/keep.ts';
-import { isCurrent } from '../offline/visit.ts';
+import { isCurrent, onVisitEnd } from '../offline/visit.ts';
+import { keyAction, pageCovered, readPress } from './keys.ts';
+import { usePreferences } from './preferences.ts';
+import StepsPanel, { CurrentStep, placeOf, type Locate } from './Steps.tsx';
+import { browserWake, WakeLease, type WakeState } from './wake.ts';
 import { useApp } from './app.ts';
 import {
   ApiError, addCounter, adoptEarlierProgress, assetUrl, deleteProject, discardWork, followServer, freshProject, isOver, isUnreachable, newId, openProject, projectSync,
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
-import PatternPages from './PatternPages.tsx';
+import PatternPages, { TextParts } from './PatternPages.tsx';
 import Photos from './Photos.tsx';
 import ProgressPanel, { Decisions, TimerChip } from './Progress.tsx';
 import ExportDialog from '../library/ExportDialog.tsx';
 import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
 import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
-import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Counter, type Project, type ProjectStatus } from './types.ts';
+import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Bookmark, type Counter, type Cue, type Project, type ProjectStatus } from './types.ts';
 import './projects.css';
 
-type Panel = 'pattern' | 'counters' | 'progress' | 'notes' | 'materials';
+type Panel = 'pattern' | 'steps' | 'counters' | 'progress' | 'notes' | 'materials';
 
 const STATUS_TEXT: Record<Exclude<SaveStatus['kind'], 'problem'>, string> = {
   unstored: 'saveUnstored', attention: 'saveAttention', device: 'saveDevice', saving: 'saveBusy', saved: 'saveDone',
@@ -193,7 +197,61 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const side = useRef<HTMLElement>(null);
   const notesSection = useRef<HTMLElement>(null);
   const progressSection = useRef<HTMLElement>(null);
+  const stepsSection = useRef<HTMLElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const { id } = project;
+  const { preferences } = usePreferences(visit);
+  const records = useSyncExternalStore(sync.records.subscribe, sync.records.view);
+
+  // How large steps read on this device. It starts at the person's own choice, and works without a connection.
+  const sizeKey = `stitch_project_v1:${user.id}:step-size`;
+  const [scale, setScale] = useState<number | null>(() => { try { const value = Number(localStorage.getItem(sizeKey)); return value >= 0.8 && value <= 2.5 ? value : null; } catch { return null; } });
+  const stepScale = scale ?? preferences.reading_scale;
+  const chooseScale = (value: number) => { setScale(value); try { localStorage.setItem(sizeKey, String(value)); } catch { /* only a convenience */ } };
+
+  // Keys count only when the person turned them on for this project, here.
+  const keysKey = `stitch_project_v1:${user.id}:${id}:keys`;
+  const [keysOn, setKeysOn] = useState(() => { try { return localStorage.getItem(keysKey) === 'on'; } catch { return false; } });
+  const chooseKeys = (on: boolean) => { setKeysOn(on); try { if (on) localStorage.setItem(keysKey, 'on'); else localStorage.removeItem(keysKey); } catch { /* this visit only */ } };
+
+  // Keeping the screen on: one lease for this visit of this project, closed with it.
+  const [lease] = useState(() => new WakeLease(browserWake()));
+  const wake = useSyncExternalStore(lease.subscribe, () => lease.state) as WakeState;
+  useEffect(() => {
+    const seen = () => lease.visibility();
+    document.addEventListener('visibilitychange', seen);
+    const ended = onVisitEnd(() => lease.close());
+    return () => { document.removeEventListener('visibilitychange', seen); ended(); lease.close(); };
+  }, [lease]);
+
+  // Focus view: the pattern, the step and the chosen counter, and nothing else. Full screen when the browser allows it.
+  const [focus, setFocus] = useState<'' | 'full' | 'view'>('');
+  // The parts of the pinned text as this device shows them: places in the text are checked against these.
+  const [textParts, setTextParts] = useState<string[] | null | undefined>(undefined);
+  const opener = useRef<HTMLElement | null>(null);
+  const leaveFocus = useCallback(() => {
+    setFocus('');
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    const back = opener.current;
+    opener.current = null;
+    requestAnimationFrame(() => back?.isConnected && back.focus({ preventScroll: true }));
+  }, []);
+  const enterFocus = async () => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const box = root.current;
+    if (box && document.fullscreenEnabled) {
+      try { await box.requestFullscreen({ navigationUI: 'hide' }); setFocus('full'); return; } catch { /* refused: the page itself, without the browser's help */ }
+    }
+    setFocus('view');
+  };
+  useEffect(() => {
+    if (focus !== 'full') return undefined;
+    // Leaving full screen in the browser's own way leaves the focus view too.
+    const changed = () => { if (!document.fullscreenElement) leaveFocus(); };
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
+  }, [focus, leaveFocus]);
+  useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }, []);
 
   // An answer that was overtaken by a newer one must not bring old details back.
   const take = useCallback((next: Project) => {
@@ -279,19 +337,89 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     try { localStorage.setItem(dockKey, key); } catch { /* only a convenience */ }
   };
   // On a wide screen these are always there, but may be scrolled out of sight.
-  const show = (next: 'notes' | 'progress') => {
+  const show = (next: 'notes' | 'progress' | 'steps') => {
     setPanel(next);
-    requestAnimationFrame(() => (next === 'notes' ? notesSection : progressSection).current?.scrollIntoView({ block: next === 'notes' ? 'nearest' : 'start' }));
+    requestAnimationFrame(() => (next === 'notes' ? notesSection : next === 'steps' ? stepsSection : progressSection).current?.scrollIntoView({ block: next === 'notes' ? 'nearest' : 'start' }));
   };
   const hasText = sources.some(item => item.source === 'text');
+  const textSource = sources.find(item => item.source === 'text' && item.original);
+  const locate: Locate = anchor => placeOf(anchor, sources, textParts);
   const kind = pdf ? 'pdf' : project.revision.sources.some(item => item.source === 'images') ? 'images' : 'text';
   const items = counters.counters?.items ?? [];
   const docked = items.find(item => item.key === dock) ?? items[0];
+  // The counter that keys change. No other one: when it is removed, keys change nothing until another is chosen.
+  const selected = items.find(item => item.key === dock) ?? null;
   const ended = isEnded(project.status);
-  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['counters', t('projectCounters')], ['progress', t('projectProgress')], ['notes', t('projectNotes')], ['materials', t('materialsTitle')]];
+
+  /** Moves the reading place to a step, or only chooses it when its place is not here. Never counts anything. */
+  const goTo = (cue: Cue | null) => {
+    const value = sync.place.view().value;
+    if (!value) return;
+    const here = cue && locate(cue) === 'here';
+    sync.place.edit({ ...value, cue: cue?.id ?? '', ...(here ? { source: cue.source as 'pdf' | 'images' | 'text', page: cue.page, page_offset: cue.page_offset, zoom: cue.zoom, scroll_y: 0 } : {}) });
+    if (here) setJump(count => count + 1);
+  };
+  const jumpTo = (mark: Bookmark) => {
+    const value = sync.place.view().value;
+    if (!value || locate(mark) !== 'here') return;
+    sync.place.edit({ ...value, source: mark.source as 'pdf' | 'images' | 'text', page: mark.page, page_offset: mark.page_offset, zoom: mark.zoom, scroll_y: 0 });
+    setJump(count => count + 1);
+    if (panel === 'steps') setPanel('pattern');
+  };
+  const chosenCue = records.cues.find(item => item.id === place.value?.cue) ?? null;
+  const step = (direction: 1 | -1) => {
+    const { cues } = sync.records.view(), index = cues.findIndex(item => item.id === sync.place.view().value?.cue);
+    const next = index < 0 ? (direction > 0 ? cues[0] : cues.at(-1)) : cues[index + direction];
+    if (next) goTo(next);
+  };
+
+  // Keys and remotes. Read on every key, so that they always act on what is on the screen now.
+  const keys = useRef({ keysOn, selected, ended, step, counters, focus });
+  keys.current = { keysOn, selected, ended, step, counters, focus };
+  useEffect(() => {
+    const pressed = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;   // a dialog or menu took it
+      const now = keys.current;
+      if (event.key === 'Escape' && now.focus && !dialogOpen() && !event.isComposing) { event.preventDefault(); leaveFocus(); return; }
+      const action = keyAction(readPress(event), {
+        enabled: now.keysOn, current: isCurrent(visit) && document.visibilityState === 'visible', covered: dialogOpen() || pageCovered(),
+      });
+      if (!action) return;
+      const counter = now.selected;
+      if (action.kind === 'count' || action.kind === 'undo' || action.kind === 'redo') {
+        if (!counter || now.ended) return;   // nothing chosen, or a project that is over: the key does nothing, and nothing in secret
+        event.preventDefault();
+        if (action.kind === 'count') {
+          if (action.delta < 0 && (now.counters.values[counter.key] ?? counter.value) <= 0) return;
+          sync.counters.count(counter.key, action.delta);
+        } else if (action.kind === 'undo' ? now.counters.canUndo[counter.key] : now.counters.canRedo[counter.key]) {
+          sync.counters[action.kind](counter.key);
+        }
+        return;
+      }
+      event.preventDefault();
+      if (action.kind === 'step') now.step(action.direction);
+      else if (action.kind === 'counter') {
+        const list = now.counters.counters?.items ?? [];
+        const index = list.findIndex(item => item.key === counter?.key);
+        const next = list[(index + action.direction + list.length) % list.length];
+        if (next) chooseDock(next.key);
+      } else if (action.kind === 'focus') { if (now.focus) leaveFocus(); else void enterFocus(); }
+    };
+    document.addEventListener('keydown', pressed);
+    return () => document.removeEventListener('keydown', pressed);
+  }, [sync, visit, leaveFocus]);
+
+  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['steps', t('stepsTitle')], ['counters', t('projectCounters')], ['progress', t('projectProgress')], ['notes', t('projectNotes')], ['materials', t('materialsTitle')]];
 
   return (
-    <div className={`workbench workbench--${panel}`}>
+    <div ref={root} className={`workbench workbench--${panel}${focus ? ' workbench--focus' : ''}`} data-focus={focus || undefined}>
+      {focus && (
+        <div className="focus-bar" role="region" aria-label={t(focus === 'full' ? 'focusFull' : 'focusViewport')}>
+          <span data-focus-kind={focus}>{t(focus === 'full' ? 'focusFull' : 'focusViewport')}</span>
+          <button type="button" className="project-button" data-focus-exit autoFocus onClick={leaveFocus}><Minimize2 size={16} /> {t('focusLeave')}</button>
+        </div>
+      )}
       <header className="workbench-head">
         <button type="button" className="project-icon-button" onClick={onBack} aria-label={t('projectBack')} title={t('projectBack')}><ArrowLeft size={20} /></button>
         <div className="workbench-title">
@@ -354,12 +482,29 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
       {exporting && <ExportDialog subject={{ project: id }} title={project.name} kind={kind} hasText={hasText} onClose={() => setExporting(false)} />}
 
       <div className="workbench-tabs" role="group" aria-label={project.name}>
-        {tabs.map(([key, label]) => <button type="button" key={key} aria-pressed={panel === key} onClick={() => { setPanel(key); side.current?.scrollTo(0, 0); }}>{label}</button>)}
+        {tabs.map(([key, label]) => <button type="button" key={key} data-panel={key} aria-pressed={panel === key} onClick={() => { setPanel(key); side.current?.scrollTo(0, 0); }}>{label}</button>)}
       </div>
 
       <div className="workbench-pattern">
+        <div className="crafting-bar">
+          <CurrentStep sync={sync.records} place={sync.place} locate={locate} scale={stepScale} onScale={chooseScale} onGo={goTo}
+            onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />
+          <div className="crafting-tools" role="group" aria-label={t('craftingTools')}>
+            {/* Kept while the focus view is open, so that the focus can come back to it. */}
+            <button type="button" className="project-button" data-focus-enter hidden={Boolean(focus)} onClick={() => void enterFocus()}><Maximize2 size={16} /> {t('focusEnter')}</button>
+            <button type="button" className="project-button" aria-pressed={keysOn} data-keys={keysOn ? 'on' : 'off'} onClick={() => chooseKeys(!keysOn)}>
+              <Keyboard size={16} /> {keysOn ? (selected ? fill(t('keysCount'), { name: counterName(t, selected) }) : t('keysChooseCounter')) : t('keysOff')}
+            </button>
+            <button type="button" className="project-button" aria-pressed={lease.wanted} data-wake={wake} disabled={wake === 'unsupported'}
+              title={wake === 'unsupported' ? t('wakeUnsupported') : undefined} onClick={() => void lease.want(!lease.wanted)}>
+              <Sun size={16} /> {t(`wake_${wake}`)}
+            </button>
+          </div>
+        </div>
+        {textSource && <TextParts key={textSource.original!.id} projectId={id} source={textSource} onParts={setTextParts} />}
         {sources.length > 0
-          ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t} />
+          ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t}
+            mark={chosenCue && locate(chosenCue) === 'here' ? { source: chosenCue.source, page: chosenCue.page } : null} />
           : <div className="pattern-none">
             {preparing === 'busy' ? <p role="status">{t('projectPreparing')}</p>
               : <p role="alert">{t(preparing === 'failed' ? 'projectPagesFailed' : pdf ? 'projectFileMissing' : 'projectNoFiles')}</p>}
@@ -381,6 +526,10 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           <input value={place.value?.section ?? ''} maxLength={120} placeholder={t('projectSectionPlaceholder')} onBlur={sync.place.retry}
             onChange={event => sync.place.edit({ ...place.value!, section: event.target.value })} />
         </label>
+        <section ref={stepsSection} className="workbench-steps" aria-label={t('stepsTitle')}>
+          <h2>{t('stepsTitle')}</h2>
+          <StepsPanel sync={sync.records} place={sync.place} sources={sources} locate={locate} onGo={goTo} onJump={jumpTo} t={t} />
+        </section>
         <section className="workbench-counters" aria-label={t('projectCounters')}>
           <h2>{t('projectCounters')}</h2>
           <CounterPanel projectId={id} sync={sync.counters} view={counters} ended={ended} t={t} />

@@ -6,7 +6,9 @@ changes nothing, "done" twice is still done, and nothing that was changed elsewh
 """
 import hashlib
 import json
+import math
 import re
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Body, Depends
@@ -17,8 +19,12 @@ from app.core.errors import fail
 from app.projects.revisions import now
 from app.projects.service import _fields, _identifier, _integer, _number, _own, _text
 
-TABLES = {"part": "project_parts", "reminder": "project_reminders", "work": "project_work"}
-MOST = {"part": 200, "reminder": 200, "work": 5000}   # that are not removed
+TABLES = {"part": "project_parts", "reminder": "project_reminders", "work": "project_work",
+          "cue": "project_cues", "bookmark": "project_bookmarks"}
+# Working steps and bookmarks (ADR-026) have a log of their own beside the first one. Together they number the changes.
+AIDS = ("cue", "bookmark")
+OPS = {kind: "project_aid_ops" if kind in AIDS else "project_record_ops" for kind in (*TABLES, "photo")}
+MOST = {"part": 200, "reminder": 200, "work": 5000, "cue": 500, "bookmark": 100}   # that are not removed
 MOST_EVER = 4   # times as many, with the removed ones
 LATEST_WORK = 100
 LONGEST = timedelta(hours=24)
@@ -60,12 +66,29 @@ def _words(limit: int, required: bool = True):
     return lambda value, name: _text(value, name, limit, required).strip()
 
 
+def _place_number(low, high, digits):
+    return lambda value, name: round(_number(value, name, low, high), digits)
+
+
+# A place in the project's pinned pattern. These fields always go together: _anchor() checks them as one.
+ANCHOR = {"source": _one_of("", "pdf", "images", "text"), "asset": lambda value, name: _text(value, name, 64).strip(),
+          "page": lambda value, name: _integer(value, name, 0, 9999), "page_offset": _place_number(0, 1, 4),
+          "zoom": _place_number(0.5, 4, 3), "quote": lambda value, name: _text(value, name, 120)}
+_ORDER = lambda value, name: _number(value, name, -1e12, 1e12)
+
 FIELDS = {
-    "part": {"name": _words(120), "done": _flag, "position": lambda value, name: _number(value, name, -1e12, 1e12), "removed": _flag},
+    "part": {"name": _words(120), "done": _flag, "position": _ORDER, "removed": _flag},
     "reminder": {"note": _words(500), "due_at": _time, "state": _one_of("open", "done", "dismissed"), "removed": _flag},
     "work": {"started_at": _time, "ended_at": _time, "note": _words(500, False), "source": _one_of("timer", "typed"), "removed": _flag},
+    "cue": {"label": _words(80, False), "body": _words(2000), "position": _ORDER, "removed": _flag, **ANCHOR},
+    "bookmark": {"name": _words(80), "position": _ORDER, "removed": _flag, **ANCHOR},
 }
-NEEDED = {"part": {"name", "position"}, "reminder": {"note", "due_at"}, "work": {"started_at", "ended_at", "source"}}
+NEEDED = {"part": {"name", "position"}, "reminder": {"note", "due_at"}, "work": {"started_at", "ended_at", "source"},
+          "cue": {"body", "position"}, "bookmark": {"name", "position", *ANCHOR}}
+BLANK_ANCHOR = {"source": "", "asset": "", "page": 0, "page_offset": 0.0, "zoom": 1.0, "quote": ""}
+# Marks that Markdown shows differently, and all spacing: the screen and the source arrange both differently.
+_MARKUP = re.compile(r"[*_`#>|\[\]()!~\\\s]+")
+_MOST_PARTS = 2000   # as in PatternText.tsx
 # When a field changes, these say since when.
 _SINCE = {"done": "done_at", "state": "settled_at", "removed": "removed_at"}
 
@@ -78,6 +101,75 @@ def _check_work(values: dict) -> None:
         fail(422, "work_too_long", "One stretch of work can be 24 hours at most")
     if ended > datetime.now(timezone.utc) + AHEAD:
         fail(422, "work_in_future", "This time lies in the future by the server's clock")
+
+
+def _plain(text: str) -> str:
+    """The words of a text for comparing, as plainWords() in anchors.ts: what somebody chose on the screen is found."""
+    return _MARKUP.sub("", text).lower()
+
+
+@lru_cache(maxsize=16)
+def _text_parts(sha256: str, plain: bool, content: str) -> tuple[str, ...]:
+    """The parts of a pinned text that the reader shows (its paragraphs, headings, lists and tables), in plain words.
+
+    A place in a text is one of these and its words have to be in it. Plain text is split exactly as PatternText.tsx
+    splits it. Markdown is split by the same CommonMark rules that the reader follows, into its top-level blocks.
+    """
+    if plain:
+        found = re.split(r"\n(?=\n+[^\n])", re.sub(r"\n+\Z", "", content))
+        size = math.ceil(len(found) / _MOST_PARTS)
+        if size > 1:
+            found = ["\n".join(found[index:index + size]) for index in range(0, len(found), size)]
+        return tuple(_plain(part) for part in found)
+    from markdown_it import MarkdownIt
+
+    parts: list[list[str]] = []
+    for token in MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"]).parse(content):
+        if token.level == 0 and token.nesting != -1:
+            parts.append([])
+        if not parts:
+            continue
+        if token.type == "inline":
+            parts[-1].extend(child.content for child in token.children or () if child.type in ("text", "code_inline"))
+        elif token.type in ("fence", "code_block"):
+            parts[-1].append(token.content)
+    return tuple(_plain("".join(words)) for words in parts)
+
+
+def _anchor(conn, project, values: dict) -> None:
+    """The place has to be in this project's own pattern revision, and nowhere else. Refused before anything is written.
+
+    Never the pattern in the library: that may have changed since, or belong to somebody else by now.
+    """
+    from app.projects import revisions
+
+    if values["source"] == "":
+        if values["asset"] or values["quote"] or values["page"]:
+            fail(400, "anchor_unknown", "A step without a place in the pattern names no file")
+        return
+    role = {"pdf": "pdf", "images": "image", "text": "text"}[values["source"]]
+    assets = revisions.assets_of(conn, project["revision_id"])
+    asset = next((item for item in assets if item["id"] == values["asset"]), None)
+    if asset is None or asset["role"] != role:
+        fail(400, "anchor_unknown", "That place is not in the pattern revision of this project")
+    if not revisions.is_present(asset):
+        fail(409, "anchor_unavailable", "The saved copy of that pattern file is missing, so no place can be set in it")
+    if role == "pdf":
+        pages = sum(item["role"] == "page" for item in assets)
+        if values["page"] >= max(pages, 1):
+            fail(400, "anchor_unknown", "That page is not in this project's PDF")
+    elif role == "image":
+        if values["page"] != [item["id"] for item in assets if item["role"] == "image"].index(asset["id"]):
+            fail(400, "anchor_unknown", "That picture is in another place of this pattern")
+    else:
+        content = revisions.read_asset(asset).decode("utf-8", "replace")
+        parts = _text_parts(asset["sha256"], asset["filename"].endswith(".txt"), content)
+        if values["page"] >= len(parts):
+            fail(400, "anchor_unknown", "That part is not in this project's pattern text")
+        if _plain(values["quote"]) not in parts[values["page"]]:
+            fail(400, "anchor_unknown", "Those words are not in that part of this project's pattern text")
+    if role != "text" and values["quote"]:
+        fail(400, "anchor_unknown", "Only a place in the text has chosen words")
 
 
 # ── Reading ──────────────────────────────────────────────────────────────────
@@ -106,7 +198,9 @@ def covered_seconds(stretches) -> tuple[int, int]:
 
 
 def revision(conn, project_id: str) -> int:
-    return conn.execute("SELECT COALESCE(MAX(revision), 0) FROM project_record_ops WHERE project_id=?", (project_id,)).fetchone()[0]
+    """The latest change of the two logs. A write transaction takes the next one, and SQLite lets one writer in at a time."""
+    return conn.execute("SELECT MAX((SELECT COALESCE(MAX(revision), 0) FROM project_record_ops WHERE project_id=?1), "
+                        "(SELECT COALESCE(MAX(revision), 0) FROM project_aid_ops WHERE project_id=?1))", (project_id,)).fetchone()[0]
 
 
 def work_from(conn, project_id: str, offset: int = 0) -> list[dict]:
@@ -129,6 +223,7 @@ def state(conn, project_id: str) -> dict:
     worked, twice = covered_seconds(conn.execute(
         "SELECT started_at, ended_at FROM project_work WHERE project_id=? AND removed_at IS NULL ORDER BY started_at", (project_id,)))
     return {"revision": revision(conn, project_id), "parts": rows("part", "position, created_at, id"), "reminders": rows("reminder", "due_at, id"),
+            "cues": rows("cue", "position, created_at, id"), "bookmarks": rows("bookmark", "position, created_at, id"),
             "work": work_from(conn, project_id), "work_count": _work_count(conn, project_id),
             "worked_seconds": worked, "overlap_seconds": twice, "photos": photos.listed(conn, project_id)}
 
@@ -180,7 +275,8 @@ def fingerprint(*content) -> str:
 
 def seen(conn, project_id: str, op_id: str, content: str):
     """The record of this very request, if it was carried out before. The same id for anything else is refused."""
-    row = conn.execute("SELECT * FROM project_record_ops WHERE project_id=? AND op_id=?", (project_id, op_id)).fetchone()
+    row = next(filter(None, (conn.execute(f"SELECT * FROM {table} WHERE project_id=? AND op_id=?", (project_id, op_id)).fetchone()
+                             for table in ("project_record_ops", "project_aid_ops"))), None)
     if row and row["fingerprint"] != content:
         fail(409, "op_id_reused", "This request id was already used for a different change")
     return row
@@ -188,14 +284,14 @@ def seen(conn, project_id: str, op_id: str, content: str):
 
 def write_down(conn, project_id: str, op_id: str, kind: str, record_id: str, content: str, version: int, values: dict) -> None:
     stamp = now()
-    conn.execute("INSERT INTO project_record_ops (project_id, op_id, kind, record_id, fingerprint, version, revision, values_json, created_at) "
+    conn.execute(f"INSERT INTO {OPS[kind]} (project_id, op_id, kind, record_id, fingerprint, version, revision, values_json, created_at) "
                  "VALUES (?,?,?,?,?,?,?,?,?)", (project_id, op_id, kind, record_id, content, version, revision(conn, project_id) + 1,
                                                 json.dumps(values, ensure_ascii=False), stamp))
     conn.execute("UPDATE project_sessions SET updated_at=? WHERE id=?", (stamp, project_id))
 
 
 def change(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    """Body: op_id, kind (part, reminder, work), id, base_version and set, the fields with their new values.
+    """Body: op_id, kind (part, reminder, work, cue, bookmark), id, base_version and set, the fields with their new values.
 
     base_version 0 makes a new record. null is for a change from before a restore: nothing is known about the version
     that is here now, so it is only accepted when it changes nothing. 409 "stale" comes with the record as it is.
@@ -203,7 +299,7 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
     _fields(data, {"op_id", "kind", "id", "base_version", "set"})
     op_id, record_id, kind = _identifier(data.get("op_id"), "op_id"), _identifier(data.get("id"), "id"), data.get("kind")
     if not isinstance(kind, str) or kind not in TABLES:
-        fail(400, "invalid_request", "kind must be part, reminder or work")
+        fail(400, "invalid_request", "kind must be part, reminder, work, cue or bookmark")
     base = data.get("base_version", "")
     if base is not None:
         _integer(base, "base_version", 0, 2**53)
@@ -211,10 +307,15 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
     if not given:
         fail(400, "invalid_request", "There is nothing to set")
     wanted = {name: FIELDS[kind][name](value, name) for name, value in given.items()}
+    if kind == "bookmark" and wanted.get("source") == "":
+        fail(400, "anchor_unknown", "A bookmark is a place in the pattern")
     content, table = fingerprint(kind, record_id, wanted), TABLES[kind]
 
     with database(write=True) as conn:
-        _own(conn, project_id, current_user)
+        project = _own(conn, project_id, current_user)
+        if kind in AIDS:
+            from app.sharing import access
+            access.member_now(conn, current_user)
 
         def answer(version: int, replayed: bool) -> dict:
             return {"replayed": replayed, "applied_version": version, "record": _record(conn, project_id, kind, record_id), "records": state(conn, project_id)}
@@ -229,8 +330,10 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
         changed = {name: value for name, value in wanted.items() if current is None or current[name] != value}
         if current and changed and base != current["version"]:
             fail(409, "stale", "This was changed somewhere else", current=current)
-        if current and "source" in changed:
+        if kind == "work" and current and "source" in changed:
             fail(400, "invalid_request", "source cannot be changed")
+        if kind in AIDS and (current is None or changed.keys() & ANCHOR.keys()):
+            _anchor(conn, project, {name: wanted.get(name, (current or BLANK_ANCHOR)[name]) for name in ANCHOR})
         if changed.keys() & {"started_at", "ended_at"}:
             _check_work({**(current or {}), **wanted})
         if current is None or (current["removed"] and wanted.get("removed") is False):

@@ -124,6 +124,9 @@ def _labels(conn, recipe_id: str) -> dict:
     return {"categories": names("categories", "recipe_categories", "category_id"), "tags": names("tags", "recipe_tags", "tag_id")}
 
 
+PLACE = ("source", "asset", "page", "page_offset", "zoom", "quote")
+
+
 def _own_state(conn, project) -> dict:
     """The owner's progress as the server has it. Changes still waiting on a device are not here yet."""
     position = projects._position(conn, project["id"])
@@ -136,6 +139,9 @@ def _own_state(conn, project) -> dict:
         "reminders": [{key: item[key] for key in ("note", "due_at", "state", "settled_at")} for item in kept["reminders"]],
         "work": [{key: item[key] for key in ("started_at", "ended_at", "note", "source")} for item in work if not item["removed"]],
         "worked_seconds": kept["worked_seconds"], "photos": kept["photos"],
+        # The person's own working steps and bookmarks: places in this revision, never part of the pattern itself.
+        "working_steps": [{key: item[key] for key in ("id", "label", "body", *PLACE)} for item in kept["cues"]],
+        "bookmarks": [{key: item[key] for key in ("id", "name", *PLACE)} for item in kept["bookmarks"]],
         "counters": [dict(row) for row in conn.execute("SELECT key, label, value FROM project_counters WHERE project_id=? AND hidden=0 "
                                                        "ORDER BY position, key", (project["id"],))],
         "counter_revision": project["counter_revision"], "notes": projects._notes(conn, project["id"]), "reading_position": position}
@@ -401,7 +407,7 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
                  "content": text["content"] if text else None},
         "files": files, "project": project,
-        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []), *(["own_project_state_saved_on_the_server"] if project else []),
+        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []), *(["own_project_state_saved_on_the_server", "own_working_steps_and_project_bookmarks"] if project else []),
                      *(["progress_photos" if with_files else "progress_photo_descriptions"] if pictured else [])],
         "excluded": [*EXCLUDED, *([] if text else ["text_not_available"]), *([] if project else ["project_state"]),
                      *([] if with_files else ["file_contents"])],

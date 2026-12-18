@@ -48,7 +48,8 @@ class Server {
 
   state() {
     const of = kind => [...this.records.values()].filter(row => row.kind === kind && (kind === 'work' || !row.removed)).map(({ kind: _kind, ...row }) => structuredClone(row));
-    return { revision: this.revision, parts: of('part'), reminders: of('reminder'), work: of('work'), work_count: 0, worked_seconds: 0, overlap_seconds: 0, photos: [] };
+    return { revision: this.revision, parts: of('part'), reminders: of('reminder'), work: of('work'), cues: of('cue'), bookmarks: of('bookmark'),
+      work_count: 0, worked_seconds: 0, overlap_seconds: 0, photos: [] };
   }
 
   put(kind, id, set) {
@@ -94,6 +95,74 @@ function open(server, browser = new Browser(), device = new Device(), exclusive 
 }
 const names = sync => sync.view().parts.map(part => part.name);
 const part = (sync, name) => sync.view().parts.find(item => item.name === name);
+
+// ── Working steps and bookmarks (ADR-026) ──
+
+const PLACE = { source: 'text', asset: 'text-asset', page: 2, page_offset: 0.25, zoom: 1, quote: 'Round 2' };
+const steps = sync => sync.view().cues.map(cue => cue.body);
+
+test('steps go in their order, and a place always travels whole', async () => {
+  const server = new Server(), sync = open(server);
+  sync.add('cue', { body: 'Round 2', position: 2, ...PLACE });
+  sync.add('cue', { body: 'Round 1', position: 1 });
+  assert.deepEqual(steps(sync), ['Round 1', 'Round 2']);
+  await settle();
+  const [, first] = [...server.records.values()].sort((a, b) => a.position - b.position);
+  sync.change('cue', sync.view().cues[1], { page: 3 });
+  await settle();
+  // Only the page differs, but the server gets the whole place, so it is never half of one place and half of another.
+  assert.deepEqual(Object.keys(server.calls.at(-1).set).sort(), ['asset', 'page', 'page_offset', 'quote', 'source', 'zoom']);
+  assert.equal(server.records.get(first.id).page, 3);
+  sync.change('cue', sync.view().cues[0], { body: 'Round 1: 6 sc' });
+  await settle();
+  assert.deepEqual(Object.keys(server.calls.at(-1).set), ['body']);
+  sync.close();
+});
+
+test('a step changed in two places: other fields go together, the same field is a question, and removing changes nothing else', async () => {
+  const server = new Server(), here = open(server);
+  here.add('cue', { body: 'Row 4', position: 1 });
+  await settle();
+  const [row] = server.records.values();
+  server.put('cue', row.id, { label: 'Sleeve' });   // another device
+  here.change('cue', here.view().cues[0], { ...PLACE });
+  await settle();
+  assert.deepEqual([server.records.get(row.id).label, server.records.get(row.id).source, here.view().decisions.length], ['Sleeve', 'text', 0]);
+  server.put('cue', row.id, { body: 'Row 5' });
+  here.change('cue', here.view().cues[0], { body: 'Row 6' });
+  await settle();
+  assert.deepEqual(here.view().decisions.map(item => [item.kind, item.reason]), [['cue', 'stale']]);
+  await here.decide(row.id, 'theirs');
+  await settle();
+  here.change('cue', here.view().cues[0], { removed: true });
+  await settle();
+  assert.deepEqual([here.view().cues.length, server.records.get(row.id).removed, server.records.get(row.id).body], [0, true, 'Row 5']);
+  here.close();
+});
+
+test('bookmarks wait on the device like every record, and after a restore are sent without a version', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const server = new Server(), browser = new Browser();
+  server.put('bookmark', 'mark-known', { name: 'Edging', position: 2, ...PLACE });
+  const sync = open(server, browser);
+  await settle();
+  server.refuse = fail(undefined);
+  sync.add('bookmark', { name: 'Chart', position: 1, ...PLACE });
+  sync.change('bookmark', sync.view().bookmarks.find(mark => mark.name === 'Edging'), { name: 'Border' });
+  await settle();
+  assert.deepEqual([sync.view().bookmarks.map(mark => [mark.name, mark.waiting]), browser.state.changes.length], [[['Chart', true], ['Border', true]], 2]);
+  sync.close();
+  // The backup is from before the other one was renamed elsewhere.
+  server.records.set('mark-known', { ...server.records.get('mark-known'), name: 'Trim' });
+  server.refuse = null;
+  browser.restored();
+  const after = open(server, browser);
+  await settle();
+  // New ones are made once; one written before the restore knows no version there, so a different name is a question.
+  assert.equal([...server.records.values()].filter(item => item.name === 'Chart').length, 1);
+  assert.deepEqual(after.view().decisions.map(item => [item.kind, item.reason]), [['bookmark', 'stale']]);
+  after.close();
+});
 
 // ── Records ──
 

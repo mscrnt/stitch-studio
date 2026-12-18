@@ -18,6 +18,10 @@ function EntryForm({ entry, onClose, onSaved }: { entry?: Entry; onClose: () => 
   const [basis, setBasis] = useState<Basis>(entry?.basis ?? 'estimated');
   const [note, setNote] = useState(entry?.note ?? '');
   const dirty = useDirty([name, quantity, unit, basis, note]);
+  // Said before anybody presses anything: what is still needed, and what is wrong with what was typed.
+  const needed = basis !== 'unknown';
+  const wrong = needed && quantity.trim() !== '' && !isAmount(quantity, unit);
+  const why = !name.trim() ? t('shoppingNeedName') : needed && !quantity.trim() ? t('shoppingNeedQuantity') : wrong ? t(unit === 'each' ? 'shoppingWholeNumber' : 'shoppingPositiveNumber') : '';
   const submit = async () => {
     const body = { name, unit, basis, note, quantity: basis === 'unknown' ? null : plain(quantity), item_id: entry?.item?.id ?? null };
     const saved = await save(operation_id => (entry ? updateEntry(entry.id, { ...body, version: entry.version, checked: entry.checked })
@@ -26,10 +30,11 @@ function EntryForm({ entry, onClose, onSaved }: { entry?: Entry; onClose: () => 
   };
   return (
     <FormDialog title={t(entry ? 'shoppingEdit' : 'shoppingAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
-      disabled={!name.trim() || (basis !== 'unknown' && !isAmount(quantity, unit))} onSubmit={() => void submit()} onClose={onClose}>
-      <Field label={t('shoppingWhat')}><input value={name} maxLength={200} onChange={event => setName(event.target.value)} /></Field>
+      disabled={!name.trim() || (basis !== 'unknown' && !isAmount(quantity, unit))} why={why} onSubmit={() => void submit()} onClose={onClose}>
+      <Field label={t('shoppingWhat')}><input value={name} maxLength={200} aria-required="true" onChange={event => setName(event.target.value)} /></Field>
       <div className="stash-form">
-        {basis !== 'unknown' && <AmountInput label={t('inventoryQuantity')} unit={unit} value={quantity} onChange={setQuantity} t={t} />}
+        {needed && <AmountInput label={t('inventoryQuantity')} unit={unit} value={quantity} onChange={setQuantity} t={t} required invalid={wrong}
+          hint={wrong ? t(unit === 'each' ? 'shoppingWholeNumber' : 'shoppingPositiveNumber') : t('shoppingQuantityHint')} />}
         <UnitSelect value={unit} onChange={setUnit} t={t} />
         <BasisSelect value={basis} onChange={setBasis} t={t} />
       </div>

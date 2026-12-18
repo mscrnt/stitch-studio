@@ -32,6 +32,8 @@ export interface ReadingPlace {
   scroll_y: number;
   zoom: number;
   section: string;
+  /** The working step that the person is on. Copies from before do not say; '' is none. */
+  cue?: string;
 }
 
 interface ProjectBase {
@@ -55,19 +57,30 @@ interface ProjectBase {
 
 // ── Parts, reminders, working time and photos ──
 
-export type RecordKind = 'part' | 'reminder' | 'work';
+export type RecordKind = 'part' | 'reminder' | 'work' | 'cue' | 'bookmark';
 interface RecordBase { id: string; version: number; removed: boolean }
 export interface Part extends RecordBase { name: string; done: boolean; position: number; done_at: string | null }
 export interface Reminder extends RecordBase { note: string; due_at: string; state: 'open' | 'done' | 'dismissed'; settled_at: string | null }
 /** One stretch of work. `typed`: the person said from when to when. */
 export interface Work extends RecordBase { started_at: string; ended_at: string; note: string; source: 'timer' | 'typed' }
-export type ProjectRecord = Part | Reminder | Work;
+/**
+ * A place in the project's own pinned pattern revision. `source` '' is none. `page` is a page of the PDF, the number of a
+ * picture, or in a text its paragraph, heading, list or table; `quote` holds words that the person chose there.
+ */
+export interface Anchor { source: '' | 'pdf' | 'images' | 'text'; asset: string; page: number; page_offset: number; zoom: number; quote: string }
+export const ANCHOR_FIELDS = ['source', 'asset', 'page', 'page_offset', 'zoom', 'quote'] as const;
+/** A working step that the person wrote for themselves. Never part of the pattern, and never checked against it. */
+export interface Cue extends RecordBase, Anchor { label: string; body: string; position: number }
+export interface Bookmark extends RecordBase, Anchor { name: string; position: number }
+export type ProjectRecord = Part | Reminder | Work | Cue | Bookmark;
 export interface Photo {
   id: string; version: number; caption: string; taken_on: string; width: number; height: number; created_at: string;
   sha256: string; size: number; thumb_sha256: string; thumb_size: number;
 }
 export interface Records {
   revision: number; parts: Part[]; reminders: Reminder[]; photos: Photo[];
+  /** Not in copies that an earlier version of the app kept. */
+  cues?: Cue[]; bookmarks?: Bookmark[];
   /** Only the latest. */
   work: Work[]; work_count: number;
   /** Time that is in several stretches counts once. `overlap_seconds` is how much of it that was. */

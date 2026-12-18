@@ -30,7 +30,7 @@ because it has a ticket, an experiment, an adapter stub or a successful build.
 | 4a | ST-112 | Independent attributed remixes of Community/shared patterns and user submissions with snapshot review and approved Community publication |
 | 5 | ST-009B | Remaining crafting navigation, working steps, bookmarks, counting inputs, wake lock and personal Home/menu |
 | 6 | ST-108 | Shared approved barcode catalog, private user submissions/corrections until administrator approval, and stash-first suggestions without changing stock |
-| 8 | ST-101, ST-102 | Native source-linked reading and reviewed written/chart conversion with optional local-model/OCR/vision adapters; offline approved results |
+| 8 | ST-101, ST-102 | Native source-linked reading and reviewed written/chart conversion; configurable local/hosted OpenAI-compatible, OpenAI and Claude adapters; optional downloadable local OCR; offline approved results |
 | 9 | ST-009 final | Exact-source/image regression, upgrade and restore, release scan and source/license completeness, refreshed walkthrough, web/mobile device checks and owner acceptance |
 
 Barcode scanning, supported retailer-link preview/import, Community adoption,
@@ -73,6 +73,18 @@ the release does not promise universal retailer scraping.
   stitch chart. Model output remains a reviewable draft; incomplete conversions
   cannot be labelled verified instructions. A remote provider is never required
   for ordinary reading, and transferring content requires explicit consent.
+- Conversion provider choice includes local and hosted endpoints with explicitly
+  tested capabilities, direct OpenAI and native Claude, and separate optional
+  local OCR extraction. API credentials are distinct from consumer chat
+  subscriptions. Administrators can explicitly install a reviewed OCR model
+  with clear license, size, hardware and integrity information; weights stay out
+  of source, the base image and ordinary library backups. No automatic remote
+  fallback. ST-102 defines the bounded supported install path.
+  Hosted-model usage and estimated costs are visible per job/person with budget
+  controls and honest unknowns; estimates are distinct from provider invoices.
+  ST-102 also covers a tested Ollama path and prioritises existing PDF text and
+  practical conventional OCR before heavier optional models. New extraction
+  paths need supported-case evidence, not a claim of universal recognition.
 ## After 0.1.0
 
 ST-301/ST-302 and ST-106 are deferred by the owner. No later version number is
