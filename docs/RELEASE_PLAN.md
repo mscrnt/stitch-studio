@@ -31,6 +31,7 @@ because it has a ticket, an experiment, an adapter stub or a successful build.
 | 5 | ST-009B | Remaining crafting navigation, working steps, bookmarks, counting inputs, wake lock and personal Home/menu |
 | 6 | ST-108 | Shared approved barcode catalog, private user submissions/corrections until administrator approval, and stash-first suggestions without changing stock |
 | 8 | ST-101, ST-102 | Native source-linked reading and reviewed written/chart conversion; configurable local/hosted OpenAI-compatible, OpenAI and Claude adapters; optional downloadable local OCR; offline approved results |
+| 8a | ST-113 | Review all on-screen English for a warm, friendly craft-companion voice, including new screens and user-visible errors; keep consent, costs, deletion and recovery wording accurate |
 | 9 | ST-009 final | Exact-source/image regression, upgrade and restore, release scan and source/license completeness, refreshed walkthrough, web/mobile device checks and owner acceptance |
 
 Barcode scanning, supported retailer-link preview/import, Community adoption,
@@ -53,6 +54,8 @@ Deliver and review smaller slices in this order; all remain part of 0.1.0:
    kept content. ST-101C2 carries native content through explicit sharing,
    permitted copies/remixes and Community publication/adoption with safe source
    projections. Both are required; existing project pins remain unchanged.
+   C2 first reviews the transfer contract: private review notes and raw extraction
+   manifests are not published merely by including an approved native document.
 4. ST-101D: bounded structured colourwork/glyph-chart conversion and panels;
    unsupported symbols and schematics stay visibly unresolved.
 5. ST-102A: private/server connections, content consent, usage ledger, rate

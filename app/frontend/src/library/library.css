@@ -126,3 +126,10 @@ button.iw-queue-item:not(.active) { background: none; }
 .native-conflict .project-button, .native-decisions .project-button { min-height: 44px; }
 .native-size select { min-height: 44px; }
 .native-outline { max-height: 75vh; overflow: auto; }
+
+/* A written pattern passed on (ST-101C2): chosen with explanations, read where it was passed on */
+.pass-choice textarea { width: 100%; }
+.pass-choice input[type="radio"] { min-width: 24px; min-height: 24px; }
+.pass-reader { display: grid; gap: 8px; margin: 12px 0; }
+.pass-reader > .project-button { justify-self: start; min-height: 44px; }
+.native-step-correction [data-native-explanation] { overflow-wrap: anywhere; }

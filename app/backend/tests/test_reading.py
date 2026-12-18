@@ -217,7 +217,8 @@ class Sources(unittest.TestCase):
         from unittest import mock
         from app.projects import service
 
-        row = {"native_sha256": "a" * 64, "native_size": 10, "file_sha256": "b" * 64, "advisory": 0, "approved_at": "2026-12-18T00:00:00Z", "source_number": 1}
+        row = {"kind": "approved", "native_sha256": "a" * 64, "native_size": 10, "file_sha256": "b" * 64, "advisory": 0, "approved_at": "2026-12-18T00:00:00Z",
+               "received_at": None, "source_number": 1}   # the shape of transfers.native_of() (version 20)
         with mock.patch("app.native.service.native_of", return_value=row), mock.patch("app.projects.revisions.is_present", return_value=True):
             return service._native(None, "revision", assets, lambda asset: {"id": asset["id"]})
 

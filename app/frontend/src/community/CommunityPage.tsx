@@ -5,7 +5,7 @@ import { newId } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
-import { adopt, browse, explain, isUnsure, preview, type Entry, type Mine, type Preview } from './api.ts';
+import { adopt, browse, communityNative, explain, isUnsure, preview, type Entry, type Mine, type Preview } from './api.ts';
 import { Catalog } from './Catalog.tsx';
 import Curation from './Curation.tsx';
 import Pattern from './Pattern.tsx';
@@ -26,6 +26,7 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
   const [unsure, setUnsure] = useState(waiting.has(entry.id));
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
+  const [withNative, setWithNative] = useState(false);
   const message = useRef<HTMLParagraphElement>(null);
 
   const load = useCallback(() => preview(entry.id).then(found => { setShown(found); return true; }, reason => { setError(explain(reason, t, 'communityLoadFailed')); return false; }), [entry.id]);
@@ -44,6 +45,7 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
       setUnsure(false);
       onMine({ recipe_id: copy.recipe_id, version: copy.version });
       setAdded(true);
+      setWithNative(Boolean(copy.native_revision_id));
     } catch (reason) {
       const unknown = isUnsure(reason);
       setUnsure(unknown);
@@ -63,7 +65,8 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
       footer={shown?.allows?.remix && <button type="button" className="project-button" data-remix disabled={busy || !online} onClick={() => onRemix(shown)}><GitFork size={16} aria-hidden="true" /> {t('remixAction')}</button>}>
       {mine && <p ref={message} tabIndex={-1} className="project-note" role="status"><Check size={18} aria-hidden="true" /> {t(added ? 'communityDone' : 'communityHave')}
         {shown && mine.version !== shown.version && <> {fill(t('communityNewer'), { mine: mine.version, now: shown.version })}</>}</p>}
-      {shown ? <Pattern entry={shown} file={position => communityFile(entry.id, position)} /> : !error && <p role="status">{t('loading')}</p>}
+      {mine && withNative && <p className="project-hint" data-copied-native>{t('passCopyHasIt')}</p>}
+      {shown ? <Pattern entry={shown} file={position => communityFile(entry.id, position)} native={communityNative(entry.id)} /> : !error && <p role="status">{t('loading')}</p>}
     </FormDialog>
   );
 }

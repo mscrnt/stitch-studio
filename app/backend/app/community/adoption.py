@@ -41,7 +41,7 @@ def add(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
                                       (current_user["id"], entry_id)).fetchone()
                 if living:   # added in another window. This request is answered, too
                     conn.execute("INSERT INTO community_requests VALUES (?,?,?)", (current_user["id"], operation, living["id"]))
-                    return _answer(living, created=False)
+                    return _answer(living, created=False, conn=conn)
                 entry = conn.execute(f"SELECT * FROM community_entries e WHERE e.id=? AND {catalog.OFFERED}", (entry_id,)).fetchone()
                 if not entry:
                     fail(404, "community_not_found", "This pattern is not offered any more")
@@ -49,12 +49,13 @@ def add(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
                     fail(409, "community_changed", "There is a newer version of this pattern. Look at it first", version=entry["published_version"])
                 adoption = _make(conn, recipe_id, catalog.version_of(conn, entry_id, version), current_user)
                 conn.execute("INSERT INTO community_requests VALUES (?,?,?)", (current_user["id"], operation, adoption["id"]))
+                answer = _answer(adoption, created=True, conn=conn)
         except BaseException:
             if folder.exists():
                 importing._forget_folder(folder)
             raise
         (folder / importing.NOTE).unlink(missing_ok=True)
-    return _answer(adoption, created=True)
+    return answer
 
 
 def _answered(conn, user: dict, operation: str, entry_id: str) -> dict | None:
@@ -66,11 +67,14 @@ def _answered(conn, user: dict, operation: str, entry_id: str) -> dict | None:
         fail(409, "operation_reused", "This request was already used for another pattern")
     if row["recipe_id"] is None:
         fail(409, "community_copy_deleted", "This copy was added and then deleted. Add the pattern again to get a new one")
-    return _answer(row, created=False)
+    return _answer(row, created=False, conn=conn)
 
 
-def _answer(adoption, created: bool) -> dict:
-    return {"recipe_id": adoption["recipe_id"], "entry_id": adoption["entry_id"], "version": adoption["version"], "created": created}
+def _answer(adoption, created: bool, conn=None) -> dict:
+    from app.sharing import copies   # it reads adoptions too
+
+    native = copies.native_revision(conn, adoption["recipe_id"], "community") if conn is not None else {}
+    return {"recipe_id": adoption["recipe_id"], "entry_id": adoption["entry_id"], "version": adoption["version"], "created": created, **native}
 
 
 def _make(conn, recipe_id: str, version: dict, user: dict) -> dict:
@@ -102,6 +106,12 @@ def _make(conn, recipe_id: str, version: dict, user: dict) -> dict:
 
 
 def _adopted(conn, recipe_id: str, version: dict, user: dict) -> dict:
+    # The written pattern published with the version goes along, as it was published, in a revision of the copy of its own.
+    if passed := catalog.native_sha256(conn, version["entry_id"], version["number"]):
+        from app.native import transfers
+
+        recorded = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=user["id"])
+        transfers.receive(conn, recipe_id, recorded, passed, "community", user)
     adoption = {"id": str(uuid.uuid4()), "user_id": user["id"], "entry_id": version["entry_id"], "version": version["number"],
                 "recipe_id": recipe_id, "adopted_at": now()}
     conn.execute(f"INSERT INTO community_adoptions ({', '.join(adoption)}) VALUES ({','.join('?' * len(adoption))})", tuple(adoption.values()))

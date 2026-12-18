@@ -466,9 +466,10 @@ def _approve(conn, row, stored, user: dict) -> dict:
 # ── Approved content ─────────────────────────────────────────────────────────
 
 def native_of(conn, revision_id: str):
-    if not ready(conn):
-        return None
-    return conn.execute("SELECT * FROM pattern_revision_native WHERE revision_id=?", (revision_id,)).fetchone()
+    """The written pattern of a revision: approved here, or passed on to its owner (app/native/transfers.py)."""
+    from app.native import transfers
+
+    return transfers.native_of(conn, revision_id)
 
 
 def _native_answer(conn, recipe_id: str, revision_id: str) -> Response:
@@ -478,7 +479,8 @@ def _native_answer(conn, recipe_id: str, revision_id: str) -> Response:
         fail(404, "native_not_found", "This version has no approved written pattern")
     title = conn.execute("SELECT title FROM pattern_revisions WHERE id=?", (revision_id,)).fetchone()["title"] or "pattern"
     data = revisions.read_asset({"sha256": native["native_sha256"], "size": native["native_size"]})
-    name = exporting._titled({"title": title}, f" - v{revision['number']}.stitch-native.json")
+    suffix = "stitch-native.json" if native["kind"] == "approved" else "stitch-native-transfer.json"
+    name = exporting._titled({"title": title}, f" - v{revision['number']}.{suffix}")
     return Response(data, media_type="application/json", headers=exporting._headers(name, len(data)))
 
 

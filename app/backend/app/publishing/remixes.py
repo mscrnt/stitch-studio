@@ -22,6 +22,8 @@ from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.core.paths import DATA_DIR
+from app.native import transfers
+from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _EVENT_ID, _fields, _identifier, _integer, _text
 from app.publishing import rights
@@ -77,34 +79,76 @@ def _materials(conn, kind: str, source: dict, found: dict) -> dict:
 
 
 def _answer(conn, recipe_id: str, created: bool) -> dict:
-    return {"recipe_id": recipe_id, "created": created, "remix": provenance(conn, recipe_id)}
+    from app.sharing import copies
+
+    return {"recipe_id": recipe_id, "created": created, "remix": provenance(conn, recipe_id), **copies.native_revision(conn, recipe_id, "remix")}
+
+
+def _passed(conn, kind: str, source: dict, found: dict) -> str | None:
+    """The written pattern that a shared or Community version brings along, as it was passed on; None without one."""
+    from app.community import catalog as offered
+
+    if kind == "share":
+        return found["native"]["transfer_sha256"] if found.get("native") else None
+    if kind == "community":
+        return offered.native_sha256(conn, source["community"], source["version"])
+    return None
 
 
 def create(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body: op_id, source, title, credit (how the person wants to be credited, chosen by them) and changes."""
-    _fields(body, {"op_id", "source", "title", "credit", "changes"})
+    _fields(body, {"op_id", "source", "title", "credit", "changes", "native"})
     op_id = _identifier(body.get("op_id"), "op_id", _EVENT_ID)
     kind, source = _source(body)
+    choice = transfers.chosen(body.get("native"))   # one's own written pattern, chosen explicitly
+    if choice and kind != "own":
+        fail(400, "invalid_request", "A shared or Community version brings its own written pattern, if it has one")
     title = _text(body.get("title"), "title", TITLE, required=True).strip()
     credit = _text(body.get("credit"), "credit", CREDIT, required=True).strip()
     changes = _text(body.get("changes", ""), "changes", CHANGES).strip()
     if not title or not credit:
         fail(400, "remix_incomplete", "A remix needs a title and the credit you choose")
-    asked = hashlib.sha256(json.dumps({"source": source, "title": title, "credit": credit, "changes": changes}, sort_keys=True,
-                                      ensure_ascii=False).encode()).hexdigest()
+    asked = hashlib.sha256(json.dumps({"source": source, "title": title, "credit": credit, "changes": changes,
+                                       **({"native": body["native"]} if choice else {})}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    kept = None
+    if choice:   # made and checked in the limited child before the transaction that makes the remix (app/native/transfers.py)
+        with database() as conn:   # but a remix that was made already is answered first, whatever its source is now
+            access.member_now(conn, current_user)
+            if (earlier := _done(conn, current_user, op_id, asked)) is not None:
+                return earlier
+        with SOURCE_LOCK, database(write=True) as conn:
+            access.member_now(conn, current_user)
+            found = resolve(conn, current_user, kind, source)
+            picked = transfers.select(conn, source["recipe"], found["revision"]["id"], choice)
+        kept = transfers.Kept(picked)
+    try:
+        return _create(current_user, op_id, kind, source, title, credit, changes, asked, choice, kept)
+    finally:
+        if kept:
+            kept.discard()
+
+
+def _done(conn, user: dict, op_id: str, asked: str) -> dict | None:
+    """The answer to a remix request that was made already, the person's own; 409 if it asked for something else or was deleted."""
+    done = conn.execute("SELECT * FROM remix_requests WHERE user_id=? AND operation_id=?", (user["id"], op_id)).fetchone()
+    if not done:
+        return None
+    if done["request_sha256"] != asked:
+        fail(409, "operation_reused", "This request was already used for another remix")
+    if done["recipe_id"] is None:
+        fail(409, "remix_deleted", "This remix was made and then deleted. Make a new one to get it again")
+    return _answer(conn, done["recipe_id"], created=False)
+
+
+def _create(current_user: dict, op_id: str, kind: str, source: dict, title: str, credit: str, changes: str, asked: str, choice, kept):
     recipe_id = str(uuid.uuid4())
     folder = DATA_DIR / recipe_id
     with SOURCE_LOCK:
         try:
             with database(write=True) as conn:
                 access.member_now(conn, current_user)   # as it is now, not as it was when the request came in
-                done = conn.execute("SELECT * FROM remix_requests WHERE user_id=? AND operation_id=?", (current_user["id"], op_id)).fetchone()
-                if done:
-                    if done["request_sha256"] != asked:
-                        fail(409, "operation_reused", "This request was already used for another remix")
-                    if done["recipe_id"] is None:
-                        fail(409, "remix_deleted", "This remix was made and then deleted. Make a new one to get it again")
-                    return _answer(conn, done["recipe_id"], created=False)
+                if (earlier := _done(conn, current_user, op_id, asked)) is not None:
+                    return earlier
                 found = resolve(conn, current_user, kind, source)
                 if not found["rights"]["derive"]:
                     fail(409, "remix_not_permitted", WHY[found["basis"]], basis=found["basis"])
@@ -113,13 +157,22 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
                 depth = found.get("depth", 0) + 1
                 if depth > rights.MOST_STEPS:
                     fail(409, "remix_lineage_too_long", f"This pattern has been remixed too often (at most {rights.MOST_STEPS} times in a row)")
+                passed, fingerprint = _passed(conn, kind, source, found), found["sha256"]
+                if choice:
+                    picked = transfers.select(conn, source["recipe"], found["revision"]["id"], choice)
+                    transfers.same(kept.picked, picked)
+                    passed = kept.register(conn)
+                    fingerprint = transfers.public_fingerprint(picked["source_fingerprint"], passed)
                 made = _materials(conn, kind, source, found)
                 making.make(conn, recipe_id, current_user, title=title, description=made["description"], file_type=made["file_type"],
                             assets=made["assets"], text=made["text"], stated=made["stated"], origin="remix")
+                if passed:   # the written pattern goes along, as passed on, in a revision of the remix of its own
+                    recorded = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=current_user["id"])
+                    transfers.receive(conn, recipe_id, recorded, passed, "remix", current_user)
                 ceiling = {right: bool(found["rights"].get(right)) for right in access.RIGHTS}
                 conn.execute("INSERT INTO pattern_remixes (recipe_id, user_id, source_kind, source_ref, source_version, source_sha256, rights_json, "
                              "lineage_json, credit, changes, depth, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                             (recipe_id, current_user["id"], kind, next(iter(source.values())), found["version"], found["sha256"],
+                             (recipe_id, current_user["id"], kind, next(iter(source.values())), found["version"], fingerprint,
                               json.dumps(ceiling, sort_keys=True), json.dumps(lineage, ensure_ascii=False, sort_keys=True), credit, changes, depth, now()))
                 conn.execute("INSERT INTO remix_requests (user_id, operation_id, request_sha256, recipe_id) VALUES (?,?,?,?)",
                              (current_user["id"], op_id, asked, recipe_id))
@@ -151,5 +204,6 @@ def check(body: dict = Body(...), current_user: dict = Depends(get_current_user)
         access.member_now(conn, current_user)
         found = resolve(conn, current_user, kind, source)
         return {"allowed": found["rights"]["derive"], "basis": found["basis"], "title": found["title"], "version": found["version"],
+                "native": _passed(conn, kind, source, found) is not None,
                 "publish": found["rights"]["publish"], "lineage": rights.for_owner(found["lineage"]),
                 **({} if found["rights"]["derive"] else {"why": WHY[found["basis"]]})}

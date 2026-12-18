@@ -35,10 +35,12 @@ OFFERED = "e.published_version IS NOT NULL AND e.archived_at IS NULL"
 
 def digest(version: dict) -> str:
     """Of everything a version says. Text versions hash as they always did; a version whose instructions are files also
-    hashes which files, in which order (version 14)."""
+    hashes which files, in which order (version 14); one with a written pattern also the bytes of that (version 20), and
+    only then, so that every other version keeps exactly the hash it had."""
+    native = [{"native": version["native_sha256"]}] if version.get("native_sha256") else []
     if version.get("instructions", "text") == "text":
-        return hashlib.sha256(json.dumps([version[key] for key in CONTENT], ensure_ascii=False).encode()).hexdigest()
-    return hashlib.sha256(json.dumps([*[version[key] for key in CONTENT], version["instructions"], version["files_sha256"]],
+        return hashlib.sha256(json.dumps([*[version[key] for key in CONTENT], *native], ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([*[version[key] for key in CONTENT], version["instructions"], version["files_sha256"], *native],
                                      ensure_ascii=False).encode()).hexdigest()
 
 
@@ -63,7 +65,19 @@ def _add_version(conn, entry_id: str, version: dict, seed_version: int | None = 
         conn.executemany("INSERT INTO community_version_media (entry_id, number, position, role, sha256, size, media_type, filename) VALUES (?,?,?,?,?,?,?,?)",
                          [(entry_id, number, position, item["role"], item["sha256"], item["size"], item["media_type"], item["filename"])
                           for position, item in enumerate(media)])
+    if version.get("native_sha256"):   # the written pattern that was reviewed with it (version 20)
+        conn.execute("INSERT INTO community_version_native (entry_id, number, transfer_sha256) VALUES (?,?,?)", (entry_id, number, version["native_sha256"]))
     return number
+
+
+def native_sha256(conn, entry_id: str, number: int) -> str | None:
+    """The written pattern of one version, as it was published; None without one or before version 20."""
+    from app.native import transfers
+
+    if not transfers.ready(conn):
+        return None
+    row = conn.execute("SELECT transfer_sha256 FROM community_version_native WHERE entry_id=? AND number=?", (entry_id, number)).fetchone()
+    return row[0] if row else None
 
 
 def bind_starter(conn, entry_id: str, number: int) -> bool:
@@ -99,6 +113,13 @@ def public(version: dict, full: bool = True, conn=None) -> dict:
         allowed = conn.execute("SELECT derive, publish, lineage_json FROM community_version_rights WHERE entry_id=? AND number=?",
                                (version["entry_id"], version["number"])).fetchone()
         steps = json.loads(allowed["lineage_json"]) if allowed else None
+        native = native_sha256(conn, version["entry_id"], version["number"])
+        if native:
+            from app.native import transfers
+
+            shown["native"] = transfers.described(conn, native) if full else True
+        else:
+            shown["native"] = None if full else False
         shown.update(instructions=version.get("instructions") or "text", remix_of=bool(steps and steps.get("steps")),
                      allows={"remix": bool(allowed and allowed["derive"]), "publish": bool(allowed and allowed["publish"])})
     if full:
@@ -214,6 +235,26 @@ def answer_file(request: Request, row) -> Response:
     from app.projects import revisions
     return Response(revisions.read_asset({"sha256": row["sha256"], "size": row["size"]}), media_type=row["media_type"],
                     headers={**headers, "Content-Disposition": disposition(row["filename"])})
+
+
+def native_answer(request: Request, conn, entry_id: str):
+    """The written pattern of the version offered now, after the caller's checks; asked for anything else, not offered."""
+    from app.native import transfers
+
+    version = offered_version(conn, entry_id)
+    sha = native_sha256(conn, entry_id, version["number"])
+    row = conn.execute("SELECT sha256, size FROM native_projections WHERE sha256=?", (sha,)).fetchone() if sha else None
+    if not row:
+        fail(404, "community_not_found", "This pattern is not offered")
+    name = re.sub(r"[^\w .()-]", "_", version["title"]).strip(" .")[:80] or "pattern"
+    return transfers.answer(request, row["sha256"], row["size"], f"{name}.stitch-native-transfer.json")
+
+
+def native(entry_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    from app.sharing import access
+    with database() as conn:
+        access.member_now(conn, current_user)
+        return native_answer(request, conn, entry_id)
 
 
 def file(entry_id: str, position: str, request: Request, current_user: dict = Depends(get_current_user)):

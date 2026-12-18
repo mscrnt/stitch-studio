@@ -198,5 +198,8 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
                 conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
             labels.forget(conn, user_id)
             conn.execute("DELETE FROM users WHERE id=?", (user_id,))
+            from app.native import stored as native_stored
+
+            gone += native_stored.sweep(conn)   # written patterns that only their shares passed on (version 20)
         social_media.discard(gone)
     return {"message": "User deleted"}

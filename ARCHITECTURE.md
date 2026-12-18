@@ -1289,3 +1289,57 @@ native sharing/remix/publishing/adoption; it must retain permissions, attributio
 source provenance and immutable approved bytes without disclosing private review
 notes or ownership. Chart panels follow in ST-101D. Provider/usage/OCR work and
 real-pattern/device release acceptance remain separate requirements.
+
+## ADR-032: explicit native transfer snapshots and private review boundaries
+
+ST-101C2 extends existing shares, permitted personal copies/remixes and reviewed
+Community publication/adoption to native content. It does not silently add native
+bytes to an old grant or published version. Conversion approval, permission to
+copy/derive/publish, the sender's transfer confirmation and Community review are
+separate decisions; none implies physical Human Verified status.
+
+The private stitch-native/1 document includes complete selected-source regions,
+free-text correction reasons, classification notes and page-review notes. Its
+protected stitch-source/1 companion includes internal extraction and ownership
+identities. Raw private review notes and that companion must not reach a recipient,
+Community reviewer or public route merely because the native reader is enabled.
+Define and review an explicit transfer projection and its validator before code.
+Preserve the original private approval, bytes and hash. A changed projection has
+its own hash and declared relationship to the reviewed source; do not claim that
+different bytes are the original approval. Keep effective instructions, all sizes,
+source wording, corrections, honest diagnostics and applicable credit/terms.
+Any recipient-visible rationale is deliberately chosen for that audience.
+
+Preview and confirmation bind the exact selected revision, native/projection hash,
+permitted source files, rights and audience. Source text and media themselves may
+contain private material: offer an exact preview and explicit consent, never an
+incomplete redaction claim. Do not transfer another original or excluded asset
+because its hash appears in the native document. If the conversion's actual source
+is outside the grant, refuse native inclusion or offer an explicit authorized
+source choice; never substitute another PDF or silently widen the grant.
+
+Reuse existing share liveness, block and account rules, Community offered/guest
+policy, contributor approval and permission ceilings on every native/source read,
+download and conditional response. Copies authorized while a grant is live become
+independent owned revisions with retained provenance. Later editing does not attach
+an old native document to changed instructions. Existing project pins and progress
+stay unchanged; recipients choose a revision explicitly. Preserve native snapshots,
+allowed sources and blob references through personal exports, managed recovery,
+retention and moderation evidence without exposing a private library as a side
+effect. Old non-native records and fingerprints remain compatible.
+
+C2's implementation contract, migration and bounded checks follow a short design
+review of these representation and consent boundaries. This checkpoint requires
+no provider/model/OCR use, new dependency or real owner file. Charts, model usage
+and execution, practical OCR and final release acceptance remain separate work.
+
+The accepted representation is stitch-native-transfer/1, an immutable allowlist
+projection with its own hash. It excludes private free-text review notes, the raw
+extraction manifest, other-files references and private approval identifiers or
+hashes; a sender may supply a separate explanation for the chosen audience. The
+original private approval stays untouched. Transfer validation and any private
+re-derivation run in the bounded conversion child before a short transaction
+re-checks the frozen identities and permissions. A received conversion never
+claims its recipient performed the original review. Native inclusion is refused
+when the actual selected source is not already among the permitted transferred
+files; no additional original-file exposure is introduced in this slice.

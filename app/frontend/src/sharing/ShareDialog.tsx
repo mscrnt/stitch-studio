@@ -8,6 +8,7 @@ import { fill } from '../projects/text.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
 import { explain, isUnsure, ITEM_FIELDS, preview, replace, RIGHTS, share, type Basis, type Choice, type ItemField, type Made, type Rights, type Shown } from './api.ts';
 import ShownThing from './Shown.tsx';
+import { NativeChoice, nativeBody, type NativeChosen } from '../library/PassedOn.tsx';
 
 const CHOSEN_BASES: Basis[] = ['unknown', 'own_work', 'permitted'];
 
@@ -26,6 +27,8 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   const [rights, setRights] = useState<Rights>({ copy: false, derive: false, republish: false, publish: false, ...changing?.rights });
   const [publicCredit, setPublicCredit] = useState(changing?.public_credit ?? '');
   const [conditions, setConditions] = useState('');
+  // A written pattern goes only when chosen here, also when changing a share that had one.
+  const [native, setNative] = useState<NativeChosen | null>(null);
   const [looked, setLooked] = useState<{ recipient: string; expect: number | string; shown: Shown } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +46,8 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   const choice = (): Choice => kind === 'item'
     ? { kind, id, recipient: recipient.trim(), fields }
     : { kind, id, recipient: recipient.trim(), rights: Object.fromEntries(RIGHTS.map(right => [right, given(right)])) as Rights,
-      ...(fixedBasis ? {} : { basis, statement: basis === 'unknown' ? '' : statement.trim() }), ...(given('publish') ? { public_credit: publicCredit.trim(), ...(conditions.trim() ? { public_conditions: conditions.trim() } : {}) } : {}) };
+      ...(fixedBasis ? {} : { basis, statement: basis === 'unknown' ? '' : statement.trim() }), ...(given('publish') ? { public_credit: publicCredit.trim(), ...(conditions.trim() ? { public_conditions: conditions.trim() } : {}) } : {}),
+      ...(native ? { native: nativeBody(native) } : {}) };
   const changed = () => { setLooked(null); operation.current = null; setError(''); setUnsure(false); };
 
   const look = async () => {
@@ -60,7 +64,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
     try {
       const chosen = choice();
       const answer = changing
-        ? await replace(changing.id, operation.current, looked.expect, { fields: chosen.fields, rights: chosen.rights, basis: chosen.basis, statement: chosen.statement, public_credit: chosen.public_credit, public_conditions: chosen.public_conditions })
+        ? await replace(changing.id, operation.current, looked.expect, { fields: chosen.fields, rights: chosen.rights, basis: chosen.basis, statement: chosen.statement, public_credit: chosen.public_credit, public_conditions: chosen.public_conditions, native: chosen.native })
         : await share(operation.current, looked.expect, chosen);
       setMade(answer.share);
       setUnsure(false);
@@ -141,6 +145,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
             {!limited.length && <p className="project-hint">{t('shareRightsUnknown')}</p>}
             <p className="project-hint">{t('shareRightsLater')}</p>
           </fieldset>
+          <NativeChoice recipe={id} value={native} onChange={next => { setNative(next); changed(); }} />
         </>}
         {looked && (
           <section className="shared-preview" aria-live="polite" data-preview>

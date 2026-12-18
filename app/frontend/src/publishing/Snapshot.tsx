@@ -7,9 +7,10 @@ import { DetailsList } from '../library/DetailsFields.tsx';
 import { languageName } from '../community/Pattern.tsx';
 import type { Snapshot as Sent } from './api.ts';
 import Lineage from './Lineage.tsx';
+import { PassedOnReader } from '../library/PassedOn.tsx';
 
-/** `file`: where each file can be read, or nothing when it is not sent yet. */
-export default function Snapshot({ shown, file }: { shown: Sent; file?: (position: number) => string }) {
+/** `file`: where each file can be read, or nothing when it is not sent yet. `native`: where its written pattern is, below /api. */
+export default function Snapshot({ shown, file, native }: { shown: Sent; file?: (position: number) => string; native?: string }) {
   const { t, language } = useApp();
   const facts: [string, string][] = [
     [t('publishInstructions'), t(`publishInstructions_${shown.instructions}`)], [t('communityCraft'), t(`craft_${shown.craft}`)],
@@ -28,6 +29,7 @@ export default function Snapshot({ shown, file }: { shown: Sent; file?: (positio
         <p className="community-terms-text">{shown.terms}</p>
       </details>
       <Lineage steps={shown.lineage} />
+      {shown.native && <PassedOnReader native={shown.native} address={native} />}
       {shown.instructions === 'text' ? (
         <div className="community-text" lang={shown.language}><PatternText content={shown.content} format={shown.format} prefix="publish" below={2} /></div>
       ) : (

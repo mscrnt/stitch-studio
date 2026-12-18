@@ -113,8 +113,26 @@ def shown(conn, share) -> dict:
     if share["kind"] == "item":
         return {**common, "item": item_of(conn, share)}
     return {**common, "pattern": pattern_view(conn, share["revision_id"]), "rights": rights_of(share), "basis": share["basis"],
+            **({"native": native} if (native := native_shown(conn, share)) else {}),
             "statement": share["statement"], "inherited": _readable(json.loads(share["inherited_json"])),
             **({"public_credit": credit, "public_reference": public_reference(share)} if (credit := public_credit(share)) else {})}
+
+
+def native_of(conn, share):
+    """The written pattern a pattern share passes on (since v0020), or None."""
+    from app.native import transfers
+
+    if share["kind"] != "pattern" or not share["id"] or not transfers.ready(conn):
+        return None
+    return conn.execute("SELECT * FROM share_native WHERE share_id=?", (share["id"],)).fetchone()
+
+
+def native_shown(conn, share) -> dict | None:
+    """What the person it goes to may know of it: its hash and size, and that it was read from one of the files shown."""
+    from app.native import transfers
+
+    row = native_of(conn, share)
+    return transfers.described(conn, row["transfer_sha256"]) if row else None
 
 
 def _readable(inherited: dict | None) -> dict | None:

@@ -33,15 +33,23 @@ export interface NativeIndex {
   /** The section each step is in, by its title as the author wrote it. */
   sections: Map<string, string | null>;
   regions: Map<string, { text: string; page: number }>;
-  corrections: Map<string, { text: string; reason: string }>;
+  /** `reason`: the owner's own, only in their approved document. `explanation`: what a sender chose to say with a passed-on one. */
+  corrections: Map<string, { text: string; reason: string; explanation: string | null }>;
+  /** A written pattern passed on by somebody (stitch-native-transfer/1): reviewed before it was passed on, by them. */
+  received: boolean;
 }
 
 const regionOf = (id: string) => (id.split('~')[0] ?? '').split(':')[1] ?? '';
 
-/** The document's steps and what places need, or NativeError('unsupported') where it is not a readable stitch-native/1 document. */
+/** The schemas a reader reads: one's own approved document, and one passed on, which has decisions instead of a review. */
+export const READABLE = new Set(['stitch-native', 'stitch-native-transfer']);
+
+/** The document's steps and what places need, or NativeError('unsupported') where it is not a readable stitch-native/1 or
+ *  stitch-native-transfer/1 document. */
 export function indexOf(sha256: string, doc: NativeDocument): NativeIndex {
   const raw = doc as unknown as Record<string, any>;
-  if (!raw || raw.schema !== 'stitch-native' || raw.version !== 1 || !SHA.test(sha256)) throw new NativeError('unsupported');
+  if (!raw || !READABLE.has(raw.schema) || raw.version !== 1 || !SHA.test(sha256)) throw new NativeError('unsupported');
+  const received = raw.schema === 'stitch-native-transfer';
   try {
     const steps: Node[] = [];
     const sections = new Map<string, string | null>();
@@ -56,7 +64,10 @@ export function indexOf(sha256: string, doc: NativeDocument): NativeIndex {
       sha256, doc, sizes: raw.sizes.labels.map((label: { label: string }) => String(label.label)), steps,
       at: new Map(steps.map((item, index) => [item.id, index])), sections,
       regions: new Map(raw.source.regions.map((region: { id: string; text: string; page: number }) => [region.id, { text: region.text, page: region.page }])),
-      corrections: new Map(raw.review.corrections.map((entry: { id: string; text: string; reason: string }) => [entry.id, { text: entry.text, reason: entry.reason }])),
+      corrections: new Map((received ? raw.decisions : raw.review).corrections.map((entry: { id: string; text: string; reason?: string; explanation?: string | null }) => [
+        entry.id, { text: entry.text, reason: received ? '' : String(entry.reason ?? ''), explanation: received ? entry.explanation ?? null : null },
+      ])),
+      received,
     };
   } catch {
     throw new NativeError('unsupported');

@@ -156,7 +156,7 @@ export default function NativeReader({ index, place, onPlace, native, project, p
           <FileText size={16} /> {t('readerCompare')}</button>
       </div>
       <p className="project-hint native-reader-status" data-native-reviewed>
-        {t('readerReviewed')} · {t(`nativeTerms_${terms}`)}{sized ? ` · ${fill(t('readerSize'), { size: sizeName(index, place.size, t) })}` : ''}
+        {t(index.received ? 'readerReviewedBefore' : 'readerReviewed')} · {t(`nativeTerms_${terms}`)}{sized ? ` · ${fill(t('readerSize'), { size: sizeName(index, place.size, t) })}` : ''}
       </p>
 
       {asked && (
@@ -212,7 +212,8 @@ function StepCard({ index, item, shown, place, length, known, worked, onWorked, 
       <p className="native-step-text" data-native-words>{correction ? correction.text : words}</p>
       {correction && (
         <div className="native-step-correction" data-native-correction>
-          <small>{t('nativeCorrected')} · {correction.reason}</small>
+          <small>{t('nativeCorrected')}{index.received ? '' : ` · ${correction.reason}`}</small>
+          {index.received && correction.explanation && <p data-native-explanation>{fill(t('readerExplained'), { text: correction.explanation })}</p>}
           <p>{fill(t('nativeOriginal'), { text: words })}</p>
         </div>
       )}

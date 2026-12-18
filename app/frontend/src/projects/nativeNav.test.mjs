@@ -139,6 +139,20 @@ test('a correction keeps its original beside it', () => {
   assert.match(originalOf(index, seventh), /100, 109/);
 });
 
+test('a written pattern passed on reads the same, with the sender\'s explanation and never a reason of the owner', () => {
+  const { review, ...doc } = read('knit');
+  const seventh = doc.sections.flatMap(s => s.items).find(item => item.type === 'row' && item.from === 7);
+  seventh.correction = 'c1';
+  const sent = { ...doc, schema: 'stitch-native-transfer', decisions: { settings: review.settings, corrections: [
+    { id: 'c1', target: 'x', target_sha256: 'y', text: 'Row 7: k1, [k2tog, k2] 3 times, k to end (69 (77, 85, 93, 101, 109) sts).', explanation: 'The XL count was off.' }] } };
+  const index = indexOf(SHA, sent);
+  assert.equal(index.received, true);
+  assert.equal(knit.received, false);
+  assert.deepEqual(index.steps.map(item => item.id), knit.steps.map(item => item.id));
+  assert.deepEqual(correctionOf(index, seventh), { text: sent.decisions.corrections[0].text, reason: '', explanation: 'The XL count was off.' });
+  assert.throws(() => indexOf(SHA, { ...sent, schema: 'stitch-native-transfer-2' }), NativeError);
+});
+
 // ── Steps and repeats that a size works no times (zero.stitch-native.json) ──
 
 const zero = indexOf(SHA, read('zero'));

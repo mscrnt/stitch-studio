@@ -14,6 +14,7 @@ from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.core.paths import DATA_DIR
+from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier
 from app.recipes import details, importing, making
@@ -67,7 +68,18 @@ def _answered(conn, user: dict, operation: str, share_id: str) -> dict | None:
         fail(409, "operation_reused", "This request was already used for something else")
     if row["recipe_id"] is None:
         fail(409, "share_copy_deleted", "This copy was added and then deleted. Add it again to get a new one")
-    return {"recipe_id": row["recipe_id"], "share_id": share_id, "created": False}
+    return {"recipe_id": row["recipe_id"], "share_id": share_id, "created": False, **native_revision(conn, row["recipe_id"], "share")}
+
+
+def native_revision(conn, recipe_id: str, came_from: str) -> dict:
+    """The revision of a copy that carries the written pattern it came with, to start a project on: {} if it came without."""
+    from app.native import transfers
+
+    if not transfers.ready(conn):
+        return {}
+    row = conn.execute("SELECT x.revision_id FROM pattern_revision_native_received x JOIN pattern_revisions r ON r.id=x.revision_id "
+                       "WHERE r.recipe_id=? AND x.came_from=? ORDER BY r.number LIMIT 1", (recipe_id, came_from)).fetchone()
+    return {"native_revision_id": row["revision_id"]} if row else {}
 
 
 def copy(share_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -89,8 +101,9 @@ def copy(share_id: str, body: dict = Body(...), current_user: dict = Depends(get
                     # added in another window. This request is answered, too
                     conn.execute("INSERT INTO share_requests (user_id, operation_id, purpose, share_id, recipe_id) VALUES (?,?,'copy',?,?)",
                                  (current_user["id"], operation, share_id, living["recipe_id"]))
-                    return {"recipe_id": living["recipe_id"], "share_id": share_id, "created": False}
-                _make(conn, recipe_id, share, current_user)
+                    return {"recipe_id": living["recipe_id"], "share_id": share_id, "created": False,
+                            **native_revision(conn, living["recipe_id"], "share")}
+                native = _make(conn, recipe_id, share, current_user)
                 conn.execute("INSERT INTO share_requests (user_id, operation_id, purpose, share_id, recipe_id) VALUES (?,?,'copy',?,?)",
                              (current_user["id"], operation, share_id, recipe_id))
         except BaseException:
@@ -98,10 +111,10 @@ def copy(share_id: str, body: dict = Body(...), current_user: dict = Depends(get
                 importing._forget_folder(folder)
             raise
         (folder / importing.NOTE).unlink(missing_ok=True)
-    return {"recipe_id": recipe_id, "share_id": share_id, "created": True}
+    return {"recipe_id": recipe_id, "share_id": share_id, "created": True, **({"native_revision_id": native} if native else {})}
 
 
-def _make(conn, recipe_id: str, share, user: dict) -> None:
+def _make(conn, recipe_id: str, share, user: dict) -> str | None:
     """The copy with its folder. A note in the folder lets importing.recover() clean up after a server that stopped in here."""
     revision = conn.execute("SELECT * FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone()
     assets, text, stated = making.revision_files(conn, revision)
@@ -123,6 +136,13 @@ def _make(conn, recipe_id: str, share, user: dict) -> None:
         json.dumps(kept, sort_keys=True),
         json.dumps(community, ensure_ascii=False, sort_keys=True), json.dumps(earlier, ensure_ascii=False, sort_keys=True), now()))
     _log_user_action(conn, user, "personal_pattern_added", recipe_id=recipe_id, recipe_title=revision["title"], metadata={"share": share["id"]})
+    # The written pattern the share passes on goes along, as it was passed on: in a revision of the copy of its own.
+    if passed := access.native_of(conn, share):
+        from app.native import transfers
+
+        source = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=user["id"])
+        return transfers.receive(conn, recipe_id, source, passed["transfer_sha256"], "share", user)["id"]
+    return None
 
 
 def _credit(conn, share, stated: dict) -> dict:

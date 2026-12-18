@@ -3,6 +3,8 @@ import { ApiError, isOver, isUnreachable, request } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
 import type { Details } from '../library/api.ts';
 import type { TextFormat } from '../projects/types.ts';
+import { nativeProblem } from '../library/native.ts';
+import type { PassedOn } from '../library/PassedOn.tsx';
 
 /** One step of where a pattern comes from, oldest first. `shared_by` only for the owner of a remix: never shown to others. */
 export interface LineageStep {
@@ -12,21 +14,30 @@ export interface LineageStep {
   conditions?: string;
 }
 export type Source = { community: string; version: number } | { share: string } | { recipe: string };
-export interface Check { allowed: boolean; basis: string; title: string; version: number; publish: boolean; lineage: LineageStep[]; why?: string }
+export interface Check {
+  allowed: boolean; basis: string; title: string; version: number; publish: boolean; lineage: LineageStep[]; why?: string;
+  /** A shared or Community version that brings a written pattern along: it goes into the remix as it was passed on. */
+  native?: boolean;
+}
 export interface Remix {
   depth: number; credit: string; changes: string; created_at: string; source_version: number; from: 'community' | 'share' | 'own';
   rights: Record<string, boolean>; lineage: LineageStep[];
 }
+type NativeChoiceBody = { revision: string; explanations: Record<string, string> };
 export interface Others { remix: boolean; publish: boolean }
 export interface Choices {
   recipe: string; basis?: 'own_work' | 'permitted'; statement?: string; credit: string; summary: string; craft: string; language: string;
   terms_name: string; terms: string; others_may: Others; target_entry?: string;
+  /** One's own written pattern, chosen explicitly (ADR-032). */
+  native?: NativeChoiceBody;
 }
 export interface SnapshotFile { position: number; role: 'pdf' | 'image'; size: number; media_type: string; filename: string }
 export interface Snapshot {
   title: string; summary: string; content: string; format: TextFormat; craft: string; language: string; attribution: string; permission: string;
   terms_name: string; terms: string; instructions: 'text' | 'pdf' | 'images'; details: Details; lineage: LineageStep[]; others_may: Others;
   basis: string; target_entry: string | null; files: SnapshotFile[];
+  /** The written pattern that goes or went with it: with its document in a preview. */
+  native?: PassedOn | null;
 }
 export type State = 'pending' | 'changes_requested' | 'rejected' | 'withdrawn' | 'approved';
 export interface Round { number: number; outcome: string | null; feedback: string | null; created_at: string; decided_at: string | null; kept: boolean }
@@ -50,8 +61,9 @@ const path = (id: string) => id.split('/').map(encodeURIComponent).join('/');
 
 export const check = (source: Source) => request<Check>('POST', '/remixes/check', { source }, 60_000);
 /** The same `op_id` again never makes a second remix. */
-export const remix = (op_id: string, source: Source, title: string, credit: string, changes: string) =>
-  request<{ recipe_id: string; created: boolean; remix: Remix }>('POST', '/remixes', { op_id, source, title, credit, changes }, 120_000);
+export const remix = (op_id: string, source: Source, title: string, credit: string, changes: string, native?: NativeChoiceBody) =>
+  request<{ recipe_id: string; created: boolean; remix: Remix; native_revision_id?: string | null }>('POST', '/remixes',
+    { op_id, source, title, credit, changes, ...(native ? { native } : {}) }, 120_000);
 
 export const preview = (choices: Choices) =>
   request<{ shown: Snapshot; expect: string; audience: { members: boolean; guests: boolean } }>('POST', '/publishing/preview', choices, 120_000);
@@ -76,6 +88,8 @@ export const decide = (id: string, version: number, round: number, action: Actio
 export const snapshotFile = (id: string, round: number, position: number, admin = false) =>
   `/api/${admin ? 'admin' : 'publishing'}/submissions/${at(id)}/files/${round}/${position}`;
 /** A file of a published Community version, for members or, when they may, guests. */
+/** The written pattern of a round, for its contributor or for administrators: below /api. */
+export const snapshotNative = (id: string, round: number, admin = false) => `/${admin ? 'admin' : 'publishing'}/submissions/${at(id)}/native/${round}`;
 export const communityFile = (entry: string, position: number, guest = false) => `/api/${guest ? 'public/' : ''}community/files/${position}/${path(entry)}`;
 
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
@@ -94,5 +108,7 @@ const OWN = new Set([
 export function explain(error: unknown, t: Translate, unsure = 'publishUnsure'): string {
   if (isUnsure(error)) return t(unsure);
   if (!(error instanceof ApiError)) return t('projectActionFailed');
+  const native = nativeProblem(error, t);
+  if (native) return native;
   return t(OWN.has(error.code) ? `publishError_${error.code}` : 'projectActionFailed');
 }

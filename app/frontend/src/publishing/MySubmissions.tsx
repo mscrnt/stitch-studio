@@ -7,7 +7,7 @@ import { fill, formatDate } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import {
-  contributed, EXPORT_ADDRESS, explain, forget, mine, mineOne, snapshotFile, withdraw, withdrawEntry, type Contributed, type Submission,
+  contributed, EXPORT_ADDRESS, explain, forget, mine, mineOne, snapshotFile, snapshotNative, withdraw, withdrawEntry, type Contributed, type Submission,
 } from './api.ts';
 import Snapshot from './Snapshot.tsx';
 import SubmitDialog from './SubmitDialog.tsx';
@@ -49,7 +49,7 @@ function Detail({ id, onChanged, onClose, onAgain }: { id: string; onChanged: ()
             <p className="publish-feedback">{round.feedback}</p>
           </div>
         ))}
-        {found.shown && <Snapshot shown={found.shown} file={position => snapshotFile(found.id, found.round, position)} />}
+        {found.shown && <Snapshot shown={found.shown} file={position => snapshotFile(found.id, found.round, position)} native={snapshotNative(found.id, found.round)} />}
       </>}
     </FormDialog>
   );

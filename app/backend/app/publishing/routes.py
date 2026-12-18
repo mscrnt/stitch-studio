@@ -12,6 +12,7 @@ router.add_api_route("/api/publishing/submissions", submissions.submit, methods=
 router.add_api_route("/api/publishing/submissions", submissions.mine, methods=["GET"])
 router.add_api_route("/api/publishing/submissions/{submission_id}", submissions.mine_one, methods=["GET"])
 router.add_api_route("/api/publishing/submissions/{submission_id}/files/{number}/{position}", submissions.mine_file, methods=["GET"])
+router.add_api_route("/api/publishing/submissions/{submission_id}/native/{number}", submissions.mine_native, methods=["GET"])
 router.add_api_route("/api/publishing/submissions/{submission_id}/resubmit", submissions.resubmit, methods=["POST"])
 router.add_api_route("/api/publishing/submissions/{submission_id}/withdraw", submissions.withdraw, methods=["POST"])
 router.add_api_route("/api/publishing/submissions/{submission_id}/forget", submissions.forget, methods=["POST"])
@@ -21,4 +22,5 @@ router.add_api_route("/api/publishing/entries/withdraw/{entry_id:path}", submiss
 router.add_api_route("/api/admin/submissions", submissions.queue, methods=["GET"])
 router.add_api_route("/api/admin/submissions/{submission_id}", submissions.detail, methods=["GET"])
 router.add_api_route("/api/admin/submissions/{submission_id}/files/{number}/{position}", submissions.review_file, methods=["GET"])
+router.add_api_route("/api/admin/submissions/{submission_id}/native/{number}", submissions.review_native, methods=["GET"])
 router.add_api_route("/api/admin/submissions/{submission_id}/decision", submissions.decide, methods=["POST"])

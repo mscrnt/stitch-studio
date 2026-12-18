@@ -44,7 +44,7 @@ print(all(hashlib.sha256(z.read(f['path'])).hexdigest() == f['sha256'] for f in 
 | `text.state` | Where the text comes from: `original`, `website`, `edited`, `extracted` (read from a PDF) or `generated` (by AI recognition). With `none` (a scan), `pending` (not read yet) or `failed` there is no text, and `content` is `null` |
 | `text.format` | `plain`, `gfm-v1` (Markdown) or `legacy` (Markdown from an earlier version) |
 | `text.unreadable_characters` | Letters whose meaning the PDF does not give |
-| `native` | Only for a version with an approved written pattern: `schema`, `version`, `sha256`, `size`, `advisory` (notes that remain), `source_revision_number` (the version it was read from), `source_file_sha256` and `approved_at`. The file itself is `native/pattern.stitch-native.json` in a ZIP, and `included` names `approved_written_pattern` |
+| `native` | Only for a version with a written pattern: `schema`, `version`, `sha256`, `size`, `advisory` (notes that remain), `source_revision_number` (the version it was read from) and `source_file_sha256`. One approved in this library also has `approved_at`; its file is `native/pattern.stitch-native.json` in a ZIP. One that was passed on to you (`schema` `"stitch-native-transfer"`, see [below](#passed-on-written-patterns)) has `received_at` and `reviewed_before_transfer` (`true`) instead; its file is `native/pattern.stitch-native-transfer.json`. Either way `included` names `approved_written_pattern` |
 | `files[]` | `role` (`original`, `edited_image`, `text`, `terms`, `native` or `progress_photo`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
 | `files[]` of an original | Also `origin` (`upload`, `paste`, `website`, or `found` for files from before originals were recorded), `source_url` and `added_at` |
 | `files[]` of a progress photo | Also `caption`, `taken_on` (a date, or empty) and `added_at`. The picture as the app stores it, without the place where it was taken |
@@ -160,6 +160,42 @@ version.
 | `accounting[]` | Every character of every region, once: `represented` by a node, `excluded` with a reason (whitespace, punctuation or a decision), or `unresolved` |
 | `diagnostics[]` | `id`, `code`, `severity`, and where it applies (`node`, `size`, `page`) with `values`. `blocking` ones prevent approval, for example `size_value_missing` where an instruction gives no number for one size (`4 (-, 8)`) or `row_overlap` where a row number comes again without a new part or cast-on; `advisory` ones (an unknown count, text kept as written, an unstated turning chain, other files of the version, text left out) stay with an approved pattern |
 | `summary` | Counts of blocking and advisory diagnostics, of characters by disposition, and `approvable` |
+
+## Passed-on written patterns
+
+When you share a pattern, send it to Community or remix your own, you can choose to pass on an approved written pattern with it. Nothing
+goes unless you choose it, and only an approved one of the version you are sending. The person it goes to gets it as a version of their
+copy of its own. Its document is `schema` `"stitch-native-transfer"` and `version` `1`. The export of that version has it as
+`native/pattern.stitch-native-transfer.json`.
+
+It is not the approved document with parts taken out. Each time, a new document is made from named fields only:
+
+| Field | Meaning |
+|---|---|
+| `grammar` | `{"schema": "stitch-native", "version": 1}`: the rules it was read with. A document of other rules is refused, never read again |
+| `conventions`, `settings`, `sizes`, `sections`, `accounting`, `diagnostics`, `summary` | As in [Written patterns](#written-patterns): exactly the instructions and counts that were approved |
+| `source` | `kind`, `file_sha256`, `file_size`, `media_type`, `extractor_version`, `settings_sha256`, `pages`, `regions` and `scope` (`"selected_file"`). All of the source wording goes along, so that every place in the instructions still points at the words it came from. The pattern's file goes along with the share or the Community version and says the same |
+| `decisions` | `settings`, `corrections` (`id`, `target`, `target_sha256`, the corrected `text`, and `explanation`: words the sender wrote for the person it goes to, at most 500 characters, or `null`), `classifications` (`id`, `target`, `target_sha256`, `as`, `reason`) and `pages` (`id`, `page`, `decision`) |
+| `provenance` | `{"conversion": "reviewed_before_transfer"}`: somebody reviewed this conversion before it was passed on. Not who, and not when |
+
+**Never in it:** the reasons you gave for your corrections, your notes on classifications and pages, the hash of your approved document,
+the extraction's manifest and its identities, your pattern's other files, your library's ids, who approved it and when. An explanation
+is written by the sender for this audience, and goes no further: passed on again, a document carries only the new sender's explanations.
+
+**Its source.** Only the one file the approved written pattern was read from is covered (`scope`). Other files of the pattern are not
+described in it.
+
+**How it is checked.** Before it is stored, shown or passed on again, every field of `source` and `decisions` is checked for its exact
+type and value: hashes, sizes, known kinds and statuses, the limits of an extraction, and pages and regions that agree with each other.
+Then the document is made again from nothing but its own source regions and decisions, with this app's rules, and must be the same byte
+for byte, and approvable. It cannot check that the source wording is what the file says: the file is not read again.
+
+**What "reviewed" means.** Somebody looked through the conversion of the written source into these instructions. It is not a test of
+the pattern by knitting or crocheting it: nobody has confirmed that it works up as written.
+
+**A version of its own.** A received written pattern belongs to a new version of the copy, so the versions and projects you had are
+not changed: a project stays on the version it was started on, and the fingerprints of earlier versions stay as they were. A version
+of a Community pattern that has a written pattern is told apart from one without by its fingerprint; versions without one keep theirs.
 
 ## Your product suggestions
 

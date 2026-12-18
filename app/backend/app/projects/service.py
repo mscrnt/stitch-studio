@@ -194,13 +194,16 @@ def _native(conn, revision_id: str, assets: list[dict], public) -> dict | None:
     if not row:
         return None
     present = revisions.is_present({"sha256": row["native_sha256"], "size": row["native_size"]})
-    file = {"id": NATIVE_FILE + row["native_sha256"], "filename": "pattern.stitch-native.json", "media_type": "application/json",
+    name = "pattern.stitch-native.json" if row["kind"] == "approved" else "pattern.stitch-native-transfer.json"
+    file = {"id": NATIVE_FILE + row["native_sha256"], "filename": name, "media_type": "application/json",
             "sha256": row["native_sha256"], "size": row["native_size"], "available": present}
     rank = {"pdf": 0, "text": 1, "source": 2}   # the same bytes may be there twice: as the file shown and as the upload
     found = sorted((item for item in assets if item["sha256"] == row["file_sha256"] and item["role"] in rank), key=lambda item: rank[item["role"]])
     source = found[0] if found else None
-    return {"schema": "stitch-native", "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
-            "approved_at": row["approved_at"], "source_number": row["source_number"], "file": file,
+    from app.native import transfers
+
+    return {"schema": transfers.schema_of(row), "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+            "approved_at": row["approved_at"], "received_at": row["received_at"], "source_number": row["source_number"], "file": file,
             "source": {"file": public(source) if source else None, "role": source["role"] if source else None,
                        "sha256": row["file_sha256"], "previews": any(item["role"] == "pdf" for item in found)}}
 
@@ -478,11 +481,12 @@ _REVISIONS = """SELECT r.id, r.number, r.title, r.origin, r.captured_at,
 
 def _with_native(conn, row) -> dict:
     """A revision that approval made says so: which version it was read from, and when it was approved (since v0018)."""
-    from app.native import stored
+    from app.native import transfers
 
-    found = conn.execute("SELECT source_number, approved_at, advisory, native_sha256 AS sha256, native_size AS size FROM pattern_revision_native WHERE revision_id=?",
-                         (row["id"],)).fetchone() if stored.ready(conn) else None
-    return {**dict(row), "native": dict(found) if found else None}
+    found = transfers.native_of(conn, row["id"])
+    native = {"source_number": found["source_number"], "approved_at": found["approved_at"], "received_at": found["received_at"],
+              "advisory": found["advisory"], "sha256": found["native_sha256"], "size": found["native_size"], "schema": transfers.schema_of(found)} if found else None
+    return {**dict(row), "native": native}
 
 
 def list_revisions(recipe_id: str, current_user: dict = Depends(get_current_user)):

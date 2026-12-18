@@ -6,6 +6,7 @@ import PatternText from '../library/PatternText.tsx';
 import { DetailsList } from '../library/DetailsFields.tsx';
 import { getLanguageLocale } from '../utils/translations.js';
 import Lineage from '../publishing/Lineage.tsx';
+import { PassedOnReader } from '../library/PassedOn.tsx';
 import type { Facts, Full } from './api.ts';
 import './community.css';
 
@@ -41,8 +42,10 @@ function Terms({ name, terms, permission }: { name: string; terms: string; permi
   );
 }
 
-/** `file`: where each file of a PDF or picture version is read; without it, only their names. */
-export default function Pattern({ entry, file }: { entry: Shown & Full; file?: (position: number) => string }) {
+/** `file`: where each file of a PDF or picture version is read; without it, only their names. `native`: where its written pattern is. */
+export default function Pattern({ entry, file, native, nativeLoad }: {
+  entry: Shown & Full; file?: (position: number) => string; native?: string; nativeLoad?: (address: string) => Promise<ArrayBuffer>;
+}) {
   const { t, language } = useApp();
   const facts: [string, string][] = [
     [t('communityCraft'), t(`craft_${entry.craft}`)], [t('communityLanguage'), languageName(entry.language, language)],
@@ -63,6 +66,7 @@ export default function Pattern({ entry, file }: { entry: Shown & Full; file?: (
       <DetailsList value={details} />
       <Terms name={entry.terms_name} terms={entry.terms} permission={entry.permission} />
       {entry.lineage && entry.lineage.length > 0 && <Lineage steps={entry.lineage} />}
+      {typeof entry.native === 'object' && entry.native && native && <PassedOnReader native={entry.native} address={native} load={nativeLoad} />}
       {entry.allows && <p className="project-hint" data-allows>{t(entry.allows.remix ? (entry.allows.publish ? 'communityAllowsPublish' : 'communityAllowsRemix') : 'communityAllowsNothing')}</p>}
       {(entry.instructions ?? 'text') === 'text' ? (
         <div className="community-text" lang={entry.language}><PatternText content={entry.content} format={entry.format} prefix="community" below={2} /></div>

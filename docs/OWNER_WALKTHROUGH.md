@@ -223,6 +223,21 @@ Use the project you started from the approved version in the last part.
 | **Keep on this device**, go offline, move a few rows, come back online | A copy kept by the earlier version says it is incomplete until **Download again**. The place is saved once, and the project still reads offline |
 | **History** of the pattern, then **Read the written pattern** on that version | The same reader, with no place kept |
 
+### 13. Passing a written pattern on
+
+Use the pattern with the approved written pattern from part 11, and `robin`.
+
+| Do | What you should see |
+|---|---|
+| **Share** on the pattern, to `robin`, with copying allowed | Under **Written pattern**, **Don't include a written pattern** is chosen. Nothing goes along until you choose it |
+| Choose **Include the written pattern you approved** | What goes along, and that all of the source text goes too. An empty box for each correction: only what you write there goes along |
+| Write a few words for one correction, then look at the preview and **Read the written pattern** | The steps as approved, **Reviewed before it was passed on**, and your words as **Explained by the sender**. Never your reasons or notes |
+| As `robin`, open the share, read it, and add the copy | The same, and **Your copy has the written pattern as a version of its own** |
+| As `robin`, **History** of the copy | A version marked **written pattern passed on to you**. Start a project from it: it reads like part 12 |
+| Edit your pattern's text, then **Share** again | The approved written pattern is no longer offered: it belongs to the version it was approved on. Sharing without it still works |
+| **Offer to Community** with the written pattern, and approve it as an administrator | The curator and, later, members read exactly what was sent. Guests only where both guest settings are on |
+| Download the export of `robin`'s version | `native/pattern.stitch-native-transfer.json` in the ZIP, as described in [EXPORT_FORMAT.md](EXPORT_FORMAT.md#passed-on-written-patterns) |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these
@@ -235,6 +250,7 @@ No program can do them, and nobody has done them yet:
 - The same address from outside your home, and whether `auth.log` shows the visitor's address and not the proxy's.
 - The installation on your Unraid server, a restart of the server, and a backup kept on another disk.
 - Whether the starters work up as written. Only somebody who has made one can say so.
+- Whether a written pattern that was passed on works up as written. **Reviewed** means somebody looked through the conversion, not that it was made.
 - Whether it is pleasant to use while crocheting.
 - Counting with a real Bluetooth page turner or presentation remote: which keys it sends, and that one press counts once. Only made-up key presses were tested.
 - Keeping the screen on, on the phone or tablet that will be used: whether the browser allows it, and whether it is given back when the screen is locked.

@@ -41,7 +41,7 @@ def forget_expired(conn) -> list[str]:
     """Drafts whose 30 days are over. Approved content is not a draft and stays."""
     if not ready(conn):
         return []
-    return forget(conn, "d.expires_at IS NOT NULL AND d.expires_at <= ? AND d.status NOT IN ('queued','running')", (_now(),))
+    return forget(conn, "d.expires_at IS NOT NULL AND d.expires_at <= ? AND d.status NOT IN ('queued','running')", (_now(),)) + sweep(conn)
 
 
 def references(conn) -> set[str]:
@@ -52,11 +52,35 @@ def references(conn) -> set[str]:
     for query in ("SELECT manifest_sha256 FROM native_drafts", "SELECT document_sha256 FROM native_draft_versions",
                   "SELECT native_sha256 FROM pattern_revision_native", "SELECT manifest_sha256 FROM pattern_revision_native"):
         found.update(row[0] for row in conn.execute(query))
+    if passing_on(conn):   # since version 20: written patterns as they were passed on
+        found.update(row[0] for row in conn.execute("SELECT sha256 FROM native_projections"))
     return found
 
 
 def in_use(conn, sha256: str) -> bool:
     if not ready(conn):
         return False
+    if passing_on(conn) and conn.execute("SELECT 1 FROM native_projections WHERE sha256=?", (sha256,)).fetchone():
+        return True
     return conn.execute("SELECT 1 FROM native_drafts WHERE manifest_sha256=? UNION SELECT 1 FROM native_draft_versions WHERE document_sha256=? "
                         "UNION SELECT 1 FROM pattern_revision_native WHERE native_sha256=? OR manifest_sha256=?", (sha256,) * 4).fetchone() is not None
+
+
+def passing_on(conn) -> bool:
+    """False for a database from before version 20."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_projections'").fetchone() is not None
+
+
+USERS = ("share_native", "pattern_revision_native_received", "submission_round_native", "community_version_native")
+
+
+def sweep(conn) -> list[str]:
+    """Passed-on written patterns that nothing uses any more: no share, revision, round, Community version or report. Their
+    rows go, and their hashes are returned for discard_unused(). A projection is never kept only because its source is."""
+    if not passing_on(conn):
+        return []
+    used = " AND ".join(f"NOT EXISTS (SELECT 1 FROM {table} u WHERE u.transfer_sha256=p.sha256)" for table in USERS)
+    gone = [row[0] for row in conn.execute(f"SELECT p.sha256 FROM native_projections p WHERE {used} "
+                                           "AND NOT EXISTS (SELECT 1 FROM report_media m WHERE m.sha256=p.sha256)")]
+    conn.executemany("DELETE FROM native_projections WHERE sha256=?", [(sha,) for sha in gone])
+    return gone

@@ -40,13 +40,16 @@ class Document:
     """What a place needs from an approved document: its steps in order, their repeats and their source words."""
 
     def __init__(self, sha256: str, document: dict):
-        if not isinstance(document, dict) or document.get("schema") != "stitch-native" or document.get("version") != 1:
+        # An approved document, or one passed on (stitch-native-transfer/1): the same steps, sizes and words.
+        kind = (document.get("schema"), document.get("version")) if isinstance(document, dict) else None
+        if kind not in (("stitch-native", 1), ("stitch-native-transfer", 1)):
             raise Invalid("native_unsupported")
         try:
             self.sha256 = sha256
             self.sizes = len(document["sizes"]["labels"])
             regions = {region["id"]: region["text"] for region in document["source"]["regions"]}
-            corrections = {entry["id"]: entry["text"] for entry in document["review"]["corrections"]}
+            entries = document["review" if kind[0] == "stitch-native" else "decisions"]["corrections"]
+            corrections = {entry["id"]: entry["text"] for entry in entries}
             self.steps: list[dict] = [item for section in document["sections"] for item in section["items"] if item["type"] in STEPS]
             self.at = {item["id"]: index for index, item in enumerate(self.steps)}
             self.words: dict[str, str] = {}

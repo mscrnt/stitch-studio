@@ -2,6 +2,8 @@
 import { ApiError, fetchFile, isOver, isUnreachable, request } from '../projects/api.ts';
 import { fill, type Translate } from '../projects/text.ts';
 import type { LineageStep } from '../publishing/api.ts';
+import { nativeProblem } from '../library/native.ts';
+import type { PassedOn } from '../library/PassedOn.tsx';
 
 export const ITEM_FIELDS = ['category', 'brand', 'colour', 'dye_lot', 'fibre', 'weight_class', 'skein', 'gauge', 'hook', 'quantity', 'picture'] as const;
 export type ItemField = typeof ITEM_FIELDS[number];
@@ -35,6 +37,8 @@ export interface Shown {
   public_credit?: string;
   /** What Community may show of this version with a published remix, as its owner allowed it. */
   public_reference?: PublicReference;
+  /** A written pattern that goes with it (ADR-032): in a preview with its document, for the person its hash and size. */
+  native?: PassedOn;
 }
 export interface PublicReference { title?: string; designer?: string; source_name?: string; source_url?: string; conditions?: string }
 export interface Received { id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights }
@@ -42,11 +46,14 @@ export interface Made {
   id: string; kind: 'item' | 'pattern'; title: string; to: string; state: 'active' | 'ended'; ended_by: string; created_at: string; ended_at: string | null;
   replaces: string | null; item_id?: string; fields?: ItemField[]; recipe_id?: string; version?: number; rights?: Rights; basis?: Basis; statement?: string;
   public_credit?: string;
+  /** Whether a written pattern went with it. */
+  native?: boolean;
 }
 /** What the owner chose. A pattern has rights, an item has fields. */
 export interface Choice {
   kind: 'item' | 'pattern'; id: string; recipient: string; fields?: ItemField[]; rights?: Partial<Rights>; basis?: Basis; statement?: string; public_credit?: string;
   public_conditions?: string;
+  native?: { revision: string; explanations: Record<string, string> };
 }
 
 export const mine = () => request<Mine>('GET', '/sharing/me');
@@ -66,9 +73,11 @@ export const received = () => request<{ shared: Received[] }>('GET', '/shared').
 export const open = (id: string) => request<Shown>('GET', `/shared/${encodeURIComponent(id)}`);
 export const remove = (id: string) => request<{ removed: string }>('POST', `/shared/${encodeURIComponent(id)}/remove`);
 export const copy = (id: string, operation_id: string) =>
-  request<{ recipe_id: string; share_id: string; created: boolean }>('POST', `/shared/${encodeURIComponent(id)}/copy`, { operation_id }, 120_000);
+  request<{ recipe_id: string; share_id: string; created: boolean; native_revision_id?: string | null }>('POST', `/shared/${encodeURIComponent(id)}/copy`, { operation_id }, 120_000);
 
 export const fileAddress = (share: string, file: string) => `/api/shared/${encodeURIComponent(share)}/files/${encodeURIComponent(file)}`;
+/** The written pattern that went with a share, below /api. */
+export const nativeAddress = (share: string) => `/shared/${encodeURIComponent(share)}/native`;
 export const pictureAddress = (share: string) => `/api/shared/${encodeURIComponent(share)}/picture`;
 /** The words of a shared version. Asked with the same visit as everything else, so that an answer for somebody before is dropped. */
 export const fileText = (share: string, file: string) => fetchFile(fileAddress(share, file).slice('/api'.length)).then(found => found.data.text());
@@ -84,6 +93,8 @@ const OWN = new Set(['share_name_invalid', 'share_name_taken', 'share_name_unkno
 export function explain(error: unknown, t: Translate, unsure = 'shareUnsure'): string {
   if (isUnsure(error)) return t(unsure);
   if (!(error instanceof ApiError)) return t('projectActionFailed');
+  const native = nativeProblem(error, t);
+  if (native) return native;
   if (error.code === 'rights_not_allowed' && Array.isArray(error.detail.rights)) {
     return fill(t('shareError_rights_not_allowed'), { rights: error.detail.rights.map(right => t(`shareRight_${right}`)).join(', ') });
   }

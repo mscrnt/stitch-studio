@@ -6,7 +6,7 @@ import { ApiError } from '../projects/api.ts';
 import { fill, formatDate } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { Field, FormDialog } from '../stash/parts.tsx';
-import { decide, detail, explain, isUnsure, queue, snapshotFile, type Action, type Reviewed, type State } from './api.ts';
+import { decide, detail, explain, isUnsure, queue, snapshotFile, snapshotNative, type Action, type Reviewed, type State } from './api.ts';
 import Snapshot from './Snapshot.tsx';
 import './publishing.css';
 
@@ -55,7 +55,7 @@ function Review({ id, onDecided, onClose }: { id: string; onDecided: () => void;
           <div key={round.number} className="project-hint"><strong>{fill(t('publishFeedback'), { round: round.number })}</strong>
             <p className="publish-feedback">{round.feedback}</p></div>
         ))}
-        {found.shown ? <Snapshot shown={found.shown} file={position => snapshotFile(found.id, found.round, position, true)} /> : <p className="project-hint">{t('publishPurged')}</p>}
+        {found.shown ? <Snapshot shown={found.shown} file={position => snapshotFile(found.id, found.round, position, true)} native={snapshotNative(found.id, found.round, true)} /> : <p className="project-hint">{t('publishPurged')}</p>}
         {waiting && <>
           <p className="project-hint">{t('publishApproveHint')}</p>
           <Field label={t('publishFeedbackField')} hint={t('publishFeedbackHint')}>

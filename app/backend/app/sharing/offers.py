@@ -16,13 +16,14 @@ from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.inventory import stock
+from app.native import transfers
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier, _text
 from app.publishing import rights
 from app.sharing import access, copies, names
 
-SHARE = {"kind", "id", "recipient", "fields", "rights", "basis", "statement", "public_credit", "public_conditions"}
+SHARE = {"kind", "id", "recipient", "fields", "rights", "basis", "statement", "public_credit", "public_conditions", "native"}
 CREDIT, CONDITIONS = 300, 2000
 BASES = ("unknown", "own_work", "permitted")
 
@@ -91,20 +92,34 @@ def _prepare(conn, body: dict, user: dict, kind: str, resource: str, recipient_i
         if set(body) & {"rights", "basis", "statement"}:
             fail(400, "invalid_request", "An item has fields, not rights")
         item = stock.lot(conn, user, resource, usable=True)
+        if body.get("native") is not None:
+            fail(400, "invalid_request", "An item has no written pattern")
         share.update(item_id=resource, fields_json=json.dumps(_fields_of(body)))
-        return {"share": share, "expected": item["version"]}
+        return {"share": share, "expected": item["version"], "picked": None}
     if "fields" in body:
         fail(400, "invalid_request", "A pattern has rights, not fields")
     visibility.require_confirmed(conn, [resource], user)
     basis, statement, given = _rights(conn, resource, body)
     revision = revisions.record(conn, revisions.read_source(conn, resource), user_id=user["id"])
+    # A written pattern goes only when chosen, from a revision of exactly today's files (app/native/transfers.py).
+    picked = transfers.select(conn, resource, revision, choice) if (choice := transfers.chosen(body.get("native"))) else None
     remix = rights.remix_of(conn, resource)
     came = {"remix": rights.lineage_for_others(remix["lineage"])} if remix else copies.inherited(conn, resource, basis)
     if given["publish"]:   # shown in the preview the owner confirms: exactly this is what Community may show of it
         given["public_reference"] = rights.public_reference(conn, revision, given.pop("public_conditions", ""))
-    share.update(recipe_id=resource, revision_id=revision, basis=basis, statement=statement, rights_json=json.dumps(given, sort_keys=True),
-                 inherited_json=json.dumps(came, ensure_ascii=False, sort_keys=True))
-    return {"share": share, "expected": revision}
+    share.update(recipe_id=resource, revision_id=picked["revision_id"] if picked else revision, basis=basis, statement=statement,
+                 rights_json=json.dumps(given, sort_keys=True), inherited_json=json.dumps(came, ensure_ascii=False, sort_keys=True))
+    return {"share": share, "expected": revision, "picked": picked}
+
+
+def _token(conn, made: dict, sha256: str) -> str:
+    """What the confirmation of a share with a written pattern must match: the version, the written pattern made of it and
+    its explanations, the files that go, the rights and terms, and who it goes to."""
+    share = made["share"]
+    files = sorted([item["role"], item["sha256"], item["size"]] for item in revisions.assets_of(conn, share["revision_id"]) if item["role"] in access.PATTERN_ROLES)
+    value = {"revision": made["expected"], "native": transfers.bound(made["picked"], sha256), "files": files, "recipient": share["recipient_id"],
+             **{key: share[key] for key in ("rights_json", "basis", "statement", "inherited_json")}}
+    return "native:" + hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def _kind(body: dict) -> tuple[str, str]:
@@ -127,7 +142,14 @@ def preview(body: dict = Body(...), current_user: dict = Depends(get_current_use
         _owner(conn, current_user)
         to = names.recipient(conn, body.get("recipient"), current_user)
         made = _prepare(conn, body, current_user, kind, resource, to["id"])
-        return {"recipient": to["name"], "expect": made["expected"], "shown": access.shown(conn, made["share"])}
+        answer = {"recipient": to["name"], "expect": made["expected"], "shown": access.shown(conn, made["share"])}
+    if made["picked"]:   # made and checked in the limited child, outside the transaction; nothing is kept
+        native = transfers.prepared(made["picked"])
+        with database() as conn:
+            answer["expect"] = _token(conn, made, native["sha256"])
+        answer["shown"]["native"] = {"schema": transfers.transfer.SCHEMA, "version": 1, "sha256": native["sha256"], "size": native["size"],
+                                     "document": native["document"]}
+    return answer
 
 
 def _asked(purpose: str, target: str, kind: str, resource: str, body: dict) -> str:
@@ -146,6 +168,8 @@ def _asked(purpose: str, target: str, kind: str, resource: str, body: dict) -> s
         canonical["public_credit"] = str(body["public_credit"]).strip()
     if "public_conditions" in body:   # came later: a request without it hashes as it always did
         canonical["public_conditions"] = str(body["public_conditions"]).strip()
+    if body.get("native") is not None:   # came later still, the same way
+        canonical["native"] = body["native"]
     return hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False, default=repr).encode("utf-8")).hexdigest()
 
 
@@ -160,19 +184,29 @@ def _replayed(conn, user: dict, operation: str, purpose: str, asked: str):
     return {"share": _listed(conn, share), "created": False}
 
 
-def _make(conn, body: dict, user: dict, operation: str, kind: str, resource: str, to: dict, purpose: str, asked: str, replaces=None) -> dict:
+def _make(conn, body: dict, user: dict, operation: str, kind: str, resource: str, to: dict, purpose: str, asked: str, replaces=None,
+          kept: "transfers.Kept | None" = None) -> dict:
     made = _prepare(conn, body, user, kind, resource, to["id"])
-    if body.get("expect") != made["expected"]:
-        fail(409, "share_changed", "This has changed since you looked at it. Look at it again", expect=made["expected"])
+    expected = made["expected"]
+    if made["picked"]:   # checked again here, in the transaction that keeps it: the same choice and exactly the bytes prepared
+        if kept is None:
+            fail(409, "share_changed", "This has changed since you looked at it. Look at it again")
+        transfers.same(kept.picked, made["picked"])
+        expected = _token(conn, made, kept.sha256)
+    if body.get("expect") != expected:
+        fail(409, "share_changed", "This has changed since you looked at it. Look at it again", expect=expected)
     column = "item_id" if kind == "item" else "recipe_id"
     if earlier := conn.execute(f"SELECT id FROM shares WHERE owner_id=? AND recipient_id=? AND {column}=? AND state='active'",
                                (user["id"], to["id"], resource)).fetchone():
         fail(409, "share_exists", "This is already shared with this person. Change that share instead", share_id=earlier["id"])
     share = {**made["share"], "id": str(uuid.uuid4()), "replaces": replaces}
     conn.execute(f"INSERT INTO shares ({', '.join(share)}) VALUES ({','.join('?' * len(share))})", tuple(share.values()))
+    if made["picked"]:
+        conn.execute("INSERT INTO share_native (share_id, revision_id, source_revision_id, transfer_sha256, created_at) VALUES (?,?,?,?,?)",
+                     (share["id"], made["picked"]["revision_id"], made["picked"]["source_revision_id"], kept.register(conn), now()))
     conn.execute("INSERT INTO share_requests (user_id, operation_id, purpose, share_id, request_sha256) VALUES (?,?,?,?,?)",
                  (user["id"], operation, purpose, share["id"], asked))
-    _log_user_action(conn, user, "share_created", metadata={"share": share["id"], "kind": kind})
+    _log_user_action(conn, user, "share_created", metadata={"share": share["id"], "kind": kind, **({"native": True} if made["picked"] else {})})
     return {"share": _listed(conn, conn.execute("SELECT * FROM shares WHERE id=?", (share["id"],)).fetchone()), "created": True}
 
 
@@ -182,32 +216,67 @@ def share(body: dict = Body(...), current_user: dict = Depends(get_current_user)
     _fields(body, SHARE | {"operation_id", "expect"})
     operation, (kind, resource) = _identifier(body.get("operation_id"), "operation_id"), _kind(body)
     asked = _asked("create", "", kind, resource, body)
-    with _locked(kind), database(write=True) as conn:
-        if earlier := _replayed(conn, current_user, operation, "create", asked):
+
+    def made(kept=None):
+        with _locked(kind), database(write=True) as conn:
+            if earlier := _replayed(conn, current_user, operation, "create", asked):
+                return earlier
+            _owner(conn, current_user)
+            to = names.recipient(conn, body.get("recipient"), current_user)
+            return _make(conn, body, current_user, operation, kind, resource, to, "create", asked, kept=kept)
+
+    return _with_native(body, kind, resource, current_user, made,
+                        lambda conn: _replayed(conn, current_user, operation, "create", asked))
+
+
+def _with_native(body: dict, kind: str, resource: str, user: dict, made, replayed):
+    """Without a written pattern, as always. With one: a request that was answered already is answered the same way first,
+    as the pattern is now no matter (replayed(conn), the person's own requests only); otherwise chosen and checked in a
+    first transaction, made in the limited child outside any, then kept by made(kept) only if everything is still the
+    same; the made file goes otherwise. made() checks the request again, for two first attempts at once."""
+    if kind != "pattern" or transfers.chosen(body.get("native")) is None:
+        return made()
+    with database() as conn:
+        if earlier := replayed(conn):
             return earlier
-        _owner(conn, current_user)
-        to = names.recipient(conn, body.get("recipient"), current_user)
-        return _make(conn, body, current_user, operation, kind, resource, to, "create", asked)
+    with _locked(kind), database(write=True) as conn:
+        _owner(conn, user)
+        recipient = body.get("recipient")
+        to = names.recipient(conn, recipient, user) if recipient is not None else {"id": ""}
+        picked = _prepare(conn, body, user, kind, resource, to["id"])["picked"]
+    kept = transfers.Kept(picked)
+    try:
+        return made(kept)
+    finally:
+        kept.discard()
 
 
 def replace(share_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body as for share(), without kind, id and recipient: the same thing to the same person, shown as now chosen."""
-    _fields(body, {"operation_id", "expect", "fields", "rights", "basis", "statement", "public_credit", "public_conditions"})
+    _fields(body, {"operation_id", "expect", "fields", "rights", "basis", "statement", "public_credit", "public_conditions", "native"})
     operation = _identifier(body.get("operation_id"), "operation_id")
     with database() as conn:
         old = _own(conn, share_id, current_user)
     kind, resource = old["kind"], old["item_id"] or old["recipe_id"]
     asked = _asked("replace", share_id, kind, resource, body)
-    with _locked(kind), database(write=True) as conn:
-        old = _own(conn, share_id, current_user)
-        if earlier := _replayed(conn, current_user, operation, "replace", asked):
-            return earlier
-        if old["state"] != "active":
-            fail(409, "share_ended", "This share has ended. Share it again")
-        _owner(conn, current_user)
-        to = names.still_there(conn, old["recipient_id"], current_user)
-        conn.execute("UPDATE shares SET state='ended', ended_by='replaced', ended_at=? WHERE id=?", (now(), share_id))
-        return _make(conn, {**body, "kind": kind, "id": resource}, current_user, operation, kind, resource, to, "replace", asked, replaces=share_id)
+    def made(kept=None):
+        with _locked(kind), database(write=True) as conn:
+            old = _own(conn, share_id, current_user)
+            if earlier := _replayed(conn, current_user, operation, "replace", asked):
+                return earlier
+            if old["state"] != "active":
+                fail(409, "share_ended", "This share has ended. Share it again")
+            _owner(conn, current_user)
+            to = names.still_there(conn, old["recipient_id"], current_user)
+            conn.execute("UPDATE shares SET state='ended', ended_by='replaced', ended_at=? WHERE id=?", (now(), share_id))
+            return _make(conn, {**body, "kind": kind, "id": resource}, current_user, operation, kind, resource, to, "replace", asked,
+                         replaces=share_id, kept=kept)
+
+    def replayed(conn):
+        _own(conn, share_id, current_user)
+        return _replayed(conn, current_user, operation, "replace", asked)
+
+    return _with_native(body, kind, resource, current_user, made, replayed)
 
 
 def _own(conn, share_id: str, user: dict):
@@ -227,7 +296,7 @@ def _listed(conn, share) -> dict:
         revision = conn.execute("SELECT title, number FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone()
         title = revision["title"] if revision else ""
         what = {"recipe_id": share["recipe_id"], "version": revision["number"] if revision else None, "rights": access.rights_of(share),
-                "basis": share["basis"], "statement": share["statement"]}
+                "basis": share["basis"], "statement": share["statement"], "native": access.native_of(conn, share) is not None}
     # Ended by a block: called so only for the person who blocked. The other side sees it ended by them, as any ending.
     ended_by = share["ended_by"]
     cause = conn.execute("SELECT cause FROM share_endings WHERE share_id=?", (share["id"],)).fetchone()

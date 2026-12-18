@@ -48,6 +48,16 @@ const at = (id: string) => id.split('/').map(encodeURIComponent).join('/');
 export const access = () => look<Access>('/access');
 export const guestBrowse = () => look<{ entries: PublicFacts[] }>('/public/community').then(answer => answer.entries);
 export const guestPreview = (id: string) => look<PublicPattern>(`/public/community/entries/${at(id)}`);
+/** Bytes for guests, such as a written pattern of an offered version: also without a sign-in, and nothing is kept. */
+export async function guestBytes(path: string): Promise<ArrayBuffer> {
+  let response: Response;
+  try {
+    response = await window.fetch(`/api${path}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60_000) });
+  } catch { throw new ApiError(0, 'unreachable', 'No connection'); }
+  if (response.ok) return response.arrayBuffer();
+  const data = await response.json().catch(() => null);
+  throw new ApiError(response.status, data?.detail?.code ?? `http_${response.status}`, data?.detail?.message ?? '');
+}
 
 export const checkInvitation = (invitation: string) => ask<{ username: string; expires_at: string }>('POST', '/access/invitation', { invitation });
 /** Without a user in the answer, the request waits for an administrator. */

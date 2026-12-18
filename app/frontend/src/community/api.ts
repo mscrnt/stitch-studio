@@ -4,6 +4,7 @@ import { fill, type Translate } from '../projects/text.ts';
 import type { TextFormat } from '../projects/types.ts';
 import type { Details } from '../library/api.ts';
 import type { LineageStep, SnapshotFile } from '../publishing/api.ts';
+import type { PassedOn } from '../library/PassedOn.tsx';
 
 export const CRAFTS = ['crochet', 'knitting', 'other'] as const;
 export const LANGUAGES = ['en', 'no', 'de', 'fr', 'es', 'hu'] as const;
@@ -15,6 +16,8 @@ export interface Facts {
   tested: boolean; difficulty: string; terminology: string;
   /** Since version 14: a version is words, or a PDF, or pictures; whether it is a remix, and what it allows. */
   instructions?: 'text' | 'pdf' | 'images'; remix_of?: boolean; allows?: { remix: boolean; publish: boolean };
+  /** Since version 20: a written pattern goes with it. A member's list says whether; a version shown in full says which. */
+  native?: boolean | PassedOn | null;
 }
 export interface Entry extends Facts { mine: Mine | null }
 /** A member's look also says whether a member contributed it. */
@@ -42,7 +45,9 @@ export const browse = () => request<{ entries: Entry[] }>('GET', '/community').t
 export const preview = (id: string) => request<Preview>('GET', `/community/entries/${at(id)}`);
 /** The same `operation_id` again never makes a second copy. `version` is the one the person has looked at. */
 export const adopt = (operation_id: string, entry_id: string, version: number) =>
-  request<Mine & { created: boolean }>('POST', '/community/adoptions', { operation_id, entry_id, version }, 60_000);
+  request<Mine & { created: boolean; native_revision_id?: string | null }>('POST', '/community/adoptions', { operation_id, entry_id, version }, 60_000);
+/** The written pattern of the version offered now, below /api: for members, or for guests when they may. */
+export const communityNative = (id: string, guest = false) => `/${guest ? 'public/' : ''}community/native/${at(id)}`;
 
 export const manageAll = () => request<{ entries: Managed[] }>('GET', '/admin/community').then(answer => answer.entries);
 export const manageOne = (id: string) => request<ManagedFull>('GET', `/admin/community/entries/${at(id)}`);

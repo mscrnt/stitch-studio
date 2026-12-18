@@ -129,6 +129,9 @@ def _share(conn, user: dict, share_id: str):
             kept.add(item["id"])
         evidence["pattern"]["files"] = [{key: value for key, value in item.items() if key != "id"} | {"kept": item["id"] in kept}
                                         for item in evidence["pattern"]["files"]]
+        if native := evidence.get("native"):   # the written pattern exactly as it was passed on (version 20): never what it was made from
+            files.append(("pattern_file", native["sha256"], native["size"], "application/json", "pattern.stitch-native-transfer.json", None))
+            evidence["native"] = {**native, "kept": True}
     return evidence, files, share["owner_id"], 1, digest(conn, share)
 
 

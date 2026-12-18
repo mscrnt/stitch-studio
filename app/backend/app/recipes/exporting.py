@@ -120,15 +120,16 @@ def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
 
 def _native(conn, revision_id: str) -> dict | None:
     """The reviewed written pattern that approval stored beside this revision (since v0018), or None."""
-    from app.native import stored
+    from app.native import transfers
 
-    if not stored.ready(conn):
-        return None
-    row = conn.execute("SELECT * FROM pattern_revision_native WHERE revision_id=?", (revision_id,)).fetchone()
+    row = transfers.native_of(conn, revision_id)
     if not row:
         return None
-    return {"schema": "stitch-native", "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
-            "source_revision_number": row["source_number"], "source_file_sha256": row["file_sha256"], "approved_at": row["approved_at"]}
+    # One approved here is exported as it was approved. One passed on to its owner is exported as it was passed on, with
+    # nothing about the document it was made from: somebody reviewed that conversion, not the owner of this copy.
+    when = {"approved_at": row["approved_at"]} if row["kind"] == "approved" else {"received_at": row["received_at"], "reviewed_before_transfer": True}
+    return {"schema": transfers.schema_of(row), "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+            "source_revision_number": row["source_number"], "source_file_sha256": row["file_sha256"], **when}
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -404,8 +405,9 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
             data = words.encode("utf-8")
             add(role, path, {"filename": path, "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
             entries[-1] = (entries[-1][0], data)
-    if native := subject.get("native"):   # the approved written pattern, exactly as it was approved
-        add("native", "native/pattern.stitch-native.json", {"filename": "pattern.stitch-native.json", "media_type": "application/json",
+    if native := subject.get("native"):   # the written pattern, exactly as it was approved or passed on
+        name = "pattern.stitch-native.json" if native["schema"] == "stitch-native" else "pattern.stitch-native-transfer.json"
+        add("native", f"native/{name}", {"filename": name, "media_type": "application/json",
             "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
     pictured = project["photos"][::-1] if project else []   # the earliest first
     if project:

@@ -32,6 +32,8 @@ from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import MAX_IMAGE_BYTES, MAX_PDF_BYTES, MAX_TEXT_BYTES, _log_user_action
 from app.moderation.review import admin, admin_now
+from app.native import stored as native_stored
+from app.native import transfers
 from app.projects import revisions
 from app.projects.revisions import now
 from app.projects.service import _EVENT_ID, _fields, _identifier, _integer, _text
@@ -44,7 +46,7 @@ from app.social import media, shown
 DAYS = 90
 FEEDBACK, CREDIT, SUMMARY, STATEMENT = 2000, 300, 500, 1000
 MOST_PICTURES, MOST_BYTES, MOST_ROUNDS, MOST_OPEN = 80, 200 * 1024 * 1024, 20, 20
-CHOICES = {"recipe", "basis", "statement", "credit", "summary", "craft", "language", "terms_name", "terms", "others_may", "target_entry"}
+CHOICES = {"recipe", "basis", "statement", "credit", "summary", "craft", "language", "terms_name", "terms", "others_may", "target_entry", "native"}
 BASES = ("own_work", "permitted")
 PERMISSION = {"own_work": "Submitted by its author as their own work.", "permitted": "Submitted with the permission its contributor states: ",
               "community": "A remix or copy of a Community pattern whose terms allow publishing it here.",
@@ -80,7 +82,9 @@ def _choices(body: dict) -> dict:
             "terms_name": _text(body.get("terms_name"), "terms_name", catalog.LONGEST["terms_name"], required=True).strip(),
             "terms": _text(body.get("terms"), "terms", catalog.LONGEST["terms"], required=True).strip(),
             "others_may": {"remix": bool(others.get("remix")), "publish": bool(others.get("publish"))},
-            "target_entry": _text(body.get("target_entry"), "target_entry", 200) if body.get("target_entry") else None}
+            "target_entry": _text(body.get("target_entry"), "target_entry", 200) if body.get("target_entry") else None,
+            # a written pattern goes only when chosen (version 20); without, everything hashes as it always did
+            **({"native": native} if (native := transfers.chosen(body.get("native"))) else {})}
 
 
 def _authority(found: dict, chosen: dict) -> tuple[str, str]:
@@ -116,8 +120,10 @@ def _target(conn, user: dict, entry_id: str | None):
     return entry
 
 
-def build(conn, user: dict, chosen: dict) -> dict:
-    """The snapshot of the pattern as it is now, from its recorded version. Hold SOURCE_LOCK (its version is recorded)."""
+def build(conn, user: dict, chosen: dict, native: dict | None = None) -> dict:
+    """The snapshot of the pattern as it is now, from its recorded version. Hold SOURCE_LOCK (its version is recorded).
+    With a written pattern chosen: native is what the child made of it ({sha256, size, source_file_sha256}), or None while
+    it is being chosen; 'picked' says what the child is to make."""
     found = rights.own(conn, user, chosen["recipe"])
     basis, permission = _authority(found, chosen)
     if found["basis"] != "unknown" and (chosen["others_may"]["remix"] and not found["rights"]["derive"]):
@@ -147,11 +153,19 @@ def build(conn, user: dict, chosen: dict) -> dict:
         fail(410, "publication_file_missing", "A file of this pattern cannot be read. Nothing was sent")
     files = [{"role": item["role"], "sha256": item["sha256"], "size": item["size"], "media_type": item["media_type"], "filename": item["filename"]}
              for item in media_]
+    picked = transfers.select(conn, chosen["recipe"], revision["id"], chosen["native"]) if chosen.get("native") else None
+    if picked:   # only together with the very file it was read from, among those that are published
+        sent = {hashlib.sha256(content.encode("utf-8")).hexdigest() for content in [text["content"]] if text} if instructions == "text" \
+            else {item["sha256"] for item in files}
+        if picked["file_sha256"] not in sent:
+            fail(409, "native_source_not_passed", "This written pattern was read from a file that is not published with this pattern. "
+                 "It can only go together with that file")
     content, form = (text["content"], {"legacy": "gfm-v1"}.get(text["format"], text["format"])) if text else (chosen["summary"], "plain")
     version = {"title": revision["title"] or "", "summary": chosen["summary"], "content": content, "format": form if form in ("plain", "gfm-v1") else "plain",
                "craft": chosen["craft"], "language": chosen["language"], "details_json": json.dumps(details.check(stated), ensure_ascii=False, sort_keys=True),
                "tested": 0, "attribution": chosen["credit"], "permission": permission, "terms_name": chosen["terms_name"], "terms": chosen["terms"],
-               "instructions": instructions, "files_sha256": catalog.files_digest(files) if instructions != "text" else None}
+               "instructions": instructions, "files_sha256": catalog.files_digest(files) if instructions != "text" else None,
+               **({"native_sha256": native["sha256"]} if native else {})}
     if not version["title"]:
         fail(409, "publication_no_title", "Give the pattern a title first")
     if rights.private_address(lineage, json.loads(version["details_json"])):
@@ -161,12 +175,49 @@ def build(conn, user: dict, chosen: dict) -> dict:
         others = {"remix": others["remix"] and found["rights"]["derive"], "publish": others["publish"] and found["rights"]["publish"]}
     target = _target(conn, user, chosen["target_entry"])
     snapshot = {"version": version, "files": files, "lineage": lineage, "others_may": others, "basis": basis,
-                "target_entry": target["id"] if target else None, **({"target_revision": target["revision"]} if target else {})}
+                "target_entry": target["id"] if target else None, **({"target_revision": target["revision"]} if target else {}),
+                **({"native": native} if native else {})}
     if rights.private_ids(conn, {"lineage": lineage, "version": {key: value for key, value in version.items() if key != "content"}}):
         fail(409, "publication_private_reference", "Its credit or details name something of this library. Remove that first")
     # What the preview answered, and what sending has to match: the pattern's version and, for an update, the entry's state.
     expect = revision["id"] + (f"@{target['revision']}" if target else "")
-    return {"snapshot": snapshot, "revision_id": revision["id"], "basis": basis, "sha256": _hash(snapshot), "expect": expect}
+    if picked:   # and exactly the written pattern made for it, with the files, explanations, terms and audience it was looked at with
+        expect += "#native:" + _hash({"native": transfers.bound(picked, native["sha256"] if native else None), "snapshot": _hash(snapshot)})
+    return {"snapshot": snapshot, "revision_id": revision["id"], "basis": basis, "sha256": _hash(snapshot), "expect": expect, "picked": picked}
+
+
+def _described(kept: "transfers.Kept") -> dict:
+    return {"sha256": kept.sha256, "size": kept.size, "source_file_sha256": kept.said["file_sha256"]}
+
+
+def _with_native(user: dict, chosen: dict, made, purpose: str, op_id: str, asked: str):
+    """Without a written pattern, as always. With one: a request that was answered already is answered the same way first
+    (also after the pattern changed or went, or as deleted), by a full member, their own requests only; otherwise chosen in
+    a first transaction, made in the limited child outside any, and sent by made(kept) only if everything is still the
+    same; the made file goes otherwise. made() checks the request again, for two first attempts at once."""
+    if not chosen.get("native"):
+        return made(None)
+    with database() as conn:
+        access.member_now(conn, user)
+        if earlier := _requested(conn, user, op_id, purpose, asked):
+            return {"submission": earlier, "created": False}
+    with assets.LIBRARY, database(write=True) as conn:
+        access.member_now(conn, user)
+        picked = build(conn, user, chosen)["picked"]
+    kept = transfers.Kept(picked)
+    try:
+        return made(kept)
+    finally:
+        kept.discard()
+
+
+def _built(conn, user: dict, chosen: dict, kept) -> dict:
+    """build() in the transaction that sends: with exactly the written pattern that was made, if one was chosen."""
+    made = build(conn, user, chosen, _described(kept) if kept else None)
+    if made["picked"]:
+        transfers.same(kept.picked, made["picked"])
+        made["native"] = kept
+    return made
 
 
 def _audience(conn) -> dict:
@@ -181,7 +232,8 @@ def _shown(snapshot: dict, files: list | None = None) -> dict:
             "details": json.loads(version["details_json"]), "lineage": snapshot["lineage"], "others_may": snapshot["others_may"],
             "basis": snapshot["basis"], "target_entry": snapshot["target_entry"],
             "files": files if files is not None else [{"position": position, **{key: item[key] for key in ("role", "size", "media_type", "filename")}}
-                                                       for position, item in enumerate(snapshot["files"])]}
+                                                       for position, item in enumerate(snapshot["files"])],
+            "native": snapshot.get("native")}
 
 
 # ── For the contributor ──────────────────────────────────────────────────────
@@ -193,7 +245,16 @@ def preview(body: dict = Body(...), current_user: dict = Depends(get_current_use
     with assets.LIBRARY, database(write=True) as conn:   # the pattern's version is recorded now, as for sharing
         access.member_now(conn, current_user)
         made = build(conn, current_user, chosen)
-        return {"shown": _shown(made["snapshot"]), "expect": made["expect"], "audience": _audience(conn)}
+        answer = {"shown": _shown(made["snapshot"]), "expect": made["expect"], "audience": _audience(conn)}
+    if made["picked"]:   # made and checked in the limited child, outside the transaction; nothing is kept
+        native = transfers.prepared(made["picked"])
+        with assets.LIBRARY, database(write=True) as conn:
+            access.member_now(conn, current_user)
+            again = build(conn, current_user, chosen, {"sha256": native["sha256"], "size": native["size"], "source_file_sha256": made["picked"]["file_sha256"]})
+            transfers.same(made["picked"], again["picked"])
+            answer = {"shown": _shown(again["snapshot"]), "expect": again["expect"], "audience": _audience(conn)}
+        answer["shown"]["native"] = {**answer["shown"]["native"], "document": native["document"]}
+    return answer
 
 
 def _requested(conn, user: dict, op_id: str, purpose: str, asked: str):
@@ -213,12 +274,17 @@ def _active(conn, user_id: str | None) -> bool:
 
 
 def _add_round(conn, submission_id: str, number: int, made: dict) -> None:
+    if made.get("native"):   # registered first: the round refers to it
+        made["native"].register(conn)
     conn.execute("INSERT INTO submission_rounds (submission_id, number, revision_id, basis, snapshot_json, content_sha256, created_at) VALUES (?,?,?,?,?,?,?)",
                  (submission_id, number, made["revision_id"], made["basis"], json.dumps(made["snapshot"], ensure_ascii=False, sort_keys=True),
                   made["sha256"], now()))
     conn.executemany("INSERT INTO submission_media (submission_id, round, position, role, sha256, size, media_type, filename) VALUES (?,?,?,?,?,?,?,?)",
                      [(submission_id, number, position, item["role"], item["sha256"], item["size"], item["media_type"], item["filename"])
                       for position, item in enumerate(made["snapshot"]["files"])])
+    if made.get("native"):
+        conn.execute("INSERT INTO submission_round_native (submission_id, number, transfer_sha256) VALUES (?,?,?)",
+                     (submission_id, number, made["native"].sha256))
 
 
 def submit(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -229,6 +295,10 @@ def submit(body: dict = Body(...), current_user: dict = Depends(get_current_user
         fail(400, "publication_confirm_needed", "Confirm that you may publish this, on the terms you chose")
     chosen = _choices(body)
     asked = _hash({"chosen": chosen, "expect": body.get("expect")})
+    return _with_native(current_user, chosen, lambda kept: _submit(current_user, op_id, chosen, asked, body, kept), "submit", op_id, asked)
+
+
+def _submit(current_user: dict, op_id: str, chosen: dict, asked: str, body: dict, kept):
     with assets.LIBRARY, database(write=True) as conn:
         access.member_now(conn, current_user)
         if earlier := _requested(conn, current_user, op_id, "submit", asked):
@@ -237,7 +307,7 @@ def submit(body: dict = Body(...), current_user: dict = Depends(get_current_user
                                 (current_user["id"],)).fetchone()[0]
         if open_now >= MOST_OPEN:
             fail(429, "submission_limit", f"You can have {MOST_OPEN} submissions waiting at a time")
-        made = build(conn, current_user, chosen)
+        made = _built(conn, current_user, chosen, kept)
         if made["expect"] != body.get("expect"):
             fail(409, "publication_changed", "The pattern changed since the preview. Look at it again", expect=made["expect"])
         submission_id, moment = shown.new_id(), now()
@@ -308,6 +378,36 @@ def mine_file(submission_id: str, number: str, position: str, request: Request, 
     return _answer_file(row)
 
 
+def _native_row(conn, submission_id: str, number: str):
+    """The written pattern sent in one round that is still kept."""
+    row = number.isdigit() and len(number) <= 2 and native_stored.passing_on(conn) and conn.execute(
+        "SELECT n.transfer_sha256 AS sha256, p.size FROM submission_round_native n JOIN native_projections p ON p.sha256=n.transfer_sha256 "
+        f"JOIN submission_rounds r ON r.submission_id=n.submission_id AND r.number=n.number WHERE n.submission_id=? AND n.number=? AND {KEPT}",
+        (submission_id, int(number))).fetchone()
+    if not row:
+        fail(404, "submission_not_found", "There is no such file")
+    return row
+
+
+def mine_native(submission_id: str, number: str, request: Request, current_user: dict = Depends(get_current_user)):
+    expire()
+    with database() as conn:
+        access.member_now(conn, current_user)
+        _own(conn, current_user, submission_id)
+        row = _native_row(conn, submission_id, number)
+    return transfers.answer(request, row["sha256"], row["size"], "pattern.stitch-native-transfer.json")
+
+
+def review_native(submission_id: str, number: str, request: Request, current_user: dict = Depends(admin)):
+    """For curators: exactly the written pattern that was sent in that round, nothing the contributor kept for themself."""
+    expire()
+    with database() as conn:
+        admin_now(conn, current_user)   # before anything about the address is answered
+        _any(conn, submission_id)
+        row = _native_row(conn, submission_id, number)
+    return transfers.answer(request, row["sha256"], row["size"], "pattern.stitch-native-transfer.json")
+
+
 def _answer_file(row):
     from fastapi.responses import Response
     data = revisions.read_asset({"sha256": row["sha256"], "size": row["size"]})
@@ -324,6 +424,11 @@ def resubmit(submission_id: str, body: dict = Body(...), current_user: dict = De
         fail(400, "publication_confirm_needed", "Confirm that you may publish this, on the terms you chose")
     chosen = _choices(body)
     asked = _hash({"submission": submission_id, "chosen": chosen, "expect": body.get("expect"), "version": version})
+    return _with_native(current_user, chosen, lambda kept: _resubmit(current_user, submission_id, op_id, version, chosen, asked, body, kept),
+                        "resubmit", op_id, asked)
+
+
+def _resubmit(current_user: dict, submission_id: str, op_id: str, version: int, chosen: dict, asked: str, body: dict, kept):
     with assets.LIBRARY, database(write=True) as conn:
         access.member_now(conn, current_user)
         if earlier := _requested(conn, current_user, op_id, "resubmit", asked):
@@ -339,7 +444,7 @@ def resubmit(submission_id: str, body: dict = Body(...), current_user: dict = De
             fail(409, "submission_rounds", f"A submission can be sent at most {MOST_ROUNDS} times. Make a new one")
         if (chosen["target_entry"] or None) != row["target_entry_id"]:
             fail(409, "invalid_request", "A new round updates the same entry as before")
-        made = build(conn, current_user, chosen)
+        made = _built(conn, current_user, chosen, kept)
         if made["expect"] != body.get("expect"):
             fail(409, "publication_changed", "The pattern changed since the preview. Look at it again", expect=made["expect"])
         number = row["round"] + 1
@@ -606,6 +711,10 @@ def purge(conn, submission_ids: list[str]) -> list[str]:
                      "WHERE submission_id=? AND purged_at IS NULL", (now(), submission_id))
         conn.execute("UPDATE community_submissions SET recipe_id=NULL, purged_at=?, updated_at=? WHERE id=? AND purged_at IS NULL "
                      "AND state IN ('rejected', 'withdrawn', 'approved')", (now(), now(), submission_id))
+        if native_stored.passing_on(conn):   # the written patterns sent with it go with the snapshots
+            conn.execute("DELETE FROM submission_round_native WHERE submission_id=? AND number IN "
+                         "(SELECT number FROM submission_rounds WHERE submission_id=? AND purged_at IS NOT NULL)", (submission_id, submission_id))
+    hashes += native_stored.sweep(conn)   # and what nothing else uses any more
     return sorted(set(hashes))
 
 

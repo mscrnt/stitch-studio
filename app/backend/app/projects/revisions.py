@@ -242,6 +242,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         conn.execute("UPDATE recipes SET title='', description='', file_type='deleted', thumbnail_path='', content_hash='', image_order='', deleted_at=? WHERE id=?", (now(), recipe_id))
     else:
         conn.execute("DELETE FROM recipes WHERE id=?", (recipe_id,))
+    from app.native import stored as native_stored
+
+    hashes.update(native_stored.sweep(conn))   # written patterns passed on only with what went (version 20)
     return sorted(hashes)
 
 

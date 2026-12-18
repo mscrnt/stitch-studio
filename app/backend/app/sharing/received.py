@@ -64,6 +64,20 @@ def file(share_id: str, asset_id: str, request: Request, current_user: dict = De
     return _revalidated(request, row["sha256"], revisions.read_asset(dict(row)), row["media_type"])
 
 
+def native(share_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """The written pattern the share passes on, as it was passed on. Asked again every time: after the share ended, nothing."""
+    from app.native import transfers
+
+    with database() as conn:
+        share = access.received(conn, share_id, current_user)
+        row = access.native_of(conn, share)
+        found = conn.execute("SELECT sha256, size FROM native_projections WHERE sha256=?", (row["transfer_sha256"],)).fetchone() if row else None
+        title = conn.execute("SELECT title FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone() if found else None
+    if not found:
+        fail(404, "native_not_found", "This share has no written pattern")
+    return transfers.answer(request, found["sha256"], found["size"], f"{(title['title'] or 'pattern')[:80]}.stitch-native-transfer.json")
+
+
 def picture(share_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     """The picture of a shared item, if it was chosen to be shown."""
     with database() as conn:

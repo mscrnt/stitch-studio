@@ -1,6 +1,7 @@
 /** Written-pattern drafts (stitch-native/1): the client. Every request goes through the Visit-bound client, so an answer for
  *  another person or another visit is never shown. Nothing here is kept offline. */
-import { fetchFile, request } from '../projects/api.ts';
+import { ApiError, fetchFile, request } from '../projects/api.ts';
+import type { Translate } from '../projects/text.ts';
 import type { Craft, Draft, DraftVersion, NativeDocument, Review, Terms } from './nativeReview.ts';
 
 export * from './nativeReview.ts';
@@ -41,3 +42,10 @@ async function hand(path: string) {
 export const downloadDraft = (id: string, version: number) => hand(`/native-drafts/${at(id)}/download?version=${version}`);
 /** The approved written pattern of a version of the pattern. */
 export const downloadApproved = (recipe: string, revision: string) => hand(`/recipes/${at(recipe)}/revisions/${at(revision)}/native`);
+
+const PASSING = new Set(['native_not_found', 'native_changed', 'native_source_changed', 'native_source_not_passed', 'native_unavailable', 'native_too_large',
+  'check_timeout', 'check_memory_limit']);
+/** Words for what went wrong with a written pattern that was to be passed on, or null when it was something else. */
+export function nativeProblem(error: unknown, t: Translate): string | null {
+  return error instanceof ApiError && PASSING.has(error.code) ? t(`passError_${error.code}`) : null;
+}

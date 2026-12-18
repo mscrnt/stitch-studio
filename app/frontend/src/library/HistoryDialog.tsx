@@ -95,6 +95,7 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
               <li key={item.id} data-revision={item.number}>
                 <strong>{name(item)}</strong>
                 {item.id === today && <span className="project-badge">{t('historyToday')}</span>}
+                {item.native?.schema === 'stitch-native-transfer' && <span className="project-badge" data-received-native>{t('passVersionMark')}</span>}
                 <div>
                   {(Boolean(item.has_text) || recipe.file_type === 'pdf') && <button type="button" className="project-button" onClick={() => void read(item)}>{t('historyRead')}</button>}
                   {item.native && <button type="button" className="project-button" data-read-written onClick={() => void readWritten(item)}>{t('readerShow')}</button>}

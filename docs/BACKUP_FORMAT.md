@@ -26,6 +26,12 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 20 it has the written patterns that were passed on: what each share, each round sent to Community and each
+Community version carries (the document made for it, as in [EXPORT_FORMAT.md](EXPORT_FORMAT.md#passed-on-written-patterns), and never
+the sender's private notes), and which versions of a copy received one, from where and when. A backup from before has none: what was
+shared or published then carries no written pattern, and nothing else changes. A passed-on document that nothing refers to any more is
+not in it.
+
 Since schema version 19 it has the place in the approved written pattern of each project's reading position, working steps and bookmarks.
 A backup from before has none: projects open at the pattern's pages, and nothing else changes.
 

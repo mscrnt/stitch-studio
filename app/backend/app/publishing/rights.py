@@ -277,7 +277,19 @@ def share(conn, user: dict, share_id: str) -> dict:
                              "public_credit": access.public_credit(found), "public_reference": access.public_reference(found), "public": False})
     rights = access.rights_of(found)
     return {"basis": "shared", "rights": {right: rights[right] for right in access.RIGHTS}, "lineage": lineage, "title": revision["title"],
-            "version": revision["number"], "sha256": _fingerprint(revision), "revision": revision}
+            "version": revision["number"], "sha256": shared_fingerprint(conn, found, revision), "revision": revision,
+            "native": access.native_of(conn, found)}
+
+
+def shared_fingerprint(conn, share, revision) -> str:
+    """What a shared version is known by. With a written pattern, by its files and the bytes passed on: never by the
+    fingerprint of the revision it was made from, which includes the owner's private approval (app/native/transfers.py)."""
+    if passed := access.native_of(conn, share):
+        from app.native import transfers
+
+        source = conn.execute("SELECT fingerprint FROM pattern_revisions WHERE id=?", (passed["source_revision_id"],)).fetchone()
+        return transfers.public_fingerprint(transfers.outward(source), passed["transfer_sha256"])
+    return _fingerprint(revision)
 
 
 def remix_of(conn, recipe_id: str) -> dict | None:

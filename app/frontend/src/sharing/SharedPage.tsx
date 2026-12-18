@@ -23,6 +23,7 @@ function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
   const [unsure, setUnsure] = useState(waiting.has(item.id));
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
+  const [withNative, setWithNative] = useState(false);
   const [safety, setSafety] = useState<'report' | 'block' | null>(null);
   const [blocked, setBlocked] = useState(false);
   const load = useCallback(() => openShare(item.id).then(setShown, problem => { setError(explain(problem, t, 'shareLoadFailed')); }), [item.id]);
@@ -39,6 +40,7 @@ function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
       setUnsure(false);
       setShown(now => now && { ...now, copy: answer.recipe_id });
       setAdded(true);
+      setWithNative(Boolean(answer.native_revision_id));
     } catch (problem) {
       const unknown = isUnsure(problem);
       setUnsure(unknown);
@@ -61,6 +63,7 @@ function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
         <button type="button" className="project-button" data-remove onClick={() => void leave()} disabled={busy}><Trash2 size={16} /> {t('shareRemove')}</button>
       </>}>
       {shown?.copy && <p className="project-note" role="status" data-copied><Check size={18} aria-hidden="true" /> {t(added ? 'shareCopyDone' : 'shareCopyHave')}</p>}
+      {shown?.copy && withNative && <p className="project-hint" data-copied-native>{t('passCopyHasIt')}</p>}
       {shown ? <ShownThing shown={shown} /> : !error && <p role="status">{t('loading')}</p>}
       {shown?.kind === 'pattern' && !canCopy && <p className="project-hint" data-view-only>{t('shareViewOnly')}</p>}
       <p className="project-hint">{t('shareOnlineOnly')}</p>
@@ -133,7 +136,8 @@ export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe:
           <li key={share.id} className="shared-made" data-made={share.id}>
             <div><strong>{share.title}</strong><span>{toWhom(share.to, t)} · {share.kind === 'item'
               ? (share.fields?.length ? share.fields.map(field => t(`shareChoice_${field}`)).join(', ') : t('shareOnlyName'))
-              : [t('shareRight_view'), ...(['copy', 'derive', 'republish'] as const).filter(right => share.rights?.[right]).map(right => t(`shareRight_${right}`))].join(', ')}</span></div>
+              : [t('shareRight_view'), ...(['copy', 'derive', 'republish'] as const).filter(right => share.rights?.[right]).map(right => t(`shareRight_${right}`))].join(', ')}
+              {share.native && <> · <span data-made-native>{t('passWent')}</span></>}</span></div>
             <div className="household-actions">
               <button type="button" className="project-button" data-change onClick={() => setChanging(share)}><Share2 size={16} /> {t('shareChange')}</button>
               <button type="button" className="project-button" data-end onClick={() => void stop(share)}><Trash2 size={16} /> {t('shareEnd')}</button>

@@ -334,8 +334,9 @@ class Privacy(Household):
     def test_everything_is_there_for_its_owner(self):
         """The same addresses work for the person they belong to. Otherwise a server that refuses everybody would pass."""
         missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}",
-                   "/pages/{number}/picture", "/native")   # these patterns have none (a text extraction has no page pictures, no version has an
-        # approved written pattern); shared files: sharing_scenarios.py
+                   "/pages/{number}/picture", "/native", "/native/{number}", "/native/{entry_id:path}")   # these patterns have none (a text
+        # extraction has no page pictures, no version has an approved written pattern, so none was passed on or sent);
+        # shared files: sharing_scenarios.py; passed-on written patterns: native_transfer_scenarios.py
         for name, client in self.people.items():
             own, word = {**self.has[name], "word": WORDS[name]}, WORDS[name]
             for method, route, names in self.routes():

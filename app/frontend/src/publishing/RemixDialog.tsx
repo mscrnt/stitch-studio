@@ -8,6 +8,7 @@ import { useStatus } from '../offline/Offline.tsx';
 import { Field, FormDialog } from '../stash/parts.tsx';
 import { check, explain, isUnsure, remix, type Check as Checked, type Source } from './api.ts';
 import Lineage from './Lineage.tsx';
+import { NativeChoice, nativeBody, type NativeChosen } from '../library/PassedOn.tsx';
 
 export default function RemixDialog({ source, title, onClose, onOpen }: { source: Source; title: string; onClose: () => void; onOpen: (recipe: string) => void }) {
   const { t } = useApp();
@@ -17,6 +18,10 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
   const [credit, setCredit] = useState('');
   const [changes, setChanges] = useState('');
   const [made, setMade] = useState<string | null>(null);
+  const [withNative, setWithNative] = useState(false);
+  // One's own written pattern goes into one's own remix only when chosen; a shared or Community one comes along as it was passed on.
+  const [native, setNative] = useState<NativeChosen | null>(null);
+  const own = 'recipe' in source;
   const [busy, setBusy] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [error, setError] = useState('');
@@ -36,8 +41,9 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
     setBusy(true);
     setError('');
     try {
-      const answer = await remix(operation.current, source, name.trim(), credit.trim(), changes.trim());
+      const answer = await remix(operation.current, source, name.trim(), credit.trim(), changes.trim(), own ? nativeBody(native) : undefined);
       setMade(answer.recipe_id);
+      setWithNative(Boolean(answer.native_revision_id));
       setUnsure(false);
     } catch (problem) {
       const unknown = isUnsure(problem);
@@ -52,7 +58,7 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
     <FormDialog title={fill(t('remixTitle'), { title })} action={made ? t('remixOpen') : busy ? t('remixMaking') : t('remixMake')} t={t} wide busy={busy}
       unsure={unsure} done={Boolean(made)} dirty={Boolean(credit.trim() || changes.trim()) && !made} error={error} disabled={!made && !ready}
       onSubmit={() => { if (made) onOpen(made); else void send(); }} onClose={onClose}>
-      {made ? <p className="project-note" role="status" data-remixed><Check size={18} aria-hidden="true" /> {t('remixDone')}</p> : !found ? (!error && <p role="status">{t('loading')}</p>) : <>
+      {made ? <p className="project-note" role="status" data-remixed><Check size={18} aria-hidden="true" /> {t('remixDone')}{withNative && <> {t('passCopyHasIt')}</>}</p> : !found ? (!error && <p role="status">{t('loading')}</p>) : <>
         {found.allowed ? <p className="project-hint">{t('remixIntro')}</p> : (
           <p className="project-note" data-remix-refused><TriangleAlert size={18} aria-hidden="true" /> <span>{t(`remixWhy_${found.basis}`)}</span></p>
         )}
@@ -68,6 +74,8 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
           <Field label={t('remixChanges')} hint={t('remixChangesHint')}>
             <textarea rows={3} maxLength={2000} value={changes} data-remix-changes onChange={event => changed(setChanges)(event.target.value)} />
           </Field>
+          {own ? <NativeChoice recipe={source.recipe} value={native} onChange={next => { setNative(next); operation.current = null; setUnsure(false); }} />
+            : found.native && <p className="project-hint" data-remix-native>{t('passRemixCarries')}</p>}
         </>}
       </>}
     </FormDialog>

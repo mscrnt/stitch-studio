@@ -52,7 +52,9 @@ export interface NativePlace {
 
 /** The approved written pattern of the pinned revision, as one of its files, and the file it was read from. */
 export interface NativeFile {
-  schema: 'stitch-native'; version: 1; sha256: string; size: number; advisory: number; approved_at: string; source_number: number;
+  /** stitch-native-transfer: passed on to this person, received at `received_at`; approved_at is then empty. */
+  schema: 'stitch-native' | 'stitch-native-transfer'; version: 1; sha256: string; size: number; advisory: number; approved_at: string | null;
+  received_at?: string | null; source_number: number;
   file: PinnedFile;
   /** `file` null: the file it was read from is not among this version's files. `previews`: the pictured pages are of that file. */
   source: { file: PinnedFile | null; role: 'pdf' | 'text' | 'source' | null; sha256: string; previews: boolean };
@@ -144,5 +146,8 @@ export interface Project extends ProjectBase {
 export interface RevisionSummary {
   id: string; number: number; title: string; origin: string; captured_at: string; has_text: boolean | number;
   /** An approved written pattern, read from the files of version source_number. */
-  native?: { source_number: number; approved_at: string; advisory: number; sha256?: string; size?: number } | null;
+  native?: {
+    source_number: number; approved_at: string | null; advisory: number; sha256?: string; size?: number;
+    schema?: 'stitch-native' | 'stitch-native-transfer'; received_at?: string | null;
+  } | null;
 }

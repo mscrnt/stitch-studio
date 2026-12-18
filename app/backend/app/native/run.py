@@ -10,7 +10,8 @@ from pathlib import Path
 from app.extraction import manifest
 from app.native import document
 
-FAILURES = ("source_missing", "source_changed", "manifest_invalid", "review_invalid", "document_invalid", "too_large", "memory_limit", "internal")
+FAILURES = ("source_missing", "source_changed", "manifest_invalid", "review_invalid", "document_invalid", "explanations_invalid", "too_large",
+            "memory_limit", "internal")
 
 
 class Failed(Exception):
@@ -42,8 +43,9 @@ def source(request: dict) -> dict:
     except (ValueError, RecursionError, manifest.Invalid):
         raise Failed("manifest_invalid")
     said = found["source"]
+    # A draft names the file it read; an approved document passed on names its version and file by hash (its draft may be gone).
     if (said["sha256"], said["size"], said["recipe_id"], said["revision_id"], said["asset_id"]) != \
-            (snapshot["file_sha256"], snapshot["file_size"], snapshot["recipe_id"], snapshot["revision_id"], snapshot["asset_id"]):
+            (snapshot["file_sha256"], snapshot["file_size"], snapshot["recipe_id"], snapshot["revision_id"], snapshot.get("asset_id", said["asset_id"])):
         raise Failed("source_changed")
     return found
 
@@ -84,9 +86,44 @@ def check(request: dict, say) -> None:
     _say_document(say, doc, data)
 
 
+def transfer_of(request: dict, say) -> None:
+    """A written pattern as it is passed on (app/native/transfer.py), from an approved document checked in full against its
+    source, or from a passed-on one checked in full on its own. Writes result.json; says its hash and what it was read from."""
+    from app.native import transfer
+
+    try:
+        if "approved" in request:
+            stored = request["approved"]
+            data = _read(stored["path"], stored["sha256"], stored["size"], document.MOST_DOCUMENT, "source_missing", "source_changed")
+            approved = json.loads(data)
+            said = approved["source"]
+            info = {key: said[key] for key in ("file_sha256", "file_size", "media_type", "manifest_sha256", "other_files")}
+            info["origin"] = said["provenance"]["origin"]
+            snapshot = request["source"]
+            if (info["file_sha256"], info["manifest_sha256"]) != (snapshot["file_sha256"], snapshot["manifest_sha256"]):
+                raise Failed("source_changed")
+            found = source({**request, "source": {**snapshot, "file_size": info["file_size"]}})
+            document.validate(approved, found, info)   # in full: exactly the approved document of its source and review
+            made = transfer.from_approved(approved, request["explanations"])
+        else:
+            stored = request["transfer"]
+            data = _read(stored["path"], stored["sha256"], stored["size"], document.MOST_DOCUMENT, "source_missing", "source_changed")
+            made = transfer.from_transfer(json.loads(data), request["explanations"])
+        out = transfer.encode(made)
+    except (ValueError, RecursionError, KeyError, TypeError):
+        raise Failed("document_invalid")
+    except document.Invalid as exc:
+        raise Failed("too_large" if exc.code == "too_large" else "explanations_invalid" if exc.path.startswith("explanations")
+                     else "document_invalid", exc.path)
+    (Path(request["folder"]) / "result.json").write_bytes(out)
+    said = made["source"]
+    say(result=hashlib.sha256(out).hexdigest(), size=len(out), file_sha256=said["file_sha256"], file_size=said["file_size"],
+        media_type=said["media_type"], advisory=made["summary"]["advisory"], blocking=made["summary"]["blocking"])
+
+
 def main(request: dict, say) -> int:
     try:
-        (parse if request["mode"] == "native_parse" else check)(request, say)
+        {"native_parse": parse, "native_transfer": transfer_of}.get(request["mode"], check)(request, say)
     except Failed as exc:
         say(failure=exc.code, **({"path": exc.path[:200]} if exc.path else {}))
     except MemoryError:

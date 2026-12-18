@@ -187,6 +187,25 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
   Exports and backups keep places in it. Database version 19; the device storage moves to version 4, so a window of the earlier app says it
   was updated in another window.
 
+### Passing on an approved written pattern
+
+- When you share a pattern, send it to Community or remix your own copy, you can choose to include its approved written pattern. Nothing
+  goes along until you choose it. You can choose one made from the pattern's files as they are now; if the files changed since, you are
+  told to approve one of them first.
+- You can write an explanation for any correction, for the people who get it. Nothing is filled in for you. Your own reasons, notes,
+  other files and approval never go along. The written pattern goes with every word of the text it was read from, also parts left out of
+  the steps. The dialog says this before you confirm, and the preview shows exactly what goes.
+- The person reads it marked as reviewed before it was passed on, with your explanations. A copy, a Community copy or a remix keeps it as a
+  version of its own. That version can be read in a project and kept on the device, and it stays when the share ends or the original goes.
+  Changing the copy's files makes a version without it. A curator reads exactly what was sent. Members and guests read the version that is
+  offered now; guests only while both guest switches are on.
+- Reports keep the written pattern the person saw. Exports, backups and restores keep it. A written pattern that nothing uses any more is
+  removed. Shares and Community versions from before are unchanged and carry no written pattern. Database version 20.
+- Sending the same request again, for example after a lost answer, gives the answer it got the first time, also after the pattern was
+  edited, and without checking the written pattern again. A received written pattern is checked field by field before anything is made
+  from it, and must be approvable. The format is described in `docs/EXPORT_FORMAT.md` and `docs/BACKUP_FORMAT.md`.
+- `scripts/smoke_compose.py --suite transfer`, which can begin on an older image.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

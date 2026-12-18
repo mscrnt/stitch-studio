@@ -11,6 +11,7 @@ router.add_api_route("/api/access/register", registration.register, methods=["PO
 router.add_api_route("/api/public/community", public.browse, methods=["GET"])
 router.add_api_route("/api/public/community/entries/{entry_id:path}", public.preview, methods=["GET"])
 router.add_api_route("/api/public/community/files/{position}/{entry_id:path}", public.file, methods=["GET"])
+router.add_api_route("/api/public/community/native/{entry_id:path}", public.native, methods=["GET"])
 router.add_api_route("/api/admin/access", policy.show, methods=["GET"])
 router.add_api_route("/api/admin/access", policy.change, methods=["PUT"])
 router.add_api_route("/api/admin/invitations", registration.list_invitations, methods=["GET"])

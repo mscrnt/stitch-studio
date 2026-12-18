@@ -24,7 +24,7 @@ except ImportError:   # not on Windows, where the app does not run in production
     resource = None
 
 MOST_REQUEST = 6 * 1024 * 1024   # a draft's review entries come along (at most 4 MiB)
-MODES = ("extract", "check", "native_parse", "native_check")
+MODES = ("extract", "check", "native_parse", "native_check", "native_transfer")
 
 
 def _limit(seconds: int) -> None:
