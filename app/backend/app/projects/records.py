@@ -75,17 +75,21 @@ ANCHOR = {"source": _one_of("", "pdf", "images", "text"), "asset": lambda value,
           "page": lambda value, name: _integer(value, name, 0, 9999), "page_offset": _place_number(0, 1, 4),
           "zoom": _place_number(0.5, 4, 3), "quote": lambda value, name: _text(value, name, 120)}
 _ORDER = lambda value, name: _number(value, name, -1e12, 1e12)
+# Or a place in the project's approved written pattern (ADR-031): checked with the others in _anchor(). With them it is one
+# group: a request that sets some of these and not the rest sets the rest to nothing, so two places never mix.
+NATIVE = {"native": lambda value, name: value}
+GROUP = (*ANCHOR, "native")
 
 FIELDS = {
     "part": {"name": _words(120), "done": _flag, "position": _ORDER, "removed": _flag},
     "reminder": {"note": _words(500), "due_at": _time, "state": _one_of("open", "done", "dismissed"), "removed": _flag},
     "work": {"started_at": _time, "ended_at": _time, "note": _words(500, False), "source": _one_of("timer", "typed"), "removed": _flag},
-    "cue": {"label": _words(80, False), "body": _words(2000), "position": _ORDER, "removed": _flag, **ANCHOR},
-    "bookmark": {"name": _words(80), "position": _ORDER, "removed": _flag, **ANCHOR},
+    "cue": {"label": _words(80, False), "body": _words(2000), "position": _ORDER, "removed": _flag, **ANCHOR, **NATIVE},
+    "bookmark": {"name": _words(80), "position": _ORDER, "removed": _flag, **ANCHOR, **NATIVE},
 }
 NEEDED = {"part": {"name", "position"}, "reminder": {"note", "due_at"}, "work": {"started_at", "ended_at", "source"},
           "cue": {"body", "position"}, "bookmark": {"name", "position", *ANCHOR}}
-BLANK_ANCHOR = {"source": "", "asset": "", "page": 0, "page_offset": 0.0, "zoom": 1.0, "quote": ""}
+BLANK_ANCHOR = {"source": "", "asset": "", "page": 0, "page_offset": 0.0, "zoom": 1.0, "quote": "", "native": ""}
 # Marks that Markdown shows differently, and all spacing: the screen and the source arrange both differently.
 _MARKUP = re.compile(r"[*_`#>|\[\]()!~\\\s]+")
 _MOST_PARTS = 2000   # as in PatternText.tsx
@@ -143,6 +147,10 @@ def _anchor(conn, project, values: dict) -> None:
     """
     from app.projects import revisions
 
+    if values["native"] != "":
+        if values["source"] or values["asset"] or values["quote"] or values["page"]:
+            fail(400, "anchor_unknown", "A place in the written pattern names no file")
+        return
     if values["source"] == "":
         if values["asset"] or values["quote"] or values["page"]:
             fail(400, "anchor_unknown", "A step without a place in the pattern names no file")
@@ -175,7 +183,9 @@ def _anchor(conn, project, values: dict) -> None:
 # ── Reading ──────────────────────────────────────────────────────────────────
 
 def _public(kind: str, row) -> dict:
-    read = {"removed": lambda: bool(row["removed_at"]), "done": lambda: bool(row["done"])}
+    from app.native import places
+
+    read = {"removed": lambda: bool(row["removed_at"]), "done": lambda: bool(row["done"]), "native": lambda: places.read(row["native"])}
     return {"id": row["id"], "version": row["version"], **{name: read.get(name, lambda: row[name])() for name in FIELDS[kind]},
             **{name: row[name] for name in ("done_at", "settled_at") if name in row.keys()}}
 
@@ -307,7 +317,9 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
     if not given:
         fail(400, "invalid_request", "There is nothing to set")
     wanted = {name: FIELDS[kind][name](value, name) for name, value in given.items()}
-    if kind == "bookmark" and wanted.get("source") == "":
+    if kind in AIDS and wanted.keys() & set(GROUP):
+        wanted = {**BLANK_ANCHOR, **wanted}   # the whole place, always: what a request leaves out of it is nothing
+    if kind == "bookmark" and wanted.get("source") == "" and wanted.get("native") == "":
         fail(400, "anchor_unknown", "A bookmark is a place in the pattern")
     content, table = fingerprint(kind, record_id, wanted), TABLES[kind]
 
@@ -322,6 +334,11 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
 
         if earlier := seen(conn, project_id, op_id, content):
             return answer(earlier["version"], True)
+        if kind in AIDS and "native" in wanted:
+            from app.projects.service import checked_place
+            from app.native import places
+
+            wanted["native"] = places.read(checked_place(conn, project, wanted["native"], kind))
         current, stamp = _record(conn, project_id, kind, record_id), now()
         if current is None and base != 0:
             fail(409, "record_missing", "This is no longer in the project")
@@ -332,8 +349,8 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
             fail(409, "stale", "This was changed somewhere else", current=current)
         if kind == "work" and current and "source" in changed:
             fail(400, "invalid_request", "source cannot be changed")
-        if kind in AIDS and (current is None or changed.keys() & ANCHOR.keys()):
-            _anchor(conn, project, {name: wanted.get(name, (current or BLANK_ANCHOR)[name]) for name in ANCHOR})
+        if kind in AIDS and (current is None or changed.keys() & set(GROUP)):
+            _anchor(conn, project, {name: wanted.get(name, (current or BLANK_ANCHOR)[name]) for name in GROUP})
         if changed.keys() & {"started_at", "ended_at"}:
             _check_work({**(current or {}), **wanted})
         if current is None or (current["removed"] and wanted.get("removed") is False):
@@ -342,6 +359,8 @@ def change(project_id: str, data: dict = Body(...), current_user: dict = Depends
                 fail(409, "too_many_records", f"A project can have {MOST[kind]} of these")
         if changed:
             columns = {name: value for name, value in changed.items() if name != "removed"}
+            if isinstance(columns.get("native"), dict):
+                columns["native"] = json.dumps(columns["native"], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
             columns |= {_SINCE[name]: stamp if value and value != "open" else None for name, value in changed.items() if name in _SINCE}
             columns["updated_at"] = stamp
             if current is None:

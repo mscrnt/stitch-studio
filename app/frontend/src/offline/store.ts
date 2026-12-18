@@ -24,8 +24,11 @@ import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
  * 3: working steps and bookmarks are records too (ADR-026). An app from before would not know them, so it may not read
  * this store any more: the upgrade closes its connection, and it then says that the app was updated in another window.
  * Nothing is moved or removed by the upgrade.
+ * 4: places in an approved written pattern (ADR-031) go with the reading place, steps and bookmarks. An app from before
+ * would send them without it, so it is closed out in the same way. Nothing is moved or removed by this upgrade either:
+ * what it had waiting is sent once by the new app.
  */
-const VERSION = 3;
+const VERSION = 4;
 const STORES = ['meta', 'outbox', 'drafts', 'kept', 'assets', 'records', 'runs'] as const;
 type StoreName = typeof STORES[number];
 const PRIVATE: StoreName[] = ['outbox', 'drafts', 'kept', 'assets', 'records', 'runs'];
@@ -575,7 +578,10 @@ export class DeviceStore {
 
   async #inspect(open: Open, row: KeptRow): Promise<Kept> {
     const present = new Set((await ask(open('assets').getAllKeys(below(row.user, row.project)))).map(key => (key as string[])[2]));
-    return { ...row, missing: row.assets.filter(id => !present.has(id)).length };
+    // A copy made before written patterns were kept (ADR-031) did not list them: what the project needs now counts too.
+    const native = row.detail?.revision?.native;
+    const wanted = new Set([...row.assets, ...(native ? [native.file.id, native.source.file?.id ?? ''] : [])].filter(Boolean));
+    return { ...row, missing: [...wanted].filter(id => !present.has(id)).length };
   }
 
   kept(user: string, project: string): Promise<Kept | null> {

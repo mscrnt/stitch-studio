@@ -137,7 +137,7 @@ def _labels(conn, recipe_id: str) -> dict:
     return {"categories": names("categories", "recipe_categories", "category_id"), "tags": names("tags", "recipe_tags", "tag_id")}
 
 
-PLACE = ("source", "asset", "page", "page_offset", "zoom", "quote")
+PLACE = ("source", "asset", "page", "page_offset", "zoom", "quote", "native")
 
 
 def _own_state(conn, project) -> dict:

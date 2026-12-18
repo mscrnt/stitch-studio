@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, saveStatus, withoutBase } from './sync.ts';
+import { CounterSync, DraftSync, projectCounter, projectPrefix, readLegacy, same, saveStatus, withoutBase } from './sync.ts';
 
 /** Records with nothing to do. */
 const still = { waiting: 0, decisions: [], run: null, problem: null, unstored: false, storage: null };
@@ -541,6 +541,107 @@ test('a copy from this browser is shown but never treated as news', async t => {
   await settle();
   assert.deepEqual([server.body, again.view().state], ['newest', 'saved']);
   again.close();
+});
+
+// ── a reading place, which holds a place in the written pattern (ADR-031) ──
+
+/** A value with its members sorted, the way the server stores and answers a place (sort_keys). */
+const sorted = value => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value);
+/** A reading place in the order this device builds one. */
+const placeAt = (range, repeats = []) => ({
+  source: '', page: 0, page_offset: 0, scroll_y: 0, zoom: 1, section: '', cue: '',
+  native: { v: 1, document: 'a'.repeat(64), size: 0, node: 'row:p1r7:40', range, repeats, view: 'native' },
+});
+
+/** Keeps and answers the place in the server's order, as app/projects/service.py does. */
+class Positions extends Notes {
+  body = sorted(placeAt(0));
+  save = async (base, body) => {
+    this.calls.push([base, body]);
+    if (this.failure) throw this.failure;
+    if (base !== this.revision) throw fail(409, 'stale', this.current());
+    this.body = sorted(body); this.revision += 1;
+    return this.current();
+  };
+  current() { return { value: structuredClone(this.body), revision: this.revision }; }
+}
+function positions(server, browser = new Browser(), save = server.save) {
+  const sync = new DraftSync(prefix, 'place', {
+    store: browser.open(), exclusive: alone, save, read: current => current, newId: () => `place-${ids += 1}`, combine: one => one, delay: 800,
+  });
+  sync.accept(server.current());
+  return sync;
+}
+
+test('a place is the same whatever the order of its members, never when its repeats are in another order', () => {
+  const place = placeAt(1, [{ node: 'repeat:p1r7:43', turn: 1 }, { node: 'repeat:p1r7:44', turn: 0 }]);
+  assert(same(place, JSON.parse(JSON.stringify(place))));
+  assert(same(place, sorted(place)) && same(sorted(place), place));
+  assert(!same(place, { ...place, native: { ...place.native, repeats: place.native.repeats.toReversed() } }));
+  assert(!same(place, { ...place, native: { ...place.native, size: 1 } }));
+  assert(!same(place, { ...place, native: '' }));
+  assert(same({ a: 1, b: undefined }, { a: 1 }), 'a member that is undefined is absent, as in JSON');
+  assert(!same({ a: null }, {}));
+  assert(!same([1, 2], { 0: 1, 1: 2 }));
+  assert(!same('1', 1));
+  assert(!same([placeAt(1)], [placeAt(2)]));
+});
+
+test('an answer about a place that was lost is recognised in the server order, and a newer move still follows', async () => {
+  const server = new Positions(), browser = new Browser();
+  let lose = 1;
+  const sync = positions(server, browser, async (base, body) => {
+    const answer = await server.save(base, body);
+    if (lose > 0) { lose -= 1; throw fail(undefined); }   // saved, but the answer never arrives
+    return answer;
+  });
+  await settle();
+  const earlier = placeAt(1), newer = placeAt(1, [{ node: 'repeat:p1r7:43', turn: 2 }]);
+  sync.edit(earlier); sync.retry();
+  await settle();
+  assert.deepEqual([server.body, sync.view().problem], [sorted(earlier), 'retrying']);
+  sync.edit(newer); sync.retry();
+  await settle();
+  // The server says it has another version: it is this window's own earlier place, in its order. Not a question.
+  assert.deepEqual(server.calls.map(([base]) => base), [1, 1, 2]);
+  assert.deepEqual([sync.view().state, sync.view().theirs, server.body, browser.size], ['saved', undefined, sorted(newer), 0]);
+  sync.close();
+});
+
+test('a place kept without its base asks nothing when the server has the same place, and asks when it has another', async () => {
+  for (const [there, state] of [[placeAt(3), 'saved'], [placeAt(4), 'conflict']]) {
+    const server = new Positions(), browser = new Browser(), first = positions(server, browser);
+    await settle();
+    server.failure = fail(undefined);
+    first.edit(placeAt(3)); first.retry();
+    await settle();
+    first.close();
+    for (const [key, row] of browser.drafts) browser.drafts.set(key, withoutBase(row));   // as after a restore
+    server.failure = null; server.body = sorted(there); server.revision = 9;
+    const again = positions(server, browser);
+    await settle();
+    assert.deepEqual([again.view().state, again.view().theirs === undefined], [state, state === 'saved'], JSON.stringify(there.native));
+    again.close();
+  }
+});
+
+test('two windows on one place agree in either order, and two different places are a question', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = new Positions(), browser = new Browser(), one = positions(server, browser), two = positions(server, browser);
+  await settle();
+  one.edit(placeAt(2));
+  await settle();
+  assert(same(two.view().value, placeAt(2)));
+  t.mock.timers.tick(3_000); await settle();
+  two.accept(server.current());   // the server's order
+  await settle();
+  // Each window may send it (this harness does not make them take turns); the second hears its own place back, in the server order.
+  assert.deepEqual([one.view().state, two.view().state, browser.size, server.body], ['saved', 'saved', 0, sorted(placeAt(2))]);
+  one.edit(placeAt(5)); two.edit(placeAt(6));
+  await settle();
+  assert.deepEqual([one.view().state, two.view().state], ['conflict', 'conflict']);
+  one.close(); two.close();
 });
 
 // ── a library that was restored from a backup ──

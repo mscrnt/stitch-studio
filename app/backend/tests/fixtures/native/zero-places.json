@@ -1,0 +1,31 @@
+{
+ "about": "zero.stitch-native.json: what the server (test_reading.py) and the device (nativeNav.test.mjs) must both say. A place is [node, size, range, repeats, valid].",
+ "lengths": [
+  ["row:p1r6:19", 0, 1, true],
+  ["ref:p1r6:34", 0, 0, true],
+  ["ref:p1r6:34", 1, 0, true],
+  ["ref:p1r6:73", 0, 0, true],
+  ["ref:p1r6:73", 1, 4, true]
+ ],
+ "turns": [
+  ["repeat:p1r6:115", 0, 0, true],
+  ["repeat:p1r6:115", 1, 2, true],
+  ["repeat:p1r6:154", 0, 100, true],
+  ["repeat:p1r6:155", 1, 100, true],
+  ["repeat:p1r6:156", 0, 0, true]
+ ],
+ "places": [
+  ["setup:p1r6:0", 1, 0, [], true],
+  ["ref:p1r6:34", 0, 0, [], false],
+  ["ref:p1r6:34", 1, 0, [], false],
+  ["ref:p1r6:73", 0, 0, [], false],
+  ["ref:p1r6:73", 1, 3, [], true],
+  ["ref:p1r6:73", 1, 4, [], false],
+  ["row:p1r6:104", 0, 0, [{"node": "repeat:p1r6:115", "turn": 0}], false],
+  ["row:p1r6:104", 1, 0, [{"node": "repeat:p1r6:115", "turn": 1}], true],
+  ["row:p1r6:104", 1, 0, [{"node": "repeat:p1r6:115", "turn": 2}], false],
+  ["row:p1r6:147", 0, 0, [{"node": "repeat:p1r6:154", "turn": 99}, {"node": "repeat:p1r6:155", "turn": 99}], true],
+  ["row:p1r6:147", 0, 0, [{"node": "repeat:p1r6:154", "turn": 99}, {"node": "repeat:p1r6:155", "turn": 99}, {"node": "repeat:p1r6:156", "turn": 0}], false],
+  ["row:p1r6:147", 0, 0, [{"node": "repeat:p1r6:154", "turn": 100}], false]
+ ]
+}

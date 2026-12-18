@@ -1,0 +1,63 @@
+{
+ "corrected": {
+  "row:p1r6:21~0": "k to last 2 sts",
+  "row:p1r6:21~1": "p2",
+  "row:p1r6:38~0": "[k1, p1] to end",
+  "row:p1r6:75~0": "k2",
+  "row:p1r6:75~1": "[k2tog, yo] 8 (10) times",
+  "row:p1r6:75~2": "k2",
+  "row:p1r6:92~0": "[p2, k2] 3 (4) more times",
+  "row:p1r6:92~1": "p4",
+  "row:p1r6:105~0": "knit 2",
+  "row:p1r6:105~1": "[p1, sl1] to last 4 sts",
+  "row:p1r6:105~2": "k2tog 2 times",
+  "row:p1r6:210~0": "purl to end"
+ },
+ "corrected-us": {
+  "row:p1r3:16~0": "sc in 3rd ch from hook and in each ch across",
+  "row:p1r3:77~0": "ch 1 (does not count as a st)",
+  "row:p1r3:77~2": "turn",
+  "row:p1r3:77~3": null,
+  "row:p1r3:77~4": null,
+  "row:p1r3:126~0": "ch 2 (counts as a st)",
+  "row:p1r3:126~2": "turn",
+  "row:p1r3:126~3": null,
+  "row:p1r3:126~4": null,
+  "row:p1r3:175~0": "ch 1 (does not count as a st)",
+  "row:p1r3:175~1": "turn",
+  "row:p1r3:175~2": "sk 1",
+  "row:p1r3:175~3": null,
+  "row:p1r3:175~4": null,
+  "row:p1r3:175~5": null,
+  "row:p1r3:219~0": "ch 2",
+  "row:p1r3:219~1": "turn",
+  "row:p1r3:219~2": null
+ },
+ "corrected-uk": {
+  "row:p1r3:22~0": "8 dc in ring",
+  "row:p1r3:57~0": null,
+  "row:p1r3:94~0": null,
+  "row:p1r3:94~1": null,
+  "row:p1r3:128~0": null
+ },
+ "placement-next": {
+  "row:p1r3:77~0": "ch 1 (does not count as a st)",
+  "row:p1r3:77~1": "turn",
+  "row:p1r3:77~2": null,
+  "row:p1r3:77~3": null,
+  "row:p1r3:126~0": "ch 1 (does not count as a st)",
+  "row:p1r3:126~1": "turn",
+  "row:p1r3:126~2": null,
+  "row:p1r3:126~3": null
+ },
+ "placement-same": {
+  "row:p1r3:77~0": "ch 1 (does not count as a st)",
+  "row:p1r3:77~1": "turn",
+  "row:p1r3:77~2": null,
+  "row:p1r3:77~3": null,
+  "row:p1r3:126~0": "ch 1 (does not count as a st)",
+  "row:p1r3:126~1": "turn",
+  "row:p1r3:126~2": null,
+  "row:p1r3:126~3": null
+ }
+}

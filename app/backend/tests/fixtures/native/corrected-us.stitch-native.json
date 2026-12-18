@@ -1,0 +1,773 @@
+{
+ "schema": "stitch-native",
+ "version": 1,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "3645c2b2c00514ec1cb3818c841cae65025e0b1db2eb899f994bb399f468bb81",
+  "file_size": 342,
+  "media_type": "text/markdown",
+  "manifest_sha256": "93f437f63ef57bae145d75603b4fc713bb17a176e919a0753bc34a5843d60916",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Pebble Pouch",
+    "length": 23,
+    "sha256": "fa072c2a232f100358509f366e4ecf0b1244f785eb71d8380a7ccdb400caccb8"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r3",
+    "page": 1,
+    "kind": "body",
+    "text": "US terms.\nCh 5.\nRow 1: sc in 2nd ch from hook and in each ch across (4 sts).\nRow 2: ch 1, turn, sc in each st across (4 sts).\nRow 3: ch 1, turn, sc in each st across (4 sts).\nRow 4: ch 1, turn, 2 sc in next st (2 sts).\nRow 5: ch 1, turn, sc in each st across (2 sts).\nRow 6: ch 1, turn, sc in each st across (4 sts).",
+    "length": 316,
+    "sha256": "d10c39b97dd8fa31082168821bed6187c3454f5509ee5826f870089b4ef772e1"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "crochet",
+  "language": "en",
+  "terminology": "us",
+  "terminology_from": "owner",
+  "terminology_declared": [
+   "us"
+  ]
+ },
+ "sizes": {
+  "declared": false,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ],
+  "item": null
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Pebble Pouch",
+   "source": [
+    [
+     0,
+     23
+    ]
+   ],
+   "items": [
+    {
+     "type": "meta",
+     "id": "meta:p1r3:0",
+     "field": "terminology",
+     "text": "US terms.",
+     "per_size": null,
+     "source": [
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    {
+     "type": "setup",
+     "id": "setup:p1r3:10",
+     "method": "chain",
+     "count": {
+      "n": 5
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       10,
+       15
+      ]
+     ],
+     "computed": [
+      5
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:16",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r3:16~0",
+       "name": "sc",
+       "stitch": "sc",
+       "n": "to_end",
+       "skip": 2,
+       "source": []
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "corrected_stated": {
+      "n": 3
+     },
+     "correction": "c1",
+     "source": [
+      [
+       16,
+       76
+      ]
+     ],
+     "computed": [
+      3
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:77",
+     "unit": "row",
+     "from": 2,
+     "to": 2,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r3:77~0",
+       "name": "ch",
+       "stitch": "turning-ch",
+       "n": {
+        "n": 1
+       },
+       "turning": "does_not_count",
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:77~2",
+       "name": "turn",
+       "stitch": "turn",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:77~3",
+       "name": "sc",
+       "stitch": "sc",
+       "n": {
+        "n": 1
+       },
+       "into": {
+        "n": 3
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:77~4",
+       "name": "sc",
+       "stitch": "sc",
+       "n": {
+        "n": 2
+       },
+       "source": []
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "corrected_stated": {
+      "n": 5
+     },
+     "correction": "c2",
+     "source": [
+      [
+       77,
+       125
+      ]
+     ],
+     "computed": [
+      5
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:126",
+     "unit": "row",
+     "from": 3,
+     "to": 3,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r3:126~0",
+       "name": "ch",
+       "stitch": "turning-ch",
+       "n": {
+        "n": 2
+       },
+       "turning": "counts",
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:126~2",
+       "name": "turn",
+       "stitch": "turn",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:126~3",
+       "name": "sc2tog",
+       "stitch": "sc2tog",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:126~4",
+       "name": "sc",
+       "stitch": "sc",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "corrected_stated": {
+      "n": 4
+     },
+     "correction": "c3",
+     "source": [
+      [
+       126,
+       174
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:175",
+     "unit": "row",
+     "from": 4,
+     "to": 4,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r3:175~0",
+       "name": "ch",
+       "stitch": "turning-ch",
+       "n": {
+        "n": 1
+       },
+       "turning": "does_not_count",
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:175~1",
+       "name": "turn",
+       "stitch": "turn",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:175~2",
+       "name": "sk",
+       "stitch": "sk",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:175~3",
+       "name": "sc",
+       "stitch": "sc",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:175~4",
+       "name": "inc",
+       "stitch": "inc",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:175~5",
+       "name": "sc",
+       "stitch": "sc",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      }
+     ],
+     "stated": {
+      "n": 2
+     },
+     "corrected_stated": {
+      "n": 4
+     },
+     "correction": "c4",
+     "source": [
+      [
+       175,
+       218
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:219",
+     "unit": "row",
+     "from": 5,
+     "to": 5,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r3:219~0",
+       "name": "ch",
+       "stitch": "turning-ch",
+       "n": {
+        "n": 2
+       },
+       "turning": "unstated",
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r3:219~1",
+       "name": "turn",
+       "stitch": "turn",
+       "n": {
+        "n": 1
+       },
+       "source": []
+      },
+      {
+       "type": "repeat",
+       "id": "row:p1r3:219~2",
+       "mode": "times",
+       "count": {
+        "n": 4
+       },
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "row:p1r3:219~2.0",
+         "name": "sc",
+         "stitch": "sc",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        }
+       ],
+       "source": []
+      }
+     ],
+     "stated": {
+      "n": 2
+     },
+     "corrected_stated": {
+      "n": 4
+     },
+     "correction": "c5",
+     "source": [
+      [
+       219,
+       267
+      ]
+     ],
+     "computed": [
+      null
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:268",
+     "unit": "row",
+     "from": 6,
+     "to": 6,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r3:275",
+       "name": "ch",
+       "stitch": "turning-ch",
+       "n": {
+        "n": 1
+       },
+       "turning": "does_not_count",
+       "source": [
+        [
+         275,
+         279
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r3:281",
+       "name": "turn",
+       "stitch": "turn",
+       "n": {
+        "n": 1
+       },
+       "source": [
+        [
+         281,
+         285
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r3:287",
+       "name": "sc",
+       "stitch": "sc",
+       "n": "to_end",
+       "source": [
+        [
+         287,
+         307
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "source": [
+      [
+       268,
+       274
+      ],
+      [
+       308,
+       316
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 23,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 0,
+   "end": 9,
+   "disposition": "represented",
+   "node": "meta:p1r3:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 9,
+   "end": 10,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 10,
+   "end": 15,
+   "disposition": "represented",
+   "node": "setup:p1r3:10"
+  },
+  {
+   "region": "p1r3",
+   "start": 15,
+   "end": 16,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 16,
+   "end": 76,
+   "disposition": "represented",
+   "node": "row:p1r3:16"
+  },
+  {
+   "region": "p1r3",
+   "start": 76,
+   "end": 77,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 77,
+   "end": 125,
+   "disposition": "represented",
+   "node": "row:p1r3:77"
+  },
+  {
+   "region": "p1r3",
+   "start": 125,
+   "end": 126,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 126,
+   "end": 174,
+   "disposition": "represented",
+   "node": "row:p1r3:126"
+  },
+  {
+   "region": "p1r3",
+   "start": 174,
+   "end": 175,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 175,
+   "end": 218,
+   "disposition": "represented",
+   "node": "row:p1r3:175"
+  },
+  {
+   "region": "p1r3",
+   "start": 218,
+   "end": 219,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 219,
+   "end": 267,
+   "disposition": "represented",
+   "node": "row:p1r3:219"
+  },
+  {
+   "region": "p1r3",
+   "start": 267,
+   "end": 268,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 268,
+   "end": 274,
+   "disposition": "represented",
+   "node": "row:p1r3:268"
+  },
+  {
+   "region": "p1r3",
+   "start": 274,
+   "end": 275,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 275,
+   "end": 279,
+   "disposition": "represented",
+   "node": "op:p1r3:275"
+  },
+  {
+   "region": "p1r3",
+   "start": 279,
+   "end": 281,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r3",
+   "start": 281,
+   "end": 285,
+   "disposition": "represented",
+   "node": "op:p1r3:281"
+  },
+  {
+   "region": "p1r3",
+   "start": 285,
+   "end": 287,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r3",
+   "start": 287,
+   "end": 307,
+   "disposition": "represented",
+   "node": "op:p1r3:287"
+  },
+  {
+   "region": "p1r3",
+   "start": 307,
+   "end": 308,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 308,
+   "end": 316,
+   "disposition": "represented",
+   "node": "row:p1r3:268"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "crochet",
+   "language": "en",
+   "terminology": "us"
+  },
+  "corrections": [
+   {
+    "id": "c1",
+    "target": "p1r3:16",
+    "target_sha256": "458ae8bf0deb870b9db1ad21f1c44bc1c72ab1aa04ae5513dbb4f20f1d67787e",
+    "text": "Row 1: sc in 3rd ch from hook and in each ch across (3 sts).",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c2",
+    "target": "p1r3:77",
+    "target_sha256": "7605c174ea6fbbcac8b268fd71bd5edfb19c09e3772989a831a0ea2bea65a769",
+    "text": "Row 2: ch 1, (does not count as a st), turn, 3 sc in next st, sc in next 2 sts (5 sts).",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c3",
+    "target": "p1r3:126",
+    "target_sha256": "e327371821cd153366352a1c51adcbb8026583e4466e8aacd1d2b8b4f6b6cc14",
+    "text": "Row 3: ch 2, (counts as a st), turn, sc2tog, sc in next st (4 sts).",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c4",
+    "target": "p1r3:175",
+    "target_sha256": "4187ece9c45855d927a01d77274ba2858144c58da0a6ff9a120694de84bb9a5a",
+    "text": "Row 4: ch 1, turn, sk 1, sc in next st, inc, sc in next st (4 sts).",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c5",
+    "target": "p1r3:219",
+    "target_sha256": "27cd3326ee7b6e4d413f0da1a36946cc40bf25cc3c9a9b2fe60de583beb15ac3",
+    "text": "Row 5: ch 2, turn, [sc in next st] 4 times (4 sts).",
+    "reason": "Invented correction for the reader"
+   }
+  ],
+  "classifications": [],
+  "pages": []
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "turning_chain_unstated",
+   "severity": "advisory",
+   "node": "row:p1r3:219~0"
+  },
+  {
+   "id": "d2",
+   "code": "count_unknown",
+   "severity": "advisory",
+   "node": "row:p1r3:219",
+   "values": {
+    "sizes": 1
+   }
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 326,
+   "excluded": 13,
+   "unresolved": 0,
+   "total": 339
+  },
+  "blocking": 0,
+  "advisory": 2,
+  "approvable": true
+ }
+}

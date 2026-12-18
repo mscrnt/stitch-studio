@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { ArrowLeft, Check, CloudOff, Download, FileText, HardDrive, Keyboard, Loader, Maximize2, Minimize2, Minus, MoreHorizontal, Pencil, Plus, Redo2, Sun, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, BookOpenText, Check, CloudOff, Download, FileText, HardDrive, Keyboard, Loader, Maximize2, Minimize2, Minus, MoreHorizontal, Pencil, Plus, Redo2, Sun, Trash2, Undo2, X } from 'lucide-react';
 import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
 import { dialogOpen, useDialog, useQuestions } from '../components/dialog.tsx';
 import { removeKept } from '../offline/keep.ts';
 import { isCurrent, onVisitEnd } from '../offline/visit.ts';
 import { keyAction, pageCovered, readPress } from './keys.ts';
 import { usePreferences } from './preferences.ts';
-import StepsPanel, { CurrentStep, placeOf, type Locate } from './Steps.tsx';
+import StepsPanel, { CurrentStep, placeOf, type Locate, type NameNative } from './Steps.tsx';
+import NativeReader, { placeName, startPlace, useNativeIndex } from './NativeReader.tsx';
+import { check, startOf } from './nativeNav.ts';
 import { browserWake, WakeLease, type WakeState } from './wake.ts';
 import { useApp } from './app.ts';
 import {
@@ -20,7 +22,7 @@ import ExportDialog from '../library/ExportDialog.tsx';
 import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
 import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
-import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Bookmark, type Counter, type Cue, type Project, type ProjectStatus } from './types.ts';
+import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Anchor, type Bookmark, type Counter, type Cue, type NativePlace, type Project, type ProjectStatus } from './types.ts';
 import './projects.css';
 
 type Panel = 'pattern' | 'steps' | 'counters' | 'progress' | 'notes' | 'materials';
@@ -343,7 +345,37 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   };
   const hasText = sources.some(item => item.source === 'text');
   const textSource = sources.find(item => item.source === 'text' && item.original);
-  const locate: Locate = anchor => placeOf(anchor, sources, textParts);
+  // The approved written pattern of the pinned version (ADR-031), if it has one: read only from its approved bytes.
+  const nativeFile = project.revision.native ?? null;
+  const { index: nativeIndex, problem: nativeProblem } = useNativeIndex(id, nativeFile?.file, online);
+  const kept = place.value?.native || '';
+  const reading = Boolean(nativeFile && kept && kept.view === 'native');
+  const start = nativeIndex && reading ? startPlace(nativeIndex, kept) : null;
+  const locate: Locate = anchor => placeOf(anchor, sources, textParts, nativeIndex);
+  const nameNative: NameNative = at => placeName(nativeIndex, at, t);
+  /** Shows the written pattern or the pattern's pages. Only what is shown changes: the place in it stays as it was. */
+  const showNative = (on: boolean) => {
+    const value = sync.place.view().value;
+    if (!value || !nativeFile) return;
+    const current = value.native || null;
+    if (on) {
+      const first = current ?? (nativeIndex ? startOf(nativeIndex, 0, 'native') : null);
+      if (first) sync.place.edit({ ...value, native: { ...first, view: 'native' } });
+    } else if (current) {
+      // A place that is not one in this document is not kept by showing the pages: it could never be read again.
+      const known = nativeIndex && check(nativeIndex, current, 'position');
+      sync.place.edit({ ...value, native: known ? { ...known, view: 'source' } : nativeIndex ? '' : { ...current, view: 'source' } });
+    }
+  };
+  const readAt = (next: NativePlace) => {
+    const value = sync.place.view().value;
+    if (value) sync.place.edit({ ...value, native: { ...next, view: 'native' } });
+  };
+  const nativeAt = (anchor: Anchor): NativePlace | null => {
+    if (!anchor.native || typeof anchor.native !== 'object') return null;
+    const { quote: _quote, ...at } = anchor.native;
+    return { ...at, view: 'native' };
+  };
   const kind = pdf ? 'pdf' : project.revision.sources.some(item => item.source === 'images') ? 'images' : 'text';
   const items = counters.counters?.items ?? [];
   const docked = items.find(item => item.key === dock) ?? items[0];
@@ -356,12 +388,20 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     const value = sync.place.view().value;
     if (!value) return;
     const here = cue && locate(cue) === 'here';
+    const written = cue && here ? nativeAt(cue) : null;
+    if (written) { sync.place.edit({ ...value, cue: cue!.id, native: written }); return; }
     sync.place.edit({ ...value, cue: cue?.id ?? '', ...(here ? { source: cue.source as 'pdf' | 'images' | 'text', page: cue.page, page_offset: cue.page_offset, zoom: cue.zoom, scroll_y: 0 } : {}) });
     if (here) setJump(count => count + 1);
   };
   const jumpTo = (mark: Bookmark) => {
     const value = sync.place.view().value;
     if (!value || locate(mark) !== 'here') return;
+    const written = nativeAt(mark);
+    if (written) {
+      sync.place.edit({ ...value, native: written });
+      if (panel === 'steps') setPanel('pattern');
+      return;
+    }
     sync.place.edit({ ...value, source: mark.source as 'pdf' | 'images' | 'text', page: mark.page, page_offset: mark.page_offset, zoom: mark.zoom, scroll_y: 0 });
     setJump(count => count + 1);
     if (panel === 'steps') setPanel('pattern');
@@ -487,11 +527,13 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
 
       <div className="workbench-pattern">
         <div className="crafting-bar">
-          <CurrentStep sync={sync.records} place={sync.place} locate={locate} scale={stepScale} onScale={chooseScale} onGo={goTo}
+          <CurrentStep sync={sync.records} place={sync.place} locate={locate} name={nameNative} scale={stepScale} onScale={chooseScale} onGo={goTo}
             onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />
           <div className="crafting-tools" role="group" aria-label={t('craftingTools')}>
             {/* Kept while the focus view is open, so that the focus can come back to it. */}
             <button type="button" className="project-button" data-focus-enter hidden={Boolean(focus)} onClick={() => void enterFocus()}><Maximize2 size={16} /> {t('focusEnter')}</button>
+            {nativeFile && <button type="button" className="project-button" aria-pressed={reading} disabled={!reading && !kept && !nativeIndex} data-native-toggle={reading ? 'native' : 'source'} onClick={() => showNative(!reading)}>
+              <BookOpenText size={16} /> {t(reading ? 'readerShowPages' : 'readerShow')}</button>}
             <button type="button" className="project-button" aria-pressed={keysOn} data-keys={keysOn ? 'on' : 'off'} onClick={() => chooseKeys(!keysOn)}>
               <Keyboard size={16} /> {keysOn ? (selected ? fill(t('keysCount'), { name: counterName(t, selected) }) : t('keysChooseCounter')) : t('keysOff')}
             </button>
@@ -502,9 +544,20 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           </div>
         </div>
         {textSource && <TextParts key={textSource.original!.id} projectId={id} source={textSource} onParts={setTextParts} />}
-        {sources.length > 0
+        {reading ? (
+          nativeIndex === undefined ? <p className="pattern-none" role="status">{t('readerLoading')}</p>
+            : !nativeIndex ? <div className="pattern-none" role="alert" data-native-problem={nativeProblem || 'missing'}>
+              <p>{t(`readerProblem_${nativeProblem || 'missing'}`)}</p>
+              <button type="button" className="project-button" onClick={() => showNative(false)}>{t('readerShowPages')}</button>
+            </div>
+            : start?.stale ? <div className="project-question" role="alert" data-native-stale>
+              <p>{t('readerPlaceStale')}</p>
+              <div><button type="button" className="project-button" onClick={() => start.place && readAt(start.place)}>{t('readerFromStart')}</button></div>
+            </div>
+            : start?.place && <NativeReader index={nativeIndex} place={start.place} onPlace={readAt} native={nativeFile} project={id} pages={pdf?.pages} t={t} />
+        ) : sources.length > 0
           ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t}
-            mark={chosenCue && locate(chosenCue) === 'here' ? { source: chosenCue.source, page: chosenCue.page } : null} />
+            mark={chosenCue?.source && locate(chosenCue) === 'here' ? { source: chosenCue.source, page: chosenCue.page } : null} />
           : <div className="pattern-none">
             {preparing === 'busy' ? <p role="status">{t('projectPreparing')}</p>
               : <p role="alert">{t(preparing === 'failed' ? 'projectPagesFailed' : pdf ? 'projectFileMissing' : 'projectNoFiles')}</p>}
@@ -528,7 +581,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
         </label>
         <section ref={stepsSection} className="workbench-steps" aria-label={t('stepsTitle')}>
           <h2>{t('stepsTitle')}</h2>
-          <StepsPanel sync={sync.records} place={sync.place} sources={sources} locate={locate} onGo={goTo} onJump={jumpTo} t={t} />
+          <StepsPanel sync={sync.records} place={sync.place} sources={sources} native={nativeIndex} locate={locate} name={nameNative} onGo={goTo} onJump={jumpTo} t={t} />
         </section>
         <section className="workbench-counters" aria-label={t('projectCounters')}>
           <h2>{t('projectCounters')}</h2>

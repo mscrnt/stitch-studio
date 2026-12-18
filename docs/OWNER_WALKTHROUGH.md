@@ -207,6 +207,22 @@ Use the text pattern from the last part, ideally a knitting pattern with several
 | **Download written pattern**, then **Start a project from it** | A `.stitch-native.json` file, and a new project of that version |
 | As `robin` or an administrator, look for the draft or its address | Nothing: it is yours alone |
 
+### 12. Reading the written pattern in a project
+
+Use the project you started from the approved version in the last part.
+
+| Do | What you should see |
+|---|---|
+| **Read the written pattern** | One step, as written, with **Conversion reviewed · not tested by making it** and the pattern's terms. What the pattern says and what was counted for the size |
+| **Next row** several times, through a range and a **rep rows** line | Each row in turn, with the row it works again. The counter does not change |
+| On a row with a repeat, **Follow its turns**, then the next turn | **Turn 2 of …**. Nothing is counted |
+| Choose another **Size** where your place has fewer rows | A question: the last row there is, the start of the step, or stay |
+| **Compare with the source** | The words the step was read from, marked |
+| Select a few words of the step, then add a step or bookmark | It names the row and your words. Choosing it later brings you back to that place |
+| Open the project in a second window, move there, come back to the first | The first follows, or asks which place to keep |
+| **Keep on this device**, go offline, move a few rows, come back online | A copy kept by the earlier version says it is incomplete until **Download again**. The place is saved once, and the project still reads offline |
+| **History** of the pattern, then **Read the written pattern** on that version | The same reader, with no place kept |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these

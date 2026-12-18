@@ -24,6 +24,10 @@ with database(write=True) as conn:
     for table, columns in LATER.items():
         conn.execute(f'CREATE TABLE {table} {columns}')
     conn.execute("ALTER TABLE project_positions ADD COLUMN cue TEXT NOT NULL DEFAULT ''")
+from app.projects import service as projects
+# Version 14 has no written places (v0019): the code of that time read the reading place without one.
+projects._position = lambda conn, project_id: dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
+                                                                "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
 owner = setup()
 assert owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD}).status_code == 200
 ana = sign_in(TestClient(app), 'ana')

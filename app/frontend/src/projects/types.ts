@@ -34,6 +34,28 @@ export interface ReadingPlace {
   section: string;
   /** The working step that the person is on. Copies from before do not say; '' is none. */
   cue?: string;
+  /** Where the person is in the approved written pattern, and whether it is shown (ADR-031). Copies from before do not say; '' is none. */
+  native?: NativePlace | '';
+}
+
+/**
+ * A place in an approved written pattern: its hash, the size, the step (a top-level node), the row within it and the turn
+ * of each repeat in that row. Reading progress, never a count. Checked against the document by the server and by nativeNav.ts.
+ */
+export interface NativePlace {
+  v: 1; document: string; size: number; node: string; range: number; repeats: { node: string; turn: number }[];
+  /** Only in a reading place: what is shown. */
+  view?: 'native' | 'source';
+  /** Only in a step or bookmark: words chosen from the step's own text. */
+  quote?: string;
+}
+
+/** The approved written pattern of the pinned revision, as one of its files, and the file it was read from. */
+export interface NativeFile {
+  schema: 'stitch-native'; version: 1; sha256: string; size: number; advisory: number; approved_at: string; source_number: number;
+  file: PinnedFile;
+  /** `file` null: the file it was read from is not among this version's files. `previews`: the pictured pages are of that file. */
+  source: { file: PinnedFile | null; role: 'pdf' | 'text' | 'source' | null; sha256: string; previews: boolean };
 }
 
 interface ProjectBase {
@@ -67,8 +89,12 @@ export interface Work extends RecordBase { started_at: string; ended_at: string;
  * A place in the project's own pinned pattern revision. `source` '' is none. `page` is a page of the PDF, the number of a
  * picture, or in a text its paragraph, heading, list or table; `quote` holds words that the person chose there.
  */
-export interface Anchor { source: '' | 'pdf' | 'images' | 'text'; asset: string; page: number; page_offset: number; zoom: number; quote: string }
-export const ANCHOR_FIELDS = ['source', 'asset', 'page', 'page_offset', 'zoom', 'quote'] as const;
+export interface Anchor {
+  source: '' | 'pdf' | 'images' | 'text'; asset: string; page: number; page_offset: number; zoom: number; quote: string;
+  /** Or a place in the written pattern, then source is ''. One group with the rest: copies from before do not say. */
+  native?: NativePlace | '';
+}
+export const ANCHOR_FIELDS = ['source', 'asset', 'page', 'page_offset', 'zoom', 'quote', 'native'] as const;
 /** A working step that the person wrote for themselves. Never part of the pattern, and never checked against it. */
 export interface Cue extends RecordBase, Anchor { label: string; body: string; position: number }
 export interface Bookmark extends RecordBase, Anchor { name: string; position: number }
@@ -104,6 +130,8 @@ export interface Project extends ProjectBase {
     origin: 'captured' | 'migration'; captured_at: string; sources: PinnedSource[];
     /** The pages were drawn before this server had the symbol fonts that the PDF expects. */
     symbols_missing: boolean;
+    /** Copies from before do not say. */
+    native?: NativeFile | null;
   };
   counters: Counters;
   notes: { body: string; revision: number };
@@ -116,5 +144,5 @@ export interface Project extends ProjectBase {
 export interface RevisionSummary {
   id: string; number: number; title: string; origin: string; captured_at: string; has_text: boolean | number;
   /** An approved written pattern, read from the files of version source_number. */
-  native?: { source_number: number; approved_at: string; advisory: number } | null;
+  native?: { source_number: number; approved_at: string; advisory: number; sha256?: string; size?: number } | null;
 }

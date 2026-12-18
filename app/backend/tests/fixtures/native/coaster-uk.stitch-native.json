@@ -1,0 +1,476 @@
+{
+ "schema": "stitch-native",
+ "version": 1,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "28a179fe3427cd027260b660f69fc3f569b1e8f7edcb30c75da4bce00cd9a7ed",
+  "file_size": 205,
+  "media_type": "text/markdown",
+  "manifest_sha256": "bd7578989d607aab9bbc4d0adb210de4fc1e5bbe113c3cee958549f4a07e1a18",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Tide Coaster",
+    "length": 23,
+    "sha256": "3703cfe971e28b5bc1812facf4c52d9fe46e5dedc7a50256060309557e217baa"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r3",
+    "page": 1,
+    "kind": "body",
+    "text": "UK terms.\nCh 11.\nRow 1: dc in 2nd ch from hook and in each ch across (10 sts).\nRow 2: ch 1, turn, dc in each st across (10 sts).\nRows 3-8: Rep row 2.\nFasten off and weave in ends.",
+    "length": 179,
+    "sha256": "38c0680255d4411dbd3ffb9dba4472c6158689ed6013c79c53666ea59968fe2d"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "crochet",
+  "language": "en",
+  "terminology": "uk",
+  "terminology_from": "owner",
+  "terminology_declared": [
+   "uk"
+  ]
+ },
+ "sizes": {
+  "declared": false,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ],
+  "item": null
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Tide Coaster",
+   "source": [
+    [
+     0,
+     23
+    ]
+   ],
+   "items": [
+    {
+     "type": "meta",
+     "id": "meta:p1r3:0",
+     "field": "terminology",
+     "text": "UK terms.",
+     "per_size": null,
+     "source": [
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    {
+     "type": "setup",
+     "id": "setup:p1r3:10",
+     "method": "chain",
+     "count": {
+      "n": 11
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       10,
+       16
+      ]
+     ],
+     "computed": [
+      11
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:17",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r3:24",
+       "name": "dc",
+       "stitch": "sc",
+       "n": "to_end",
+       "skip": 1,
+       "source": [
+        [
+         24,
+         68
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 10
+     },
+     "source": [
+      [
+       17,
+       23
+      ],
+      [
+       69,
+       78
+      ]
+     ],
+     "computed": [
+      10
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:79",
+     "unit": "row",
+     "from": 2,
+     "to": 2,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r3:86",
+       "name": "ch",
+       "stitch": "turning-ch",
+       "n": {
+        "n": 1
+       },
+       "turning": "does_not_count",
+       "source": [
+        [
+         86,
+         90
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r3:92",
+       "name": "turn",
+       "stitch": "turn",
+       "n": {
+        "n": 1
+       },
+       "source": [
+        [
+         92,
+         96
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r3:98",
+       "name": "dc",
+       "stitch": "sc",
+       "n": "to_end",
+       "source": [
+        [
+         98,
+         118
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 10
+     },
+     "source": [
+      [
+       79,
+       85
+      ],
+      [
+       119,
+       128
+      ]
+     ],
+     "computed": [
+      10
+     ]
+    },
+    {
+     "type": "ref",
+     "id": "ref:p1r3:129",
+     "unit": "row",
+     "from": 3,
+     "to": 8,
+     "rows": {
+      "from": 2,
+      "to": 2,
+      "unit": "row"
+     },
+     "times": null,
+     "mode": null,
+     "computed": [
+      10
+     ],
+     "source": [
+      [
+       129,
+       149
+      ]
+     ]
+    },
+    {
+     "type": "prose",
+     "id": "prose:p1r3:150",
+     "text": "Fasten off and weave in ends.",
+     "status": "unresolved",
+     "class": "other",
+     "source": [
+      [
+       150,
+       179
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 23,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 0,
+   "end": 9,
+   "disposition": "represented",
+   "node": "meta:p1r3:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 9,
+   "end": 10,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 10,
+   "end": 16,
+   "disposition": "represented",
+   "node": "setup:p1r3:10"
+  },
+  {
+   "region": "p1r3",
+   "start": 16,
+   "end": 17,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 17,
+   "end": 23,
+   "disposition": "represented",
+   "node": "row:p1r3:17"
+  },
+  {
+   "region": "p1r3",
+   "start": 23,
+   "end": 24,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 24,
+   "end": 68,
+   "disposition": "represented",
+   "node": "op:p1r3:24"
+  },
+  {
+   "region": "p1r3",
+   "start": 68,
+   "end": 69,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 69,
+   "end": 78,
+   "disposition": "represented",
+   "node": "row:p1r3:17"
+  },
+  {
+   "region": "p1r3",
+   "start": 78,
+   "end": 79,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 79,
+   "end": 85,
+   "disposition": "represented",
+   "node": "row:p1r3:79"
+  },
+  {
+   "region": "p1r3",
+   "start": 85,
+   "end": 86,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 86,
+   "end": 90,
+   "disposition": "represented",
+   "node": "op:p1r3:86"
+  },
+  {
+   "region": "p1r3",
+   "start": 90,
+   "end": 92,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r3",
+   "start": 92,
+   "end": 96,
+   "disposition": "represented",
+   "node": "op:p1r3:92"
+  },
+  {
+   "region": "p1r3",
+   "start": 96,
+   "end": 98,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r3",
+   "start": 98,
+   "end": 118,
+   "disposition": "represented",
+   "node": "op:p1r3:98"
+  },
+  {
+   "region": "p1r3",
+   "start": 118,
+   "end": 119,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 119,
+   "end": 128,
+   "disposition": "represented",
+   "node": "row:p1r3:79"
+  },
+  {
+   "region": "p1r3",
+   "start": 128,
+   "end": 129,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 129,
+   "end": 149,
+   "disposition": "represented",
+   "node": "ref:p1r3:129"
+  },
+  {
+   "region": "p1r3",
+   "start": 149,
+   "end": 150,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 150,
+   "end": 179,
+   "disposition": "unresolved",
+   "node": "prose:p1r3:150"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "crochet",
+   "language": "en",
+   "terminology": "uk"
+  },
+  "corrections": [],
+  "classifications": [],
+  "pages": []
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "unresolved_text",
+   "severity": "blocking",
+   "node": "prose:p1r3:150"
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 160,
+   "excluded": 13,
+   "unresolved": 29,
+   "total": 202
+  },
+  "blocking": 1,
+  "advisory": 0,
+  "approvable": false
+ }
+}

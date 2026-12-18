@@ -10,23 +10,31 @@ import { Field, FormDialog } from '../stash/parts.tsx';
 import { AMBIGUOUS, lookUp, type Language } from './abbreviations.ts';
 import { BINDINGS } from './keys.ts';
 import { useApp } from './app.ts';
-import type { RecordSync, Waiting } from './records.ts';
+import type { Fields, RecordSync, Waiting } from './records.ts';
 import type { DraftSync } from './sync.ts';
 import { fill, type Translate } from './text.ts';
 import { textPlace } from './anchors.ts';
-import { ANCHOR_FIELDS, type Anchor, type Bookmark, type Cue, type PinnedSource, type ReadingPlace } from './types.ts';
+import { check, type NativeIndex } from './nativeNav.ts';
+import { ANCHOR_FIELDS, type Anchor, type Bookmark, type Cue, type NativePlace, type PinnedSource, type ReadingPlace } from './types.ts';
 
-const NOWHERE: Anchor = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '' };
+const NOWHERE: Anchor = { source: '', asset: '', page: 0, page_offset: 0, zoom: 1, quote: '', native: '' };
 const anchorOf = (item: Anchor): Anchor => Object.fromEntries(ANCHOR_FIELDS.map(name => [name, item[name]])) as unknown as Anchor;
 
 export type Where = 'none' | 'here' | 'unavailable' | 'checking';
 export type Locate = (anchor: Anchor) => Where;
+/** What a place in the written pattern is called, such as "Row 7 · size M"; null when it is not one in it. */
+export type NameNative = (place: NativePlace) => string | null;
+
+const nativeOf = (anchor: Anchor): NativePlace | null => (anchor.native && typeof anchor.native === 'object' ? anchor.native : null);
 
 /**
  * Where an anchor is in the sources that this device can show, or why it is not there. Never another source instead.
  * `text`: the parts of the pinned text as this device shows them (see anchors.ts); `undefined` while it reads them.
  */
-export function placeOf(anchor: Anchor, sources: PinnedSource[], text: string[] | null | undefined): Where {
+export function placeOf(anchor: Anchor, sources: PinnedSource[], text: string[] | null | undefined, native?: NativeIndex | null): Where {
+  // A place in the written pattern is there only in the very document it was made in (ADR-031); undefined: still reading it.
+  const written = nativeOf(anchor);
+  if (written) return native === undefined ? 'checking' : check(native, written, 'cue') ? 'here' : 'unavailable';
   if (!anchor.source) return 'none';
   const source = sources.find(item => item.source === anchor.source);
   if (!source) return 'unavailable';
@@ -36,7 +44,15 @@ export function placeOf(anchor: Anchor, sources: PinnedSource[], text: string[] 
 }
 
 /** The place that is on the screen now, as an anchor. In a text, words that the person selected there go with it. */
-export function currentAnchor(place: ReadingPlace, sources: PinnedSource[], selected = ''): Anchor | null {
+export function currentAnchor(place: ReadingPlace, sources: PinnedSource[], selected = '', native?: NativeIndex | null): Anchor | null {
+  // Reading the written pattern: the place in it, with the words chosen in its step when they are that step's own.
+  if (place.native && place.native.view === 'native') {
+    if (!native) return null;
+    const { view: _view, ...at } = place.native;
+    const quote = selected.replace(/\s+/g, ' ').trim();
+    const written = (quote && [...quote].length <= 120 && check(native, { ...at, quote }, 'cue')) || check(native, at, 'cue');
+    return written && { ...NOWHERE, native: written };
+  }
   const source = sources.find(item => item.source === place.source) ?? sources[0];
   if (!source) return null;
   const page = place.source === source.source ? place.page : 0;
@@ -52,6 +68,16 @@ export function currentAnchor(place: ReadingPlace, sources: PinnedSource[], sele
  * Words selected in the pinned text, and the part they start in. Only the words inside that part: a place is one part
  * of the text, and words from the next one would not be found in it.
  */
+/** Words selected in the step of the written pattern on the screen. */
+export function nativeSelection(): string {
+  const selection = typeof window === 'undefined' ? null : window.getSelection();
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  const start = range?.startContainer;
+  const element = start instanceof Element ? start : start?.parentElement;
+  const step = element?.closest('[data-native-words]');
+  return range && step?.contains(range.endContainer) ? range.toString() : '';
+}
+
 export function textSelection(): { quote: string; page: number } | null {
   const selection = typeof window === 'undefined' ? null : window.getSelection();
   const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
@@ -71,19 +97,24 @@ export function useSteps(sync: RecordSync) {
   return { cues: view.cues, bookmarks: view.bookmarks };
 }
 
-function describePlace(anchor: Anchor, t: Translate): string {
+function describePlace(anchor: Anchor, t: Translate, name?: NameNative): string {
+  const written = nativeOf(anchor);
+  if (written) {
+    const where = name?.(written) ?? t('readerPlace');
+    return written.quote ? `${where} · “${written.quote}”` : where;
+  }
   if (!anchor.source) return t('stepNoPlace');
   const where = fill(t(anchor.source === 'text' ? 'stepPlaceText' : 'stepPlacePage'), { n: anchor.page + 1 });
   return anchor.quote ? `${where} · “${anchor.quote}”` : where;
 }
 
-const whereText = (anchor: Anchor, where: Where, t: Translate) =>
-  where === 'unavailable' ? t('stepPlaceUnavailable') : where === 'checking' ? t('stepPlaceChecking') : describePlace(anchor, t);
+const whereText = (anchor: Anchor, where: Where, t: Translate, name?: NameNative) =>
+  where === 'unavailable' ? t('stepPlaceUnavailable') : where === 'checking' ? t('stepPlaceChecking') : describePlace(anchor, t, name);
 
 // ── The step on the screen ──
 
-export function CurrentStep({ sync, place, locate, scale, onScale, onGo, onShowAll, t }: {
-  sync: RecordSync; place: DraftSync<ReadingPlace>; locate: Locate; scale: number; onScale: (scale: number) => void;
+export function CurrentStep({ sync, place, locate, name, scale, onScale, onGo, onShowAll, t }: {
+  sync: RecordSync; place: DraftSync<ReadingPlace>; locate: Locate; name?: NameNative; scale: number; onScale: (scale: number) => void;
   onGo: (target: Cue | null) => void; onShowAll: () => void; t: Translate;
 }) {
   const { cues } = useSteps(sync);
@@ -120,7 +151,7 @@ export function CurrentStep({ sync, place, locate, scale, onScale, onGo, onShowA
         <p className="current-step-text">{cue.body}</p>
         {where === 'unavailable' && <p className="project-note" role="status" data-step-place="unavailable">{t('stepPlaceUnavailable')}</p>}
         {where === 'checking' && <p className="project-note" role="status" data-step-place="checking">{t('stepPlaceChecking')}</p>}
-        {where === 'here' && <small className="current-step-place" data-step-place="here">{describePlace(cue, t)}</small>}
+        {where === 'here' && <small className="current-step-place" data-step-place="here">{describePlace(cue, t, name)}</small>}
       </div> : <p className="current-step-text current-step-text--none">{t(chosen ? 'stepRemoved' : 'stepChoose')}</p>}
     </section>
   );
@@ -128,17 +159,17 @@ export function CurrentStep({ sync, place, locate, scale, onScale, onGo, onShowA
 
 // ── Writing a step or a bookmark ──
 
-function StepForm({ kind, item, here, onSave, onClose, t }: {
-  kind: 'cue' | 'bookmark'; item: Cue | Bookmark | null; here: Anchor | null; onSave: (values: Record<string, string | number>) => void; onClose: () => void; t: Translate;
+function StepForm({ kind, item, here, name, onSave, onClose, t }: {
+  kind: 'cue' | 'bookmark'; item: Cue | Bookmark | null; here: Anchor | null; name?: NameNative; onSave: (values: Fields) => void; onClose: () => void; t: Translate;
 }) {
   const [label, setLabel] = useState(item ? (kind === 'cue' ? (item as Cue).label : (item as Bookmark).name) : '');
   const [body, setBody] = useState(kind === 'cue' ? (item as Cue | null)?.body ?? '' : '');
   const kept = item ? anchorOf(item) : NOWHERE;
   // A bookmark is a place; a step may have one. A new one takes the place on the screen when the person says so.
-  const [placed, setPlaced] = useState<'keep' | 'here' | 'none'>(kind === 'bookmark' && !item ? 'here' : item?.source ? 'keep' : 'none');
+  const [placed, setPlaced] = useState<'keep' | 'here' | 'none'>(kind === 'bookmark' && !item ? 'here' : item?.source || (item && nativeOf(item)) ? 'keep' : 'none');
   const dirty = useDirty([label, body, placed]);
   const anchor = placed === 'here' ? here : placed === 'keep' ? kept : NOWHERE;
-  const missing = kind === 'cue' ? !body.trim() : !label.trim() || !anchor?.source;
+  const missing = kind === 'cue' ? !body.trim() : !label.trim() || !(anchor?.source || (anchor && nativeOf(anchor)));
   const id = useId();
   return (
     <FormDialog title={t(item ? (kind === 'cue' ? 'stepEdit' : 'bookmarkEdit') : (kind === 'cue' ? 'stepAdd' : 'bookmarkAdd'))} action={t('save')} t={t} local dirty={dirty}
@@ -150,9 +181,9 @@ function StepForm({ kind, item, here, onSave, onClose, t }: {
       </Field>}
       <fieldset className="step-place" aria-describedby={`${id}-where`}>
         <legend>{t('stepPlace')}</legend>
-        {item?.source && <label><input type="radio" name={`${id}-place`} checked={placed === 'keep'} onChange={() => setPlaced('keep')} /> {describePlace(kept, t)}</label>}
+        {(item?.source || (item && nativeOf(item))) && <label><input type="radio" name={`${id}-place`} checked={placed === 'keep'} onChange={() => setPlaced('keep')} /> {describePlace(kept, t, name)}</label>}
         <label><input type="radio" name={`${id}-place`} checked={placed === 'here'} disabled={!here} data-step-place-here onChange={() => setPlaced('here')} />
-          {here ? `${t('stepPlaceHere')} · ${describePlace(here, t)}` : t('stepPlaceHereNone')}</label>
+          {here ? `${t('stepPlaceHere')} · ${describePlace(here, t, name)}` : t('stepPlaceHereNone')}</label>
         {kind === 'cue' && <label><input type="radio" name={`${id}-place`} checked={placed === 'none'} onChange={() => setPlaced('none')} /> {t('stepNoPlace')}</label>}
         <small id={`${id}-where`}>{t('stepPlaceHint')}</small>
       </fieldset>
@@ -195,8 +226,8 @@ export function LookupDialog({ onClose }: { onClose: () => void }) {
 
 // ── All steps and bookmarks ──
 
-export default function StepsPanel({ sync, place, sources, locate, onGo, onJump, t }: {
-  sync: RecordSync; place: DraftSync<ReadingPlace>; sources: PinnedSource[]; locate: Locate; onGo: (target: Cue | null) => void; onJump: (target: Bookmark) => void; t: Translate;
+export default function StepsPanel({ sync, place, sources, native, locate, name, onGo, onJump, t }: {
+  sync: RecordSync; place: DraftSync<ReadingPlace>; sources: PinnedSource[]; native?: NativeIndex | null; locate: Locate; name?: NameNative; onGo: (target: Cue | null) => void; onJump: (target: Bookmark) => void; t: Translate;
 }) {
   const { ask } = useQuestions();
   const { cues, bookmarks } = useSteps(sync);
@@ -207,11 +238,13 @@ export default function StepsPanel({ sync, place, sources, locate, onGo, onJump,
 
   const open = (kind: 'cue' | 'bookmark', item: Cue | Bookmark | null) => {
     const value = placeView.value;
-    const selected = textSelection();
-    const here = value ? currentAnchor(selected ? { ...value, source: 'text', page: selected.page } : value, sources, selected?.quote) : null;
+    const reading = value?.native && value.native.view === 'native';
+    const selected = reading ? null : textSelection();
+    const here = !value ? null : reading ? currentAnchor(value, sources, nativeSelection(), native)
+      : currentAnchor(selected ? { ...value, source: 'text', page: selected.page } : value, sources, selected?.quote);
     setEditing({ kind, item, here });
   };
-  const save = (values: Record<string, string | number>) => {
+  const save = (values: Fields) => {
     if (!editing) return;
     const { kind, item } = editing;
     const list: (Cue | Bookmark)[] = kind === 'cue' ? cues : bookmarks;
@@ -240,7 +273,7 @@ export default function StepsPanel({ sync, place, sources, locate, onGo, onJump,
             <button type="button" className="steps-item-main" onClick={() => onGo(cue)}>
               <strong>{cue.label || fill(t('stepNumber'), { n: index + 1 })}</strong>
               <span>{cue.body}</span>
-              <small data-step-where={locate(cue)}>{whereText(cue, locate(cue), t)}{cue.waiting ? ` · ${t('saveDeviceShort')}` : ''}</small>
+              <small data-step-where={locate(cue)}>{whereText(cue, locate(cue), t, name)}{cue.waiting ? ` · ${t('saveDeviceShort')}` : ''}</small>
             </button>
             <span className="steps-item-actions">
               <button type="button" className="project-icon-button" onClick={() => move(cue, -1)} disabled={index === 0} aria-label={fill(t('stepMoveUp'), { n: index + 1 })}><ArrowUp size={16} /></button>
@@ -262,7 +295,7 @@ export default function StepsPanel({ sync, place, sources, locate, onGo, onJump,
           <li key={mark.id} className="steps-item" data-bookmark={mark.id}>
             <button type="button" className="steps-item-main" onClick={() => onJump(mark)} disabled={locate(mark) !== 'here'}>
               <strong>{mark.name}</strong>
-              <small data-step-where={locate(mark)}>{whereText(mark, locate(mark), t)}{mark.waiting ? ` · ${t('saveDeviceShort')}` : ''}</small>
+              <small data-step-where={locate(mark)}>{whereText(mark, locate(mark), t, name)}{mark.waiting ? ` · ${t('saveDeviceShort')}` : ''}</small>
             </button>
             <span className="steps-item-actions">
               <button type="button" className="project-icon-button" onClick={() => open('bookmark', mark)} aria-label={fill(t('bookmarkEditNamed'), { name: mark.name })}><Pencil size={16} /></button>
@@ -272,7 +305,7 @@ export default function StepsPanel({ sync, place, sources, locate, onGo, onJump,
         ))}
       </ul>
       {!bookmarks.length && <p className="project-hint">{t('bookmarksNone')}</p>}
-      <button type="button" className="project-button" data-bookmark-add disabled={!sources.length} onClick={() => open('bookmark', null)}><Plus size={16} /> {t('bookmarkAdd')}</button>
+      <button type="button" className="project-button" data-bookmark-add disabled={!sources.length && !(placeView.value?.native && native)} onClick={() => open('bookmark', null)}><Plus size={16} /> {t('bookmarkAdd')}</button>
 
       <details className="steps-keys" data-keys-help>
         <summary>{t('keysTitle')}</summary>
@@ -280,7 +313,7 @@ export default function StepsPanel({ sync, place, sources, locate, onGo, onJump,
         <dl>{BINDINGS.map(item => <div key={item.action}><dt>{item.keys.join(' · ')}</dt><dd>{t(item.action)}</dd></div>)}</dl>
       </details>
 
-      {editing && <StepForm kind={editing.kind} item={editing.item} here={editing.here} t={t} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <StepForm kind={editing.kind} item={editing.item} here={editing.here} name={name} t={t} onSave={save} onClose={() => setEditing(null)} />}
       {lookup && <LookupDialog onClose={() => setLookup(false)} />}
     </div>
   );

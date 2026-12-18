@@ -1,0 +1,1033 @@
+{
+ "schema": "stitch-native",
+ "version": 1,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "74ee9a9979f0cf01a0b8fb9f364b68a1cb0e94bbc95248f5622cbafb95607ad6",
+  "file_size": 282,
+  "media_type": "text/markdown",
+  "manifest_sha256": "6926fa7ef9d075d193598b1fcc6b60e493328f99bc8426217221b3b6f4caccd6",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3",
+     "p1r4",
+     "p1r5",
+     "p1r6"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Reed Cowl",
+    "length": 20,
+    "sha256": "1f58b4b55271d75af4577dcca45fbb5afc29580efe878e2c405ebb6f889ae2e4"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r3",
+    "page": 1,
+    "kind": "body",
+    "text": "Sizes: S (M)\nUS terms.",
+    "length": 22,
+    "sha256": "c0b3c2cf60fd5069de2a293124091a244e3dd0d5da0c9b58d3d4eef5959977ef"
+   },
+   {
+    "id": "p1r4",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r5",
+    "page": 1,
+    "kind": "heading",
+    "text": "## Body",
+    "length": 7,
+    "sha256": "0f21908244a269f24c11a6ee5b9eae0195875050484f8f67309e27012d6577e5"
+   },
+   {
+    "id": "p1r6",
+    "page": 1,
+    "kind": "body",
+    "text": "Cast on 20 (24) sts.\nRow 1: k20 (24).\nRow 2: purl.\nRows 3-4: Rep rows 1-2.\nRow 5: k20 (24).\nRow 6: purl.\nRow 7: k20 (24).\nRow 8: p18 (22).\nRows 9-11: k1, m1, k to end (21 (25) sts).\nRep rows 9-10 1 more times.\nRow 14: p23 (27).",
+    "length": 227,
+    "sha256": "31be7cb9e3bb37585db1485706aa0b04820e0d175cabc2b9cc27198aa8de331b"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "knitting",
+  "language": "en",
+  "terminology": "us",
+  "terminology_from": "owner",
+  "terminology_declared": [
+   "us"
+  ]
+ },
+ "sizes": {
+  "declared": true,
+  "labels": [
+   {
+    "id": "s1",
+    "label": "S"
+   },
+   {
+    "id": "s2",
+    "label": "M"
+   }
+  ],
+  "item": "sizes:p1r3:0"
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Reed Cowl",
+   "source": [
+    [
+     0,
+     20
+    ]
+   ],
+   "items": [
+    {
+     "type": "sizes",
+     "id": "sizes:p1r3:0",
+     "labels": [
+      "S",
+      "M"
+     ],
+     "source": [
+      [
+       0,
+       12
+      ]
+     ]
+    },
+    {
+     "type": "meta",
+     "id": "meta:p1r3:13",
+     "field": "terminology",
+     "text": "US terms.",
+     "per_size": null,
+     "source": [
+      [
+       13,
+       22
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "section:p1r5:0",
+   "title": "Body",
+   "source": [
+    [
+     0,
+     7
+    ]
+   ],
+   "items": [
+    {
+     "type": "setup",
+     "id": "setup:p1r6:0",
+     "method": "cast_on",
+     "count": {
+      "per_size": [
+       20,
+       24
+      ]
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       0,
+       19
+      ]
+     ],
+     "computed": [
+      20,
+      24
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:21",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r6:21~0",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "to_last": {
+         "n": 2
+        }
+       },
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r6:21~1",
+       "name": "p",
+       "stitch": "p",
+       "n": {
+        "n": 2
+       },
+       "source": []
+      }
+     ],
+     "stated": null,
+     "corrected_stated": null,
+     "correction": "c1",
+     "source": [
+      [
+       21,
+       37
+      ]
+     ],
+     "computed": [
+      20,
+      24
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:38",
+     "unit": "row",
+     "from": 2,
+     "to": 2,
+     "side": null,
+     "clauses": [
+      {
+       "type": "repeat",
+       "id": "row:p1r6:38~0",
+       "mode": "to_end",
+       "count": null,
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "row:p1r6:38~0.0",
+         "name": "k",
+         "stitch": "k",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        },
+        {
+         "type": "op",
+         "id": "row:p1r6:38~0.1",
+         "name": "p",
+         "stitch": "p",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        }
+       ],
+       "source": []
+      }
+     ],
+     "stated": null,
+     "corrected_stated": null,
+     "correction": "c2",
+     "source": [
+      [
+       38,
+       50
+      ]
+     ],
+     "computed": [
+      20,
+      24
+     ]
+    },
+    {
+     "type": "ref",
+     "id": "ref:p1r6:51",
+     "unit": "row",
+     "from": 3,
+     "to": 4,
+     "rows": {
+      "from": 1,
+      "to": 2,
+      "unit": "row"
+     },
+     "times": null,
+     "mode": null,
+     "computed": [
+      20,
+      24
+     ],
+     "source": [
+      [
+       51,
+       74
+      ]
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:75",
+     "unit": "row",
+     "from": 5,
+     "to": 5,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r6:75~0",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 2
+       },
+       "source": []
+      },
+      {
+       "type": "repeat",
+       "id": "row:p1r6:75~1",
+       "mode": "times",
+       "count": {
+        "per_size": [
+         8,
+         10
+        ]
+       },
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "row:p1r6:75~1.0",
+         "name": "k2tog",
+         "stitch": "k2tog",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        },
+        {
+         "type": "op",
+         "id": "row:p1r6:75~1.1",
+         "name": "yo",
+         "stitch": "yo",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        }
+       ],
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r6:75~2",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 2
+       },
+       "source": []
+      }
+     ],
+     "stated": null,
+     "corrected_stated": {
+      "per_size": [
+       20,
+       24
+      ]
+     },
+     "correction": "c3",
+     "source": [
+      [
+       75,
+       91
+      ]
+     ],
+     "computed": [
+      20,
+      24
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:92",
+     "unit": "row",
+     "from": 6,
+     "to": 6,
+     "side": null,
+     "clauses": [
+      {
+       "type": "repeat",
+       "id": "row:p1r6:92~0",
+       "mode": "more_times",
+       "count": {
+        "per_size": [
+         3,
+         4
+        ]
+       },
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "row:p1r6:92~0.0",
+         "name": "p",
+         "stitch": "p",
+         "n": {
+          "n": 2
+         },
+         "source": []
+        },
+        {
+         "type": "op",
+         "id": "row:p1r6:92~0.1",
+         "name": "k",
+         "stitch": "k",
+         "n": {
+          "n": 2
+         },
+         "source": []
+        }
+       ],
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r6:92~1",
+       "name": "p",
+       "stitch": "p",
+       "n": {
+        "n": 4
+       },
+       "source": []
+      }
+     ],
+     "stated": null,
+     "corrected_stated": null,
+     "correction": "c4",
+     "source": [
+      [
+       92,
+       104
+      ]
+     ],
+     "computed": [
+      20,
+      24
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:105",
+     "unit": "row",
+     "from": 7,
+     "to": 7,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r6:105~0",
+       "name": "knit",
+       "stitch": "k",
+       "n": {
+        "n": 2
+       },
+       "source": []
+      },
+      {
+       "type": "repeat",
+       "id": "row:p1r6:105~1",
+       "mode": "to_last",
+       "count": null,
+       "last": {
+        "n": 4
+       },
+       "body": [
+        {
+         "type": "op",
+         "id": "row:p1r6:105~1.0",
+         "name": "p",
+         "stitch": "p",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        },
+        {
+         "type": "op",
+         "id": "row:p1r6:105~1.1",
+         "name": "sl",
+         "stitch": "sl",
+         "n": {
+          "n": 1
+         },
+         "source": []
+        }
+       ],
+       "source": []
+      },
+      {
+       "type": "op",
+       "id": "row:p1r6:105~2",
+       "name": "k2tog",
+       "stitch": "k2tog",
+       "n": {
+        "n": 2
+       },
+       "source": []
+      }
+     ],
+     "stated": null,
+     "corrected_stated": {
+      "per_size": [
+       18,
+       22
+      ]
+     },
+     "correction": "c5",
+     "source": [
+      [
+       105,
+       121
+      ]
+     ],
+     "computed": [
+      18,
+      22
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:122",
+     "unit": "row",
+     "from": 8,
+     "to": 8,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r6:129",
+       "name": "p",
+       "stitch": "p",
+       "n": {
+        "per_size": [
+         18,
+         22
+        ]
+       },
+       "source": [
+        [
+         129,
+         137
+        ]
+       ]
+      }
+     ],
+     "stated": null,
+     "source": [
+      [
+       122,
+       128
+      ]
+     ],
+     "computed": [
+      18,
+      22
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:139",
+     "unit": "row",
+     "from": 9,
+     "to": 11,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r6:150",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 1
+       },
+       "source": [
+        [
+         150,
+         152
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r6:154",
+       "name": "m1",
+       "stitch": "m1",
+       "n": {
+        "n": 1
+       },
+       "source": [
+        [
+         154,
+         156
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r6:158",
+       "name": "k",
+       "stitch": "k",
+       "n": "to_end",
+       "source": [
+        [
+         158,
+         166
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "per_size": [
+       21,
+       25
+      ]
+     },
+     "source": [
+      [
+       139,
+       149
+      ],
+      [
+       167,
+       181
+      ]
+     ],
+     "computed": [
+      21,
+      25
+     ]
+    },
+    {
+     "type": "ref",
+     "id": "ref:p1r6:182",
+     "unit": "row",
+     "from": null,
+     "to": null,
+     "rows": {
+      "from": 9,
+      "to": 10,
+      "unit": "row"
+     },
+     "times": {
+      "n": 1
+     },
+     "mode": "more_times",
+     "computed": [
+      23,
+      27
+     ],
+     "source": [
+      [
+       182,
+       209
+      ]
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r6:210",
+     "unit": "row",
+     "from": 14,
+     "to": 14,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r6:210~0",
+       "name": "purl",
+       "stitch": "p",
+       "n": "to_end",
+       "source": []
+      }
+     ],
+     "stated": null,
+     "corrected_stated": null,
+     "correction": "c6",
+     "source": [
+      [
+       210,
+       227
+      ]
+     ],
+     "computed": [
+      23,
+      27
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 20,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 0,
+   "end": 12,
+   "disposition": "represented",
+   "node": "sizes:p1r3:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 12,
+   "end": 13,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 13,
+   "end": 22,
+   "disposition": "represented",
+   "node": "meta:p1r3:13"
+  },
+  {
+   "region": "p1r5",
+   "start": 0,
+   "end": 7,
+   "disposition": "represented",
+   "node": "section:p1r5:0"
+  },
+  {
+   "region": "p1r6",
+   "start": 0,
+   "end": 19,
+   "disposition": "represented",
+   "node": "setup:p1r6:0"
+  },
+  {
+   "region": "p1r6",
+   "start": 19,
+   "end": 21,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r6",
+   "start": 21,
+   "end": 37,
+   "disposition": "represented",
+   "node": "row:p1r6:21"
+  },
+  {
+   "region": "p1r6",
+   "start": 37,
+   "end": 38,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 38,
+   "end": 50,
+   "disposition": "represented",
+   "node": "row:p1r6:38"
+  },
+  {
+   "region": "p1r6",
+   "start": 50,
+   "end": 51,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 51,
+   "end": 74,
+   "disposition": "represented",
+   "node": "ref:p1r6:51"
+  },
+  {
+   "region": "p1r6",
+   "start": 74,
+   "end": 75,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 75,
+   "end": 91,
+   "disposition": "represented",
+   "node": "row:p1r6:75"
+  },
+  {
+   "region": "p1r6",
+   "start": 91,
+   "end": 92,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 92,
+   "end": 104,
+   "disposition": "represented",
+   "node": "row:p1r6:92"
+  },
+  {
+   "region": "p1r6",
+   "start": 104,
+   "end": 105,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 105,
+   "end": 121,
+   "disposition": "represented",
+   "node": "row:p1r6:105"
+  },
+  {
+   "region": "p1r6",
+   "start": 121,
+   "end": 122,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 122,
+   "end": 128,
+   "disposition": "represented",
+   "node": "row:p1r6:122"
+  },
+  {
+   "region": "p1r6",
+   "start": 128,
+   "end": 129,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 129,
+   "end": 137,
+   "disposition": "represented",
+   "node": "op:p1r6:129"
+  },
+  {
+   "region": "p1r6",
+   "start": 137,
+   "end": 139,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r6",
+   "start": 139,
+   "end": 149,
+   "disposition": "represented",
+   "node": "row:p1r6:139"
+  },
+  {
+   "region": "p1r6",
+   "start": 149,
+   "end": 150,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 150,
+   "end": 152,
+   "disposition": "represented",
+   "node": "op:p1r6:150"
+  },
+  {
+   "region": "p1r6",
+   "start": 152,
+   "end": 154,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r6",
+   "start": 154,
+   "end": 156,
+   "disposition": "represented",
+   "node": "op:p1r6:154"
+  },
+  {
+   "region": "p1r6",
+   "start": 156,
+   "end": 158,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r6",
+   "start": 158,
+   "end": 166,
+   "disposition": "represented",
+   "node": "op:p1r6:158"
+  },
+  {
+   "region": "p1r6",
+   "start": 166,
+   "end": 167,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 167,
+   "end": 181,
+   "disposition": "represented",
+   "node": "row:p1r6:139"
+  },
+  {
+   "region": "p1r6",
+   "start": 181,
+   "end": 182,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 182,
+   "end": 209,
+   "disposition": "represented",
+   "node": "ref:p1r6:182"
+  },
+  {
+   "region": "p1r6",
+   "start": 209,
+   "end": 210,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 210,
+   "end": 227,
+   "disposition": "represented",
+   "node": "row:p1r6:210"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "knitting",
+   "language": "en",
+   "terminology": "us"
+  },
+  "corrections": [
+   {
+    "id": "c1",
+    "target": "p1r6:21",
+    "target_sha256": "b0014e4b846632ae147dbd8a362b95d877d0b36ee6f3d106502cb23ab26a4120",
+    "text": "Row 1: k to last 2 sts, p2.",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c2",
+    "target": "p1r6:38",
+    "target_sha256": "0e7b05658d27c302b5b14b358fc903e8c6e9900a3a62caa7436646cde01f8c65",
+    "text": "Row 2: [k1, p1] to end.",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c3",
+    "target": "p1r6:75",
+    "target_sha256": "fb9994d6995ee19b9a7e1f921096853955c56be545fed1cc2d5c3f5cee357737",
+    "text": "Row 5: k2, [k2tog, yo] 8 (10) times, k2 (20 (24) sts).",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c4",
+    "target": "p1r6:92",
+    "target_sha256": "1e72a1ebea59407e0497992f1a1de323ab2a61ed85063682637ee738f80cb6d7",
+    "text": "Row 6: [p2, k2] 3 (4) more times, p4.",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c5",
+    "target": "p1r6:105",
+    "target_sha256": "635318b33f9012164fba17ad73c44b710f3927e001772b918e255dce5e10a53e",
+    "text": "Row 7: knit 2, [p1, sl 1] to last 4 sts, k2tog 2 times (18 (22) sts).",
+    "reason": "Invented correction for the reader"
+   },
+   {
+    "id": "c6",
+    "target": "p1r6:210",
+    "target_sha256": "838a5066337098357e97a82b6aac1273a20677138e01cd88f5c2bb4790a5b0b9",
+    "text": "Row 14: purl to end.",
+    "reason": "Invented correction for the reader"
+   }
+  ],
+  "classifications": [],
+  "pages": []
+ },
+ "diagnostics": [],
+ "summary": {
+  "characters": {
+   "represented": 256,
+   "excluded": 20,
+   "unresolved": 0,
+   "total": 276
+  },
+  "blocking": 0,
+  "advisory": 0,
+  "approvable": true
+ }
+}

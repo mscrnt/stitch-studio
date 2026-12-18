@@ -68,7 +68,8 @@ version the project keeps, not today's.
 
 `project` holds `id`, `name`, `status`, `started_at`, `finished_at`, `updated_at`, the
 visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and
-`reading_position`, which since schema version 15 also names the chosen step as `cue`. These came later:
+`reading_position`, which since schema version 15 also names the chosen step as `cue`, and since schema version 19 the place in the
+approved written pattern as `native` (see below), or `""` for none. These came later:
 
 | Field | Meaning |
 |---|---|
@@ -78,6 +79,13 @@ visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and
 | `worked_seconds` | The time that these stretches cover together, so overlap counts once |
 | `working_steps[]` | Your own steps, in order: `id`, `label`, `body`, and their place in the kept version of the pattern: `source` (`pdf`, `images`, `text`, or empty for none), `asset`, `page`, `page_offset`, `zoom`, `quote`. They are your words, never part of the pattern |
 | `bookmarks[]` | `id`, `name` and the same place fields. A bookmark always has a place |
+
+Since schema version 19 the place fields of steps and bookmarks also have `native`: `""`, or a place in the approved written pattern of
+the kept version, and then `source` is empty. A place in the written pattern is an object: `v` (`1`), `document` (the SHA-256 of the
+approved file), `size` (the size, counted from 0 in the order of the pattern's sizes), `node` (the step's id in the document), `range` (the
+row within that step, from 0) and `repeats` (the turn of each repeat in that row, `node` and `turn` from 0, outermost first). In
+`reading_position` it also has `view` (`native` or `source`, what was shown); in a step or bookmark it may have `quote`, words from that
+step. It is reading progress, never a count. It only means something with the very document it names.
 
 All times are UTC.
 

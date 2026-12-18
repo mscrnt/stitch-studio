@@ -26,6 +26,9 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 19 it has the place in the approved written pattern of each project's reading position, working steps and bookmarks.
+A backup from before has none: projects open at the pattern's pages, and nothing else changes.
+
 Since schema version 18 it has each person's written-pattern drafts that are still kept, with every saved version of each and its
 document, the source text they were read from, and the short record of each request about a draft. Approved written patterns are part of
 the pattern's versions and are kept as long as the version is. A draft that was waiting or being read when the backup was made is marked as

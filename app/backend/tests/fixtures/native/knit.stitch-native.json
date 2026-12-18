@@ -1,0 +1,1126 @@
+{
+ "schema": "stitch-native",
+ "version": 1,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "5da47e8a62e5b5cb63f985be87d915fb22dac981c3cd79e2a636b8235f781b35",
+  "file_size": 552,
+  "media_type": "text/markdown",
+  "manifest_sha256": "16cf6d5d300373d97c1f289d7992f6f95e290acfdf58f623f767984307f6872e",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3",
+     "p1r4",
+     "p1r5",
+     "p1r6",
+     "p1r7",
+     "p1r8",
+     "p1r9",
+     "p1r10",
+     "p1r11",
+     "p1r12"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Harbour Pullover",
+    "length": 27,
+    "sha256": "f09dc259be3e426aad89f6650b12151ec06260d1a3fcf4505c95aa7335cb19f3"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r3",
+    "page": 1,
+    "kind": "body",
+    "text": "Sizes: XS (S, M, L, XL, 2XL)\nUS terms.",
+    "length": 38,
+    "sha256": "0be7d3b44114728a2265a21d753ba9eebcea3312ee709bbe1bd05c3e32fd93e9"
+   },
+   {
+    "id": "p1r4",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r5",
+    "page": 1,
+    "kind": "heading",
+    "text": "## Materials",
+    "length": 12,
+    "sha256": "cd966b89c1e5c9ea29bcb2a595343b9aaa10c0a0226ab9d1bbb59b29e128f4d4"
+   },
+   {
+    "id": "p1r6",
+    "page": 1,
+    "kind": "body",
+    "text": "Yarn: 4 (5, 5, 6, 7, 8) skeins of invented worsted.\nNeedles: 4.5 mm circular needle.\nGauge: 18 sts and 24 rows to 10 cm.",
+    "length": 120,
+    "sha256": "6aae5d156bf48089a95481b3d03f6089123453b1ad3ca383a3462487501fa3e1"
+   },
+   {
+    "id": "p1r7",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r8",
+    "page": 1,
+    "kind": "heading",
+    "text": "## Back",
+    "length": 7,
+    "sha256": "0ad4a5c6dddf231ab738f808e5c1190b7716b1747a92a0c889a6c41bb0bf3641"
+   },
+   {
+    "id": "p1r9",
+    "page": 1,
+    "kind": "body",
+    "text": "Cast on 72 (80, 88, 96, 104, 112) sts.\nRow 1 (RS): *k2, p2; rep from * to end.\nRow 2 (WS): *k2, p2; rep from * to end.\nRows 3-6: Rep rows 1-2.\nRow 7: k1, [k2tog, k2] 3 times, k to end (69 (77, 85, 93, 100, 109) sts).\nRow 8: purl.\nRep rows 7-8 1 more times.",
+    "length": 256,
+    "sha256": "a4facc984b3a8ac3e21db916a28ba17184f0ce995f9a0d2cf1617a042d81f532"
+   },
+   {
+    "id": "p1r10",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r11",
+    "page": 1,
+    "kind": "heading",
+    "text": "## Finishing",
+    "length": 12,
+    "sha256": "3d9fd1515159b115466131d917cec5f41ec9fa4f0b7d0d3de6cd69cad501a3ea"
+   },
+   {
+    "id": "p1r12",
+    "page": 1,
+    "kind": "body",
+    "text": "Sew the side seams and weave in all ends. Block to the measurements.",
+    "length": 68,
+    "sha256": "dfddc3b5212bdd55978cfaf04b0d91847ef470650b86dbd7ba414def26f90922"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "knitting",
+  "language": "en",
+  "terminology": "us",
+  "terminology_from": "owner",
+  "terminology_declared": [
+   "us"
+  ]
+ },
+ "sizes": {
+  "declared": true,
+  "labels": [
+   {
+    "id": "s1",
+    "label": "XS"
+   },
+   {
+    "id": "s2",
+    "label": "S"
+   },
+   {
+    "id": "s3",
+    "label": "M"
+   },
+   {
+    "id": "s4",
+    "label": "L"
+   },
+   {
+    "id": "s5",
+    "label": "XL"
+   },
+   {
+    "id": "s6",
+    "label": "2XL"
+   }
+  ],
+  "item": "sizes:p1r3:0"
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Harbour Pullover",
+   "source": [
+    [
+     0,
+     27
+    ]
+   ],
+   "items": [
+    {
+     "type": "sizes",
+     "id": "sizes:p1r3:0",
+     "labels": [
+      "XS",
+      "S",
+      "M",
+      "L",
+      "XL",
+      "2XL"
+     ],
+     "source": [
+      [
+       0,
+       28
+      ]
+     ]
+    },
+    {
+     "type": "meta",
+     "id": "meta:p1r3:29",
+     "field": "terminology",
+     "text": "US terms.",
+     "per_size": null,
+     "source": [
+      [
+       29,
+       38
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "section:p1r5:0",
+   "title": "Materials",
+   "source": [
+    [
+     0,
+     12
+    ]
+   ],
+   "items": [
+    {
+     "type": "meta",
+     "id": "meta:p1r6:0",
+     "field": "yarn",
+     "text": "Yarn: 4 (5, 5, 6, 7, 8) skeins of invented worsted.",
+     "per_size": {
+      "per_size": [
+       4,
+       5,
+       5,
+       6,
+       7,
+       8
+      ]
+     },
+     "source": [
+      [
+       0,
+       51
+      ]
+     ]
+    },
+    {
+     "type": "meta",
+     "id": "meta:p1r6:52",
+     "field": "needles",
+     "text": "Needles: 4.5 mm circular needle.",
+     "per_size": null,
+     "source": [
+      [
+       52,
+       84
+      ]
+     ]
+    },
+    {
+     "type": "meta",
+     "id": "meta:p1r6:85",
+     "field": "gauge",
+     "text": "Gauge: 18 sts and 24 rows to 10 cm.",
+     "per_size": null,
+     "source": [
+      [
+       85,
+       120
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "section:p1r8:0",
+   "title": "Back",
+   "source": [
+    [
+     0,
+     7
+    ]
+   ],
+   "items": [
+    {
+     "type": "setup",
+     "id": "setup:p1r9:0",
+     "method": "cast_on",
+     "count": {
+      "per_size": [
+       72,
+       80,
+       88,
+       96,
+       104,
+       112
+      ]
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       0,
+       37
+      ]
+     ],
+     "computed": [
+      72,
+      80,
+      88,
+      96,
+      104,
+      112
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r9:39",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": "rs",
+     "clauses": [
+      {
+       "type": "repeat",
+       "id": "repeat:p1r9:51",
+       "mode": "to_end",
+       "count": null,
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "op:p1r9:52",
+         "name": "k",
+         "stitch": "k",
+         "n": {
+          "n": 2
+         },
+         "source": [
+          [
+           52,
+           54
+          ]
+         ]
+        },
+        {
+         "type": "op",
+         "id": "op:p1r9:56",
+         "name": "p",
+         "stitch": "p",
+         "n": {
+          "n": 2
+         },
+         "source": [
+          [
+           56,
+           58
+          ]
+         ]
+        }
+       ],
+       "source": [
+        [
+         51,
+         52
+        ],
+        [
+         58,
+         77
+        ]
+       ]
+      }
+     ],
+     "stated": null,
+     "source": [
+      [
+       39,
+       50
+      ]
+     ],
+     "computed": [
+      72,
+      80,
+      88,
+      96,
+      104,
+      112
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r9:79",
+     "unit": "row",
+     "from": 2,
+     "to": 2,
+     "side": "ws",
+     "clauses": [
+      {
+       "type": "repeat",
+       "id": "repeat:p1r9:91",
+       "mode": "to_end",
+       "count": null,
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "op:p1r9:92",
+         "name": "k",
+         "stitch": "k",
+         "n": {
+          "n": 2
+         },
+         "source": [
+          [
+           92,
+           94
+          ]
+         ]
+        },
+        {
+         "type": "op",
+         "id": "op:p1r9:96",
+         "name": "p",
+         "stitch": "p",
+         "n": {
+          "n": 2
+         },
+         "source": [
+          [
+           96,
+           98
+          ]
+         ]
+        }
+       ],
+       "source": [
+        [
+         91,
+         92
+        ],
+        [
+         98,
+         117
+        ]
+       ]
+      }
+     ],
+     "stated": null,
+     "source": [
+      [
+       79,
+       90
+      ]
+     ],
+     "computed": [
+      72,
+      80,
+      88,
+      96,
+      104,
+      112
+     ]
+    },
+    {
+     "type": "ref",
+     "id": "ref:p1r9:119",
+     "unit": "row",
+     "from": 3,
+     "to": 6,
+     "rows": {
+      "from": 1,
+      "to": 2,
+      "unit": "row"
+     },
+     "times": null,
+     "mode": null,
+     "computed": [
+      72,
+      80,
+      88,
+      96,
+      104,
+      112
+     ],
+     "source": [
+      [
+       119,
+       142
+      ]
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r9:143",
+     "unit": "row",
+     "from": 7,
+     "to": 7,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r9:150",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 1
+       },
+       "source": [
+        [
+         150,
+         152
+        ]
+       ]
+      },
+      {
+       "type": "repeat",
+       "id": "repeat:p1r9:154",
+       "mode": "times",
+       "count": {
+        "n": 3
+       },
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "op:p1r9:155",
+         "name": "k2tog",
+         "stitch": "k2tog",
+         "n": {
+          "n": 1
+         },
+         "source": [
+          [
+           155,
+           160
+          ]
+         ]
+        },
+        {
+         "type": "op",
+         "id": "op:p1r9:162",
+         "name": "k",
+         "stitch": "k",
+         "n": {
+          "n": 2
+         },
+         "source": [
+          [
+           162,
+           164
+          ]
+         ]
+        }
+       ],
+       "source": [
+        [
+         154,
+         155
+        ],
+        [
+         164,
+         173
+        ]
+       ]
+      },
+      {
+       "type": "op",
+       "id": "op:p1r9:175",
+       "name": "k",
+       "stitch": "k",
+       "n": "to_end",
+       "source": [
+        [
+         175,
+         183
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "per_size": [
+       69,
+       77,
+       85,
+       93,
+       100,
+       109
+      ]
+     },
+     "source": [
+      [
+       143,
+       149
+      ],
+      [
+       184,
+       216
+      ]
+     ],
+     "computed": [
+      69,
+      77,
+      85,
+      93,
+      101,
+      109
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r9:217",
+     "unit": "row",
+     "from": 8,
+     "to": 8,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r9:224",
+       "name": "purl",
+       "stitch": "p",
+       "n": "to_end",
+       "source": [
+        [
+         224,
+         228
+        ]
+       ]
+      }
+     ],
+     "stated": null,
+     "source": [
+      [
+       217,
+       223
+      ]
+     ],
+     "computed": [
+      69,
+      77,
+      85,
+      93,
+      100,
+      109
+     ]
+    },
+    {
+     "type": "ref",
+     "id": "ref:p1r9:230",
+     "unit": "row",
+     "from": null,
+     "to": null,
+     "rows": {
+      "from": 7,
+      "to": 8,
+      "unit": "row"
+     },
+     "times": {
+      "n": 1
+     },
+     "mode": "more_times",
+     "computed": [
+      66,
+      74,
+      82,
+      90,
+      97,
+      106
+     ],
+     "source": [
+      [
+       230,
+       256
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "section:p1r11:0",
+   "title": "Finishing",
+   "source": [
+    [
+     0,
+     12
+    ]
+   ],
+   "items": [
+    {
+     "type": "prose",
+     "id": "prose:p1r12:0",
+     "text": "Sew the side seams and weave in all ends. Block to the measurements.",
+     "status": "unresolved",
+     "class": "finishing",
+     "source": [
+      [
+       0,
+       68
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 27,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 0,
+   "end": 28,
+   "disposition": "represented",
+   "node": "sizes:p1r3:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 28,
+   "end": 29,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 29,
+   "end": 38,
+   "disposition": "represented",
+   "node": "meta:p1r3:29"
+  },
+  {
+   "region": "p1r5",
+   "start": 0,
+   "end": 12,
+   "disposition": "represented",
+   "node": "section:p1r5:0"
+  },
+  {
+   "region": "p1r6",
+   "start": 0,
+   "end": 51,
+   "disposition": "represented",
+   "node": "meta:p1r6:0"
+  },
+  {
+   "region": "p1r6",
+   "start": 51,
+   "end": 52,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 52,
+   "end": 84,
+   "disposition": "represented",
+   "node": "meta:p1r6:52"
+  },
+  {
+   "region": "p1r6",
+   "start": 84,
+   "end": 85,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r6",
+   "start": 85,
+   "end": 120,
+   "disposition": "represented",
+   "node": "meta:p1r6:85"
+  },
+  {
+   "region": "p1r8",
+   "start": 0,
+   "end": 7,
+   "disposition": "represented",
+   "node": "section:p1r8:0"
+  },
+  {
+   "region": "p1r9",
+   "start": 0,
+   "end": 37,
+   "disposition": "represented",
+   "node": "setup:p1r9:0"
+  },
+  {
+   "region": "p1r9",
+   "start": 37,
+   "end": 39,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 39,
+   "end": 50,
+   "disposition": "represented",
+   "node": "row:p1r9:39"
+  },
+  {
+   "region": "p1r9",
+   "start": 50,
+   "end": 51,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 51,
+   "end": 52,
+   "disposition": "represented",
+   "node": "repeat:p1r9:51"
+  },
+  {
+   "region": "p1r9",
+   "start": 52,
+   "end": 54,
+   "disposition": "represented",
+   "node": "op:p1r9:52"
+  },
+  {
+   "region": "p1r9",
+   "start": 54,
+   "end": 56,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 56,
+   "end": 58,
+   "disposition": "represented",
+   "node": "op:p1r9:56"
+  },
+  {
+   "region": "p1r9",
+   "start": 58,
+   "end": 77,
+   "disposition": "represented",
+   "node": "repeat:p1r9:51"
+  },
+  {
+   "region": "p1r9",
+   "start": 77,
+   "end": 79,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 79,
+   "end": 90,
+   "disposition": "represented",
+   "node": "row:p1r9:79"
+  },
+  {
+   "region": "p1r9",
+   "start": 90,
+   "end": 91,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 91,
+   "end": 92,
+   "disposition": "represented",
+   "node": "repeat:p1r9:91"
+  },
+  {
+   "region": "p1r9",
+   "start": 92,
+   "end": 94,
+   "disposition": "represented",
+   "node": "op:p1r9:92"
+  },
+  {
+   "region": "p1r9",
+   "start": 94,
+   "end": 96,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 96,
+   "end": 98,
+   "disposition": "represented",
+   "node": "op:p1r9:96"
+  },
+  {
+   "region": "p1r9",
+   "start": 98,
+   "end": 117,
+   "disposition": "represented",
+   "node": "repeat:p1r9:91"
+  },
+  {
+   "region": "p1r9",
+   "start": 117,
+   "end": 119,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 119,
+   "end": 142,
+   "disposition": "represented",
+   "node": "ref:p1r9:119"
+  },
+  {
+   "region": "p1r9",
+   "start": 142,
+   "end": 143,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 143,
+   "end": 149,
+   "disposition": "represented",
+   "node": "row:p1r9:143"
+  },
+  {
+   "region": "p1r9",
+   "start": 149,
+   "end": 150,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 150,
+   "end": 152,
+   "disposition": "represented",
+   "node": "op:p1r9:150"
+  },
+  {
+   "region": "p1r9",
+   "start": 152,
+   "end": 154,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 154,
+   "end": 155,
+   "disposition": "represented",
+   "node": "repeat:p1r9:154"
+  },
+  {
+   "region": "p1r9",
+   "start": 155,
+   "end": 160,
+   "disposition": "represented",
+   "node": "op:p1r9:155"
+  },
+  {
+   "region": "p1r9",
+   "start": 160,
+   "end": 162,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 162,
+   "end": 164,
+   "disposition": "represented",
+   "node": "op:p1r9:162"
+  },
+  {
+   "region": "p1r9",
+   "start": 164,
+   "end": 173,
+   "disposition": "represented",
+   "node": "repeat:p1r9:154"
+  },
+  {
+   "region": "p1r9",
+   "start": 173,
+   "end": 175,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 175,
+   "end": 183,
+   "disposition": "represented",
+   "node": "op:p1r9:175"
+  },
+  {
+   "region": "p1r9",
+   "start": 183,
+   "end": 184,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 184,
+   "end": 216,
+   "disposition": "represented",
+   "node": "row:p1r9:143"
+  },
+  {
+   "region": "p1r9",
+   "start": 216,
+   "end": 217,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 217,
+   "end": 223,
+   "disposition": "represented",
+   "node": "row:p1r9:217"
+  },
+  {
+   "region": "p1r9",
+   "start": 223,
+   "end": 224,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 224,
+   "end": 228,
+   "disposition": "represented",
+   "node": "op:p1r9:224"
+  },
+  {
+   "region": "p1r9",
+   "start": 228,
+   "end": 230,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r9",
+   "start": 230,
+   "end": 256,
+   "disposition": "represented",
+   "node": "ref:p1r9:230"
+  },
+  {
+   "region": "p1r11",
+   "start": 0,
+   "end": 12,
+   "disposition": "represented",
+   "node": "section:p1r11:0"
+  },
+  {
+   "region": "p1r12",
+   "start": 0,
+   "end": 68,
+   "disposition": "unresolved",
+   "node": "prose:p1r12:0"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "knitting",
+   "language": "en",
+   "terminology": "us"
+  },
+  "corrections": [],
+  "classifications": [],
+  "pages": []
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "count_mismatch",
+   "severity": "blocking",
+   "node": "row:p1r9:143",
+   "size": 4,
+   "values": {
+    "stated": 100,
+    "computed": 101
+   }
+  },
+  {
+   "id": "d2",
+   "code": "unresolved_text",
+   "severity": "blocking",
+   "node": "prose:p1r12:0"
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 444,
+   "excluded": 28,
+   "unresolved": 68,
+   "total": 540
+  },
+  "blocking": 2,
+  "advisory": 0,
+  "approvable": false
+ }
+}

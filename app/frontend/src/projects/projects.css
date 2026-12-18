@@ -268,3 +268,33 @@
 .steps-keys dl div { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 8px; }
 .steps-keys dt { font-family: ui-monospace, monospace; }
 .steps-keys dd { margin: 0; }
+
+/* Reading an approved written pattern (ADR-031). Large targets; the step reads at the person's own step size. */
+.native-reader { display: grid; gap: 10px; min-width: 0; padding: 4px 0; }
+.native-reader-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.native-reader-where { flex: 1 1 160px; font-size: 1.1rem; overflow-wrap: anywhere; }
+.native-reader-size { display: inline-flex; align-items: center; gap: 6px; }
+.native-reader-size select { min-height: 44px; }
+.native-reader-status { margin: 0; }
+.native-reader-body { display: grid; gap: 12px; min-width: 0; }
+@media (min-width: 900px) { .native-reader-body--compare { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.native-step { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); min-width: 0; }
+.native-step-section { color: var(--text-secondary); }
+.native-step-text, .native-step-ref { margin: 0; font-size: 1.15rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.native-step-ref { font-size: 1rem; color: var(--text-secondary); }
+.native-step-correction { padding: 8px 10px; border-left: 4px solid var(--accent); background: var(--bg-secondary); border-radius: var(--radius-sm); }
+.native-step-correction p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.native-clauses { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
+.native-clause { overflow-wrap: anywhere; }
+.native-clause--unknown { font-style: italic; color: var(--text-secondary); }
+.native-clause--repeat > span:first-child { display: block; }
+.native-turns { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.native-turns-start { margin-top: 4px; }
+.native-step-worked p { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.native-piece { padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.native-piece--unknown { border-style: dashed; color: var(--text-secondary); }
+.native-reader-more summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+.native-reader-meta { display: grid; gap: 6px; margin: 0; }
+.native-reader-meta div { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 8px; }
+.native-reader-meta dd { margin: 0; overflow-wrap: anywhere; }
+.native-reader-outline { max-height: 50vh; overflow: auto; }

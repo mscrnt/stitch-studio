@@ -111,12 +111,43 @@ test('steps go in their order, and a place always travels whole', async () => {
   sync.change('cue', sync.view().cues[1], { page: 3 });
   await settle();
   // Only the page differs, but the server gets the whole place, so it is never half of one place and half of another.
-  assert.deepEqual(Object.keys(server.calls.at(-1).set).sort(), ['asset', 'page', 'page_offset', 'quote', 'source', 'zoom']);
+  // A place in the written pattern is part of the same group (ADR-031): it goes too, so the two never mix.
+  assert.deepEqual(Object.keys(server.calls.at(-1).set).sort(), ['asset', 'native', 'page', 'page_offset', 'quote', 'source', 'zoom']);
   assert.equal(server.records.get(first.id).page, 3);
+  const written = { v: 1, document: 'a'.repeat(64), size: 0, node: 'row:p1r9:39', range: 0, repeats: [] };
+  sync.change('cue', sync.view().cues[1], { native: written, source: '', asset: '', page: 0, quote: '' });
+  await settle();
+  assert.deepEqual([Object.keys(server.calls.at(-1).set).sort(), server.calls.at(-1).set.native], [['asset', 'native', 'page', 'page_offset', 'quote', 'source', 'zoom'], written]);
   sync.change('cue', sync.view().cues[0], { body: 'Round 1: 6 sc' });
   await settle();
   assert.deepEqual(Object.keys(server.calls.at(-1).set), ['body']);
   sync.close();
+});
+
+/** A value with its members sorted, the way the server stores and answers a place (sort_keys). */
+const sorted = value => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value);
+
+test('a place in the written pattern that the server keeps in its own order is the same place; a third place is a question', async () => {
+  const place = { v: 1, document: 'a'.repeat(64), size: 1, node: 'row:p1r2:9', range: 1, repeats: [{ node: 'repeat:p1r2:14', turn: 2 }], quote: 'k2tog' };
+  const third = { ...place, repeats: [{ node: 'repeat:p1r2:14', turn: 3 }] };
+  assert.equal(contradicts({ set: { native: place }, was: { native: '' } }, { native: sorted(place), removed: false }), false);
+  assert.equal(contradicts({ set: { native: place }, was: { native: '' } }, { native: sorted(third), removed: false }), true);
+  assert.equal(contradicts({ set: { native: place }, was: { native: third } }, { native: sorted(third), removed: false }), false);
+  assert.equal(contradicts({ set: { native: place }, was: { native: '' } }, { native: { ...sorted(place), repeats: [] }, removed: false }), true);
+
+  for (const [theirs, questions] of [[place, 0], [third, 1]]) {
+    const server = new Server(), here = open(server);
+    here.add('cue', { body: 'Row 2', position: 1 });
+    await settle();
+    const [row] = server.records.values();
+    server.put('cue', row.id, { native: sorted(theirs) });   // another device, answered in the server's order
+    here.change('cue', here.view().cues[0], { native: place, source: '', asset: '', page: 0, quote: '' });
+    await settle();
+    assert.equal(here.view().decisions.length, questions, JSON.stringify(theirs));
+    if (!questions) assert.deepEqual(server.records.get(row.id).native, place);
+    here.close();
+  }
 });
 
 test('a step changed in two places: other fields go together, the same field is a question, and removing changes nothing else', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { fetchFile } from '../projects/api.ts';
 import { listRevisions } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill, formatDate } from '../projects/text.ts';
@@ -6,6 +7,9 @@ import type { RevisionSummary } from '../projects/types.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain, fileSize, listOriginals, revisionText, type Original, type PatternText as Text } from './api.ts';
 import PatternText from './PatternText.tsx';
+import NativeReader, { readApproved, startPlace } from '../projects/NativeReader.tsx';
+import type { NativeIndex } from '../projects/nativeNav.ts';
+import type { NativePlace } from '../projects/types.ts';
 
 /** The files as they arrived, and every version that a save or a project recorded. Nothing can be changed here. */
 export default function HistoryDialog({ recipe, onExport, onClose }: {
@@ -17,6 +21,8 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
   const [today, setToday] = useState<string | null>(null);
   const [reading, setReading] = useState<{ revision: RevisionSummary; text: Text | null } | null>(null);
   const [error, setError] = useState('');
+  // An approved written pattern, read here only: the place in it is not kept anywhere.
+  const [written, setWritten] = useState<{ revision: RevisionSummary; index: NativeIndex; place: NativePlace } | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -33,12 +39,31 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
     setError('');
     try { setReading({ revision, text: await revisionText(recipe.id, revision.id) }); } catch (reason) { setError(explain(reason, t)); }
   };
+  const readWritten = async (revision: RevisionSummary) => {
+    setError('');
+    const { sha256, size } = revision.native ?? {};
+    try {
+      if (!sha256 || size === undefined) throw new Error('native');
+      const { data } = await fetchFile(`/recipes/${encodeURIComponent(recipe.id)}/revisions/${encodeURIComponent(revision.id)}/native`);
+      const index = await readApproved(await data.arrayBuffer(), sha256, size);
+      const { place } = startPlace(index, '');
+      if (place) setWritten({ revision, index, place });
+    } catch (reason) {
+      setError(reason instanceof Error && (reason.name === 'NativeError' || reason.message === 'native' || reason.message.startsWith('written pattern'))
+        ? t('readerProblem_damaged') : explain(reason, t));
+    }
+  };
   const name = (revision: RevisionSummary) => fill(t('projectVersionSaved'), { n: revision.number, date: formatDate(revision.captured_at, language) });
 
   return (
     <FormDialog title={t('historyTitle')} t={t} wide error={error} onClose={onClose}
-      footer={reading && <button type="button" className="project-button" onClick={() => setReading(null)}>{t('back')}</button>}>
-      {reading ? (
+      footer={(reading || written) && <button type="button" className="project-button" onClick={() => { setReading(null); setWritten(null); }}>{t('back')}</button>}>
+      {written ? (
+        <section aria-label={name(written.revision)} data-library-reader>
+          <h3>{name(written.revision)}</h3>
+          <NativeReader index={written.index} place={written.place} onPlace={place => setWritten({ ...written, place })} t={t} />
+        </section>
+      ) : reading ? (
         <section aria-label={name(reading.revision)}>
           <h3>{name(reading.revision)}</h3>
           {reading.text ? <>
@@ -72,6 +97,7 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
                 {item.id === today && <span className="project-badge">{t('historyToday')}</span>}
                 <div>
                   {(Boolean(item.has_text) || recipe.file_type === 'pdf') && <button type="button" className="project-button" onClick={() => void read(item)}>{t('historyRead')}</button>}
+                  {item.native && <button type="button" className="project-button" data-read-written onClick={() => void readWritten(item)}>{t('readerShow')}</button>}
                   <button type="button" className="project-button" onClick={() => onExport(item)}>{t('exportAction')}</button>
                 </div>
               </li>

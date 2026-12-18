@@ -126,8 +126,11 @@ def _notes(conn, project_id: str) -> dict:
 
 
 def _position(conn, project_id: str) -> dict:
-    return dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
-                             "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
+    from app.native import places
+
+    row = dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, native, revision "
+                            "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
+    return {**row, "native": places.read(row["native"])}
 
 
 def _legacy_tools(conn, project) -> dict | None:
@@ -173,7 +176,33 @@ def _revision(conn, project) -> dict:
     if text:
         sources.append({"source": "text", "original": public(text), "pages": [], **facts["text"]})
     return {**{key: row[key] for key in row.keys() if key != "facts_json"}, "sources": sources, "details": facts.get("details", {}),
-            "symbols_missing": bool(pdf) and _symbols_missing(conn, row, assets, pdf)}
+            "symbols_missing": bool(pdf) and _symbols_missing(conn, row, assets, pdf), "native": _native(conn, revision_id, assets, public)}
+
+
+NATIVE_FILE = "native-"   # + its hash: the approved written pattern among the files of a project (ADR-031)
+
+
+def _native(conn, revision_id: str, assets: list[dict], public) -> dict | None:
+    """The approved written pattern of this revision, if it has one, as a file of the project, and the file it was read from.
+
+    The source is the file of this revision with the hash that the document was read from: the one picked for reading, which
+    may be another PDF than the one whose pages are pictured. The pictures belong to it only if it is that PDF (`previews`).
+    """
+    from app.native import service as native
+
+    row = native.native_of(conn, revision_id)
+    if not row:
+        return None
+    present = revisions.is_present({"sha256": row["native_sha256"], "size": row["native_size"]})
+    file = {"id": NATIVE_FILE + row["native_sha256"], "filename": "pattern.stitch-native.json", "media_type": "application/json",
+            "sha256": row["native_sha256"], "size": row["native_size"], "available": present}
+    rank = {"pdf": 0, "text": 1, "source": 2}   # the same bytes may be there twice: as the file shown and as the upload
+    found = sorted((item for item in assets if item["sha256"] == row["file_sha256"] and item["role"] in rank), key=lambda item: rank[item["role"]])
+    source = found[0] if found else None
+    return {"schema": "stitch-native", "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+            "approved_at": row["approved_at"], "source_number": row["source_number"], "file": file,
+            "source": {"file": public(source) if source else None, "role": source["role"] if source else None,
+                       "sha256": row["file_sha256"], "previews": any(item["role"] == "pdf" for item in found)}}
 
 
 def _symbols_missing(conn, revision, assets: list[dict], pdf: dict) -> bool:
@@ -245,6 +274,12 @@ def get_project_asset(project_id: str, asset_id: str, request: Request, current_
         project = _own(conn, project_id, current_user)
         row = conn.execute("SELECT * FROM pattern_revision_assets WHERE id=? AND revision_id=?",
                            (asset_id, project["revision_id"])).fetchone()
+        if not row and asset_id.startswith(NATIVE_FILE):   # the approved written pattern of exactly this project's revision
+            from app.native import service as native
+
+            found = native.native_of(conn, project["revision_id"])
+            if found and asset_id == NATIVE_FILE + found["native_sha256"]:
+                row = {"sha256": found["native_sha256"], "size": found["native_size"], "media_type": "application/json"}
     if not row:
         fail(404, "asset_not_found", "File not found in this project")
     data = revisions.read_asset(dict(row))
@@ -445,7 +480,7 @@ def _with_native(conn, row) -> dict:
     """A revision that approval made says so: which version it was read from, and when it was approved (since v0018)."""
     from app.native import stored
 
-    found = conn.execute("SELECT source_number, approved_at, advisory FROM pattern_revision_native WHERE revision_id=?",
+    found = conn.execute("SELECT source_number, approved_at, advisory, native_sha256 AS sha256, native_size AS size FROM pattern_revision_native WHERE revision_id=?",
                          (row["id"],)).fetchone() if stored.ready(conn) else None
     return {**dict(row), "native": dict(found) if found else None}
 
@@ -585,7 +620,8 @@ def remove_counter(project_id: str, key: str, current_user: dict = Depends(get_c
 
 # ── Notes and reading position ───────────────────────────────────────────────
 
-_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": "", "cue": ""}}
+_BLANK = {"project_notes": {"body": ""}, "project_positions": {"source": "", "page": 0, "page_offset": 0, "scroll_y": 0, "zoom": 1, "section": "", "cue": "", "native": ""}}
+_STORED = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) if isinstance(value, dict) else value
 
 
 def _save_versioned(table: str, read, project_id: str, data: dict, values: dict, user: dict) -> dict:
@@ -605,7 +641,7 @@ def _save_versioned(table: str, read, project_id: str, data: dict, values: dict,
         if base != current["revision"] and (base is not None or {key: value for key, value in current.items() if key != "revision"} != _BLANK[table]):
             fail(409, "stale", "A newer version was saved somewhere else", current=current)
         conn.execute(f"UPDATE {table} SET {', '.join(f'{key}=?' for key in values)}, revision=revision+1 "
-                     "WHERE project_id=?", (*values.values(), project_id))
+                     "WHERE project_id=?", (*map(_STORED, values.values()), project_id))
         conn.execute("UPDATE project_sessions SET updated_at=? WHERE id=?", (now(), project_id))
         return read(conn, project_id)
 
@@ -617,9 +653,16 @@ def save_notes(project_id: str, data: dict = Body(...), current_user: dict = Dep
 
 
 def save_position(project_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section", "cue"})
+    from app.native import places
+
+    _fields(data, {"base_revision", "source", "page", "page_offset", "scroll_y", "zoom", "section", "cue", "native"})
     if data.get("source", "") not in ("", "pdf", "images", "text"):
         fail(400, "invalid_request", "source must be pdf, images or text")
+    native = {}
+    if "native" in data:   # one value: an earlier app does not send it, and leaves it as it is
+        with database() as conn:
+            project = _own(conn, project_id, current_user)
+            native = {"native": places.read(checked_place(conn, project, data["native"], "position"))}
     return _save_versioned("project_positions", _position, project_id, data, {
         "source": data.get("source", ""),
         "page": _integer(data.get("page", 0), "page", 0, 9999),
@@ -630,4 +673,17 @@ def save_position(project_id: str, data: dict = Body(...), current_user: dict = 
         # The working step that the person is on: only its id, so a step that was removed since is simply not there.
         # A window of an earlier version does not send it, and leaves it as it is.
         **({"cue": "" if data["cue"] == "" else _identifier(data["cue"], "cue")} if "cue" in data else {}),
+        **native,
     }, current_user)
+
+
+def checked_place(conn, project, value, kind: str) -> str:
+    """A place in this project's own approved written pattern in canonical form, or a 400 that says why not."""
+    from app.native import places
+
+    try:
+        return places.check(places.document_of(conn, project["revision_id"]) if value else None, value, kind)
+    except places.Invalid as error:
+        if error.code in ("native_unsupported", "native_damaged"):
+            fail(409, "native_unavailable", "This project's written pattern cannot be read, so no place can be set in it")
+        fail(400, error.code, "That place is not in this project's written pattern")

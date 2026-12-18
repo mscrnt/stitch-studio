@@ -1244,3 +1244,48 @@ inside a database transaction. Draft and approved-content access re-check active
 membership, actual ownership or the existing pinned-project permission, library
 and Visit. Administrative roles grant no access to private drafts. Logs contain
 identifiers/outcome codes only. No prompts, source text or private filenames.
+
+## ADR-031: pinned native reading and durable private progress
+
+ST-101C1 presents approved stitch-native/1 bytes without a model, using the exact
+immutable revision selected by the project or library reader. It never substitutes
+the latest library draft or approval, reinterprets the source on opening, rewrites
+an approved document with a newer parser or changes project pins. A kept project
+includes hash-verified native bytes and the source data its comparison view needs.
+Native reading remains usable when conversion services and all models are off.
+Drafts remain confined to the separate online review flow.
+
+The native view preserves all size alternatives and source wording/terminology.
+It presents stated materials/gauge, numbered ranges, supported clauses and symbolic
+repeats, reviewed prose, corrections and advisory limits. Step navigation, size
+selection and repeat position do not count stitches or change any counter, timer
+or completion record. Unbounded expansion is never required; unresolved arithmetic
+is labelled and source comparison stays available. Human review of conversion
+does not become physical Human Verified status.
+
+Reading places, repeat paths, native cues and bookmarks belong to the project
+and its pinned document hash. Validate node, size, range and repeat positions
+against that document on the server and device. Reuse existing durable local
+storage, conflict, replay, Visit, sign-out and restore boundaries. An older app
+must not read and rewrite newly extended reading state or queued records; use a
+preserving compatibility boundary where needed. No migration clears queues,
+drafts, kept files, timer review or older reading places. A necessary CHECK-table
+rebuild must be explicit and preserve old columns, rows, keys, sequences, indexes,
+triggers and foreign keys, or use equally clear additive sidecars.
+
+Native/source downloads and offline cache admission must be tied to the actual
+authorized pinned revision, including a project whose library pattern is retired.
+Source comparison names the selected original asset/hash, not a different PDF
+merely stored in the same revision. A missing, damaged or unavailable file/place
+is shown explicitly; never fall back to unrelated source bytes or a first step.
+Protected source projections omit private job/account identifiers and paths.
+Personal project export and managed backup/restore preserve progress and native
+references, and final deletion removes only genuinely unreferenced blobs.
+
+ST-101C is split into C1 private reading and C2 native transfer so privacy and
+permission propagation can be reviewed independently. C1 does not widen shares,
+Community, guest or administrator access. C2 is required before 0.1.0 can claim
+native sharing/remix/publishing/adoption; it must retain permissions, attribution,
+source provenance and immutable approved bytes without disclosing private review
+notes or ownership. Chart panels follow in ST-101D. Provider/usage/OCR work and
+real-pattern/device release acceptance remain separate requirements.

@@ -162,6 +162,31 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
   Backups keep drafts and approved versions; a restart or restore starts nothing by itself. Database version 18.
 - `scripts/smoke_compose.py --suite native`, which can begin on an older image.
 
+### Reading an approved written pattern in a project
+
+- A project of a version with an approved written pattern has **Read the written pattern**. It shows one step at a time, as the author wrote
+  it and in their terms: set-up, rows and rounds with RS or WS, the row a reference works again, a correction beside the original and its
+  reason, what the pattern says and what was counted for your size (a number it does not give shows as —, never as 0; for a range or a
+  reference they are labelled as the counts after all of it, except on its last row), and the notes that
+  stay with it. A corrected step is said in full from what was approved, in the pattern's own names: 'to last 2 sts', rings,
+  chains from the hook, turning chains and every kind of repeat. Where what was read does not keep where a crochet stitch goes ('next' or
+  'same' stitch, a stitch or a chain), it is not guessed: the clause says to follow the corrected words, which are shown as approved.
+  Materials and gauge are shown as written, never turned into measurements.
+- **Previous row** and **Next row** go through ranges, references and repeats without writing them out. You can follow the turns of a repeat,
+  also nested ones; where the pattern does not say how many there are, the turns stay unknown and are bounded. **Show it worked out** writes
+  one row out for your size, up to a limit of pieces and of work, so a row of repeats that make nothing never takes long. A reference or
+  repeat that a size works 0 times is skipped for that size and listed as not worked; it is never treated as unknown. The size is chosen per
+  project; when your place is not in another size, you choose where to go.
+- Moving through the written pattern only moves your reading place. It never counts, ends a part, starts a timer or records work. The place
+  is saved like the rest of the reading place: on the device while offline, sent once, and kept across windows, restarts and restores.
+- **Compare with the source** shows the text the step was read from, marked, and its page only when the pictured pages are of that very
+  file. Working steps and bookmarks can hold a place in the written pattern, with words chosen from the step; a place that is not in it
+  shows as not available. The library shows an approved written pattern from **History** to read, without keeping a place.
+- Only the approved bytes are read, checked by size and hash; nothing is parsed or asked of AI when you open it, and it says that the
+  conversion was reviewed, not tested by making it. Keeping a project on the device now includes the written pattern and its source file; a copy kept before says it is incomplete until it is downloaded again.
+  Exports and backups keep places in it. Database version 19; the device storage moves to version 4, so a window of the earlier app says it
+  was updated in another window.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

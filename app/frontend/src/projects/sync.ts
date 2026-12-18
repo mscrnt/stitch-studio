@@ -83,7 +83,21 @@ export function problemOf({ status }: Failure): SaveProblem {
 /** The server understood the request and will never accept it; sending it again is pointless. */
 export const isFinal = ({ status }: Failure) => status === 400 || status === 409 || status === 422;
 
-export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * Equal as JSON values: the order of an object's members does not matter (the server sorts them, a device need not),
+ * the order of an array does, and a member that is undefined is absent, as JSON.stringify leaves it out.
+ */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, at) => same(value, b[at]));
+  }
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  const keys = Object.keys(left).filter(key => left[key] !== undefined);
+  return keys.length === Object.keys(right).filter(key => right[key] !== undefined).length
+    && keys.every(key => Object.prototype.hasOwnProperty.call(right, key) && same(left[key], right[key]));
+}
 
 /** Shared by counters, drafts and records: one listener set, one retry timer, one stop switch. */
 export abstract class Sync<View> {

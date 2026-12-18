@@ -521,7 +521,9 @@ class NativeTests(StorageCase):
         self.start()
         after = self.dump()
         for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions", "extraction_jobs"}:
-            self.assertEqual(after[table], before[1][table], table)
+            # the columns that version 17 had: later upgrades (v0019) may add one with its default
+            old = [{key: row[key] for key in (before[1][table][0] if before[1][table] else row)} for row in after[table]]
+            self.assertEqual(old, before[1][table], table)
         self.assertEqual(after["schema_migrations"][:17], before[1]["schema_migrations"])
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual(json.loads(after["schema_migrations"][17]["report_json"]), {"patterns_kept": 1, "drafts": 0})
@@ -540,6 +542,10 @@ earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sq
 upgrade.available = lambda: earlier
 """ + PRELUDE + """
 from app.core.database import database
+from app.projects import service as projects
+# Version 17 has no written places (v0019): the code of that time read the reading place without one.
+projects._position = lambda conn, project_id: dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
+                                                                "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
 owner = setup()
 assert owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD}).status_code == 200
 ana = sign_in(TestClient(app), 'ana')

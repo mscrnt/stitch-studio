@@ -194,9 +194,9 @@ export function readNotes(current: unknown): Versioned<string> {
 }
 
 export function readPlace(current: unknown): Versioned<ReadingPlace> {
-  const { source, page, page_offset, scroll_y, zoom, section, cue, revision } = current as Project['position'];
-  // A server or a kept copy from before steps says nothing about one: then nothing is sent about it either.
-  return { value: { source, page, page_offset, scroll_y, zoom, section, ...(cue === undefined ? {} : { cue }) }, revision };
+  const { source, page, page_offset, scroll_y, zoom, section, cue, native, revision } = current as Project['position'];
+  // A server or a kept copy from before steps or written places says nothing about them: then nothing is sent about them either.
+  return { value: { source, page, page_offset, scroll_y, zoom, section, ...(cue === undefined ? {} : { cue }), ...(native === undefined ? {} : { native }) }, revision };
 }
 
 // ── Reading with or without a connection ─────────────────────────────────

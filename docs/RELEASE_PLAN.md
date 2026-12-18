@@ -48,8 +48,11 @@ Deliver and review smaller slices in this order; all remain part of 0.1.0:
    and honest scan/layout diagnostics, using the existing PDF tools.
 2. ST-101B: a strict source-linked written-pattern document, deterministic
    checks, review and explicit approval into a new immutable pattern revision.
-3. ST-101C: native size/material/gauge/step/repeat reading with source comparison
-   and offline kept content. Existing project pins remain unchanged.
+3. ST-101C, delivered in two bounded reviews: ST-101C1 adds private native
+   size/material/gauge/step/repeat reading with source comparison and offline
+   kept content. ST-101C2 carries native content through explicit sharing,
+   permitted copies/remixes and Community publication/adoption with safe source
+   projections. Both are required; existing project pins remain unchanged.
 4. ST-101D: bounded structured colourwork/glyph-chart conversion and panels;
    unsupported symbols and schematics stay visibly unresolved.
 5. ST-102A: private/server connections, content consent, usage ledger, rate

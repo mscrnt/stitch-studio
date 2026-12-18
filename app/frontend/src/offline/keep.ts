@@ -39,9 +39,15 @@ function reasonOf(error: unknown): KeepReason {
   return 'network';
 }
 
-/** Every file the workbench can show for this project. All of them belong to its pinned revision. */
+/**
+ * Every file the workbench can show for this project. All of them belong to its pinned revision. With an approved written
+ * pattern (ADR-031) also its approved bytes and the file it was read from: without them the copy is not complete.
+ */
 export function filesOf(detail: Project): PinnedFile[] {
-  return detail.revision.sources.flatMap(({ original, pages }) => [...(original ? [original] : []), ...pages]);
+  const files = detail.revision.sources.flatMap(({ original, pages }) => [...(original ? [original] : []), ...pages]);
+  const native = detail.revision.native;
+  for (const file of native ? [native.file, native.source.file] : []) if (file && !files.some(item => item.id === file.id)) files.push(file);
+  return files;
 }
 
 /** Leave room for the changes that are made while offline. Some browsers report more than they allow; then a refused write says the same. */

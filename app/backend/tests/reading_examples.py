@@ -1,0 +1,151 @@
+"""Invented written patterns for reading them in a project (ADR-031, ST-101C1): steps that a size works no times, and
+corrections in every shape of clause that the reader must say again. No real pattern, designer or publication.
+
+The approved documents made from them are in fixtures/native/<name>.stitch-native.json, and what the reader says for each
+corrected clause in fixtures/native/corrected-clauses.json: app/frontend/src/projects/nativeNav.test.mjs reads both, and
+test_reading.py checks that they are what the server makes and that the grammar reads those words back as the same clauses.
+Run as a script to write them again: python tests/reading_examples.py (from app/backend, PYTHONPATH=.).
+"""
+import hashlib
+import json
+from pathlib import Path
+
+import native_fixtures as nf
+from app.native import document
+
+EXAMPLES = Path(__file__).resolve().parent / "fixtures" / "native"
+
+# A reference and an inner repeat that one size works no times, and a row of repeats that make nothing at all.
+ZERO = """# Invented Slate Scarf
+
+Sizes: S (M)
+
+## Body
+Cast on 4 (6) sts.
+Row 1: k4 (6).
+Rep row 1 0 more times.
+Row 2: p4 (6).
+Rep rows 1-2 0 (2) more times.
+Row 3: k1, [k1, p1] 0 (2) times, k to end.
+Row 4: [[[k1] 0 times] 100 times] 100 times, k to end.
+Row 5: purl.
+"""
+
+# Corrections in knitting: 'to last', 'to end', per size, every kind of repeat; a range and references to corrected rows.
+CORRECTED = """# Invented Reed Cowl
+
+Sizes: S (M)
+US terms.
+
+## Body
+Cast on 20 (24) sts.
+Row 1: k20 (24).
+Row 2: purl.
+Rows 3-4: Rep rows 1-2.
+Row 5: k20 (24).
+Row 6: purl.
+Row 7: k20 (24).
+Row 8: p18 (22).
+Rows 9-11: k1, m1, k to end (21 (25) sts).
+Rep rows 9-10 1 more times.
+Row 14: p23 (27).
+"""
+CORRECTED_FIXES = [
+    ("Row 1: k20 (24).", "Row 1: k to last 2 sts, p2."),
+    ("Row 2: purl.", "Row 2: [k1, p1] to end."),
+    ("Row 5: k20 (24).", "Row 5: k2, [k2tog, yo] 8 (10) times, k2 (20 (24) sts)."),
+    ("Row 6: purl.", "Row 6: [p2, k2] 3 (4) more times, p4."),
+    ("Row 7: k20 (24).", "Row 7: knit 2, [p1, sl 1] to last 4 sts, k2tog 2 times (18 (22) sts)."),
+    ("Row 14: p23 (27).", "Row 14: purl to end."),
+]
+
+# Corrections in US crochet: the chain from the hook, turning chains that count and do not, 'into', skips and groups.
+CORRECTED_US = """# Invented Pebble Pouch
+
+US terms.
+Ch 5.
+Row 1: sc in 2nd ch from hook and in each ch across (4 sts).
+Row 2: ch 1, turn, sc in each st across (4 sts).
+Row 3: ch 1, turn, sc in each st across (4 sts).
+Row 4: ch 1, turn, 2 sc in next st (2 sts).
+Row 5: ch 1, turn, sc in each st across (2 sts).
+Row 6: ch 1, turn, sc in each st across (4 sts).
+"""
+CORRECTED_US_FIXES = [
+    ("Row 1: sc in 2nd ch from hook and in each ch across (4 sts).", "Row 1: sc in 3rd ch from hook and in each ch across (3 sts)."),
+    ("Row 2: ch 1, turn, sc in each st across (4 sts).", "Row 2: ch 1, (does not count as a st), turn, 3 sc in next st, sc in next 2 sts (5 sts)."),
+    ("Row 3: ch 1, turn, sc in each st across (4 sts).", "Row 3: ch 2, (counts as a st), turn, sc2tog, sc in next st (4 sts)."),
+    ("Row 4: ch 1, turn, 2 sc in next st (2 sts).", "Row 4: ch 1, turn, sk 1, sc in next st, inc, sc in next st (4 sts)."),
+    ("Row 5: ch 1, turn, sc in each st across (2 sts).", "Row 5: ch 2, turn, [sc in next st] 4 times (4 sts)."),
+]
+
+# Corrections in UK crochet, in rounds: the names stay the author's ('dc'), a ring, 'into' within a repeat, 'to last'.
+CORRECTED_UK = """# Invented Tide Mat
+
+UK terms.
+Magic ring.
+Rnd 1: 6 dc in magic ring (6 sts).
+Rnd 2: dc in each st around (6 sts).
+Rnd 3: [dc, htr] 3 times (6 sts).
+Rnd 4: htr in each st around (7 sts).
+"""
+CORRECTED_UK_FIXES = [
+    ("Rnd 1: 6 dc in magic ring (6 sts).", "Rnd 1: 8 dc in ring (8 sts)."),
+    ("Rnd 2: dc in each st around (6 sts).", "Rnd 2: [dc in next st, 2 htr in next st] 4 times (12 sts)."),
+    ("Rnd 3: [dc, htr] 3 times (6 sts).", "Rnd 3: [htr2tog] to last 2 sts, 2 dc (7 sts)."),
+    ("Rnd 4: htr in each st around (7 sts).", "Rnd 4: dc in each st around (7 sts)."),
+]
+
+# One pattern corrected twice, the same but for 'next' and 'same' stitch, in a row of several clauses and in a repeat.
+# What is read keeps no difference between them, so the reader must not say either: it defers to the corrected words.
+PLACEMENT = """# Invented Pebble Strip
+
+US terms.
+Ch 4.
+Row 1: sc in 2nd ch from hook and in each ch across (3 sts).
+Row 2: ch 1, turn, sc in each st across (3 sts).
+Row 3: ch 1, turn, sc in each st across (3 sts).
+"""
+PLACEMENT_FIXES = {
+    word: [("Row 2: ch 1, turn, sc in each st across (3 sts).", f"Row 2: ch 1, turn, 3 sc in {word} st, sc in next 2 sts (5 sts)."),
+           ("Row 3: ch 1, turn, sc in each st across (3 sts).", f"Row 3: ch 1, turn, [sc in next st, 2 sc in {word} st] 2 times, sc in next st (7 sts).")]
+    for word in ("next", "same")
+}
+
+EXAMPLES_MADE = {
+    "zero": (ZERO, "knitting", "unknown", []),
+    "corrected": (CORRECTED, "knitting", "us", CORRECTED_FIXES),
+    "corrected-us": (CORRECTED_US, "crochet", "us", CORRECTED_US_FIXES),
+    "corrected-uk": (CORRECTED_UK, "crochet", "uk", CORRECTED_UK_FIXES),
+    "placement-next": (PLACEMENT, "crochet", "us", PLACEMENT_FIXES["next"]),
+    "placement-same": (PLACEMENT, "crochet", "us", PLACEMENT_FIXES["same"]),
+}
+
+
+def review_of(source: dict, craft: str, terms: str, fixes) -> dict:
+    """A review that corrects each statement as a person would: the statement found in its region, with the hash of its words."""
+    review = document.empty_review(craft, "en", terms)
+    for number, (old, new) in enumerate(fixes, 1):
+        region = next(r for page in source["pages"] for r in page["regions"] if old in r["text"])
+        review["corrections"].append({"id": f"c{number}", "target": f"{region['id']}:{region['text'].index(old)}",
+                                      "target_sha256": hashlib.sha256(old.encode()).hexdigest(), "text": new,
+                                      "reason": "Invented correction for the reader"})
+    return review
+
+
+def made(name: str) -> dict:
+    text, craft, terms, fixes = EXAMPLES_MADE[name]
+    source = nf.manifest_of(text)
+    built = document.derive(source, nf.info_of(source), review_of(source, craft, terms, fixes))
+    document.validate(built, source, nf.info_of(source))
+    assert built["summary"]["approvable"], (name, built["diagnostics"])
+    return built
+
+
+def write() -> None:
+    for name in EXAMPLES_MADE:
+        (EXAMPLES / f"{name}.stitch-native.json").write_text(json.dumps(made(name), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    write()
