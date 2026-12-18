@@ -47,5 +47,8 @@ const PASSING = new Set(['native_not_found', 'native_changed', 'native_source_ch
   'check_timeout', 'check_memory_limit']);
 /** Words for what went wrong with a written pattern that was to be passed on, or null when it was something else. */
 export function nativeProblem(error: unknown, t: Translate): string | null {
+  if (error instanceof ApiError && error.code.startsWith('chart_')) {
+    return t(['chart_source_not_passed', 'chart_unavailable'].includes(error.code) ? 'chartPassMissing' : 'chartPassChanged');
+  }
   return error instanceof ApiError && PASSING.has(error.code) ? t(`passError_${error.code}`) : null;
 }

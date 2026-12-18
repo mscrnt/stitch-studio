@@ -114,6 +114,7 @@ def shown(conn, share) -> dict:
         return {**common, "item": item_of(conn, share)}
     return {**common, "pattern": pattern_view(conn, share["revision_id"]), "rights": rights_of(share), "basis": share["basis"],
             **({"native": native} if (native := native_shown(conn, share)) else {}),
+            **({'charts': chart} if (chart := charts_shown(conn, share)) else {}),
             "statement": share["statement"], "inherited": _readable(json.loads(share["inherited_json"])),
             **({"public_credit": credit, "public_reference": public_reference(share)} if (credit := public_credit(share)) else {})}
 
@@ -133,6 +134,18 @@ def native_shown(conn, share) -> dict | None:
 
     row = native_of(conn, share)
     return transfers.described(conn, row["transfer_sha256"]) if row else None
+
+
+def charts_of(conn, share):
+    from app.charts import passing
+    if share['kind'] != 'pattern' or not share['id']:
+        return []
+    return passing.rows(conn, 'share_charts', 'c.share_id=?', (share['id'],))
+
+
+def charts_shown(conn, share):
+    from app.charts import passing
+    return [{**passing.described(row), 'position': row['position']} for row in charts_of(conn, share)]
 
 
 def _readable(inherited: dict | None) -> dict | None:

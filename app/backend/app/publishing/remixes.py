@@ -23,6 +23,7 @@ from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.core.paths import DATA_DIR
 from app.native import transfers
+from app.charts import passing as charts
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _EVENT_ID, _fields, _identifier, _integer, _text
@@ -95,12 +96,24 @@ def _passed(conn, kind: str, source: dict, found: dict) -> str | None:
     return None
 
 
+def _charts(conn, kind, source, found):
+    if kind == 'share':
+        return [row['transfer_sha256'] for row in access.charts_of(conn, {'id': source['share'], 'kind': 'pattern'})]
+    if kind == 'community':
+        from app.community import catalog
+        return [row['transfer_sha256'] for row in catalog.charts_of(conn, source['community'], source['version'])]
+    return []
+
+
 def create(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body: op_id, source, title, credit (how the person wants to be credited, chosen by them) and changes."""
-    _fields(body, {"op_id", "source", "title", "credit", "changes", "native"})
+    _fields(body, {"op_id", "source", "title", "credit", "changes", "native", "charts"})
     op_id = _identifier(body.get("op_id"), "op_id", _EVENT_ID)
     kind, source = _source(body)
     choice = transfers.chosen(body.get("native"))   # one's own written pattern, chosen explicitly
+    chart_choices = charts.choices(body.get('charts'))
+    if chart_choices and kind != 'own':
+        fail(400, 'invalid_request', 'Choose charts only for a remix of your own pattern')
     if choice and kind != "own":
         fail(400, "invalid_request", "A shared or Community version brings its own written pattern, if it has one")
     title = _text(body.get("title"), "title", TITLE, required=True).strip()
@@ -109,9 +122,10 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
     if not title or not credit:
         fail(400, "remix_incomplete", "A remix needs a title and the credit you choose")
     asked = hashlib.sha256(json.dumps({"source": source, "title": title, "credit": credit, "changes": changes,
-                                       **({"native": body["native"]} if choice else {})}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+                                       **({"native": body["native"]} if choice else {}),
+                                       **({'charts': chart_choices} if chart_choices else {})}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     kept = None
-    if choice:   # made and checked in the limited child before the transaction that makes the remix (app/native/transfers.py)
+    if choice or chart_choices:   # bounded children outside the transaction
         with database() as conn:   # but a remix that was made already is answered first, whatever its source is now
             access.member_now(conn, current_user)
             if (earlier := _done(conn, current_user, op_id, asked)) is not None:
@@ -119,10 +133,12 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
         with SOURCE_LOCK, database(write=True) as conn:
             access.member_now(conn, current_user)
             found = resolve(conn, current_user, kind, source)
-            picked = transfers.select(conn, source["recipe"], found["revision"]["id"], choice)
-        kept = transfers.Kept(picked)
+            choose_native = charts.native_selection if 'charts' in body else transfers.select
+            picked = choose_native(conn, source["recipe"], found["revision"]["id"], choice) if choice else None
+            chart_picked = charts.select(conn, source['recipe'], found['revision']['id'], chart_choices)
+        kept = charts.Bundle(picked, chart_picked) if chart_picked else transfers.Kept(picked)
     try:
-        return _create(current_user, op_id, kind, source, title, credit, changes, asked, choice, kept)
+        return _create(current_user, op_id, kind, source, title, credit, changes, asked, choice, kept, chart_choices, 'charts' in body)
     finally:
         if kept:
             kept.discard()
@@ -140,7 +156,7 @@ def _done(conn, user: dict, op_id: str, asked: str) -> dict | None:
     return _answer(conn, done["recipe_id"], created=False)
 
 
-def _create(current_user: dict, op_id: str, kind: str, source: dict, title: str, credit: str, changes: str, asked: str, choice, kept):
+def _create(current_user: dict, op_id: str, kind: str, source: dict, title: str, credit: str, changes: str, asked: str, choice, kept, chart_choices=None, explicit_set=False):
     recipe_id = str(uuid.uuid4())
     folder = DATA_DIR / recipe_id
     with SOURCE_LOCK:
@@ -158,17 +174,24 @@ def _create(current_user: dict, op_id: str, kind: str, source: dict, title: str,
                 if depth > rights.MOST_STEPS:
                     fail(409, "remix_lineage_too_long", f"This pattern has been remixed too often (at most {rights.MOST_STEPS} times in a row)")
                 passed, fingerprint = _passed(conn, kind, source, found), found["sha256"]
+                chart_hashes = _charts(conn, kind, source, found)
                 if choice:
-                    picked = transfers.select(conn, source["recipe"], found["revision"]["id"], choice)
+                    choose_native = charts.native_selection if explicit_set else transfers.select
+                    picked = choose_native(conn, source["recipe"], found["revision"]["id"], choice)
                     transfers.same(kept.picked, picked)
                     passed = kept.register(conn)
                     fingerprint = transfers.public_fingerprint(picked["source_fingerprint"], passed)
+                if chart_choices:
+                    chart_picked = charts.select(conn, source['recipe'], found['revision']['id'], chart_choices)
+                    charts.same(kept.charts.picked, chart_picked)
+                    chart_hashes = kept.charts.register(conn)
+                    fingerprint = charts.fingerprint(chart_picked[0]['source_fingerprint'], passed, chart_hashes)
                 made = _materials(conn, kind, source, found)
                 making.make(conn, recipe_id, current_user, title=title, description=made["description"], file_type=made["file_type"],
                             assets=made["assets"], text=made["text"], stated=made["stated"], origin="remix")
-                if passed:   # the written pattern goes along, as passed on, in a revision of the remix of its own
+                if passed or chart_hashes:
                     recorded = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=current_user["id"])
-                    transfers.receive(conn, recipe_id, recorded, passed, "remix", current_user)
+                    charts.receive(conn, recipe_id, recorded, passed, chart_hashes, "remix", current_user)
                 ceiling = {right: bool(found["rights"].get(right)) for right in access.RIGHTS}
                 conn.execute("INSERT INTO pattern_remixes (recipe_id, user_id, source_kind, source_ref, source_version, source_sha256, rights_json, "
                              "lineage_json, credit, changes, depth, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",

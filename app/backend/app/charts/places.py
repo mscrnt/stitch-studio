@@ -25,7 +25,7 @@ def _integer(value, low, high):
 class Document:
     def __init__(self, sha256, document):
         try:
-            if (document["schema"], document["version"]) != ("stitch-chart", 1) or not document["summary"]["approvable"]:
+            if document["schema"] not in ("stitch-chart", "stitch-chart-transfer") or document["version"] != 1 or not document["summary"]["approvable"]:
                 raise Invalid("chart_unsupported")
             self.sha256, self.document = sha256, document
             self.review = document["review"]
@@ -63,8 +63,8 @@ def document_of(conn, revision_id, sha256):
     """Lookup in this pin before consulting the immutable-byte cache."""
     from app.projects import revisions
 
-    row = conn.execute("SELECT chart_sha256, chart_size FROM pattern_revision_chart WHERE revision_id=? AND chart_sha256=?",
-                       (revision_id, sha256)).fetchone()
+    from app.charts import service
+    row = next((row for row in service.charts_of(conn, revision_id) if row['chart_sha256'] == sha256), None)
     if not row:
         return None
     if sha256 in _CACHE:

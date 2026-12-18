@@ -3802,6 +3802,16 @@ const de = {
     passError_native_too_large: "Diese geschriebene Anleitung ist zu groß, um sie weiterzugeben.",
     passError_check_timeout: "Das Vorbereiten der geschriebenen Anleitung hat zu lange gedauert. Versuche es später noch einmal.",
     passError_check_memory_limit: "Das Vorbereiten der geschriebenen Anleitung brauchte zu viel Speicher. Versuche es später noch einmal.",
+    chartPassChoice: "Diagramme zum Weitergeben",
+    chartPassChoiceHint: "Wählen Sie die Diagramme in der gewünschten Reihenfolge. Sie müssen zu den aktuellen Dateien der Anleitung passen. Bis zu 12 sind möglich.",
+    chartPassVersion: "Version {n} · {title}",
+    chartPassExplain: "Optionale Erklärung für Feld {cell}",
+    chartPassSource: "Das Diagramm und seine genaue Quelldatei werden zusammen weitergegeben. Ihre privaten Prüfnotizen bleiben bei Ihnen. Persönliche Angaben in der Quelldatei bleiben jedoch enthalten. Bitte sehen Sie sich die Vorschau vor dem Senden an.",
+    chartPassRead: "Diagramm lesen: {title}",
+    chartPassCount: "Diagramme: {count}",
+    chartPassConfirm: "Ich habe die Vorschau geprüft und möchte diese Diagramme mit ihren ursprünglichen Quelldateien teilen.",
+    chartPassChanged: "Die Diagrammauswahl passt nicht mehr zur Anleitung. Bitte sehen Sie sich eine neue Vorschau an.",
+    chartPassMissing: "Ein Diagramm braucht seine genaue Quelldatei. Bitte prüfen Sie die Dateien der Anleitung und versuchen Sie es erneut.",
 };
 
 export default de;

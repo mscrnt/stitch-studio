@@ -50,6 +50,14 @@ older copies missing chart files ask for a download. Focused browser evidence
 includes the actual D1→D2 upgrade, offline reload, recreate and managed restore.
 This remains local development work, absent from the interim published candidate.
 
+ST-101D3 adds explicit chart selection for shares, remixes and reviewed Community
+submissions. Received charts use the native chart reader. Source-file confirmation,
+private-note removal, independent copies and immutable published versions are
+included. The focused 22→23 upgrade, native sharing/copying, six-language browser,
+offline reopen, recreate and managed restore checks pass on the local candidate.
+Native-first automatic import remains ST-101E; these chart features alone do not
+claim common-pattern import coverage or physical pattern testing.
+
 | What | Ticket | Evidence | Remaining limit |
 |---|---|---|---|
 | Patterns, labels, yarn, stash, tools, shopping list, photos, imports and statistics belong to one person, also for administrators. Nothing is shared except Community | ST-009C | Backend `test_privacy`: every route that takes the id of something, asked by two other people with real and invented ids; the database refuses the same. Suite `privacy`: three people on every page, after a change of accounts and in six languages. What the app shows administrators of the server's log and of a damaged backup names no pattern, file or search: `test_stitch_foundation`, `test_backups` | Whoever has the data folder or a backup can read everything. Two people cannot have a common stash yet (ST-107) |

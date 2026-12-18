@@ -4,6 +4,7 @@ import { fill, type Translate } from '../projects/text.ts';
 import type { LineageStep } from '../publishing/api.ts';
 import { nativeProblem } from '../library/native.ts';
 import type { PassedOn } from '../library/PassedOn.tsx';
+import type { ChartChosen, PassedChart } from '../library/PassedCharts.tsx';
 
 export const ITEM_FIELDS = ['category', 'brand', 'colour', 'dye_lot', 'fibre', 'weight_class', 'skein', 'gauge', 'hook', 'quantity', 'picture'] as const;
 export type ItemField = typeof ITEM_FIELDS[number];
@@ -39,6 +40,7 @@ export interface Shown {
   public_reference?: PublicReference;
   /** A written pattern that goes with it (ADR-032): in a preview with its document, for the person its hash and size. */
   native?: PassedOn;
+  charts?: PassedChart[];
 }
 export interface PublicReference { title?: string; designer?: string; source_name?: string; source_url?: string; conditions?: string }
 export interface Received { id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights }
@@ -48,12 +50,14 @@ export interface Made {
   public_credit?: string;
   /** Whether a written pattern went with it. */
   native?: boolean;
+  charts?: number;
 }
 /** What the owner chose. A pattern has rights, an item has fields. */
 export interface Choice {
   kind: 'item' | 'pattern'; id: string; recipient: string; fields?: ItemField[]; rights?: Partial<Rights>; basis?: Basis; statement?: string; public_credit?: string;
   public_conditions?: string;
   native?: { revision: string; explanations: Record<string, string> };
+  charts?: ChartChosen[];
 }
 
 export const mine = () => request<Mine>('GET', '/sharing/me');
@@ -73,7 +77,7 @@ export const received = () => request<{ shared: Received[] }>('GET', '/shared').
 export const open = (id: string) => request<Shown>('GET', `/shared/${encodeURIComponent(id)}`);
 export const remove = (id: string) => request<{ removed: string }>('POST', `/shared/${encodeURIComponent(id)}/remove`);
 export const copy = (id: string, operation_id: string) =>
-  request<{ recipe_id: string; share_id: string; created: boolean; native_revision_id?: string | null }>('POST', `/shared/${encodeURIComponent(id)}/copy`, { operation_id }, 120_000);
+  request<{ recipe_id: string; share_id: string; created: boolean; native_revision_id?: string | null; content_revision_id?: string }>('POST', `/shared/${encodeURIComponent(id)}/copy`, { operation_id }, 120_000);
 
 export const fileAddress = (share: string, file: string) => `/api/shared/${encodeURIComponent(share)}/files/${encodeURIComponent(file)}`;
 /** The written pattern that went with a share, below /api. */

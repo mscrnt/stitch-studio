@@ -7,6 +7,7 @@ import { DetailsList } from '../library/DetailsFields.tsx';
 import { getLanguageLocale } from '../utils/translations.js';
 import Lineage from '../publishing/Lineage.tsx';
 import { PassedOnReader } from '../library/PassedOn.tsx';
+import { PassedCharts } from '../library/PassedCharts.tsx';
 import type { Facts, Full } from './api.ts';
 import './community.css';
 
@@ -67,6 +68,8 @@ export default function Pattern({ entry, file, native, nativeLoad }: {
       <Terms name={entry.terms_name} terms={entry.terms} permission={entry.permission} />
       {entry.lineage && entry.lineage.length > 0 && <Lineage steps={entry.lineage} />}
       {typeof entry.native === 'object' && entry.native && native && <PassedOnReader native={entry.native} address={native} load={nativeLoad} />}
+      <PassedCharts charts={entry.charts} address={native ? position => native.replace('/native/', `/charts/${position}/`) : undefined}
+        cropAddress={native ? position => native.replace('/native/', `/chart-previews/${position}/`) : undefined} load={nativeLoad} />
       {entry.allows && <p className="project-hint" data-allows>{t(entry.allows.remix ? (entry.allows.publish ? 'communityAllowsPublish' : 'communityAllowsRemix') : 'communityAllowsNothing')}</p>}
       {(entry.instructions ?? 'text') === 'text' ? (
         <div className="community-text" lang={entry.language}><PatternText content={entry.content} format={entry.format} prefix="community" below={2} /></div>

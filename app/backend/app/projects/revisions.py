@@ -249,6 +249,8 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     from app.native import stored as native_stored
 
     hashes.update(native_stored.sweep(conn))   # written patterns passed on only with what went (version 20)
+    from app.charts import stored as chart_stored
+    hashes.update(chart_stored.sweep(conn))
     return sorted(hashes)
 
 

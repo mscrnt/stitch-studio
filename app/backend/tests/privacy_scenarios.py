@@ -36,7 +36,7 @@ ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|he
 ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours"),
              ("DELETE", "/api/social/uploads/{upload_id}"), ("DELETE", "/api/social/posts/{post_id}"), ("DELETE", "/api/social/comments/{comment_id}"),
              ("DELETE", "/api/social/blocks/{handle}")}
-NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0", "number": "1"}
+NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0", "chart_position": "0", "number": "1"}
 # Posts, profiles, blocks and reports are made to be seen by others, or are nobody's belongings: they have rules of their own,
 # in social_scenarios.py and moderation_scenarios.py. Here nobody has any, so asking with somebody's ids must answer as for nobody's.
 SOCIAL_IDS = ("upload_id", "post_id", "comment_id", "media_id", "public_id", "request_id", "report_id", "hold_id", "handle")
@@ -356,7 +356,10 @@ class Privacy(Household):
         """The same addresses work for the person they belong to. Otherwise a server that refuses everybody would pass."""
         missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}",
                    "/pages/{number}/picture", "/native", "/native/{number}", "/native/{entry_id:path}", "/chart-sources/{asset_id}/page",
-                   "/charts/{position}", "/charts/{position}/preview", "/{chart_draft_id}/document", "/{chart_draft_id}/preview")   # these patterns have none (a text
+                   "/charts/{position}", "/charts/{position}/preview", "/{chart_draft_id}/document", "/{chart_draft_id}/preview",
+                   '/charts/{chart_position}', '/charts/{chart_position}/preview', '/charts/{number}/{chart_position}',
+                   '/chart-previews/{number}/{chart_position}', '/charts/{chart_position}/{entry_id:path}',
+                   '/chart-previews/{chart_position}/{entry_id:path}')   # these patterns have none (a text
         # extraction has no page pictures, no version has an approved written pattern, so none was passed on or sent; the asset
         # of an address is a page picture, which no chart is read from, and nothing in the pictures is a chart, so their chart
         # drafts have no version and no version has a chart: chart_scenarios.py);

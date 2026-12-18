@@ -228,8 +228,23 @@ cells with several colours or symbols at once: those stay unresolved for you to 
 
 **A version of its own.** Approving a chart makes a new version of the pattern with the same files and everything the version had,
 each with its own approval, and the chart. Approving a written pattern or another chart on that version keeps the charts; editing the
-pattern's files makes a version without them. A project stays on the version it was started on. Charts are not passed on with a
-share, a copy or Community.
+pattern's files makes a version without them. A project stays on the version it was started on. Since schema 23, charts can also be
+chosen explicitly for a share or Community submission, as described below.
+
+### Charts passed on: stitch-chart-transfer/1
+
+A chart chosen for a share or Community submission has sibling schema `stitch-chart-transfer`, version `1`. Its canonical UTF-8 JSON
+contains `schema`, `version`, `profile`, `detection`, `review`, `derived`, `diagnostics`, `summary`, `provenance` and `explanations`.
+The material grid, source text, legend, sizes, directions, repeats, corrections and counts are unchanged. `review.notes` is empty,
+`review.outdated` is zero and correction notes use a fixed placeholder. Optional fresh explanations, keyed `row:column`, are written
+for this audience. `provenance.conversion` is `reviewed_before_transfer`; it contains no person, private approval hash or time and
+does not say the recipient reviewed or physically tested the pattern. The bounded validator re-derives and byte-compares the document.
+
+The exact source file must go with the selected chart. Its content is not redacted: the preview warns about this and sharing asks
+for confirmation. Received charts appear as `charts` in library/project JSON and as `charts/*.stitch-chart-transfer.json` in ZIPs,
+beside their source crops and unchanged original files. Only explicitly selected charts go; later approvals never change a share or
+published version. A permitted copy, remix or Community adoption gets its own composed revision, selected explicitly for a project.
+Private source-only edits and existing project pins are unchanged. Existing copy/remix/publication permissions still apply.
 
 ## Project chart places
 

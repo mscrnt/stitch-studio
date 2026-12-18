@@ -203,7 +203,8 @@ class TransferScenarios(StorageCase):
         after = self.dump()
         with closing(sqlite3.connect(self.db)) as conn:
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
-        later = ("chart_", "pattern_revision_chart")   # what version 21 (ST-101D1) adds after this one
+        later = ("chart_", "pattern_revision_chart", 'share_charts', 'submission_round_charts', 'community_version_charts',
+                 'received_charts', 'submission_charts', 'community_charts')   # later chart sidecars
         schema_before, kept = {row[1]: row[3] for row in before[0]}, {name: sql for name, sql in schema_after.items()
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))

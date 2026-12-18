@@ -605,8 +605,14 @@ def carry(conn, from_id: str, to_id: str, written: bool = True) -> None:
     for item in charts_of(conn, from_id):
         if item["file_sha256"] not in files:
             fail(409, "component_source_missing", "A component of this version was read from a file it does not have")
-        conn.execute(f"INSERT INTO pattern_revision_chart (revision_id, {', '.join(_CHART_COLUMNS)}, carried) VALUES (?{', ?' * len(_CHART_COLUMNS)}, 1)",
-                     (to_id, *(item[key] for key in _CHART_COLUMNS)))
+        if item['kind'] == 'received':
+            received = conn.execute('SELECT * FROM pattern_revision_chart_received WHERE revision_id=? AND position=?', (from_id, item['position'])).fetchone()
+            conn.execute('INSERT INTO pattern_revision_chart_received (revision_id,position,transfer_sha256,source_number,came_from,created_by,created_at,carried) '
+                         'VALUES (?,?,?,?,?,?,?,1)', (to_id, received['position'], received['transfer_sha256'], received['source_number'],
+                                                    received['came_from'], received['created_by'], received['created_at']))
+        else:
+            conn.execute(f"INSERT INTO pattern_revision_chart (revision_id, {', '.join(_CHART_COLUMNS)}, carried) VALUES (?{', ?' * len(_CHART_COLUMNS)}, 1)",
+                         (to_id, *(item[key] for key in _CHART_COLUMNS)))
 
 
 def keeping_native_ready(conn) -> bool:
@@ -623,14 +629,20 @@ def charts_of(conn, revision_id: str) -> list:
     """The charts of a revision, in order; empty before version 21."""
     if not ready(conn):
         return []
-    return conn.execute("SELECT * FROM pattern_revision_chart WHERE revision_id=? ORDER BY position", (revision_id,)).fetchall()
+    rows = [{**dict(row), 'kind': 'approved', 'received_at': None} for row in conn.execute("SELECT * FROM pattern_revision_chart WHERE revision_id=? ORDER BY position", (revision_id,))]
+    if keeping.passing_on(conn):
+        rows += [dict(row) for row in conn.execute("SELECT c.position,p.sha256 AS chart_sha256,p.size AS chart_size,p.preview_sha256,p.preview_size,"
+                 "p.file_sha256,p.file_size,p.media_type,p.source_kind,p.page,p.title,c.source_number,p.advisory,0 AS blocking,'' AS approved_by,"
+                 "NULL AS approved_at,c.carried,'received' AS kind,c.created_at AS received_at FROM pattern_revision_chart_received c "
+                 "JOIN chart_projections p ON p.sha256=c.transfer_sha256 WHERE c.revision_id=?", (revision_id,))]
+    return sorted(rows, key=lambda row: row['position'])
 
 
 def described(row) -> dict:
-    return {"position": row["position"], "schema": document.SCHEMA, "version": document.VERSION, "sha256": row["chart_sha256"],
+    return {"position": row["position"], "schema": 'stitch-chart-transfer' if row.get('kind') == 'received' else document.SCHEMA, "version": document.VERSION, "sha256": row["chart_sha256"],
             "size": row["chart_size"], "title": row["title"], "source_kind": row["source_kind"], "page": row["page"],
             "media_type": row["media_type"], "file_sha256": row["file_sha256"], "source_number": row["source_number"],
-            "advisory": row["advisory"], "approved_at": row["approved_at"], "carried": bool(row["carried"])}
+            "advisory": row["advisory"], "approved_at": row["approved_at"], "received_at": row.get('received_at'), "carried": bool(row["carried"])}
 
 
 def revision_charts(recipe_id: str, revision_id: str, current_user: dict = Depends(get_current_user)):
@@ -642,8 +654,7 @@ def revision_charts(recipe_id: str, revision_id: str, current_user: dict = Depen
 
 def _chart(conn, user: dict, recipe_id: str, revision_id: str, position: int):
     _revision(conn, user, recipe_id, revision_id)
-    row = conn.execute("SELECT * FROM pattern_revision_chart WHERE revision_id=? AND position=?", (revision_id, position)).fetchone() \
-        if ready(conn) else None
+    row = next((row for row in charts_of(conn, revision_id) if row['position'] == position), None)
     if not row:
         fail(404, "chart_not_found", "This version has no such chart")
     return row
@@ -674,7 +685,8 @@ def revision_chart_download(recipe_id: str, revision_id: str, position: int, cur
         number = conn.execute("SELECT number FROM pattern_revisions WHERE id=?", (revision_id,)).fetchone()["number"]
         title = _title(conn, recipe_id)
     data = revisions.read_asset({"sha256": row["chart_sha256"], "size": row["chart_size"]})
-    name = exporting._titled({"title": title}, f" - v{number} chart {row['position'] + 1}.stitch-chart.json")
+    schema = 'stitch-chart-transfer' if row['kind'] == 'received' else 'stitch-chart'
+    name = exporting._titled({"title": title}, f" - v{number} chart {row['position'] + 1}.{schema}.json")
     return Response(data, media_type="application/json", headers=exporting._headers(name, len(data)))
 
 

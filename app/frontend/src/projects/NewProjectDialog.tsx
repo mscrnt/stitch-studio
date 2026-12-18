@@ -117,6 +117,7 @@ export default function NewProjectDialog({ pattern: fixed, revision: chosen, onC
                   <option key={item.id} value={item.id}>
                     {fill(t('projectVersionSaved'), { n: item.number, date: formatDate(item.captured_at, language) })}
                     {item.native ? ` · ${item.native.schema === 'stitch-native-transfer' ? t('passVersionMark') : fill(t('nativeVersionMark'), { n: item.native.source_number })}` : ''}
+                    {item.charts ? ` · ${fill(t('chartPassCount'), { count: item.charts })}` : ''}
                   </option>
                 ))}
               </select>

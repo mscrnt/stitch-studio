@@ -257,6 +257,22 @@ Use a PDF pattern of your own with a colourwork or symbol chart, ideally with it
 
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
+### 15. Passing native charts on
+
+In a pattern's Share dialog, choose a chart deliberately, preview its native grid
+and reading controls, and confirm that its original source file should go too.
+Private conversion notes stay with you. An explanation you add for a corrected
+cell is meant for the person receiving it. Check the source itself for anything
+personal before sending.
+
+As the recipient, read the chart, then add a permitted copy to your patterns.
+When starting a project, choose the saved version marked with its chart count.
+The chart and its source should stay usable when the share ends, including after
+keeping that project offline. A later edit by the sender should change neither.
+You can also choose charts in a Community submission: check the review snapshot,
+then the published chart and a new adoption. Nothing should become shared just
+because a conversion was approved.
+
 ## Only you can check these
 
 Before physical checks, try an approved chart in a project started on that version.

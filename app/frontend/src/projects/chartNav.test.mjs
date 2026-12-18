@@ -42,3 +42,14 @@ test('approved bytes require their declared size and hash', async () => {
   await assert.rejects(readChart(bytes, digest, data.length + 1));
   await assert.rejects(readChart(bytes, sha, data.length));
 });
+
+test('the server-projected received chart uses the same native navigation and hash checks', async () => {
+  const received = fs.readFileSync(new URL('../../../backend/tests/fixtures/charts/transfer.json', import.meta.url));
+  const digest = createHash('sha256').update(received).digest('hex');
+  const bytes = received.buffer.slice(received.byteOffset, received.byteOffset + received.byteLength);
+  const found = await readChart(bytes, digest, received.length);
+  assert.equal(found.doc.schema, 'stitch-chart-transfer');
+  assert.deepEqual(found.doc.provenance, { conversion: 'reviewed_before_transfer' });
+  assert.deepEqual(firstChartPlace(found, 1), { ...firstChartPlace(index, 1), document: digest });
+  assert.deepEqual(moveChart(found, { ...place, document: digest }, 1), { ...moveChart(index, place, 1), document: digest });
+});

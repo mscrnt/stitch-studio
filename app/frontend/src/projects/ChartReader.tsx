@@ -60,6 +60,14 @@ export default function ChartReader({ project, file, index, saved, onPlace, t }:
 }) {
   const preview = usePinnedFile(project, file.preview.id);
   const source = usePinnedFile(project, file.source?.id ?? null);
+  return <ChartReading file={file} index={index} saved={saved} onPlace={onPlace} t={t} preview={preview ?? null} source={source ?? null} />;
+}
+
+/** The same native chart reader for a frozen share, a preview or a project. Navigation alone writes nothing. */
+export function ChartReading({ file, index, saved, onPlace, t, preview, source }: {
+  file: Pick<ChartFile, 'title' | 'source' | 'schema'>; index: ChartIndex | null | undefined; saved: ChartPlace | '';
+  onPlace: (place: ChartPlace) => void; t: Translate; preview: string | null; source: string | null;
+}) {
   const [sizeQuestion, setSizeQuestion] = useState<{ size: number; place: ChartPlace | null } | null>(null);
   const [notice, setNotice] = useState('');
   if (index === undefined) return <p role="status">{t('readerLoading')}</p>;
@@ -74,7 +82,7 @@ export default function ChartReader({ project, file, index, saved, onPlace, t }:
   const words = textsById(doc), sizes = doc.review.sizes.set;
   const next = moveChart(index, place, 1), previous = moveChart(index, place, -1);
   return <section className="native-reader" data-chart-reader data-chart-where={`${place.size}:${place.row}:${place.column}`}>
-    <h3>{file.title || t('projectChart')}</h3><p className="project-hint">{t('projectChartReviewed')}</p>
+    <h3>{file.title || t('projectChart')}</h3><p className="project-hint">{t(file.schema === 'stitch-chart-transfer' ? 'passReviewedBefore' : 'projectChartReviewed')}</p>
     {sizes.length > 1 && <label className="project-field"><span>{t('chartSizes')}</span>
       <select aria-label={t('chartSizes')} value={place.size} onChange={event => {
         const size = Number(event.target.value), at = checkChart(index, { ...place, size }, true);

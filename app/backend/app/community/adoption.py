@@ -107,11 +107,13 @@ def _make(conn, recipe_id: str, version: dict, user: dict) -> dict:
 
 def _adopted(conn, recipe_id: str, version: dict, user: dict) -> dict:
     # The written pattern published with the version goes along, as it was published, in a revision of the copy of its own.
-    if passed := catalog.native_sha256(conn, version["entry_id"], version["number"]):
-        from app.native import transfers
+    passed = catalog.native_sha256(conn, version["entry_id"], version["number"])
+    charts = [row['transfer_sha256'] for row in catalog.charts_of(conn, version['entry_id'], version['number'])]
+    if passed or charts:
+        from app.charts import passing
 
         recorded = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=user["id"])
-        transfers.receive(conn, recipe_id, recorded, passed, "community", user)
+        passing.receive(conn, recipe_id, recorded, passed, charts, "community", user)
     adoption = {"id": str(uuid.uuid4()), "user_id": user["id"], "entry_id": version["entry_id"], "version": version["number"],
                 "recipe_id": recipe_id, "adopted_at": now()}
     conn.execute(f"INSERT INTO community_adoptions ({', '.join(adoption)}) VALUES ({','.join('?' * len(adoption))})", tuple(adoption.values()))

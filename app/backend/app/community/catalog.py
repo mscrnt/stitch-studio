@@ -38,6 +38,8 @@ def digest(version: dict) -> str:
     hashes which files, in which order (version 14); one with a written pattern also the bytes of that (version 20), and
     only then, so that every other version keeps exactly the hash it had."""
     native = [{"native": version["native_sha256"]}] if version.get("native_sha256") else []
+    if version.get('chart_sha256s'):
+        native.append({'charts': version['chart_sha256s']})
     if version.get("instructions", "text") == "text":
         return hashlib.sha256(json.dumps([*[version[key] for key in CONTENT], *native], ensure_ascii=False).encode()).hexdigest()
     return hashlib.sha256(json.dumps([*[version[key] for key in CONTENT], version["instructions"], version["files_sha256"], *native],
@@ -67,6 +69,9 @@ def _add_version(conn, entry_id: str, version: dict, seed_version: int | None = 
                           for position, item in enumerate(media)])
     if version.get("native_sha256"):   # the written pattern that was reviewed with it (version 20)
         conn.execute("INSERT INTO community_version_native (entry_id, number, transfer_sha256) VALUES (?,?,?)", (entry_id, number, version["native_sha256"]))
+    if version.get('chart_sha256s'):
+        conn.executemany('INSERT INTO community_version_charts (entry_id,number,position,transfer_sha256) VALUES (?,?,?,?)',
+                         [(entry_id, number, position, sha) for position, sha in enumerate(version['chart_sha256s'])])
     return number
 
 
@@ -78,6 +83,11 @@ def native_sha256(conn, entry_id: str, number: int) -> str | None:
         return None
     row = conn.execute("SELECT transfer_sha256 FROM community_version_native WHERE entry_id=? AND number=?", (entry_id, number)).fetchone()
     return row[0] if row else None
+
+
+def charts_of(conn, entry_id: str, number: int):
+    from app.charts import passing
+    return passing.rows(conn, 'community_version_charts', 'c.entry_id=? AND c.number=?', (entry_id, number))
 
 
 def bind_starter(conn, entry_id: str, number: int) -> bool:
@@ -120,6 +130,9 @@ def public(version: dict, full: bool = True, conn=None) -> dict:
             shown["native"] = transfers.described(conn, native) if full else True
         else:
             shown["native"] = None if full else False
+        if charts := charts_of(conn, version['entry_id'], version['number']):
+            from app.charts import passing
+            shown['charts'] = [{'position': row['position'], **passing.described(row)} for row in charts] if full else len(charts)
         shown.update(instructions=version.get("instructions") or "text", remix_of=bool(steps and steps.get("steps")),
                      allows={"remix": bool(allowed and allowed["derive"]), "publish": bool(allowed and allowed["publish"])})
     if full:
@@ -255,6 +268,31 @@ def native(entry_id: str, request: Request, current_user: dict = Depends(get_cur
     with database() as conn:
         access.member_now(conn, current_user)
         return native_answer(request, conn, entry_id)
+
+
+def chart_answer(request: Request, conn, entry_id: str, chart_position: int, crop=False):
+    version = offered_version(conn, entry_id)
+    row = next((row for row in charts_of(conn, entry_id, version['number']) if row['position'] == chart_position), None)
+    if row is None:
+        fail(404, 'community_not_found', 'This pattern is not offered')
+    if crop:
+        return answer_file(request, {'sha256': row['preview_sha256'], 'size': row['preview_size'], 'media_type': 'image/png', 'filename': 'chart-source.png'})
+    from app.native import transfers
+    return transfers.answer(request, row['sha256'], row['size'], f'chart-{chart_position + 1}.stitch-chart-transfer.json')
+
+
+def chart(entry_id: str, chart_position: int, request: Request, current_user: dict = Depends(get_current_user)):
+    from app.sharing import access
+    with database() as conn:
+        access.member_now(conn, current_user)
+        return chart_answer(request, conn, entry_id, chart_position)
+
+
+def chart_preview(entry_id: str, chart_position: int, request: Request, current_user: dict = Depends(get_current_user)):
+    from app.sharing import access
+    with database() as conn:
+        access.member_now(conn, current_user)
+        return chart_answer(request, conn, entry_id, chart_position, crop=True)
 
 
 def file(entry_id: str, position: str, request: Request, current_user: dict = Depends(get_current_user)):

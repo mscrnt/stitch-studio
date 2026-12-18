@@ -3847,6 +3847,16 @@ const hu = {
     passError_native_too_large: "Ez az írott minta túl nagy a továbbadáshoz.",
     passError_check_timeout: "Az írott minta előkészítése túl sokáig tartott. Próbáld újra később.",
     passError_check_memory_limit: "Az írott minta előkészítéséhez túl sok memória kellett. Próbáld újra később.",
+    chartPassChoice: "Mellékelt mintarajzok",
+    chartPassChoiceHint: "Válaszd ki a mintarajzokat a kívánt sorrendben. Egyezniük kell a minta jelenlegi fájljaival. Legfeljebb 12 rajzot adhatsz hozzá.",
+    chartPassVersion: "{n}. verzió · {title}",
+    chartPassExplain: "Opcionális magyarázat a(z) {cell} cellához",
+    chartPassSource: "A mintarajz és a pontos forrásfájl együtt kerül továbbításra. A saját ellenőrzési jegyzeteid nálad maradnak, de a forrásfájlban szereplő személyes adatok benne maradnak. Küldés előtt nézd át az előnézetet.",
+    chartPassRead: "Mintarajz olvasása: {title}",
+    chartPassCount: "Mintarajzok: {count}",
+    chartPassConfirm: "Átnéztem az előnézetet, és megosztom ezeket a mintarajzokat az eredeti forrásfájljaikkal együtt.",
+    chartPassChanged: "A kiválasztott mintarajzok már nem egyeznek a mintával. Nézzük meg újra az előnézetet.",
+    chartPassMissing: "A mintarajzhoz a pontos forrásfájlja is szükséges. Ellenőrizd a minta fájljait, majd próbáld újra.",
 };
 
 export default hu;

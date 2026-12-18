@@ -1424,3 +1424,33 @@ importing a permitted website leads into source-linked conversion/review and the
 native crafting system. Source files are retained for comparison, not treated as
 a completed native conversion. AI is considered only for demonstrated import
 benefits, with the same review, consent and usage controls.
+
+## ADR-035: explicitly passing native charts on
+
+`stitch-chart-transfer/1` is a sibling of the accepted private chart contract.
+It preserves material detection, wording, legend, sizes, corrected cells, repeats
+and counts. Private review notes and correction reasons are removed; optional
+fresh explanations belong to the chosen audience. Actor-free provenance says
+reviewed before transfer, without claiming a new review or physical testing.
+Projection and strict byte-comparing re-derivation run in the bounded child;
+ordinary received reading serves stored, hash-checked bytes only.
+
+Additive v0023 stores immutable projections and ordered share, received-revision,
+submission-round and Community-version sidecars. No old grant gains a chart.
+An explicit choice binds the selected carrier and source-only snapshot, exact
+source files, explanations, rights, recipient or Community target and preview.
+The source file must already be among the files being passed. Preview warns
+that original source content is not redacted; sharing requires confirmation.
+Outward composite fingerprints use the source-only fingerprint and chosen public
+transfer hashes, never private approval identities or unselected components.
+
+Existing copy, derive, republish and publication ceilings still apply. Permitted
+copies, remixes and adoptions receive independent composed revisions with their
+own source assets. Received chart rows have no source-revision cascade dependency;
+combined written components preserve their existing source dependency and pinned
+retention rule. Source-only edits never change a composed revision or a project
+pin. Every shared or Community chart/crop read rechecks current visibility before
+bytes or 304. Reports keep the recipient's transfer and essential files within
+their existing atomic limits. Sweeps, export, backup and restore include the new
+references; purged rounds release their chart pointers. Reading remains local to
+the native reader, with no counting implied by navigation.

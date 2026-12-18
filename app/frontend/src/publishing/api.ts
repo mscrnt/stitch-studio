@@ -5,6 +5,7 @@ import type { Details } from '../library/api.ts';
 import type { TextFormat } from '../projects/types.ts';
 import { nativeProblem } from '../library/native.ts';
 import type { PassedOn } from '../library/PassedOn.tsx';
+import type { ChartChosen, PassedChart } from '../library/PassedCharts.tsx';
 
 /** One step of where a pattern comes from, oldest first. `shared_by` only for the owner of a remix: never shown to others. */
 export interface LineageStep {
@@ -30,6 +31,7 @@ export interface Choices {
   terms_name: string; terms: string; others_may: Others; target_entry?: string;
   /** One's own written pattern, chosen explicitly (ADR-032). */
   native?: NativeChoiceBody;
+  charts?: ChartChosen[];
 }
 export interface SnapshotFile { position: number; role: 'pdf' | 'image'; size: number; media_type: string; filename: string }
 export interface Snapshot {
@@ -38,6 +40,7 @@ export interface Snapshot {
   basis: string; target_entry: string | null; files: SnapshotFile[];
   /** The written pattern that goes or went with it: with its document in a preview. */
   native?: PassedOn | null;
+  charts?: PassedChart[];
 }
 export type State = 'pending' | 'changes_requested' | 'rejected' | 'withdrawn' | 'approved';
 export interface Round { number: number; outcome: string | null; feedback: string | null; created_at: string; decided_at: string | null; kept: boolean }
@@ -61,9 +64,9 @@ const path = (id: string) => id.split('/').map(encodeURIComponent).join('/');
 
 export const check = (source: Source) => request<Check>('POST', '/remixes/check', { source }, 60_000);
 /** The same `op_id` again never makes a second remix. */
-export const remix = (op_id: string, source: Source, title: string, credit: string, changes: string, native?: NativeChoiceBody) =>
-  request<{ recipe_id: string; created: boolean; remix: Remix; native_revision_id?: string | null }>('POST', '/remixes',
-    { op_id, source, title, credit, changes, ...(native ? { native } : {}) }, 120_000);
+export const remix = (op_id: string, source: Source, title: string, credit: string, changes: string, native?: NativeChoiceBody, charts?: ChartChosen[]) =>
+  request<{ recipe_id: string; created: boolean; remix: Remix; native_revision_id?: string | null; content_revision_id?: string }>('POST', '/remixes',
+    { op_id, source, title, credit, changes, ...(native ? { native } : {}), ...(charts ? { charts } : {}) }, 120_000);
 
 export const preview = (choices: Choices) =>
   request<{ shown: Snapshot; expect: string; audience: { members: boolean; guests: boolean } }>('POST', '/publishing/preview', choices, 120_000);

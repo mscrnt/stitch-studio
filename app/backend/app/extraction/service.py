@@ -376,7 +376,7 @@ def _still_wanted(extraction_id: str) -> bool:
 
 _ROOT = Path(__file__).resolve().parents[2]   # the folder with the app package
 _CHECKS = threading.BoundedSemaphore(2)          # checks of stored results at the same time
-KEEPS_FOLDER = ("extract", "native_parse", "native_transfer", "chart_page", "chart_extract", "chart_derive")   # results in the folder
+KEEPS_FOLDER = ("extract", "native_parse", "native_transfer", "chart_transfer", "chart_page", "chart_extract", "chart_derive")   # results in the folder
 running_child: dict[str, int] = {}               # extraction id -> process id of the one that extracts it (for tests)
 
 

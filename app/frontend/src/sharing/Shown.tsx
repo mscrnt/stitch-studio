@@ -9,6 +9,7 @@ import { DetailsList } from '../library/DetailsFields.tsx';
 import type { Details } from '../library/api.ts';
 import Lineage from '../publishing/Lineage.tsx';
 import { PassedOnReader } from '../library/PassedOn.tsx';
+import { PassedCharts } from '../library/PassedCharts.tsx';
 import { explain, fileAddress, fileText, nativeAddress, pictureAddress, RIGHTS, type CommunityTerms, type Shown, type ShownItem, type ShownPattern, type Step } from './api.ts';
 import './sharing.css';
 
@@ -81,6 +82,8 @@ function Pattern({ shown, pattern, share }: { shown: Shown; pattern: ShownPatter
       {shown.inherited?.remix && <Lineage steps={shown.inherited.remix} />}
       <DetailsList value={pattern.details as Details} />
       {shown.native && <PassedOnReader native={shown.native} address={share ? nativeAddress(share) : undefined} />}
+      <PassedCharts charts={shown.charts} address={share ? position => `/shared/${encodeURIComponent(share)}/charts/${position}` : undefined}
+        cropAddress={share ? position => `/shared/${encodeURIComponent(share)}/charts/${position}/preview` : undefined} />
       {share ? <>
         {pdf && <p><a className="project-button" href={fileAddress(share, pdf.id)} target="_blank" rel="noopener noreferrer"><FileText size={16} aria-hidden="true" /> {t('shareOpenPdf')}</a></p>}
         <Words share={share} pattern={pattern} />

@@ -284,6 +284,11 @@ def share(conn, user: dict, share_id: str) -> dict:
 def shared_fingerprint(conn, share, revision) -> str:
     """What a shared version is known by. With a written pattern, by its files and the bytes passed on: never by the
     fingerprint of the revision it was made from, which includes the owner's private approval (app/native/transfers.py)."""
+    if chart_rows := access.charts_of(conn, share):
+        from app.charts import passing
+        passed = access.native_of(conn, share)
+        source = conn.execute('SELECT fingerprint FROM pattern_revisions WHERE id=?', (passed['source_revision_id'],)).fetchone() if passed else revision
+        return passing.fingerprint(_fingerprint(source), passed['transfer_sha256'] if passed else None, [row['transfer_sha256'] for row in chart_rows])
     if passed := access.native_of(conn, share):
         from app.native import transfers
 

@@ -3837,6 +3837,16 @@ const en = {
     passError_native_too_large: "This written pattern is too large to pass on.",
     passError_check_timeout: "Preparing the written pattern took too long. Try again later.",
     passError_check_memory_limit: "Preparing the written pattern needed too much memory. Try again later.",
+    chartPassChoice: "Charts to include",
+    chartPassChoiceHint: "Choose the charts you’d like to pass on, in the order you want them shown. They need to match the pattern’s current files. You can include up to 12.",
+    chartPassVersion: "Version {n} · {title}",
+    chartPassExplain: "Optional explanation for cell {cell}",
+    chartPassSource: "The chart and its exact source file will go together. Your private review notes stay with you, but any personal information in the source file will still be there. Please check the preview before sending.",
+    chartPassRead: "Read chart: {title}",
+    chartPassCount: "Charts: {count}",
+    chartPassConfirm: "I’ve checked the preview and I’m happy to share these charts with their original source files.",
+    chartPassChanged: "These chart choices no longer match the pattern. Let’s preview them again.",
+    chartPassMissing: "A chart needs its exact source file to go with it. Please check the pattern’s files and try again.",
 };
 
 export default en;

@@ -3802,6 +3802,16 @@ const es = {
     passError_native_too_large: "Este patrón escrito es demasiado grande para pasarlo.",
     passError_check_timeout: "Preparar el patrón escrito tardó demasiado. Inténtalo más tarde.",
     passError_check_memory_limit: "Preparar el patrón escrito necesitó demasiada memoria. Inténtalo más tarde.",
+    chartPassChoice: "Gráficos que quieres incluir",
+    chartPassChoiceHint: "Elige los gráficos en el orden que prefieras. Deben coincidir con los archivos actuales del patrón. Puedes incluir hasta 12.",
+    chartPassVersion: "Versión {n} · {title}",
+    chartPassExplain: "Explicación opcional para la casilla {cell}",
+    chartPassSource: "El gráfico y su archivo original exacto se enviarán juntos. Tus notas privadas de revisión se quedan contigo, pero los datos personales del archivo original seguirán allí. Revisa la vista previa antes de enviarlo.",
+    chartPassRead: "Leer gráfico: {title}",
+    chartPassCount: "Gráficos: {count}",
+    chartPassConfirm: "He revisado la vista previa y quiero compartir estos gráficos con sus archivos originales.",
+    chartPassChanged: "Los gráficos elegidos ya no coinciden con el patrón. Vamos a revisar otra vista previa.",
+    chartPassMissing: "Un gráfico necesita su archivo original exacto. Comprueba los archivos del patrón e inténtalo de nuevo.",
 };
 
 export default es;

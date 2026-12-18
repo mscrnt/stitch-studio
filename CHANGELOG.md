@@ -4,6 +4,13 @@
 
 This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 
+### Share a chart you’ve reviewed
+
+- Choose which native charts to include with a pattern, preview what the other person will see, and confirm the original files that go with them.
+- Your private review notes stay with you. You can add a new explanation for a corrected cell when it would help the reader.
+- Permitted copies and remixes keep their charts. Community submissions can include charts for review, publication and adoption.
+- Received charts open in the native reader, and projects can keep their exact chart version and source files offline.
+
 ### Nothing is shared any more
 
 - **Each person has their own patterns, labels, yarn, stash, tools, shopping list and statistics.** Other people do not see them, also not

@@ -74,6 +74,9 @@ def _answered(conn, user: dict, operation: str, share_id: str) -> dict | None:
 def native_revision(conn, recipe_id: str, came_from: str) -> dict:
     """The revision of a copy that carries the written pattern it came with, to start a project on: {} if it came without."""
     from app.native import transfers
+    from app.charts import passing
+    if found := passing.received_revision(conn, recipe_id, came_from):
+        return found
 
     if not transfers.ready(conn):
         return {}
@@ -106,12 +109,13 @@ def copy(share_id: str, body: dict = Body(...), current_user: dict = Depends(get
                 native = _make(conn, recipe_id, share, current_user)
                 conn.execute("INSERT INTO share_requests (user_id, operation_id, purpose, share_id, recipe_id) VALUES (?,?,'copy',?,?)",
                              (current_user["id"], operation, share_id, recipe_id))
+                revision_answer = native_revision(conn, recipe_id, 'share')
         except BaseException:
             if folder.exists():
                 importing._forget_folder(folder)
             raise
         (folder / importing.NOTE).unlink(missing_ok=True)
-    return {"recipe_id": recipe_id, "share_id": share_id, "created": True, **({"native_revision_id": native} if native else {})}
+    return {"recipe_id": recipe_id, "share_id": share_id, "created": True, **revision_answer}
 
 
 def _make(conn, recipe_id: str, share, user: dict) -> str | None:
@@ -137,7 +141,14 @@ def _make(conn, recipe_id: str, share, user: dict) -> str | None:
         json.dumps(community, ensure_ascii=False, sort_keys=True), json.dumps(earlier, ensure_ascii=False, sort_keys=True), now()))
     _log_user_action(conn, user, "personal_pattern_added", recipe_id=recipe_id, recipe_title=revision["title"], metadata={"share": share["id"]})
     # The written pattern the share passes on goes along, as it was passed on: in a revision of the copy of its own.
-    if passed := access.native_of(conn, share):
+    passed = access.native_of(conn, share)
+    charts = access.charts_of(conn, share)
+    if charts:
+        from app.charts import passing
+        source = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=user['id'])
+        return passing.receive(conn, recipe_id, source, passed['transfer_sha256'] if passed else None,
+                               [row['transfer_sha256'] for row in charts], 'share', user)['id']
+    if passed:
         from app.native import transfers
 
         source = revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=user["id"])

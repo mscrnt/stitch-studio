@@ -5,7 +5,7 @@ import type { ChartPlace } from './types.ts';
 export interface ChartIndex { sha256: string; doc: ChartDocument; rows: number; columns: number; repeats: Repeat[]; bindings: Map<string, string> }
 export const UNKNOWN_TURNS = 999;
 export const chartIndex = (sha256: string, doc: ChartDocument): ChartIndex => {
-  if (doc.schema !== 'stitch-chart' || doc.version !== 1 || !doc.summary.approvable) throw new Error('chart_unsupported');
+  if (!['stitch-chart', 'stitch-chart-transfer'].includes(doc.schema) || doc.version !== 1 || !doc.summary.approvable) throw new Error('chart_unsupported');
   return { sha256, doc, ...doc.detection.grid,
     repeats: [...doc.review.repeats].sort((a, b) => Number(a.within !== null) - Number(b.within !== null) || a.order - b.order),
     bindings: new Map(doc.review.legend.flatMap(entry => entry.observed.map(id => [id, entry.kind] as const))) };

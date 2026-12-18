@@ -81,16 +81,18 @@ export interface ChartReview {
 export interface ChartDiagnostic { code: string; severity: 'blocking' | 'advisory'; count: number; cells: [number, number][]; ref: string | null }
 export interface RowCount { row: number; cells: number; consumed: number | null; produced: number | null; why: string | null }
 export interface ChartDocument {
-  schema: 'stitch-chart'; version: 1; profile: { name: string; version: number; settings_sha256: string };
+  schema: 'stitch-chart' | 'stitch-chart-transfer'; version: 1; profile: { name: string; version: number; settings_sha256: string };
   detection: Detection; review: ChartReview;
   derived: { cells: string[][]; counts: RowCount[]; corrections: { row: number; column: number; from: string; to: string }[] };
   diagnostics: ChartDiagnostic[];
   summary: { cells: number; observations: number; unmapped: number; unresolved: number; corrected: number; blocking: number; advisory: number; approvable: boolean };
+  provenance?: { conversion: 'reviewed_before_transfer' };
+  explanations?: Record<string, string>;
 }
 /** An approved chart as a version lists it. */
 export interface ChartSummary {
-  position: number; schema: 'stitch-chart'; version: 1; sha256: string; size: number; title: string; source_kind: string; page: number | null;
-  media_type: string; file_sha256: string; source_number: number; advisory: number; approved_at: string; carried: boolean;
+  position: number; schema: 'stitch-chart' | 'stitch-chart-transfer'; version: 1; sha256: string; size: number; title: string; source_kind: string; page: number | null;
+  media_type: string; file_sha256: string; source_number: number; advisory: number; approved_at: string | null; received_at?: string | null; carried: boolean;
 }
 
 // ── Reading a chart ──────────────────────────────────────────────────────────

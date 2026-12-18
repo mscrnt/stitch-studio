@@ -3836,6 +3836,16 @@ const no = {
     passError_native_too_large: "Denne skrevne oppskriften er for stor til å gis videre.",
     passError_check_timeout: "Det tok for lang tid å klargjøre den skrevne oppskriften. Prøv igjen senere.",
     passError_check_memory_limit: "Klargjøringen av den skrevne oppskriften trengte for mye minne. Prøv igjen senere.",
+    chartPassChoice: "Diagrammer som skal følge med",
+    chartPassChoiceHint: "Velg diagrammene du vil dele, i ønsket rekkefølge. De må passe til mønsterets nåværende filer. Du kan ta med opptil 12.",
+    chartPassVersion: "Versjon {n} · {title}",
+    chartPassExplain: "Valgfri forklaring til rute {cell}",
+    chartPassSource: "Diagrammet og den nøyaktige kildefilen følger med sammen. De private gjennomgangsnotatene blir hos deg, men personopplysninger i kildefilen vil fortsatt være der. Se over forhåndsvisningen før du sender.",
+    chartPassRead: "Les diagram: {title}",
+    chartPassCount: "Diagrammer: {count}",
+    chartPassConfirm: "Jeg har sett over forhåndsvisningen og vil dele disse diagrammene sammen med de opprinnelige kildefilene.",
+    chartPassChanged: "Diagramvalgene passer ikke lenger til mønsteret. Se over forhåndsvisningen på nytt.",
+    chartPassMissing: "Et diagram trenger den nøyaktige kildefilen sammen med seg. Sjekk filene til mønsteret og prøv igjen.",
 };
 
 export default no;

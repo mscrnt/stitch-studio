@@ -40,7 +40,7 @@ function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
       setUnsure(false);
       setShown(now => now && { ...now, copy: answer.recipe_id });
       setAdded(true);
-      setWithNative(Boolean(answer.native_revision_id));
+      setWithNative(Boolean(answer.content_revision_id || answer.native_revision_id));
     } catch (problem) {
       const unknown = isUnsure(problem);
       setUnsure(unknown);
@@ -138,6 +138,7 @@ export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe:
               ? (share.fields?.length ? share.fields.map(field => t(`shareChoice_${field}`)).join(', ') : t('shareOnlyName'))
               : [t('shareRight_view'), ...(['copy', 'derive', 'republish'] as const).filter(right => share.rights?.[right]).map(right => t(`shareRight_${right}`))].join(', ')}
               {share.native && <> · <span data-made-native>{t('passWent')}</span></>}</span></div>
+            {share.charts && <span>{fill(t('chartPassCount'), { count: share.charts })}</span>}
             <div className="household-actions">
               <button type="button" className="project-button" data-change onClick={() => setChanging(share)}><Share2 size={16} /> {t('shareChange')}</button>
               <button type="button" className="project-button" data-end onClick={() => void stop(share)}><Trash2 size={16} /> {t('shareEnd')}</button>

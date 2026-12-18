@@ -3802,6 +3802,16 @@ const fr = {
     passError_native_too_large: "Ce patron écrit est trop volumineux pour être transmis.",
     passError_check_timeout: "La préparation du patron écrit a pris trop de temps. Réessayez plus tard.",
     passError_check_memory_limit: "La préparation du patron écrit a demandé trop de mémoire. Réessayez plus tard.",
+    chartPassChoice: "Diagrammes à inclure",
+    chartPassChoiceHint: "Choisissez les diagrammes dans l’ordre souhaité. Ils doivent correspondre aux fichiers actuels du modèle. Vous pouvez en inclure jusqu’à 12.",
+    chartPassVersion: "Version {n} · {title}",
+    chartPassExplain: "Explication facultative pour la case {cell}",
+    chartPassSource: "Le diagramme et son fichier source exact seront transmis ensemble. Vos notes de vérification restent privées, mais les informations personnelles du fichier source y figurent toujours. Vérifiez l’aperçu avant l’envoi.",
+    chartPassRead: "Lire le diagramme : {title}",
+    chartPassCount: "Diagrammes : {count}",
+    chartPassConfirm: "J’ai vérifié l’aperçu et je souhaite partager ces diagrammes avec leurs fichiers sources d’origine.",
+    chartPassChanged: "Les diagrammes choisis ne correspondent plus au modèle. Regardons un nouvel aperçu.",
+    chartPassMissing: "Un diagramme doit être accompagné de son fichier source exact. Vérifiez les fichiers du modèle, puis réessayez.",
 };
 
 export default fr;

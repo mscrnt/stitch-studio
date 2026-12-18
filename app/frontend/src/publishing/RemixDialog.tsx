@@ -9,6 +9,7 @@ import { Field, FormDialog } from '../stash/parts.tsx';
 import { check, explain, isUnsure, remix, type Check as Checked, type Source } from './api.ts';
 import Lineage from './Lineage.tsx';
 import { NativeChoice, nativeBody, type NativeChosen } from '../library/PassedOn.tsx';
+import { ChartChoice, type ChartChosen } from '../library/PassedCharts.tsx';
 
 export default function RemixDialog({ source, title, onClose, onOpen }: { source: Source; title: string; onClose: () => void; onOpen: (recipe: string) => void }) {
   const { t } = useApp();
@@ -21,6 +22,7 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
   const [withNative, setWithNative] = useState(false);
   // One's own written pattern goes into one's own remix only when chosen; a shared or Community one comes along as it was passed on.
   const [native, setNative] = useState<NativeChosen | null>(null);
+  const [charts, setCharts] = useState<ChartChosen[]>([]);
   const own = 'recipe' in source;
   const [busy, setBusy] = useState(false);
   const [unsure, setUnsure] = useState(false);
@@ -41,9 +43,9 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
     setBusy(true);
     setError('');
     try {
-      const answer = await remix(operation.current, source, name.trim(), credit.trim(), changes.trim(), own ? nativeBody(native) : undefined);
+      const answer = await remix(operation.current, source, name.trim(), credit.trim(), changes.trim(), own ? nativeBody(native) : undefined, own ? charts : undefined);
       setMade(answer.recipe_id);
-      setWithNative(Boolean(answer.native_revision_id));
+      setWithNative(Boolean(answer.content_revision_id || answer.native_revision_id));
       setUnsure(false);
     } catch (problem) {
       const unknown = isUnsure(problem);
@@ -76,6 +78,7 @@ export default function RemixDialog({ source, title, onClose, onOpen }: { source
           </Field>
           {own ? <NativeChoice recipe={source.recipe} value={native} onChange={next => { setNative(next); operation.current = null; setUnsure(false); }} />
             : found.native && <p className="project-hint" data-remix-native>{t('passRemixCarries')}</p>}
+          {own && <ChartChoice recipe={source.recipe} value={charts} onChange={next => { setCharts(next); operation.current = null; setUnsure(false); }} />}
         </>}
       </>}
     </FormDialog>

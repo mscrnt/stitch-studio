@@ -135,15 +135,15 @@ def _native(conn, revision_id: str) -> dict | None:
 
 def _charts(conn, revision_id: str) -> list[dict]:
     """The reviewed charts of this revision (since v0021), each exactly as it was approved: one selected region of one file."""
-    from app.charts import stored as charts
+    from app.charts import service as charts
 
     if not charts.ready(conn):
         return []
-    return [{"position": row["position"], "schema": "stitch-chart", "version": 1, "sha256": row["chart_sha256"], "size": row["chart_size"],
+    return [{"position": row["position"], "schema": 'stitch-chart-transfer' if row['kind'] == 'received' else "stitch-chart", "version": 1, "sha256": row["chart_sha256"], "size": row["chart_size"],
              "title": row["title"], "scope": "selected_region", "source_file_sha256": row["file_sha256"], "source_media_type": row["media_type"],
              "source_kind": row["source_kind"], "page": row["page"], "source_revision_number": row["source_number"], "advisory": row["advisory"],
-             "approved_at": row["approved_at"], "kept_from_earlier_version": bool(row["carried"])}
-            for row in conn.execute("SELECT * FROM pattern_revision_chart WHERE revision_id=? ORDER BY position", (revision_id,))]
+             "approved_at": row["approved_at"], 'received_at': row.get('received_at'), "kept_from_earlier_version": bool(row["carried"])}
+            for row in charts.charts_of(conn, revision_id)]
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -424,7 +424,8 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         add("native", f"native/{name}", {"filename": name, "media_type": "application/json",
             "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
     for chart in subject.get("charts") or []:   # each reviewed chart, exactly as it was approved
-        name = f"chart-{chart['position'] + 1}.stitch-chart.json"
+        kind = 'stitch-chart-transfer' if chart['schema'] == 'stitch-chart-transfer' else 'stitch-chart'
+        name = f"chart-{chart['position'] + 1}.{kind}.json"
         add("chart", f"charts/{name}", {"filename": name, "media_type": "application/json", "sha256": chart["sha256"], "size": chart["size"],
             "path": revisions.blob_path(chart["sha256"])}, source_file_sha256=chart["source_file_sha256"], page=chart["page"])
     pictured = project["photos"][::-1] if project else []   # the earliest first

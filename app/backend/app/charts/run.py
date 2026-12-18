@@ -112,9 +112,23 @@ def page(request: dict, say) -> None:
     say(result=hashlib.sha256(data).hexdigest(), size=len(data), about=about)
 
 
+def passed(request: dict, say) -> None:
+    from app.charts import transfer
+
+    source = _read(request['document'])
+    try:
+        doc = transfer.project(source, request.get('explanations'))
+        transfer.validate(doc)
+    except document.Invalid as exc:
+        raise Failed('explanations_invalid' if exc.code == 'explanations_invalid' else 'document_invalid')
+    info, preview = doc['detection']['source'], doc['detection']['preview']
+    _keep(request, doc, say, file_sha256=info['file_sha256'], file_size=info['file_size'], media_type=info['media_type'],
+          preview_sha256=preview['sha256'], preview_size=preview['size'], source_kind=info['kind'], page=info['page'], title=doc['review']['title'])
+
+
 def main(request: dict, say) -> int:
     try:
-        {"chart_extract": extract, "chart_derive": derive, "chart_check": check, "chart_page": page}[request["mode"]](request, say)
+        {"chart_extract": extract, "chart_derive": derive, "chart_check": check, "chart_page": page, "chart_transfer": passed}[request["mode"]](request, say)
     except Failed as exc:
         say(failure=exc.code, **({"path": exc.path[:200]} if exc.path else {}))
     except Stopped as exc:

@@ -37,6 +37,11 @@ from. Approved charts are part of the pattern's versions and are kept as long as
 being read when the backup was made is marked as interrupted in it, and nothing starts again by itself after a restore. Drafts whose
 30 days are over are not in it. A backup from before has none, and its versions have no charts.
 
+Since schema version 23 it also keeps explicitly chosen chart transfers: their immutable JSON and source crops, the share or
+Community round/version they belong to, and the independent revisions received by copies, remixes and adoptions. The sender's
+private chart review notes are absent from transfers. Sources remain exact original files. Existing project chart places (schema 22)
+and received components survive restore; old archives upgrade with empty transfer sidecars and gain no shared charts automatically.
+
 Since schema version 20 it has the written patterns that were passed on: what each share, each round sent to Community and each
 Community version carries (the document made for it, as in [EXPORT_FORMAT.md](EXPORT_FORMAT.md#passed-on-written-patterns), and never
 the sender's private notes), and which versions of a copy received one, from where and when. A backup from before has none: what was

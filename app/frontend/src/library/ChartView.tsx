@@ -40,7 +40,7 @@ export default function ChartView({ recipe, revision, t, language }: { recipe: s
       <section className="chart-view" aria-label={title} data-chart-view>
         <h3>{title}</h3>
         <p className="project-hint">
-          {fill(t('chartApprovedFrom'), { n: chart.source_number, date: formatDate(chart.approved_at, language) })}
+          {chart.schema === 'stitch-chart-transfer' ? t('passReviewedBefore') : fill(t('chartApprovedFrom'), { n: chart.source_number, date: formatDate(chart.approved_at!, language) })}
           {chart.page ? ` · ${fill(t('chartPage'), { n: chart.page })}` : ''}
           {chart.carried && ` · ${t('chartCarried')}`}
           {chart.advisory > 0 && ` · ${fill(t('chartAdvisoryCount'), { n: chart.advisory })}`}
@@ -84,6 +84,7 @@ export default function ChartView({ recipe, revision, t, language }: { recipe: s
           <ChartRows doc={doc} t={t} />
         </details>
         {doc.review.notes && <p>{doc.review.notes}</p>}
+        {Object.entries(doc.explanations ?? {}).map(([cell, words]) => <p key={cell}>{fill(t('chartPassExplain'), { cell })}: {words}</p>)}
         <div className="extract-actions">
           <button type="button" className="project-button" onClick={() => void downloadApprovedChart(recipe, revision.id, chart.position).catch(reason => setError(explain(reason, t)))}>
             {t('chartDownload')}</button>
@@ -102,7 +103,7 @@ export default function ChartView({ recipe, revision, t, language }: { recipe: s
         {items?.map(chart => (
           <li key={chart.position}>
             <strong>{chart.title || fill(t('chartNumbered'), { n: chart.position + 1 })}</strong>
-            <span>{fill(t('chartApprovedFrom'), { n: chart.source_number, date: formatDate(chart.approved_at, language) })}{chart.carried && ` · ${t('chartCarried')}`}</span>
+            <span>{chart.schema === 'stitch-chart-transfer' ? t('passReviewedBefore') : fill(t('chartApprovedFrom'), { n: chart.source_number, date: formatDate(chart.approved_at!, language) })}{chart.carried && ` · ${t('chartCarried')}`}</span>
             <div><button type="button" className="project-button" data-open-chart onClick={() => void show(chart)}>{t('chartShow')}</button></div>
           </li>
         ))}

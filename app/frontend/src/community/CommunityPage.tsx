@@ -45,7 +45,7 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
       setUnsure(false);
       onMine({ recipe_id: copy.recipe_id, version: copy.version });
       setAdded(true);
-      setWithNative(Boolean(copy.native_revision_id));
+      setWithNative(Boolean(copy.content_revision_id || copy.native_revision_id));
     } catch (reason) {
       const unknown = isUnsure(reason);
       setUnsure(unknown);

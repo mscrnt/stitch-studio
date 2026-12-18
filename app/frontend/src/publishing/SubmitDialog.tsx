@@ -13,6 +13,7 @@ import {
 } from './api.ts';
 import Snapshot from './Snapshot.tsx';
 import { NativeChoice, nativeBody, type NativeChosen } from '../library/PassedOn.tsx';
+import { ChartChoice, type ChartChosen } from '../library/PassedCharts.tsx';
 
 export interface Again { id: string; version: number }
 
@@ -37,6 +38,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
   const [publishes, setPublishes] = useState(false);
   const [target, setTarget] = useState('');
   const [native, setNative] = useState<NativeChosen | null>(null);
+  const [charts, setCharts] = useState<ChartChosen[]>([]);
   const [looked, setLooked] = useState<{ expect: string; shown: Sent; guests: boolean } | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [sent, setSent] = useState(false);
@@ -60,7 +62,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
     recipe, credit: credit.trim(), summary: summary.trim(), craft, language: lang, terms_name: termsName.trim(), terms: terms.trim(),
     others_may: { remix: remixes, publish: remixes && publishes }, ...(target ? { target_entry: target } : {}),
     ...(unknown ? { basis, ...(basis === 'permitted' ? { statement: statement.trim() } : {}) } : {}),
-    ...(native ? { native: nativeBody(native) } : {}),
+    ...(native ? { native: nativeBody(native) } : {}), charts,
   });
   const look = async () => {
     setBusy(true);
@@ -141,6 +143,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
             <label className="project-check"><input type="checkbox" checked={remixes && publishes} disabled={!remixes} onChange={event => changed(setPublishes)(event.target.checked)} /><span>{t('publishOthersChoice_publish')}</span></label>
           </fieldset>
           <NativeChoice recipe={recipe} value={native} onChange={changed(setNative)} />
+          <ChartChoice recipe={recipe} value={charts} onChange={changed(setCharts)} />
           {!again && mine.length > 0 && (
             <Field label={t('publishTarget')} hint={t('publishTargetHint')}>
               <select value={target} data-publish-target onChange={event => changed(setTarget)(event.target.value)}>
@@ -158,7 +161,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
             <p className="project-hint">{t('publishReviewed')}</p>
             <label className="project-check" data-publish-confirm>
               <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
-              <span>{t('publishConfirm')}</span>
+              <span>{t('publishConfirm')}{charts.length > 0 && <> {t('chartPassConfirm')}</>}</span>
             </label>
           </section>
         )}

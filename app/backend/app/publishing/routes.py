@@ -5,6 +5,11 @@ from app.publishing import remixes, submissions
 
 router = APIRouter()
 
+for prefix, chart, crop in (('/api/publishing', submissions.mine_chart, submissions.mine_chart_preview),
+                            ('/api/admin', submissions.review_chart, submissions.review_chart_preview)):
+    router.add_api_route(prefix + '/submissions/{submission_id}/charts/{number}/{chart_position}', chart, methods=['GET'])
+    router.add_api_route(prefix + '/submissions/{submission_id}/chart-previews/{number}/{chart_position}', crop, methods=['GET'])
+
 router.add_api_route("/api/remixes", remixes.create, methods=["POST"])
 router.add_api_route("/api/remixes/check", remixes.check, methods=["POST"])
 router.add_api_route("/api/publishing/preview", submissions.preview, methods=["POST"])

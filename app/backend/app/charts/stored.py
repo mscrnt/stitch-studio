@@ -41,7 +41,7 @@ def forget_expired(conn) -> list[str]:
     """Drafts whose 30 days are over. Approved charts are not drafts and stay."""
     if not ready(conn):
         return []
-    return forget(conn, "d.expires_at IS NOT NULL AND d.expires_at <= ? AND d.status NOT IN ('queued','running')", (_now(),))
+    return forget(conn, "d.expires_at IS NOT NULL AND d.expires_at <= ? AND d.status NOT IN ('queued','running')", (_now(),)) + sweep(conn)
 
 
 QUERIES = ("SELECT document_sha256 FROM chart_draft_versions", "SELECT preview_sha256 FROM chart_draft_versions",
@@ -55,12 +55,16 @@ def references(conn) -> set[str]:
     found = set()
     for query in QUERIES:
         found.update(row[0] for row in conn.execute(query))
+    if passing_on(conn):
+        found.update(row[0] for row in conn.execute('SELECT sha256 FROM chart_projections UNION SELECT preview_sha256 FROM chart_projections'))
     return found
 
 
 def in_use(conn, sha256: str) -> bool:
     if not ready(conn):
         return False
+    if passing_on(conn) and conn.execute('SELECT 1 FROM chart_projections WHERE sha256=? OR preview_sha256=?', (sha256, sha256)).fetchone():
+        return True
     return conn.execute("SELECT 1 FROM chart_draft_versions WHERE document_sha256=? OR preview_sha256=? "
                         "UNION SELECT 1 FROM pattern_revision_chart WHERE chart_sha256=? OR preview_sha256=?", (sha256,) * 4).fetchone() is not None
 
@@ -73,4 +77,25 @@ def of_pattern(conn, recipe_id: str) -> list[str]:
     for row in conn.execute("SELECT c.chart_sha256, c.preview_sha256 FROM pattern_revision_chart c JOIN pattern_revisions r ON r.id=c.revision_id "
                             "WHERE r.recipe_id=?", (recipe_id,)):
         hashes += [row[0], row[1]]
+    if passing_on(conn):
+        for row in conn.execute('SELECT p.sha256,p.preview_sha256 FROM pattern_revision_chart_received c JOIN chart_projections p ON p.sha256=c.transfer_sha256 '
+                                'JOIN pattern_revisions r ON r.id=c.revision_id WHERE r.recipe_id=?', (recipe_id,)):
+            hashes += [row[0], row[1]]
     return hashes
+
+
+def passing_on(conn):
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chart_projections'").fetchone() is not None
+
+
+USERS = ('share_charts', 'pattern_revision_chart_received', 'submission_round_charts', 'community_version_charts')
+
+
+def sweep(conn):
+    if not passing_on(conn):
+        return []
+    unused = ' AND '.join(f'NOT EXISTS (SELECT 1 FROM {table} u WHERE u.transfer_sha256=p.sha256)' for table in USERS)
+    rows = conn.execute(f'SELECT p.sha256,p.preview_sha256 FROM chart_projections p WHERE {unused} '
+                        'AND NOT EXISTS (SELECT 1 FROM report_media m WHERE m.sha256=p.sha256)').fetchall()
+    conn.executemany('DELETE FROM chart_projections WHERE sha256=?', [(row[0],) for row in rows])
+    return [sha for row in rows for sha in row]

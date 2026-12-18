@@ -34,6 +34,7 @@ from app.core.foundation import MAX_IMAGE_BYTES, MAX_PDF_BYTES, MAX_TEXT_BYTES, 
 from app.moderation.review import admin, admin_now
 from app.native import stored as native_stored
 from app.native import transfers
+from app.charts import passing as charts, stored as chart_stored
 from app.projects import revisions
 from app.projects.revisions import now
 from app.projects.service import _EVENT_ID, _fields, _identifier, _integer, _text
@@ -46,7 +47,7 @@ from app.social import media, shown
 DAYS = 90
 FEEDBACK, CREDIT, SUMMARY, STATEMENT = 2000, 300, 500, 1000
 MOST_PICTURES, MOST_BYTES, MOST_ROUNDS, MOST_OPEN = 80, 200 * 1024 * 1024, 20, 20
-CHOICES = {"recipe", "basis", "statement", "credit", "summary", "craft", "language", "terms_name", "terms", "others_may", "target_entry", "native"}
+CHOICES = {"recipe", "basis", "statement", "credit", "summary", "craft", "language", "terms_name", "terms", "others_may", "target_entry", "native", "charts"}
 BASES = ("own_work", "permitted")
 PERMISSION = {"own_work": "Submitted by its author as their own work.", "permitted": "Submitted with the permission its contributor states: ",
               "community": "A remix or copy of a Community pattern whose terms allow publishing it here.",
@@ -84,7 +85,8 @@ def _choices(body: dict) -> dict:
             "others_may": {"remix": bool(others.get("remix")), "publish": bool(others.get("publish"))},
             "target_entry": _text(body.get("target_entry"), "target_entry", 200) if body.get("target_entry") else None,
             # a written pattern goes only when chosen (version 20); without, everything hashes as it always did
-            **({"native": native} if (native := transfers.chosen(body.get("native"))) else {})}
+            **({"native": native} if (native := transfers.chosen(body.get("native"))) else {}),
+            **({"charts": charts.choices(body["charts"])} if "charts" in body else {})}
 
 
 def _authority(found: dict, chosen: dict) -> tuple[str, str]:
@@ -120,7 +122,7 @@ def _target(conn, user: dict, entry_id: str | None):
     return entry
 
 
-def build(conn, user: dict, chosen: dict, native: dict | None = None) -> dict:
+def build(conn, user: dict, chosen: dict, native: dict | None = None, chart_documents: list | None = None) -> dict:
     """The snapshot of the pattern as it is now, from its recorded version. Hold SOURCE_LOCK (its version is recorded).
     With a written pattern chosen: native is what the child made of it ({sha256, size, source_file_sha256}), or None while
     it is being chosen; 'picked' says what the child is to make."""
@@ -153,7 +155,18 @@ def build(conn, user: dict, chosen: dict, native: dict | None = None) -> dict:
         fail(410, "publication_file_missing", "A file of this pattern cannot be read. Nothing was sent")
     files = [{"role": item["role"], "sha256": item["sha256"], "size": item["size"], "media_type": item["media_type"], "filename": item["filename"]}
              for item in media_]
-    picked = transfers.select(conn, chosen["recipe"], revision["id"], chosen["native"]) if chosen.get("native") else None
+    choose_native = charts.native_selection if 'charts' in chosen else transfers.select
+    picked = choose_native(conn, chosen["recipe"], revision["id"], chosen["native"]) if chosen.get("native") else None
+    chart_picked = charts.select(conn, chosen['recipe'], revision['id'], chosen.get('charts', []))
+    sent_files = {(item['sha256'], item['size'], item['media_type']) for item in files}
+    if instructions == 'text' and text:
+        raw = text['content'].encode('utf-8')
+        # Text assets have their recorded MIME type, while Community keeps their exact UTF-8 bytes.
+        for item in revisions.assets_of(conn, revision['id']):
+            if item['role'] in charts.ROLES and item['sha256'] == hashlib.sha256(raw).hexdigest() and item['size'] == len(raw):
+                sent_files.add((item['sha256'], item['size'], item['media_type']))
+    if any((item['file']['sha256'], item['file']['size'], item['file']['media_type']) not in sent_files for item in chart_picked):
+        fail(409, 'chart_source_not_passed', 'A selected chart needs a source file that is not being published with this pattern')
     if picked:   # only together with the very file it was read from, among those that are published
         sent = {hashlib.sha256(content.encode("utf-8")).hexdigest() for content in [text["content"]] if text} if instructions == "text" \
             else {item["sha256"] for item in files}
@@ -165,7 +178,8 @@ def build(conn, user: dict, chosen: dict, native: dict | None = None) -> dict:
                "craft": chosen["craft"], "language": chosen["language"], "details_json": json.dumps(details.check(stated), ensure_ascii=False, sort_keys=True),
                "tested": 0, "attribution": chosen["credit"], "permission": permission, "terms_name": chosen["terms_name"], "terms": chosen["terms"],
                "instructions": instructions, "files_sha256": catalog.files_digest(files) if instructions != "text" else None,
-               **({"native_sha256": native["sha256"]} if native else {})}
+               **({"native_sha256": native["sha256"]} if native else {}),
+               **({'chart_sha256s': [item['sha256'] for item in chart_documents]} if chart_documents else {})}
     if not version["title"]:
         fail(409, "publication_no_title", "Give the pattern a title first")
     if rights.private_address(lineage, json.loads(version["details_json"])):
@@ -176,17 +190,23 @@ def build(conn, user: dict, chosen: dict, native: dict | None = None) -> dict:
     target = _target(conn, user, chosen["target_entry"])
     snapshot = {"version": version, "files": files, "lineage": lineage, "others_may": others, "basis": basis,
                 "target_entry": target["id"] if target else None, **({"target_revision": target["revision"]} if target else {}),
-                **({"native": native} if native else {})}
+                **({"native": native} if native else {}), **({'charts': chart_documents} if chart_documents else {})}
     if rights.private_ids(conn, {"lineage": lineage, "version": {key: value for key, value in version.items() if key != "content"}}):
         fail(409, "publication_private_reference", "Its credit or details name something of this library. Remove that first")
     # What the preview answered, and what sending has to match: the pattern's version and, for an update, the entry's state.
     expect = revision["id"] + (f"@{target['revision']}" if target else "")
-    if picked:   # and exactly the written pattern made for it, with the files, explanations, terms and audience it was looked at with
+    if chart_picked:
+        expect += '#content:' + _hash({'native': transfers.bound(picked, native['sha256'] if native else None) if picked else None,
+                                      'charts': charts.bound(chart_picked, [item['sha256'] for item in chart_documents] if chart_documents else [None] * len(chart_picked)),
+                                      'snapshot': _hash(snapshot)})
+    elif picked:   # and exactly the written pattern made for it, with the files, explanations, terms and audience it was looked at with
         expect += "#native:" + _hash({"native": transfers.bound(picked, native["sha256"] if native else None), "snapshot": _hash(snapshot)})
-    return {"snapshot": snapshot, "revision_id": revision["id"], "basis": basis, "sha256": _hash(snapshot), "expect": expect, "picked": picked}
+    return {"snapshot": snapshot, "revision_id": revision["id"], "basis": basis, "sha256": _hash(snapshot), "expect": expect, "picked": picked, 'chart_picked': chart_picked}
 
 
 def _described(kept: "transfers.Kept") -> dict:
+    if isinstance(kept, charts.Bundle):
+        kept = kept.native
     return {"sha256": kept.sha256, "size": kept.size, "source_file_sha256": kept.said["file_sha256"]}
 
 
@@ -195,7 +215,7 @@ def _with_native(user: dict, chosen: dict, made, purpose: str, op_id: str, asked
     (also after the pattern changed or went, or as deleted), by a full member, their own requests only; otherwise chosen in
     a first transaction, made in the limited child outside any, and sent by made(kept) only if everything is still the
     same; the made file goes otherwise. made() checks the request again, for two first attempts at once."""
-    if not chosen.get("native"):
+    if not chosen.get("native") and not chosen.get('charts'):
         return made(None)
     with database() as conn:
         access.member_now(conn, user)
@@ -203,8 +223,8 @@ def _with_native(user: dict, chosen: dict, made, purpose: str, op_id: str, asked
             return {"submission": earlier, "created": False}
     with assets.LIBRARY, database(write=True) as conn:
         access.member_now(conn, user)
-        picked = build(conn, user, chosen)["picked"]
-    kept = transfers.Kept(picked)
+        selection = build(conn, user, chosen)
+    kept = charts.Bundle(selection['picked'], selection['chart_picked']) if selection['chart_picked'] else transfers.Kept(selection['picked'])
     try:
         return made(kept)
     finally:
@@ -213,10 +233,14 @@ def _with_native(user: dict, chosen: dict, made, purpose: str, op_id: str, asked
 
 def _built(conn, user: dict, chosen: dict, kept) -> dict:
     """build() in the transaction that sends: with exactly the written pattern that was made, if one was chosen."""
-    made = build(conn, user, chosen, _described(kept) if kept else None)
+    made = build(conn, user, chosen, _described(kept) if kept and kept.picked else None,
+                 [charts.descriptor(item) for item in kept.charts.said] if isinstance(kept, charts.Bundle) else None)
     if made["picked"]:
         transfers.same(kept.picked, made["picked"])
         made["native"] = kept
+    if made['chart_picked']:
+        charts.same(kept.charts.picked, made['chart_picked'])
+        made['charts'] = kept.charts
     return made
 
 
@@ -233,7 +257,7 @@ def _shown(snapshot: dict, files: list | None = None) -> dict:
             "basis": snapshot["basis"], "target_entry": snapshot["target_entry"],
             "files": files if files is not None else [{"position": position, **{key: item[key] for key in ("role", "size", "media_type", "filename")}}
                                                        for position, item in enumerate(snapshot["files"])],
-            "native": snapshot.get("native")}
+            "native": snapshot.get("native"), **({'charts': snapshot['charts']} if snapshot.get('charts') else {})}
 
 
 # ── For the contributor ──────────────────────────────────────────────────────
@@ -246,14 +270,21 @@ def preview(body: dict = Body(...), current_user: dict = Depends(get_current_use
         access.member_now(conn, current_user)
         made = build(conn, current_user, chosen)
         answer = {"shown": _shown(made["snapshot"]), "expect": made["expect"], "audience": _audience(conn)}
-    if made["picked"]:   # made and checked in the limited child, outside the transaction; nothing is kept
-        native = transfers.prepared(made["picked"])
+    if made["picked"] or made['chart_picked']:   # bounded children, outside the transaction; nothing is kept
+        native = transfers.prepared(made["picked"]) if made['picked'] else None
+        chart_documents = charts.prepared(made['chart_picked'])
         with assets.LIBRARY, database(write=True) as conn:
             access.member_now(conn, current_user)
-            again = build(conn, current_user, chosen, {"sha256": native["sha256"], "size": native["size"], "source_file_sha256": made["picked"]["file_sha256"]})
-            transfers.same(made["picked"], again["picked"])
+            again = build(conn, current_user, chosen, {"sha256": native["sha256"], "size": native["size"], "source_file_sha256": made["picked"]["file_sha256"]} if native else None,
+                          [{key: value for key, value in item.items() if key != 'document'} for item in chart_documents])
+            if native:
+                transfers.same(made["picked"], again["picked"])
+            charts.same(made['chart_picked'], again['chart_picked'])
             answer = {"shown": _shown(again["snapshot"]), "expect": again["expect"], "audience": _audience(conn)}
-        answer["shown"]["native"] = {**answer["shown"]["native"], "document": native["document"]}
+        if native:
+            answer["shown"]["native"] = {**answer["shown"]["native"], "document": native["document"]}
+        if chart_documents:
+            answer['shown']['charts'] = chart_documents
     return answer
 
 
@@ -285,6 +316,10 @@ def _add_round(conn, submission_id: str, number: int, made: dict) -> None:
     if made.get("native"):
         conn.execute("INSERT INTO submission_round_native (submission_id, number, transfer_sha256) VALUES (?,?,?)",
                      (submission_id, number, made["native"].sha256))
+    if made.get('charts'):
+        hashes = made['charts'].register(conn)
+        conn.executemany('INSERT INTO submission_round_charts (submission_id,number,position,transfer_sha256) VALUES (?,?,?,?)',
+                         [(submission_id, number, position, sha) for position, sha in enumerate(hashes)])
 
 
 def submit(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -413,6 +448,50 @@ def _answer_file(row):
     data = revisions.read_asset({"sha256": row["sha256"], "size": row["size"]})
     return Response(data, media_type=row["media_type"], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                                                                   "Content-Disposition": catalog.disposition(row["filename"])})
+
+
+def _chart_row(conn, submission_id, number, chart_position, crop=False):
+    if not number.isdigit() or len(number) > 2:
+        fail(404, 'submission_not_found', 'There is no such file')
+    kept = conn.execute(f'SELECT 1 FROM submission_rounds r WHERE submission_id=? AND number=? AND {KEPT}', (submission_id, int(number))).fetchone()
+    rows = charts.rows(conn, 'submission_round_charts', 'c.submission_id=? AND c.number=?', (submission_id, int(number))) if kept else []
+    row = next((row for row in rows if row['position'] == chart_position), None)
+    if row is None:
+        fail(404, 'submission_not_found', 'There is no such file')
+    return {'sha256': row['preview_sha256'] if crop else row['sha256'], 'size': row['preview_size'] if crop else row['size'],
+            'media_type': 'image/png' if crop else 'application/json', 'filename': 'chart-source.png' if crop else 'chart.stitch-chart-transfer.json'}
+
+
+def mine_chart(submission_id: str, number: str, chart_position: int, current_user: dict = Depends(get_current_user)):
+    expire()
+    with database() as conn:
+        access.member_now(conn, current_user)
+        _own(conn, current_user, submission_id)
+        return _answer_file(_chart_row(conn, submission_id, number, chart_position))
+
+
+def review_chart(submission_id: str, number: str, chart_position: int, current_user: dict = Depends(admin)):
+    expire()
+    with database() as conn:
+        admin_now(conn, current_user)
+        _any(conn, submission_id)
+        return _answer_file(_chart_row(conn, submission_id, number, chart_position))
+
+
+def mine_chart_preview(submission_id: str, number: str, chart_position: int, current_user: dict = Depends(get_current_user)):
+    expire()
+    with database() as conn:
+        access.member_now(conn, current_user)
+        _own(conn, current_user, submission_id)
+        return _answer_file(_chart_row(conn, submission_id, number, chart_position, crop=True))
+
+
+def review_chart_preview(submission_id: str, number: str, chart_position: int, current_user: dict = Depends(admin)):
+    expire()
+    with database() as conn:
+        admin_now(conn, current_user)
+        _any(conn, submission_id)
+        return _answer_file(_chart_row(conn, submission_id, number, chart_position, crop=True))
 
 
 def resubmit(submission_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -714,7 +793,11 @@ def purge(conn, submission_ids: list[str]) -> list[str]:
         if native_stored.passing_on(conn):   # the written patterns sent with it go with the snapshots
             conn.execute("DELETE FROM submission_round_native WHERE submission_id=? AND number IN "
                          "(SELECT number FROM submission_rounds WHERE submission_id=? AND purged_at IS NOT NULL)", (submission_id, submission_id))
+        if chart_stored.passing_on(conn):
+            conn.execute('DELETE FROM submission_round_charts WHERE submission_id=? AND number IN '
+                         '(SELECT number FROM submission_rounds WHERE submission_id=? AND purged_at IS NOT NULL)', (submission_id, submission_id))
     hashes += native_stored.sweep(conn)   # and what nothing else uses any more
+    hashes += chart_stored.sweep(conn)
     return sorted(set(hashes))
 
 

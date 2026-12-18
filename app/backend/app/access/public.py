@@ -40,7 +40,8 @@ def preview(entry_id: str, response: Response):
     with database() as conn:
         _allowed(conn)
         shown = catalog.public(catalog.offered_version(conn, entry_id), conn=conn)
-        return {"id": entry_id, **{name: shown[name] for name in IN_FULL}, "details": {name: shown["details"][name] for name in DETAILS}}
+        return {"id": entry_id, **{name: shown[name] for name in IN_FULL}, "details": {name: shown["details"][name] for name in DETAILS},
+                **({'charts': shown['charts']} if shown.get('charts') else {})}
 
 
 def file(entry_id: str, position: str, request: Request):
@@ -57,3 +58,15 @@ def native(entry_id: str, request: Request):
     with database() as conn:
         _allowed(conn)
         return catalog.native_answer(request, conn, entry_id)
+
+
+def chart(entry_id: str, chart_position: int, request: Request):
+    with database() as conn:
+        _allowed(conn)
+        return catalog.chart_answer(request, conn, entry_id, chart_position)
+
+
+def chart_preview(entry_id: str, chart_position: int, request: Request):
+    with database() as conn:
+        _allowed(conn)
+        return catalog.chart_answer(request, conn, entry_id, chart_position, crop=True)

@@ -44,7 +44,7 @@ export interface ChartPlace {
   view?: 'chart' | 'source';
 }
 export interface ChartFile {
-  position: number; schema: 'stitch-chart'; version: 1; sha256: string; size: number; title: string;
+  position: number; schema: 'stitch-chart' | 'stitch-chart-transfer'; version: 1; sha256: string; size: number; title: string;
   page: number | null; file_sha256: string; source_number: number; approved_at: string | null;
   advisory: number; carried: boolean; file: PinnedFile; preview: PinnedFile; source: PinnedFile | null;
 }

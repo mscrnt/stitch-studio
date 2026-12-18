@@ -199,7 +199,8 @@ def _charts(conn, revision_id, assets, public, user_id):
         def file(prefix, sha, size, name, media):
             return {"id": prefix + sha, "sha256": sha, "size": size, "filename": name, "media_type": media,
                     "available": revisions.is_present({"sha256": sha, "size": size})}
-        result.append({**charts.described(row), "file": file(CHART_FILE, row["chart_sha256"], row["chart_size"], "chart.stitch-chart.json", "application/json"),
+        name = 'chart.stitch-chart-transfer.json' if row['kind'] == 'received' else 'chart.stitch-chart.json'
+        result.append({**charts.described(row), "file": file(CHART_FILE, row["chart_sha256"], row["chart_size"], name, "application/json"),
                        "preview": file(CHART_PREVIEW, row["preview_sha256"], row["preview_size"], "chart-source.png", "image/png"),
                        "source": public(source) if source else None})
     return result
@@ -518,9 +519,8 @@ def _with_native(conn, row) -> dict:
     found = transfers.native_of(conn, row["id"])
     native = {"source_number": found["source_number"], "approved_at": found["approved_at"], "received_at": found["received_at"],
               "advisory": found["advisory"], "sha256": found["native_sha256"], "size": found["native_size"], "schema": transfers.schema_of(found)} if found else None
-    from app.charts import stored as charts   # how many reviewed charts it has (since v0021)
-
-    count = conn.execute("SELECT COUNT(*) FROM pattern_revision_chart WHERE revision_id=?", (row["id"],)).fetchone()[0] if charts.ready(conn) else 0
+    from app.charts import service as charts
+    count = len(charts.charts_of(conn, row['id']))
     return {**dict(row), "native": native, "charts": count}
 
 

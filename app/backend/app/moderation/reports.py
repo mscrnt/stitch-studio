@@ -132,6 +132,12 @@ def _share(conn, user: dict, share_id: str):
         if native := evidence.get("native"):   # the written pattern exactly as it was passed on (version 20): never what it was made from
             files.append(("pattern_file", native["sha256"], native["size"], "application/json", "pattern.stitch-native-transfer.json", None))
             evidence["native"] = {**native, "kept": True}
+        if charts := evidence.get('charts'):
+            for chart in charts:
+                files.append(('pattern_file', chart['sha256'], chart['size'], 'application/json',
+                              f"chart-{chart['position'] + 1}.stitch-chart-transfer.json", None))
+                files.append(('picture', chart['preview_sha256'], chart['preview_size'], 'image/png', '', None))
+            evidence['charts'] = [{**chart, 'kept': True} for chart in charts]
     return evidence, files, share["owner_id"], 1, digest(conn, share)
 
 

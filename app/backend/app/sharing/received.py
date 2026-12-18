@@ -90,6 +90,30 @@ def picture(share_id: str, request: Request, current_user: dict = Depends(get_cu
     return _revalidated(request, name[:64], FileResponse(pictures.FOLDER / name, media_type="image/jpeg"), "image/jpeg")
 
 
+def chart(share_id: str, chart_position: int, request: Request, current_user: dict = Depends(get_current_user)):
+    from app.native import transfers
+    position = chart_position
+    with database() as conn:
+        share = access.received(conn, share_id, current_user)
+        row = next((row for row in access.charts_of(conn, share) if row['position'] == position), None)
+    if row is None:
+        fail(404, 'chart_not_found', 'This share has no such chart')
+    return transfers.answer(request, row['sha256'], row['size'], f'chart-{position + 1}.stitch-chart-transfer.json')
+
+
+def chart_preview(share_id: str, chart_position: int, request: Request, current_user: dict = Depends(get_current_user)):
+    position = chart_position
+    with database() as conn:
+        share = access.received(conn, share_id, current_user)
+        row = next((row for row in access.charts_of(conn, share) if row['position'] == position), None)
+    if row is None:
+        fail(404, 'chart_not_found', 'This share has no such chart')
+    if request.headers.get('if-none-match') == f'"{row["preview_sha256"]}"':
+        return _revalidated(request, row['preview_sha256'], b'', 'image/png')
+    data = revisions.read_asset({'sha256': row['preview_sha256'], 'size': row['preview_size']})
+    return _revalidated(request, row['preview_sha256'], data, 'image/png')
+
+
 def remove(share_id: str, current_user: dict = Depends(get_current_user)):
     """The person it is shared with does not want it any more. Its owner sees that it ended."""
     with database(write=True) as conn:

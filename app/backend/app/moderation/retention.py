@@ -31,6 +31,8 @@ def purge(conn, report_ids: list[str]) -> list[str]:
                      "subject_digest=NULL, purged_at=? WHERE id=? AND state='closed' AND purged_at IS NULL", (now(), report_id))
         # What hid or showed something because of this report: whether it is in force and when stay; the notes and who go.
         conn.execute("UPDATE social_holds SET lift_reason=NULL, lifted_by=NULL, created_by=NULL WHERE report_id=?", (report_id,))
+    from app.charts import stored as charts
+    hashes += charts.sweep(conn)
     return sorted(set(hashes))
 
 
