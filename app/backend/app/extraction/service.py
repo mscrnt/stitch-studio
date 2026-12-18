@@ -376,15 +376,16 @@ def _still_wanted(extraction_id: str) -> bool:
 
 _ROOT = Path(__file__).resolve().parents[2]   # the folder with the app package
 _CHECKS = threading.BoundedSemaphore(2)          # checks of stored results at the same time
+KEEPS_FOLDER = ("extract", "native_parse")       # the modes whose result is a file in the folder
 running_child: dict[str, int] = {}               # extraction id -> process id of the one that extracts it (for tests)
 
 
 def _child(request: dict, stop, seconds: float, progress=None, extraction_id: str | None = None) -> tuple[dict, Path | None]:
     """Runs child.py on one request and returns its last message, with the folder of its result (or None). stop(): True when
     it is no longer wanted. The whole process group ends when it is stopped or out of time; nothing of it is left running.
-    The folder is kept only for a finished extraction, whose caller then owns it and removes it; every other folder (a
-    check, a failure, a stop) is removed here."""
-    folder = Path(tempfile.mkdtemp(prefix="extraction-"))
+    The folder is kept only for a finished extraction or written draft, whose caller then owns it and removes it; every other
+    folder (a check, a failure, a stop) is removed here."""
+    folder = Path(tempfile.mkdtemp(prefix="native-" if request["mode"].startswith("native_") else "extraction-"))
     said_path = folder / "said"
     deadline = time.monotonic() + seconds
     message: dict = {"failure": "internal"}
@@ -416,7 +417,7 @@ def _child(request: dict, stop, seconds: float, progress=None, extraction_id: st
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
-    if "result" not in message or request["mode"] != "extract":
+    if "result" not in message or request["mode"] not in KEEPS_FOLDER:
         shutil.rmtree(folder, ignore_errors=True)
         return message, None
     return message, folder

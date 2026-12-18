@@ -96,3 +96,33 @@ button.iw-queue-item:not(.active) { background: none; }
 @media (min-width: 760px) {
   .extract-compare { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* Written-pattern drafts: the source beside what was read from it, problems that jump to their place, and the person's decisions. */
+.native-choice legend { margin-bottom: 4px; font-weight: 600; }
+.native-problems { display: grid; gap: 6px; margin: 6px 0 12px; padding: 0; list-style: none; }
+.native-problems li { padding: 8px 10px; border-left: 4px solid var(--danger, #9a3412); border-radius: var(--radius-sm); background: var(--bg-secondary); overflow-wrap: anywhere; }
+.native-problems li[data-severity="advisory"] { border-left-color: var(--border); }
+.native-link { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.native-source figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.native-source select { min-height: 44px; max-width: 100%; }
+.native-source mark { border-radius: 3px; background: var(--accent-muted, #fde68a); color: inherit; box-shadow: 0 0 0 2px var(--accent); }
+.native-sections, .native-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.native-sections h5 { margin: 6px 0 2px; font-size: 15px; overflow-wrap: anywhere; }
+.native-item { display: grid; gap: 4px; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.native-items li[data-selected] .native-item { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.native-items li[data-differs] .native-counts { color: var(--danger, #9a3412); font-weight: 600; }
+.native-items li[data-type="prose"] .native-item { border-style: dashed; }
+.native-item-kind { font-weight: 600; }
+.native-item-text { white-space: pre-wrap; }
+.native-counts { color: var(--text-secondary); font-size: 14px; }
+.native-item > .project-badge { justify-self: start; }
+.native-decide { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.native-decide h3 { margin: 0; }
+.native-form { display: grid; gap: 10px; }
+.native-form > .project-button { justify-self: start; min-height: 44px; }
+.native-form textarea { width: 100%; font: inherit; }
+.native-form small { overflow-wrap: anywhere; }
+.native-facts { display: grid; gap: 6px; margin: 0 0 12px; padding-left: 20px; }
+.native-conflict .project-button, .native-decisions .project-button { min-height: 44px; }
+.native-size select { min-height: 44px; }
+.native-outline { max-height: 75vh; overflow: auto; }

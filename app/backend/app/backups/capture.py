@@ -162,15 +162,23 @@ def _clean(conn) -> None:
 
     if extraction.ready(conn):   # since version 17: a restored copy never goes on with an extraction by itself
         extraction.interrupt(conn)
+    from app.native import stored as native
+
+    native.interrupt(conn)   # since version 18: nor reads a draft by itself
 
 
 def _forget_expired(conn) -> None:
-    """Since version 17: extraction results whose 30 days are over stay out of the copy, records and files alike."""
+    """Since version 17: extraction results whose 30 days are over stay out of the copy, records and files alike; since version 18
+    also written drafts."""
     from app.extraction import service as extraction
 
     if extraction.ready(conn):
         extraction.forget_expired(conn)
         conn.commit()
+    from app.native import stored as native
+
+    native.forget_expired(conn)   # since version 18: so do drafts after their 30 days; approved content always goes along
+    conn.commit()
 
 
 def take(run: dict, work: Path, final: Path) -> dict:

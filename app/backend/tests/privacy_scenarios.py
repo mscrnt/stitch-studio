@@ -83,6 +83,13 @@ class Privacy(Household):
             if ok(client.get(f"/api/extractions/{own['extraction_id']}"))["status"] == "complete":
                 break
             time.sleep(0.025)
+        # A written draft read from it: only the pattern's owner ever reaches it either.
+        own["native_draft_id"] = ok(client.post(f"{base}/native-drafts", json={"operation_id": new_id(), "extraction_id": own["extraction_id"],
+                                                                                "craft": "knitting", "language": "en", "terminology": "us"}))["id"]
+        for _ in range(400):
+            if ok(client.get(f"/api/native-drafts/{own['native_draft_id']}"))["status"] == "open":
+                break
+            time.sleep(0.025)
         base = f"/api/projects/{own['project_id']}"
         ok(client.put(f"{base}/notes", json={"base_revision": 0, "body": f"{word} thought"}))
         ok(self.count(own["project_id"], client=client))
@@ -173,6 +180,12 @@ class Privacy(Household):
             ("POST", "/api/social/follows/{request_id}"): {"json": {"decision": "approve"}},
             ("POST", "/api/extractions/{extraction_id}/cancel"): {"json": {"operation_id": new_id()}},
             ("POST", "/api/extractions/{extraction_id}/delete"): {"json": {"operation_id": new_id()}},
+            ("POST", "/api/native-drafts/{native_draft_id}/save"): {"json": {"operation_id": new_id(), "base_version": 1, "base_sha256": "0" * 64, "review": {
+                "settings": {"craft": "knitting", "language": "en", "terminology": "us"}, "corrections": [], "classifications": [], "pages": []}}},
+            ("POST", "/api/native-drafts/{native_draft_id}/approve"): {"json": {"operation_id": new_id(), "version": 1, "document_sha256": "0" * 64,
+                                                                               "source_revision_id": "x", "manifest_sha256": "0" * 64, "source_reviewed": True}},
+            ("POST", "/api/native-drafts/{native_draft_id}/cancel"): {"json": {"operation_id": new_id()}},
+            ("POST", "/api/native-drafts/{native_draft_id}/delete"): {"json": {"operation_id": new_id()}},
             ("PUT", "/api/shopping/{entry_id}"): {"json": {**need, "version": 1, "checked": False}}, ("POST", "/api/shopping/{entry_id}/receipts"): {"json": {**step, "item_id": self.has[name]["item_id"]}},
         }
         return known.get((method, path), {} if method in ("GET", "DELETE") else {"json": {}})
@@ -277,6 +290,8 @@ class Privacy(Household):
             "receiving into her lot": lambda ids: client.post(f"{entry}/receipts", json={"operation_id": new_id(), "quantity": "1", "item_id": ids["item_id"]}),
             "needing her lot": lambda ids: client.post(f"{project}/needs", json=step(item_id=ids["item_id"])),
             "one's need of her lot": lambda ids: client.put(f"{project}/needs/{own['need_id']}", json={**need, "version": 1, "item_id": ids["item_id"]}),
+            "a draft of her extraction": lambda ids: client.post(f"{recipe}/native-drafts", json={"operation_id": new_id(), "extraction_id": ids["extraction_id"],
+                                                                                                   "craft": "knitting", "language": "en", "terminology": "us"}),
         }
 
     def state(self) -> tuple:
@@ -319,7 +334,8 @@ class Privacy(Household):
     def test_everything_is_there_for_its_owner(self):
         """The same addresses work for the person they belong to. Otherwise a server that refuses everybody would pass."""
         missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}",
-                   "/pages/{number}/picture")   # these patterns have none (a text extraction has no page pictures); shared files: sharing_scenarios.py
+                   "/pages/{number}/picture", "/native")   # these patterns have none (a text extraction has no page pictures, no version has an
+        # approved written pattern); shared files: sharing_scenarios.py
         for name, client in self.people.items():
             own, word = {**self.has[name], "word": WORDS[name]}, WORDS[name]
             for method, route, names in self.routes():

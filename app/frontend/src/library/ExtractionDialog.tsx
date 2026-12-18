@@ -6,6 +6,7 @@ import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain, fileSize } from './api.ts';
+import NativeDraftDialog from './NativeDraftDialog.tsx';
 import {
   cancelExtraction, deleteExtraction, FINISHED, listExtractions, loadPages, loadSources, OPEN, ordered, pagePicture, PAGES_AT_ONCE,
   saveExtraction, saveVersion, startExtraction, type Extraction, type PageSlice, type SourcePage, type Sources,
@@ -19,7 +20,9 @@ type Choice = { revision: string; asset: string };
 
 /** Reads the text of one saved version of an owned pattern, without AI, and shows it beside the original pages. Online only:
  *  nothing of it is kept in this browser unless the person downloads it. */
-export default function ExtractionDialog({ recipe, onClose }: { recipe: { id: string; title: string }; onClose: () => void }) {
+export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
+  recipe: { id: string; title: string }; onClose: () => void; onOpenProject?: (id: string) => void;
+}) {
   const { t, language } = useApp();
   const [sources, setSources] = useState<Sources | null>(null);
   const [items, setItems] = useState<Extraction[] | null>(null);
@@ -29,6 +32,7 @@ export default function ExtractionDialog({ recipe, onClose }: { recipe: { id: st
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState('');
   const [reading, setReading] = useState<Extraction | null>(null);
+  const [drafting, setDrafting] = useState<Extraction | null>(null);
   const alive = useRef(true);
   // One id per action until it is answered, so that sending it again after a lost answer repeats it instead of doing it twice.
   const ops = useRef(new Map<string, string>());
@@ -81,10 +85,18 @@ export default function ExtractionDialog({ recipe, onClose }: { recipe: { id: st
   });
   const saveNow = () => act('version', async () => { await saveVersion(recipe.id); setChoice(null); });
 
+  if (drafting) {
+    return <NativeDraftDialog recipe={recipe} extraction={drafting} onClose={onClose} onOpenProject={onOpenProject}
+      onBack={() => setDrafting(null)} />;
+  }
+
   if (reading) {
     return (
       <FormDialog title={t('extractTitle')} t={t} wide error={error} onClose={onClose}
-        footer={<button type="button" className="project-button" onClick={() => setReading(null)}>{t('back')}</button>}>
+        footer={<>
+          <button type="button" className="project-button" onClick={() => setReading(null)}>{t('back')}</button>
+          <button type="button" className="project-button" onClick={() => setDrafting(reading)}>{t('nativeMake')}</button>
+        </>}>
         <ExtractionResult item={reading} language={language} t={t} onError={reason => setError(say(reason, t))} />
       </FormDialog>
     );
@@ -156,6 +168,8 @@ export default function ExtractionDialog({ recipe, onClose }: { recipe: { id: st
               )}
               <div className="extract-actions">
                 {item.has_result && <button type="button" className="project-button" onClick={() => setReading(item)}>{t('extractOpen')}</button>}
+                {item.has_result && FINISHED.includes(item.status) &&
+                  <button type="button" className="project-button" onClick={() => setDrafting(item)}>{t('nativeMake')}</button>}
                 {OPEN.includes(item.status) && !item.cancel_requested &&
                   <button type="button" className="project-button" onClick={() => void cancel(item)}>{t('extractCancel')}</button>}
                 {['failed', 'cancelled', 'interrupted'].includes(item.status) &&

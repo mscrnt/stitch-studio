@@ -1182,3 +1182,65 @@ ST-102 consent, metering and budget reservations precede any execution adapter.
 OCR component/model selection remains a later practical, licensed and tested
 choice. The accepted slice sequence is in RELEASE_PLAN; no P1/P2 engine, MCP,
 3D, voice or packaged iPhone work is pulled into this extraction slice.
+
+## ADR-030: source-linked written drafts and explicit native approval
+
+ST-101B builds on the completed ST-101A source extractor. It introduces the first
+strict production stitch-native/1 contract, bounded deterministic written-pattern
+parsing, source comparison/editing and explicit approval into a new immutable
+revision. It does not call a model, install OCR, interpret charts, provide the
+project native reader or change an existing project pin. ST-101C/D and ST-102
+remain separately required. The preflight schema and parser are illustrative,
+not an accepted implementation or completeness criterion.
+
+Every draft is bound to a validated immutable source manifest and source assets.
+Creation must obtain a still-available extraction belonging to the same active
+confirmed pattern owner. Retain a protected source snapshot independently of
+the extraction job's 30-day lifetime. A later extraction expiry/deletion must not
+break a retained draft or approved revision. Approved content carries portable
+hash-based source references; private ownership/job identifiers and storage paths
+must not become published attribution or source content.
+
+The document has a strict versioned shape, explicit sizes and terminology,
+source-linked sections, materials/gauge where stated, rows/round ranges, symbolic
+operations and nested repeats, and original unsupported passages. Every source
+interval is accounted for as represented, explicitly excluded non-instructional
+material, or unresolved. A single anchor does not establish region coverage.
+All size alternatives survive; missing alternatives, undefined terms, ambiguous
+repeat counts, inconsistent counts and unknown instructions remain visible.
+Count arithmetic is deterministic per size with consumed/produced semantics;
+unknown is never zero, and declared source counts are never silently repaired.
+
+Source uncertainty, omitted graphical instructions and crafting-critical unknowns
+block complete approval. Merely acknowledging a diagnostic cannot remove it.
+Source-linked deliberate human edits/reclassifications are versioned and checked
+again, with the original and reason retained. Uncertainty in a calculable count
+is distinct from a fully retained human-readable prose step: specify exactly
+which diagnostics are advisory and which prevent approval. Conversion approval
+means that the person reviewed this exact document, never physical Human Verified
+status, a new licence, Community approval or a promise that the pattern works.
+
+Draft edits, review decisions and approval bind server versions, source identity
+and document hashes; every mutation has an owner-scoped replay identity. Approval
+revalidates in its transaction, refuses stale state and stores an immutable native
+sidecar for a new pattern revision. An old source cannot silently receive today's
+files. Existing non-native fingerprints remain byte-compatible. New projects may
+choose the new revision explicitly; existing projects retain all pinned bytes,
+counts, notes, cues, positions and offline work. Current-library selection versus
+approval of an older source must have an explicit consistent design.
+
+Native sidecars live alongside revision assets rather than widening their CHECK
+with an unrelated rebuild. Source/native blob references participate in cleanup,
+personal export, backup, restore and retired-revision retention. Unapproved drafts
+are owner-only, online-only, bounded and expire with tombstones preventing replay
+resurrection. Approved content remains while its revision remains. Existing share
+and Community projections continue their declared PDF/image/text behavior in this
+slice; native reading and transfer through those projections must be explicitly
+handled in ST-101C/D before the final release can claim those capabilities.
+
+Parsing/validation use the supervised resource boundary established in ST-101A,
+or an equally bounded process; no unbounded repeat expansion or CPU-heavy work
+inside a database transaction. Draft and approved-content access re-check active
+membership, actual ownership or the existing pinned-project permission, library
+and Visit. Administrative roles grant no access to private drafts. Logs contain
+identifiers/outcome codes only. No prompts, source text or private filenames.

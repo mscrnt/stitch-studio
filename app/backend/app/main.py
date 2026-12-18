@@ -14,6 +14,7 @@ from app.community import catalog
 from app.community.routes import router as community_router
 from app.core.routes import router as core_router
 from app.extraction.routes import router as extraction_router
+from app.native.routes import router as native_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
 from app.sharing.routes import router as sharing_router
@@ -31,6 +32,7 @@ from app.ai import service as ai_service
 from app.backups import service as backups
 from app.catalog import service as product_catalog
 from app.extraction import service as extraction
+from app.native import service as native
 from app.db import upgrade
 from app.projects import revisions
 from app.recipes import importing, search
@@ -47,6 +49,7 @@ social_media.expire()
 retention.expire()
 product_catalog.expire()
 extraction.recover()
+native.recover()
 importing.recover()
 search.fill()
 backups.recover()
@@ -91,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(chatgpt_router, dependencies=only_visible)
     app.include_router(review_router, dependencies=only_visible)
     app.include_router(extraction_router, dependencies=only_visible)
+    app.include_router(native_router, dependencies=only_visible)
     app.include_router(yarns_router)
     app.include_router(inventory_router)
     app.include_router(catalog_router)

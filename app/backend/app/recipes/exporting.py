@@ -111,11 +111,24 @@ def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
         if not text and revisions.is_present(pdf) and (found := texts.read_pdf(pdf["path"]))["state"] == "text":
             text = {"content": found["content"], "format": "plain", "origin": "extracted", "language": "", "unreadable": found["unreadable"]}
     return {"id": recipe_id, "title": row["title"], "description": row["description"], "kind": row["file_type"],
-            "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")},
+            "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")}, "native": _native(conn, revision_id),
             "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **(_labels(conn, recipe_id) if own else {"categories": [], "tags": []}),
             "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
             "community": adoption.provenance(conn, recipe_id) if own else None, "shared_copy": copies.provenance(conn, recipe_id) if own else None,
             "remix": _remix(conn, recipe_id) if own else None}
+
+
+def _native(conn, revision_id: str) -> dict | None:
+    """The reviewed written pattern that approval stored beside this revision (since v0018), or None."""
+    from app.native import stored
+
+    if not stored.ready(conn):
+        return None
+    row = conn.execute("SELECT * FROM pattern_revision_native WHERE revision_id=?", (revision_id,)).fetchone()
+    if not row:
+        return None
+    return {"schema": "stitch-native", "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+            "source_revision_number": row["source_number"], "source_file_sha256": row["file_sha256"], "approved_at": row["approved_at"]}
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -391,6 +404,9 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
             data = words.encode("utf-8")
             add(role, path, {"filename": path, "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
             entries[-1] = (entries[-1][0], data)
+    if native := subject.get("native"):   # the approved written pattern, exactly as it was approved
+        add("native", "native/pattern.stitch-native.json", {"filename": "pattern.stitch-native.json", "media_type": "application/json",
+            "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
     pictured = project["photos"][::-1] if project else []   # the earliest first
     if project:
         project = {key: value for key, value in project.items() if key != "photos"}
@@ -404,10 +420,12 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
                     "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"],
                     "shared_copy": subject.get("shared_copy"), **({"remix": subject["remix"]} if subject.get("remix") else {})},
         "revision": subject["revision"],
+        **({"native": subject["native"]} if subject.get("native") else {}),
         "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
                  "content": text["content"] if text else None},
         "files": files, "project": project,
-        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []), *(["own_project_state_saved_on_the_server", "own_working_steps_and_project_bookmarks"] if project else []),
+        "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []),
+                     *(["approved_written_pattern"] if subject.get("native") else []), *(["own_project_state_saved_on_the_server", "own_working_steps_and_project_bookmarks"] if project else []),
                      *(["progress_photos" if with_files else "progress_photo_descriptions"] if pictured else [])],
         "excluded": [*EXCLUDED, *([] if text else ["text_not_available"]), *([] if project else ["project_state"]),
                      *([] if with_files else ["file_contents"])],

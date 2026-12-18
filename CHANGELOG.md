@@ -139,6 +139,29 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
   app. Cancelling ends it at once, whatever step it is at. A file over a limit fails with that reason; nothing is cut short.
 - `scripts/smoke_compose.py --suite extraction`, which can begin on an older image.
 
+### Written-pattern drafts from your own source text
+
+- **Make a written draft** on a finished extraction reads its text into sections, sizes, materials, set-up rows and rows or rounds with
+  their stitch counts, here on your server, without AI. It reads a declared part of English knitting and crochet (US and UK terms) and says
+  what it does not read: nothing is guessed, and every character of the source is either represented, left out for a stated reason, or still
+  to decide.
+- The draft shows the source beside what was read. Problems jump to their place in the source: a stitch count that does not add up for a
+  size, a size given no number where the instruction needs one (`4 (-, 8)`), a row number that comes again without a new part or cast-on,
+  a gap in the rows, a repeat that does not fit, a stitch whose meaning depends on US or UK terms, text that was not read, a page that
+  needs OCR, has pictures or an uncertain reading order. Every size keeps its own label and counts. Under a materials or gauge heading only
+  lines in a declared fact form count as materials or gauge; an instruction there is read as one, or stays to decide.
+- You decide with a reason: correct a statement (the original stays beside your correction), keep a passage as written text, leave it out
+  (header, decoration, photo caption, repeated text, not instructions), or decide about a page. A problem is never ticked away; only a
+  change of what causes it clears it. Saves from two windows never overwrite each other unseen.
+- **Approve** turns a draft with no problem left into a new version of the pattern, with exactly the files of the version it was read from
+  and the written pattern (`stitch-native/1`) beside them. The pattern as it is today, earlier versions and every project stay as they were;
+  a new project uses it only when you choose that version. Notes that remain, such as text kept as written, go with it. Approving does not
+  say that anyone has made the pattern.
+- Drafts are yours alone, also for administrators, and are kept 30 days after their last change. Deleting the extraction does not end a
+  draft; deleting the draft keeps the approved version. Pattern and project exports and the ZIP package carry the approved written pattern.
+  Backups keep drafts and approved versions; a restart or restore starts nothing by itself. Database version 18.
+- `scripts/smoke_compose.py --suite native`, which can begin on an older image.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

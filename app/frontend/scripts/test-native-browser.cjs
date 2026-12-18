@@ -1,0 +1,444 @@
+// Written-pattern drafts in a real browser: read a finished source text into a draft, find its problems beside the source,
+// correct a count and keep finishing prose as written with reasons, a lost answer, a save from another window, approve into a
+// new version, download it and start a project from it, a held body across an account switch, six languages on a phone in
+// light and dark, a recreated container and a restored library. Invented patterns only; no provider, OCR or model is involved.
+// Started by scripts/smoke_compose.py --suite native, which owns the disposable servers. "earlier" makes the accounts, the
+// pattern, a project and a finished extraction (on the older image when it upgrades), "before" does the work, "after" runs in
+// a recreated container and takes a backup, and "restored" runs in an empty volume that got that backup.
+//   node scripts/test-native-browser.cjs <earlier|before|after|restored> <container url> <unused> <output dir> <container name>
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { setUp, addMember, token } = require('./accounts.cjs');
+const { measure } = require('./measure-page.cjs');
+const { startProxy, database: query } = require('./proxy.cjs');
+
+const [phase, target, , output, container] = process.argv.slice(2);
+const owner = { username: 'native-owner', password: 'disposable-smoke-password' };
+const ana = { username: 'ana', password: 'disposable-ana-password' };
+const ben = { username: 'ben', password: 'disposable-ben-password' };
+const LANGUAGES = ['en', 'de', 'es', 'fr', 'hu', 'no'];
+const SIZES = { desktop: { width: 1280, height: 860 }, tablet: { width: 820, height: 1180 }, phone: { width: 390, height: 844 }, narrow: { width: 320, height: 640 } };
+const factsFile = path.join(output, 'facts.json');
+const steps = [], problems = [], heard = new Map();
+const facts = phase === 'earlier' ? {} : JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+const proxy = startProxy(target);
+// The invented pullover of the backend tests: six sizes, a count that is wrong for XL only, and finishing prose.
+// Text under a metadata heading that is no fact, and a size with no number to cast on (ST-101B review R1, R2).
+const COWL = '# Invented Pebble Cowl\n\nSizes: S (M, L)\n\n## Gauge\n20 sts and 28 rows to 10 cm.\nShape the top as for the hat, reversing the shaping.\n\n'
+  + '## Cowl\nCast on 80 (-, 120) sts.\nRow 1: knit.\n';
+const KNIT = fs.readFileSync(path.join(__dirname, '../../backend/tests/native_fixtures.py'), 'utf8').match(/^KNIT = """([\s\S]*?)"""/m)[1];
+const TITLE = 'Okapi pullover invented-private-title';
+facts.secrets = [TITLE, 'Invented Harbour Pullover', 'invented worsted'];
+let base = '';
+
+const sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+const database = (statement, ...values) => query(container, statement, ...values);
+const id = () => crypto.randomUUID();
+
+async function step(name, work) {
+  const started = Date.now();
+  let result, timer;
+  console.error(`step: ${name}`);
+  const limit = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('took over 2 minutes')), 120_000); });
+  try { result = await Promise.race([work(), limit]); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); } finally { clearTimeout(timer); }
+  steps.push({ name, ms: Date.now() - started, ...result });
+}
+async function poll(check, what, seconds = 20) {
+  let problem = '';
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(100)) {
+    try { const found = await check(); if (found) return found; } catch (error) { problem = ` (${error.message})`; }
+  }
+  return assert.fail(`waited in vain: ${what}${problem}`);
+}
+
+// ── Browser helpers ────────────────────────────────────────────────────────
+
+function watch(page) {
+  page.setDefaultTimeout(12_000);
+  heard.set(page, []);
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('dialog', box => { problems.push(`the browser's own ${box.type()}: ${box.message()}`); void box.dismiss(); });
+  page.on('console', message => { if (message.type() === 'error' && message.text().startsWith('App crashed:')) problems.push(message.text()); });
+  page.on('request', request => { const url = request.url(); if (/^https?:/.test(url) && ![base, target].some(own => url.startsWith(own))) problems.push(`external request: ${url}`); });
+  page.on('response', answer => {
+    const url = answer.url().slice(base.length);
+    if (!url.startsWith('/api/') || !/json|text/.test(answer.headers()['content-type'] ?? '')) return;
+    heard.get(page)?.push(answer.text().then(text => ({ url, text }), () => ({ url, text: '' })));
+  });
+}
+async function open(browser, who, size = 'desktop', colour = 'light') {
+  const small = size === 'phone' || size === 'narrow';
+  const context = await browser.newContext({ viewport: SIZES[size], isMobile: small, hasTouch: small, reducedMotion: 'reduce', colorScheme: colour, acceptDownloads: true });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(base);
+  if (who) await signIn(page, who);
+  return page;
+}
+async function signIn(page, who) {
+  await page.locator('.login-page #username').fill(who.username);
+  await page.locator('.login-page #password').fill(who.password);
+  await page.locator('.login-btn').click();
+  await page.locator('.app-shell').waitFor();
+}
+const shot = async (page, name) => { await page.waitForTimeout(200); await page.screenshot({ path: path.join(output, `native-${name}.png`), animations: 'disabled' }); };
+const send = async (page, method, url, data, extra = {}) => page.request.fetch(target + url, { method, ...(data === undefined ? {} : { data }), ...extra, headers: await token(page.context()) });
+async function api(page, method, url, data, extra) {
+  const answer = await send(page, method, url, data, extra);
+  assert(answer.ok(), `${method} ${url}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+}
+async function refused(page, method, url, status, code, data) {
+  const answer = await send(page, method, url, data);
+  assert.equal(answer.status(), status, `${method} ${url}: ${await answer.text()}`);
+  if (code) assert.equal((await answer.json()).detail.code, code, `${method} ${url}`);
+}
+const myId = async page => (await api(page, 'GET', '/api/auth/me')).id;
+const text = page => page.evaluate(() => `${document.body.innerText}\n${[...document.querySelectorAll('input,textarea,[aria-label],[title]')].map(item => [item.value, item.getAttribute('aria-label'), item.title].join(' ')).join('\n')}`);
+async function nothingOf(page, words, label) {
+  const shown = (await text(page)).toLowerCase();
+  const answers = await Promise.all(heard.get(page).splice(0));
+  for (const word of words) {
+    assert(!shown.includes(word.toLowerCase()), `${label}: the page shows "${word}"`);
+    for (const { url, text: body } of answers) assert(!body.toLowerCase().includes(word.toLowerCase()), `${label}: ${url} tells "${word}"`);
+  }
+}
+async function measured(page, label) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
+  const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture')
+    .flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
+  assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
+  const missing = (await page.locator('body').innerText()).match(/\b(native|extract)[A-Z_]\w+/);
+  assert.equal(missing, null, `${label}: a text is missing`);
+}
+async function looks(page, language, theme = 'light') { await api(page, 'PUT', '/api/auth/settings', { theme, language, currency: 'EUR', colour_theme: 'studio' }); }
+async function pattern(page, me, recipe) {
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value),
+    [`knitting_app_resume_v1_${me}`, JSON.stringify({ activeView: 'recipes', recipeId: recipe, initialViewMode: 'original', unsent: true, updatedAt: Date.now() })]);
+  await page.reload();
+  await page.locator('.viewer').waitFor();
+}
+const dialog = page => page.locator('.project-dialog[role=dialog]:not([inert])').last();
+const submit = page => dialog(page).locator('footer button[type=submit]');
+/** The drafts of the extraction that Ana made earlier: the source text dialog, then "Make a written draft". */
+async function drafts(page) {
+  const direct = page.locator('.viewer-action-btn:has(svg.lucide-scan-text):visible');
+  if (await direct.count()) await direct.first().click();
+  else {
+    await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
+    await page.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-scan-text)').click();
+  }
+  const row = dialog(page).locator(`.extract-jobs li[data-status=complete]`).first();
+  await row.locator('.extract-actions button').nth(1).click();
+  await dialog(page).locator('.native-choice').waitFor();
+  return dialog(page);
+}
+const draftRow = page => dialog(page).locator('.native-drafts li');
+/** Rows that drafting and approving must leave as they are. Approving adds a revision on purpose, and a project is started from it. */
+const unrelated = () => JSON.stringify(['inventory_items', 'recipe_text_versions', 'pattern_search', 'recipes', 'extraction_jobs']
+  .map(name => database(`SELECT * FROM ${name} ORDER BY rowid`)));
+const sha = data => crypto.createHash('sha256').update(data).digest('hex');
+
+// ── The accounts, the pattern, a project and an extraction, on the version before when it upgrades ──
+
+async function earlier(browser) {
+  const admin = await open(browser);
+  await step('an owner, two members; Ana with a text pattern, a project on it and a finished extraction of its text', async () => {
+    await setUp(admin, owner);
+    await admin.locator('.login-btn').click();
+    await admin.locator('.app-shell').waitFor();
+    for (const who of [ana, ben]) await addMember(admin, target, who);
+    const page = await open(browser, ana);
+    const waiting = await api(page, 'POST', '/api/import/text', { text: KNIT, title: TITLE, format: 'markdown' });
+    facts.recipe = (await api(page, 'POST', `/api/import/confirm/${waiting.recipe_id}`, { title: TITLE })).recipe_id;
+    await api(page, 'POST', `/api/recipes/${facts.recipe}/revisions`);
+    const revision = (await api(page, 'GET', `/api/recipes/${facts.recipe}/extraction-sources`)).revisions[0];
+    facts.revision = revision.id;
+    facts.project = (await api(page, 'POST', '/api/projects', { recipe_id: facts.recipe, name: 'Before drafts', status: 'active', creation_key: id() })).id;
+    const made = await api(page, 'POST', `/api/recipes/${facts.recipe}/extractions`,
+      { operation_id: id(), revision_id: revision.id, asset_id: revision.files.find(file => file.kind === 'text').asset_id });
+    await poll(async () => (await api(page, 'GET', `/api/extractions/${made.id}`)).status === 'complete', 'the extraction', 60);
+    facts.extraction = made.id;
+    const second = await api(page, 'POST', '/api/import/text', { text: COWL, title: 'Invented Pebble Cowl', format: 'markdown' });
+    facts.cowl = (await api(page, 'POST', `/api/import/confirm/${second.recipe_id}`, { title: 'Invented Pebble Cowl' })).recipe_id;
+    await api(page, 'POST', `/api/recipes/${facts.cowl}/revisions`);
+    const cowl = (await api(page, 'GET', `/api/recipes/${facts.cowl}/extraction-sources`)).revisions[0];
+    const read = await api(page, 'POST', `/api/recipes/${facts.cowl}/extractions`,
+      { operation_id: id(), revision_id: cowl.id, asset_id: cowl.files.find(file => file.kind === 'text').asset_id });
+    await poll(async () => (await api(page, 'GET', `/api/extractions/${read.id}`)).status === 'complete', 'the second extraction', 60);
+    await page.context().close();
+  });
+}
+
+// ── The new version ────────────────────────────────────────────────────────
+
+async function before(browser) {
+  const page = await open(browser, ana), other = await open(browser, ben), admin = await open(browser, owner);
+  facts.users = { ana: await myId(page), ben: await myId(other) };
+
+  await step('an upgraded library has no drafts; guests, other members and administrators reach nothing', async () => {
+    assert.deepEqual(database('SELECT (SELECT COUNT(*) FROM native_drafts), (SELECT COUNT(*) FROM pattern_revision_native)')[0], [0, 0]);
+    facts.unrelated = unrelated();
+    facts.pinned = database('SELECT revision_id FROM project_sessions WHERE id=?', facts.project)[0][0];
+    const guest = await browser.newContext();
+    for (const url of [`/api/recipes/${facts.recipe}/native-drafts`, `/api/native-drafts/${id()}`])
+      assert.equal((await guest.request.get(target + url)).status(), 401, url);
+    await guest.close();
+    for (const who of [other, admin]) {
+      await refused(who, 'GET', `/api/recipes/${facts.recipe}/native-drafts`, 404, 'pattern_not_found');
+      await refused(who, 'POST', `/api/recipes/${facts.recipe}/native-drafts`, 404, 'pattern_not_found',
+        { operation_id: id(), extraction_id: facts.extraction, craft: 'knitting', language: 'en', terminology: 'unknown' });
+    }
+  });
+
+  await step('Ana reads her extraction into a knitting draft, and an answer lost on the way makes one draft', async () => {
+    await pattern(page, facts.users.ana, facts.recipe);
+    const box = await drafts(page);
+    await box.getByLabel('Knitting').check();
+    const lost = proxy.lose(entry => entry.method === 'POST' && entry.url.endsWith('/native-drafts'), 9);
+    await submit(page).click();
+    await box.locator('.stash-dialog-error').waitFor();
+    lost.times = 0;
+    await submit(page).click();
+    await draftRow(page).first().waitFor();
+    const rows = database('SELECT id FROM native_drafts WHERE recipe_id=?', facts.recipe);
+    assert.equal(rows.length, 1, 'one draft although the request went twice');
+    facts.draft = rows[0][0];
+    await poll(async () => (await draftRow(page).first().getAttribute('data-status')) === 'open', 'the draft is read', 60);
+    await draftRow(page).first().getByText(/Version 1 · 2 to resolve/).waitFor();
+    await shot(page, 'list');
+  });
+
+  await step('its problems jump to the source; XL is counted 101 where the pattern says 100', async () => {
+    await draftRow(page).first().getByRole('button', { name: 'Review' }).click();
+    const box = dialog(page);
+    await box.locator('.extract-label', { hasText: 'not approved' }).waitFor();
+    const problem = box.locator('.native-problems li[data-code=count_mismatch] button');
+    assert.equal(await problem.innerText(), 'The pattern says 100 stitches; counting gives 101. (XL)');
+    await problem.click();
+    await box.locator('.native-source mark', { hasText: 'Row 7' }).waitFor();
+    assert.equal(await box.locator('.native-items li[data-selected]').count(), 1);
+    assert.equal(await box.locator('.native-size select option:checked').innerText(), 'XL', 'the problem chose its size');
+    await box.locator('.native-items li[data-selected][data-differs]').getByText('pattern says 100 · counted 101').waitFor();
+    await box.locator('.native-items li[data-type=meta]', { hasText: 'Yarn' }).first().waitFor();
+    await box.locator('.native-size select').selectOption({ label: 'M' });
+    assert.equal(await box.locator('.native-items li[data-selected][data-differs]').count(), 0, 'M is right');
+    assert(await box.getByRole('button', { name: 'Approve…' }).isDisabled(), 'nothing is approved with a problem left');
+    await shot(page, 'review');
+  });
+
+  await step('a correction with its reason, finishing kept as written with a note, then a save from another window', async () => {
+    const box = dialog(page);
+    const corrected = box.getByLabel('Corrected text');
+    assert.equal(await corrected.inputValue(), 'Row 7: k1, [k2tog, k2] 3 times, k to end (69 (77, 85, 93, 100, 109) sts).');
+    await corrected.fill('Row 7: k1, [k2tog, k2] 3 times, k to end (69 (77, 85, 93, 101, 109) sts).');
+    await box.getByLabel('Why').fill('XL by arithmetic');
+    await box.getByRole('button', { name: 'Use this correction' }).click();
+    await box.locator('.native-problems li[data-code=unresolved_text] button').click();
+    await box.locator('.native-source mark', { hasText: 'Sew the side seams' }).waitFor();
+    await box.getByLabel('Note').fill('finishing as written');
+    await box.getByRole('button', { name: 'Keep as written text' }).click();
+    await box.locator('.native-decisions li').nth(1).waitFor();
+    // Another window saves first, at the same version.
+    const read = await api(page, 'GET', `/api/native-drafts/${facts.draft}/document`);
+    const review = { ...read.document.review, pages: [{ id: 'w1', page: 1, decision: 'order_reviewed', note: 'checked in the other window' }] };
+    await api(page, 'POST', `/api/native-drafts/${facts.draft}/save`, { operation_id: id(), base_version: 1, base_sha256: read.document_sha256, review });
+    await submit(page).click();
+    await box.locator('.native-conflict', { hasText: 'version 2' }).waitFor();
+    await box.getByRole('button', { name: 'Load it and keep my decisions' }).click();
+    await box.locator('.native-decisions li').nth(2).waitFor();
+    await submit(page).click();
+    await box.getByText('Version 3 · 0 to resolve · 1 notes').waitFor();
+    const versions = database('SELECT version, origin, blocking FROM native_draft_versions WHERE draft_id=? ORDER BY version', facts.draft);
+    assert.deepEqual(versions, [[1, 'parsed', 2], [2, 'edited', 2], [3, 'edited', 0]]);
+    await shot(page, 'decided');
+  });
+
+  await step('approving makes a new version with the same files; the earlier project keeps its own', async () => {
+    const box = dialog(page);
+    await box.getByRole('button', { name: 'Approve…' }).click();
+    await dialog(page).getByText('Approving says you checked the text').waitFor();
+    await dialog(page).getByText('Kept as written; not counted.').waitFor();
+    await submit(page).click();
+    await dialog(page).getByText(/Saved as version \d+ of this pattern, from version 1\./).waitFor();
+    const [row] = database('SELECT r.id, r.number, n.native_sha256, n.source_number FROM pattern_revisions r JOIN pattern_revision_native n ON n.revision_id=r.id WHERE r.recipe_id=?', facts.recipe);
+    facts.approved = { id: row[0], number: row[1], sha: row[2] };
+    assert.equal(row[3], 1);
+    assert.deepEqual(database('SELECT role, sha256 FROM pattern_revision_assets WHERE revision_id=? ORDER BY role, position', row[0]),
+      database('SELECT role, sha256 FROM pattern_revision_assets WHERE revision_id=? ORDER BY role, position', facts.revision));
+    assert.equal(database('SELECT revision_id FROM project_sessions WHERE id=?', facts.project)[0][0], facts.pinned);
+    const [file] = await Promise.all([page.waitForEvent('download'), dialog(page).getByRole('button', { name: 'Download written pattern' }).click()]);
+    const data = fs.readFileSync(await file.path());
+    assert.equal(sha(data), facts.approved.sha);
+    const written = JSON.parse(data.toString('utf8'));
+    assert.deepEqual([written.schema, written.version, written.summary.approvable, written.summary.blocking], ['stitch-native', 1, true, 0]);
+    assert(!data.toString('utf8').includes(facts.recipe), 'no private id in the portable file');
+    for (const who of [other, admin]) await refused(who, 'GET', `/api/recipes/${facts.recipe}/revisions/${row[0]}/native`, 404, 'pattern_not_found');
+    await shot(page, 'approved');
+  });
+
+  await step('a project started from it uses that version, and its export carries the written pattern', async () => {
+    await dialog(page).getByRole('button', { name: 'Start a project from it' }).click();
+    const chosen = dialog(page).locator('select');
+    assert.equal(await chosen.inputValue(), facts.approved.id);
+    assert.match(await chosen.locator('option:checked').innerText(), /written pattern from version 1/);
+    await submit(page).click();
+    const project = await poll(() => database('SELECT id FROM project_sessions WHERE recipe_id=? AND revision_id=?', facts.recipe, facts.approved.id)[0], 'the new project');
+    facts.started = project[0];
+    const answer = await send(page, 'GET', `/api/projects/${facts.started}/native`);
+    assert.equal(answer.headers()['cache-control'], 'private, no-store');
+    assert.equal(sha(await answer.body()), facts.approved.sha);
+    const exported = await api(page, 'GET', `/api/projects/${facts.started}/export?format=json`);
+    assert.equal(exported.native.sha256, facts.approved.sha);
+    assert(exported.included.includes('approved_written_pattern'));
+    await refused(page, 'GET', `/api/projects/${facts.project}/native`, 404, 'native_not_found');
+  });
+
+  await step('a body held across an account switch is never shown to the next person', async () => {
+    await pattern(page, facts.users.ana, facts.recipe);
+    await drafts(page);
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    proxy.rules.push({ match: entry => entry.method === 'GET' && entry.url.startsWith(`/api/native-drafts/${facts.draft}/document`), times: 1, hold: held });
+    await draftRow(page).first().getByRole('button', { name: 'Review' }).click();
+    await poll(() => proxy.log.some(entry => entry.url.startsWith(`/api/native-drafts/${facts.draft}/document`)), 'the document was asked for');
+    await page.context().clearCookies();
+    await page.goto(base);
+    await signIn(page, ben);
+    heard.get(page).splice(0);
+    release();
+    await sleep(800);
+    await nothingOf(page, facts.secrets, 'Ben after Ana');
+    await refused(page, 'GET', `/api/native-drafts/${facts.draft}`, 404, 'native_draft_not_found');
+    await page.context().close();
+  });
+
+  await step('six languages on a phone, light and dark, and 320 pixels wide', async () => {
+    for (const [index, language] of LANGUAGES.entries()) {
+      const colour = index % 2 ? 'dark' : 'light';
+      const phone = await open(browser, ana, index === LANGUAGES.length - 1 ? 'narrow' : 'phone', colour);
+      await looks(phone, language, colour);
+      await pattern(phone, facts.users.ana, facts.recipe);
+      await drafts(phone);
+      await draftRow(phone).first().waitFor();
+      await measured(phone, `${language} drafts`);
+      await draftRow(phone).first().locator('.extract-actions button').first().click();
+      await dialog(phone).locator('.native-outline').waitFor();
+      await dialog(phone).locator('.native-items li').nth(3).click();
+      await measured(phone, `${language} review`);
+      if (index < 2) await shot(phone, `${language}-${colour}`);
+      await looks(phone, 'en');
+      await phone.context().close();
+    }
+    const tablet = await open(browser, ana, 'tablet', 'dark');
+    await pattern(tablet, facts.users.ana, facts.recipe);
+    await drafts(tablet);
+    await draftRow(tablet).first().locator('.extract-actions button').first().click();
+    await dialog(tablet).locator('.native-outline').waitFor();
+    await measured(tablet, 'tablet review');
+    await tablet.context().close();
+  });
+
+  await step('a gauge heading keeps its fact but not an instruction, and a size with no number blocks until corrected', async () => {
+    const cowl = await open(browser, ana);
+    await pattern(cowl, facts.users.ana, facts.cowl);
+    const box = await drafts(cowl);
+    await box.getByLabel('Knitting').check();
+    await submit(cowl).click();
+    await poll(async () => (await draftRow(cowl).first().getAttribute('data-status')) === 'open', 'the cowl draft is read', 60);
+    await draftRow(cowl).first().getByText(/Version 1 · 2 to resolve/).waitFor();
+    await draftRow(cowl).first().getByRole('button', { name: 'Review' }).click();
+    const review = dialog(cowl);
+    await review.locator('.native-outline').waitFor();
+    const missing = review.locator('.native-problems li[data-code=size_value_missing] button');
+    assert.equal(await missing.innerText(), 'Gives no number for this size. (M)');
+    await missing.click();
+    await review.locator('.native-source mark', { hasText: 'Cast on 80 (-, 120) sts' }).waitFor();
+    assert.equal(await review.locator('.native-size select option:checked').innerText(), 'M', 'the problem chose its size');
+    assert(await review.getByRole('button', { name: 'Approve…' }).isDisabled());
+    await review.getByLabel('Corrected text').fill('Cast on 80 (100, 120) sts.');
+    await review.getByLabel('Why').fill('M from the schematic');
+    await review.getByRole('button', { name: 'Use this correction' }).click();
+    await review.locator('.native-problems li[data-code=unresolved_text] button').click();
+    await review.locator('.native-source mark', { hasText: 'Shape the top as for the hat' }).waitFor();
+    assert.equal(await review.locator('.native-items li[data-type=meta]').count(), 1, 'only the gauge is a fact');
+    await review.getByLabel('Note').fill('shaping as written');
+    await review.getByRole('button', { name: 'Keep as written text' }).click();
+    await review.locator('.native-decisions li').nth(1).waitFor();
+    await shot(cowl, 'metadata-and-sizes');
+    await submit(cowl).click();
+    await review.getByText('Version 2 · 0 to resolve · 1 notes').waitFor();
+    assert.deepEqual(database('SELECT v.version, v.blocking FROM native_draft_versions v JOIN native_drafts d ON d.id=v.draft_id WHERE d.recipe_id=? ORDER BY v.version', facts.cowl),
+      [[1, 2], [2, 0]]);
+    await cowl.context().close();
+  });
+
+  await step('nothing else changed: no stock, text, search, pattern or extraction row', async () => {
+    assert.equal(unrelated(), facts.unrelated);
+  });
+}
+
+// ── After the container was recreated, and again after a restore ───────────
+
+async function same(page) {
+  await step('the draft and the approved version are as they were, and nothing runs by itself', async () => {
+    const seen = await api(page, 'GET', `/api/native-drafts/${facts.draft}`);
+    assert.deepEqual([seen.status, seen.version, seen.blocking, seen.approved_revision_id], ['approved', 3, 0, facts.approved.id]);
+    const answer = await send(page, 'GET', `/api/recipes/${facts.recipe}/revisions/${facts.approved.id}/native`);
+    assert.equal(sha(await answer.body()), facts.approved.sha);
+    const listed = await api(page, 'GET', `/api/recipes/${facts.recipe}/revisions`);
+    assert.equal(listed.revisions.find(item => item.id === facts.approved.id).native.source_number, 1);
+    assert.deepEqual(database("SELECT COUNT(*) FROM native_drafts WHERE status IN ('queued','running')")[0], [0]);
+  });
+}
+
+async function after(browser) {
+  const page = await open(browser, ana), admin = await open(browser, owner);
+  await same(page);
+  await step('a backup with the draft, its versions and the approved written pattern', async () => {
+    const known = (await api(admin, 'GET', '/api/admin/backups')).runs.length;
+    await api(admin, 'POST', '/api/admin/backups', {});
+    const newest = await poll(async () => { const { runs } = await api(admin, 'GET', '/api/admin/backups'); return runs.length > known && runs[0].status === 'succeeded' && runs[0]; }, 'the backup', 90);
+    const file = await admin.request.get(`${target}/api/admin/backups/${newest.id}/download`);
+    assert.equal(file.status(), 200);
+    fs.writeFileSync(path.join(output, 'native-backup.zip'), await file.body());
+  });
+}
+
+async function restored(browser) {
+  const page = await open(browser, ana, 'phone');
+  await same(page);
+  await step('the restored library opens the approved draft on a phone', async () => {
+    await pattern(page, await myId(page), facts.recipe);
+    await drafts(page);
+    await draftRow(page).first().locator('.extract-actions button').first().click();
+    await dialog(page).locator('.native-outline').waitFor();
+    await measured(page, 'restored phone');
+  });
+}
+
+(async () => {
+  fs.mkdirSync(output, { recursive: true });
+  await new Promise(resolve => { proxy.server.listen(phase === 'earlier' ? 0 : facts.port, '127.0.0.1', resolve); });
+  if (phase === 'earlier') facts.port = proxy.server.address().port;
+  base = `http://127.0.0.1:${proxy.server.address().port}`;
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream=device-count=0'] });
+  try {
+    await { earlier, before, after, restored }[phase](browser);
+    if (phase !== 'restored') fs.writeFileSync(factsFile, JSON.stringify(facts));
+    assert.deepEqual(problems, []);
+    console.log(JSON.stringify({ phase, steps }));
+  } catch (error) {
+    if (problems.length) console.error(problems.join('\n'));
+    const open = [...heard.keys()].filter(page => !page.isClosed());
+    await Promise.all(open.map((page, index) => page.screenshot({ path: path.join(output, `failure-${phase}-${index}.png`), timeout: 5_000 }).catch(() => undefined)));
+    throw error;
+  } finally {
+    await browser.close();
+    proxy.server.closeAllConnections();
+    proxy.server.close();
+  }
+})().catch(error => { console.error(error); process.exit(1); });

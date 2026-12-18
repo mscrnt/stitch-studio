@@ -441,19 +441,28 @@ _REVISIONS = """SELECT r.id, r.number, r.title, r.origin, r.captured_at,
     FROM pattern_revisions r """
 
 
+def _with_native(conn, row) -> dict:
+    """A revision that approval made says so: which version it was read from, and when it was approved (since v0018)."""
+    from app.native import stored
+
+    found = conn.execute("SELECT source_number, approved_at, advisory FROM pattern_revision_native WHERE revision_id=?",
+                         (row["id"],)).fetchone() if stored.ready(conn) else None
+    return {**dict(row), "native": dict(found) if found else None}
+
+
 def list_revisions(recipe_id: str, current_user: dict = Depends(get_current_user)):
     """Saved revisions, newest first, and which one matches the pattern right now."""
     with SOURCE_LOCK, database() as conn:
         _require_pattern(conn, recipe_id, current_user)
         current = revisions.current_revision(conn, revisions.read_source(conn, recipe_id))
         rows = conn.execute(_REVISIONS + "WHERE r.recipe_id=? ORDER BY number DESC", (recipe_id,)).fetchall()
-        return {"current_revision_id": current, "revisions": [dict(row) for row in rows]}
+        return {"current_revision_id": current, "revisions": [_with_native(conn, row) for row in rows]}
 
 
 def capture_revision(recipe_id: str, current_user: dict = Depends(get_current_user)):
     def save(conn, source):
         row = conn.execute(_REVISIONS + "WHERE r.id=?", (revisions.record(conn, source, user_id=current_user["id"]),)).fetchone()
-        return dict(row)
+        return _with_native(conn, row)
     return _capture(recipe_id, current_user, save)
 
 

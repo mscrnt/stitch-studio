@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.catalog import copies
+from app.native import stored as native_stored
 from app.core.webdata import load_json
 from app.db import upgrade
 
@@ -105,6 +106,8 @@ def references(conn) -> dict[str, str]:
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_jobs'").fetchone():   # since version 17
         for [sha] in conn.execute("SELECT DISTINCT result_sha256 FROM extraction_jobs WHERE result_sha256 IS NOT NULL"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    for sha in sorted(native_stored.references(conn)):   # since version 18: drafts, their sources and approved written patterns
+        needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]
     for recipe, kind, order in conn.execute("SELECT id, file_type, image_order FROM recipes"):

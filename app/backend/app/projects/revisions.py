@@ -218,6 +218,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     from app.extraction import service as extraction
 
     hashes.update(extraction.pattern_gone(conn, recipe_id))   # its source extractions go now, and a running one stops
+    from app.native import service as native
+
+    hashes.update(native.pattern_gone(conn, recipe_id))   # so do its written drafts; approved content stays with a revision that stays
     # Shares of it end, and a copy that was made from a share can be asked for again.
     conn.execute("UPDATE shares SET state='ended', ended_by='source', ended_at=? WHERE recipe_id=? AND state='active'", (now(), recipe_id))
     conn.execute("UPDATE share_requests SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
@@ -252,6 +255,8 @@ def forget_deleted_pattern(conn, recipe_id: str) -> list[str]:
 
 def discard_unused(conn, hashes: list[str]) -> None:
     """Delete files that nothing uses any more, and what was read from them. Hold SOURCE_LOCK, after commit."""
+    from app.native import stored as native   # drafts and approved written patterns (since v0018)
+
     for sha256 in hashes:
         if not conn.execute("SELECT 1 FROM pattern_revision_assets WHERE sha256=? UNION SELECT 1 FROM pattern_originals "
                             "WHERE sha256=? UNION SELECT 1 FROM pattern_search WHERE pdf_sha256=? UNION SELECT 1 FROM project_photos "
@@ -264,7 +269,8 @@ def discard_unused(conn, hashes: list[str]) -> None:
                 and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_imports'").fetchone()
                          and conn.execute("SELECT 1 FROM catalog_imports WHERE upload_sha256=?", (sha256,)).fetchone()) \
                 and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_jobs'").fetchone()
-                         and conn.execute("SELECT 1 FROM extraction_jobs WHERE result_sha256=?", (sha256,)).fetchone()):
+                         and conn.execute("SELECT 1 FROM extraction_jobs WHERE result_sha256=?", (sha256,)).fetchone()) \
+                and not native.in_use(conn, sha256):
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
     conn.commit()

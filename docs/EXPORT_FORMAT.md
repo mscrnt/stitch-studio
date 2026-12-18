@@ -44,7 +44,8 @@ print(all(hashlib.sha256(z.read(f['path'])).hexdigest() == f['sha256'] for f in 
 | `text.state` | Where the text comes from: `original`, `website`, `edited`, `extracted` (read from a PDF) or `generated` (by AI recognition). With `none` (a scan), `pending` (not read yet) or `failed` there is no text, and `content` is `null` |
 | `text.format` | `plain`, `gfm-v1` (Markdown) or `legacy` (Markdown from an earlier version) |
 | `text.unreadable_characters` | Letters whose meaning the PDF does not give |
-| `files[]` | `role` (`original`, `edited_image`, `text`, `terms` or `progress_photo`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
+| `native` | Only for a version with an approved written pattern: `schema`, `version`, `sha256`, `size`, `advisory` (notes that remain), `source_revision_number` (the version it was read from), `source_file_sha256` and `approved_at`. The file itself is `native/pattern.stitch-native.json` in a ZIP, and `included` names `approved_written_pattern` |
+| `files[]` | `role` (`original`, `edited_image`, `text`, `terms`, `native` or `progress_photo`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
 | `files[]` of an original | Also `origin` (`upload`, `paste`, `website`, or `found` for files from before originals were recorded), `source_url` and `added_at` |
 | `files[]` of a progress photo | Also `caption`, `taken_on` (a date, or empty) and `added_at`. The picture as the app stores it, without the place where it was taken |
 | `project` | The project below, or `null` |
@@ -128,6 +129,29 @@ it is shown or downloaded. A new field means a new version.
 | `regions[]` | `id`, `kind` (`body`, `heading`, `header_candidate`, `footer_candidate`, `page_number_candidate`, `margin`, `blank`), `lines`, `text`, its `sha256` and `length`. PDF: also `bbox`, and a `reason` for candidates and margin text. Text: also `start` and `end`, those of its first and last line. Every line is in exactly one region |
 | `decoded_sha256` | Text only: SHA-256 of the decoded text, which the lines rebuild exactly |
 | `original_order`, `proposed_order` | The lines in the order of the tool, and the regions in the proposed reading order. Where the order is uncertain, both follow the tool |
+
+## Written patterns
+
+A written-pattern draft and an approved written pattern are one JSON document, `schema` `"stitch-native"` and `version` `1`. **Download
+draft (JSON)** gives `<pattern> - draft <D> (v<N>).stitch-native.json`, which is not approved; **Download written pattern** and the
+version's download give `<pattern> - v<N>.stitch-native.json` of an approved version. Both are yours alone. The document is portable: it
+holds the text it was read from and hashes, never the ids of your library, accounts or files.
+
+Version 1 is exact, like `stitch-source/1`: each object has its fields and no others, and the whole document is checked again before it is
+stored, shown, downloaded or approved, by reading it again from its source and review and comparing byte for byte. A new field means a new
+version.
+
+| Field | Meaning |
+|---|---|
+| `conventions` | Offsets count Unicode code points, `[start, end)` within one source region and never before a combining mark; quantities are `{"n"}` for every size or `{"per_size"}` with one entry per size label, `null` where the source gives none; "N more times" works a repeat N + 1 times; a turning chain counts only where the text says so |
+| `source` | The source that was read: `kind`, `media_type`, `file_sha256`, `file_size`, `manifest_sha256`, `extractor_version`, `pages` (number, status, pictures), `regions` (id, kind, page, the exact `text`, its `sha256` and `length`), `other_files` of the version (role, media type and hash only) and `provenance` |
+| `settings` | `craft` (`knitting` or `crochet`), `language` (`en`), `terminology` (`us`, `uk` or `unknown`) and where the terms came from |
+| `sizes` | Whether sizes were declared, and every label in order |
+| `sections[]` | Headed parts, each with `items`: `sizes`, `meta` (materials, yarn, needles, hook, gauge, notions, terms; per size where given), `setup` (cast on, chain, magic ring), `row` (rows or rounds, a range and side, its clauses, the count the pattern states and the count computed for each size), `ref` (repeat rows: `rows` names the `from`, `to` and `unit` it works again, `row` or `round`, as the pattern says) and `prose`. A line under a materials, yarn, needles, hook, gauge or notions heading without a label of its own is metadata only in a complete form: for gauge, `<n> sts [and <n> rows]` (or `<n> rows`), an optional `=`, `to`, `over`, `per` or `in`, a measure in cm, mm or inches with an optional second measure in brackets, then optionally `square`, `on <n> mm needles` or `hook`, `[worked] in <stitch pattern>` and `after blocking`; for the others, a line made only of quantities, units and a declared list of material words (yarn and fibre, needle, hook, marker, holder, button, stuffing and similar) that names at least one of them. Anything else the subset does not read stays `prose`, unresolved until a person decides; a label (`Gauge: ...`) or a correction makes it metadata. Clauses are stitches, repeats (`times` or `more_times`) and `unknown` text. Every node has its `source` spans |
+| `review` | The person's decisions: `corrections` (target statement, its hash, the new text and a reason), `classifications` (a passage kept as `prose`, or `excluded` with one of `page_furniture`, `decoration`, `photo_caption`, `duplicate_text`, `not_instructions`, and a note) and `pages` (`order_reviewed`, `not_instructions`, `graphics_decorative`, `graphics_photo`, with a note). A corrected row keeps the author's `stated` count and adds `corrected_stated` |
+| `accounting[]` | Every character of every region, once: `represented` by a node, `excluded` with a reason (whitespace, punctuation or a decision), or `unresolved` |
+| `diagnostics[]` | `id`, `code`, `severity`, and where it applies (`node`, `size`, `page`) with `values`. `blocking` ones prevent approval, for example `size_value_missing` where an instruction gives no number for one size (`4 (-, 8)`) or `row_overlap` where a row number comes again without a new part or cast-on; `advisory` ones (an unknown count, text kept as written, an unstated turning chain, other files of the version, text left out) stay with an approved pattern |
+| `summary` | Counts of blocking and advisory diagnostics, of characters by disposition, and `approvable` |
 
 ## Your product suggestions
 

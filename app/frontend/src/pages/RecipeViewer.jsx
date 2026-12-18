@@ -1346,7 +1346,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           onOpen={made => { setRemixing(false); onOpenRecipe?.(made); }} />
       )}
       {offering && <SubmitDialog recipe={recipeId} title={recipe.title} onClose={() => setOffering(false)} />}
-      {extractOpen && <ExtractionDialog recipe={recipe} onClose={() => setExtractOpen(false)} />}
+      {extractOpen && <ExtractionDialog recipe={recipe} onClose={() => setExtractOpen(false)} onOpenProject={onOpenProject} />}
       {historyOpen && !exporting && (
         <HistoryDialog recipe={recipe} onClose={() => setHistoryOpen(false)}
           onExport={revision => setExporting({ recipe: recipeId, revision: revision.id, hasText: !!revision.has_text || recipe.file_type === 'pdf' && hasText })} />

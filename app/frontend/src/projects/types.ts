@@ -113,4 +113,8 @@ export interface Project extends ProjectBase {
   earlier_progress: boolean;
 }
 
-export interface RevisionSummary { id: string; number: number; title: string; origin: string; captured_at: string; has_text: boolean | number }
+export interface RevisionSummary {
+  id: string; number: number; title: string; origin: string; captured_at: string; has_text: boolean | number;
+  /** An approved written pattern, read from the files of version source_number. */
+  native?: { source_number: number; approved_at: string; advisory: number } | null;
+}

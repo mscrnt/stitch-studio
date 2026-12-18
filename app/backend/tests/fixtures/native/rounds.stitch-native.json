@@ -1,0 +1,704 @@
+{
+ "accounting": [
+  {
+   "disposition": "represented",
+   "end": 17,
+   "node": "section:p1r1:0",
+   "region": "p1r1",
+   "start": 0
+  },
+  {
+   "disposition": "represented",
+   "end": 9,
+   "node": "meta:p1r3:0",
+   "region": "p1r3",
+   "start": 0
+  },
+  {
+   "disposition": "excluded",
+   "end": 10,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 9
+  },
+  {
+   "disposition": "represented",
+   "end": 21,
+   "node": "setup:p1r3:10",
+   "region": "p1r3",
+   "start": 10
+  },
+  {
+   "disposition": "excluded",
+   "end": 22,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 21
+  },
+  {
+   "disposition": "represented",
+   "end": 28,
+   "node": "row:p1r3:22",
+   "region": "p1r3",
+   "start": 22
+  },
+  {
+   "disposition": "excluded",
+   "end": 29,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 28
+  },
+  {
+   "disposition": "represented",
+   "end": 47,
+   "node": "op:p1r3:29",
+   "region": "p1r3",
+   "start": 29
+  },
+  {
+   "disposition": "excluded",
+   "end": 48,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 47
+  },
+  {
+   "disposition": "represented",
+   "end": 56,
+   "node": "row:p1r3:22",
+   "region": "p1r3",
+   "start": 48
+  },
+  {
+   "disposition": "excluded",
+   "end": 57,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 56
+  },
+  {
+   "disposition": "represented",
+   "end": 63,
+   "node": "row:p1r3:57",
+   "region": "p1r3",
+   "start": 57
+  },
+  {
+   "disposition": "excluded",
+   "end": 64,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 63
+  },
+  {
+   "disposition": "represented",
+   "end": 85,
+   "node": "op:p1r3:64",
+   "region": "p1r3",
+   "start": 64
+  },
+  {
+   "disposition": "excluded",
+   "end": 86,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 85
+  },
+  {
+   "disposition": "represented",
+   "end": 95,
+   "node": "row:p1r3:57",
+   "region": "p1r3",
+   "start": 86
+  },
+  {
+   "disposition": "excluded",
+   "end": 96,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 95
+  },
+  {
+   "disposition": "represented",
+   "end": 102,
+   "node": "row:p1r3:96",
+   "region": "p1r3",
+   "start": 96
+  },
+  {
+   "disposition": "excluded",
+   "end": 103,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 102
+  },
+  {
+   "disposition": "represented",
+   "end": 104,
+   "node": "repeat:p1r3:103",
+   "region": "p1r3",
+   "start": 103
+  },
+  {
+   "disposition": "represented",
+   "end": 106,
+   "node": "op:p1r3:104",
+   "region": "p1r3",
+   "start": 104
+  },
+  {
+   "disposition": "excluded",
+   "end": 108,
+   "reason": "punctuation",
+   "region": "p1r3",
+   "start": 106
+  },
+  {
+   "disposition": "represented",
+   "end": 111,
+   "node": "op:p1r3:108",
+   "region": "p1r3",
+   "start": 108
+  },
+  {
+   "disposition": "represented",
+   "end": 116,
+   "node": "repeat:p1r3:103",
+   "region": "p1r3",
+   "start": 111
+  },
+  {
+   "disposition": "excluded",
+   "end": 117,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 116
+  },
+  {
+   "disposition": "represented",
+   "end": 126,
+   "node": "row:p1r3:96",
+   "region": "p1r3",
+   "start": 117
+  },
+  {
+   "disposition": "excluded",
+   "end": 127,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 126
+  },
+  {
+   "disposition": "represented",
+   "end": 133,
+   "node": "row:p1r3:127",
+   "region": "p1r3",
+   "start": 127
+  },
+  {
+   "disposition": "excluded",
+   "end": 134,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 133
+  },
+  {
+   "disposition": "represented",
+   "end": 135,
+   "node": "repeat:p1r3:134",
+   "region": "p1r3",
+   "start": 134
+  },
+  {
+   "disposition": "represented",
+   "end": 148,
+   "node": "op:p1r3:135",
+   "region": "p1r3",
+   "start": 135
+  },
+  {
+   "disposition": "excluded",
+   "end": 150,
+   "reason": "punctuation",
+   "region": "p1r3",
+   "start": 148
+  },
+  {
+   "disposition": "represented",
+   "end": 151,
+   "node": "repeat:p1r3:150",
+   "region": "p1r3",
+   "start": 150
+  },
+  {
+   "disposition": "represented",
+   "end": 165,
+   "node": "op:p1r3:151",
+   "region": "p1r3",
+   "start": 151
+  },
+  {
+   "disposition": "represented",
+   "end": 174,
+   "node": "repeat:p1r3:150",
+   "region": "p1r3",
+   "start": 165
+  },
+  {
+   "disposition": "represented",
+   "end": 183,
+   "node": "repeat:p1r3:134",
+   "region": "p1r3",
+   "start": 174
+  },
+  {
+   "disposition": "excluded",
+   "end": 185,
+   "reason": "punctuation",
+   "region": "p1r3",
+   "start": 183
+  },
+  {
+   "disposition": "represented",
+   "end": 205,
+   "node": "op:p1r3:185",
+   "region": "p1r3",
+   "start": 185
+  },
+  {
+   "disposition": "excluded",
+   "end": 206,
+   "reason": "whitespace",
+   "region": "p1r3",
+   "start": 205
+  },
+  {
+   "disposition": "represented",
+   "end": 215,
+   "node": "row:p1r3:127",
+   "region": "p1r3",
+   "start": 206
+  }
+ ],
+ "conventions": {
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "offsets": "unicode_code_points",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "region_order": "the proposed reading order of the source manifest",
+  "scope": "only the selected source file; other files of the pattern are not converted",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so"
+ },
+ "diagnostics": [],
+ "review": {
+  "classifications": [],
+  "corrections": [],
+  "pages": [],
+  "settings": {
+   "craft": "crochet",
+   "language": "en",
+   "terminology": "unknown"
+  }
+ },
+ "schema": "stitch-native",
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "items": [
+    {
+     "field": "terminology",
+     "id": "meta:p1r3:0",
+     "per_size": null,
+     "source": [
+      [
+       0,
+       9
+      ]
+     ],
+     "text": "US terms.",
+     "type": "meta"
+    },
+    {
+     "clauses": [],
+     "computed": [
+      0
+     ],
+     "count": {
+      "n": 0
+     },
+     "id": "setup:p1r3:10",
+     "method": "magic_ring",
+     "source": [
+      [
+       10,
+       21
+      ]
+     ],
+     "stated": null,
+     "type": "setup"
+    },
+    {
+     "clauses": [
+      {
+       "id": "op:p1r3:29",
+       "n": {
+        "n": 6
+       },
+       "name": "sc",
+       "ring": true,
+       "source": [
+        [
+         29,
+         47
+        ]
+       ],
+       "stitch": "sc",
+       "type": "op"
+      }
+     ],
+     "computed": [
+      6
+     ],
+     "from": 1,
+     "id": "row:p1r3:22",
+     "side": null,
+     "source": [
+      [
+       22,
+       28
+      ],
+      [
+       48,
+       56
+      ]
+     ],
+     "stated": {
+      "n": 6
+     },
+     "to": 1,
+     "type": "row",
+     "unit": "round"
+    },
+    {
+     "clauses": [
+      {
+       "id": "op:p1r3:64",
+       "n": "to_end",
+       "name": "inc",
+       "source": [
+        [
+         64,
+         85
+        ]
+       ],
+       "stitch": "inc",
+       "type": "op"
+      }
+     ],
+     "computed": [
+      12
+     ],
+     "from": 2,
+     "id": "row:p1r3:57",
+     "side": null,
+     "source": [
+      [
+       57,
+       63
+      ],
+      [
+       86,
+       95
+      ]
+     ],
+     "stated": {
+      "n": 12
+     },
+     "to": 2,
+     "type": "row",
+     "unit": "round"
+    },
+    {
+     "clauses": [
+      {
+       "body": [
+        {
+         "id": "op:p1r3:104",
+         "n": {
+          "n": 1
+         },
+         "name": "sc",
+         "source": [
+          [
+           104,
+           106
+          ]
+         ],
+         "stitch": "sc",
+         "type": "op"
+        },
+        {
+         "id": "op:p1r3:108",
+         "n": {
+          "n": 1
+         },
+         "name": "inc",
+         "source": [
+          [
+           108,
+           111
+          ]
+         ],
+         "stitch": "inc",
+         "type": "op"
+        }
+       ],
+       "count": {
+        "n": 6
+       },
+       "id": "repeat:p1r3:103",
+       "last": null,
+       "mode": "times",
+       "source": [
+        [
+         103,
+         104
+        ],
+        [
+         111,
+         116
+        ]
+       ],
+       "type": "repeat"
+      }
+     ],
+     "computed": [
+      18
+     ],
+     "from": 3,
+     "id": "row:p1r3:96",
+     "side": null,
+     "source": [
+      [
+       96,
+       102
+      ],
+      [
+       117,
+       126
+      ]
+     ],
+     "stated": {
+      "n": 18
+     },
+     "to": 3,
+     "type": "row",
+     "unit": "round"
+    },
+    {
+     "clauses": [
+      {
+       "body": [
+        {
+         "id": "op:p1r3:135",
+         "n": {
+          "n": 1
+         },
+         "name": "sc",
+         "source": [
+          [
+           135,
+           148
+          ]
+         ],
+         "stitch": "sc",
+         "type": "op"
+        },
+        {
+         "body": [
+          {
+           "id": "op:p1r3:151",
+           "n": {
+            "n": 1
+           },
+           "name": "inc",
+           "source": [
+            [
+             151,
+             165
+            ]
+           ],
+           "stitch": "inc",
+           "type": "op"
+          }
+         ],
+         "count": {
+          "n": 2
+         },
+         "id": "repeat:p1r3:150",
+         "last": null,
+         "mode": "times",
+         "source": [
+          [
+           150,
+           151
+          ],
+          [
+           165,
+           174
+          ]
+         ],
+         "type": "repeat"
+        }
+       ],
+       "count": {
+        "n": 3
+       },
+       "id": "repeat:p1r3:134",
+       "last": null,
+       "mode": "times",
+       "source": [
+        [
+         134,
+         135
+        ],
+        [
+         174,
+         183
+        ]
+       ],
+       "type": "repeat"
+      },
+      {
+       "id": "op:p1r3:185",
+       "n": "to_end",
+       "name": "sc",
+       "source": [
+        [
+         185,
+         205
+        ]
+       ],
+       "stitch": "sc",
+       "type": "op"
+      }
+     ],
+     "computed": [
+      24
+     ],
+     "from": 4,
+     "id": "row:p1r3:127",
+     "side": null,
+     "source": [
+      [
+       127,
+       133
+      ],
+      [
+       206,
+       215
+      ]
+     ],
+     "stated": {
+      "n": 24
+     },
+     "to": 4,
+     "type": "row",
+     "unit": "round"
+    }
+   ],
+   "source": [
+    [
+     0,
+     17
+    ]
+   ],
+   "title": "Invented Pebble"
+  }
+ ],
+ "settings": {
+  "craft": "crochet",
+  "language": "en",
+  "terminology": "us",
+  "terminology_declared": [
+   "us"
+  ],
+  "terminology_from": "source"
+ },
+ "sizes": {
+  "declared": false,
+  "item": null,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ]
+ },
+ "source": {
+  "extractor_version": "1.0",
+  "file_sha256": "8709539afd3664b7e6869ca5876f32f5597e02c7fc82a9368e868b289f70f55c",
+  "file_size": 235,
+  "kind": "text",
+  "manifest_sha256": "e3d2b9be2968cbcccb8bd20cbec5ea590f556986ec28653b6696496a86611b07",
+  "media_type": "text/markdown",
+  "other_files": [],
+  "pages": [
+   {
+    "graphics": false,
+    "number": 1,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3"
+    ],
+    "status": "ordered"
+   }
+  ],
+  "provenance": {
+   "origin": "upload"
+  },
+  "regions": [
+   {
+    "id": "p1r1",
+    "kind": "heading",
+    "length": 17,
+    "page": 1,
+    "sha256": "3f9ea7203b6d03f4487fa70b8bb5dca2eb220398e5f4b5302459b4a072edf794",
+    "text": "# Invented Pebble"
+   },
+   {
+    "id": "p1r2",
+    "kind": "blank",
+    "length": 0,
+    "page": 1,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "text": ""
+   },
+   {
+    "id": "p1r3",
+    "kind": "body",
+    "length": 215,
+    "page": 1,
+    "sha256": "9b14e1e00879a072248fca8d36fcba337f8a776847c11e60adc21e6ddf16d92e",
+    "text": "US terms.\nMagic ring.\nRnd 1: 6 sc in magic ring (6 sts).\nRnd 2: inc in each st around (12 sts).\nRnd 3: (sc, inc) x 6 (18 sts).\nRnd 4: [sc in next st, [inc in next st] 2 times] 3 times, sc in each st around (24 sts)."
+   }
+  ],
+  "scope": "selected_file",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1"
+ },
+ "summary": {
+  "advisory": 0,
+  "approvable": true,
+  "blocking": 0,
+  "characters": {
+   "excluded": 19,
+   "represented": 213,
+   "total": 232,
+   "unresolved": 0
+  }
+ },
+ "version": 1
+}

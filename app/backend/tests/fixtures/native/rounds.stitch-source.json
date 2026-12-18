@@ -1,0 +1,194 @@
+{
+ "conventions": {
+  "bbox": "[x0, y0, x1, y1] with 0 <= x0 <= x1 <= width and 0 <= y0 <= y1 <= height",
+  "offsets": "unicode_code_points",
+  "origin": "top left of the page as it is displayed, after its rotation",
+  "pages": "numbered from 1 in the order of the file; in a text file a form feed starts the next page",
+  "pdf_line_text": "the words of a line joined by one space; the PDF's own spacing is not kept",
+  "text_lines": "exact text without its line ending; eol is the ending (\\n, \\r\\n, \\r or empty)",
+  "units": "PDF points (1/72 inch)"
+ },
+ "counts": {
+  "characters": 232,
+  "lines": 8,
+  "needs_ocr_pages": 0,
+  "pages": 1,
+  "regions": 3,
+  "uncertain_pages": 0,
+  "words": 0
+ },
+ "created_at": "2026-12-18T00:00:00+00:00",
+ "decoded_sha256": "8709539afd3664b7e6869ca5876f32f5597e02c7fc82a9368e868b289f70f55c",
+ "diagnostics": [],
+ "extraction_id": "extraction-1",
+ "extractor": {
+  "name": "stitch-studio-source",
+  "settings": {
+   "bom": "removed",
+   "encoding": "utf-8",
+   "limits": [
+    4000000,
+    200000,
+    500
+   ],
+   "line_endings": [
+    "\r\n",
+    "\n",
+    "\r"
+   ],
+   "markdown_headings": "atx",
+   "page_break": "form_feed"
+  },
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "tools": {},
+  "version": "1.0"
+ },
+ "kind": "text",
+ "pages": [
+  {
+   "diagnostics": [],
+   "kind": "text",
+   "layout": "text",
+   "lines": [
+    {
+     "end": 17,
+     "eol": "\n",
+     "id": "p1l1",
+     "number": 1,
+     "start": 0,
+     "text": "# Invented Pebble"
+    },
+    {
+     "end": 18,
+     "eol": "\n",
+     "id": "p1l2",
+     "number": 2,
+     "start": 18,
+     "text": ""
+    },
+    {
+     "end": 28,
+     "eol": "\n",
+     "id": "p1l3",
+     "number": 3,
+     "start": 19,
+     "text": "US terms."
+    },
+    {
+     "end": 40,
+     "eol": "\n",
+     "id": "p1l4",
+     "number": 4,
+     "start": 29,
+     "text": "Magic ring."
+    },
+    {
+     "end": 75,
+     "eol": "\n",
+     "id": "p1l5",
+     "number": 5,
+     "start": 41,
+     "text": "Rnd 1: 6 sc in magic ring (6 sts)."
+    },
+    {
+     "end": 114,
+     "eol": "\n",
+     "id": "p1l6",
+     "number": 6,
+     "start": 76,
+     "text": "Rnd 2: inc in each st around (12 sts)."
+    },
+    {
+     "end": 145,
+     "eol": "\n",
+     "id": "p1l7",
+     "number": 7,
+     "start": 115,
+     "text": "Rnd 3: (sc, inc) x 6 (18 sts)."
+    },
+    {
+     "end": 234,
+     "eol": "\n",
+     "id": "p1l8",
+     "number": 8,
+     "start": 146,
+     "text": "Rnd 4: [sc in next st, [inc in next st] 2 times] 3 times, sc in each st around (24 sts)."
+    }
+   ],
+   "number": 1,
+   "original_order": [
+    "p1l1",
+    "p1l2",
+    "p1l3",
+    "p1l4",
+    "p1l5",
+    "p1l6",
+    "p1l7",
+    "p1l8"
+   ],
+   "proposed_order": [
+    "p1r1",
+    "p1r2",
+    "p1r3"
+   ],
+   "regions": [
+    {
+     "end": 17,
+     "id": "p1r1",
+     "kind": "heading",
+     "length": 17,
+     "lines": [
+      "p1l1"
+     ],
+     "sha256": "3f9ea7203b6d03f4487fa70b8bb5dca2eb220398e5f4b5302459b4a072edf794",
+     "start": 0,
+     "text": "# Invented Pebble"
+    },
+    {
+     "end": 18,
+     "id": "p1r2",
+     "kind": "blank",
+     "length": 0,
+     "lines": [
+      "p1l2"
+     ],
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "start": 18,
+     "text": ""
+    },
+    {
+     "end": 234,
+     "id": "p1r3",
+     "kind": "body",
+     "length": 215,
+     "lines": [
+      "p1l3",
+      "p1l4",
+      "p1l5",
+      "p1l6",
+      "p1l7",
+      "p1l8"
+     ],
+     "sha256": "9b14e1e00879a072248fca8d36fcba337f8a776847c11e60adc21e6ddf16d92e",
+     "start": 19,
+     "text": "US terms.\nMagic ring.\nRnd 1: 6 sc in magic ring (6 sts).\nRnd 2: inc in each st around (12 sts).\nRnd 3: (sc, inc) x 6 (18 sts).\nRnd 4: [sc in next st, [inc in next st] 2 times] 3 times, sc in each st around (24 sts)."
+    }
+   ],
+   "status": "ordered"
+  }
+ ],
+ "schema": "stitch-source",
+ "source": {
+  "asset_id": "asset-1",
+  "filename": "invented.md",
+  "media_type": "text/markdown",
+  "recipe_id": "recipe-1",
+  "revision_id": "revision-1",
+  "revision_number": 1,
+  "role": "source",
+  "sha256": "8709539afd3664b7e6869ca5876f32f5597e02c7fc82a9368e868b289f70f55c",
+  "size": 235
+ },
+ "status": "complete",
+ "version": 1
+}

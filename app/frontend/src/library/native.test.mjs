@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { countFor, fresh, marked, nodes, outline, rebase, sha256, spansOf, statementOf, withEntry, withoutEntry } from './nativeReview.ts';
+import { sliceCodePoints } from './sourceText.ts';
+
+const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
+const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
+const rounds = read('rounds.stitch-native.json');
+
+test('spans count code points like the server', () => {
+  for (const item of read('offsets.json')) {
+    assert.equal(Array.from(item.text).slice(item.start, item.end).join(''), item.expected);
+    assert.equal(sliceCodePoints(item.text, item.start, item.end), item.expected);
+  }
+  assert.deepEqual(marked('a🧶b c', [[1, 3]]), [{ text: 'a', marked: false }, { text: '🧶b', marked: true }, { text: ' c', marked: false }]);
+});
+
+test('hashes of region text match the server', async () => {
+  for (const region of rounds.source.regions) assert.equal(await sha256(region.text), region.sha256, region.id);
+});
+
+test('the statement of each top-level node starts at its id and holds all its spans', () => {
+  assert.equal(statementOf(rounds, 'row:p1r3:22').text, 'Rnd 1: 6 sc in magic ring (6 sts).');
+  assert.equal(statementOf(rounds, 'row:p1r3:22').target, 'p1r3:22');
+  for (const { node } of outline(rounds)) {
+    const found = statementOf(rounds, node.id);
+    assert.ok(found, node.id);
+    for (const [region, spans] of spansOf(node)) {
+      assert.equal(region, found.region.id);
+      for (const [a, b] of spans) assert.ok(a >= found.start && b <= found.end, `${node.id} ${a}-${b}`);
+    }
+  }
+  assert.equal(statementOf(rounds, 'section:0'), null);
+});
+
+test('nested nodes are found with the top-level node they belong to', () => {
+  const index = nodes(rounds);
+  assert.equal(index.get('op:p1r3:104').top.id, 'row:p1r3:96');
+  assert.equal(countFor({ n: 6 }, 3), 6);
+  assert.equal(countFor({ per_size: [1, null] }, 1), null);
+  assert.equal(countFor(null, 0), null);
+});
+
+test('decisions replace earlier ones about the same thing, and survive a conflict where nobody else decided', () => {
+  const base = { settings: rounds.review.settings, corrections: [], classifications: [], pages: [] };
+  const mine = withEntry(withEntry(base, { kind: 'pages', entry: { id: 'e1', page: 1, decision: 'order_reviewed', note: 'a' } }),
+    { kind: 'classifications', entry: { id: 'e2', target: 'prose:p1r2:0', target_sha256: '0'.repeat(64), as: 'prose', reason: null, note: 'kept' } });
+  assert.equal(withEntry(mine, { kind: 'pages', entry: { id: 'e3', page: 1, decision: 'order_reviewed', note: 'b' } }).pages.length, 1);
+  assert.equal(withoutEntry(mine, 'pages', 'e1').pages.length, 0);
+  const theirs = withEntry(base, { kind: 'classifications', entry: { id: 'e1', target: 'prose:p1r2:0', target_sha256: '0'.repeat(64), as: 'excluded', reason: 'decoration', note: 'x' } });
+  const { review, dropped } = rebase(theirs, base, mine);
+  assert.equal(dropped, 1);   // both windows decided about the same passage: the newer one stays
+  assert.deepEqual(review.classifications, theirs.classifications);
+  assert.equal(review.pages.length, 1);
+  assert.notEqual(review.pages[0].id, 'e1');   // ids stay unique
+  assert.equal(fresh(review, 'e9'), 'e9');
+});

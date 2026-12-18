@@ -1,0 +1,583 @@
+"""Written-pattern drafts (ADR-030, ST-101B): the stitch-native/1 contract and its negative cases, the declared written
+subset, the per-size checks and the review rules on invented patterns; the drafts, approval, replay, privacy and cleanup in
+a fresh process; and the upgrade from version 17.
+
+Pure tests need nothing but Python; the PDF ones need Poppler and reportlab, which the app's image has."""
+import copy
+import hashlib
+import json
+import tempfile
+import time
+import unittest
+import unicodedata
+from pathlib import Path
+
+import extraction_fixtures as fx
+import native_fixtures as nf
+from app.extraction import extract, manifest
+from app.native import checks, document, grammar
+from test_extraction import RELEASED as RELEASED_16
+from test_projects import BACKEND, NEWEST, PRELUDE, StorageCase
+
+RELEASED = {**RELEASED_16, "v0017_extraction": "aa5984dd25885881426602d21da7438d30154841df5446a582fbd9317d55589b"}
+NEW = ("native_drafts", "native_draft_versions", "native_requests", "pattern_revision_native")
+EXAMPLES = BACKEND / "tests" / "fixtures" / "native"
+
+
+def derived(text: str, craft="knitting", terms="unknown", review=None, **info):
+    source = nf.manifest_of(text)
+    known = nf.info_of(source, **info)
+    made = document.derive(source, known, review or document.empty_review(craft, "en", terms))
+    document.validate(made, source, known)
+    return made, source, known
+
+
+def items(made: dict, kind: str | None = None) -> list[dict]:
+    return [item for section in made["sections"] for item in section["items"] if kind is None or item["type"] == kind]
+
+
+def codes(made: dict, severity: str | None = None) -> list[str]:
+    return [d["code"] for d in made["diagnostics"] if severity is None or d["severity"] == severity]
+
+
+def node(made: dict, node_id: str) -> dict:
+    stack = [item for section in made["sections"] for item in section["items"]]
+    while stack:
+        item = stack.pop()
+        if item["id"] == node_id:
+            return item
+        stack += item.get("clauses", []) + item.get("body", [])
+    raise KeyError(node_id)
+
+
+def statement(made: dict, node_id: str) -> tuple[str, str]:
+    """The statement id and original text of a row, setup or prose item, as the grammar cuts it."""
+    _kind, region, start = node_id.split(":")
+    found = next(r for r in made["source"]["regions"] if r["id"] == region)
+    a, b = next((a, b) for a, b in grammar.statements(found["text"], found["kind"]) if a == int(start))
+    return f"{region}:{a}", found["text"][a:b]
+
+
+def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, change, code: str):
+    forged = copy.deepcopy(made)
+    change(forged)
+    with case.assertRaises(document.Invalid) as raised:
+        document.validate(forged, source, known)
+    case.assertEqual(raised.exception.code, code, raised.exception.path)
+
+
+class Contract(unittest.TestCase):
+    """stitch-native/1 is exact: what derive() makes validates, and nothing else does."""
+
+    def test_every_fixture_makes_a_valid_deterministic_document(self):
+        for name in ("KNIT", "CROCHET_UK", "CROCHET_UNDECLARED", "ROUNDS", "PROBLEMS", "UNICODE"):
+            craft = "crochet" if name in ("CROCHET_UK", "CROCHET_UNDECLARED", "ROUNDS") else "knitting"
+            made, source, known = derived(getattr(nf, name), craft)
+            again = document.derive(source, known, made["review"])
+            self.assertEqual(document.encode(again), document.encode(made), name)
+            text = json.dumps(made)
+            for private in ("recipe-1", "revision-1", "asset-1", "extraction-1", "invented.md"):   # ids and names stay in the private envelope
+                self.assertNotIn(private, text, name)
+
+    def test_the_shipped_examples_hold(self):
+        source = json.loads((EXAMPLES / "rounds.stitch-source.json").read_text(encoding="utf-8"))
+        known = json.loads((EXAMPLES / "rounds.info.json").read_text(encoding="utf-8"))
+        valid = json.loads((EXAMPLES / "rounds.stitch-native.json").read_text(encoding="utf-8"))
+        document.validate(valid, source, known)
+        self.assertTrue(valid["summary"]["approvable"])
+        for case in json.loads((EXAMPLES / "invalid.json").read_text(encoding="utf-8")):
+            forged = copy.deepcopy(valid)
+            target = forged
+            *path, last = case["pointer"]
+            for step in path:
+                target = target[step]
+            if case.get("delete"):
+                del target[last]
+            else:
+                target[last] = case["value"]
+            with self.assertRaises(document.Invalid, msg=case["name"]) as raised:
+                document.validate(forged, source, known)
+            self.assertEqual(raised.exception.code, case["code"], case["name"])
+
+    def test_unknown_or_malformed_fields_are_refused_everywhere(self):
+        made, source, known = derived(nf.KNIT)   # with diagnostics, so that leaving one out is a change
+        self.assertTrue(made["diagnostics"])
+        op = next(c for item in items(made, "row") for c in item["clauses"] if c["type"] == "op")
+        row = items(made, "row")[0]
+        cases = {
+            "extra top-level field": (lambda d: d.__setitem__("chart", {}), "schema_invalid"),
+            "extra field in an op": (lambda d: node(d, op["id"]).__setitem__("program", "x"), "schema_invalid"),
+            "a boolean for a number": (lambda d: node(d, row["id"]).__setitem__("from", True), "schema_invalid"),
+            "a float count": (lambda d: node(d, row["id"]).__setitem__("stated", {"n": 6.0}), "schema_invalid"),
+            "an unknown stitch": (lambda d: node(d, op["id"]).__setitem__("stitch", "magic"), "schema_invalid"),
+            "an unknown disposition": (lambda d: d["accounting"][0].__setitem__("disposition", "maybe"), "schema_invalid"),
+            "another schema": (lambda d: d.__setitem__("version", 2), "schema_invalid"),
+            "changed conventions": (lambda d: d["conventions"].__setitem__("offsets", "utf16"), "schema_invalid"),
+            "a diagnostic left out": (lambda d: d.__setitem__("diagnostics", []), "derived_mismatch"),
+            "a changed count": (lambda d: node(d, row["id"]).__setitem__("computed", [7] * 6), "derived_mismatch"),
+            "a greener summary": (lambda d: d["summary"].update(blocking=0, approvable=True), "derived_mismatch"),
+            "a review entry with an extra field": (lambda d: d["review"]["settings"].__setitem__("model", "x"), "schema_invalid"),
+        }
+        for name, (change, code) in cases.items():
+            with self.subTest(name):
+                invalid(self, made, source, known, change, code)
+
+    def test_every_character_of_every_region_is_accounted_for_once(self):
+        made, source, known = derived(nf.KNIT)
+        for region in made["source"]["regions"]:
+            entries = [e for e in made["accounting"] if e["region"] == region["id"]]
+            self.assertEqual(sum(e["end"] - e["start"] for e in entries), region["length"], region["id"])
+            self.assertEqual([(a["end"], b["start"]) for a, b in zip(entries, entries[1:])], [(a["end"], a["end"]) for a in entries[:-1]])
+        totals = made["summary"]["characters"]
+        self.assertEqual(totals["total"], sum(r["length"] for r in made["source"]["regions"]))
+
+    def test_forged_coverage_is_refused(self):
+        made, source, known = derived(nf.KNIT)
+        row = items(made, "row")[0]
+        region = row["id"].split(":")[1]
+
+        def one_character(d):   # the whole region claimed by one represented character
+            entries = [e for e in d["accounting"] if e["region"] == region]
+            first = d["accounting"].index(entries[0])
+            d["accounting"][first:first + len(entries)] = [{"region": region, "start": 0, "end": 1, "disposition": "represented", "node": row["id"]}]
+
+        def suffix_dropped(d):   # the end of the region simply left out
+            last = max(i for i, e in enumerate(d["accounting"]) if e["region"] == region)
+            del d["accounting"][last]
+
+        def excluded_instructions(d):   # instructions called whitespace
+            entry = next(e for e in d["accounting"] if e["region"] == region and e["disposition"] == "represented")
+            entry.pop("node")
+            entry.update(disposition="excluded", reason="whitespace")
+
+        def unresolved_called_represented(d):
+            entry = next(e for e in d["accounting"] if e["disposition"] == "unresolved")
+            entry["disposition"] = "represented"
+
+        def stretched_span(d):   # a node claiming more than its text
+            span = node(d, row["id"])["source"][0]
+            span[1] += 1
+
+        def forged_source(d):
+            d["source"]["file_sha256"] = "0" * 64
+
+        def forged_region_text(d):
+            d["source"]["regions"][0]["text"] = "Row 1: k2."
+
+        def size_left_out(d):
+            d["sizes"]["labels"].pop()
+
+        for change, code in ((one_character, "coverage_unlinked"), (suffix_dropped, "coverage_gap"), (excluded_instructions, "coverage_exclusion"),
+                             (unresolved_called_represented, "coverage_unlinked"), (stretched_span, "coverage_unlinked"), (forged_source, "source_mismatch"),
+                             (forged_region_text, "source_mismatch"), (size_left_out, "schema_invalid")):
+            with self.subTest(change.__name__):
+                invalid(self, made, source, known, change, code)
+
+    def test_offsets_are_code_points_and_never_split_a_combining_mark(self):
+        made, source, known = derived(nf.UNICODE)
+        regions = {r["id"]: r["text"] for r in made["source"]["regions"]}
+        for entry in made["accounting"]:
+            text = regions[entry["region"]]
+            for at in (entry["start"], entry["end"]):
+                self.assertFalse(at < len(text) and unicodedata.category(text[at]).startswith("M"), entry)
+        prose = [item for item in items(made, "prose") if "café" in item["text"]]
+        self.assertEqual(len(prose), 1)
+        [(region, start, end)] = [(made_region, *span) for made_region in [prose[0]["id"].split(":")[1]] for span in prose[0]["source"]]
+        self.assertEqual(regions[region][start:end], prose[0]["text"])
+        self.assertIn("👩🏽‍🦰", prose[0]["text"])
+        combining = nf.manifest_of("Row 1: k2́, p2.\n")
+        known = nf.info_of(combining)
+        made = document.derive(combining, known, document.empty_review("knitting", "en", "us"))
+        document.validate(made, combining, known)
+        vectors = json.loads((EXAMPLES / "offsets.json").read_text(encoding="utf-8"))
+        for vector in vectors:   # the same vectors are read by the browser code with Array.from
+            self.assertEqual(vector["text"][vector["start"]:vector["end"]], vector["expected"])
+
+
+class Grammar(unittest.TestCase):
+    """The declared subset: what it reads, and that it reads nothing half."""
+
+    def test_statements_start_where_top_level_nodes_start(self):
+        # The browser finds the statement to correct from node ids alone (native.ts statementOf): this is what it relies on.
+        for name in ("KNIT", "CROCHET_UK", "CROCHET_UNDECLARED", "ROUNDS", "PROBLEMS", "UNICODE"):
+            made, _s, _k = derived(getattr(nf, name), "crochet" if name in ("CROCHET_UK", "CROCHET_UNDECLARED", "ROUNDS") else "knitting")
+            ids = [s["id"] for s in made["sections"]] + [n["id"] for n in items(made)]
+            starts = {(i.split(":")[1], int(i.split(":")[2])) for i in ids if i.count(":") == 2}
+            cut = {(r["id"], a) for r in made["source"]["regions"] for a, _b in grammar.statements(r["text"], r["kind"])}
+            self.assertEqual(starts, cut, name)
+
+    def test_six_sizes_metadata_and_per_size_counts_are_kept(self):
+        made, _s, _k = derived(nf.KNIT)
+        self.assertEqual([label["label"] for label in made["sizes"]["labels"]], ["XS", "S", "M", "L", "XL", "2XL"])
+        yarn = next(item for item in items(made, "meta") if item["field"] == "yarn")
+        self.assertEqual(yarn["per_size"], {"per_size": [4, 5, 5, 6, 7, 8]})
+        self.assertEqual(next(item for item in items(made, "meta") if item["field"] == "needles")["per_size"], None)   # only where stated
+        self.assertEqual(made["settings"]["terminology"], "us")
+        self.assertEqual(made["settings"]["terminology_from"], "source")
+        setup = items(made, "setup")[0]
+        self.assertEqual(setup["computed"], [72, 80, 88, 96, 104, 112])
+
+    def test_a_count_that_differs_for_one_size_is_reported_and_never_repaired(self):
+        made, _s, _k = derived(nf.KNIT)
+        row7 = next(item for item in items(made, "row") if item["from"] == 7)
+        self.assertEqual(row7["stated"], {"per_size": [69, 77, 85, 93, 100, 109]})   # as the author wrote it
+        self.assertEqual(row7["computed"], [69, 77, 85, 93, 101, 109])
+        [mismatch] = [d for d in made["diagnostics"] if d["code"] == "count_mismatch"]
+        self.assertEqual((mismatch["size"], mismatch["values"], mismatch["severity"]), (4, {"stated": 100, "computed": 101}, "blocking"))
+
+    def test_repeats_more_times_ranges_and_references(self):
+        made, _s, _k = derived(nf.KNIT)
+        refs = items(made, "ref")
+        self.assertEqual((refs[0]["from"], refs[0]["to"], refs[0]["rows"], refs[0]["computed"]), (3, 6, {"from": 1, "to": 2, "unit": "row"}, [72, 80, 88, 96, 104, 112]))
+        # Rows 7-8 decrease 3 stitches; '1 more times' works them once more: 3 fewer again (from the stated XL count of 100)
+        self.assertEqual((refs[1]["mode"], refs[1]["computed"]), ("more_times", [66, 74, 82, 90, 97, 106]))
+        times = derived("Cast on 6 sts.\nRow 1: [k1, p1] 3 times (6 sts).\n")[0]
+        more = derived("Cast on 6 sts.\nRow 1: *k1, p1; rep from * 2 more times (6 sts).\n")[0]
+        wrong = derived("Cast on 6 sts.\nRow 1: *k1, p1; rep from * 3 more times (6 sts).\n")[0]
+        self.assertEqual((items(times, "row")[0]["computed"], items(more, "row")[0]["computed"]), ([6], [6]))
+        self.assertIn("consumption_mismatch", codes(wrong, "blocking"))   # 3 more times is 4 times: 8 stitches of 6
+
+    def test_rounds_rings_and_nested_brackets(self):
+        made, _s, _k = derived(nf.ROUNDS, "crochet")
+        self.assertEqual([item["computed"] for item in items(made, "row")], [[6], [12], [18], [24]])
+        self.assertEqual(codes(made), [])
+        self.assertTrue(made["summary"]["approvable"])
+
+    def test_crochet_terms_are_declared_or_reported(self):
+        uk, _s, _k = derived(nf.CROCHET_UK, "crochet")
+        self.assertEqual(uk["settings"]["terminology"], "uk")
+        ops = [c for item in items(uk, "row") for c in item["clauses"] if c["type"] == "op"]
+        self.assertEqual({(c["name"], c["stitch"]) for c in ops}, {("dc", "sc"), ("ch", "turning-ch"), ("turn", "turn")})
+        self.assertEqual([item["computed"] for item in items(uk, "row")], [[10], [10]])
+        self.assertEqual(items(uk, "ref")[0]["computed"], [10])
+        undeclared, _s, _k = derived(nf.CROCHET_UNDECLARED, "crochet")
+        self.assertIn("terminology_undeclared", codes(undeclared, "blocking"))
+        self.assertIsNone(items(undeclared, "row")[0]["computed"][0])
+        conflict, _s, _k = derived(nf.CROCHET_UK, "crochet", terms="us")
+        self.assertIn("terminology_conflict", codes(conflict, "blocking"))
+
+    def test_problems_stay_diagnostics(self):
+        made, _s, _k = derived(nf.PROBLEMS)
+        found = codes(made, "blocking")
+        for code in ("repeat_remainder", "size_cardinality", "row_gap", "reference_unresolved", "repeat_count_ambiguous"):
+            self.assertIn(code, found)
+        remainder = next(d for d in made["diagnostics"] if d["code"] == "repeat_remainder")
+        self.assertEqual((remainder["size"], remainder["values"]), (1, {"left": 40, "per_repeat": 6}))   # the adult size only
+        self.assertEqual(items(made, "row")[0]["computed"], [30, None])   # unknown, never 0
+
+    def test_nothing_is_half_read(self):
+        made, _s, _k = derived("Cast on 8 sts.\nRow 1: k4, then knit as you like to the end (8 sts).\nRow 2: purl.\n")
+        row = items(made, "row")[0]
+        self.assertEqual([c["type"] for c in row["clauses"]], ["op", "unknown"])
+        self.assertEqual(row["clauses"][1]["text"], "then knit as you like to the end")
+        self.assertIsNone(row["computed"][0])
+        self.assertIn("unresolved_text", codes(made, "blocking"))
+        self.assertIn("count_unknown", codes(made, "advisory"))
+        finishing, _s, _k = derived(nf.KNIT)
+        prose = items(finishing, "prose")
+        self.assertEqual((prose[0]["class"], prose[0]["status"]), ("finishing", "unresolved"))
+        self.assertTrue(prose[0]["text"].startswith("Sew the side seams"))
+
+    def test_bounds_hold_without_expanding(self):
+        started = time.monotonic()
+        made, _s, _k = derived("Cast on 4 sts.\nRow 1: k4.\nRep rows 1-1 99999 more times.\n")
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual(items(made, "ref")[0]["computed"], [4])
+        deep = "Cast on 4 sts.\nRow 1: " + "[" * 6 + "k1" + "] 1 times" * 6 + ", k3.\n"
+        nested, _s, _k = derived(deep)
+        self.assertIn("unresolved_text", codes(nested))   # deeper than declared: kept as unknown text
+        flood = "Cast on 2 sts.\n" + "Rows 1-9999: k2.\n" + "".join(f"Rep rows 1-9999 9999 more times.\n" for _ in range(3))
+        limited, _s, _k = derived(flood)
+        self.assertIn("evaluation_limit", codes(limited, "blocking"))
+        self.assertEqual(checks.BUDGET, 2_000_000)
+
+
+    def test_metadata_headings_keep_facts_and_never_swallow_instructions(self):
+        facts = {"Materials": ["2 skeins of worsted weight yarn", "Stitch markers and a tapestry needle", "- 3 buttons, 15 mm"],
+                 "Yarn": ["400 m of DK wool"], "Needles": ["4 mm (US 6) circular needle, 80 cm"], "Hook": ["4 mm hook"],
+                 "Gauge": ["22 sts and 30 rows = 10 cm worked in stockinette"], "Notions": ["Fiberfill for stuffing"]}
+        for heading, lines in facts.items():
+            made, _s, _k = derived(f"# {heading}\n" + "\n".join(lines) + "\n")
+            self.assertEqual({i["type"] for i in items(made)}, {"meta"}, heading)   # one statement per paragraph
+            self.assertEqual(codes(made, "blocking"), [], heading)
+        # Instructions that the subset reads are instructions under any heading: no 'Pattern' heading is needed.
+        setup, _s, _k = derived("# Materials\n2 skeins of yarn.\nCast on 8 sts.\nRow 1: k8 (8 sts).\nRep row 1 1 more times.\n")
+        self.assertEqual([i["type"] for i in items(setup)], ["meta", "setup", "row", "ref"])
+        self.assertEqual((items(setup, "ref")[0]["computed"], codes(setup)), ([8], []))
+        chain, _s, _k = derived("# Hook\n4 mm hook\nCh 11.\nRow 1: sc in 2nd ch from hook and in each ch across (10 sts).\n", "crochet", "us")
+        self.assertEqual([i["type"] for i in items(chain)], ["meta", "setup", "row"])
+        # What it does not read stays unresolved, linked to its source, whole, under every kind of metadata heading.
+        for heading in ("Materials", "Yarn", "Needles", "Hook", "Gauge", "Notions"):
+            for line in ("Shape the neck as for the front, reversing the shaping.", "Sew the buttons on the left front.",
+                         "Knit all pieces with two strands held together.", "Work even until the piece measures 20 cm, then bind off."):
+                made, _s, _k = derived(f"# {heading}\n{line}\n")
+                [prose] = items(made, "prose")
+                self.assertEqual((prose["text"], prose["status"]), (line, "unresolved"), (heading, line))
+                self.assertEqual(items(made, "meta"), [], (heading, line))
+                self.assertIn("unresolved_text", codes(made, "blocking"))
+                self.assertFalse(made["summary"]["approvable"])
+                region = made["source"]["regions"][-1]
+                covered = sum(e["end"] - e["start"] for e in made["accounting"] if e["region"] == region["id"])
+                self.assertEqual(covered, region["length"])   # every character once, nothing lost after the heading
+
+    def test_unlabelled_facts_are_complete_forms_and_everything_else_waits_for_a_person(self):
+        # Complete forms, with the endings the subset declares (docs/EXPORT_FORMAT.md).
+        facts = {"Gauge": ["20 sts to 10 cm.", "22 sts and 30 rows = 10 cm worked in stockinette", "18 sts and 24 rows to 10 cm (4\") over st st, after blocking.",
+                           "14 sc and 16 rows = 10 cm on a 4 mm hook", "30 rnds = 10 cm"],
+                 "Materials": ["2 skeins of worsted weight yarn", "Stitch markers and a tapestry needle", "Row counter", "Stitch holder"],
+                 "Needles": ["4 mm (US 6) circular needle, 80 cm"], "Notions": ["Fiberfill for stuffing"]}
+        for heading, lines in facts.items():
+            for line in lines:
+                made, _s, _k = derived(f"# {heading}\n{line}\n")
+                self.assertEqual([i["type"] for i in items(made)], ["meta"], line)
+        # A number, a measure or a material noun inside a sentence is not a fact: the whole line waits, whatever comes first or after.
+        refused = {"Gauge": ["After 8 rows, put 4 stitches on a holder.", "At the neck, move 4 stitches to a holder.",
+                             "20 sts to 10 cm, measured after washing.", "If you get 22 sts to 10 cm, use 3.5 mm needles.",
+                             "20 sts and 28 rows to 10 cm; slip 4 stitches to a holder"],
+                   "Materials": ["Hold 2 strands of yarn together throughout.", "2 skeins of yarn, then cast on 8 sts",
+                                 "When the piece measures 10 cm, change to 4 mm needles.", "Leave 4 stitches on the holder at the neck."],
+                   "Notions": ["Put 4 stitches on a holder.", "2 buttons sewn to the left front"]}
+        for heading, lines in refused.items():
+            for line in lines:
+                made, _s, _k = derived(f"# {heading}\n20 sts to 10 cm.\n{line}\n" if heading == "Gauge" else f"# {heading}\n{line}\n")
+                [prose] = items(made, "prose")
+                self.assertEqual((prose["text"], prose["status"]), (line, "unresolved"), line)
+                self.assertEqual([e["disposition"] for e in made["accounting"] if e.get("node") == prose["id"]], ["unresolved"], line)
+                self.assertEqual(made["summary"]["characters"]["unresolved"], len(line), line)
+                self.assertIn("unresolved_text", codes(made, "blocking"))
+                self.assertFalse(made["summary"]["approvable"], line)
+
+    def test_a_size_without_a_number_blocks_where_working_needs_one(self):
+        cases = {"Cast on 4 (-, 8) sts.\nRow 1: knit.\n": [1], "Cast on - (6, 8) sts.\nRow 1: knit.\n": [0],
+                 "Cast on 4 (6, -) sts.\nRow 1: knit.\n": [2], "Cast on 4 (6, 8) sts.\nRow 1: [k1, p1] 2 (-, 4) times.\n": [1],
+                 "Cast on 4 (6, 8) sts.\nRow 1: knit.\nRep row 1 - (2, -) more times.\n": [0, 2]}
+        for body, missing in cases.items():
+            made, _s, _k = derived("Sizes: S (M, L)\n" + body)
+            found = [d for d in made["diagnostics"] if d["code"] == "size_value_missing"]
+            self.assertEqual([d["size"] for d in found], missing, body)
+            self.assertTrue(all(d["severity"] == "blocking" and node(made, d["node"]) for d in found), body)
+            self.assertFalse(made["summary"]["approvable"], body)
+        complete, _s, _k = derived("Sizes: S (M, L)\nCast on 4 (6, 8) sts.\nRow 1: knit (4 (6, 8) sts).\n")
+        scalar, _s, _k = derived("Sizes: S (M, L)\nCast on 4 sts.\nRow 1: knit (4 sts).\n")
+        for made in (complete, scalar):
+            self.assertEqual(codes(made), [])
+        # A stated count may leave a size out: the count it cannot compare stays an advisory unknown, never a blocker.
+        unstated, _s, _k = derived("Sizes: S (M, L)\nCast on 4 (6, 8) sts.\nRow 1: knit, then knit as you like (4 (-, 8) sts).\n")
+        self.assertNotIn("size_value_missing", codes(unstated))
+        self.assertIn("count_unknown", codes(unstated, "advisory"))
+
+    def test_row_numbers_start_again_only_at_a_new_part_or_cast_on(self):
+        again, _s, _k = derived("Cast on 4 sts.\nRow 1: k4.\nRow 1: p4.\nRow 2: k4.\n")
+        self.assertIn("row_overlap", codes(again, "blocking"))
+        self.assertFalse(again["summary"]["approvable"])
+        ranges, _s, _k = derived("Cast on 4 sts.\nRows 1-4: k4.\nRows 1-4: p4.\n")
+        self.assertIn("row_overlap", codes(ranges, "blocking"))
+        parts, _s, _k = derived("# Back\nCast on 4 sts.\nRows 1-2: k4.\n# Sleeve\nRow 1: p4.\nRow 2: k4.\n")
+        recast, _s, _k = derived("Cast on 4 sts.\nRows 1-2: k4.\nCast on 6 sts.\nRow 1: p6.\nRow 2: k6.\n")
+        for made in (parts, recast):
+            self.assertNotIn("row_overlap", codes(made))
+            self.assertTrue(made["summary"]["approvable"])
+
+    def test_a_reference_works_the_rows_or_rounds_it_names(self):
+        rounds, _s, _k = derived("US terms.\nMagic ring.\nRnd 1: 6 sc in magic ring (6 sts).\nRnd 2: inc in each st around (12 sts).\n"
+                                 "Rep round 2 1 more times.\n", "crochet")
+        [ref] = items(rounds, "ref")
+        self.assertEqual((ref["unit"], ref["rows"], ref["computed"]), ("round", {"from": 2, "to": 2, "unit": "round"}, [24]))
+        self.assertEqual(codes(rounds), [])
+        # Rows and rounds both numbered: each reference works its own.
+        both, _s, _k = derived("Cast on 4 sts.\nRow 1: k4.\nRow 2: k1, m1, k to end (5 sts).\nRnd 1: knit.\nRnd 2: k1, m1, k to end (6 sts).\n"
+                               "Rep row 2 1 more times.\nRep rnd 2 1 more times.\nRnd 5: rep rnd 1.\n")
+        refs = items(both, "ref")
+        self.assertEqual([(r["unit"], r["rows"]["unit"], r["computed"]) for r in refs], [("row", "row", [7]), ("round", "round", [8]), ("round", "round", [8])])
+        self.assertNotIn("reference_unresolved", codes(both))
+
+
+class Review(unittest.TestCase):
+    """A person's corrections and classifications: kept with the evidence, checked again, never an acknowledgement."""
+
+    def test_a_correction_keeps_the_author_value_and_resolves_the_problem(self):
+        made, source, known = derived(nf.KNIT)
+        row7 = next(item for item in items(made, "row") if item["from"] == 7)
+        target, original = statement(made, row7["id"])
+        review = copy.deepcopy(made["review"])
+        review["corrections"].append({"id": "c1", "target": target, "target_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                                      "text": "Row 7: k1, [k2tog, k2] 3 times, k to end (69 (77, 85, 93, 101, 109) sts).", "reason": "XL by arithmetic"})
+        prose = items(made, "prose")[0]
+        review["classifications"].append({"id": "k1", "target": prose["id"], "target_sha256": hashlib.sha256(prose["text"].encode()).hexdigest(),
+                                          "as": "prose", "reason": None, "note": "finishing as written"})
+        fixed = document.derive(source, known, review)
+        document.validate(fixed, source, known)
+        row7 = next(item for item in items(fixed, "row") if item["from"] == 7)
+        self.assertEqual((row7["stated"]["per_size"][4], row7["corrected_stated"]["per_size"][4], row7["correction"]), (100, 101, "c1"))
+        self.assertEqual(codes(fixed, "blocking"), [])
+        self.assertEqual(codes(fixed, "advisory"), ["prose_not_interpreted"])
+        self.assertTrue(fixed["summary"]["approvable"])
+        entry = next(e for e in fixed["accounting"] if e.get("node") == row7["id"])
+        self.assertEqual(entry["disposition"], "represented")   # the original span stays, linked to the corrected row
+
+        stale = copy.deepcopy(review)
+        stale["corrections"][0]["target_sha256"] = "0" * 64   # made on other text
+        later = document.derive(source, known, stale)
+        self.assertIn("decision_stale", codes(later, "blocking"))
+        self.assertIn("count_mismatch", codes(later, "blocking"))
+
+    def test_a_correction_supplies_a_missing_size_and_keeps_every_size(self):
+        made, source, known = derived("Sizes: S (M, L)\nCast on 4 (-, 8) sts.\nRow 1: knit.\n")
+        [missing] = [d for d in made["diagnostics"] if d["code"] == "size_value_missing"]
+        target, original = statement(made, missing["node"])
+        self.assertEqual(original, "Cast on 4 (-, 8) sts.")   # the diagnostic leads to the passage
+        self.assertEqual(node(made, missing["node"])["count"], {"per_size": [4, None, 8]})   # never guessed
+        review = copy.deepcopy(made["review"])
+        review["corrections"].append({"id": "c1", "target": target, "target_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                                      "text": "Cast on 4 (6, 8) sts.", "reason": "M from the chart"})
+        fixed = document.derive(source, known, review)
+        document.validate(fixed, source, known)
+        self.assertEqual(codes(fixed), [])
+        self.assertEqual(len(fixed["sizes"]["labels"]), 3)
+        self.assertEqual(items(fixed, "row")[0]["computed"], [4, 6, 8])
+
+    def test_text_under_a_metadata_heading_is_decided_by_a_person(self):
+        line = "Shape the neck as for the front, reversing the shaping."
+        made, source, known = derived(f"# Gauge\n22 sts and 30 rows = 10 cm.\n{line}\n")
+        [prose] = items(made, "prose")
+        self.assertEqual([e["disposition"] for e in made["accounting"] if e.get("node") == prose["id"]], ["unresolved"])
+        kept = copy.deepcopy(made["review"])
+        kept["classifications"].append({"id": "k1", "target": prose["id"], "target_sha256": hashlib.sha256(line.encode()).hexdigest(),
+                                        "as": "prose", "reason": None, "note": "shaping as written"})
+        decided = document.derive(source, known, kept)
+        self.assertEqual((codes(decided, "blocking"), codes(decided, "advisory")), ([], ["prose_not_interpreted"]))
+        target, original = statement(made, prose["id"])
+        fact = copy.deepcopy(made["review"])
+        fact["corrections"].append({"id": "c1", "target": target, "target_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                                    "text": "24 sts and 32 rows = 10 cm in pattern.", "reason": "the second gauge"})
+        corrected = document.derive(source, known, fact)
+        document.validate(corrected, source, known)
+        self.assertEqual([(i["type"], i.get("field")) for i in items(corrected)], [("meta", "gauge"), ("meta", "gauge")])
+        self.assertTrue(corrected["summary"]["approvable"])
+
+    def test_exclusions_need_a_reason_and_prose_never_takes_one(self):
+        made, source, known = derived(nf.KNIT)
+        prose = items(made, "prose")[0]
+        base = {"id": "k1", "target": prose["id"], "target_sha256": hashlib.sha256(prose["text"].encode()).hexdigest(), "note": "x"}
+        for entry in ({**base, "as": "excluded", "reason": None}, {**base, "as": "excluded", "reason": "because"}, {**base, "as": "prose", "reason": "decoration"},
+                      {**base, "as": "excluded", "reason": "decoration", "note": " "}, {**base, "as": "acknowledged", "reason": None}):
+            review = copy.deepcopy(made["review"])
+            review["classifications"].append(entry)
+            with self.assertRaises(document.Invalid):
+                document.derive(source, known, review)
+        review = copy.deepcopy(made["review"])
+        review["classifications"].append({**base, "as": "excluded", "reason": "not_instructions"})
+        excluded = document.derive(source, known, review)
+        document.validate(excluded, source, known)
+        self.assertIn("excluded_by_review", codes(excluded, "advisory"))
+
+    def test_pages_that_need_ocr_or_show_graphics_block_until_a_reasoned_decision(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = fx.pdf(nf.written_page(nf.KNIT_PDF_LINES, picture=True), nf.written_page(nf.KNIT_PDF_FINISHING), fx.scan)
+            path = Path(folder) / "source"
+            path.write_bytes(data)
+            identity = {"extraction_id": "extraction-1", "created_at": "2026-12-18T00:00:00+00:00", "kind": "pdf",
+                        "source": {"recipe_id": "r", "revision_id": "v", "revision_number": 1, "asset_id": "a", "role": "pdf", "filename": "f",
+                                   "media_type": "application/pdf", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)},
+                        "extractor_version": manifest.EXTRACTOR_VERSION, "settings_sha256": manifest.settings_sha256("pdf")}
+            source = extract.run(identity, path, lambda done, total: None, time.monotonic() + 60)
+        known = nf.info_of(source, media_type="application/pdf")
+        made = document.derive(source, known, document.empty_review("knitting", "en", "us"))
+        document.validate(made, source, known)
+        found = codes(made, "blocking")
+        self.assertIn("page_needs_ocr", found)
+        self.assertIn("graphics_not_interpreted", found)
+        self.assertEqual([item["computed"] for item in items(made, "row")], [[24, 32], [24, 32]])
+        # The header candidate is only a suggestion: it stays unresolved until a person decides.
+        header = next(r for r in made["source"]["regions"] if r["kind"] == "header_candidate")
+        self.assertTrue(any(e["region"] == header["id"] and e["disposition"] == "unresolved" for e in made["accounting"]))
+        review = copy.deepcopy(made["review"])
+        review["pages"] = [{"id": "p1", "page": 3, "decision": "not_instructions", "note": "the photo of the scarf"},
+                           {"id": "p2", "page": 1, "decision": "graphics_photo", "note": "a photograph"}]
+        decided = document.derive(source, known, review)
+        self.assertNotIn("page_needs_ocr", codes(decided))
+        self.assertNotIn("graphics_not_interpreted", codes(decided))
+        review["pages"].append({"id": "p3", "page": 9, "decision": "order_reviewed", "note": "x"})
+        self.assertIn("decision_stale", codes(document.derive(source, known, review)))   # a page that is not there
+
+
+class NativeTests(StorageCase):
+    def test_native_scenarios(self):
+        result = self.python(str(BACKEND / "tests" / "native_scenarios.py"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Ran 0 tests", result.stderr)
+
+    def test_released_upgrades_are_as_they_were(self):
+        for name, checksum in RELEASED.items():
+            path = BACKEND / "app" / "db" / "versions" / name
+            self.assertEqual(hashlib.sha256(path.with_suffix(".sql").read_bytes() + b"\0" + path.with_suffix(".py").read_bytes()).hexdigest(), checksum, name)
+
+    def test_the_upgrade_keeps_every_row_and_adds_only_empty_tables(self):
+        self.run_step(SEVENTEEN)
+        before, files = self.everything(), self.library_files()
+        for failure in ("migration", "crash"):
+            self.fail_to_start(failure, "v0018_native")
+            self.assertEqual(self.everything(), before, failure)
+        self.start()
+        after = self.dump()
+        for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions", "extraction_jobs"}:
+            self.assertEqual(after[table], before[1][table], table)
+        self.assertEqual(after["schema_migrations"][:17], before[1]["schema_migrations"])
+        self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
+        self.assertEqual(json.loads(after["schema_migrations"][17]["report_json"]), {"patterns_kept": 1, "drafts": 0})
+        self.assertEqual({table: after[table] for table in NEW}, {table: [] for table in NEW})
+        [snapshot] = (self.data / "backups").glob("before-v0018-*.db")
+        self.assertEqual(self.everything(snapshot), before)
+        self.assertEqual(self.library_files(), files)
+        self.assertIn("after-ok", self.start(AFTER))
+
+
+# A database of version 17 made by the app: one member with a text pattern, a project on it and a finished extraction.
+SEVENTEEN = """
+import time
+from app.db import upgrade
+earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sql'))][:17]
+upgrade.available = lambda: earlier
+""" + PRELUDE + """
+from app.core.database import database
+owner = setup()
+assert owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD}).status_code == 200
+ana = sign_in(TestClient(app), 'ana')
+waiting = ana.post('/api/import/text', json={'text': 'Cast on 4 sts.\\nRow 1: k4 (4 sts).\\n', 'title': 'Invented strip', 'format': 'plain'}).json()
+recipe = ana.post(f"/api/import/confirm/{waiting['recipe_id']}", json={'title': 'Invented strip'}).json()['recipe_id']
+assert ana.post('/api/projects', json={'recipe_id': recipe}).status_code == 200
+revision = ana.get(f'/api/recipes/{recipe}/extraction-sources').json()['revisions'][0]
+[text] = [item for item in revision['files'] if item['kind'] == 'text']
+made = ana.post(f'/api/recipes/{recipe}/extractions', json={'operation_id': 'upgrade-op-17', 'revision_id': revision['id'], 'asset_id': text['asset_id']}).json()
+for _ in range(200):
+    if ana.get(f"/api/extractions/{made['id']}").json()['status'] == 'complete':
+        break
+    time.sleep(0.05)
+with database(write=True) as conn:
+    conn.execute('DELETE FROM sessions')
+    assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 18))
+"""
+# After the upgrade the earlier extraction can be read into a draft and approved; nothing was converted by itself.
+AFTER = """
+import time
+ana = sign_in(TestClient(app), 'ana')
+[recipe] = [item['id'] for item in ana.get('/api/recipes').json()['recipes']]
+[extraction] = ana.get(f'/api/recipes/{recipe}/extractions').json()['items']
+made = ana.post(f'/api/recipes/{recipe}/native-drafts', json={'operation_id': 'upgrade-op-18', 'extraction_id': extraction['id'], 'craft': 'knitting',
+                                                              'language': 'en', 'terminology': 'us'})
+assert made.status_code == 200, made.text
+for _ in range(200):
+    seen = ana.get(f"/api/native-drafts/{made.json()['id']}").json()
+    if seen['status'] not in ('queued', 'running'):
+        break
+    time.sleep(0.05)
+assert seen['status'] == 'open' and seen['blocking'] == 0, seen
+approved = ana.post(f"/api/native-drafts/{seen['id']}/approve", json={'operation_id': 'upgrade-op-19', 'version': 1, 'document_sha256': seen['document_sha256'],
+                    'source_revision_id': seen['revision_id'], 'manifest_sha256': seen['manifest_sha256'], 'source_reviewed': True})
+assert approved.status_code == 200, approved.text
+print('after-ok')
+"""
+
+
+if __name__ == "__main__":
+    unittest.main()

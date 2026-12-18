@@ -192,6 +192,21 @@ Use a PDF pattern of your own, ideally one with two columns, and a text or Markd
 | As `robin`, open the address of your extraction, or look for it anywhere | Nothing: it is yours alone. The same as an administrator |
 | Open the text pattern and extract it | Its text exactly as it is, blank lines, accents and emoji included |
 
+### 11. A written draft of your own pattern
+
+Use the text pattern from the last part, ideally a knitting pattern with several sizes and a stitch count after a row.
+
+| Do | What you should see |
+|---|---|
+| On its finished extraction, **Make a written draft**, choose **Knitting** or **Crochet**, **Read into a draft** | **Waiting**, **Reading**, then **Draft** with its version and how many problems are left to resolve |
+| **Review** | The source beside **What was read**, marked **Draft: not approved**. Each row with what the pattern says and what was counted |
+| Choose a problem in the list | Its place is marked in the source and its row is selected. With several sizes, choose each one under **Size**: a count that is wrong for one size shows there only |
+| Correct a statement with **Why**, and keep a passage that was not read with **Keep as written text** and a note, then **Save decisions** | A new version. Your decisions are listed with their reasons; the original text stays in the source |
+| Save in a second window before the first | The first says that the draft was saved somewhere else and offers to load it with or without your decisions |
+| **Approve…** when nothing is left to resolve, then **Approve as a new version** | A new version of the pattern. The pattern as it is today and your projects did not change |
+| **Download written pattern**, then **Start a project from it** | A `.stitch-native.json` file, and a new project of that version |
+| As `robin` or an administrator, look for the draft or its address | Nothing: it is yours alone |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these

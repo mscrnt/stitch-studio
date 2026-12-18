@@ -1,0 +1,116 @@
+[
+ {
+  "end": 4,
+  "expected": "Rnd ",
+  "start": 0,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 7,
+  "expected": " 1: ",
+  "start": 3,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 10,
+  "expected": " 6 s",
+  "start": 6,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 13,
+  "expected": "sc 🧶",
+  "start": 9,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 16,
+  "expected": "🧶 in",
+  "start": 12,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 19,
+  "expected": "n ri",
+  "start": 15,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 21,
+  "expected": "ing",
+  "start": 18,
+  "text": "Rnd 1: 6 sc 🧶 in ring"
+ },
+ {
+  "end": 4,
+  "expected": "café",
+  "start": 0,
+  "text": "café é ok"
+ },
+ {
+  "end": 7,
+  "expected": "é é ",
+  "start": 3,
+  "text": "café é ok"
+ },
+ {
+  "end": 9,
+  "expected": " ok",
+  "start": 6,
+  "text": "café é ok"
+ },
+ {
+  "end": 4,
+  "expected": "👩🏽‍🦰",
+  "start": 0,
+  "text": "👩🏽‍🦰 k2, p2"
+ },
+ {
+  "end": 7,
+  "expected": "🦰 k2",
+  "start": 3,
+  "text": "👩🏽‍🦰 k2, p2"
+ },
+ {
+  "end": 10,
+  "expected": "2, p",
+  "start": 6,
+  "text": "👩🏽‍🦰 k2, p2"
+ },
+ {
+  "end": 11,
+  "expected": "p2",
+  "start": 9,
+  "text": "👩🏽‍🦰 k2, p2"
+ },
+ {
+  "end": 4,
+  "expected": "編み物 ",
+  "start": 0,
+  "text": "編み物 Row 1: k4."
+ },
+ {
+  "end": 7,
+  "expected": " Row",
+  "start": 3,
+  "text": "編み物 Row 1: k4."
+ },
+ {
+  "end": 10,
+  "expected": "w 1:",
+  "start": 6,
+  "text": "編み物 Row 1: k4."
+ },
+ {
+  "end": 13,
+  "expected": ": k4",
+  "start": 9,
+  "text": "編み物 Row 1: k4."
+ },
+ {
+  "end": 14,
+  "expected": "4.",
+  "start": 12,
+  "text": "編み物 Row 1: k4."
+ }
+]

@@ -12,8 +12,9 @@ import './projects.css';
 
 interface Pattern { id: string; title: string }
 
-export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }: {
-  pattern?: Pattern; onClose: () => void; onCreated: (project: Project) => void;
+export default function NewProjectDialog({ pattern: fixed, revision: chosen, onClose, onCreated }: {
+  /** revision: a saved version to start from, already chosen, such as one just approved with a written pattern. */
+  pattern?: Pattern; revision?: string; onClose: () => void; onCreated: (project: Project) => void;
 }) {
   const { t, language } = useApp();
   const id = useId();
@@ -21,7 +22,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Pattern[] | null>(null);
   const [revisions, setRevisions] = useState<RevisionSummary[]>([]);
-  const [revisionId, setRevisionId] = useState('');
+  const [revisionId, setRevisionId] = useState(chosen ?? '');
   const [name, setName] = useState('');
   const [later, setLater] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -30,7 +31,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
   const creationKey = useRef(newId());
   const dialog = useRef<HTMLFormElement>(null);
 
-  const { request, backdrop } = useDialog(dialog, { onClose, busy, dirty: Boolean(name.trim() || revisionId || later || (pattern && !fixed)) });
+  const { request, backdrop } = useDialog(dialog, { onClose, busy, dirty: Boolean(name.trim() || revisionId !== (chosen ?? '') || later || (pattern && !fixed)) });
 
   useEffect(() => {
     if (fixed) return undefined;
@@ -45,7 +46,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
 
   useEffect(() => {
     setRevisions([]);
-    setRevisionId('');
+    setRevisionId(chosen ?? '');
     if (!pattern) return undefined;
     let current = true;
     listRevisions(pattern.id).then(answer => {
@@ -115,6 +116,7 @@ export default function NewProjectDialog({ pattern: fixed, onClose, onCreated }:
                 {revisions.map(item => (
                   <option key={item.id} value={item.id}>
                     {fill(t('projectVersionSaved'), { n: item.number, date: formatDate(item.captured_at, language) })}
+                    {item.native ? ` · ${fill(t('nativeVersionMark'), { n: item.native.source_number })}` : ''}
                   </option>
                 ))}
               </select>

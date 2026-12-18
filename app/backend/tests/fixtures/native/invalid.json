@@ -1,0 +1,143 @@
+[
+ {
+  "code": "schema_invalid",
+  "name": "an unknown top-level field",
+  "pointer": [
+   "program"
+  ],
+  "value": "x"
+ },
+ {
+  "code": "schema_invalid",
+  "name": "an expression where a count belongs",
+  "pointer": [
+   "sections",
+   0,
+   "items",
+   2,
+   "clauses",
+   0,
+   "n"
+  ],
+  "value": {
+   "expr": "6*1"
+  }
+ },
+ {
+  "code": "schema_invalid",
+  "name": "a placeholder chart field",
+  "pointer": [
+   "sections",
+   0,
+   "items",
+   2,
+   "chart"
+  ],
+  "value": {}
+ },
+ {
+  "code": "source_mismatch",
+  "name": "a source file that is not the one read",
+  "pointer": [
+   "source",
+   "file_sha256"
+  ],
+  "value": "0000000000000000000000000000000000000000000000000000000000000000"
+ },
+ {
+  "code": "source_mismatch",
+  "name": "a region's text changed",
+  "pointer": [
+   "source",
+   "regions",
+   0,
+   "text"
+  ],
+  "value": "Rnd 1: 6 sc"
+ },
+ {
+  "code": "schema_invalid",
+  "name": "a private file name",
+  "pointer": [
+   "source",
+   "filename"
+  ],
+  "value": "invented.md"
+ },
+ {
+  "code": "coverage_gap",
+  "delete": true,
+  "name": "an accounting entry left out",
+  "pointer": [
+   "accounting",
+   0
+  ]
+ },
+ {
+  "code": "derived_mismatch",
+  "name": "a computed count changed",
+  "pointer": [
+   "sections",
+   0,
+   "items",
+   2,
+   "computed"
+  ],
+  "value": [
+   7
+  ]
+ },
+ {
+  "code": "derived_mismatch",
+  "name": "a stated count changed",
+  "pointer": [
+   "sections",
+   0,
+   "items",
+   2,
+   "stated"
+  ],
+  "value": {
+   "n": 7
+  }
+ },
+ {
+  "code": "derived_mismatch",
+  "name": "the summary made greener",
+  "pointer": [
+   "summary",
+   "approvable"
+  ],
+  "value": false
+ },
+ {
+  "code": "span_invalid",
+  "name": "a span beyond its region",
+  "pointer": [
+   "sections",
+   0,
+   "items",
+   2,
+   "source",
+   0,
+   1
+  ],
+  "value": 100000
+ },
+ {
+  "code": "schema_invalid",
+  "name": "a review entry with an unknown kind",
+  "pointer": [
+   "review",
+   "pages"
+  ],
+  "value": [
+   {
+    "decision": "acknowledged",
+    "id": "x",
+    "note": "ok",
+    "page": 1
+   }
+  ]
+ }
+]

@@ -1,0 +1,437 @@
+"""Written-pattern drafts (ADR-030, ST-101B), run by test_native.py in a fresh process with disposable storage.
+Invented patterns and accounts only."""
+import hashlib
+import io
+import json
+import sqlite3
+import tempfile
+import threading
+import time
+import unittest
+import zipfile
+from contextlib import closing
+from pathlib import Path
+from unittest import mock
+
+import native_fixtures as nf
+from app.backups import restore, service as backups
+from app.core.database import database
+from app.core.paths import DB_PATH
+from app.extraction import service as extraction
+from app.native import grammar, service
+from app.projects import revisions
+from fastapi.testclient import TestClient
+from app.main import app
+from project_scenarios import PASSWORD, Household, new_id
+
+UNTOUCHED = ("recipes", "pattern_originals", "project_sessions", "project_counters", "project_counter_events", "recipe_text_versions")
+
+
+class Native(Household):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.guest = TestClient(app)
+
+    def runTest(self):
+        pass
+
+    def setUp(self):
+        service._paused.clear()
+        service.wake()
+
+    # ── helpers ──
+    def text_pattern(self, text=nf.KNIT, client=None):
+        title = f"Invented {new_id()[:6]}"
+        waiting = self.ok((client or self.ana).post("/api/import/text", json={"text": text, "title": title, "format": "markdown"}))
+        return self.ok((client or self.ana).post(f"/api/import/confirm/{waiting['recipe_id']}", json={"title": title}))["recipe_id"]
+
+    def extracted(self, text=nf.KNIT, client=None):
+        """A pattern, its saved version and a finished extraction of its text."""
+        client = client or self.ana
+        recipe = self.text_pattern(text, client)
+        self.ok(client.post(f"/api/recipes/{recipe}/revisions"))
+        revision = self.ok(client.get(f"/api/recipes/{recipe}/extraction-sources"))["revisions"][0]
+        asset = next(item for item in revision["files"] if item["kind"] == "text")
+        made = self.ok(client.post(f"/api/recipes/{recipe}/extractions", json={"operation_id": new_id(), "revision_id": revision["id"], "asset_id": asset["asset_id"]}))
+        for _ in range(400):
+            seen = self.ok(client.get(f"/api/extractions/{made['id']}"))
+            if seen["status"] not in ("queued", "running"):
+                break
+            time.sleep(0.025)
+        self.assertEqual(seen["status"], "complete")
+        return recipe, revision["id"], seen["id"]
+
+    def create(self, recipe, extraction_id, op=None, client=None, craft="knitting", terminology="unknown"):
+        return (client or self.ana).post(f"/api/recipes/{recipe}/native-drafts", json={"operation_id": op or new_id(), "extraction_id": extraction_id,
+                                                                                       "craft": craft, "language": "en", "terminology": terminology})
+
+    def wait(self, draft_id, client=None):
+        for _ in range(400):
+            seen = self.ok((client or self.ana).get(f"/api/native-drafts/{draft_id}"))
+            if seen["status"] not in ("queued", "running"):
+                return seen
+            time.sleep(0.025)
+        self.fail(f"still {seen['status']}")
+
+    def drafted(self, text=nf.KNIT, client=None, **more):
+        recipe, revision, extraction_id = self.extracted(text, client)
+        return recipe, revision, extraction_id, self.wait(self.ok(self.create(recipe, extraction_id, client=client, **more))["id"], client)
+
+    def document(self, draft_id, client=None):
+        return self.ok((client or self.ana).get(f"/api/native-drafts/{draft_id}/document"))
+
+    def save(self, draft, review, op=None, client=None):
+        return (client or self.ana).post(f"/api/native-drafts/{draft['id']}/save", json={"operation_id": op or new_id(), "base_version": draft["version"],
+                                                                                          "base_sha256": draft["document_sha256"], "review": review})
+
+    def approve(self, draft, op=None, client=None, **more):
+        return (client or self.ana).post(f"/api/native-drafts/{draft['id']}/approve", json={
+            "operation_id": op or new_id(), "version": draft["version"], "document_sha256": draft["document_sha256"], "source_revision_id": draft["revision_id"],
+            "manifest_sha256": draft["manifest_sha256"], "source_reviewed": True, **more})
+
+    def resolved(self, draft):
+        """The review that resolves what the KNIT pattern leaves open: the XL count, and its finishing kept as prose."""
+        doc = self.document(draft["id"])["document"]
+        items = [item for section in doc["sections"] for item in section["items"]]
+        row7 = next(item for item in items if item["type"] == "row" and item["from"] == 7)
+        _kind, region, start = row7["id"].split(":")
+        text = next(r for r in doc["source"]["regions"] if r["id"] == region)
+        a, b = next((a, b) for a, b in grammar.statements(text["text"], text["kind"]) if a == int(start))
+        prose = next(item for item in items if item["type"] == "prose")
+        review = doc["review"]
+        review["corrections"] = [{"id": "c1", "target": f"{region}:{a}", "target_sha256": hashlib.sha256(text["text"][a:b].encode()).hexdigest(),
+                                  "text": "Row 7: k1, [k2tog, k2] 3 times, k to end (69 (77, 85, 93, 101, 109) sts).", "reason": "XL by arithmetic"}]
+        review["classifications"] = [{"id": "k1", "target": prose["id"], "target_sha256": hashlib.sha256(prose["text"].encode()).hexdigest(),
+                                      "as": "prose", "reason": None, "note": "finishing kept as written"}]
+        return review
+
+    def member(self, prefix):
+        name = f"{prefix}{new_id()[:6]}"
+        self.ok(self.admin.post("/api/admin/users", json={"username": name, "password": PASSWORD}))
+        return self.sign_in("/api/auth/login", name), self.rows("SELECT id FROM users WHERE username=?", name)[0][0]
+
+    def snapshot(self):
+        with closing(sqlite3.connect(DB_PATH)) as conn:
+            return {table: conn.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in UNTOUCHED}
+
+    def gone_everywhere(self, draft_id, client=None, code="native_draft_not_found"):
+        for path in ("", "/document", "/versions", "/download", "/pages/1/picture"):
+            self.refused((client or self.ana).get(f"/api/native-drafts/{draft_id}{path}"), 404, code)
+
+    # ── the owner's draft, from source to approval ──
+    def test_a_draft_is_reviewed_corrected_and_approved_into_a_new_revision(self):
+        recipe, revision, extraction_id, draft = self.drafted()
+        self.assertEqual((draft["status"], draft["version"], draft["blocking"]), ("open", 1, 2))
+        project = self.ok(self.ana.post("/api/projects", json={"recipe_id": recipe}))   # started before: pinned to today's files
+        before = self.snapshot()
+        listed = self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions"))
+        current, old_fingerprints = listed["current_revision_id"], self.rows("SELECT id, fingerprint FROM pattern_revisions WHERE recipe_id=?", recipe)
+
+        read = self.document(draft["id"])
+        doc = read["document"]
+        self.assertEqual((read["version"], doc["schema"], doc["summary"]["approvable"]), (1, "stitch-native", False))
+        self.assertEqual([label["label"] for label in doc["sizes"]["labels"]], ["XS", "S", "M", "L", "XL", "2XL"])
+        self.assertNotIn(recipe, json.dumps(doc))   # no private ids in the content
+        self.refused(self.approve(draft), 409, "not_approvable")
+
+        saved = self.ok(self.save(draft, self.resolved(draft)))
+        self.assertEqual((saved["saved_version"], saved["version"], saved["blocking"], saved["advisory"]), (2, 2, 0, 1))
+        versions = self.ok(self.ana.get(f"/api/native-drafts/{draft['id']}/versions"))["items"]
+        self.assertEqual([(v["version"], v["origin"]) for v in versions], [(2, "edited"), (1, "parsed")])
+        self.refused(self.approve(saved, source_reviewed=False), 400, "source_not_reviewed")
+        approved = self.ok(self.approve(saved))
+        new = approved["revision"]
+        self.assertEqual((approved["draft"]["status"], new["source_number"]), ("approved", 1))
+
+        after = self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions"))
+        self.assertEqual(after["current_revision_id"], current)   # today's files still match the same version
+        shown = {item["id"]: item for item in after["revisions"]}
+        self.assertEqual(shown[new["id"]]["native"]["source_number"], 1)
+        self.assertIsNone(shown[revision]["native"])
+        self.assertEqual(self.rows("SELECT id, fingerprint FROM pattern_revisions WHERE recipe_id=? AND id<>?", recipe, new["id"]), old_fingerprints)
+        self.assertEqual(self.snapshot(), before)   # the project, the library and its files are as they were
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{project['id']}"))["revision_id"], project["revision_id"])
+        self.assertEqual(sorted(r[0] for r in self.rows("SELECT sha256 FROM pattern_revision_assets WHERE revision_id=?", new["id"])),
+                         sorted(r[0] for r in self.rows("SELECT sha256 FROM pattern_revision_assets WHERE revision_id=?", revision)))
+
+        native = self.ana.get(f"/api/recipes/{recipe}/revisions/{new['id']}/native")
+        self.assertEqual((native.status_code, native.headers["cache-control"]), (200, "private, no-store"))
+        self.assertIn("filename*=UTF-8''", native.headers["content-disposition"])
+        self.assertEqual(hashlib.sha256(native.content).hexdigest(), saved["document_sha256"])
+        started = self.ok(self.ana.post("/api/projects", json={"recipe_id": recipe, "revision_id": new["id"]}))   # chosen explicitly
+        self.assertEqual(self.ana.get(f"/api/projects/{started['id']}/native").content, native.content)
+        self.refused(self.ana.get(f"/api/projects/{project['id']}/native"), 404, "native_not_found")
+        fresh = self.ok(self.ana.post("/api/projects", json={"recipe_id": recipe}))   # without a choice: today's files, as always
+        self.assertEqual(fresh["revision_id"], project["revision_id"])
+
+        package = self.ana.get(f"/api/projects/{started['id']}/export", params={"format": "zip"})
+        self.assertEqual(package.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
+            self.assertEqual(archive.read("native/pattern.stitch-native.json"), native.content)
+            listed = json.loads(archive.read("manifest.json"))
+        self.assertEqual((listed["native"]["sha256"], listed["native"]["source_revision_number"]), (saved["document_sha256"], 1))
+        self.assertIn("approved_written_pattern", listed["included"])
+        plain = self.ana.get(f"/api/projects/{project['id']}/export", params={"format": "json"}).json()
+        self.assertNotIn("native", plain)   # an old project's export is as it was
+        text = self.ana.get(f"/api/projects/{started['id']}/export", params={"format": "text"})
+        self.assertNotIn(b"stitch-native", text.content)   # ordinary text never becomes the draft
+
+        draft_file = self.ana.get(f"/api/native-drafts/{draft['id']}/download", params={"version": 1})
+        self.assertEqual((draft_file.status_code, draft_file.headers["cache-control"]), (200, "private, no-store"))
+        self.assertEqual(json.loads(draft_file.content)["summary"]["approvable"], False)
+
+    def test_approving_an_older_source_never_takes_todays_files(self):
+        recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
+        self.ok(self.ana.put(f"/api/recipes/{recipe}/text-version", json={"content_markdown": "Changed today."}))
+        today = self.ok(self.ana.post(f"/api/recipes/{recipe}/revisions"))
+        self.assertNotEqual(today["id"], revision)
+        approved = self.ok(self.approve(draft))["revision"]
+        self.assertEqual((approved["source_number"], approved["number"]), (1, today["number"] + 1))
+        text = self.rows("SELECT sha256 FROM pattern_revision_assets WHERE revision_id=? AND role='text'", approved["id"])
+        self.assertEqual(text, self.rows("SELECT sha256 FROM pattern_revision_assets WHERE revision_id=? AND role='text'", revision))
+        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions"))["current_revision_id"], today["id"])
+
+    # ── replay, conflicts and two windows ──
+    def test_repeats_answer_the_same_and_stale_or_reused_requests_are_refused(self):
+        recipe, revision, extraction_id, draft = self.drafted()
+        again = self.ok(self.create(recipe, extraction_id, op="create-op-1"))
+        self.assertEqual(self.ok(self.create(recipe, extraction_id, op="create-op-1"))["id"], again["id"])
+        self.refused(self.create(recipe, extraction_id, op="create-op-1", craft="crochet"), 409, "operation_reused")
+        review = self.resolved(draft)
+        first = self.ok(self.save(draft, review, op="save-op-1"))
+        self.assertEqual(self.ok(self.save(draft, review, op="save-op-1"))["saved_version"], 2)   # a lost answer, asked again
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_draft_versions WHERE draft_id=?", draft["id"])[0][0], 2)
+        stale = self.save(draft, review)   # another window, still at version 1
+        detail = self.refused(stale, 409, "stale_draft")
+        self.assertEqual(detail["current"]["version"], 2)
+        self.refused(self.save(draft, {**review, "settings": {**review["settings"], "terminology": "us"}}, op="save-op-1"), 409, "operation_reused")
+        self.refused(self.approve(draft), 409, "stale_draft")   # an approval prepared for version 1
+        racing = []
+        threads = [threading.Thread(target=lambda op=op: racing.append(self.approve(first, op=op))) for op in ("approve-a", "approve-b")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        statuses = sorted(answer.status_code for answer in racing)
+        self.assertEqual(statuses, [200, 409])
+        won = next(answer.json() for answer in racing if answer.status_code == 200)
+        lost = next(answer.json() for answer in racing if answer.status_code == 409)
+        self.assertEqual(lost["detail"]["code"], "draft_approved")
+        self.assertEqual(lost["detail"]["revision_id"], won["revision"]["id"])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM pattern_revision_native n JOIN pattern_revisions r ON r.id=n.revision_id WHERE r.recipe_id=?", recipe)[0][0], 1)
+        for op in ("approve-a", "approve-b"):   # each repeated: the one that won names its revision, the other is refused again
+            answer = self.approve(first, op=op)
+            self.assertIn(answer.status_code, (200, 409))
+            if answer.status_code == 200:
+                self.assertEqual(answer.json()["revision"]["id"], won["revision"]["id"])
+        self.refused(self.save(first, review), 409, "draft_approved")
+        # The same reviewed document of the same source, approved again from a new draft, is the same revision.
+        twin = self.wait(self.ok(self.create(recipe, extraction_id))["id"])
+        twin = self.ok(self.save(twin, review))
+        self.assertEqual(twin["document_sha256"], first["document_sha256"])
+        self.assertEqual(self.ok(self.approve(twin))["revision"]["id"], won["revision"]["id"])
+
+    def test_a_delayed_answer_never_reaches_somebody_signed_out(self):
+        fay, user = self.member("fay")
+        recipe, revision, extraction_id, draft = self.drafted(client=fay)
+        release, entered = threading.Event(), threading.Event()
+        real = service._checked
+
+        def slow(request):
+            entered.set()
+            release.wait(10)
+            return real(request)
+        answers = []
+        with mock.patch.object(service, "_checked", slow):
+            review = self.document(draft["id"], fay)["document"]["review"]
+            thread = threading.Thread(target=lambda: answers.append(self.save(draft, review, client=fay)))
+            thread.start()
+            entered.wait(10)
+            self.ok(self.admin.put(f"/api/admin/users/{user}", json={"active": False}))
+            release.set()
+            thread.join()
+        self.assertIn(answers[0].status_code, (401, 403))   # turned off while it was checked: nothing is kept, nothing is told
+        self.assertEqual(self.rows("SELECT version FROM native_drafts WHERE id=?", draft["id"])[0][0], 1)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_draft_versions WHERE draft_id=?", draft["id"])[0][0], 1)
+
+    # ── the source may go; the draft and the approved content stay ──
+    def test_drafts_and_approved_content_outlive_their_extraction(self):
+        recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
+        manifest_sha = draft["manifest_sha256"]
+        self.ok(self.ana.post(f"/api/extractions/{extraction_id}/delete", json={"operation_id": new_id()}))
+        self.assertTrue(revisions.blob_path(manifest_sha).exists())   # kept by the draft, not by the extraction
+        self.assertEqual(self.document(draft["id"])["version"], 1)
+        approved = self.ok(self.approve(draft))["revision"]
+        self.ok(self.ana.post(f"/api/native-drafts/{draft['id']}/delete", json={"operation_id": new_id()}))
+        self.gone_everywhere(draft["id"])
+        self.assertEqual(self.ana.get(f"/api/recipes/{recipe}/revisions/{approved['id']}/native").status_code, 200)
+        native, kept = self.rows("SELECT native_sha256, manifest_sha256 FROM pattern_revision_native WHERE revision_id=?", approved["id"])[0]
+        self.assertTrue(revisions.blob_path(native).exists() and revisions.blob_path(kept).exists())
+        # Its extraction expiring does not end a draft either.
+        recipe, revision, extraction_id, other = self.drafted(nf.ROUNDS, craft="crochet")
+        with database(write=True) as conn:
+            conn.execute("UPDATE extraction_jobs SET expires_at='2000-01-01T00:00:00+00:00' WHERE id=?", (extraction_id,))
+        extraction.expire()
+        self.assertEqual(self.ok(self.ana.get(f"/api/native-drafts/{other['id']}"))["status"], "open")
+        self.ok(self.approve(other))
+
+    def test_an_expired_draft_is_gone_before_and_after_clean_up_and_no_old_request_brings_it_back(self):
+        recipe, revision, extraction_id, draft = self.drafted()
+        review = self.resolved(draft)
+        self.ok(self.save(draft, review, op="old-save"))
+        hashes = [r[0] for r in self.rows("SELECT document_sha256 FROM native_draft_versions WHERE draft_id=?", draft["id"])]
+        with database(write=True) as conn:
+            conn.execute("UPDATE native_drafts SET expires_at='2000-01-01T00:00:00+00:00' WHERE id=?", (draft["id"],))
+        self.gone_everywhere(draft["id"])
+        self.refused(self.save(draft, review, op="old-save"), 410, "native_draft_gone")
+        service.expire()
+        self.gone_everywhere(draft["id"])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_drafts WHERE id=?", draft["id"])[0][0], 0)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_requests WHERE draft_id=?", draft["id"])[0][0], 2)   # only ids and outcomes
+        self.assertTrue(all(not revisions.blob_path(h).exists() for h in hashes))
+        self.refused(self.save(draft, review, op="old-save"), 410, "native_draft_gone")
+        self.refused(self.ana.post(f"/api/native-drafts/{draft['id']}/cancel", json={"operation_id": new_id()}), 404, "native_draft_not_found")
+
+    # ── nobody else; and what goes with a pattern or an account ──
+    def test_nobody_else_reaches_a_draft_or_approved_content(self):
+        recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
+        review = self.document(draft["id"])["document"]["review"]
+        approved = self.ok(self.approve(draft))["revision"]
+        for client in (self.ben, self.admin):
+            self.gone_everywhere(draft["id"], client)
+            for path in ("/cancel", "/delete"):
+                self.refused(client.post(f"/api/native-drafts/{draft['id']}{path}", json={"operation_id": new_id()}), 404, "native_draft_not_found")
+            self.refused(self.save(draft, review, client=client), 404, "native_draft_not_found")
+            self.refused(self.approve(draft, client=client), 404, "native_draft_not_found")
+            self.refused(client.get(f"/api/recipes/{recipe}/revisions/{approved['id']}/native"), 404, "pattern_not_found")
+            self.refused(client.get(f"/api/recipes/{recipe}/native-drafts"), 404, "pattern_not_found")
+            self.refused(self.create(recipe, extraction_id, client=client), 404, "pattern_not_found")
+        self.assertIn(self.guest.get(f"/api/native-drafts/{draft['id']}").status_code, (401, 403))
+
+    def test_deleting_the_pattern_or_the_account_removes_drafts_and_keeps_pinned_content(self):
+        eve, user = self.member("eve")
+        recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, client=eve, craft="crochet")
+        approved = self.ok(self.approve(draft, client=eve))["revision"]
+        pinned = self.ok(eve.post("/api/projects", json={"recipe_id": recipe, "revision_id": approved["id"]}))
+        other = self.wait(self.ok(self.create(recipe, extraction_id, client=eve))["id"], eve)
+        documents = [r[0] for r in self.rows("SELECT document_sha256 FROM native_draft_versions WHERE draft_id=?", other["id"])]
+        self.assertEqual(eve.delete(f"/api/recipes/{recipe}").status_code, 409)   # a project uses it
+        self.ok(eve.delete(f"/api/projects/{pinned['id']}"))
+        native = self.rows("SELECT native_sha256 FROM pattern_revision_native WHERE revision_id=?", approved["id"])[0][0]
+        self.ok(eve.delete(f"/api/recipes/{recipe}"))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_drafts WHERE recipe_id=?", recipe)[0][0], 0)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id=?", approved["id"])[0][0], 0)
+        self.assertFalse(revisions.blob_path(native).exists())
+        self.assertTrue(all(not revisions.blob_path(h).exists() for h in documents if h != native))
+        self.assertGreaterEqual(self.rows("SELECT COUNT(*) FROM native_requests WHERE user_id=?", user)[0][0], 2)
+        self.ok(self.admin.put(f"/api/admin/users/{user}", json={"active": False}))
+        self.ok(self.admin.delete(f"/api/admin/users/{user}"))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_requests WHERE user_id=?", user)[0][0], 0)
+
+    # ── the worker: cancelling, late results, failures, restarts ──
+    def test_cancelling_or_deleting_wins_over_a_late_result_and_the_next_draft_runs(self):
+        recipe, revision, extraction_id = self.extracted(nf.ROUNDS)
+        release, running = threading.Event(), threading.Event()
+        real = service._publish
+
+        def slow(*args):
+            running.set()
+            release.wait(10)
+            return real(*args)
+        with mock.patch.object(service, "_publish", slow):
+            late = self.ok(self.create(recipe, extraction_id, craft="crochet"))
+            running.wait(10)
+            self.ok(self.ana.post(f"/api/native-drafts/{late['id']}/cancel", json={"operation_id": new_id()}))
+            release.set()
+            done = self.wait(late["id"])
+        self.assertEqual((done["status"], done["version"]), ("cancelled", 0))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM native_draft_versions WHERE draft_id=?", late["id"])[0][0], 0)
+        service._paused.set()
+        waiting = self.ok(self.create(recipe, extraction_id, craft="crochet"))
+        self.assertEqual(self.ok(self.ana.post(f"/api/native-drafts/{waiting['id']}/cancel", json={"operation_id": new_id()}))["status"], "cancelled")
+        deleted = self.ok(self.create(recipe, extraction_id, craft="crochet"))
+        self.ok(self.ana.post(f"/api/native-drafts/{deleted['id']}/delete", json={"operation_id": new_id()}))
+        service._paused.clear()
+        service.wake()
+        self.gone_everywhere(deleted["id"])
+        after = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
+        self.assertEqual(after["status"], "open")
+
+    def test_a_failure_says_why_and_a_restart_never_starts_anything_by_itself(self):
+        recipe, revision, extraction_id = self.extracted(nf.ROUNDS)
+        with mock.patch.object(service, "PARSE_SECONDS", 0):
+            failed = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
+        self.assertEqual((failed["status"], failed["failure_code"]), ("failed", "timeout"))
+        service._paused.set()
+        waiting = self.ok(self.create(recipe, extraction_id, craft="crochet"))
+        service.recover()   # as at a start
+        self.assertEqual(self.ok(self.ana.get(f"/api/native-drafts/{waiting['id']}"))["status"], "interrupted")
+        service._paused.clear()
+        service.wake()
+        time.sleep(0.3)
+        self.assertEqual(self.ok(self.ana.get(f"/api/native-drafts/{waiting['id']}"))["status"], "interrupted")
+        self.refused(self.save(self.ok(self.ana.get(f"/api/native-drafts/{waiting['id']}")) | {"document_sha256": "0" * 64}, self.resolved_empty()),
+                     409, "draft_not_open")
+
+    def resolved_empty(self):
+        return {"settings": {"craft": "crochet", "language": "en", "terminology": "us"}, "corrections": [], "classifications": [], "pages": []}
+
+    def test_limits_hold(self):
+        recipe, revision, extraction_id = self.extracted(nf.ROUNDS)
+        service._paused.set()
+        try:
+            for _ in range(service.MOST_OPEN_EACH):
+                self.ok(self.create(recipe, extraction_id, craft="crochet"))
+            self.refused(self.create(recipe, extraction_id, craft="crochet"), 429, "native_busy")
+        finally:
+            service._paused.clear()
+            service.wake()
+        draft = self.wait(self.ok(self.ana.get(f"/api/recipes/{recipe}/native-drafts"))["items"][-1]["id"])
+        big = self.resolved_empty() | {"classifications": [{"id": f"k{n}", "target": f"prose:p1r1:{n}", "target_sha256": "0" * 64, "as": "prose",
+                                                            "reason": None, "note": "x"} for n in range(5001)]}
+        self.refused(self.save(draft, big), 400, "invalid_review")
+        page = self.ok(self.ana.get(f"/api/recipes/{recipe}/native-drafts"))
+        self.assertLessEqual(len(page["items"]), service.MOST_LISTED)
+
+    # ── backups ──
+    def test_a_backup_keeps_drafts_and_approved_content_and_a_restored_copy_starts_nothing(self):
+        recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
+        approved = self.ok(self.approve(draft))["revision"]
+        kept = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
+        expired = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
+        with database(write=True) as conn:
+            conn.execute("UPDATE native_drafts SET expires_at='2000-01-01T00:00:00+00:00' WHERE id=?", (expired["id"],))
+        service._paused.set()
+        waiting = self.ok(self.create(recipe, extraction_id, craft="crochet"))
+        run = backups._begin("manual", None)
+        self.assertEqual(backups._run(run), "succeeded")
+        native = self.rows("SELECT native_sha256 FROM pattern_revision_native WHERE revision_id=?", approved["id"])[0][0]
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "restored"
+            restore.restore(backups.FOLDER / run["file_name"], target)
+            with closing(sqlite3.connect(target / "recipes.db")) as conn:
+                states = dict(conn.execute("SELECT id, status FROM native_drafts WHERE recipe_id=?", (recipe,)).fetchall())
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id=?", (approved["id"],)).fetchone()[0], 1)
+            self.assertEqual(states, {draft["id"]: "approved", kept["id"]: "open", waiting["id"]: "interrupted"})
+            self.assertTrue((target / "revisions" / "blobs" / native[:2] / native).exists())
+            for digest in (kept["document_sha256"], kept["manifest_sha256"]):
+                self.assertTrue((target / "revisions" / "blobs" / digest[:2] / digest).exists())
+        self.ok(self.ana.post(f"/api/native-drafts/{waiting['id']}/cancel", json={"operation_id": new_id()}))
+        service._paused.clear()
+
+    def test_the_child_folders_do_not_stay(self):
+        before = sorted(Path(tempfile.gettempdir()).glob("native-*"))
+        recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
+        saved = self.ok(self.save(draft, self.document(draft["id"])["document"]["review"]))
+        self.refused(self.save(draft, self.resolved_empty()), 409, "stale_draft")
+        self.refused(self.save(saved, self.resolved_empty() | {"classifications": [{"id": "k1", "target": "prose:p1r1:0", "target_sha256": "0" * 64,
+                                                                                     "as": "acknowledged", "reason": None, "note": "x"}]}), 400, "invalid_review")
+        dangling = self.ok(self.save(saved, self.document(draft["id"])["document"]["review"] | {"corrections": [{
+            "id": "c1", "target": "p1r9:0", "target_sha256": "0" * 64, "text": "Rnd 1: 6 sc in magic ring (6 sts).", "reason": "made on other text"}]}))
+        self.assertEqual(dangling["blocking"], 1)   # a decision about text that is not there blocks; it is never applied
+        self.refused(self.approve(dangling), 409, "not_approvable")
+        self.assertEqual(sorted(Path(tempfile.gettempdir()).glob("native-*")), before)
+
+if __name__ == "__main__":
+    unittest.main()

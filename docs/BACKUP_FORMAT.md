@@ -26,6 +26,12 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 18 it has each person's written-pattern drafts that are still kept, with every saved version of each and its
+document, the source text they were read from, and the short record of each request about a draft. Approved written patterns are part of
+the pattern's versions and are kept as long as the version is. A draft that was waiting or being read when the backup was made is marked as
+interrupted in it, and nothing starts again by itself after a restore. Drafts whose 30 days are over are not in it, or are gone at once in
+a restored library. A backup from before has none.
+
 Since schema version 17 it has each person's source text extractions that are still kept: what was asked for, its state, and its result
 file. One whose 30 days were over when the backup was made is not in it, nor is its file. An extraction that was waiting or running when the
 backup was made is marked as interrupted in it, and nothing starts again by itself after a restore. It also has the short record of each
