@@ -215,6 +215,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "
         "UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
         "UNION SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=? AND pdf_sha256<>''", (recipe_id,) * 3)}
+    from app.extraction import service as extraction
+
+    hashes.update(extraction.pattern_gone(conn, recipe_id))   # its source extractions go now, and a running one stops
     # Shares of it end, and a copy that was made from a share can be asked for again.
     conn.execute("UPDATE shares SET state='ended', ended_by='source', ended_at=? WHERE recipe_id=? AND state='active'", (now(), recipe_id))
     conn.execute("UPDATE share_requests SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
@@ -259,7 +262,9 @@ def discard_unused(conn, hashes: list[str]) -> None:
                 and not (publishing(conn) and conn.execute("SELECT 1 FROM submission_media WHERE sha256=? UNION SELECT 1 FROM community_version_media "
                                                             "WHERE sha256=?", (sha256, sha256)).fetchone()) \
                 and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_imports'").fetchone()
-                         and conn.execute("SELECT 1 FROM catalog_imports WHERE upload_sha256=?", (sha256,)).fetchone()):
+                         and conn.execute("SELECT 1 FROM catalog_imports WHERE upload_sha256=?", (sha256,)).fetchone()) \
+                and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_jobs'").fetchone()
+                         and conn.execute("SELECT 1 FROM extraction_jobs WHERE result_sha256=?", (sha256,)).fetchone()):
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
     conn.commit()

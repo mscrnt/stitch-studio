@@ -177,6 +177,21 @@ Use the yarn with the barcode `2012345678903` from step 6. Numbers that begin wi
 | As `robin`: **Suggest a correction**, change the colour, send. As yourself: open it, write a note, **Reject** | `robin`'s **My product suggestions** shows **Declined** and your note. **Delete now** removes its details |
 | **Settings → Product catalog → Import**: a small invented CSV file with a `Barcode` and a `Name` column. Choose the columns, then **Preview** | Each row is new, the same, different, a duplicate or a problem. Nothing is published yet. **Details** on a row shows each fact as the catalog would keep it, in its units, beside the approved one. A long file is shown 200 rows at a time. Change a column or a unit, and **Confirm and publish** waits for a new preview. It adds the new ones; a product that is in the catalog changes only if you tick its row |
 
+### 10. The text of your own pattern
+
+Use a PDF pattern of your own, ideally one with two columns, and a text or Markdown pattern.
+
+| Do | What you should see |
+|---|---|
+| Open the PDF pattern, **Extract source text** | Its saved versions with their files, and which one matches the pattern now. If none does, **Save the pattern as it is now** |
+| Choose its PDF, **Extract** | **Waiting**, **Reading** with the page it is at, then **Done** or **Partly done**, with how many pages have an uncertain order or need OCR |
+| **Open** | A picture of page 1 beside its text, marked **Extracted source text**. Two columns are read left, then right. Select some text and copy it |
+| **Order of the PDF tool**, then each page with the page list | The text in the tool's order. A page with a table or three columns says that its order is uncertain; a scanned page says that it needs OCR, which is not available here yet |
+| **Download text** and **Download JSON** | Two files named after the pattern and the version. The text says on top that it is not a checked pattern |
+| Start another one and **Cancel extraction** at once, then **Extract again** | **Cancelled**, then a new extraction of the same version and file |
+| As `robin`, open the address of your extraction, or look for it anywhere | Nothing: it is yours alone. The same as an administrator |
+| Open the text pattern and extract it | Its text exactly as it is, blank lines, accents and emoji included |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these

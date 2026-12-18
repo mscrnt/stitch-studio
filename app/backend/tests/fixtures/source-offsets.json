@@ -1,0 +1,56 @@
+[
+ {
+  "name": "ascii",
+  "text": "Cast on 5",
+  "code_points": 9,
+  "utf16_units": 9,
+  "start": 5,
+  "end": 7,
+  "slice": "on"
+ },
+ {
+  "name": "emoji",
+  "text": "a🧶b",
+  "code_points": 3,
+  "utf16_units": 4,
+  "start": 1,
+  "end": 2,
+  "slice": "🧶"
+ },
+ {
+  "name": "family_zwj",
+  "text": "x👩🏽‍🦰y",
+  "code_points": 6,
+  "utf16_units": 9,
+  "start": 1,
+  "end": 5,
+  "slice": "👩🏽‍🦰"
+ },
+ {
+  "name": "combining",
+  "text": "éö",
+  "code_points": 4,
+  "utf16_units": 4,
+  "start": 0,
+  "end": 2,
+  "slice": "é"
+ },
+ {
+  "name": "cjk",
+  "text": "編み物です",
+  "code_points": 5,
+  "utf16_units": 5,
+  "start": 1,
+  "end": 3,
+  "slice": "み物"
+ },
+ {
+  "name": "mixed_newlines",
+  "text": "a\r\nb\n\fc",
+  "code_points": 7,
+  "utf16_units": 7,
+  "start": 1,
+  "end": 3,
+  "slice": "\r\n"
+ }
+]

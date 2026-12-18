@@ -120,6 +120,25 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - Backups and restores keep the catalog, suggestions and confirmed imports. A preview that waits is not resumed in a restored library. Database version 16.
 - `scripts/smoke_compose.py --suite catalog`, which can begin on an older image.
 
+### Reading the text of your own pattern
+
+- **Extract source text** on a pattern you own reads the text of one saved version of it, here on your server: no AI, no OCR and no outside
+  service. You choose the version and the file (its PDF, or a text or Markdown file), and the window says which one is read, also when the
+  pattern has changed since. **Save the pattern as it is now** makes a version first.
+- The result is extracted source text, labelled as such. It is not checked, and nothing is turned into instructions, counted or interpreted.
+  Every page is there, a few at a time, beside a picture of the original page, in a proposed reading order or in the order of the PDF tool.
+  Two columns are read one after the other; three or more columns, tables, turned or overlapping text keep the tool's order and say that the
+  order is uncertain. Headers, footers, page numbers and text in the margin are marked, never left out.
+- A page without a text layer says that it needs OCR, which is not available here yet, and keeps its page. A text or Markdown file keeps its
+  exact text, lines, blank lines and characters, emoji and accents included.
+- **Download text** and **Download JSON** (the documented `stitch-source/1` format) are yours alone. Nobody else, administrators included,
+  can see an extraction. Extractions are kept 30 days after they finish, or until you delete them; deleting the pattern or the account
+  deletes them at once; from the 31st day on an extraction is gone everywhere, and sending an old request again never makes it anew. A restart
+  or a restore never starts one again by itself. Database version 17.
+- Each extraction runs in a process of its own with limits on memory, time and size, so that a large or odd file cannot slow the rest of the
+  app. Cancelling ends it at once, whatever step it is at. A file over a limit fails with that reason; nothing is cut short.
+- `scripts/smoke_compose.py --suite extraction`, which can begin on an older image.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

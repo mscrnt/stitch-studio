@@ -1109,3 +1109,76 @@ runtime action with permission/source review. No provider lookup, image fetch,
 scraping, cross-server publication, AI call or offline bulk catalog is added.
 Focused scan/stock/privacy/backup checks and one prior-image upgrade/restore are
 sufficient for this slice; full release/device acceptance remains separate.
+
+## ADR-028: conversion contract before bounded implementation
+
+ST-101/ST-102 now follow the completed crafting and catalog slices in 0.1.0.
+ADR-004's canonical representation and adapter boundary remain the direction;
+its earlier P1 scheduling is superseded by the owner-expanded release plan.
+Before implementation, a bounded preflight must inspect the actual source and
+declare a versioned native-pattern contract, a supported written and chart
+subset, source coverage/anchor validation, review/diagnostic states, migration
+and pinned-revision/export/offline integration. A diagram preserved as an image
+does not count as structured chart conversion. Unknown instructions and every
+size alternative remain represented and reviewable.
+
+The contract includes independent extraction and interpretation stages: existing
+PDF text first, practical conventional OCR for scans, and optional tested AI
+OCR/vision and language-model adapters. It must accommodate local/hosted OpenAI-
+compatible endpoints, native OpenAI/Claude and Ollama, explicit per-job destination
+and content consent, private personal connections or explicitly offered server
+connections, and per-attempt usage with rate-based estimated costs and budget
+reservations. Provider billing is not an inferred exact invoice. Ordinary native
+reading and approved content remain usable with every model turned off.
+
+Use invented/licensed fixtures, primary-source capability/license research and
+small local feasibility probes. Do not read owner patterns, catalogs or credentials,
+call live providers, install dependencies or download weights in the preflight.
+Choose a practical installable OCR path only after evaluating size, license,
+runtime and hardware requirements. The result is a concrete sequence of reviewed
+vertical implementation slices, not one speculative parser/provider rewrite.
+No feature is marked delivered by a design or feasibility artifact. Production
+release, physical-device acceptance and publication remain separate gates.
+
+## ADR-029: source extraction first, with explicit limits
+
+The reviewed ST-101 preflight supports an initial source-region slice using
+installed Poppler tools and UTF-8 text/Markdown. It is feasibility on invented
+fixtures, not an accepted native document schema or complete coverage proof.
+ST-101A adds private durable jobs, source manifests and preview/export alongside
+the existing flat text path. It does not rewrite saved/extracted text, search,
+old revisions, crafting positions or project pins, and does not call a model.
+
+Every result names an immutable owned source revision/asset and validated hashes.
+Geometry uses declared page numbering and finite, bounded top-left coordinates;
+text spans use one explicit character-offset convention shared across Python
+and JavaScript, including supplementary Unicode characters. All extracted words
+and uncertain orders remain available. Headers/footers are candidates with a
+reason, not silently discarded instructions. One/two-column inference must
+retain a diagnostic and original order when confidence is insufficient. A page
+with no text is preserved as unresolved/needs-OCR, never an empty successful
+conversion. Text-layer coverage is not proof that graphical source instructions
+were understood; preserve page references and disclose unexamined graphics.
+
+Use a separately versioned source manifest with server-derived source identity,
+tool/settings provenance and bounded pages/regions/words/output. It is distinct
+from a structured or approved stitch document. Jobs and results are owner-only,
+including against administrators; authorization checks actual confirmed ownership
+and active membership inside transactions. visibility.own_pattern creates an
+ownership row and must never be called as an authorization check. Background
+completion is version/library/owner/cancellation checked. No source path from
+HTTP, fetching URLs from a PDF, or exposing raw filesystem locations.
+
+Source manifests and retained job state participate in protected exports,
+backups, interruption/restart, expiry and cleanup. Existing account/source deletion
+rules remain intact. Future native documents will need strict validation of
+every source span and unresolved interval, sizes, repeats and diagnostics;
+anchoring one character in a region does not prove the region represented.
+Unresolved crafting-critical instructions cannot be acknowledged into a complete
+or verified state. Native approval never grants physical Human Verified status,
+and existing project pins are not rebound by an implicit conversion operation.
+
+ST-102 consent, metering and budget reservations precede any execution adapter.
+OCR component/model selection remains a later practical, licensed and tested
+choice. The accepted slice sequence is in RELEASE_PLAN; no P1/P2 engine, MCP,
+3D, voice or packaged iPhone work is pulled into this extraction slice.

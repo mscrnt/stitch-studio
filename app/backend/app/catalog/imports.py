@@ -24,6 +24,8 @@ from fastapi import Body, Depends, File, Form, Query, UploadFile
 
 from app.catalog import fields as facts
 from app.catalog import service
+from app.catalog.copies import OPEN
+from app.catalog.copies import forget as _forget_open
 from app.core import assets, library
 from app.core.database import database
 from app.core.errors import fail
@@ -36,7 +38,6 @@ from app.social import media, shown as ids
 
 MOST_BYTES, MOST_ROWS, MOST_COLUMNS, LONGEST_CELL, MOST_OPEN = 5 * 1024 * 1024, 10_000, 40, 500, 3
 PREVIEW_HOURS, KEEP_DAYS, SAMPLE, PAGE = 24, 90, 20, 200
-OPEN = ("uploaded", "previewed")
 MAPPED = {"barcode", "barcode_type", *facts.FIELDS}
 TYPE_NAMES = {"ean13": "ean13", "ean-13": "ean13", "ean8": "ean8", "ean-8": "ean8", "upca": "upca", "upc-a": "upca", "upce": "upce", "upc-e": "upce"}
 PROBLEMS = ("invalid", "duplicate")
@@ -316,15 +317,6 @@ def confirm(import_id: str, body: dict = Body(...), current_user: dict = Depends
         return {**_shown(conn, _import(conn, import_id)), "rows_shown": [_row(item) for item in _rows(conn, import_id, 0, PAGE)]}
 
 
-def _forget_open(conn, where: str, params: tuple, state: str) -> list[str]:
-    hashes = [row[0] for row in conn.execute(f"SELECT upload_sha256 FROM catalog_imports WHERE state IN {OPEN} AND {where} AND upload_sha256 IS NOT NULL", params)]
-    for [import_id] in conn.execute(f"SELECT id FROM catalog_imports WHERE state IN {OPEN} AND {where}", params).fetchall():
-        conn.execute("DELETE FROM catalog_import_rows WHERE import_id=?", (import_id,))
-        conn.execute("UPDATE catalog_imports SET state=?, upload_sha256=NULL, mapping_json=NULL, columns_json=NULL, label=NULL, preview_sha256=NULL, "
-                     "counts_json='{}', expires_at=NULL, purged_at=?, version=version+1 WHERE id=?", (state, now(), import_id))
-    return hashes
-
-
 def discard(import_id: str, current_user: dict = Depends(admin)):
     """Forget an import that was not confirmed, with its file. A confirmed one stays."""
     with assets.LIBRARY:
@@ -376,7 +368,3 @@ def account_gone(conn, user_id: str) -> list[str]:
     return hashes
 
 
-def forget_open(conn) -> None:
-    """In a copy of the data (a backup, or a restored library): no preview waits to be confirmed, and its file does not go along."""
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_imports'").fetchone():
-        _forget_open(conn, "1=1", (), "expired")

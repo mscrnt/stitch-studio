@@ -26,6 +26,13 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 17 it has each person's source text extractions that are still kept: what was asked for, its state, and its result
+file. One whose 30 days were over when the backup was made is not in it, nor is its file. An extraction that was waiting or running when the
+backup was made is marked as interrupted in it, and nothing starts again by itself after a restore. It also has the short record of each
+request about an extraction (who, the request's id, what it asked for and a hash of it), kept until the account is deleted, so that an old
+request never starts anything again. Extractions whose 30 days are over by the time a restored library runs are gone at once and deleted
+soon after. A backup from before has none.
+
 Since schema version 16 it has the product catalog: every approved revision of every product, archived ones too, where each came from
 (a suggestion or a row of an import, never a person), the suggestions that people sent with each round that is still kept and the feedback on it,
 and confirmed imports with their rows and uploaded file. A request that was already answered is answered the same after a restore. An import that

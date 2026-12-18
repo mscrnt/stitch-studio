@@ -15,6 +15,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
+from app.catalog import copies
 from app.core.webdata import load_json
 from app.db import upgrade
 
@@ -76,8 +77,7 @@ def forget_sign_ins(conn) -> None:
         conn.execute("DELETE FROM mail_grants")
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_uploads'").fetchone():   # since version 12: not a post yet
         conn.execute("DELETE FROM social_uploads")
-    from app.catalog import imports as catalog_imports
-    catalog_imports.forget_open(conn)   # since version 16: a preview is confirmed only where it was made
+    copies.forget_open(conn)   # since version 16: a preview is confirmed only where it was made
 
 
 def references(conn) -> dict[str, str]:
@@ -101,6 +101,9 @@ def references(conn) -> dict[str, str]:
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_imports'").fetchone():   # since version 16
         for [sha] in conn.execute("SELECT DISTINCT upload_sha256 FROM catalog_imports WHERE state='confirmed' AND upload_sha256 IS NOT NULL"):
+            needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_jobs'").fetchone():   # since version 17
+        for [sha] in conn.execute("SELECT DISTINCT result_sha256 FROM extraction_jobs WHERE result_sha256 IS NOT NULL"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]

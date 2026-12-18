@@ -8,6 +8,7 @@ import hashlib
 import os
 import re
 import sqlite3
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -74,6 +75,14 @@ class Privacy(Household):
         ok(client.put(f"{base}/sessions/{started['id']}", json={"started_at": "2026-12-01T10:00", "yarn_id": own["yarn_id"], "yarn_colour_id": own["colour_id"]}))
         own["project_id"], own["asset_id"] = started["id"], started["revision"]["sources"][0]["pages"][0]["id"]
         own["revision_id"] = ok(client.get(f"{base}/revisions"))["revisions"][0]["id"]
+        # A source-text extraction of the saved text: only the pattern's owner ever reaches it.
+        source = ok(client.get(f"{base}/extraction-sources"))["revisions"][0]
+        own["extraction_id"] = ok(client.post(f"{base}/extractions", json={"operation_id": new_id(), "revision_id": source["id"],
+                                                                           "asset_id": next(f for f in source["files"] if f["kind"] == "text")["asset_id"]}))["id"]
+        for _ in range(400):   # finished before anybody asks, so that what is compared stays as it is
+            if ok(client.get(f"/api/extractions/{own['extraction_id']}"))["status"] == "complete":
+                break
+            time.sleep(0.025)
         base = f"/api/projects/{own['project_id']}"
         ok(client.put(f"{base}/notes", json={"base_revision": 0, "body": f"{word} thought"}))
         ok(self.count(own["project_id"], client=client))
@@ -162,6 +171,8 @@ class Privacy(Household):
             ("PUT", "/api/social/posts/{post_id}/like"): {"json": {"liked": True}}, ("POST", "/api/social/posts/{post_id}/comments"): {"json": {"op_id": new_id(), "body": "x"}},
             ("PUT", "/api/social/comments/{comment_id}"): {"json": {"version": 1, "body": "x"}}, ("PUT", "/api/social/people/{public_id}/follow"): {"json": {"following": True}},
             ("POST", "/api/social/follows/{request_id}"): {"json": {"decision": "approve"}},
+            ("POST", "/api/extractions/{extraction_id}/cancel"): {"json": {"operation_id": new_id()}},
+            ("POST", "/api/extractions/{extraction_id}/delete"): {"json": {"operation_id": new_id()}},
             ("PUT", "/api/shopping/{entry_id}"): {"json": {**need, "version": 1, "checked": False}}, ("POST", "/api/shopping/{entry_id}/receipts"): {"json": {**step, "item_id": self.has[name]["item_id"]}},
         }
         return known.get((method, path), {} if method in ("GET", "DELETE") else {"json": {}})
@@ -307,7 +318,8 @@ class Privacy(Household):
 
     def test_everything_is_there_for_its_owner(self):
         """The same addresses work for the person they belong to. Otherwise a server that refuses everybody would pass."""
-        missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}")   # these patterns have none; shared files: sharing_scenarios.py
+        missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}",
+                   "/pages/{number}/picture")   # these patterns have none (a text extraction has no page pictures); shared files: sharing_scenarios.py
         for name, client in self.people.items():
             own, word = {**self.has[name], "word": WORDS[name]}, WORDS[name]
             for method, route, names in self.routes():

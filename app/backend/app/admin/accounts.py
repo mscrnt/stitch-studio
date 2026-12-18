@@ -172,6 +172,7 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
     from app.core import assets
     from app.recipes import importing, labels
     from app.catalog import service as product_catalog
+    from app.extraction import service as extraction
     from app.publishing import submissions
     from app.social import media as social_media
 
@@ -190,6 +191,7 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
             gone = social_media.hashes_of_user(conn, user_id)
             gone += submissions.account_gone(conn, user_id)   # what waited for review is withdrawn and forgotten
             gone += product_catalog.account_gone(conn, user_id)   # so are their product suggestions and import previews
+            gone += extraction.account_gone(conn, user_id)   # and their source extractions
             for table in PERSONAL:
                 conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
             labels.forget(conn, user_id)

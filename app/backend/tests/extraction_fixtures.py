@@ -1,0 +1,140 @@
+"""Invented PDF pages for the source extraction tests, drawn with reportlab when a test runs. No real pattern, designer or
+publication: the words are made up, and nothing in the extractor knows them."""
+import io
+
+from PIL import Image
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+
+WIDTH, HEIGHT = A4   # 595.28 x 841.89 points
+LEFT, RIGHT, TOP = 60, WIDTH - 60, HEIGHT - 70
+
+
+def words(seed: int, count: int) -> str:
+    stock = ("amber", "birch", "cobalt", "dune", "ember", "fjord", "garnet", "heath", "indigo", "juniper", "kelp", "lichen",
+             "marram", "nettle", "ochre", "pebble", "quartz", "rowan", "sorrel", "tansy", "umber", "violet", "willow", "yarrow")
+    return " ".join(stock[(seed * 7 + index * 5) % len(stock)] for index in range(count))
+
+
+def _lines(c, x, y, rows, size=10, step=14, seed=0, count=6):
+    c.setFont("Helvetica", size)
+    for row in range(rows):
+        c.drawString(x, y - row * step, f"{seed + row}. {words(seed + row, count)}")
+    return y - rows * step
+
+
+def _header(c, number, total):
+    c.setFont("Helvetica", 8)
+    c.drawString(LEFT, HEIGHT - 30, "Invented Studio sample sheet")
+    c.drawRightString(RIGHT, 30, f"{number} / {total}")
+
+
+def single(c, number=1, total=1):
+    _header(c, number, total)
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(LEFT, TOP - 30, "Harbour cowl")
+    _lines(c, LEFT, TOP - 70, 12, seed=1, count=11)
+
+
+def two_columns(c, number=1, total=1, seed=10):
+    _header(c, number, total)
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(LEFT, TOP - 20, f"Wide heading {words(seed + number, 3)} across both columns")
+    middle = WIDTH / 2
+    y = _pair(c, LEFT, middle + 15, TOP - 60, 10, seed)
+    c.setFont("Helvetica", 10)
+    c.drawString(LEFT, y - 20, "A spanning line that runs from the left edge across the gutter to the right " + words(3, 4))
+    _pair(c, LEFT, middle + 15, y - 50, 6, seed + 20)
+
+
+def _pair(c, left, right, y, rows, seed):
+    """Two columns written row by row, left and right in turn, as many programs write them."""
+    c.setFont("Helvetica", 10)
+    for row in range(rows):
+        c.drawString(left, y - row * 14, f"{seed + row}. {words(seed + row, 4)}")
+        c.drawString(right, y - row * 14, f"{seed + 100 + row}. {words(seed + 100 + row, 4)}")
+    return y - rows * 14
+
+
+def three_columns(c, number=1, total=1):
+    _header(c, number, total)
+    for column in range(3):
+        _lines(c, LEFT + column * 165, TOP, 14, seed=200 + column * 30, count=3, size=9)
+
+
+def table(c, number=1, total=1):
+    _header(c, number, total)
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(LEFT, TOP, "Sizes")
+    c.setFont("Helvetica", 10)
+    for row in range(6):
+        for cell in range(5):
+            c.drawString(LEFT + cell * 95, TOP - 40 - row * 18, f"{words(row + cell, 1)} {row * 5 + cell}")
+
+
+def margin_only(c, number=1, total=1):
+    c.setFont("Helvetica", 7)
+    for row in range(8):
+        c.drawString(6, HEIGHT / 2 - row * 10, f"m{row}")
+
+
+def margin_note(c, number=1, total=1):
+    _header(c, number, total)
+    _lines(c, LEFT + 20, TOP, 10, seed=300, count=10)
+    c.setFont("Helvetica", 7)
+    c.drawString(8, TOP - 60, "note")
+
+
+def picture_and_text(c, number=1, total=1):
+    _header(c, number, total)
+    _lines(c, LEFT, TOP, 4, seed=400, count=8)
+    swatch = Image.new("RGB", (40, 40), (30, 90, 120))
+    c.drawImage(ImageReader(swatch), LEFT, TOP - 300, 200, 200)
+    c.rect(LEFT + 250, TOP - 300, 150, 150)   # a drawing made of lines: not counted, not read
+
+
+def scan(c, number=1, total=1):
+    sheet = Image.new("L", (120, 170), 255)
+    for y in range(20, 150, 12):
+        for x in range(10, 110):
+            sheet.putpixel((x, y), 0)
+    c.drawImage(ImageReader(sheet), 0, 0, WIDTH, HEIGHT)
+
+
+def repeated_body(c, number=1, total=1):
+    _header(c, number, total)
+    c.setFont("Helvetica", 10)
+    for row in range(5):
+        c.drawString(LEFT, TOP - row * 14, "Repeat the last two rows once more")
+
+
+def blank(c, number=1, total=1):
+    pass
+
+
+def pdf(*pages, rotate: int = 0) -> bytes:
+    out = io.BytesIO()
+    c = canvas.Canvas(out, pagesize=A4, invariant=1)
+    for number, draw in enumerate(pages, start=1):
+        if rotate:
+            c.setPageRotation(rotate)
+        draw(c, number, len(pages))
+        c.showPage()
+    c.save()
+    return out.getvalue()
+
+
+def many_pages(count: int) -> bytes:
+    out = io.BytesIO()
+    c = canvas.Canvas(out, pagesize=(200, 200), invariant=1)
+    for number in range(count):
+        c.setFont("Helvetica", 8)
+        c.drawString(20, 100, f"p{number + 1}")
+        c.showPage()
+    c.save()
+    return out.getvalue()
+
+
+TEXT = ("# Sea shawl\r\n\r\nCast on 5 stitches.\nRow 1: knit.\n\n\n"
+        "Emoji 🧶 and 👩🏽‍🦰, combining é and ö, CJK 編み物.\n\fSecond page\rlast line without ending")

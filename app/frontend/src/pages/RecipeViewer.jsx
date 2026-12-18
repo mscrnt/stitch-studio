@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
@@ -14,6 +14,7 @@ import RepairPdfModal from '../components/RepairPdfModal';
 import DetailsFields, { DetailsList } from '../library/DetailsFields.tsx';
 import ExportDialog from '../library/ExportDialog.tsx';
 import HistoryDialog from '../library/HistoryDialog.tsx';
+import ExtractionDialog from '../library/ExtractionDialog.tsx';
 import { deletePattern, explain, projectUse, savePattern, saveText, setFavorite } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
 import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
@@ -88,6 +89,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [remixing, setRemixing] = useState(false);
   const [offering, setOffering] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [extractOpen, setExtractOpen] = useState(false);
   const textOnly = recipe?.file_type === 'text';
   const aiEnabled = aiAllowed && !textOnly;           // there are no pages to scan
   const hasText = !!(textVersion?.exists || textVersion?.content_markdown || writing);
@@ -397,6 +399,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     setWriting(false);
     setExporting(null);
     setHistoryOpen(false);
+    setExtractOpen(false);
     setAiEnabled(false);
     setReviewSession(null);
 
@@ -963,6 +966,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             <button className="viewer-action-btn" onClick={() => setHistoryOpen(true)} title={t('historyTitle')} aria-label={t('historyTitle')}>
               <History size={18} />
             </button>
+            <button className="viewer-action-btn" onClick={() => setExtractOpen(true)} title={t('extractAction')} aria-label={t('extractAction')}>
+              <ScanText size={18} />
+            </button>
             <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
               <Download size={18} />
             </button>
@@ -1340,6 +1346,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           onOpen={made => { setRemixing(false); onOpenRecipe?.(made); }} />
       )}
       {offering && <SubmitDialog recipe={recipeId} title={recipe.title} onClose={() => setOffering(false)} />}
+      {extractOpen && <ExtractionDialog recipe={recipe} onClose={() => setExtractOpen(false)} />}
       {historyOpen && !exporting && (
         <HistoryDialog recipe={recipe} onClose={() => setHistoryOpen(false)}
           onExport={revision => setExporting({ recipe: recipeId, revision: revision.id, hasText: !!revision.has_text || recipe.file_type === 'pdf' && hasText })} />
@@ -1484,6 +1491,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button className="mobile-action-row" onClick={() => { setHistoryOpen(true); setMobilePanel(null); }}>
                 <History size={19} />
                 <span>{t('historyTitle')}</span>
+              </button>
+              <button className="mobile-action-row" onClick={() => { setExtractOpen(true); setMobilePanel(null); }}>
+                <ScanText size={19} />
+                <span>{t('extractAction')}</span>
               </button>
               <button className="mobile-action-row" onClick={() => { setExporting({ recipe: recipeId }); setMobilePanel(null); }}>
                 <Download size={19} />

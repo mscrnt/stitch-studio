@@ -39,6 +39,35 @@ They must continue to work under the new ownership and access policies. A
 retailer refusing automated access is reported honestly with manual fallback;
 the release does not promise universal retailer scraping.
 
+### Conversion delivery slices
+
+The ST-101/ST-102 preflight is feasibility evidence, not completed functionality.
+Deliver and review smaller slices in this order; all remain part of 0.1.0:
+
+1. ST-101A: private source regions, column-aware text extraction, preview/export
+   and honest scan/layout diagnostics, using the existing PDF tools.
+2. ST-101B: a strict source-linked written-pattern document, deterministic
+   checks, review and explicit approval into a new immutable pattern revision.
+3. ST-101C: native size/material/gauge/step/repeat reading with source comparison
+   and offline kept content. Existing project pins remain unchanged.
+4. ST-101D: bounded structured colourwork/glyph-chart conversion and panels;
+   unsupported symbols and schematics stay visibly unresolved.
+5. ST-102A: private/server connections, content consent, usage ledger, rate
+   estimates and concurrent budget reservations, exercised with controlled fakes.
+6. ST-102B: OpenAI, native Claude, configurable OpenAI-compatible and Ollama
+   execution adapters behind the consent and usage/budget gates.
+7. ST-102C: practical conventional OCR and explicit, verified installation of
+   a supported language/model data path. Evaluate heavier AI OCR against a
+   demonstrated need and licence/hardware constraints; no unproved model is
+   included merely to offer another option. Vision-capable providers remain
+   optional and consented. The owner's practicality condition still applies.
+
+Extraction does not certify semantic completeness. A draft with unresolved
+crafting-critical content cannot become verified instructions just by ticking
+diagnostics. Provider execution is not enabled before metering and budget gates.
+The strict native schema and approval contract are reviewed in ST-101B; the
+preflight's permissive illustrative schema is not an accepted production format.
+
 ## Product boundaries
 
 - Resources are private by default, including against another administrator's

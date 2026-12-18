@@ -54,6 +54,14 @@ class BackupTests(StorageCase):
         restored = self.hashes(target)
         self.assertEqual({name: value for name, value in restored.items() if name != "recipes.db"}, files)
         self.assertGreater(len(files), 12)
+        # The documented command, without --into: into the data folder of the app itself, a new volume. Nothing that the
+        # command loads may make a folder there before the files of the backup arrive.
+        volume = self.root / "empty volume"
+        volume.mkdir()
+        alone = self.python("-c", "import os, sys; os.environ['KNITTING_DATA_DIR'] = sys.argv[1]; from app import cli; sys.exit(cli.main(['restore-backup', sys.argv[2]]))",
+                            str(volume), facts["archive"])
+        self.assertEqual(alone.returncode, 0, alone.stdout + alone.stderr)
+        self.assertEqual({name: value for name, value in self.hashes(volume).items() if name != "recipes.db"}, files)
         after = self.dump(target / "recipes.db")
         self.assertEqual(after.keys(), rows.keys())
         for table in rows.keys() - {"sessions", "product_drafts", "backup_runs", "app_settings", "users", "user_action_log"}:

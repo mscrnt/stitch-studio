@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission|mail|sharing|crafting|catalog]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission|mail|sharing|crafting|catalog|extraction]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
                                     [--upgrade-from IMAGE] [--next IMAGE] [--output DIR] [--keep]
 
@@ -40,7 +40,10 @@ the screen on with a pretend screen lock, and checks the private Home, menu pref
 --upgrade-from it begins on an older image, and it goes on with unsent work in a restored library. "catalog" looks up invented
 barcodes, suggests, corrects, reviews and imports products as three people and an administrator, through lost answers, a
 change of account and six languages on a phone, without changing anybody's stock; with --upgrade-from it begins on an
-older image, and a restored library has the catalog but no preview to resume.
+older image, and a restored library has the catalog but no preview to resume. "extraction" reads invented PDF and text
+patterns into source text, page by page beside the original, through a lost answer, a cancel and retry, a held answer across a
+change of account and six languages on a phone; with --upgrade-from it begins on an older image, and a restored library keeps
+its results and starts nothing by itself.
 Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
@@ -196,7 +199,7 @@ print(json.dumps({"library": library, "tables": tables, "files": files, "session
 
 
 # Their browser scripts prepare the accounts in a step of its own.
-FIRST = {"community": "earlier", "progress": "earlier", "privacy": "fresh", "crafting": "earlier", "catalog": "earlier"}
+FIRST = {"community": "earlier", "progress": "earlier", "privacy": "fresh", "crafting": "earlier", "catalog": "earlier", "extraction": "earlier"}
 # Runs inside a container: what an upgrade has to leave as it was, as sorted rows of the columns that the older version had.
 OLD_ROWS = r"""
 import json, sqlite3, sys
@@ -216,11 +219,11 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation", "publishing", "crafting", "catalog"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation", "publishing", "crafting", "catalog", "extraction"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
-    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the privacy, crafting and catalog suites can begin with this older image")
+    parser.add_argument("--upgrade-from", metavar="IMAGE", help="the privacy, crafting, catalog and extraction suites can begin with this older image")
     parser.add_argument("--next", metavar="IMAGE", help="the version suite can go on with this image, which has another version")
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
@@ -237,8 +240,8 @@ def main():
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS")) and key != "TZ"}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
-    if options.upgrade_from and options.suite not in ("privacy", "crafting", "catalog"):
-        parser.error("--upgrade-from belongs to the privacy, crafting and catalog suites")
+    if options.upgrade_from and options.suite not in ("privacy", "crafting", "catalog", "extraction"):
+        parser.error("--upgrade-from belongs to the privacy, crafting, catalog and extraction suites")
     if options.next and options.suite != "version":
         parser.error("--next belongs to the version suite")
 
@@ -260,7 +263,8 @@ def main():
                   "version": "test-version-browser.cjs", "admission": "test-admission-browser.cjs", "mail": "test-mail-browser.cjs",
                   "sharing": "test-sharing-browser.cjs", "social": "test-social-browser.cjs",
                   "moderation": "test-moderation-browser.cjs", "publishing": "test-publishing-browser.cjs",
-                  "crafting": "test-crafting-browser.cjs", "catalog": "test-catalog-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "crafting": "test-crafting-browser.cjs", "catalog": "test-catalog-browser.cjs",
+                  "extraction": "test-extraction-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
@@ -318,7 +322,7 @@ def main():
             run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
             assert look(container) == after, "another start changed something"
         evidence["upgrade"] = {"schema": [before["schema"], after["schema"]], "same_tables": len(old) - 1, "same_files": len(before["files"])}
-        if options.suite in ("crafting", "catalog"):
+        if options.suite in ("crafting", "catalog", "extraction"):
             return   # its projects and lots had owners already: what follows is about the households from before owners
         facts = json.loads((output / "facts.json").read_text("utf-8"))
         log = run("docker", "logs", container) + subprocess.run(["docker", "logs", container], capture_output=True, text=True, encoding="utf-8").stderr
@@ -353,8 +357,11 @@ def main():
                      "crafting": {"project_sessions", "project_cues", "project_aid_ops", "project_positions"},
                      "mail": {"app_settings", "mail_grants"},   # mail is off in a restored library, and no link works
                      # A suggestion after the backup; and a preview that waited is not in it, nor is its file.
-                     "catalog": {"catalog_submissions", "catalog_rounds", "catalog_requests", "catalog_imports", "catalog_import_rows"}}[options.suite]
-            if options.suite == "catalog":
+                     "catalog": {"catalog_submissions", "catalog_rounds", "catalog_requests", "catalog_imports", "catalog_import_rows"},
+                     # What waited at the backup is interrupted in the copy and finished here, with results that came later;
+                     # and the requests that started it came after the backup.
+                     "extraction": {"extraction_jobs", "extraction_requests"}}[options.suite]
+            if options.suite in ("catalog", "extraction"):
                 later |= set(json.loads((output / "facts.json").read_text("utf-8"))["unbacked"])
             assert set(different) <= {"app_navigation_progress", *later} and before["library"] != restored["library"], different
             evidence["same_in_both"] = {"tables": {name: count for name, (count, _) in restored["tables"].items()}, "files": len(restored["files"])}
@@ -545,7 +552,7 @@ networks:
             run(*compose, "-f", str(work / "managed.yml"), "up", "-d", "--no-build", "--wait", env=clean)
             browser("managed")
             evidence["backup"] = check_mail_backup(output / "mail-backup.zip", json.loads((output / "facts.json").read_text("utf-8"))["secrets"])
-        if options.suite in ("community", "progress", "mail", "crafting", "catalog"):
+        if options.suite in ("community", "progress", "mail", "crafting", "catalog", "extraction"):
             restore_anew()
         evidence["health"] = run("docker", "inspect", "-f", "{{.State.Health.Status}}", container)
         evidence["integrity_check"] = inside(
@@ -555,7 +562,7 @@ networks:
             inside(f"wget -q -O /dev/null 'http://127.0.0.1:8080/api/recipes?{name}=dummy-credential&probe=1' || true")
         logs = run("docker", "logs", container) + inside("cat /data/logs/*.log")
         assert "disposable-smoke-password" not in logs, "password reached the logs"
-        if options.suite in ("admission", "mail", "moderation", "publishing", "catalog"):
+        if options.suite in ("admission", "mail", "moderation", "publishing", "catalog", "extraction"):
             private = ["disposable-", *(["an-invented-mail-password", "@example.com", "secret detail"] if options.suite == "mail" else []), *json.loads((output / "facts.json").read_text("utf-8"))["secrets"]]
             assert len(private) > 3 and not any(item in logs for item in private), "a password, an invitation, an address or a link reached the logs"
         assert "dummy-credential" not in logs, "query credential reached the logs"

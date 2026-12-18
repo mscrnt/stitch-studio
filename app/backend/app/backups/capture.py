@@ -158,6 +158,19 @@ def _clean(conn) -> None:
     conn.execute(f"DELETE FROM app_settings WHERE key IN ({','.join('?' * len(SECRET_SETTINGS))})", SECRET_SETTINGS)
     # Otherwise a restored copy would go on sending pages to the AI service by itself.
     conn.execute("UPDATE ai_text_jobs SET status='interrupted', progress_stage='interrupted' WHERE status IN ('queued', 'running')")
+    from app.extraction import service as extraction
+
+    if extraction.ready(conn):   # since version 17: a restored copy never goes on with an extraction by itself
+        extraction.interrupt(conn)
+
+
+def _forget_expired(conn) -> None:
+    """Since version 17: extraction results whose 30 days are over stay out of the copy, records and files alike."""
+    from app.extraction import service as extraction
+
+    if extraction.ready(conn):
+        extraction.forget_expired(conn)
+        conn.commit()
 
 
 def take(run: dict, work: Path, final: Path) -> dict:
@@ -170,6 +183,7 @@ def take(run: dict, work: Path, final: Path) -> dict:
         with closing(sqlite3.connect(DB_PATH, timeout=30)) as live, closing(sqlite3.connect(raw)) as copy:
             live.backup(copy)
             copy.execute("PRAGMA journal_mode=DELETE")
+            _forget_expired(copy)
             _second_pass(copy, copies)
     with closing(sqlite3.connect(raw, isolation_level=None)) as copy:
         copy.execute("PRAGMA foreign_keys=OFF")

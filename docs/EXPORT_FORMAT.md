@@ -97,6 +97,38 @@ browser are not in it. The app says so before you download when it knows of any 
 | `project_state` | A pattern was exported, not a project |
 | `file_contents` | The JSON export names the files but does not contain them |
 
+## Extracted source text
+
+**Extract source text** on a pattern gives two downloads for each finished extraction. Both are yours alone, and neither is a checked or converted
+pattern: they describe the text that was read from one file of one saved version.
+
+**Download text** gives `<pattern> - source text v<N>.txt`: a heading that says what it is, the version, the file and its SHA-256, the state, then
+each page after a line `===== Page <n>/<total> =====`, in the proposed order (or the order of the PDF tool, if that was chosen). Pages that need
+OCR, uncertain order and pictures are said in lines that begin with `!`. Possible headers, footers, page numbers and margin text are marked in brackets.
+
+**Download JSON** gives `<pattern> - source v<N>.json`, the manifest itself. `schema` is `"stitch-source"` and `version` is `1`. It describes
+extracted text only, never what a chart, picture or drawing shows. Version 1 is exact: each object has the fields below and no others (only
+`decoded_sha256` of a text file and a region's `reason` are optional); numbers are finite, counts, sizes and offsets are whole numbers and never
+`true` or `false`, and every hash is 64 lowercase hexadecimal characters. Every count, hash and offset agrees with the rest of the manifest, and the
+`source` and `extractor` agree with the extraction that made it. A manifest that breaks any of this is refused before it is stored and again before
+it is shown or downloaded. A new field means a new version.
+
+| Field | Meaning |
+|---|---|
+| `extraction_id`, `created_at` | Which extraction, and when it was asked for |
+| `source` | `recipe_id`, `revision_id`, `revision_number`, `asset_id`, `role`, `filename`, `media_type`, `sha256` and `size` of the file that was read |
+| `extractor` | `name`, `version`, the `tools` used with their versions (`poppler` for a PDF, none for a text), the `settings` and their `settings_sha256` (SHA-256 of the settings as compact JSON with sorted keys) |
+| `conventions` | Pages are numbered from 1 in file order; in a text file a form feed starts the next page. Boxes are `[x0, y0, x1, y1]` in PDF points (1/72 inch) from the top left of the page as it is displayed, after its rotation. Offsets and lengths count Unicode code points |
+| `kind`, `status` | `pdf` or `text`; `complete`, `partial` (some pages need OCR) or `needs_ocr` (no page has text) |
+| `counts` | Pages, words, lines, regions, characters, pages with uncertain order and pages that need OCR |
+| `diagnostics` | What applies to the whole file, for example that only the text layer was read |
+| `pages[]` | `number`, `width`, `height`, `images`, `text_layer`, `status` (`ordered`, `uncertain`, `needs_ocr`), `layout` (`single`, `two_column`, `raw`, `none`, `text`), `words`, `lines`, `regions`, `original_order`, `proposed_order`, `diagnostics` |
+| `words[]` | `id`, `text`, `bbox`, in the order of the PDF tool. Every word is in exactly one line |
+| `lines[]` | PDF: `id`, `words`, `bbox`, `text` (the words joined by one space). Text: `id`, `number`, `start`, `end`, `text` and `eol`, the line ending; joining every line with its ending gives the text back exactly (`decoded_sha256`) |
+| `regions[]` | `id`, `kind` (`body`, `heading`, `header_candidate`, `footer_candidate`, `page_number_candidate`, `margin`, `blank`), `lines`, `text`, its `sha256` and `length`. PDF: also `bbox`, and a `reason` for candidates and margin text. Text: also `start` and `end`, those of its first and last line. Every line is in exactly one region |
+| `decoded_sha256` | Text only: SHA-256 of the decoded text, which the lines rebuild exactly |
+| `original_order`, `proposed_order` | The lines in the order of the tool, and the regions in the proposed reading order. Where the order is uncertain, both follow the tool |
+
 ## Your product suggestions
 
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the
