@@ -2,6 +2,12 @@
 
 ## Native import flow (development)
 
+New drafts also pin a parser profile. It recognizes ordinal row/round labels,
+repeat references and paired US/UK crochet names, and avoids reading prose or
+measurement numbers under a size heading as size labels. Existing approvals and
+transfers keep their original interpretation and bytes. Ambiguous tables and
+unsupported instructions still need work; this is not common-pattern acceptance.
+
 Adding a pattern through the import screen now starts local source extraction and
 a written native draft. If the craft is unclear, Stitch Studio asks first. Review
 and approval stay explicit; the reviewed version opens in the native reader, with
@@ -9,10 +15,10 @@ the original available for comparison. A project started there uses that exact
 version. Closing the browser does not stop processing; restarting or restoring the
 server leaves unfinished work interrupted for an explicit retry.
 
-This joins the existing converters; it does not expand their supported instruction
-grammar. Complex size tables, ordinal row labels and combined US/UK stitch names
-still need import work. Scans and unsupported charts remain unresolved. No hosted
-AI, OCR model or automatic approval is introduced here.
+This remains a limited converter. Geometry-dependent size tables, stitch-space
+construction and other unsupported wording still need import work. Scans and
+unsupported charts remain unresolved. No hosted AI, OCR model or automatic approval
+is introduced here.
 
 ## Unreleased
 

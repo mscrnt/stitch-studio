@@ -262,6 +262,21 @@ with zero-based turns. Reading positions additionally have `view: chart|source`.
 File, written-native and chart bookmark anchors are mutually exclusive. Navigation
 does not imply a counted stitch, a completed repeat or physical pattern testing.
 
+## Written-parser profiles
+
+For `stitch-native/1`, optional `review.profile: "community-en/1"` records which
+parser read the source. A document without it uses the classic parser. The choice
+is fixed for a draft and preserved in its approved bytes. In a
+`stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
+private review notes are still excluded. Validators refuse unsupported profiles
+rather than reinterpret their instructions. Existing files without a profile keep
+their original interpretation and canonical bytes.
+
+The first community profile adds ordinal row/round labels and repeat references,
+known paired US/UK crochet names and conservative size-header recognition. It does
+not infer an ambiguous measurement table or understand every construction phrase.
+Unresolved content remains in the document and prevents approval.
+
 ## Your product suggestions
 
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the

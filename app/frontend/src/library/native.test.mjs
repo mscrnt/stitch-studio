@@ -66,4 +66,9 @@ test('decisions replace earlier ones about the same thing, and survive a conflic
   assert.equal(review.pages.length, 1);
   assert.notEqual(review.pages[0].id, 'e1');   // ids stay unique
   assert.equal(fresh(review, 'e9'), 'e9');
+  const profiled = value => ({ ...value, profile: 'community-en/1' });
+  const again = rebase(profiled(theirs), profiled(base), profiled(mine));
+  assert.equal(again.review.profile, 'community-en/1', 'a conflict must keep the draft’s pinned parser');
+  assert.equal(again.dropped, dropped);
+  assert.deepEqual(again.review.classifications, review.classifications);
 });

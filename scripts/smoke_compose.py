@@ -332,7 +332,8 @@ def main():
         columns = {name: columns for name, (columns, _) in old.items()}
         now = rows(columns)
         different = {name for name in old if old[name][1] != now[name][1]}
-        assert different == {"schema_migrations"} and before["files"] == after["files"] and before["library"] == after["library"], different
+        expected_changes = {"schema_migrations"} if before["schema"] != after["schema"] else set()
+        assert different == expected_changes and before["files"] == after["files"] and before["library"] == after["library"], different
         for _ in range(2):
             run(*compose, "restart", env=clean)
             run(*compose, "up", "-d", "--no-build", "--wait", env=clean)

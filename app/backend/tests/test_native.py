@@ -66,6 +66,56 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
     case.assertEqual(raised.exception.code, code, raised.exception.path)
 
 
+class CommunityProfile(unittest.TestCase):
+    def test_ordinal_rows_paired_terms_and_a_size_header_keep_their_source_and_counts(self):
+        review = document.empty_review('crochet', 'en', 'unknown', profile='community-en/1')
+        doc, source, info = derived(nf.COMMUNITY, 'crochet', review=review)
+        self.assertTrue(doc['summary']['approvable'], doc['diagnostics'])
+        self.assertEqual([s['label'] for s in doc['sizes']['labels']], ['XS', 'S', 'M', 'L', '2XL'])
+        rows = items(doc, 'row')
+        self.assertEqual([(r['from'], r['unit'], r['computed']) for r in rows],
+                         [(1, 'round', [6]*5), (2, 'round', [12]*5), (3, 'round', [12]*5)])
+        self.assertEqual(rows[0]['clauses'][0]['name'], 'dc(tr)')
+        self.assertEqual(rows[0]['clauses'][0]['stitch'], 'dc')
+        ref, zero = items(doc, 'ref')
+        self.assertEqual((ref['unit'], ref['rows']['unit'], ref['computed']), ('round', 'round', [12]*5))
+        from app.native.places import Document
+        reader = Document('0'*64, doc)
+        self.assertEqual(reader.length(ref, 0), (1, True))
+        self.assertEqual(reader.length(zero, 0), (0, True))
+        self.assertEqual(doc['summary']['characters']['unresolved'], 0)
+        self.assertEqual(doc['review']['profile'], 'community-en/1')
+        from app.native import community
+        note = 'ch 3 (counts as 1 dc(tr) here and throughout)'
+        [chain] = community.clauses(note, 0, len(note), 'crochet')
+        self.assertEqual((chain['type'], chain['stitch'], chain['turning'], chain['span']), ('op', 'turning-ch', 'counts', (0, len(note))))
+        [wrong] = community.clauses('sc(tr)', 0, len('sc(tr)'), 'crochet')
+        self.assertEqual(wrong['type'], 'unknown')
+        invalid(self, doc, source, info, lambda d: d['review'].update(profile='future-profile'), 'grammar_unsupported')
+
+    def test_an_ambiguous_sizes_column_is_not_a_list_of_sizes_or_a_license_to_skip_instructions(self):
+        text = ('Sizes\n\nTo fit\n\nM\n\n32 36 40\n\nGOOD TO KNOW\n\nCast on 4 sts.\n1st row: k4 (4 sts).\n\n11st row: k4.'
+                '\n\nSLEEVE ROWS\nKeep this construction instruction unresolved.\n1st row: k4 (4 sts).')
+        doc, _, _ = derived(text, review=document.empty_review('knitting', 'en', 'unknown', profile='community-en/1'))
+        self.assertFalse(doc['sizes']['declared'])
+        self.assertNotIn('sizes_conflict', codes(doc))
+        self.assertFalse(doc['summary']['approvable'])
+        self.assertEqual(len(items(doc, 'setup')), 1)
+        self.assertEqual([r['from'] for r in items(doc, 'row')], [1, 1])
+        self.assertNotIn('row_overlap', codes(doc))
+        self.assertTrue(any(s['title'] == 'SLEEVE ROWS' and any(n['type'] == 'row' for n in s['items']) for s in doc['sections']))
+        self.assertTrue(any('To fit' in p['text'] for p in items(doc, 'prose')))
+        self.assertTrue(any('11st row' in p['text'] for p in items(doc, 'prose')))
+        from app.native import community
+        self.assertEqual(community.classify('Join the two pieces.', 'heading', None)['type'], 'prose')
+        self.assertEqual(community.classify('THE SLEEVE IS WORKED IN ROWS', 'heading', None)['type'], 'prose')
+
+    def test_existing_classic_bytes_stay_the_same(self):
+        doc, _, _ = derived(nf.ROUNDS, 'crochet')
+        self.assertEqual(hashlib.sha256(document.encode(doc)).hexdigest(),
+                         'c88cc85ed67c398b097cb8946b7e0618b6a628f8ff9f3da13e2365aed045cb02')
+
+
 class Contract(unittest.TestCase):
     """stitch-native/1 is exact: what derive() makes validates, and nothing else does."""
 

@@ -16,6 +16,7 @@ from app.core.database import database
 from app.core.errors import fail
 from app.extraction import service as extraction
 from app.native import document, service as native
+from app.native.community import PROFILE
 from app.projects import revisions
 from app.projects.service import _fields, _identifier, _integer
 from app.sharing import access
@@ -280,7 +281,7 @@ def step(run_id):
                 _land(run_id, user, state='choices', failure_code='craft_needed', expires_at=stored.after())
                 return
         made = native.create(row['recipe_id'], {'operation_id': str(uuid.uuid5(uuid.UUID(run_id), 'native:'+_digest(chosen))),
-                            'extraction_id': row['extraction_id'], **chosen}, user)
+                            'extraction_id': row['extraction_id'], 'profile': PROFILE, **chosen}, user)
         if not _land(run_id, user, state='reading', draft_id=made['id'], settings_json=json.dumps(chosen, sort_keys=True)):
             _stop_jobs({**row, 'draft_id': made['id']}, user)
     elif row['state'] == 'reading':

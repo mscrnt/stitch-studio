@@ -1454,3 +1454,42 @@ bytes or 304. Reports keep the recipient's transfer and essential files within
 their existing atomic limits. Sweeps, export, backup and restore include the new
 references; purged rounds release their chart pointers. Reading remains local to
 the native reader, with no counting implied by navigation.
+
+## ADR-036: pinned written-parser profiles
+
+The written validator re-derives a document, including instructions and accounting,
+so parser improvements must not silently reinterpret an existing approval. The
+absence of `review.profile` continues to select the unchanged classic grammar.
+The optional, closed value `community-en/1` selects the first community syntax
+profile. Its implementation is retained when later profiles are added. Unknown
+profiles are refused. The native AST schema remains `stitch-native/1`: this profile
+adds syntax, not new operation/node shapes or new meanings for existing stitches.
+
+The profile is selected at draft creation, recorded in its existing settings
+snapshot and included in the review bytes. Saving decisions cannot switch or
+remove it. New import and manual-drafting UI requests opt in; legacy API requests
+retain their old default and replay digests. Approvals preserve their exact bytes,
+so no new database migration or device-store boundary is needed.
+
+Transfers carry the selection in optional `grammar.profile`. Projection, validation
+and re-sharing re-derive with that same profile; absence still means classic.
+Private review notes remain private. Copies, Community versions, project pins,
+exports and backups continue to reference the exact validated document/transfer.
+Readers consume its existing AST and hash-checked bytes rather than parsing again.
+
+The profile supports valid ordinal row/round labels, ordinal repeat references,
+standalone section headings and known US-first/UK-second paired crochet names
+such as `dc(tr)`. Paired names are preserved as written and their shared stitch
+meaning is explicit. Invalid pairs and ordinal suffixes remain unresolved.
+Size headers under a Sizes heading require recognizable lettered labels; a lone
+label, measurement numbers or prose are not silently treated as size choices.
+Geometry-dependent tables, stitch-space construction and other unsupported wording
+remain source-linked and block approval. A software heading guess must not excuse
+a construction instruction. No recognition path creates review decisions for the
+person, changes existing approvals or declares that a pattern was physically tested.
+
+Standalone references retain the existing distinction from inline repeats:
+repeating a previously worked row/round `N more times` adds exactly `N` passes
+(zero adds no work), while an inline repeat prints its body once and then adds
+the requested repetitions. The profile uses the existing reference AST and reader
+rules; it does not change either interpretation for classic documents.

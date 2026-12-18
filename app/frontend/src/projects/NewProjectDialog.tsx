@@ -14,7 +14,7 @@ interface Pattern { id: string; title: string }
 
 export default function NewProjectDialog({ pattern: fixed, revision: chosen, onClose, onCreated }: {
   /** revision: a saved version to start from, already chosen, such as one just approved with a written pattern. */
-  pattern?: Pattern; revision?: string; onClose: () => void; onCreated: (project: Project) => void;
+  pattern?: Pattern; revision?: string; onClose: () => void; onCreated: (project: Project) => void | Promise<void>;
 }) {
   const { t, language } = useApp();
   const id = useId();
@@ -62,7 +62,7 @@ export default function NewProjectDialog({ pattern: fixed, revision: chosen, onC
     setBusy(true);
     setError('');
     try {
-      onCreated(await createProject({
+      await onCreated(await createProject({
         recipe_id: pattern.id, name, status: later ? 'planned' : 'active', creation_key: creationKey.current,
         ...(revisionId ? { revision_id: revisionId } : {}),
       }));

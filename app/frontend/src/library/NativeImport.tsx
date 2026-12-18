@@ -1,6 +1,6 @@
 /** One local import flow, ending in the native reader. Originals stay a separate comparison choice. */
 import { useEffect, useRef, useState } from 'react';
-import { fetchFile, listRevisions, newId } from '../projects/api.ts';
+import { ApiError, fetchFile, listRevisions, newId, request } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { isCurrent } from '../offline/visit.ts';
 import NativeReader, { readApproved, startPlace } from '../projects/NativeReader.tsx';
@@ -121,7 +121,14 @@ function NativeResult({ recipe, revisionId, onOpenProject }: { recipe: {id:strin
       {shown.index&&shown.place&&<NativeReader index={shown.index} place={shown.place} t={t} onPlace={place=>setReady(now=>now?.visit===visit?{...now,place}:now)} />}
       {Boolean(shown.revision.charts)&&<ChartView recipe={recipe.id} revision={shown.revision} t={t} language={language} />}
       {onOpenProject&&<button type="button" className="project-button project-button--main" data-import-project onClick={()=>setStarting(true)}>{t('nativeStartProject')}</button>}
-      {starting&&<NewProjectDialog pattern={recipe} revision={revisionId} onClose={()=>setStarting(false)} onCreated={project=>{setStarting(false);onOpenProject?.(project.id);}} />}
+      {starting&&<NewProjectDialog pattern={recipe} revision={revisionId} onClose={()=>setStarting(false)} onCreated={async project=>{
+        // Only initialize a brand-new matching pin. A retry or another window may already have saved a place.
+        if (project.revision.id === revisionId && shown.index && shown.place && project.position.revision === 0 && !project.position.native) {
+          try { await request('PUT', `/projects/${encodeURIComponent(project.id)}/position`, {base_revision: 0, native: {...shown.place, view: 'native'}}); }
+          catch (reason) { if (!(reason instanceof ApiError && reason.code === 'stale')) throw reason; }
+        }
+        if(isCurrent(visit)){setStarting(false);onOpenProject?.(project.id);}
+      }} />}
     </>}
   </section>;
 }

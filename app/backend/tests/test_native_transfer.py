@@ -37,6 +37,24 @@ def approved(name="corrected", other_files=True):
 
 
 class TransferDocument(unittest.TestCase):
+
+    def test_parser_profile_survives_transfer_and_classic_transfer_bytes_stay_the_same(self):
+        source = nf.manifest_of(nf.COMMUNITY)
+        info = nf.info_of(source)
+        review = document.empty_review('crochet', 'en', 'unknown', profile='community-en/1')
+        doc = document.derive(source, info, review)
+        document.validate(doc, source, info)
+        self.assertTrue(doc['summary']['approvable'], doc['diagnostics'])
+        passed = transfer.from_approved(doc, {})
+        self.assertEqual(passed['grammar']['profile'], 'community-en/1')
+        transfer.validate(passed)
+        self.assertEqual(transfer.encode(passed), transfer.encode(transfer.from_transfer(passed, {})))
+        wrong = copy.deepcopy(passed)
+        wrong['grammar']['profile'] = 'future-profile'
+        with self.assertRaises(document.Invalid):
+            transfer.validate(wrong)
+        self.assertEqual(hashlib.sha256(transfer.encode(transfer.from_approved(approved()[0], {}))).hexdigest(),
+                         '3a89586d18ced4f0e370d08efbea9efbbade75803111e490b2d7e5b433f23009')
     @classmethod
     def setUpClass(cls):
         cls.doc, cls.info = approved()
@@ -204,7 +222,7 @@ class TransferScenarios(StorageCase):
         with closing(sqlite3.connect(self.db)) as conn:
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
         later = ("chart_", "pattern_revision_chart", 'share_charts', 'submission_round_charts', 'community_version_charts',
-                 'received_charts', 'submission_charts', 'community_charts')   # later chart sidecars
+                 'received_charts', 'submission_charts', 'community_charts', 'native_import_')   # later chart/import sidecars
         schema_before, kept = {row[1]: row[3] for row in before[0]}, {name: sql for name, sql in schema_after.items()
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))

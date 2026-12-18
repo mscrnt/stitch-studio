@@ -62,9 +62,10 @@ class Native(Household):
         self.assertEqual(seen["status"], "complete")
         return recipe, revision["id"], seen["id"]
 
-    def create(self, recipe, extraction_id, op=None, client=None, craft="knitting", terminology="unknown"):
+    def create(self, recipe, extraction_id, op=None, client=None, craft="knitting", terminology="unknown", profile=None):
         return (client or self.ana).post(f"/api/recipes/{recipe}/native-drafts", json={"operation_id": op or new_id(), "extraction_id": extraction_id,
-                                                                                       "craft": craft, "language": "en", "terminology": terminology})
+                                                                                       "craft": craft, "language": "en", "terminology": terminology,
+                                                                                       **({'profile': profile} if profile is not None else {})})
 
     def wait(self, draft_id, client=None):
         for _ in range(400):

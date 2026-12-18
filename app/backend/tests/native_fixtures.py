@@ -58,6 +58,23 @@ Rnd 3: (sc, inc) x 6 (18 sts).
 Rnd 4: [sc in next st, [inc in next st] 2 times] 3 times, sc in each st around (24 sts).
 """
 
+# Community syntax: a size header, ordinal labels and references, and paired US/UK stitch names.
+COMMUNITY = """# Invented Lantern Swatch
+
+Sizes
+
+XS S M L 2XL
+
+US terms.
+Magic ring.
+1st round
+6 dc(tr) in ring (6 sts).
+2nd round: [2 dc(tr) in next st] 6 times (12 sts).
+3rd round: dc(tr) in each st around (12 sts).
+Repeat 3rd round 1 more time.
+Repeat 3rd round 0 more times.
+"""
+
 # Problems the checks must report without guessing: a 'to end' remainder, a gap in the rows, a missing reference, a
 # repeat of rows that says neither 'times' nor 'more times', and sizes given for three sizes in a two-size pattern.
 PROBLEMS = """# Invented Problem Scarf

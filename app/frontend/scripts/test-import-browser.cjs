@@ -14,7 +14,8 @@ const ben = { username: 'ben', password: 'disposable-ben-password' };
 const factsFile = path.join(output, 'facts.json');
 const facts = phase === 'earlier' ? {} : JSON.parse(fs.readFileSync(factsFile, 'utf8'));
 const proxy = startProxy(target), steps = [], pages = [], errors = [];
-const words = fs.readFileSync(path.join(__dirname, '../../backend/tests/native_fixtures.py'), 'utf8').match(/^ROUNDS = """([\s\S]*?)"""/m)[1];
+const words = fs.readFileSync(path.join(__dirname, '../../backend/tests/native_fixtures.py'), 'utf8').match(/^ROUNDS = """([\s\S]*?)"""/m)[1]
+  + '\n5th round: dc(tr) in each st around (24 sts).\n';
 const id = () => crypto.randomUUID();
 const database = (sql, ...args) => query(container, sql, ...args);
 let base;
@@ -64,6 +65,17 @@ async function earlier(browser) {
     const staged = await api(page, 'POST', '/api/import/text', { title: 'Earlier private pattern', text: 'Cast on 4 sts.\nRow 1: k4 (4 sts).', format: 'plain' });
     facts.old = (await api(page, 'POST', `/api/import/confirm/${staged.recipe_id}`, { title: 'Earlier private pattern' })).recipe_id;
     facts.oldProject = (await api(page, 'POST', '/api/projects', { recipe_id: facts.old, creation_key: id() })).id;
+    const source = (await api(page, 'GET', `/api/recipes/${facts.old}/extraction-sources`)).revisions[0];
+    const extraction = await api(page, 'POST', `/api/recipes/${facts.old}/extractions`, { operation_id: id(), revision_id: source.id, asset_id: source.files.find(file => file.kind === 'text').asset_id });
+    await poll(async () => (await api(page, 'GET', `/api/extractions/${extraction.id}`)).status === 'complete');
+    // No profile: this approval must remain classic after the newer parser is deployed.
+    const draft = await api(page, 'POST', `/api/recipes/${facts.old}/native-drafts`, { operation_id: id(), extraction_id: extraction.id, craft: 'knitting', language: 'en', terminology: 'us' });
+    await poll(async () => (await api(page, 'GET', `/api/native-drafts/${draft.id}`)).status === 'open');
+    const read = await api(page, 'GET', `/api/native-drafts/${draft.id}/document`);
+    assert.equal(read.document.review.profile, undefined);
+    const approved = await api(page, 'POST', `/api/native-drafts/${draft.id}/approve`, { operation_id: id(), version: read.draft.version,
+      document_sha256: read.document_sha256, source_revision_id: read.draft.revision_id, manifest_sha256: read.draft.manifest_sha256, source_reviewed: true });
+    facts.classicRevision = approved.revision.id; facts.classicSha = read.document_sha256;
   });
 }
 async function before(browser) {
@@ -87,6 +99,10 @@ async function before(browser) {
     assert.equal(await page.locator('.viewer-content .text-version-panel, .viewer-content .pdf-viewer').count(), 0);
     assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);
     facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
+    const native = await api(page, 'GET', `/api/native-drafts/${facts.run.draft_id}/document`);
+    assert.equal(native.document.review.profile, 'community-en/1');
+    const fifth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 5);
+    assert.equal(fifth.clauses[0].stitch, 'dc'); assert.deepEqual(fifth.computed, [24]);
     await page.locator('[data-review-import]').click();
     const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
     await dialog.locator('.native-outline').waitFor();
@@ -104,10 +120,17 @@ async function before(browser) {
     await page.locator('[data-import-project]').click();
     const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
     assert.equal(await dialog.locator('select').inputValue(), facts.used.approved_revision_id);
+    proxy.lose(entry => entry.method === 'PUT' && /^\/api\/projects\/[^/]+\/position$/.test(entry.url), 1);
     await dialog.locator('footer button[type=submit]').click();
     facts.project = await poll(() => database('SELECT id FROM project_sessions WHERE recipe_id=? AND revision_id=?', facts.recipe, facts.used.approved_revision_id)[0]?.[0]);
-    await page.locator('[data-native-reader]').waitFor();
-    facts.native = (await api(page, 'GET', `/api/projects/${facts.project}`)).revision.native.sha256;
+    const landed = await poll(async () => await page.locator('.workbench [data-native-reader]').isVisible() ? 'opened'
+      : await dialog.locator('[role=alert]').isVisible() ? 'retry' : null);
+    if (landed === 'retry') await dialog.locator('footer button[type=submit]').click();
+    await page.locator('.workbench [data-native-reader]').waitFor();
+    const project = await api(page, 'GET', `/api/projects/${facts.project}`);
+    facts.native = project.revision.native.sha256;
+    assert.equal(project.position.native.view, 'native');
+    assert.equal(database('SELECT COUNT(*) FROM project_sessions WHERE recipe_id=?', facts.recipe)[0][0], 1);
     assert.equal(database('SELECT COUNT(*) FROM project_counter_events WHERE project_id=?', facts.project)[0][0], 0);
   });
   await step('a delayed import answer cannot open the previous person’s pattern', async () => {
@@ -153,6 +176,8 @@ async function same(browser) {
     assert.equal(run.state, 'approved'); assert.equal(run.approved_revision_id, facts.used.approved_revision_id);
     const project = await api(page, 'GET', `/api/projects/${facts.project}`); assert.equal(project.revision.native.sha256, facts.native);
     assert.equal((await api(page, 'GET', `/api/recipes/${facts.old}/native-import`)).run, null, 'older patterns were not silently enrolled');
+    const old = await page.request.get(target + `/api/recipes/${facts.old}/revisions/${facts.classicRevision}/native`);
+    assert(old.ok()); assert.equal(crypto.createHash('sha256').update(await old.body()).digest('hex'), facts.classicSha);
     await pattern(page, facts.recipe); await page.locator('[data-native-result] .native-step').waitFor();
   });
 }

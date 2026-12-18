@@ -138,13 +138,17 @@ def listed(recipe_id: str, before: str = Query(""), current_user: dict = Depends
 
 def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """{"operation_id", "extraction_id", "craft", "language", "terminology"}: read this finished extraction into a draft."""
-    _fields(data, {"operation_id", "extraction_id", "craft", "language", "terminology"})
+    _fields(data, {"operation_id", "extraction_id", "craft", "language", "terminology", 'profile'})
     op_id = _identifier(data.get("operation_id"), "operation_id")
     extraction_id = _identifier(data.get("extraction_id"), "extraction_id", extraction._ROW_ID)
     craft, language, terminology = data.get("craft"), data.get("language", "en"), data.get("terminology", "unknown")
     if craft not in document.CRAFTS or language not in document.LANGUAGES or terminology not in document.TERMS:
         fail(400, "invalid_request", "Choose knitting or crochet, the language and the terms")
-    asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology])
+    from app.native.community import PROFILE
+    profile = data.get('profile')
+    if profile not in (None, PROFILE):
+        fail(400, 'invalid_request', 'This parser profile is not supported')
+    asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
         access.member_now(conn, current_user)
         if prior := _requested(conn, current_user, op_id, "create", asked):
@@ -161,6 +165,8 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
             fail(429, "too_many_drafts", "Delete some drafts first")
         snapshot = {"settings": {"craft": craft, "language": language, "terminology": terminology},
                     "identity": manifest.identity(dict(job)), "info": _info(conn, job)}
+        if profile is not None:
+            snapshot['profile'] = profile
         draft_id, stamp = str(uuid.uuid4()), now()
         conn.execute("INSERT INTO native_drafts (id, owner_id, recipe_id, revision_id, asset_id, extraction_id, manifest_sha256, manifest_size, "
                      "file_sha256, file_size, media_type, kind, settings_json, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'queued',?,?)",
@@ -296,6 +302,8 @@ def _request(row, mode: str, review: dict | None = None, stored=None) -> dict:
                           "manifest_size": row["manifest_size"], "file_sha256": row["file_sha256"], "file_size": row["file_size"],
                           "recipe_id": row["recipe_id"], "revision_id": row["revision_id"], "asset_id": row["asset_id"]}}
     if review is not None:
+        if review.get('profile') != snapshot.get('profile'):
+            fail(400, 'invalid_review', 'Keep the parser profile this draft was read with')
         request["review"] = review
     if stored is not None:
         request["document"] = {"path": str(revisions.blob_path(stored["document_sha256"])), "sha256": stored["document_sha256"],
@@ -568,7 +576,7 @@ def _run(row) -> None:
     try:
         snapshot = json.loads(row["settings_json"])
         settings = snapshot["settings"]
-        request = _request(row, "native_parse", document.empty_review(settings["craft"], settings["language"], settings["terminology"]))
+        request = _request(row, "native_parse", document.empty_review(settings["craft"], settings["language"], settings["terminology"], snapshot.get('profile')))
         request["source"]["identity"] = snapshot["identity"]
         said, folder = extraction._child(request, stop, PARSE_SECONDS)
         _publish(row, said, folder)

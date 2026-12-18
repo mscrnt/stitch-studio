@@ -69,8 +69,9 @@ def review_sha256(review: dict) -> str:
     return hashlib.sha256(json.dumps(review, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def empty_review(craft: str, language: str, terminology: str) -> dict:
-    return {"settings": {"craft": craft, "language": language, "terminology": terminology}, "corrections": [], "classifications": [], "pages": []}
+def empty_review(craft: str, language: str, terminology: str, profile: str | None = None) -> dict:
+    return {"settings": {"craft": craft, "language": language, "terminology": terminology}, "corrections": [], "classifications": [], "pages": [],
+            **({'profile': profile} if profile is not None else {})}
 
 
 # ── The source block ─────────────────────────────────────────────────────────
@@ -96,9 +97,18 @@ def source_block(manifest: dict, info: dict) -> dict:
 
 # ── Deriving a document ──────────────────────────────────────────────────────
 
+def grammar_of(review):
+    if 'profile' not in review:
+        return grammar
+    from app.native import community
+    _need(review['profile'] == community.PROFILE, 'grammar_unsupported', 'review.profile')
+    return community
+
+
 class _Builder:
     def __init__(self, source: dict, review: dict):
         self.source, self.review = source, review
+        self.grammar = grammar_of(review)
         self.settings = review["settings"]
         self.craft = self.settings["craft"]
         self.corrections = {c["target"]: c for c in review["corrections"]}
@@ -136,7 +146,7 @@ class _Builder:
                     a, b = _trimmed(text, 0, len(text))
                     self._prose(region, a, b, text[a:b], None)
                 continue
-            for a, b in grammar.statements(text, region["kind"]):
+            for a, b in self.grammar.statements(text, region["kind"]):
                 field = self._statement(region, a, b, field)
 
     def _statement(self, region: dict, a: int, b: int, field):
@@ -150,7 +160,7 @@ class _Builder:
             else:
                 self.applied.add(correction["id"])
         effective = correction["text"] if correction else original
-        kind = grammar.classify(effective, region["kind"] if not correction else "body", field)
+        kind = self.grammar.classify(effective, region["kind"] if not correction else "body", field)
         section = self.sections[-1]
         rid = region["id"]
 
@@ -190,7 +200,7 @@ class _Builder:
             stated = {"value": grammar.quantity(ending.group(1) or ending.group(2)), "span": (ending.start(), len(effective.rstrip()))} if ending else None
             if stated and not stated["value"]:
                 stated, ending = None, None
-            body = grammar.clauses(effective, kind["rest"], ending.start() if ending else len(effective), self.craft)
+            body = self.grammar.clauses(effective, kind["rest"], ending.start() if ending else len(effective), self.craft)
             item = {"type": kind["type"], "id": node}
             if kind["type"] == "setup":
                 item |= {"method": kind["method"], "count": kind["count"]}
@@ -383,7 +393,7 @@ def derive(manifest: dict, info: dict, review: dict) -> dict:
         for item in section["items"]:
             for clause in _walk(item.get("clauses", [])):
                 if clause["type"] == "op":
-                    grammar.resolve([clause], settings["craft"], settings["terminology"])
+                    builder.grammar.resolve([clause], settings["craft"], settings["terminology"])
     sections = [s for s in builder.sections if s["items"] or s["source"]]
     accounting = builder.accounting()
     document = {"schema": SCHEMA, "version": VERSION, "conventions": CONVENTIONS, "source": source, "settings": settings, "sizes": sizes,
@@ -448,7 +458,8 @@ def _integer(value, least: int, most: int) -> bool:
 
 
 def check_review(review) -> None:
-    _keys(review, {"settings", "corrections", "classifications", "pages"}, set(), "review")
+    _keys(review, {"settings", "corrections", "classifications", "pages"}, {'profile'}, "review")
+    grammar_of(review)
     settings = review["settings"]
     _keys(settings, {"craft", "language", "terminology"}, set(), "review.settings")
     _need(settings["craft"] in CRAFTS and settings["language"] in LANGUAGES and settings["terminology"] in TERMS, "schema_invalid", "review.settings")

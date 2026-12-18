@@ -97,9 +97,11 @@ coverage inside this same flow, rather than becoming a separate general AI tool.
 
 The joined written flow is the first ST-101E slice, not import acceptance. A local
 owner-supplied community PDF trial exposed missing size-table handling, ordinal
-row/round labels and combined US/UK stitch notation. These require general format
-support and representative invented regressions before claiming common-pattern
-coverage. Keep the private input out of source, images and fixtures. Grammar
+row/round labels and combined US/UK stitch notation. The pinned community parser
+now recognizes ordinal labels, repeat references and known paired stitch names;
+it rejects ambiguous size prose instead of inventing labels. Layout/size tables
+and construction wording still need work before common-pattern acceptance.
+Keep the private input out of source, images and fixtures. Grammar
 expansion must preserve validation of existing approvals and transfers; do not
 silently reinterpret their stored instructions with a changed parser.
 
