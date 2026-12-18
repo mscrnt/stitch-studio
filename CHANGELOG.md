@@ -31,6 +31,22 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - After a restore mail is off, and links from before do not work. Database version 10.
 - `scripts/smoke_compose.py --suite mail`.
 
+### Sharing one thing with one person
+
+- **Nothing changes until you share something.** After an update nobody has a sharing name, and nothing is shared.
+- **A sharing name** under **My Account** is how others find you. Only the exact name finds anybody, and it shows nothing else.
+- **Share** on a stash item or a pattern shows it to one person, read only, after a preview of exactly what they will see. An item shows only the
+  details you tick. A pattern is shown as its version at that time.
+- For a pattern you say where it comes from, and choose whether the other person may keep a copy, make their own version or pass it on. Unknown origin
+  means looking only. Community patterns keep their terms, and a pattern shared with you passes on no more than you were allowed. Copies are offered now.
+- **Shared** lists what is shared with you and what you share. A copy keeps where it came from, in the app and in its exports, and stays after the share ends.
+- What a pattern came with goes along at every step: Community terms and every earlier sharer's statement and permissions are shown before you decide, kept
+  with your copy, and written into its text, Markdown, text-PDF, JSON and archive exports. Original files stay byte for byte as they were.
+- Trying a request again gives its first answer only if everything in it is the same. Every lookup of a sharing name counts towards a limit of 30 a minute.
+- Ending a share, deleting the pattern, giving up the sharing name or turning off either account stops it at once. Shared things need a connection.
+- Backups and restores keep sharing names, shares and copies. Database version 11.
+- `scripts/smoke_compose.py --suite sharing`.
+
 ### Guests and new members
 
 - **Settings → Guests and registration**, for administrators: new members by invitation only (as before, and at first), after approval, or open to

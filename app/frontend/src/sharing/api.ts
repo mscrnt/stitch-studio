@@ -1,0 +1,78 @@
+/** Sharing a stock item or one version of a pattern with one person, read only. Online only: nothing of it is kept in this browser. */
+import { ApiError, fetchFile, isOver, isUnreachable, request } from '../projects/api.ts';
+import { fill, type Translate } from '../projects/text.ts';
+
+export const ITEM_FIELDS = ['category', 'brand', 'colour', 'dye_lot', 'fibre', 'weight_class', 'skein', 'gauge', 'hook', 'quantity', 'picture'] as const;
+export type ItemField = typeof ITEM_FIELDS[number];
+export const RIGHTS = ['copy', 'derive', 'republish'] as const;
+export type Right = typeof RIGHTS[number];
+export type Rights = Record<Right, boolean>;
+export type Basis = 'unknown' | 'own_work' | 'permitted' | 'community' | 'shared_copy';
+
+export interface Mine { name: string; sharing: number; shared_with_me: number }
+export interface ShownItem { type: string; name: string; [field: string]: string | boolean | null }
+export interface SharedFile { id: string; role: 'text' | 'pdf' | 'image' | 'page' | 'thumbnail'; position: number; filename: string; media_type: string; size: number }
+export interface ShownPattern {
+  title: string; description: string; file_type: string; version: number; details: Record<string, string>; text_format: string; files: SharedFile[];
+}
+/** The terms of the Community version a pattern was made from. */
+export interface CommunityTerms { title: string; version: number; attribution: string; permission: string; terms_name: string; terms: string; tested: boolean; language: string }
+/** One earlier step of a pattern that was shared on: by whom, on which terms, and the step before it. */
+export interface Step {
+  title: string; version: number; shared_by: string; credit: { designer?: string; source_name?: string; source_url?: string };
+  basis: Basis; statement: string; rights: Rights; community: CommunityTerms | null; earlier: Step | null;
+}
+/** What a pattern brought along when it was shared: Community terms, or the history of a copy that was shared on. */
+export interface Inherited { community?: CommunityTerms | null; earlier?: Step | null }
+/** What the person it is shared with sees. The owner's preview is exactly this. */
+export interface Shown {
+  id: string | null; kind: 'item' | 'pattern'; from: string; shared_at: string;
+  item?: ShownItem; pattern?: ShownPattern; rights?: Rights & { view: true }; basis?: Basis; statement?: string; inherited?: Inherited | null; copy?: string | null;
+}
+export interface Received { id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights }
+export interface Made {
+  id: string; kind: 'item' | 'pattern'; title: string; to: string; state: 'active' | 'ended'; ended_by: string; created_at: string; ended_at: string | null;
+  replaces: string | null; item_id?: string; fields?: ItemField[]; recipe_id?: string; version?: number; rights?: Rights; basis?: Basis; statement?: string;
+}
+/** What the owner chose. A pattern has rights, an item has fields. */
+export interface Choice { kind: 'item' | 'pattern'; id: string; recipient: string; fields?: ItemField[]; rights?: Partial<Rights>; basis?: Basis; statement?: string }
+
+export const mine = () => request<Mine>('GET', '/sharing/me');
+export const chooseName = (name: string) => request<Mine>('PUT', '/sharing/name', { name });
+/** Ends every share, both ways. */
+export const giveUpName = () => request<Mine>('DELETE', '/sharing/name');
+export const find = (name: string) => request<{ name: string }>('POST', '/sharing/find', { name });
+export const preview = (choice: Choice) => request<{ recipient: string; expect: number | string; shown: Shown }>('POST', '/sharing/preview', choice, 60_000);
+/** The same `operation_id` again makes no second share. `expect` is what preview() answered. */
+export const share = (operation_id: string, expect: number | string, choice: Choice) =>
+  request<{ share: Made; created: boolean }>('POST', '/shares', { ...choice, operation_id, expect }, 60_000);
+export const replace = (id: string, operation_id: string, expect: number | string, choice: Omit<Choice, 'kind' | 'id' | 'recipient'>) =>
+  request<{ share: Made; created: boolean }>('POST', `/shares/${encodeURIComponent(id)}/replace`, { ...choice, operation_id, expect }, 60_000);
+export const made = () => request<{ shares: Made[] }>('GET', '/shares').then(answer => answer.shares);
+export const end = (id: string) => request<Made>('POST', `/shares/${encodeURIComponent(id)}/end`);
+export const received = () => request<{ shared: Received[] }>('GET', '/shared').then(answer => answer.shared);
+export const open = (id: string) => request<Shown>('GET', `/shared/${encodeURIComponent(id)}`);
+export const remove = (id: string) => request<{ removed: string }>('POST', `/shared/${encodeURIComponent(id)}/remove`);
+export const copy = (id: string, operation_id: string) =>
+  request<{ recipe_id: string; share_id: string; created: boolean }>('POST', `/shared/${encodeURIComponent(id)}/copy`, { operation_id }, 120_000);
+
+export const fileAddress = (share: string, file: string) => `/api/shared/${encodeURIComponent(share)}/files/${encodeURIComponent(file)}`;
+export const pictureAddress = (share: string) => `/api/shared/${encodeURIComponent(share)}/picture`;
+/** The words of a shared version. Asked with the same visit as everything else, so that an answer for somebody before is dropped. */
+export const fileText = (share: string, file: string) => fetchFile(fileAddress(share, file).slice('/api'.length)).then(found => found.data.text());
+
+/** Nobody knows whether the server did it. Asking again with the same request is safe. */
+export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
+const OWN = new Set(['share_name_invalid', 'share_name_taken', 'share_name_unknown', 'share_self', 'share_name_needed', 'share_lookups', 'share_not_found',
+  'share_changed', 'share_exists', 'share_ended', 'share_not_permitted', 'share_basis_fixed', 'rights_not_allowed', 'share_statement_needed',
+  'share_copy_not_allowed', 'share_copy_deleted', 'operation_reused', 'item_not_found', 'item_archived', 'pattern_not_found', 'pattern_not_ready']);
+
+/** What went wrong, in words for the person. */
+export function explain(error: unknown, t: Translate, unsure = 'shareUnsure'): string {
+  if (isUnsure(error)) return t(unsure);
+  if (!(error instanceof ApiError)) return t('projectActionFailed');
+  if (error.code === 'rights_not_allowed' && Array.isArray(error.detail.rights)) {
+    return fill(t('shareError_rights_not_allowed'), { rights: error.detail.rights.map(right => t(`shareRight_${right}`)).join(', ') });
+  }
+  return t(OWN.has(error.code) ? `shareError_${error.code}` : 'projectActionFailed');
+}

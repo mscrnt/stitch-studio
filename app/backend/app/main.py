@@ -14,6 +14,7 @@ from app.community.routes import router as community_router
 from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
+from app.sharing.routes import router as sharing_router
 from app.review.routes import router as review_router
 from app.mail.routes import router as mail_router
 from app.projects.routes import router as projects_router
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     only_visible = [Depends(visibility.only_visible)]
     app.include_router(recipes_router, dependencies=only_visible)
     app.include_router(community_router)
+    app.include_router(sharing_router)
     app.include_router(projects_router, dependencies=only_visible)
     app.include_router(ai_router, dependencies=only_visible)
     app.include_router(chatgpt_router, dependencies=only_visible)

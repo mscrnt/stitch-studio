@@ -26,7 +26,7 @@ because it has a ticket, an experiment, an adapter stub or a successful build.
 | 2 | ST-111 | One product version source, consistent app/package/image identity, tested prereleases and immutable final release tags |
 | 3 | ST-110 | Independent server controls for read-only guest browsing, Community visibility and open/invite/approval registration |
 | 3a | ST-105 | SMTP setup, verified-email activation for open signup and self-service recovery; invitations/admin-approved accounts remain usable without mail |
-| 4 | ST-107 | Explicit inventory/tool/pattern sharing; opt-in profiles and photo timeline; following, likes, comments, withdrawal and basic moderation |
+| 4 | ST-107 (A/B/C) | Explicit inventory/tool/pattern sharing; opt-in profiles and photo timeline; following, likes, comments, withdrawal and basic moderation; delivered as smaller reviewed slices, all required |
 | 4a | ST-112 | Independent attributed remixes of Community/shared patterns and user submissions with snapshot review and approved Community publication |
 | 5 | ST-009B | Remaining crafting navigation, working steps, bookmarks, counting inputs, wake lock and personal Home/menu |
 | 6 | ST-108 | Shared approved barcode catalog, private user submissions/corrections until administrator approval, and stash-first suggestions without changing stock |

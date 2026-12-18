@@ -96,6 +96,9 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
 
     del recipe["deleted_at"]
     recipe["community"] = adoption.provenance(conn, recipe_id)
+    from app.sharing import copies
+
+    recipe["shared_copy"] = copies.provenance(conn, recipe_id)
     recipe["details"] = details.read(conn, recipe_id)
     recipe["text_state"] = texts.state(conn, recipe_id)
     recipe["favorite"] = bool(current_user and conn.execute(

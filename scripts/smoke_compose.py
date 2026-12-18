@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission|mail]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission|mail|sharing]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
                                     [--upgrade-from IMAGE] [--next IMAGE] [--output DIR] [--keep]
 
@@ -33,6 +33,8 @@ a browser still has the earlier app. "admission" opens and closes the doors for 
 that wait for a yes, registration and invitations, also with lost answers and somebody else's unsent work on the device.
 "mail" sets up a mail server that stands next to the app and delivers nothing, sees it fail in every way, makes accounts and new
 passwords with the links in its messages, takes settings from the environment, and restores a backup into an empty volume.
+"sharing" has one person share a yarn and a pattern with another by sharing name: a preview, a lost answer, a copy, refusals for
+everybody else, a late change of account, the end of a share, six languages, and the same state in a recreated container.
 Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
@@ -208,7 +210,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -249,7 +251,8 @@ def main():
     def browser(phase, port=None, name=None):
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
                   "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs",
-                  "version": "test-version-browser.cjs", "admission": "test-admission-browser.cjs", "mail": "test-mail-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "version": "test-version-browser.cjs", "admission": "test-admission-browser.cjs", "mail": "test-mail-browser.cjs",
+                  "sharing": "test-sharing-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)

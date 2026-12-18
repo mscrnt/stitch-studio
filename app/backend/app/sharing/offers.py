@@ -1,0 +1,219 @@
+"""Sharing one's own things: what the other person will see, sharing it, the list of what one shares, and ending it.
+
+A share never changes. Showing more or less, or a newer version of a pattern, ends it and makes a new one in one step.
+What a pattern allows besides looking at it is bounded by where it comes from (rights())."""
+import hashlib
+import json
+import uuid
+from contextlib import nullcontext
+
+from fastapi import Body, Depends
+
+from app.auth.service import get_current_user
+from app.community import adoption
+from app.core import visibility
+from app.core.database import database
+from app.core.errors import fail
+from app.core.foundation import _log_user_action
+from app.inventory import stock
+from app.projects import revisions
+from app.projects.revisions import SOURCE_LOCK, now
+from app.projects.service import _fields, _identifier, _text
+from app.sharing import access, copies, names
+
+SHARE = {"kind", "id", "recipient", "fields", "rights", "basis", "statement"}
+BASES = ("unknown", "own_work", "permitted")
+
+
+def _owner(conn, user: dict) -> None:
+    if not access.name_of(conn, user["id"]):
+        fail(409, "share_name_needed", "Choose a sharing name first. The person you share with sees it")
+
+
+def _rights(conn, recipe_id: str, body: dict) -> tuple[str, str, dict]:
+    """basis, statement and rights. A Community copy and a shared copy bring their own terms; nothing widens them."""
+    asked = body.get("rights") or {}
+    if not isinstance(asked, dict) or set(asked) - set(access.RIGHTS) or any(not isinstance(value, bool) for value in asked.values()):
+        fail(400, "invalid_request", "rights: copy, derive and republish, each true or false")
+    statement = _text(body.get("statement", ""), "statement", 1000).strip()
+    if adoption.provenance(conn, recipe_id):
+        basis, allowed, statement = "community", {"copy"}, ""
+    elif held := copies.provenance(conn, recipe_id):
+        if not held["rights"]["republish"]:
+            fail(409, "share_not_permitted", "This pattern was shared with you without the right to pass it on")
+        basis, allowed, statement = "shared_copy", {right for right in access.RIGHTS if held["rights"][right]}, ""
+    else:
+        basis = body.get("basis", "unknown")
+        if basis not in BASES:
+            fail(400, "invalid_request", "basis: unknown, own_work or permitted")
+        if basis == "permitted" and not statement:
+            fail(400, "share_statement_needed", "Say which permission you have")
+        allowed = set() if basis == "unknown" else set(access.RIGHTS)
+        statement = statement if basis != "unknown" else ""
+    if body.get("basis") not in (None, basis):
+        fail(409, "share_basis_fixed", "Where this pattern comes from decides its terms", basis=basis)
+    if wider := sorted(right for right, wanted in asked.items() if wanted and right not in allowed):
+        fail(409, "rights_not_allowed", "These rights cannot be given for this pattern", rights=wider)
+    return basis, statement, {right: bool(asked.get(right)) for right in access.RIGHTS}
+
+
+def _fields_of(body: dict) -> list[str]:
+    fields = body.get("fields") or []
+    if not isinstance(fields, list) or any(field not in access.ITEM_FIELDS for field in fields):
+        fail(400, "invalid_request", f"fields: any of {', '.join(access.ITEM_FIELDS)}")
+    return sorted(set(fields))
+
+
+def _prepare(conn, body: dict, user: dict, kind: str, resource: str, recipient_id: str) -> dict:
+    """The share as it would be made, with what the other person would see. Only one's own things."""
+    share = {"id": None, "owner_id": user["id"], "recipient_id": recipient_id, "kind": kind, "item_id": None, "recipe_id": None,
+             "revision_id": None, "fields_json": "[]", "rights_json": "{}", "basis": "unknown", "statement": "", "inherited_json": "null", "created_at": now()}
+    if kind == "item":
+        if set(body) & {"rights", "basis", "statement"}:
+            fail(400, "invalid_request", "An item has fields, not rights")
+        item = stock.lot(conn, user, resource, usable=True)
+        share.update(item_id=resource, fields_json=json.dumps(_fields_of(body)))
+        return {"share": share, "expected": item["version"]}
+    if "fields" in body:
+        fail(400, "invalid_request", "A pattern has rights, not fields")
+    visibility.require_confirmed(conn, [resource], user)
+    basis, statement, rights = _rights(conn, resource, body)
+    revision = revisions.record(conn, revisions.read_source(conn, resource), user_id=user["id"])
+    share.update(recipe_id=resource, revision_id=revision, basis=basis, statement=statement, rights_json=json.dumps(rights, sort_keys=True),
+                 inherited_json=json.dumps(copies.inherited(conn, resource, basis), ensure_ascii=False, sort_keys=True))
+    return {"share": share, "expected": revision}
+
+
+def _kind(body: dict) -> tuple[str, str]:
+    kind = body.get("kind")
+    if kind not in ("item", "pattern"):
+        fail(400, "invalid_request", "kind: item or pattern")
+    return kind, _text(body.get("id"), "id", 200, required=True)
+
+
+def _locked(kind: str):
+    """Recording a pattern's version needs the library lock, as everything that stores its files."""
+    return SOURCE_LOCK if kind == "pattern" else nullcontext()
+
+
+def preview(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    """Body as for share(), without operation_id and expect. Answers exactly what the other person would see."""
+    _fields(body, SHARE)
+    kind, resource = _kind(body)
+    with _locked(kind), database(write=True) as conn:   # a version that the pattern has not recorded yet is recorded now
+        _owner(conn, current_user)
+        to = names.recipient(conn, body.get("recipient"), current_user)
+        made = _prepare(conn, body, current_user, kind, resource, to["id"])
+        return {"recipient": to["name"], "expect": made["expected"], "shown": access.shown(conn, made["share"])}
+
+
+def _asked(purpose: str, target: str, kind: str, resource: str, body: dict) -> str:
+    """Everything a create or replace request asked for, as it was asked: the same request again gives the same hash, also after
+    the recipient chose another name. Malformed values are kept as written, so they only ever match themselves."""
+    fields, rights = body.get("fields") or [], body.get("rights") or {}
+    statement = body.get("statement", "")
+    canonical = {"purpose": purpose, "target": target, "kind": kind, "id": resource,
+                 "recipient": str(body.get("recipient", "")).strip().lower() if purpose == "create" else None,
+                 "fields": sorted({str(field) for field in fields}) if isinstance(fields, list) else repr(fields),
+                 "rights": {right: rights.get(right) is True for right in access.RIGHTS} if isinstance(rights, dict) else repr(rights),
+                 "basis": body.get("basis"), "statement": statement.strip() if isinstance(statement, str) else repr(statement), "expect": body.get("expect")}
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False, default=repr).encode("utf-8")).hexdigest()
+
+
+def _replayed(conn, user: dict, operation: str, purpose: str, asked: str):
+    """The answer to a request that was made already, before anything is looked up or written; or 409 if this operation asked for something else."""
+    row = conn.execute("SELECT * FROM share_requests WHERE user_id=? AND operation_id=?", (user["id"], operation)).fetchone()
+    if not row:
+        return None
+    share = conn.execute("SELECT * FROM shares WHERE id=?", (row["share_id"],)).fetchone()
+    if row["purpose"] != purpose or row["request_sha256"] != asked or not share:
+        fail(409, "operation_reused", "This request was already used for something else")
+    return {"share": _listed(conn, share), "created": False}
+
+
+def _make(conn, body: dict, user: dict, operation: str, kind: str, resource: str, to: dict, purpose: str, asked: str, replaces=None) -> dict:
+    made = _prepare(conn, body, user, kind, resource, to["id"])
+    if body.get("expect") != made["expected"]:
+        fail(409, "share_changed", "This has changed since you looked at it. Look at it again", expect=made["expected"])
+    column = "item_id" if kind == "item" else "recipe_id"
+    if earlier := conn.execute(f"SELECT id FROM shares WHERE owner_id=? AND recipient_id=? AND {column}=? AND state='active'",
+                               (user["id"], to["id"], resource)).fetchone():
+        fail(409, "share_exists", "This is already shared with this person. Change that share instead", share_id=earlier["id"])
+    share = {**made["share"], "id": str(uuid.uuid4()), "replaces": replaces}
+    conn.execute(f"INSERT INTO shares ({', '.join(share)}) VALUES ({','.join('?' * len(share))})", tuple(share.values()))
+    conn.execute("INSERT INTO share_requests (user_id, operation_id, purpose, share_id, request_sha256) VALUES (?,?,?,?,?)",
+                 (user["id"], operation, purpose, share["id"], asked))
+    _log_user_action(conn, user, "share_created", metadata={"share": share["id"], "kind": kind})
+    return {"share": _listed(conn, conn.execute("SELECT * FROM shares WHERE id=?", (share["id"],)).fetchone()), "created": True}
+
+
+def share(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    """Body: operation_id, kind (item or pattern), id, recipient (a sharing name), fields (an item) or rights, basis and
+    statement (a pattern), and expect: what preview() answered, the item's version or the pattern version's id."""
+    _fields(body, SHARE | {"operation_id", "expect"})
+    operation, (kind, resource) = _identifier(body.get("operation_id"), "operation_id"), _kind(body)
+    asked = _asked("create", "", kind, resource, body)
+    with _locked(kind), database(write=True) as conn:
+        if earlier := _replayed(conn, current_user, operation, "create", asked):
+            return earlier
+        _owner(conn, current_user)
+        to = names.recipient(conn, body.get("recipient"), current_user)
+        return _make(conn, body, current_user, operation, kind, resource, to, "create", asked)
+
+
+def replace(share_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    """Body as for share(), without kind, id and recipient: the same thing to the same person, shown as now chosen."""
+    _fields(body, {"operation_id", "expect", "fields", "rights", "basis", "statement"})
+    operation = _identifier(body.get("operation_id"), "operation_id")
+    with database() as conn:
+        old = _own(conn, share_id, current_user)
+    kind, resource = old["kind"], old["item_id"] or old["recipe_id"]
+    asked = _asked("replace", share_id, kind, resource, body)
+    with _locked(kind), database(write=True) as conn:
+        old = _own(conn, share_id, current_user)
+        if earlier := _replayed(conn, current_user, operation, "replace", asked):
+            return earlier
+        if old["state"] != "active":
+            fail(409, "share_ended", "This share has ended. Share it again")
+        _owner(conn, current_user)
+        to = names.still_there(conn, old["recipient_id"])
+        conn.execute("UPDATE shares SET state='ended', ended_by='replaced', ended_at=? WHERE id=?", (now(), share_id))
+        return _make(conn, {**body, "kind": kind, "id": resource}, current_user, operation, kind, resource, to, "replace", asked, replaces=share_id)
+
+
+def _own(conn, share_id: str, user: dict):
+    row = conn.execute("SELECT * FROM shares WHERE id=? AND owner_id=?", (share_id, user["id"])).fetchone()
+    if not row:
+        fail(404, "share_not_found", "Share not found")
+    return row
+
+
+def _listed(conn, share) -> dict:
+    """For the owner. Whether the other person can open it right now is not said: that would tell about their account."""
+    if share["kind"] == "item":
+        title = (conn.execute("SELECT name FROM inventory_items WHERE id=?", (share["item_id"],)).fetchone() or {"name": ""})["name"]
+        what = {"item_id": share["item_id"], "fields": json.loads(share["fields_json"])}
+    else:
+        revision = conn.execute("SELECT title, number FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone()
+        title = revision["title"] if revision else ""
+        what = {"recipe_id": share["recipe_id"], "version": revision["number"] if revision else None, "rights": access.rights_of(share),
+                "basis": share["basis"], "statement": share["statement"]}
+    return {"id": share["id"], "kind": share["kind"], "title": title, "to": access.name_of(conn, share["recipient_id"]), **what,
+            "state": share["state"], "ended_by": share["ended_by"], "created_at": share["created_at"], "ended_at": share["ended_at"],
+            "replaces": share["replaces"]}
+
+
+def mine(current_user: dict = Depends(get_current_user)):
+    with database() as conn:
+        rows = conn.execute("SELECT * FROM shares WHERE owner_id=? ORDER BY state, created_at DESC, id LIMIT 500", (current_user["id"],)).fetchall()
+        return {"shares": [_listed(conn, row) for row in rows]}
+
+
+def end(share_id: str, current_user: dict = Depends(get_current_user)):
+    """Ending what has ended already answers the same."""
+    with database(write=True) as conn:
+        row = _own(conn, share_id, current_user)
+        if row["state"] == "active":
+            conn.execute("UPDATE shares SET state='ended', ended_by='owner', ended_at=? WHERE id=?", (now(), share_id))
+            _log_user_action(conn, current_user, "share_ended", metadata={"share": share_id})
+        return _listed(conn, _own(conn, share_id, current_user))

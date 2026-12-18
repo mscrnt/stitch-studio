@@ -210,6 +210,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "
         "UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
         "UNION SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=? AND pdf_sha256<>''", (recipe_id,) * 3)}
+    # Shares of it end, and a copy that was made from a share can be asked for again.
+    conn.execute("UPDATE shares SET state='ended', ended_by='source', ended_at=? WHERE recipe_id=? AND state='active'", (now(), recipe_id))
+    conn.execute("UPDATE share_requests SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     for table in PATTERN_TABLES:
         conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
     for table in PERSONAL_TABLES:

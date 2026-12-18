@@ -26,6 +26,19 @@ accounts, backups and the Community catalog of others, and no more. The log view
 (`app/admin/log_view.py`); everything else is left out with a note. The files themselves are for whoever runs the server. Records without a known owner are shown to nobody; only commands on the server list their ids and give them to
 somebody. Whoever can read the data folder or a backup can read everything.
 
+Sharing one thing with one person (`app/sharing/`) does not change `visibility.py`: a shared item or pattern is read only through its own routes
+under `/api/shared/`, which ask one rule (`app/sharing/access.py`) on every answer and every file. That rule needs an active share, both accounts
+turned on, admitted, past any temporary password and with a sharing name, and the item or pattern still the owner's, not archived, deleted or half-imported. Everything else,
+including an ended share, gets the answer of an unknown id, and a file is never answered "not modified" before that check. Each answer is built from
+a list of fields: an item gives its type, its name and only the details the owner ticked, never prices, purchases, notes, places, barcodes or history,
+and a pattern gives the files of the version that was shared. Sharing names are found only by exact name, at most 30 lookups a minute counted wherever a name is looked up
+(finding, preview, sharing), with the same answer for every name that cannot be shared with. A retried share or change is answered from its first
+result only when a hash of everything it asked for (purpose, target, the name as typed, fields, rights, terms and the expected version) matches;
+anything else is refused before it is written. What a pattern may be used for is checked against its source: unknown origin allows looking only, a Community
+pattern no more than its terms, a shared copy no more than what was shared. The owner's statement about permission is recorded, not verified. A copy is
+the recipient's own record and names its source only by title, version, sharing name and credits, never by its id. What a pattern inherited (Community
+terms by an allowlist of fields, and every earlier step of a shared copy) is frozen with each share and copy, and the database refuses to change it.
+
 People without an account reach only `app/access/`: which way of joining is open, joining itself, and the published Community patterns if two settings
 allow them. Those routes have a list of fields of their own and do not go through the routes for members, so there is no pretended member. The settings are read
 again for every answer, which nothing may store. Drafts, archived patterns and unknown ids get the same answer. Whether an account was admitted is recorded apart from whether it is

@@ -771,3 +771,51 @@ restore invalidates grants again while preserving member/approval decisions.
 Keep administrator/CLI recovery available and preserve private unsent work with
 the existing Visit and library separation. No real mail, credentials, public
 routing or deployment is part of the implementation fixture evidence.
+
+## ADR-022: incremental sharing and social delivery
+
+ST-107 is delivered as three reviewed implementation slices to bound change and
+verification cost. All three remain required for 0.1.0. ST-107A provides explicit
+named-recipient inventory/tool/pattern shares, rights-aware independent copies
+and revocation. ST-107B provides opt-in profiles, publication snapshots, timeline,
+following, likes/comments and audiences. ST-107C adds blocking, reporting and
+bounded moderation across both preceding slices. ST-112 follows the complete
+social/sharing contract. A completed subtask is not acceptance of the parent.
+
+In ST-107A all resources remain private through their existing owner-only APIs.
+Shared data uses dedicated authenticated projections and asset routes, backed
+by one grant/access policy. A grant names the owner, active recipient, selected
+resource or fixed pattern revision, allowed fields, rights and current state.
+Never broaden a private route to make a share work. No anonymous resource share
+or account-wide collection grant is introduced in this first slice.
+
+Recipient discovery uses an explicit shareable identity, not a general account
+directory or disclosure of emails, admin roles and private login details. Propose
+a usable exact-match opt-in handle/code in the first design update. The initial
+identity is a sharing mechanism, not an implemented public profile or feed.
+Display who receives access and exactly which fields/assets are included before
+grant creation. No implication of quantity-changing, project, purchase, history
+or unrelated-resource access follows from a read grant.
+
+Viewing, independent copying, derivatives and republication are distinct rights.
+An owner declaration cannot silently expand inherited source terms. A permitted
+copy creates a new recipient-owned pattern with source revision, credit and
+terms retained; retrying the same operation does not make another copy. View-
+only content does not acquire a copy action. ST-112 will consume the derivative/
+republication rights for actual remixes and submissions. Revocation stops future
+shared reads and actions, including conditional/media reads, but cannot erase a
+previously permitted independent copy or bytes already downloaded.
+
+Shared work requires a connection until explicitly designed otherwise. Keep
+existing private offline crafting unchanged. Reuse asset locks, immutable blobs,
+database transactions, exports, reference cleanup and managed restore. Source
+deletion/disable and grant withdrawal must not leave an address that bypasses
+the same current policy. Optional chosen fields and asset scope are explicit
+allowlists; new source fields stay private by default.
+
+Use one candidate build per reviewed slice and targeted behavior tests with
+source/input/output identity checks. Reuse applicable prior results. Avoid an
+automatic duplicate clean rebuild and whole mutation/suite matrix on every
+correction; broaden only for a concrete dependency or failure. Keep check batches
+under 20 minutes and report unfinished evidence honestly. Full release gates
+remain required on the final release candidate.

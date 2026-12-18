@@ -20,6 +20,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from app.auth.service import get_current_user
 from app.community import adoption
+from app.sharing import copies
 from app.core import visibility
 from app.core.paths import DATA_DIR
 from app.projects import records, revisions
@@ -73,7 +74,8 @@ def pattern(conn, recipe_id: str) -> dict:
             "details": details.read(conn, recipe_id), **_labels(conn, recipe_id), "originals": originals.available(conn, recipe_id),
             "images": [{"filename": name, "media_type": library.IMAGE_TYPES[Path(name).suffix.lower()], "path": folder / name,
                         "sha256": library._file_sha256(folder / name), "size": (folder / name).stat().st_size} for name in names],
-            "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id), "community": adoption.provenance(conn, recipe_id)}
+            "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id), "community": adoption.provenance(conn, recipe_id),
+            "shared_copy": copies.provenance(conn, recipe_id)}
 
 
 def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
@@ -105,7 +107,7 @@ def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
             "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")},
             "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **(_labels(conn, recipe_id) if own else {"categories": [], "tags": []}),
             "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
-            "community": adoption.provenance(conn, recipe_id) if own else None}
+            "community": adoption.provenance(conn, recipe_id) if own else None, "shared_copy": copies.provenance(conn, recipe_id) if own else None}
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -195,22 +197,67 @@ def _terms(community: dict) -> str:
     return "\n".join([community["attribution"], community["terms_name"], "", community["terms"].strip(), ""])
 
 
+# What the person who shared a pattern said about where it comes from. Nobody checked it.
+STATED = {"unknown": "origin not stated, for looking at only", "own_work": "the sharer says they made it",
+          "permitted": "the sharer says they have permission to share it", "community": "a Community pattern, on its terms",
+          "shared_copy": "shared with the sharer before, on the terms below"}
+
+
+def _carries_terms(content: str | bytes, community: dict) -> bool:
+    """Whether the whole attribution is there: whose it is, the name of its terms and the terms themselves. One of them is not enough."""
+    parts = [community[key].strip() for key in ("attribution", "terms_name", "terms") if community.get(key, "").strip()]
+    return all((part.encode("utf-8") if isinstance(content, bytes) else part) in content for part in parts)
+
+
+def _community_of(subject: dict) -> dict | None:
+    """The Community terms a pattern carries: its own adoption, or what a shared copy brought along."""
+    return subject["community"] or (subject.get("shared_copy") or {}).get("community")
+
+
+def _history(shared: dict) -> list[str]:
+    """Every step a shared copy went through, the latest first, each with its sharer, terms and permissions. Nobody checked what sharers declared."""
+    lines, step = [], copies.hop(shared)
+    while step:
+        by = " · ".join(value for value in (step["credit"].get("designer", ""), step["credit"].get("source_name", ""), step["credit"].get("source_url", "")) if value)
+        allowed = ", ".join(["view", *(right for right in ("copy", "derive", "republish") if step["rights"].get(right))])
+        lines.append(f"{'Shared' if not lines else 'Before that, shared'} by {step['shared_by']}: \u201c{step['title']}\u201d, version {step['version']}"
+                     + (f" · {by}" if by else ""))
+        lines.append(f"  Origin: {STATED.get(step['basis'], step['basis'])}" + (f": \u201c{step['statement']}\u201d" if step["statement"] else ""))
+        lines.append(f"  Allowed: {allowed}")
+        step = step["earlier"]
+    return lines
+
+
+def _shared_terms(subject: dict) -> str:
+    """The sharing history of a copy as a text of its own, for files that go along with the pattern."""
+    shared = subject.get("shared_copy")
+    return "\n".join(["Shared with you in Stitch Studio", *_history(shared), ""]) if shared else ""
+
+
 def _with_terms(subject: dict) -> dict:
-    """A copy from the Community catalog does not leave without its terms, also when somebody took them out of the text."""
-    community, text = subject["community"], subject["text"]
-    if not community or not text or community["terms"].strip() in text["content"]:
+    """A copy from the Community catalog or from somebody's share does not leave without its terms and history,
+    also when somebody took them out of the text."""
+    community, text, history = _community_of(subject), subject["text"], _shared_terms(subject)
+    if not text:
         return subject
-    terms = _terms(community)
-    ending = f"\n\n---\n\n{terms if text['format'] == 'plain' else _markdown({'format': 'plain', 'content': terms})}"
+    parts = [part for part in ((_terms(community) if community and not _carries_terms(text["content"], community) else ""),
+                               (history if history and history.strip() not in text["content"] else "")) if part]
+    if not parts:
+        return subject
+    ending = "".join(f"\n\n---\n\n{part if text['format'] == 'plain' else _markdown({'format': 'plain', 'content': part})}" for part in parts)
     return {**subject, "text": {**text, "content": text["content"].rstrip("\n") + ending}}
 
 
 def originals_answer(subject: dict) -> Response:
+    """The files exactly as they came. Terms and a sharing history go beside them, never into them."""
     items = subject["originals"]
     if not items:
         fail(404, "no_originals", "This pattern has no files")
-    if (community := subject["community"]) and not any(community["terms"].strip().encode("utf-8") in _bytes(item) for item in items):
-        return _zip([*zip(_numbered(items), items), ("terms.txt", _terms(community).encode("utf-8"))], _titled(subject, ".zip"))
+    community, history = _community_of(subject), _shared_terms(subject)
+    beside = [*([("terms.txt", _terms(community).encode("utf-8"))] if community and not any(_carries_terms(_bytes(item), community) for item in items) else []),
+              *([("shared.txt", history.encode("utf-8"))] if history else [])]
+    if beside:
+        return _zip([*zip(_numbered(items), items), *beside], _titled(subject, ".zip"))
     if len(items) == 1:
         return _file(_bytes(items[0]), safe_name(items[0]["filename"]), items[0]["media_type"])
     return _zip(list(zip(_numbered(items), items)), _titled(subject, ".zip"))
@@ -250,8 +297,10 @@ def _text_pdf(subject: dict, language: str) -> bytes:
     text, words = _text(subject), WORDS.get(language, WORDS["en"])
     stated = {**subject["details"], "terminology": subject["details"]["terminology"].upper()}
     about = [f"{words[key]}: {value}" for key, value in stated.items() if value]
-    if subject["community"]:
-        about.append(f"{subject['community']['attribution']} · {subject['community']['terms_name']}")
+    if community := _community_of(subject):
+        about.append(f"{community['attribution']} · {community['terms_name']}")
+    if shared := subject.get("shared_copy"):
+        about.extend(_history(shared))
     return printing.pdf_of_text(subject["title"], about, text["content"], text["format"], words)
 
 
@@ -276,10 +325,11 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         add("text", f"text/pattern{texts.SUFFIX[text['format']]}", {"filename": f"pattern{texts.SUFFIX[text['format']]}", "sha256": hashlib.sha256(data).hexdigest(),
             "media_type": "text/plain" if text["format"] == "plain" else "text/markdown", "size": len(data)}, origin=text["origin"])
         entries[-1] = (entries[-1][0], data)
-    if subject["community"] and with_files:
-        data = _terms(subject["community"]).encode("utf-8")
-        add("terms", "terms.txt", {"filename": "terms.txt", "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
-        entries[-1] = (entries[-1][0], data)
+    for role, path, words in (("terms", "terms.txt", _terms(_community_of(subject)) if _community_of(subject) else ""), ("shared_terms", "shared.txt", _shared_terms(subject))):
+        if words and with_files:
+            data = words.encode("utf-8")
+            add(role, path, {"filename": path, "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+            entries[-1] = (entries[-1][0], data)
     pictured = project["photos"][::-1] if project else []   # the earliest first
     if project:
         project = {key: value for key, value in project.items() if key != "photos"}
@@ -290,7 +340,8 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
     manifest = {
         "schema": SCHEMA, "version": VERSION, "exported_at": revisions.now(),
         "pattern": {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
-                    "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"]},
+                    "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"],
+                    "shared_copy": subject.get("shared_copy")},
         "revision": subject["revision"],
         "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
                  "content": text["content"] if text else None},

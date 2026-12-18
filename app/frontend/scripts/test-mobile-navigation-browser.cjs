@@ -96,7 +96,7 @@ let browser;
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [index, view] of [[0, 'community'], [1, 'stats'], [2, 'help'], [3, 'settings']]) {
+  for (const [index, view] of [[0, 'community'], [1, 'shared'], [2, 'stats'], [3, 'help'], [4, 'settings']]) {
     await main.last().click();
     await page.locator('.app-menu-item').nth(index).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();

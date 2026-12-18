@@ -1,0 +1,85 @@
+"""What others share with a person: the list, one share, its files, and taking it off the list.
+
+Every answer asks app/sharing/access.py first, in the same transaction, also for a file that the browser already has."""
+import json
+
+from fastapi import Depends, Request, Response
+from fastapi.responses import FileResponse
+
+from app.auth.service import get_current_user
+from app.core.database import database
+from app.core.errors import fail
+from app.core.foundation import _log_user_action
+from app.inventory import pictures
+from app.projects import revisions
+from app.projects.revisions import now
+from app.sharing import access
+
+# Ask again every time: a file must not be shown from a cache after the share ended or somebody else signed in.
+AGAIN = "private, no-cache"
+
+
+def _summary(conn, share) -> dict:
+    common = {"id": share["id"], "kind": share["kind"], "from": access.name_of(conn, share["owner_id"]), "shared_at": share["created_at"]}
+    if share["kind"] == "item":
+        item = access.item_of(conn, share)
+        return {**common, "title": item["name"], "type": item["type"]}
+    revision = conn.execute("SELECT title, number FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone()
+    return {**common, "title": revision["title"], "version": revision["number"], "rights": access.rights_of(share)}
+
+
+def listing(current_user: dict = Depends(get_current_user)):
+    with database() as conn:
+        return {"shared": [_summary(conn, row) for row in access.all_received(conn, current_user)]}
+
+
+def detail(share_id: str, current_user: dict = Depends(get_current_user)):
+    with database() as conn:
+        share = access.received(conn, share_id, current_user)
+        copied = conn.execute("SELECT c.recipe_id FROM pattern_copies c JOIN recipes r ON r.id=c.recipe_id AND r.deleted_at IS NULL "
+                              "WHERE c.user_id=? AND c.share_id=?", (current_user["id"], share_id)).fetchone()
+        return {**access.shown(conn, share), "copy": copied["recipe_id"] if copied else None}
+
+
+def _revalidated(request: Request, tag: str, data, media_type: str) -> Response:
+    headers = {"ETag": f'"{tag}"', "Cache-Control": AGAIN}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    if isinstance(data, Response):
+        data.headers.update(headers)
+        return data
+    return Response(data, media_type=media_type, headers=headers)
+
+
+def file(share_id: str, asset_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """One file of the shared version, and only those that are shown."""
+    with database() as conn:
+        share = access.received(conn, share_id, current_user)
+        row = conn.execute(f"SELECT * FROM pattern_revision_assets WHERE id=? AND revision_id=? AND role IN ({','.join('?' * len(access.PATTERN_ROLES))})",
+                           (asset_id, share["revision_id"], *access.PATTERN_ROLES)).fetchone() if share["kind"] == "pattern" else None
+    if not row:
+        fail(404, "asset_not_found", "File not found")
+    if request.headers.get("if-none-match") == f'"{row["sha256"]}"':
+        return _revalidated(request, row["sha256"], b"", row["media_type"])
+    return _revalidated(request, row["sha256"], revisions.read_asset(dict(row)), row["media_type"])
+
+
+def picture(share_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """The picture of a shared item, if it was chosen to be shown."""
+    with database() as conn:
+        share = access.received(conn, share_id, current_user)
+        name = ""
+        if share["kind"] == "item" and "picture" in json.loads(share["fields_json"]):
+            name = conn.execute("SELECT picture FROM inventory_items WHERE id=?", (share["item_id"],)).fetchone()["picture"]
+    if not name or not pictures.NAME.fullmatch(name) or not (pictures.FOLDER / name).is_file():
+        fail(404, "picture_not_found", "Picture not found")
+    return _revalidated(request, name[:64], FileResponse(pictures.FOLDER / name, media_type="image/jpeg"), "image/jpeg")
+
+
+def remove(share_id: str, current_user: dict = Depends(get_current_user)):
+    """The person it is shared with does not want it any more. Its owner sees that it ended."""
+    with database(write=True) as conn:
+        access.received(conn, share_id, current_user)
+        conn.execute("UPDATE shares SET state='ended', ended_by='recipient', ended_at=? WHERE id=?", (now(), share_id))
+        _log_user_action(conn, current_user, "share_removed", metadata={"share": share_id})
+    return {"removed": share_id}

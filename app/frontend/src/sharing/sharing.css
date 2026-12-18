@@ -1,0 +1,26 @@
+/* Sharing: the lists, the read-only view and the choices. Built on the project and stash styles. */
+.shared-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
+.shared-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.shared-entry, .shared-made {
+  width: 100%; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; text-align: left;
+  padding: 12px 14px; border: 1px solid var(--border, #ddd); border-radius: 12px; background: var(--surface, #fff); color: inherit; font: inherit;
+}
+.shared-entry { flex-direction: column; align-items: flex-start; cursor: pointer; }
+.shared-entry span, .shared-made span { display: block; font-size: 0.9em; opacity: 0.8; overflow-wrap: anywhere; }
+.shared-made > div:first-child { min-width: 0; flex: 1 1 200px; }
+.shared-choices { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.shared-choices legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.shared-preview { border-top: 1px solid var(--border, #ddd); padding-top: 12px; margin-top: 4px; }
+.shared-preview h3, .shared-title { margin: 0 0 8px; font-size: 1.05rem; overflow-wrap: anywhere; }
+.shared-thing { display: grid; gap: 10px; min-width: 0; }
+.shared-terms p { margin: 0 0 4px; display: flex; gap: 6px; align-items: flex-start; }
+.shared-statement { font-style: italic; overflow-wrap: anywhere; }
+.shared-files { margin: 0; padding-left: 1.2em; }
+.shared-picture { max-width: 100%; max-height: 320px; border-radius: 10px; object-fit: contain; }
+.shared-pages { display: grid; gap: 10px; }
+.shared-pages img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border, #ddd); background: #fff; }
+.sharing-name { margin-top: 2rem; }
+.shared-history { display: grid; gap: 8px; padding: 10px 12px; border-left: 3px solid var(--border, #ddd); min-width: 0; }
+.shared-history-title { margin: 0; font-weight: 600; }
+.shared-step p { margin: 0 0 2px; overflow-wrap: anywhere; }
+.shared-terms-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }

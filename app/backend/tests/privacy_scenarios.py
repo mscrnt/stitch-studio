@@ -23,7 +23,7 @@ from app.db import upgrade
 from app.inventory import materials, products, service as inventory, shopping, stock
 from app.main import app
 from app.yarns import service as yarns
-from project_scenarios import Household, new_id, picture
+from project_scenarios import PASSWORD, Household, new_id, picture
 
 WORDS = {"ana": "zyxomma", "ben": "bandicoot", "admin": "thylacine"}
 BARCODE = "4006381333931"   # they all bought the same product
@@ -85,6 +85,17 @@ class Privacy(Household):
         own["waiting"] = ok(client.post("/api/import/text", json={"text": f"{word} import", "title": f"{word} import", "format": "plain"}))["recipe_id"]
         own["copy"] = ok(client.post("/api/community/adoptions", json={"operation_id": new_id(), "entry_id": "stitch-studio/granny-square", "version": 1}))["recipe_id"]
         own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id")}
+        # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
+        if not hasattr(type(self), "giver"):
+            ok(self.admin.post("/api/admin/users", json={"username": "giver", "password": PASSWORD}))
+            type(self).giver = self.sign_in("/api/auth/login", "giver")
+            ok(type(self).giver.put("/api/sharing/name", json={"name": "giver"}))
+        giver = type(self).giver
+        ok(client.put("/api/sharing/name", json={"name": f"{name}-shares"}))
+        gift = {"type": "tool", "unit": "each", "name": "gift hook", "quantity": "1", "operation_id": new_id(),
+                "picture": ok(giver.post("/api/inventory/pictures", files={"file": ("g.png", picture("gray"), "image/png")}))["picture"]}
+        offer = {"kind": "item", "id": ok(giver.post("/api/inventory", json=gift))["id"], "recipient": f"{name}-shares", "fields": ["picture"]}
+        own["share_id"] = ok(giver.post("/api/shares", json={**offer, "operation_id": new_id(), "expect": ok(giver.post("/api/sharing/preview", json=offer))["expect"]}))["share"]["id"]
         person = ok(client.get("/api/auth/me"))["id"]
         with closing(sqlite3.connect(DB_PATH)) as conn, conn:   # as the optional AI would leave them
             def insert(table, **values):
@@ -122,6 +133,7 @@ class Privacy(Household):
             ("PUT", lot): {"json": {"location": "x"}}, ("POST", f"{lot}/purchases"): {"json": step}, ("POST", f"{lot}/adjust"): {"json": {"operation_id": new_id(), "change": "1", "reason": "x"}},
             ("POST", f"{lot}/archive"): {"json": {"archived": True}}, ("POST", "/api/inventory/movements/{movement_id}/reverse"): {"json": {"operation_id": new_id()}},
             ("POST", "/api/inventory/pages/{draft_id}/picture"): {"json": {"choice": 0}},
+            ("POST", "/api/shares/{share_id}/replace"): {"json": {"operation_id": new_id(), "expect": 1}}, ("POST", "/api/shared/{share_id}/copy"): {"json": {"operation_id": new_id()}},
             ("PUT", "/api/shopping/{entry_id}"): {"json": {**need, "version": 1, "checked": False}}, ("POST", "/api/shopping/{entry_id}/receipts"): {"json": {**step, "item_id": self.has[name]["item_id"]}},
         }
         return known.get((method, path), {} if method in ("GET", "DELETE") else {"json": {}})
@@ -267,7 +279,7 @@ class Privacy(Household):
 
     def test_everything_is_there_for_its_owner(self):
         """The same addresses work for the person they belong to. Otherwise a server that refuses everybody would pass."""
-        missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download")   # these patterns have none
+        missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}")   # these patterns have none; shared files: sharing_scenarios.py
         for name, client in self.people.items():
             own, word = {**self.has[name], "word": WORDS[name]}, WORDS[name]
             for method, route, names in self.routes():

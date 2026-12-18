@@ -26,6 +26,9 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 11 it has the sharing names, every share including ended ones, and the copies that people made of shared patterns with where they came
+from. After a restore the same things are shared and every copy is still its owner's. A backup from before has no sharing name in it, so nothing is shared.
+
 Since schema version 9 it has the settings for guests and registration, requests for an account that nobody has decided yet, and who was let in or declined. All of it
 is the same after a restore. A backup from before that has only members, and starts closed: by invitation only, and no guests.
 

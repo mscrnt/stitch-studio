@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
@@ -21,6 +21,8 @@ import { Dialog, useDialog, useDirty, useQuestions } from '../components/dialog.
 import { isCurrent } from '../offline/visit.ts';
 import TaxonomyField from '../components/TaxonomyManager';
 import { CopyOrigin } from '../community/Pattern.tsx';
+import ShareDialog from '../sharing/ShareDialog.tsx';
+import { SharedOrigin } from '../sharing/Shown.tsx';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
 
@@ -79,6 +81,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [aiAllowed, setAiEnabled] = useState(false);
   const [writing, setWriting] = useState(false);      // typing the text of a scan
   const [exporting, setExporting] = useState(null);   // what the export dialog is about
+  const [sharing, setSharing] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const textOnly = recipe?.file_type === 'text';
   const aiEnabled = aiAllowed && !textOnly;           // there are no pages to scan
@@ -955,6 +958,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
               <Download size={18} />
             </button>
+            <button className="viewer-action-btn" onClick={() => setSharing(true)} title={t('shareAction')} aria-label={t('shareAction')} data-share-pattern>
+              <Share2 size={18} />
+            </button>
             <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')} aria-label={t('editRecipe')}>
               <Pencil size={18} />
             </button>
@@ -1309,6 +1315,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         <ExportDialog subject={exporting} terms={!!recipe.community} title={recipe.title} kind={recipe.file_type}
           hasText={exporting.hasText ?? hasText} onClose={() => setExporting(null)} />
       )}
+      {sharing && (
+        <ShareDialog kind="pattern" id={recipeId} title={recipe.title} onClose={() => setSharing(false)}
+          fixedBasis={recipe.community ? 'community' : recipe.shared_copy ? 'shared_copy' : undefined} />
+      )}
       {historyOpen && !exporting && (
         <HistoryDialog recipe={recipe} onClose={() => setHistoryOpen(false)}
           onExport={revision => setExporting({ recipe: recipeId, revision: revision.id, hasText: !!revision.has_text || recipe.file_type === 'pdf' && hasText })} />
@@ -1457,6 +1467,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button className="mobile-action-row" onClick={() => { setExporting({ recipe: recipeId }); setMobilePanel(null); }}>
                 <Download size={19} />
                 <span>{t('exportAction')}</span>
+              </button>
+              <button className="mobile-action-row" onClick={() => { setSharing(true); setMobilePanel(null); }}>
+                <Share2 size={19} />
+                <span>{t('shareAction')}</span>
               </button>
               {recipe.file_type === 'images' && recipe.has_pdf && recipe.images?.length > 0 && (
                 <button className="mobile-action-row" onClick={() => { setRepairOpen(true); setMobilePanel(null); }}>
@@ -2470,6 +2484,7 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
       <h2 className="viewer-title">{recipe.title}</h2>
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
       {recipe.community && <CopyOrigin origin={recipe.community} />}
+      {recipe.shared_copy && <SharedOrigin origin={recipe.shared_copy} />}
       {recipe.details && <DetailsList value={recipe.details} />}
       {recipe.missing_fonts?.length > 0 && <p className="project-note">{fill(t('missingFonts'), { names: recipe.missing_fonts.join(', ') })}</p>}
       {(recipe.text_state === 'none' || recipe.text_state === 'failed') && (

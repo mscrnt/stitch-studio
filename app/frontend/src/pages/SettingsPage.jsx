@@ -32,6 +32,7 @@ import UsersSection from '../household/UsersSection';
 import AccessSection from '../access/AccessSection';
 import AboutSection from '../about/AboutSection';
 import EmailPanel from '../mail/EmailPanel';
+import SharingName from '../sharing/SharingName.tsx';
 import MailSection from '../mail/MailSection';
 
 export default function SettingsPage({ onBack }) {
@@ -759,6 +760,8 @@ function AccountSection() {
       </div>
 
       <EmailPanel />
+
+      <SharingName />
 
       {/* ── 2FA self-service ─────────────────────────────────────────── */}
       <h4 className="subsection-heading" style={{ marginTop: '2rem' }}>{t('twoFA')}</h4>

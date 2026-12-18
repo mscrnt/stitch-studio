@@ -12,6 +12,7 @@ import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/
 import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
+import SharedPage from './sharing/SharedPage.tsx';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog } from './mail/EmailPanel.tsx';
 import { mailed, purposeOf } from './mail/link.ts';
@@ -482,6 +483,7 @@ function AppInner() {
         )}
 
         {activeView === 'community' && <CommunityPage onOpenRecipe={openRecipe} />}
+        {activeView === 'shared' && <SharedPage onOpenRecipe={openRecipe} onSettings={() => navigateApp('settings')} />}
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (

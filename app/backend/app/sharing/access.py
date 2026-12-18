@@ -1,0 +1,95 @@
+"""The one rule for whether a share can be seen, and what of it.
+
+A share counts while all of this holds, read in the same transaction as what it shows: it was not ended, both
+people are full members (no temporary password) and have a sharing name, and the thing is still its owner's own, not archived and not
+deleted. Anything else is answered like a share that never existed."""
+import json
+
+from app.core.errors import fail
+from app.inventory.stock import LOT, show
+from app.projects import revisions
+
+# A full member: turned on, admitted, and not waiting to replace a temporary password.
+ACTIVE = "u.disabled_at IS NULL AND u.admission='active' AND u.temporary_until IS NULL"
+
+# SQL for the share `s`, without parameters.
+LIVE = f"""(s.state='active'
+ AND EXISTS (SELECT 1 FROM users u JOIN share_names n ON n.user_id=u.id WHERE u.id=s.owner_id AND {ACTIVE})
+ AND EXISTS (SELECT 1 FROM users u JOIN share_names n ON n.user_id=u.id WHERE u.id=s.recipient_id AND {ACTIVE})
+ AND ((s.kind='item' AND EXISTS (SELECT 1 FROM inventory_items i WHERE i.id=s.item_id AND i.owner_id=s.owner_id AND i.archived_at IS NULL))
+   OR (s.kind='pattern' AND EXISTS (SELECT 1 FROM recipes r JOIN pattern_owners o ON o.recipe_id=r.id AND o.user_id=s.owner_id
+                                    JOIN pattern_revisions v ON v.id=s.revision_id AND v.recipe_id=r.id
+                                    WHERE r.id=s.recipe_id AND r.deleted_at IS NULL
+                                    AND r.id NOT IN (SELECT recipe_id FROM import_queue WHERE status='staged')))))"""
+
+# What of an item can be chosen, besides its type and name. Anything else, also a column added later, is never shown.
+ITEM_FIELDS = {"category": ("category",), "brand": ("brand",), "colour": ("colour",), "dye_lot": ("dye_lot",), "fibre": ("fibre",),
+               "weight_class": ("weight_class",), "skein": ("skein_weight", "skein_length"), "gauge": ("gauge_stitches", "gauge_rows"),
+               "hook": ("hook_size", "hook_type"), "quantity": ("on_hand", "unit"), "picture": ("picture",)}
+MEASURED = {"skein_weight", "skein_length", "gauge_stitches", "gauge_rows", "hook_size", "on_hand"}
+# What of a pattern version is shown. 'source' (the files as they came, with where from and by whom) is not.
+PATTERN_ROLES = ("text", "pdf", "image", "page", "thumbnail")
+RIGHTS = ("copy", "derive", "republish")
+
+
+def received(conn, share_id: str, user: dict):
+    """A share that `user` may see now, or 404."""
+    row = conn.execute(f"SELECT s.* FROM shares s WHERE s.id=? AND s.recipient_id=? AND {LIVE}", (share_id, user["id"])).fetchone()
+    if not row:
+        fail(404, "share_not_found", "Nothing is shared with you under this address")
+    return row
+
+
+def all_received(conn, user: dict) -> list:
+    return conn.execute(f"SELECT s.* FROM shares s WHERE s.recipient_id=? AND {LIVE} ORDER BY s.created_at DESC, s.id", (user["id"],)).fetchall()
+
+
+def is_live(conn, share_id: str) -> bool:
+    return bool(conn.execute(f"SELECT 1 FROM shares s WHERE s.id=? AND {LIVE}", (share_id,)).fetchone())
+
+
+def name_of(conn, user_id: str) -> str:
+    row = conn.execute("SELECT name FROM share_names WHERE user_id=?", (user_id,)).fetchone()
+    return row["name"] if row else ""
+
+
+# ── What is shown ────────────────────────────────────────────────────────────
+
+def item_view(item, fields: list[str]) -> dict:
+    """Exactly the chosen fields of a stock item, as they are now."""
+    shown = {"type": item["type"], "name": item["name"]}
+    for field in fields:
+        for column in ITEM_FIELDS[field]:
+            value = item[column]
+            shown[column] = bool(value) if column == "picture" else show(value) if column in MEASURED else value
+    return shown
+
+
+def item_of(conn, share) -> dict:
+    row = conn.execute(f"{LOT} WHERE i.id=? AND i.owner_id=?", (share["item_id"], share["owner_id"])).fetchone()
+    return item_view(row, json.loads(share["fields_json"]))
+
+
+def pattern_view(conn, revision_id: str) -> dict:
+    """The one version: its words, what was stated about it, and its files that may be shown."""
+    revision = conn.execute("SELECT * FROM pattern_revisions WHERE id=?", (revision_id,)).fetchone()
+    facts = json.loads(revision["facts_json"] or "{}")
+    files = [{key: asset[key] for key in ("id", "role", "position", "filename", "media_type", "size")}
+             for asset in revisions.assets_of(conn, revision_id) if asset["role"] in PATTERN_ROLES]
+    return {"title": revision["title"], "description": revision["description"], "file_type": revision["file_type"],
+            "version": revision["number"], "details": facts.get("details", {}),
+            "text_format": facts.get("text", {}).get("format", ""), "files": files}
+
+
+def shown(conn, share) -> dict:
+    """What the person it is shared with sees. The owner's preview is this, too."""
+    common = {"id": share["id"], "kind": share["kind"], "from": name_of(conn, share["owner_id"]), "shared_at": share["created_at"]}
+    if share["kind"] == "item":
+        return {**common, "item": item_of(conn, share)}
+    return {**common, "pattern": pattern_view(conn, share["revision_id"]), "rights": rights_of(share), "basis": share["basis"],
+            "statement": share["statement"], "inherited": json.loads(share["inherited_json"])}
+
+
+def rights_of(share) -> dict:
+    granted = json.loads(share["rights_json"] or "{}")
+    return {"view": True, **{right: bool(granted.get(right)) for right in RIGHTS}}

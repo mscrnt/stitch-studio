@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, ArchiveRestore, ExternalLink, Pencil, Plus, Scale, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ExternalLink, Pencil, Plus, Scale, Share2, ShoppingBasket, Trash2, Undo2 } from 'lucide-react';
 import { useQuestions } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
@@ -8,6 +8,7 @@ import {
 } from './api.ts';
 import { TYPE_NAMES } from './barcode.ts';
 import LotForm from './LotForm.tsx';
+import ShareDialog from '../sharing/ShareDialog.tsx';
 import { AmountInput, Field, FormDialog, Picture, amount, describe, isAmount, money, number, plain } from './parts.tsx';
 
 /** A quantity with its sign, so that nobody has to guess what a correction does. */
@@ -141,7 +142,7 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
   const [lot, setLot] = useState<Lot | null>(null);
   const [log, setLog] = useState<Movement[]>([]);
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState<'' | 'purchase' | 'correction' | 'edit' | Movement>('');
+  const [open, setOpen] = useState<'' | 'purchase' | 'correction' | 'edit' | 'share' | Movement>('');
   const [note, setNote] = useState('');
 
   const load = useCallback(() => {
@@ -216,6 +217,7 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
           {lot.archived_at
             ? <button type="button" className="project-button" onClick={() => act('archive', () => archive(lot.id, false))}><ArchiveRestore size={16} /> {t('stashUnarchive')}</button>
             : <button type="button" className="project-button" disabled={!empty} title={empty ? undefined : t('stockError_stock_remaining')} onClick={() => act('archive', () => archive(lot.id, true))}><Archive size={16} /> {t('stashArchive')}</button>}
+          {!lot.archived_at && <button type="button" className="project-button" data-share-item onClick={() => setOpen('share')}><Share2 size={16} /> {t('shareAction')}</button>}
           {!log.length && !lot.review && <button type="button" className="project-button" onClick={() => void (async () => {
             if (!await ask({ text: fill(t('stashDeleteConfirm'), { name: lot.name }), confirm: t('delete'), danger: true })) return;
             if (await save(() => deleteLot(lot.id)) !== null) { onChanged(); onClose(); }
@@ -224,6 +226,7 @@ export default function LotDetail({ id, onClose, onChanged, onOpen }: {
       </FormDialog>
       {(open === 'purchase' || open === 'correction') && <StockDialog lot={lot} kind={open} onClose={closed} onSaved={saved} />}
       {open === 'edit' && <LotForm lot={lot} onClose={closed} onSaved={saved} />}
+      {open === 'share' && <ShareDialog kind="item" id={lot.id} title={lot.name} onClose={closed} />}
       {typeof open === 'object' && <UndoDialog entry={open} lot={lot} onClose={closed} onSaved={saved} />}
     </>
   );

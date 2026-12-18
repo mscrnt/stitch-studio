@@ -91,8 +91,8 @@ adds people, makes them administrators or members, and turns accounts off and on
   belong to the person who made them. Nobody else sees them in the app, also not an administrator, and an address of
   somebody else's pattern or picture answers as if it did not exist.
 - Only the [Community patterns](#community-patterns) are there for everybody who signs in, and for
-  [guests](#guests-and-new-members) if an administrator allows it. Sharing something of your own
-  on purpose is planned ([ST-107 in the roadmap](ROADMAP.md)), not built.
+  [guests](#guests-and-new-members) if an administrator allows it. You can also
+  [show one item or one pattern to one person](#sharing-with-one-person), on purpose and read only.
 - **Whoever runs the server can read everything** in its data folder and in [backups](#backups). Accounts keep
   people apart in the app. They are no protection from the person who has the disk.
 - Records from older versions, when patterns and the stash were shared, may have no known owner. They are kept, and nobody sees
@@ -174,6 +174,34 @@ docker compose exec app python -m app.cli reset-password <username>
 
 **Turning an account off does not erase devices.** Projects that the person kept offline
 stay readable in that browser until they sign out there or the site data is deleted.
+
+### Sharing with one person
+
+Nothing is shared until you share it, one thing with one person at a time.
+
+1. Choose a **sharing name** under **Settings → My Account**. Without one nobody can share with you and you cannot share. Somebody
+   who still has a temporary password cannot be found or share until they have chosen their own. People
+   find you only by typing this name exactly: there is no list of people, and the name shows nothing else about you. Giving it up ends
+   every share you made and every share made with you.
+2. Press **Share** on a stash item or on a pattern, and type the other person's sharing name.
+   - **An item** always shows its type and name, and only the details you tick: colour, brand, fibre, gauge, how much you have, its
+     picture and so on. Prices, purchases, notes, where it is kept, the barcode, its history and your projects are never shown. The
+     other person sees later changes to the ticked details. Nothing can be used, reserved or changed by them.
+   - **A pattern** is shown as the version it has now. Later changes are not shown until you change the share. You say where it
+     comes from: your own work, shared with permission, or unknown. With an unknown origin it can only be looked at. A Community
+     pattern keeps its own terms, and a pattern that was shared with you can be passed on only if that was allowed, and with no
+     more than you were allowed. What you say about permission is not checked by the app. Everything a pattern came with (Community
+     terms, and who shared it before you on which terms) is shown to the next person before they decide, and stays with every copy.
+   - You choose separately whether they may keep a copy, make their own version or pass it on. Only the copy is offered so far; the
+     other two are recorded for later.
+3. **Show what they will see** shows exactly that before anything is shared.
+
+What was shared with you is under **Shared → Shared with me**, read only and only with a connection. **Add to my library** makes
+your own copy if that was allowed. The copy says where it came from and stays when the share ends or the original changes. Its
+exports carry that history: as text at the end of a text or Markdown export and on the PDF made from the text, as `shared.txt`
+beside the original files, which stay exactly as they were, and in the JSON.
+**Shared by me** lists your shares: **Change** replaces one, **End** stops it at once. What was already downloaded or copied
+with permission cannot be taken back. Deleting the pattern ends its share. An archived item is not shown while it is archived.
 
 ## Backups
 
@@ -500,7 +528,8 @@ accounts in one browser. With `--upgrade-from` and the name of an image from bef
 the old records to their owners with the commands for it. The eleventh compares what the app, its server and the image say about their version, online and
 offline. With `--next` and the name of an image with another version, it also updates to that one while a window is open. The twelfth comes
 without an account: as a guest, with a request, with an invitation and by registering, also after a lost answer and in a browser that still
-holds somebody else's unsent work, and an administrator opens and closes all of it meanwhile. Run the fourth
+holds somebody else's unsent work, and an administrator opens and closes all of it meanwhile. The fourteenth has one person share a yarn
+and a pattern with another by sharing name, with a lost answer and a copy, while everybody else is refused. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -517,6 +546,7 @@ python scripts/smoke_compose.py --suite privacy --output smoke-output
 python scripts/smoke_compose.py --suite version --output smoke-output
 python scripts/smoke_compose.py --suite admission --output smoke-output
 python scripts/smoke_compose.py --suite mail --output smoke-output
+python scripts/smoke_compose.py --suite sharing --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new
@@ -575,8 +605,10 @@ gives such an image the name of its version. [docs/RELEASING.md](docs/RELEASING.
   originals. Whether they were edited earlier is unknown, and they are labelled that way.
 - The PDF made from a text names the characters its font lacks, such as most emoji, by their number.
 - An export cannot be imported again yet.
-- Nothing of your own can be shared or handed over yet, and there is no common stash for people who live together. There are
-  only two roles, administrator and member.
+- Sharing shows one item or one pattern to one person, read only. Nothing can be handed over, there is no common stash for people
+  who live together, and an own version or passing on can be allowed but is not offered yet. There are only two roles,
+  administrator and member.
+- Shared things are not kept for use without a connection.
 - The starter patterns were not made by hand yet, only calculated. They are in English, and the app says so in the
   other five languages.
 - An administrator does not see other people's patterns, but the list of backups says how many patterns, projects and yarns there are in all.
