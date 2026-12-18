@@ -257,7 +257,9 @@ def discard_unused(conn, hashes: list[str]) -> None:
                             "UNION SELECT 1 FROM social_uploads WHERE sha256=? UNION SELECT 1 FROM social_uploads WHERE thumb_sha256=? "
                             "UNION SELECT 1 FROM social_profiles WHERE avatar_sha256=? UNION SELECT 1 FROM report_media WHERE sha256=?", (sha256,) * 11).fetchone() \
                 and not (publishing(conn) and conn.execute("SELECT 1 FROM submission_media WHERE sha256=? UNION SELECT 1 FROM community_version_media "
-                                                            "WHERE sha256=?", (sha256, sha256)).fetchone()):
+                                                            "WHERE sha256=?", (sha256, sha256)).fetchone()) \
+                and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_imports'").fetchone()
+                         and conn.execute("SELECT 1 FROM catalog_imports WHERE upload_sha256=?", (sha256,)).fetchone()):
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
     conn.commit()

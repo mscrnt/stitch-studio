@@ -99,6 +99,27 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - The shopping list says what is missing before you save an entry.
 - `scripts/smoke_compose.py --suite crafting`, which can begin on an older image.
 
+### A product catalog for everybody's barcodes
+
+- **Nothing changes until an administrator approves something.** A new or updated installation starts with an empty catalog. Nothing is
+  taken from anybody's stash, and adding to your stash never suggests anything.
+- **Scan barcode** still shows your own lots first. After them, signed-in members see what the shared catalog says about the product, if it has
+  approved a description: **Add with these details** fills in a new lot of your own, marked as coming from the catalog, for you to check and save.
+  It is never somebody else's lot, and a later change in the catalog never changes a lot you saved. Guests see no catalog.
+- **Suggest this product for everyone**, or **Suggest a correction** of an approved description, sends only product details: name, brand, line,
+  colour, product code, fibre, weight class, category, hook type, and the weight, length, hook size and gauge on the label. Amounts, dye lot, price,
+  notes, photos and places are never sent. **Copy details from my lot** copies only those details, and only when you ask. You see exactly what is
+  sent and that reviewing administrators can read it, and you confirm it.
+- **My product suggestions** in your stash shows what you sent, its state and what reviewers said, and lets you change, withdraw, delete or download
+  it. Nobody else sees a suggestion that waits. An approved product shows no author.
+- **Settings → Product catalog**, for administrators: review suggestions against the description they change (one that is out of date has to be
+  looked at again), archive or bring back products, and **import** a UTF-8 CSV file. An import publishes nothing until its columns and units are
+  chosen, every row is previewed, and that exact preview is confirmed. It never overwrites a correction that came later.
+- Declined and withdrawn suggestions, and what a reviewer wrote about them, are deleted after 90 days, or at once if you ask. Deleting an account
+  deletes its unpublished suggestions. A preview is deleted after a day if nobody confirms it, and an uploaded file 90 days after it was confirmed.
+- Backups and restores keep the catalog, suggestions and confirmed imports. A preview that waits is not resumed in a restored library. Database version 16.
+- `scripts/smoke_compose.py --suite catalog`, which can begin on an older image.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

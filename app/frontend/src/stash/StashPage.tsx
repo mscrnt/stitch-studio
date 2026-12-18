@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Calculator, Download, Package, Plus, ScanBarcode, ShoppingBasket } from 'lucide-react';
+import { Calculator, Download, Package, Plus, ScanBarcode, Send, ShoppingBasket } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { fetchYarns, yarnImageUrl } from '../utils/api.js';
 import { exportUrl, listLots, type Lot, type LotType } from './api.ts';
 import type { Barcode } from './barcode.ts';
+import type { Reference } from './catalog.ts';
 import FoundDialog from './FoundDialog.tsx';
 import LotDetail from './LotDetail.tsx';
 import LotForm from './LotForm.tsx';
+import MySuggestions from './MySuggestions.tsx';
 import ScanDialog from './ScanDialog.tsx';
 import { CATEGORIES, Picture, amount } from './parts.tsx';
 
@@ -66,6 +68,8 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<Barcode>();
   const [like, setLike] = useState<Lot>();
+  const [suggestion, setSuggestion] = useState<Reference>();
+  const [suggestions, setSuggestions] = useState(false);
   const turn = useRef(0);
 
   useEffect(() => { if (addRequest) setAdding(addRequest.type === 'yarn' ? 'yarn' : 'tool'); }, [addRequest]);
@@ -84,7 +88,7 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
   useEffect(() => () => { turn.current = -1; }, []);
 
   /** Leaves scanning and adding behind. The list is read again, because an answer that was lost may have added something. */
-  const done = () => { setAdding(null); setScanned(undefined); setLike(undefined); load(); };
+  const done = () => { setAdding(null); setScanned(undefined); setLike(undefined); setSuggestion(undefined); load(); };
   const show = (id: string) => { done(); setOpened(id); };
   const stocked = new Set(lots?.map(lot => lot.yarn_id));
   const onlyLabels = state || category ? [] : labels.filter(label => !stocked.has(label.id));
@@ -117,6 +121,7 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
           <button type="button" key={item} aria-pressed={type === item} onClick={() => { setType(item); setCategory(''); }}>{t(item ? `lotType_${item}` : 'all')}</button>
         ))}
         {online && <a className="project-button" href={exportUrl.stock} download><Download size={16} /> {t('stashExport')}</a>}
+        {online && <button type="button" className="project-button" data-my-suggestions onClick={() => setSuggestions(true)}><Send size={16} /> {t('catalogMine')}</button>}
       </div>
       {!online && <p className="project-note">{t('stockNeedsConnection')}</p>}
       {failed && online && <p className="project-error" role="alert">{t('stashLoadFailed')} <button type="button" onClick={load}>{t('saveRetryNow')}</button></p>}
@@ -141,8 +146,9 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
       {opened && <LotDetail key={opened} id={opened} onClose={() => setOpened('')} onChanged={load} onOpen={setOpened} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onFound={barcode => { setScanning(false); setScanned(barcode); }} />}
       {scanned && !adding && <FoundDialog barcode={scanned} onClose={done} onScanAgain={() => { done(); setScanning(true); }} onOpen={show}
-        onAdd={lot => { setLike(lot); setAdding(lot?.type ?? (type || 'yarn')); }} />}
-      {adding && <LotForm type={adding} like={like} barcode={scanned} onClose={done} onSaved={lot => show(lot.id)} onOpen={show} />}
+        onAdd={(lot, offered) => { setLike(lot); setSuggestion(offered); setAdding(lot?.type ?? (offered?.kind || type || 'yarn') as LotType); }} />}
+      {suggestions && <MySuggestions onClose={() => setSuggestions(false)} />}
+      {adding && <LotForm type={adding} like={like} barcode={scanned} suggestion={suggestion} onClose={done} onSaved={lot => show(lot.id)} onOpen={show} />}
     </div>
   );
 }

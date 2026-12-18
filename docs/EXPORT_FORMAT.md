@@ -96,3 +96,18 @@ browser are not in it. The app says so before you download when it knows of any 
 | `text_not_available` | The pattern has no readable text, for example a scan |
 | `project_state` | A pattern was exported, not a project |
 | `file_contents` | The JSON export names the files but does not contain them |
+
+## Your product suggestions
+
+**Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the
+shared product catalog, and nothing of the catalog itself or of anybody else. `schema` is `"stitch-studio-catalog-suggestions"` and `version` is `1`;
+the same rule about new fields applies.
+
+| Field | Meaning |
+|---|---|
+| `exported_at` | When the file was made, in UTC |
+| `days` | How many days a declined or withdrawn suggestion is kept |
+| `suggestions` | Each suggestion: `id`, `kind` (`new` or `correction`), `state` (`pending`, `approved`, `rejected` or `withdrawn`), its barcode, the revision it corrects, the revision it became, its dates, `purged` when its details were deleted, and `rounds` |
+| `rounds` | Each version that you sent, with the product details (`fields`), what a reviewer wrote to you (`feedback`) and when it was decided. Rounds whose details were deleted have `kept: false` and no details |
+
+The file never names who reviewed a suggestion, and it has no lots, amounts, places or pictures, because none are ever sent.

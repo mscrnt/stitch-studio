@@ -162,6 +162,21 @@ Open your project with a PDF. On a phone, choose **Working steps** for the list,
 | **Settings → Menu and reading**: untick two sections, **Save**, then **Restore defaults** | They leave the menu and come back. Home, Settings, signing out and the project you are in always stay. `robin`'s menu does not change |
 | On the phone: **Menu → Settings → Appearance**, untick Projects, Patterns and Stash, **Save** | The bar at the bottom shows Home, Tools and Menu. Opening a project from Home brings **Projects** back while you are in it. **Restore defaults** puts everything back |
 
+### 9. A product catalog for everybody
+
+Use the yarn with the barcode `2012345678903` from step 6. Numbers that begin with 20 to 29 are never on a real product.
+
+| Do | What you should see |
+|---|---|
+| As `robin`: **Stash → Scan barcode → Or type the number**, `2012345678903` | Nothing in `robin`'s stash, and **The shared catalog has no description of this product yet**. Your yarn is not shown |
+| As yourself, the same number | Your yarn first. Below it, the same sentence and **Suggest this product for everyone** |
+| **Suggest this product for everyone → Copy details from my lot** | Name, brand, colour and the label's weight and length. No amount, dye lot, price, note, photo or place. A note says that reviewing administrators can read exactly this. **Send for review** works only after you tick the box |
+| Send it. As `robin`, scan the number again | You see **Your suggestion is waiting for review**. `robin` still sees nothing of it |
+| **Settings → Product catalog → Review**, open it, **Approve and publish** | It is approved. The list names no author |
+| As `robin`, scan the number again, then **Add with these details** | A new lot form with the details filled in and marked **From the catalog. Please check.** Save it with an amount: it is `robin`'s own lot. Your yarn did not change |
+| As `robin`: **Suggest a correction**, change the colour, send. As yourself: open it, write a note, **Reject** | `robin`'s **My product suggestions** shows **Declined** and your note. **Delete now** removes its details |
+| **Settings → Product catalog → Import**: a small invented CSV file with a `Barcode` and a `Name` column. Choose the columns, then **Preview** | Each row is new, the same, different, a duplicate or a problem. Nothing is published yet. **Details** on a row shows each fact as the catalog would keep it, in its units, beside the approved one. A long file is shown 200 rows at a time. Change a column or a unit, and **Confirm and publish** waits for a new preview. It adds the new ones; a product that is in the catalog changes only if you tick its row |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these

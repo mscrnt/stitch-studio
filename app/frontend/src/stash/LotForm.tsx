@@ -9,6 +9,7 @@ import {
   CURRENCIES, createLot, explain, pictureUrl, sendPicture, updateLot, useSaving, type Choice, type Lot, type LotType, type Page, type Unit,
 } from './api.ts';
 import { TYPE_NAMES, readings, type Barcode, type BarcodeType } from './barcode.ts';
+import type { Reference } from './catalog.ts';
 import PageImport from './PageImport.tsx';
 import ScanDialog from './ScanDialog.tsx';
 import { AmountInput, CATEGORIES, Field, FormDialog, PHOTO_TYPES, UnitSelect, isAmount, plain } from './parts.tsx';
@@ -24,9 +25,10 @@ const SHARED = ['name', 'brand', 'colour', 'fibre', ...MEASURES, 'category', 'ho
 const CATEGORY: Record<LotType, string> = { yarn: '', tool: 'hook', supply: 'stuffing' };
 const PRICE = /^\d{1,9}([.,]\d{1,2})?$/;
 
-/** Adds a lot, or changes how one is described. Its quantity changes through the stock actions only. */
-export default function LotForm({ lot, type: first = 'yarn', like, barcode, onClose, onSaved, onOpen }: {
-  lot?: Lot; type?: LotType; like?: Lot; barcode?: Barcode; onClose: () => void; onSaved: (lot: Lot) => void; onOpen?: (id: string) => void;
+/** Adds a lot, or changes how one is described. Its quantity changes through the stock actions only. A description from the
+ *  shared catalog (`suggestion`) only fills in a new lot's form, marked as suggested: the person checks and saves it as their own. */
+export default function LotForm({ lot, type: first = 'yarn', like, barcode, suggestion, onClose, onSaved, onOpen }: {
+  lot?: Lot; type?: LotType; like?: Lot; barcode?: Barcode; suggestion?: Reference; onClose: () => void; onSaved: (lot: Lot) => void; onOpen?: (id: string) => void;
 }) {
   const { t } = useApp();
   const { save, busy, unsure, error, setError } = useSaving(t);
@@ -34,10 +36,15 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   const [unit, setUnit] = useState<Unit>(lot?.unit ?? like?.unit ?? (first === 'yarn' ? 'skein' : 'each'));
   const [quantity, setQuantity] = useState('');
   /** taken: the fields that hold a page's suggestion. Whatever a person does to a field makes it theirs, also when the value is the same. */
-  const [{ values, taken }, setForm] = useState<{ values: Record<string, string>; taken: string[] }>(() => ({ taken: [], values: Object.fromEntries(
-    [...TEXTS, ...MEASURES, 'price', 'currency', 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id', 'barcode_type']
-      .map(key => [key, String((lot ?? (SHARED.includes(key) ? like : undefined))?.[key as keyof Lot]
-        ?? (key === 'barcode' ? barcode?.digits : key === 'barcode_type' ? barcode?.type : key === 'category' ? CATEGORY[first] : undefined) ?? '')])) }));
+  const offered = lot ? undefined : suggestion?.lot;
+  const [{ values, taken }, setForm] = useState<{ values: Record<string, string>; taken: string[] }>(() => ({
+    taken: Object.keys(offered ?? {}).filter(key => !['type', 'barcode', 'barcode_type'].includes(key) && offered?.[key as keyof Lot]),
+    values: Object.fromEntries(
+      [...TEXTS, ...MEASURES, 'price', 'currency', 'category', 'hook_type', 'weight_class', 'yarn_id', 'yarn_colour_id', 'barcode_type']
+        .map(key => [key, String((lot ?? (SHARED.includes(key) ? like : undefined))?.[key as keyof Lot] ?? offered?.[key as keyof Lot]
+          ?? (key === 'barcode' ? barcode?.digits : key === 'barcode_type' ? barcode?.type : key === 'category' ? CATEGORY[first] : undefined) ?? '')])) }));
+  /** Whose suggestion the marked fields hold: the catalog's, until a page is read. */
+  const [origin, setOrigin] = useState(offered ? 'catalog' : 'page');
   const [link, setLink] = useState(lot?.product?.url ?? like?.product?.url ?? '');
   const [page, setPage] = useState<Page | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
@@ -70,6 +77,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   const choose = (next: number, from: Page) => {
     const now = from.choices[next]!;
     setChoice(next);
+    setOrigin('page');
     setForm(current => {
       const open = SUGGESTED.filter(key => !current.values[key] || current.taken.includes(key));
       const filled = { ...current.values, ...Object.fromEntries(open.map(key => [key, now[key] ?? ''])) };
@@ -90,7 +98,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, onCl
   /** Says that a value is only suggested, or what the page says instead. */
   const hint = (key: string) => {
     const word = said[key as keyof Choice];
-    return taken.includes(key) ? t('pageSuggested') : !word || key === 'variant' || word === values[key] ? undefined : fill(t('pageSays'), { value: word });
+    return taken.includes(key) ? t(origin === 'catalog' ? 'catalogSuggested' : 'pageSuggested') : !word || key === 'variant' || word === values[key] ? undefined : fill(t('pageSays'), { value: word });
   };
   const digits = values.barcode!.replace(/[ -]/g, '');
   const readAs = readings(digits, (values.barcode_type || undefined) as BarcodeType | undefined);

@@ -1055,3 +1055,57 @@ bounded data and historical row/version preservation. A necessary CHECK rebuild
 must be proposed explicitly and preserve existing rows/sequences/triggers; old
 migration files remain untouched. Final real-device/remote/wake-lock validation
 remains an owner/device gate, not inferred from synthetic browser events.
+
+## ADR-027: bounded catalog review, import and private retention
+
+ST-108 implements ADR-016 after the reviewed personal crafting foundation. It
+adds approved installation-wide product descriptions to signed-in barcode
+lookup, without broadening stock ownership, anonymous access or social sharing.
+Existing barcode rules retain ambiguous-reading choices and leading zeros.
+The requester's own stash is the first result; approved references are separate
+editable suggestions. Suggestions, review and import never create a lot or alter
+balances. No approved data is shipped as a seed.
+
+Only a declared descriptive allowlist is shareable. Purchases, prices paid,
+quantities on hand, dye lots, notes, personal images, location, source-private
+URLs and account identities are not product references. Submission is explicit
+consent to narrow administrator review of an immutable proposed snapshot, not
+access to its source stash. Corrections bind the approved revision reviewed;
+two decisions, an import and a correction cannot silently overwrite one another.
+An administrator's own proposal also requires an explicit publish confirmation.
+
+Submissions have immutable review revisions. Editing or resubmitting invalidates
+an earlier preview; approval binds the exact current round and target revision.
+Pending may be withdrawn. Rejected, withdrawn and superseded unpublished rounds
+and feedback expire after 90 days or earlier author purge. On account deletion,
+purge pending/unpublished material immediately and detach identifying links.
+Already-approved product versions survive independently, without exposing who
+contributed or reviewed them. Minimal request/outcome tombstones prevent retries
+from recreating purged content. Retention runs on start/restore and before private
+review reads, following the existing bounded retention pattern.
+
+An administrator import is an uploaded, bounded preview with explicit field and
+unit mapping, per-row validation, normalized duplicates and exact confirmation.
+No HTTP file path or arbitrary remote URL is accepted. Raw uploads and review
+data stay in protected runtime storage and managed backups, never in app logs,
+source or images. Incomplete previews expire after 24 hours; confirmed raw import
+uploads expire after 90 days while approved normalized versions and provenance
+remain. Existing approved corrections are not overwritten by reimport. Preview,
+confirm and chunk/retry behavior must have a concrete idempotent contract before
+implementation; after restore no stale confirmation is silently resumed.
+
+All member/admin eligibility is re-read inside each relevant transaction and
+scope includes person, library and Visit. Catalog projection, private contributor
+history and admin review projection are distinct. Ordinary users receive no
+contributor/reviewer identity, private pending counts, raw uploads or stash links.
+Personal exports do not become a catalog dump. Backups preserve catalog versions,
+valid private review state, protected import data and replay integrity; cleanup
+is transaction-safe. Existing schema-15 and earlier data upgrades without making
+any product reference or guessing a contribution from private inventory.
+
+Use invented fixtures for implementation, documentation and CI. The real owner
+input stays ignored and untouched; real import requires a separate explicit
+runtime action with permission/source review. No provider lookup, image fetch,
+scraping, cross-server publication, AI call or offline bulk catalog is added.
+Focused scan/stock/privacy/backup checks and one prior-image upgrade/restore are
+sufficient for this slice; full release/device acceptance remains separate.

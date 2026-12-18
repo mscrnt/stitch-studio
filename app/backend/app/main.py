@@ -9,6 +9,7 @@ from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
 from app.auth.routes import router as auth_router
+from app.catalog.routes import router as catalog_router
 from app.community import catalog
 from app.community.routes import router as community_router
 from app.core.routes import router as core_router
@@ -27,6 +28,7 @@ from app import ownership
 from app.core import config, features, foundation, identity, limits, security, static, visibility
 from app.ai import service as ai_service
 from app.backups import service as backups
+from app.catalog import service as product_catalog
 from app.db import upgrade
 from app.projects import revisions
 from app.recipes import importing, search
@@ -41,6 +43,7 @@ catalog.reconcile()
 revisions.clear_staging()
 social_media.expire()
 retention.expire()
+product_catalog.expire()
 importing.recover()
 search.fill()
 backups.recover()
@@ -86,6 +89,7 @@ def create_app() -> FastAPI:
     app.include_router(review_router, dependencies=only_visible)
     app.include_router(yarns_router)
     app.include_router(inventory_router)
+    app.include_router(catalog_router)
     app.include_router(stats_router)
     if not features.ai_enabled():
         app.router.routes[:] = [

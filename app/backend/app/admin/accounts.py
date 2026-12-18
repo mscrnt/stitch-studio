@@ -171,6 +171,7 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
     """Only an account that was turned off first or never let in, and only when no pattern, project, note or stock belongs to it."""
     from app.core import assets
     from app.recipes import importing, labels
+    from app.catalog import service as product_catalog
     from app.publishing import submissions
     from app.social import media as social_media
 
@@ -188,6 +189,7 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
             check(conn, target)
             gone = social_media.hashes_of_user(conn, user_id)
             gone += submissions.account_gone(conn, user_id)   # what waited for review is withdrawn and forgotten
+            gone += product_catalog.account_gone(conn, user_id)   # so are their product suggestions and import previews
             for table in PERSONAL:
                 conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
             labels.forget(conn, user_id)

@@ -13,6 +13,7 @@ from fastapi import Body, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 
 from app.auth.service import get_current_user
+from app.catalog import service as product_catalog
 from app.core import outbound, webdata
 from app.core.visibility import in_stash
 from app.inventory import barcodes, links, pictures, productpage, stock
@@ -51,8 +52,10 @@ def find_barcode(barcode: str = "", type: str = "", current_user: dict = Depends
     if not found:
         fail(400, "invalid_barcode", "These digits are not an EAN or UPC number")
     with database() as conn:
+        # One's own lots first; then the catalog's approved description, a suggestion that is never another person's lot.
         return {"readings": [{"type": reading.type, "digits": reading.digits} for reading in found],
-                "matches": [public(conn, stock.lot(conn, current_user, item_id)) for item_id in same_barcode(conn, current_user, {reading.number for reading in found})]}
+                "matches": [public(conn, stock.lot(conn, current_user, item_id)) for item_id in same_barcode(conn, current_user, {reading.number for reading in found})],
+                **product_catalog.lookup(conn, current_user, found)}
 
 
 # ── Reading a shop's page ────────────────────────────────────────────────────

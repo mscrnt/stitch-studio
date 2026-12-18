@@ -134,3 +134,41 @@
   .lot-entry .project-button { grid-column: 2; justify-self: start; }
   .calc-panel { padding: 14px; }
 }
+
+/* ── The shared product catalog ── */
+.catalog-found { display: grid; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.catalog-found h3 { margin: 0; font-size: 16px; }
+.catalog-found > .project-button { justify-self: start; }
+.catalog-card { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-primary); }
+.catalog-card > svg { margin-top: 2px; color: var(--accent); }
+.catalog-card > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.catalog-card span { color: var(--text-secondary); }
+.catalog-card .project-button, .catalog-found .project-button { min-height: 44px; }
+.catalog-notice { display: flex; gap: 8px; align-items: flex-start; }
+.catalog-confirm, .catalog-replace { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; }
+.catalog-confirm input, .catalog-replace input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.catalog-list .lot-actions .project-button, .catalog-admin .project-button, .catalog-admin select, .catalog-admin input[type="search"] { min-height: 44px; }
+.catalog-admin { display: grid; gap: 12px; min-width: 0; }
+.catalog-admin .publish-open { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.catalog-admin .scan-file.is-disabled { opacity: 0.55; pointer-events: none; }
+.catalog-mapping { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.catalog-mapping legend { padding: 0 4px; font-weight: 600; }
+.catalog-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.catalog-compare, .catalog-rows { width: 100%; border-collapse: collapse; font-size: 14px; }
+.catalog-compare :is(th, td), .catalog-rows :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.catalog-compare thead th, .catalog-rows thead th { color: var(--text-secondary); font-weight: 600; }
+.catalog-compare [data-differs] :is(th, td) { background: var(--accent-muted); color: var(--text-primary); }
+.catalog-rows small { display: block; }
+.catalog-rows[data-preview-rows] td:nth-child(2) { overflow-wrap: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }   /* a barcode is read in one piece */
+.catalog-rows .catalog-replace { font-size: 14px; }
+.catalog-rows caption { caption-side: top; padding: 6px 0; text-align: left; color: var(--text-secondary); }
+.catalog-inspect-button { display: flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.catalog-inspect-row > td { background: var(--surface-alt); }
+.catalog-inspect ul { margin: 0 0 8px; padding-left: 20px; }
+.catalog-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; }
+.catalog-pager span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.catalog-sample summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+@media (max-width: 420px) {
+  .catalog-compare, .catalog-rows { font-size: 13px; }
+  .catalog-compare :is(th, td), .catalog-rows :is(th, td) { padding: 6px 4px; }
+}

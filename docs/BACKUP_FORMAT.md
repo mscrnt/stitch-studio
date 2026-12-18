@@ -26,6 +26,12 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 16 it has the product catalog: every approved revision of every product, archived ones too, where each came from
+(a suggestion or a row of an import, never a person), the suggestions that people sent with each round that is still kept and the feedback on it,
+and confirmed imports with their rows and uploaded file. A request that was already answered is answered the same after a restore. An import that
+was uploaded or previewed but not confirmed is not in a backup: it is marked as expired, without its file, and has to be uploaded again. Suggestions
+and files whose 90 days are over when a restored backup starts are forgotten then, as they would have been. A backup from before has an empty catalog.
+
 Since schema version 15 it has each person's working steps and project bookmarks, the step that a project was last at, and each person's menu and
 reading-size preferences. A backup from before has none of them: nobody has steps or bookmarks, and every menu shows everything.
 
@@ -80,6 +86,7 @@ copied under the same locks that every change takes.
 | `logs` | Log files |
 | `other_backups` | Other backups and the database copies from before upgrades, and the list of backups |
 | `offline_copies` | Projects kept in browsers, and changes that a browser has not sent yet |
+| `catalog_previews` | Product catalog imports that were uploaded or previewed and not confirmed, with their files. Upload the file again. Since database version 16 |
 
 Pictures that were suggested by a shop's page and never saved are also left out.
 Bcrypt password records and two-factor secrets **are** in a backup, because people could not

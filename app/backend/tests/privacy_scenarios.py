@@ -28,7 +28,8 @@ from project_scenarios import PASSWORD, Household, new_id, picture
 WORDS = {"ana": "zyxomma", "ben": "bandicoot", "admin": "thylacine"}
 BARCODE = "4006381333931"   # they all bought the same product
 # Routes about the server, the catalog for everybody, or the person who asks. They take no id of anybody's belongings.
-ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community|access|public)\b")
+# The approved product catalog is shared by every member, like Community; a suggestion is its author's (catalog_scenarios.py).
+ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community|access|public|catalog/entries)\b")
 # Deleting twice is no error, and a yarn that is not there has no colours. Something hidden answers just like that.
 ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours"),
              ("DELETE", "/api/social/uploads/{upload_id}"), ("DELETE", "/api/social/posts/{post_id}"), ("DELETE", "/api/social/comments/{comment_id}"),
@@ -95,6 +96,9 @@ class Privacy(Household):
                  "terms_name": f"{word} terms", "terms": f"{word} terms text", "others_may": {"remix": False, "publish": False}}
         own["submission_id"] = ok(client.post("/api/publishing/submissions", json={**offer, "op_id": new_id(), "confirm": True,
                                                                                     "expect": ok(client.post("/api/publishing/preview", json=offer))["expect"]}))["submission"]["id"]
+        # A product suggestion for the shared catalog, waiting for review: only its author and administrators see it.
+        own["suggestion_id"] = ok(client.post("/api/catalog/submissions", json={
+            "op_id": new_id(), "kind": "new", "barcode": BARCODE, "barcode_type": "", "fields": {"kind": "yarn", "name": f"{word} product"}, "confirm": True}))["submission"]["id"]
         own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id", *SOCIAL_IDS)}
         ok(client.put("/api/social/me", json={"version": 0, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
         # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
@@ -134,6 +138,9 @@ class Privacy(Household):
                 "terms_name": "x", "terms": "x"}},
             ("POST", "/api/publishing/submissions/{submission_id}/withdraw"): {"json": {"version": 1}},
             ("POST", "/api/publishing/entries/withdraw/{entry_id:path}"): {"json": {"confirm": True}},
+            ("PUT", "/api/catalog/submissions/{suggestion_id}"): {"json": {
+                "op_id": new_id(), "version": 1, "barcode": BARCODE, "barcode_type": "", "fields": {"kind": "yarn", "name": "x"}, "confirm": True}},
+            ("POST", "/api/catalog/submissions/{suggestion_id}/withdraw"): {"json": {"op_id": new_id(), "version": 1}},
             ("PUT", recipe): {"data": {"title": "x"}}, ("POST", f"{recipe}/add-images"): files, ("PUT", f"{recipe}/text-version"): {"json": {"content_markdown": "x"}},
             ("PUT", recipe + "/charts/{chart_id}"): {"json": {"cells": [["x"]]}},
             ("POST", f"{recipe}/feedback"): {"json": {"session_id": "x", "rating_recipe": 5, "rating_difficulty": 5, "rating_result": 5}},

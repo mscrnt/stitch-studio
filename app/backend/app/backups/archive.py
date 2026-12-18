@@ -35,7 +35,7 @@ _PLACES = re.compile(r"(?:recipes|yarns)/[^/]+/.+|revisions/blobs/([0-9a-f]{2})/
                      + "|".join(map(re.escape, ICONS)))
 
 INCLUDED = ["accounts_and_passwords", "patterns_and_originals", "projects_and_notes", "stock_and_yarns", "pictures", "settings"]
-EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_links", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies"]
+EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_links", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies", "catalog_previews"]
 
 
 class Invalid(Exception):
@@ -76,6 +76,8 @@ def forget_sign_ins(conn) -> None:
         conn.execute("DELETE FROM mail_grants")
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_uploads'").fetchone():   # since version 12: not a post yet
         conn.execute("DELETE FROM social_uploads")
+    from app.catalog import imports as catalog_imports
+    catalog_imports.forget_open(conn)   # since version 16: a preview is confirmed only where it was made
 
 
 def references(conn) -> dict[str, str]:
@@ -96,6 +98,9 @@ def references(conn) -> dict[str, str]:
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='submission_media'").fetchone():   # since version 14
         for [sha] in conn.execute("SELECT sha256 FROM submission_media UNION SELECT sha256 FROM community_version_media"):
+            needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_imports'").fetchone():   # since version 16
+        for [sha] in conn.execute("SELECT DISTINCT upload_sha256 FROM catalog_imports WHERE state='confirmed' AND upload_sha256 IS NOT NULL"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]

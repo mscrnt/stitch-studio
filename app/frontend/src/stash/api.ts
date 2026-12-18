@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, isOver, isUnreachable, newId, request, upload } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
 import type { Barcode, BarcodeType } from './barcode.ts';
+import type { Reference, Suggestion } from './catalog.ts';
 
 export type Unit = 'g' | 'm' | 'skein' | 'each';
 export type LotType = 'yarn' | 'tool' | 'supply';
@@ -70,8 +71,9 @@ const projectAt = (id: string) => `/projects/${part(id)}`;
 
 export const listLots = (filter: Filter = {}) => request<Lot[]>('GET', `/inventory?${new URLSearchParams({ ...filter })}`);
 export const loadLot = (id: string) => request<Lot>('GET', lotAt(id));
+/** One's own lots first; then what the shared catalog says of the product, never another person's lot (catalog.ts). */
 export const findBarcode = ({ digits, type }: Barcode) =>
-  request<{ matches: Lot[] }>('GET', `/inventory/barcode?${new URLSearchParams({ barcode: digits, type })}`);
+  request<{ matches: Lot[]; references: Reference[]; mine: Suggestion[] }>('GET', `/inventory/barcode?${new URLSearchParams({ barcode: digits, type })}`);
 export const readPage = (url: string) => request<Page>('POST', '/inventory/pages', { url });
 export const copyPagePicture = (draft: string, choice: number) => request<{ picture: string }>('POST', `/inventory/pages/${part(draft)}/picture`, { choice });
 export const sendPicture = (file: Blob) => upload<{ picture: string }>('/inventory/pictures', file);

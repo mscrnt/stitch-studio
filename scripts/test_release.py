@@ -695,8 +695,10 @@ class Versions(unittest.TestCase):
         self.assertEqual([version.kind_of(said) for said in ("0.1.0", "0.1.0-rc.1", "0.1.0-dev.1")], ["final", "prerelease", "prerelease"])
 
     # All of these are ignored by Git. Docker, with the .dockerignore of this repository, does or does not send them to a build.
+    # The data/yarn-catalog names are invented stand-ins: a product list kept there stays private and never enters an image.
     LEFT_OUT = ("app/frontend/node_modules/x/y.js", "app/frontend/dist/index.html", "app/frontend/build/index.html", "app/backend/app/__pycache__/x.cpython-312.pyc", "app/backend/app/x.pyc",
-                "app/backend/.env", "app/frontend/.env.local", "app/backend/tests/node_modules/x.txt", "data/x.txt", "logs/x.txt", "node_modules/x.js", "x.log", ".env")
+                "app/backend/.env", "app/frontend/.env.local", "app/backend/tests/node_modules/x.txt", "data/x.txt", "logs/x.txt", "node_modules/x.js", "x.log", ".env",
+                "data/yarn-catalog/invented-sentinel.csv", "data/yarn-catalog/nested/invented-sentinel.pdf")
     SENT = ("app/backend/node_modules/example.txt", "app/frontend/src/node_modules/x.js", "app/backend/x.log", "app/backend/logs/x.log", "app/frontend/public/x.secret",
             "licenses/node_modules/x.txt", "app/backend/.venv/x.py", "app/backend/node_modules/größe.txt", "scripts/x.log")
 
