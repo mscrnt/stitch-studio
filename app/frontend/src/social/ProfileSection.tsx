@@ -1,0 +1,121 @@
+/** Settings: one's social profile. Nobody has one until they make it, and nothing of the account goes into it by itself.
+ * Turning it off hides everything social of the person until it is on again; deleting it removes all of that for good.
+ * Neither touches patterns, stash or projects. */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Download } from 'lucide-react';
+import { fetchFile } from '../projects/api.ts';
+import { useApp } from '../projects/app.ts';
+import { fill } from '../projects/text.ts';
+import { Field, FormDialog } from '../stash/parts.tsx';
+import { explain, leave, mine as loadMine, removeAvatar, saveProfile, setAvatar, setState, VISIBILITIES, type Mine, type Visibility } from './api.ts';
+import { Avatar } from './parts.tsx';
+import './social.css';
+
+type Open = 'edit' | 'off' | 'delete' | null;
+
+export default function ProfileSection() {
+  const { t, language } = useApp();
+  const [own, setOwn] = useState<Mine | null>(null);
+  const [failed, setFailed] = useState('');
+  const [open, setOpen] = useState<Open>(null);
+  const [name, setName] = useState('');
+  const [bio, setBio] = useState('');
+  const [visibility, setVisibility] = useState<Visibility | ''>('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const load = useCallback(() => { loadMine().then(found => { setOwn(found); setFailed(''); }, problem => setFailed(explain(problem, t, 'socialLoadFailed'))); }, [language]);
+  useEffect(load, [load]);
+  const profile = own?.profile ?? null;
+
+  const begin = (next: Open) => {
+    setOpen(next);
+    setError('');
+    if (next === 'edit') { setName(profile?.name ?? ''); setBio(profile?.bio ?? ''); setVisibility(profile?.visibility ?? ''); }
+  };
+  const run = async (work: () => Promise<Mine>, close = true) => {
+    setBusy(true);
+    setError('');
+    try { setOwn(await work()); if (close) setOpen(null); } catch (problem) { setError(explain(problem, t)); setFailed(open ? '' : explain(problem, t)); }
+    setBusy(false);
+  };
+  const submit = () => {
+    if (open === 'edit' && visibility) void run(() => saveProfile({ version: profile?.version ?? 0, name: name.trim(), bio: bio.trim(), visibility }));
+    if (open === 'off') void run(() => setState('off'));
+    if (open === 'delete' && profile) void run(() => leave(profile.id));
+  };
+  const download = async () => {
+    try {
+      const found = await fetchFile('/social/me/export');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(found.data);
+      link.download = 'stitch-social.zip';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch (problem) { setFailed(explain(problem, t)); }
+  };
+  const counts = own?.counts;
+  return (
+    <section className="social-profile" data-social-profile>
+      <h4 className="subsection-heading">{t('socialProfile')}</h4>
+      <p className="settings-row-sub">{t('socialProfileText')}</p>
+      {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button></p>}
+      {own && (profile ? <>
+        <div className="social-who" data-profile-state={profile.state}>
+          <Avatar who={profile} size={48} /> <strong data-profile-name>{profile.name}</strong>
+          <span className={`project-badge ${profile.state === 'on' ? 'project-badge--active' : ''}`}>{t(profile.state === 'on' ? 'socialProfileOn' : 'socialProfileOff')}</span>
+        </div>
+        <p className="project-hint" data-visibility={profile.visibility}>{t(`socialVisibilityText_${profile.visibility}`)}</p>
+        <div className="household-actions">
+          <button type="button" className="project-button" onClick={() => begin('edit')} data-profile-edit>{t('socialProfileEdit')}</button>
+          <button type="button" className="project-button" onClick={() => file.current?.click()} disabled={busy} data-avatar-add>{t(profile.avatar ? 'socialAvatarChange' : 'socialAvatarAdd')}</button>
+          <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => { const one = event.target.files?.[0]; event.target.value = ''; if (one) void run(() => setAvatar(one), false); }} />
+          {profile.avatar !== null && <button type="button" className="project-button" onClick={() => void run(removeAvatar, false)} disabled={busy} data-avatar-remove>{t('socialAvatarRemove')}</button>}
+          {profile.state === 'on'
+            ? <button type="button" className="project-button" onClick={() => begin('off')} data-profile-off>{t('socialTurnOff')}</button>
+            : <button type="button" className="project-button" onClick={() => void run(() => setState('on'), false)} disabled={busy} data-profile-on>{t('socialTurnOn')}</button>}
+          <button type="button" className="project-button" onClick={() => void download()} data-social-export><Download size={16} /> {t('socialExport')}</button>
+          <button type="button" className="project-button" onClick={() => begin('delete')} data-profile-delete>{t('socialProfileDelete')}</button>
+        </div>
+      </> : <>
+        <p className="project-hint" data-no-profile>{t('socialProfileNone')}</p>
+        <button type="button" className="project-button" onClick={() => begin('edit')} data-profile-make>{t('socialSetUp')}</button>
+      </>)}
+      {open && own && (
+        <FormDialog title={t(open === 'edit' ? (profile ? 'socialProfileEdit' : 'socialSetUp') : open === 'off' ? 'socialTurnOff' : 'socialProfileDelete')}
+          action={t(open === 'edit' ? 'save' : open === 'off' ? 'socialTurnOff' : 'socialProfileDeleteDo')} t={t} busy={busy} error={error}
+          dirty={open === 'edit' && (name !== (profile?.name ?? '') || bio !== (profile?.bio ?? '') || visibility !== (profile?.visibility ?? ''))}
+          disabled={open === 'edit' && (!name.trim() || !visibility)} onSubmit={submit} onClose={() => setOpen(null)}>
+          {open === 'edit' ? <>
+            <p>{t('socialSetUpText')}</p>
+            <Field label={t('socialName')} hint={t('socialNameHint')}>
+              <input value={name} maxLength={own.limits.name} autoComplete="off" onChange={event => setName(event.target.value)} data-profile-name-input />
+            </Field>
+            <Field label={t('socialBio')} hint={fill(t('socialCharsLeft'), { count: own.limits.bio - bio.length })}>
+              <textarea value={bio} maxLength={own.limits.bio} rows={3} onChange={event => setBio(event.target.value)} data-profile-bio />
+            </Field>
+            <fieldset className="social-choice" data-visibility-choice>
+              <legend>{t('socialVisibility')}</legend>
+              {VISIBILITIES.map(value => (
+                <label key={value}><input type="radio" name="visibility" value={value} checked={visibility === value} onChange={() => setVisibility(value)} />
+                  {' '}{t(`socialVisibility_${value}`)}<span className="project-hint">{t(`socialVisibilityText_${value}`)}</span></label>
+              ))}
+            </fieldset>
+            <p className="project-hint">{t('socialPostsSeparate')}</p>
+          </> : counts && <div data-preview={open}>
+            <p>{t(open === 'off' ? 'socialOffText' : 'socialDeleteProfileText')}</p>
+            <ul className="social-counts">
+              <li>{fill(t('socialCountPosts'), { count: counts.posts })}</li>
+              <li>{fill(t('socialCountPictures'), { count: counts.pictures })}</li>
+              <li>{fill(t('socialCountComments'), { count: counts.comments })}</li>
+              <li>{fill(t('socialCountLikes'), { count: counts.likes })}</li>
+              <li>{fill(t('socialCountFollows'), { followers: counts.followers, following: counts.following, requests: counts.requests })}</li>
+            </ul>
+            <p className="project-hint">{t(open === 'off' ? 'socialOffKeeps' : 'socialDeleteKeeps')}</p>
+            <p className="project-hint">{t('socialSavedCopies')}</p>
+          </div>}
+        </FormDialog>
+      )}
+    </section>
+  );
+}

@@ -182,7 +182,7 @@ async function before(browser) {
     assert.equal(await visitor.locator('[data-join], [data-guest]').count(), 0);
     await measured(visitor, 'the sign-in page', false);
     await shot(visitor, '01-closed');
-    assert.deepEqual(await api(visitor, 'GET', '/api/access'), { registration_mode: 'invite_only', community: false, open_signup: false, recovery: false });
+    assert.deepEqual(await api(visitor, 'GET', '/api/access'), { registration_mode: 'invite_only', community: false, social: false, open_signup: false, recovery: false });
     assert.deepEqual(await answer(visitor, 'POST', '/api/access/register', person('early')), [403, 'registration_closed']);
     await nothingPrivate(visitor);
     for (const id of ['', `/entries/${RUG}`, '/entries/nothing-like-this']) assert.deepEqual(await answer(visitor, 'GET', `/api/public/community${id}`), [403, 'community_not_public']);

@@ -1,0 +1,608 @@
+// Opt-in profiles and the crafting timeline: nobody takes part until they choose, and each post reaches exactly the people it is for.
+// Started by scripts/smoke_compose.py --suite social, which owns the disposable server and recreates its container between the two phases.
+//   node scripts/test-social-browser.cjs <before|after> <base url> <fixture.pdf> <output dir>
+// Every account, word and picture here is invented.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { setUp, addMember, token } = require('./accounts.cjs');
+const { measure } = require('./measure-page.cjs');
+
+const [phase, base, fixture, output] = process.argv.slice(2);
+const admin = { username: 'social-admin', password: 'disposable-admin-password' };
+const ana = { username: 'ana', password: 'disposable-ana-password', name: 'Ana Knits' };
+const ben = { username: 'ben', password: 'disposable-ben-password', name: 'Ben B' };
+const cara = { username: 'cara', password: 'disposable-cara-password', name: 'Cara C' };
+// Words that only some audiences may read.
+const WORDS = { public: 'Okapi cowl, finished', followers: 'Okapi socks for followers', selected: 'Okapi hat only for Ben', private: 'Okapi notes to myself' };
+const LANGUAGES = ['en', 'de', 'es', 'fr', 'hu', 'no'];
+const factsFile = path.join(output, 'facts.json');
+const SIZES = { desktop: { width: 1280, height: 860 }, phone: { width: 390, height: 844 }, narrow: { width: 320, height: 640 } };
+const steps = [];
+const problems = [];
+const heard = new Map();   // page -> every answer of the server that it got
+const id = () => crypto.randomUUID();
+
+async function step(name, work) {
+  const started = Date.now();
+  let result, timer;
+  console.error(`step: ${name}`);
+  const limit = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('took over 2 minutes')), 120_000); });
+  try { result = await Promise.race([work(), limit]); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); } finally { clearTimeout(timer); }
+  steps.push({ name, ms: Date.now() - started, ...result });
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function watch(page) {
+  page.setDefaultTimeout(12_000);
+  heard.set(page, []);
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('dialog', box => { problems.push(`the browser's own ${box.type()}: ${box.message()}`); void box.dismiss(); });
+  page.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith(base)) problems.push(`external request: ${request.url()}`); });
+  page.on('response', answer => {
+    const url = answer.url().slice(base.length);
+    if (!url.startsWith('/api/') || !/json|text/.test(answer.headers()['content-type'] ?? '')) return;
+    heard.get(page).push(answer.text().then(text => ({ url, text }), () => ({ url, text: '' })));
+  });
+}
+async function open(browser, who, size = 'desktop', hash = '') {
+  const small = size !== 'desktop';
+  const context = await browser.newContext({ viewport: SIZES[size], isMobile: small, hasTouch: small, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  watch(page);
+  await page.goto(base + hash);
+  if (who) await signIn(page, who);
+  return page;
+}
+async function signIn(page, who) {
+  await page.locator('.login-page #username').fill(who.username);
+  await page.locator('.login-page #password').fill(who.password);
+  await page.locator('.login-btn').click();
+  await page.locator('.app-shell').waitFor();
+}
+const shot = async (page, name) => { await page.waitForTimeout(200); await page.screenshot({ path: path.join(output, `social-${name}.png`), animations: 'disabled' }); };
+async function send(page, method, url, data, more = {}) {
+  const { headers = {}, ...rest } = more;
+  return page.request.fetch(base + url, { method, ...(data === undefined ? {} : { data }), headers: { ...await token(page.context()), ...headers }, ...rest });
+}
+async function api(page, method, url, data, more) {
+  const answer = await send(page, method, url, data, more);
+  assert(answer.ok(), `${method} ${url}: ${answer.status()} ${await answer.text()}`);
+  return answer.json();
+}
+async function refused(page, method, url, status, code, data) {
+  const answer = await send(page, method, url, data);
+  assert.equal(answer.status(), status, `${method} ${url}: ${await answer.text()}`);
+  if (code) assert.equal((await answer.json()).detail.code, code, `${method} ${url}`);
+}
+async function poll(check, what, seconds = 10) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise(resolve => { setTimeout(resolve, 80); })) if (await check()) return;
+  assert.fail(`waited in vain: ${what}`);
+}
+async function show(page, me, view, place = {}) {
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`knitting_app_resume_v1_${me}`, JSON.stringify({ activeView: view, ...place, unsent: true, updatedAt: Date.now() })]);
+  await page.reload();
+  await page.locator('.app-shell').waitFor();
+  await page.waitForLoadState('networkidle').catch(() => undefined);
+}
+const text = page => page.evaluate(() => `${document.body.innerText}\n${[...document.querySelectorAll('input,textarea,[aria-label],[title],img')].map(item => [item.value, item.getAttribute('aria-label'), item.title, item.alt, item.src].join(' ')).join('\n')}`);
+const dialog = page => page.locator('.project-dialog[role=dialog]').last();
+const submit = page => dialog(page).locator('footer button[type=submit]').click();
+const myId = async page => (await api(page, 'GET', '/api/auth/me')).id;
+async function measured(page, label) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
+  const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture').flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
+  assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
+}
+/** Neither on the screen nor in any answer that this window got since it was last asked. */
+async function nothingOf(page, words, label) {
+  const shown = (await text(page)).toLowerCase();
+  const answers = await Promise.all(heard.get(page).splice(0));
+  for (const word of words) {
+    assert(!shown.includes(word.toLowerCase()), `${label}: the page shows "${word}"`);
+    for (const { url, text: body } of answers) assert(!body.toLowerCase().includes(word.toLowerCase()), `${label}: ${url} tells "${word}"`);
+  }
+}
+async function looks(page, value, theme = 'light') { await api(page, 'PUT', '/api/auth/settings', { theme, language: value, currency: 'EUR', colour_theme: 'studio' }); }
+async function settingsProfile(page) {
+  if (page.viewportSize().width < 700) {
+    await page.locator('.mobile-nav-item-main').last().click();
+    await page.locator('.app-menu-item:has(svg.lucide-settings)').click();
+    if (await page.locator('.settings-page--section-open').count()) await page.locator('.settings-back').click();
+    await page.locator('.settings-mobile-row:has(svg.lucide-lock)').click();
+  } else {
+    await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
+    await page.locator('.settings-nav-btn:has(svg.lucide-lock)').click();
+  }
+  await page.locator('[data-social-profile]').waitFor();
+}
+/** An invented picture, drawn in the page. */
+async function picture(page, colour) {
+  const data = await page.evaluate(value => { const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 120;
+    const pen = canvas.getContext('2d'); pen.fillStyle = value; pen.fillRect(0, 0, 160, 120); pen.fillStyle = '#fff'; pen.fillRect(40, 30, 80, 60);
+    return canvas.toDataURL('image/png').split(',')[1]; }, colour);
+  return { name: `${colour}.png`, mimeType: 'image/png', buffer: Buffer.from(data, 'base64') };
+}
+/** The ids of the posts in what this person may read, all pages of it. */
+async function seen(page) {
+  const ids = [];
+  for (let before = null, first = true; first || before; first = false) {
+    const found = await api(page, 'GET', `/api/social/timeline?view=all&limit=2${before ? `&before=${encodeURIComponent(before)}` : ''}`);
+    ids.push(...found.posts.map(item => item.id));
+    before = found.next;
+  }
+  return ids.sort();
+}
+const guestSeen = async page => {
+  const answer = await page.request.get(`${base}/api/public/social/timeline`);
+  return answer.ok() ? (await answer.json()).posts.map(item => item.id).sort() : answer.status();
+};
+async function guests(page, allow, community) {
+  const now = await api(page, 'GET', '/api/admin/access');
+  await api(page, 'PUT', '/api/admin/access', { revision: now.revision, registration_mode: now.registration_mode, allow_guest_browsing: allow, community_visible_to_guests: community });
+}
+async function post(page, audience, more = {}) {
+  return api(page, 'POST', '/api/social/posts', { op_id: id(), audience, body: WORDS[audience], pictures: [], ...more });
+}
+
+// ── Before the container is recreated ──────────────────────────────────────
+
+async function before(browser) {
+  const facts = {};
+  const pages = {};
+  await step('four accounts, and nobody takes part until they choose', async () => {
+    const first = await open(browser);
+    await setUp(first, admin);
+    await first.locator('.login-btn').click();
+    await first.locator('.app-shell').waitFor();
+    for (const who of [ana, ben, cara]) await addMember(first, base, who);
+    pages.admin = first;
+    pages.ana = await open(browser, ana);
+    pages.ben = await open(browser, ben, 'phone');
+    pages.cara = await open(browser, cara);
+    for (const who of ['admin', 'ana', 'ben', 'cara']) {
+      facts[who] = await myId(pages[who]);
+      assert.equal((await api(pages[who], 'GET', '/api/social/me')).profile, null, `${who} has a profile without choosing one`);
+    }
+    await show(pages.ana, facts.ana, 'timeline');
+    await pages.ana.locator('.social-page [data-no-profile]').waitFor();
+    assert.equal(await pages.ana.locator('[data-new-post]').count(), 0);
+    await refused(pages.ana, 'POST', '/api/social/posts', 409, 'social_profile_needed', { op_id: id(), audience: 'public', body: 'x', pictures: [] });
+    await refused(pages.ana, 'GET', '/api/public/social/timeline', 403, 'social_not_public');
+    await measured(pages.ana, 'timeline without a profile');
+  });
+
+  await step('ana makes her profile in the settings; nothing of her account goes into it by itself', async () => {
+    const page = pages.ana;
+    await settingsProfile(page);
+    await page.locator('[data-profile-make]').click();
+    const box = dialog(page);
+    assert.equal(await box.locator('[data-profile-name-input]').inputValue(), '', 'the name is filled in from the account');
+    assert(await box.locator('footer button[type=submit]').isDisabled(), 'a profile can be made without choosing who sees it');
+    await box.locator('[data-profile-name-input]').fill(ana.name);
+    await box.locator('[data-profile-bio]').fill('I knit by the harbour');
+    await box.locator('[data-visibility-choice] input[value=public]').check();
+    await shot(page, 'profile-make');
+    await submit(page);
+    await page.locator('[data-social-profile] [data-profile-name]', { hasText: ana.name }).waitFor();
+    await page.locator('[data-social-profile] [data-visibility=public]').waitFor();
+    await measured(page, 'profile made');
+    for (const [who, visibility] of [[ben, 'members'], [cara, 'private']]) {
+      await api(pages[who.username], 'PUT', '/api/social/me', { version: 0, name: who.name, bio: '', visibility });
+    }
+    const mine = await api(page, 'GET', '/api/social/me');
+    facts.anaPublic = mine.profile.id;
+    assert(!JSON.stringify(mine).includes(facts.ana) && !JSON.stringify(mine).includes('"ana"'), 'the profile tells the account');
+  });
+
+  await step('ana posts an uploaded picture and a project photo, choosing the audience herself', async () => {
+    const page = pages.ana;
+    const pattern = (await (await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
+      title: 'Okapi cowl', description: 'Invented pattern', files: { name: 'cowl.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } })).json()).id;
+    facts.project = (await api(page, 'POST', '/api/projects', { recipe_id: pattern, name: 'Okapi cowl project', status: 'active', creation_key: id() })).id;
+    const photo = await page.request.post(`${base}/api/projects/${facts.project}/photos`, { headers: await token(page.context()),
+      multipart: { photo_id: 'photo-0001', caption: 'A private caption', file: await picture(page, 'teal') } });
+    assert(photo.ok(), await photo.text());
+    await show(page, facts.ana, 'timeline');
+    await page.locator('[data-new-post]').click();
+    const box = dialog(page);
+    assert(await box.locator('footer button[type=submit]').isDisabled(), 'a post can go without choosing who it is for');
+    await box.locator('[data-post-body]').fill(WORDS.public);
+    await box.locator('[data-file]').setInputFiles(await picture(page, 'orange'));
+    await box.locator('[data-picked] figure').first().waitFor();
+    await box.locator('[data-from-projects]').click();
+    await box.locator('[data-project-photo="photo-0001"]').click();
+    await poll(async () => (await box.locator('[data-picked] figure').count()) === 2, 'two pictures chosen');
+    await box.locator('[data-picked] figure input').first().fill('An orange swatch');
+    await box.locator('[data-audience-choice] input[value=public]').check();
+    await box.locator('[data-posting-as]', { hasText: ana.name }).waitFor();
+    await shot(page, 'composer');
+    await measured(page, 'composer');
+    await submit(page);
+    const full = dialog(page).locator('[data-full]');
+    await full.waitFor();
+    facts.public = await full.getAttribute('data-full');
+    await poll(async () => (await full.locator('[data-media]').count()) === 2, 'the post shows both pictures');
+    const said = await text(page);
+    assert(!said.includes('A private caption') && !said.includes(facts.project), 'the post tells the project');
+    await shot(page, 'post');
+    await page.keyboard.press('Escape');
+    await page.locator(`[data-post="${facts.public}"]`).waitFor();
+  });
+
+  await step('ben asks to follow ana: pending grants nothing, and her approval does', async () => {
+    const page = pages.ben;
+    facts.followers = (await post(pages.ana, 'followers')).id;
+    await show(page, facts.ben, 'timeline');
+    await page.locator(`[data-post="${facts.public}"] [data-person]`).click();
+    await dialog(page).locator(`[data-person-page="${facts.anaPublic}"] [data-follow]`).click();
+    await dialog(page).locator('[data-follow-state=pending]').waitFor();
+    await refused(page, 'GET', `/api/social/posts/${facts.followers}`, 404);
+    await nothingOf(page, [WORDS.followers], 'ben while pending');
+    // A request that was taken back cannot be approved later, even with its old id.
+    const stale = (await api(pages.ana, 'GET', '/api/social/follows')).requests[0].request;
+    await api(page, 'PUT', `/api/social/people/${facts.anaPublic}/follow`, { following: false });
+    await api(page, 'PUT', `/api/social/people/${facts.anaPublic}/follow`, { following: true });
+    await refused(pages.ana, 'POST', `/api/social/follows/${stale}`, 404, 'social_follow_not_found', { decision: 'approve' });
+    await show(pages.ana, facts.ana, 'timeline');
+    await pages.ana.locator('[data-tab=people]').click();
+    await pages.ana.locator('[data-follows] [data-approve]').click();
+    await pages.ana.locator('[data-follows] [data-remove-follower]').waitFor();
+    await measured(pages.ana, 'follows');
+    await shot(pages.ana, 'follows');
+    await show(page, facts.ben, 'timeline');
+    await page.locator(`[data-post="${facts.followers}"]`).waitFor();
+    await measured(page, 'phone timeline');
+  });
+
+  await step('each audience reaches exactly its people, also for guests and with every guest setting', async () => {
+    facts.selected = (await post(pages.ana, 'selected', { people: [(await api(pages.ana, 'GET', '/api/social/follows')).followers[0].person.id] })).id;
+    facts.private = (await post(pages.ana, 'private')).id;
+    const all = [facts.public, facts.followers, facts.selected, facts.private].sort();
+    assert.deepEqual(await seen(pages.ana), all);
+    assert.deepEqual(await seen(pages.ben), [facts.public, facts.followers, facts.selected].sort());
+    assert.deepEqual(await seen(pages.cara), [facts.public]);
+    assert.deepEqual(await seen(pages.admin), [facts.public], 'an administrator sees more');
+    const guest = await open(browser);
+    for (const [allow, community] of [[false, false], [false, true], [true, false], [true, true]]) {
+      await guests(pages.admin, allow, community);
+      assert.deepEqual(await guestSeen(guest), allow ? [facts.public] : 403, `guests ${allow} community ${community}`);
+    }
+    for (const [page, hidden] of [[pages.cara, ['followers', 'selected', 'private']], [pages.ben, ['private']]]) {
+      for (const audience of hidden) await refused(page, 'GET', `/api/social/posts/${facts[audience]}`, 404);
+      await show(page, await myId(page), 'timeline');
+      await page.locator(`[data-post="${facts.public}"]`).waitFor();
+      await nothingOf(page, hidden.map(audience => WORDS[audience]), 'the timeline');
+    }
+    await guest.context().close();
+  });
+
+  await step('a guest reads the public timeline from a link, and finds it closed once guests may not browse', async () => {
+    const guest = await open(browser, null, 'narrow', `#post/${facts.public}`);
+    await dialog(guest).locator(`[data-full="${facts.public}"]`).waitFor();
+    assert.equal(await guest.locator('.app-shell').count(), 0);
+    assert.equal(await dialog(guest).locator('[data-like], [data-comment-box]').count(), 0, 'a guest can like or comment');
+    await measured(guest, 'guest post');
+    await shot(guest, 'guest-post');
+    await guest.keyboard.press('Escape');
+    await guest.locator(`[data-guest-timeline] [data-post="${facts.public}"]`).waitFor();
+    await nothingOf(guest, [WORDS.followers, WORDS.selected, WORDS.private, facts.ana, facts.project], 'the guest');
+    await guest.goto(`${base}/#people/${facts.anaPublic}`);
+    await guest.reload();
+    await dialog(guest).locator('[data-bio]', { hasText: 'harbour' }).waitFor();
+    await guest.goto(base);
+    await guest.reload();
+    await guest.locator('[data-guest-social]').click();
+    await guest.locator('[data-guest-timeline]').waitFor();
+    await guests(pages.admin, false, false);
+    await Promise.all(heard.get(guest).splice(0));   // what it heard while guests could browse
+    await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // coming back to the window looks again
+    await guest.locator('[data-guest-timeline] [data-closed]').waitFor();
+    await measured(guest, 'closed timeline');
+    await nothingOf(guest, [WORDS.public], 'the closed timeline');
+    await guest.goto(base);
+    await guest.reload();
+    await guest.locator('.login-page #username').waitFor();
+    assert.equal(await guest.locator('[data-guest-social]').count(), 0);
+    await guests(pages.admin, true, false);
+    await guest.context().close();
+  });
+
+  await step('likes and comments: a retry or a lost answer makes one of each', async () => {
+    const page = pages.ben;
+    await show(page, facts.ben, 'timeline');
+    await page.locator(`[data-open="${facts.public}"]`).click();
+    const box = dialog(page);
+    await box.locator('[data-like][aria-pressed=false]').click();
+    await box.locator('[data-like][aria-pressed=true]').waitFor();
+    for (let again = 0; again < 2; again += 1) await api(page, 'PUT', `/api/social/posts/${facts.public}/like`, { liked: true });
+    assert.equal((await api(pages.ana, 'GET', `/api/social/posts/${facts.public}`)).likes, 1);
+    let lost = 0;
+    await page.route('**/comments', async route => {
+      if (lost++ === 0) { await route.fetch(); await route.abort('connectionreset'); } else await route.continue();
+    });
+    await box.locator('[data-comment-box]').fill('Lovely colour');
+    await box.locator('[data-send-comment]').click();
+    await box.locator('.project-error').first().waitFor();
+    await box.locator('[data-send-comment]:not([disabled])').click();
+    await box.locator('[data-comment]').first().waitFor();
+    await page.unroute('**/comments');
+    assert.equal(lost, 2);
+    const thread = (await api(pages.ana, 'GET', `/api/social/posts/${facts.public}`)).thread;
+    assert.deepEqual(thread.map(item => item.body), ['Lovely colour']);
+    facts.comment = thread[0].id;
+    await box.locator('[data-edit-comment]').click();
+    await box.locator('[data-edit-box]').fill('Lovely colour, and the stitches');
+    await box.locator('[data-save-comment]').click();
+    await box.locator('[data-comment]', { hasText: 'the stitches' }).waitFor();
+    await refused(page, 'PUT', `/api/social/comments/${facts.comment}`, 409, undefined, { version: 1, body: 'An old edit' });
+    await api(pages.cara, 'POST', `/api/social/posts/${facts.public}/comments`, { op_id: id(), body: 'Cara was here' });
+    await measured(page, 'phone post with comments');
+    await shot(page, 'comments');
+    await page.keyboard.press('Escape');
+  });
+
+  await step('cara turns her profile off: her comment goes from sight, and comes back when it is on', async () => {
+    const page = pages.cara;
+    await settingsProfile(page);
+    await page.locator('[data-profile-off]').click();
+    await dialog(page).locator('[data-preview=off]').waitFor();
+    assert((await dialog(page).innerText()).includes('1'), 'the preview counts her comment');
+    await measured(page, 'profile off preview');
+    await submit(page);
+    await page.locator('[data-profile-state=off]').waitFor();
+    assert.deepEqual((await api(pages.ben, 'GET', `/api/social/posts/${facts.public}`)).thread.map(item => item.body), ['Lovely colour, and the stitches']);
+    await refused(page, 'POST', `/api/social/posts/${facts.public}/comments`, 409, 'social_profile_needed', { op_id: id(), body: 'Off' });
+    await page.locator('[data-profile-on]').click();
+    await page.locator('[data-profile-state=on]').waitFor();
+    assert.equal((await api(pages.ben, 'GET', `/api/social/posts/${facts.public}`)).thread.length, 2);
+  });
+
+  await step('ana changes the words of her post: its audience, pictures, likes and comments stay; an older window is told', async () => {
+    const page = pages.ana;
+    const before_ = await api(page, 'GET', `/api/social/posts/${facts.public}`);
+    await show(page, facts.ana, 'timeline');
+    await page.setViewportSize(SIZES.narrow);
+    await page.locator(`[data-open="${facts.public}"]`).click();
+    await measured(page, 'narrow post with its author actions');
+    await dialog(page).locator('[data-edit-post]').click();
+    const box = dialog(page);
+    assert.equal(await box.locator('[data-words-box]').inputValue(), WORDS.public);
+    await box.locator('[data-words-box]').fill('Okapi cowl, finished and blocked');
+    // Meanwhile another window of hers saves other words.
+    await api(page, 'PUT', `/api/social/posts/${facts.public}/body`, { version: before_.version, body: 'Okapi cowl, from the other window' });
+    await submit(page);
+    await box.locator('[data-words-now]', { hasText: 'from the other window' }).waitFor();
+    assert.equal(await box.locator('[data-words-box]').inputValue(), 'Okapi cowl, finished and blocked', 'her words are kept to save again');
+    await measured(page, 'narrow stale words');
+    await shot(page, 'words-stale');
+    await submit(page);
+    const full = dialog(page).locator(`[data-full="${facts.public}"]`);
+    await full.locator('.social-body', { hasText: 'finished and blocked' }).waitFor();
+    await full.locator('[data-edited]').waitFor();
+    const after_ = await api(page, 'GET', `/api/social/posts/${facts.public}`);
+    for (const key of ['audience', 'media', 'likes', 'thread', 'created_at']) assert.deepEqual(after_[key], before_[key], key);
+    assert.equal(after_.version, before_.version + 2);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize(SIZES.desktop);
+    await show(pages.ben, facts.ben, 'timeline');
+    await pages.ben.locator(`[data-post="${facts.public}"] [data-edited]`).waitFor();
+    await pages.ben.locator(`[data-open="${facts.public}"]`).click();
+    await dialog(pages.ben).locator('[data-full] .social-body', { hasText: 'finished and blocked' }).waitFor();
+    assert.equal(await dialog(pages.ben).locator('[data-edit-post]').count(), 0, 'a reader may change the words');
+    await pages.ben.keyboard.press('Escape');
+    await refused(pages.ben, 'PUT', `/api/social/posts/${facts.public}/body`, 404, 'social_post_not_found', { version: after_.version, body: 'Not hers' });
+  });
+
+  await step('ana narrows a post in place; a wider audience is a new post without the old comments and likes', async () => {
+    const page = pages.ana;
+    await show(page, facts.ana, 'timeline');
+    await page.locator(`[data-open="${facts.public}"]`).click();
+    await dialog(page).locator('[data-narrow-open]').click();
+    await dialog(page).locator('[data-narrow] input[value=followers]').check();
+    await submit(page);
+    await dialog(page).locator('[data-full] [data-audience=followers]').waitFor();
+    await refused(pages.cara, 'GET', `/api/social/posts/${facts.public}`, 404);
+    assert.deepEqual(await guestSeen(pages.cara), []);
+    assert((await seen(pages.ben)).includes(facts.public));
+    await dialog(page).locator('[data-widen]').click();
+    const box = dialog(page);
+    await box.locator('[data-widen-note]').waitFor();
+    assert.equal(await box.locator('[data-audience-choice] input').count(), 1, 'a followers post can be widened only to everybody');
+    await box.locator('[data-audience-choice] input[value=public]').check();
+    await measured(page, 'widen');
+    await submit(page);
+    const full = dialog(page).locator('[data-full]');
+    await full.waitFor();
+    facts.wider = await full.getAttribute('data-full');
+    assert.notEqual(facts.wider, facts.public);
+    const wider = await api(page, 'GET', `/api/social/posts/${facts.wider}`);
+    assert.deepEqual([wider.audience, wider.likes, wider.thread.length, wider.media.length], ['public', 0, 0, 2]);
+    assert.deepEqual(await guestSeen(pages.cara), [facts.wider]);
+    await page.keyboard.press('Escape');
+  });
+
+  await step('a post for ben is made anew for ben and cara; the old one keeps its people and its like', async () => {
+    const page = pages.ana;
+    // Cara has to be somebody ana knows: she follows her for this step only.
+    await api(pages.cara, 'PUT', `/api/social/people/${facts.anaPublic}/follow`, { following: true });
+    const asked = (await api(page, 'GET', '/api/social/follows')).requests[0];
+    await api(page, 'POST', `/api/social/follows/${asked.request}`, { decision: 'approve' });
+    await api(pages.ben, 'PUT', `/api/social/posts/${facts.selected}/like`, { liked: true });
+    await show(page, facts.ana, 'timeline');
+    await page.locator(`[data-open="${facts.selected}"]`).click();
+    await dialog(page).locator('[data-widen]').click();
+    const box = dialog(page);
+    await box.locator('[data-audience-choice] input[value=selected]').check();
+    await box.locator('[data-add-people]').waitFor();
+    await box.locator('[data-people] label', { hasText: ben.name }).locator('input:checked').waitFor();
+    assert(await box.locator('footer button[type=submit]').isDisabled(), 'the same people again would be a copy for nobody new');
+    await box.locator('[data-people] label', { hasText: cara.name }).locator('input').check();
+    await box.locator('[data-post-body]').fill('Okapi hat for Ben and Cara');
+    await measured(page, 'more chosen people');
+    await shot(page, 'more-people');
+    await submit(page);
+    const full = dialog(page).locator('[data-full]');
+    await full.waitFor();
+    facts.more = await full.getAttribute('data-full');
+    const made = await api(page, 'GET', `/api/social/posts/${facts.more}`);
+    assert.deepEqual([made.audience, made.people.map(item => item.name).sort(), made.likes, made.thread.length, made.broadened_from], ['selected', [ben.name, cara.name], 0, 0, facts.selected]);
+    const old = await api(page, 'GET', `/api/social/posts/${facts.selected}`);
+    assert.deepEqual([old.people.map(item => item.name), old.likes, old.body], [[ben.name], 1, WORDS.selected]);
+    await page.keyboard.press('Escape');
+    await api(pages.cara, 'GET', `/api/social/posts/${facts.more}`);
+    await refused(pages.cara, 'GET', `/api/social/posts/${facts.selected}`, 404);
+    await refused(pages.admin, 'GET', `/api/social/posts/${facts.more}`, 404);
+    assert(!(await guestSeen(pages.admin)).includes(facts.more), "guests see a post for chosen people");
+    await api(page, 'POST', `/api/social/follows/${asked.request}`, { decision: 'remove' });   // as before this step
+  });
+
+  await step('a withdrawn post is gone at once, also for a reader that asks whether a picture changed', async () => {
+    const reader = pages.cara;
+    const media = (await api(reader, 'GET', `/api/social/posts/${facts.wider}`)).media[0].id;
+    const picture_ = await send(reader, 'GET', `/api/social/media/${media}/small`);
+    assert.equal(picture_.status(), 200);
+    const tag = picture_.headers().etag;
+    assert.equal((await send(reader, 'GET', `/api/social/media/${media}/small`, undefined, { headers: { 'If-None-Match': tag } })).status(), 304);
+    const page = pages.ana;
+    await show(page, facts.ana, 'timeline');
+    await page.locator(`[data-open="${facts.wider}"]`).click();
+    await dialog(page).locator('[data-withdraw]').click();
+    await dialog(page).locator('[data-confirm=withdraw]').waitFor();
+    await submit(page);
+    await dialog(page).locator('[data-full] [data-withdrawn]').waitFor();
+    await shot(page, 'withdrawn');
+    await page.keyboard.press('Escape');
+    for (const [url, headers] of [[`/api/social/media/${media}/small`, { 'If-None-Match': tag }], [`/api/social/posts/${facts.wider}`, {}]]) {
+      assert.equal((await send(reader, 'GET', url, undefined, { headers })).status(), 404, url);
+    }
+    assert.equal((await pages.cara.request.get(`${base}/api/public/social/media/${media}/small`, { headers: { 'If-None-Match': tag } })).status(), 404);
+    await refused(reader, 'POST', `/api/social/posts/${facts.wider}/comments`, 404, undefined, { op_id: id(), body: 'Too late' });
+  });
+
+  await step('somebody else signs in at the same browser while the timeline is on its way: nothing of ben reaches cara', async () => {
+    const context = await browser.newContext({ viewport: SIZES.desktop, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    watch(page);
+    await page.goto(base);
+    await signIn(page, ben);
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/social/timeline*', async route => { const answer = await route.fetch(); await held; await route.fulfill({ response: answer }).catch(() => undefined); });
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`knitting_app_resume_v1_${facts.ben}`, JSON.stringify({ activeView: 'timeline', unsent: true, updatedAt: Date.now() })]);
+    await page.reload();
+    await page.locator('.social-page').waitFor();
+    const tab = await context.newPage();
+    watch(tab);
+    await tab.goto(base);
+    await tab.locator('.app-shell').waitFor();
+    await tab.evaluate(async () => {
+      const csrf = document.cookie.split('; ').find(item => item.startsWith('knitting_csrf='))?.slice(14);
+      await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': decodeURIComponent(csrf ?? ''), 'Content-Type': 'application/json' }, body: '{}' });
+    });
+    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { username: cara.username, password: cara.password } })).status(), 200);
+    heard.get(tab).length = 0;
+    release();
+    await tab.reload();
+    await tab.locator('.app-shell').waitFor();
+    await show(tab, facts.cara, 'timeline');
+    await poll(async () => !(await text(page)).includes(WORDS.selected), 'the first window lets go of what ben may read');
+    await nothingOf(tab, [WORDS.followers, WORDS.selected, WORDS.private], 'cara after ben');
+    await context.close();
+  });
+
+  await step('ana takes her own data home; a keyboard alone can open and close a post', async () => {
+    const page = pages.ana;
+    await settingsProfile(page);
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-social-export]').click()]);
+    assert.equal(file.suggestedFilename(), 'stitch-social.zip');
+    assert.equal(fs.readFileSync(await file.path()).subarray(0, 2).toString(), 'PK');   // what is in it: test_social
+    await show(page, facts.ana, 'timeline');
+    const opener = page.locator(`[data-open="${facts.followers}"]`);
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await dialog(page).locator(`[data-full="${facts.followers}"]`).waitFor();
+    await page.keyboard.press('Escape');
+    await poll(async () => (await page.locator('.project-dialog[role=dialog]').count()) === 0, 'the post closes');
+    await poll(() => opener.evaluate(item => item === document.activeElement), 'the focus goes back to the post');
+  });
+
+  await step('six languages, light and dark, fit on a desktop, a phone and a narrow phone', async () => {
+    const page = pages.ben;
+    facts.benOwn = (await api(page, 'POST', '/api/social/posts', { op_id: id(), audience: 'private', body: 'Ben practice row', pictures: [] })).id;
+    for (const [index, value] of LANGUAGES.entries()) {
+      await looks(page, value, index % 2 ? 'dark' : 'light');
+      await show(page, facts.ben, 'timeline');
+      for (const size of ['desktop', 'phone', 'narrow']) {
+        await page.setViewportSize(SIZES[size]);
+        await page.locator(`[data-post="${facts.public}"]`).waitFor();
+        await measured(page, `${value} ${size} timeline`);
+        await page.locator(`[data-open="${facts.public}"]`).click();
+        await dialog(page).locator('[data-full]').waitFor();
+        await measured(page, `${value} ${size} post`);
+        await page.keyboard.press('Escape');
+      }
+      await page.setViewportSize(SIZES.narrow);
+      await page.locator('[data-new-post]').click();
+      await dialog(page).locator('[data-audience-choice] input[value=selected]').check();
+      await measured(page, `${value} narrow composer`);
+      if (value === 'hu' || value === 'de') await shot(page, `${value}-composer`);
+      await page.keyboard.press('Escape');
+      await page.locator(`[data-open="${facts.benOwn}"]`).click();
+      await dialog(page).locator('[data-edit-post]').click();
+      await dialog(page).locator('[data-words-box]').waitFor();
+      await measured(page, `${value} narrow edit words`);
+      for (let close = 0; close < 2; close += 1) await page.keyboard.press('Escape');
+      await settingsProfile(page);
+      await measured(page, `${value} narrow profile`);
+    }
+    await page.setViewportSize(SIZES.phone);
+    await looks(page, 'en');
+  });
+
+  await step('cara deletes her profile, after a preview of what goes', async () => {
+    const page = pages.cara;
+    await settingsProfile(page);
+    await page.locator('[data-profile-delete]').click();
+    await dialog(page).locator('[data-preview=delete]').waitFor();
+    await submit(page);
+    await page.locator('[data-social-profile] [data-profile-make]').waitFor();
+    assert.deepEqual((await api(pages.ben, 'GET', `/api/social/posts/${facts.public}`)).thread.map(item => item.body), ['Lovely colour, and the stitches']);
+  });
+  fs.writeFileSync(factsFile, JSON.stringify(facts));
+  for (const page of Object.values(pages)) await page.context().close();
+}
+
+// ── After the container was recreated from the image ───────────────────────
+
+async function after(browser, facts) {
+  await step('profiles, posts, follows and comments are the same in the new container', async () => {
+    const [author, reader] = [await open(browser, ana), await open(browser, ben, 'narrow')];
+    assert.deepEqual(await seen(author), [facts.public, facts.followers, facts.selected, facts.private, facts.wider, facts.more].sort());
+    assert.deepEqual(await seen(reader), [facts.public, facts.followers, facts.selected, facts.more, facts.benOwn].sort());
+    assert.equal((await api(author, 'GET', `/api/social/posts/${facts.public}`)).body, 'Okapi cowl, finished and blocked');
+    assert.equal((await api(author, 'GET', `/api/social/posts/${facts.wider}`)).state, 'withdrawn');
+    assert.deepEqual(await guestSeen(reader), []);
+    await show(reader, facts.ben, 'timeline');
+    await reader.locator(`[data-open="${facts.public}"]`).click();
+    await dialog(reader).locator('[data-comment]', { hasText: 'the stitches' }).waitFor();
+    await measured(reader, 'narrow post after the restart');
+    await nothingOf(reader, [WORDS.private], 'ben after the restart');
+    for (const page of [author, reader]) await page.context().close();
+  });
+}
+
+(async () => {
+  fs.mkdirSync(output, { recursive: true });
+  const browser = await chromium.launch();
+  try {
+    await { before, after }[phase](browser, phase === 'before' ? undefined : JSON.parse(fs.readFileSync(factsFile, 'utf8')));
+    assert.deepEqual(problems, []);
+    console.log(JSON.stringify({ phase, steps }));
+  } catch (error) {
+    for (const [index, page] of browser.contexts().flatMap(context => context.pages()).entries()) await page.screenshot({ path: path.join(output, `FAILED-${phase}-${index}.png`) }).catch(() => undefined);
+    throw error;
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

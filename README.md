@@ -203,6 +203,31 @@ beside the original files, which stay exactly as they were, and in the JSON.
 **Shared by me** lists your shares: **Change** replaces one, **End** stops it at once. What was already downloaded or copied
 with permission cannot be taken back. Deleting the pattern ends its share. An archived item is not shown while it is archived.
 
+### The timeline
+
+Nobody takes part until they choose to. After an update nobody has a profile, a post or a follower, and a sharing name is not a profile.
+
+1. **Settings → My Account → Profile → Set up a profile** makes one. You type the name that others see; nothing of your account is filled in. You also
+   choose who may open your profile page: only you, members, or everybody, including guests if the server lets guests browse.
+2. **Timeline → New post** takes some words and up to eight pictures, uploaded or chosen from your projects, and every time you choose
+   who it is for: only you, people you pick, your followers, or everybody. Each picture is drawn again with no hidden details such as the place
+   it was taken. A post is a copy of its own: changing or deleting the project or the photo later does not change it.
+3. Others ask to follow you, and see your posts for followers only after you let them in. You can remove a follower at any time.
+
+Likes and comments are for the people who can read the post. **Edit words** changes only the words of your post, which then shows
+"edited"; who sees it, its pictures, likes and comments stay. A post can be narrowed in place (from everybody to followers, for example).
+More people, also more chosen people, means a new post without the old comments and likes, and the old post stays as it was. **Withdraw** takes a
+post away from everybody else at once, and **Delete** removes it.
+
+**Turn off** hides your profile, posts, comments and likes until you turn it on again. **Delete profile** removes all of them for good,
+after showing how many there are. **Export my posts** gives a ZIP with your own profile, posts, pictures, comments and likes, and whom
+you follow. None of it touches your patterns, stash or projects. An account that is turned off or deleted disappears from the timeline the same
+way. Administrators see no more of it than anybody else.
+
+If the administrators allow guests to browse (**Settings → Guests and registration**), people without an account can read the posts and
+profiles that are for everybody, also by a direct link (`#timeline`, `#post/...` or `#people/...` after the address). Nothing else is shown to them.
+The timeline needs a connection.
+
 ## Backups
 
 **Settings → Backups**, for administrators, makes one ZIP file with everything that the
@@ -529,7 +554,8 @@ the old records to their owners with the commands for it. The eleventh compares 
 offline. With `--next` and the name of an image with another version, it also updates to that one while a window is open. The twelfth comes
 without an account: as a guest, with a request, with an invitation and by registering, also after a lost answer and in a browser that still
 holds somebody else's unsent work, and an administrator opens and closes all of it meanwhile. The fourteenth has one person share a yarn
-and a pattern with another by sharing name, with a lost answer and a copy, while everybody else is refused. Run the fourth
+and a pattern with another by sharing name, with a lost answer and a copy, while everybody else is refused. The fifteenth has three people
+and a guest take part in the timeline: who sees which post, follows, comments after a lost answer, narrowing, withdrawing, and six languages. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -547,6 +573,7 @@ python scripts/smoke_compose.py --suite version --output smoke-output
 python scripts/smoke_compose.py --suite admission --output smoke-output
 python scripts/smoke_compose.py --suite mail --output smoke-output
 python scripts/smoke_compose.py --suite sharing --output smoke-output
+python scripts/smoke_compose.py --suite social --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new

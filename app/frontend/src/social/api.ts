@@ -1,0 +1,112 @@
+/** Profiles, posts, follows, likes and comments. Online only: nothing of it is kept in this browser, and nothing waits to be sent. */
+import { ApiError, isOver, isUnreachable, request, send } from '../projects/api.ts';
+import { type Translate } from '../projects/text.ts';
+
+export type Audience = 'private' | 'selected' | 'followers' | 'public';
+export const AUDIENCES: Audience[] = ['private', 'selected', 'followers', 'public'];
+export type Visibility = 'private' | 'members' | 'public';
+export const VISIBILITIES: Visibility[] = ['private', 'members', 'public'];
+
+/** The name and picture somebody chose. `avatar` changes with every new picture. */
+export interface Person { id: string; name: string; avatar: number | null }
+export interface Picture { id: string; width: number; height: number; alt: string }
+export interface Comment { id: string; author: Person; body: string; created_at: string; updated_at: string; mine: boolean; version?: number }
+export interface Post {
+  id: string; author: Person; body: string; audience: Audience; created_at: string; media: Picture[]; likes: number; comments: number; mine: boolean;
+  /** When its author last changed its words, or null. */
+  edited_at: string | null;
+  liked?: boolean;
+  /** Only for its author. */
+  state?: 'published' | 'withdrawn'; version?: number; people?: Person[]; broadened_from?: string | null;
+}
+export interface Full extends Post { thread: Comment[] }
+export interface Page { posts: Post[]; next: string | null }
+export interface Profile { id: string; name: string; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number }
+export interface Counts { posts: number; published: number; pictures: number; comments: number; likes: number; followers: number; following: number; requests: number; waiting: number }
+export interface Mine { profile: Profile | null; counts: Counts | null; limits: { body: number; pictures: number; comment: number; bio: number; name: number } }
+export interface PersonPage extends Page { person: Person; open: boolean; mine: boolean; bio?: string; following?: 'none' | 'pending' | 'approved' }
+export interface Follow { request: string; state: 'pending' | 'approved'; person: Person; since: string }
+export interface Follows { requests: Follow[]; followers: Follow[]; following: Follow[] }
+export interface Waiting { id: string; width: number; height: number; expires_at: string }
+export interface ProjectPhoto { project_id: string; photo_id: string; project: string; width: number; height: number }
+/** Where a picture of a new post comes from, and the words that describe it. */
+export type Source = ({ upload: string } | { project_photo: [string, string] } | { post_media: string }) & { alt?: string };
+
+const at = encodeURIComponent;
+export const mine = () => request<Mine>('GET', '/social/me');
+export const saveProfile = (body: { version: number; name: string; bio: string; visibility: Visibility }) => request<Mine>('PUT', '/social/me', body);
+export const setState = (state: 'on' | 'off') => request<Mine>('PUT', '/social/me/state', { state });
+export const leave = (id: string) => request<Mine>('POST', '/social/me/delete', { id });
+export function setAvatar(file: Blob): Promise<Mine> {
+  const body = new FormData();
+  body.append('file', file, 'picture');
+  return send<Mine>('/social/me/avatar', body);
+}
+export const removeAvatar = () => request<Mine>('DELETE', '/social/me/avatar');
+export const exportAddress = '/api/social/me/export';
+
+export const timeline = (view: 'all' | 'following', before?: string | null) =>
+  request<Page>('GET', `/social/timeline?view=${view}${before ? `&before=${at(before)}` : ''}`);
+export const post = (id: string) => request<Full>('GET', `/social/posts/${at(id)}`);
+/** The same `op_id` again makes no second post. */
+export const publish = (body: { op_id: string; audience: Audience; people?: string[]; body: string; pictures: Source[]; broadened_from?: string }) =>
+  request<Full>('POST', '/social/posts', body, 60_000);
+export const narrow = (id: string, body: { version: number; audience: Audience; people?: string[] }) => request<Full>('PUT', `/social/posts/${at(id)}/audience`, body);
+/** The words only. The same words again are done already, also after a lost answer. */
+export const changeWords = (id: string, body: { version: number; body: string }) => request<Full>('PUT', `/social/posts/${at(id)}/body`, body);
+export const withdraw = (id: string) => request<Full>('POST', `/social/posts/${at(id)}/withdraw`);
+export const remove = (id: string) => request<{ removed: string }>('DELETE', `/social/posts/${at(id)}`);
+export const like = (id: string, liked: boolean) => request<Post>('PUT', `/social/posts/${at(id)}/like`, { liked });
+export const comment = (id: string, op_id: string, body: string) => request<Full>('POST', `/social/posts/${at(id)}/comments`, { op_id, body });
+export const changeComment = (id: string, version: number, body: string) => request<Full>('PUT', `/social/comments/${at(id)}`, { version, body });
+export const removeComment = (id: string) => request<{ removed: string }>('DELETE', `/social/comments/${at(id)}`);
+
+export const person = (id: string, before?: string | null) => request<PersonPage>('GET', `/social/people/${at(id)}${before ? `?before=${at(before)}` : ''}`);
+export const follow = (id: string, following: boolean) => request<{ following: 'none' | 'pending' | 'approved' }>('PUT', `/social/people/${at(id)}/follow`, { following });
+export const follows = () => request<Follows>('GET', '/social/follows');
+export const decide = (request_: string, decision: 'approve' | 'decline' | 'remove') => request<Follows>('POST', `/social/follows/${at(request_)}`, { decision });
+
+export function uploadPicture(file: Blob, op_id: string): Promise<Waiting> {
+  const body = new FormData();
+  body.append('file', file, 'picture');
+  body.append('op_id', op_id);
+  return send<Waiting>('/social/uploads', body);
+}
+export const forgetPicture = (id: string) => request<{ removed: string }>('DELETE', `/social/uploads/${at(id)}`);
+export const projectPhotos = () => request<{ photos: ProjectPhoto[] }>('GET', '/social/project-photos').then(answer => answer.photos);
+
+// Addresses of pictures. Each is checked by the server every time, also when the browser has it already.
+export const mediaAddress = (id: string, side: 'full' | 'small', guest = false) => `/api/${guest ? 'public/' : ''}social/media/${at(id)}/${side}`;
+export const avatarAddress = (who: Person, guest = false) => `/api/${guest ? 'public/' : ''}social/people/${at(who.id)}/avatar?v=${who.avatar}`;
+export const waitingAddress = (id: string) => `/api/social/uploads/${at(id)}/small`;
+export const projectPhotoAddress = (photo: ProjectPhoto) => `/api/projects/${at(photo.project_id)}/photos/${at(photo.photo_id)}/small`;
+
+// ── Before the sign-in ───────────────────────────────────────────────────────
+
+/** For guests: sends no sign-in, also if this browser has one, and keeps nothing. */
+async function look<T>(path: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await window.fetch(`/api/public/social${path}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+  } catch { throw new ApiError(0, 'unreachable', 'No connection'); }
+  const data = await response.json().catch(() => null);
+  if (response.ok && data) return data as T;
+  if (!data?.detail) throw new ApiError(0, 'unreachable', response.statusText);
+  throw new ApiError(response.status, data.detail.code ?? `http_${response.status}`, data.detail.message ?? '');
+}
+export const guestTimeline = (before?: string | null) => look<Page>(`/timeline${before ? `?before=${at(before)}` : ''}`);
+export const guestPost = (id: string) => look<Full>(`/posts/${at(id)}`);
+export const guestPerson = (id: string, before?: string | null) => look<PersonPage>(`/people/${at(id)}${before ? `?before=${at(before)}` : ''}`);
+
+/** Nobody knows whether the server did it. Asking again with the same request is safe. */
+export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
+const OWN = new Set(['social_not_member', 'social_not_public', 'social_profile_needed', 'social_post_not_found', 'social_person_not_found', 'social_media_not_found',
+  'social_upload_not_found', 'social_uploads_full', 'social_comment_not_found', 'social_comments_full', 'social_follow_not_found', 'social_post_withdrawn',
+  'audience_broader', 'operation_reused', 'stale', 'photo_not_found', 'photo_too_large', 'unreadable_photo']);
+
+/** What went wrong, in words for the person. */
+export function explain(error: unknown, t: Translate, unsure = 'socialUnsure'): string {
+  if (isUnsure(error)) return t(unsure);
+  if (!(error instanceof ApiError)) return t('projectActionFailed');
+  return t(OWN.has(error.code) ? `socialError_${error.code}` : 'projectActionFailed');
+}

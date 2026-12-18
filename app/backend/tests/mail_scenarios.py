@@ -579,7 +579,7 @@ class Mail(Household):
         self.server.behave("accept", CERTIFICATES["right"])
         self.ok(self.send("/api/access/enroll/check", link=first))
         self.ok(self.put(mail_enabled="false"))   # a link that has arrived needs no mail any more
-        self.assertEqual(self.ok(TestClient(app).get("/api/access")), {"registration_mode": "open", "community": False, "open_signup": False, "recovery": False})
+        self.assertEqual(self.ok(TestClient(app).get("/api/access")), {"registration_mode": "open", "community": False, "social": False, "open_signup": False, "recovery": False})
         self.refused(self.enroll("lee@example.com"), 409, "mail_unavailable")
         self.assertEqual(self.finish(first).status_code, 201)
         self.ok(self.enter("kim"))

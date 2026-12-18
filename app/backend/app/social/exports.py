@@ -1,0 +1,58 @@
+"""A person's own social data to take away: the profile they chose, their posts with their pictures, and what they did.
+
+Nothing of anybody else: not the words of other people's comments, not who exactly a post was for, not the account
+behind anybody. Nothing of a project either, also when a post shows one of its photos. A full backup of the
+installation is something else, for administrators (app/backups)."""
+import io
+import json
+import zipfile
+
+from fastapi import Depends
+from fastapi.responses import Response
+
+from app.auth.service import get_current_user
+from app.core.database import database
+from app.core.errors import fail
+from app.projects import revisions
+from app.projects.revisions import now
+from app.social import policy
+
+FORMAT = "stitch-social/1"
+
+
+def export(current_user: dict = Depends(get_current_user)):
+    files: dict[str, dict] = {}
+    with database() as conn:
+        policy.member(conn, current_user)
+        me = conn.execute("SELECT * FROM social_profiles WHERE user_id=?", (current_user["id"],)).fetchone()
+        if not me:
+            fail(404, "social_profile_needed", "You have no profile to export")
+        if me["avatar_sha256"]:
+            files["avatar.jpg"] = {"sha256": me["avatar_sha256"], "size": me["avatar_size"]}
+        posts = []
+        for post in conn.execute("SELECT * FROM social_posts WHERE author_id=? ORDER BY created_at, id", (current_user["id"],)).fetchall():
+            pictures = []
+            for media in conn.execute("SELECT * FROM social_media WHERE post_id=? ORDER BY position", (post["id"],)):
+                name = f"media/{post['id']}-{media['position'] + 1}.jpg"
+                files[name] = {"sha256": media["sha256"], "size": media["size"]}
+                pictures.append({"file": name, "alt": media["alt"], "width": media["width"], "height": media["height"]})
+            chosen = conn.execute("SELECT COUNT(*) FROM social_post_people WHERE post_id=?", (post["id"],)).fetchone()[0]
+            posts.append({"id": post["id"], "body": post["body"], "audience": post["audience"], **({"chosen_people": chosen} if post["audience"] == "selected" else {}),
+                          "state": post["state"], "created_at": post["created_at"], "edited_at": post["edited_at"], "withdrawn_at": post["withdrawn_at"], "pictures": pictures})
+        data = {"format": FORMAT, "exported_at": now(),
+                "profile": {"id": me["public_id"], "name": me["display_name"], "bio": me["bio"], "visibility": me["visibility"], "state": me["state"],
+                            "avatar": "avatar.jpg" if me["avatar_sha256"] else None, "created_at": me["created_at"]},
+                "posts": posts,
+                "comments": [dict(row) for row in conn.execute("SELECT post_id AS post, body, created_at, updated_at FROM social_comments "
+                                                               "WHERE author_id=? ORDER BY created_at, id", (current_user["id"],))],
+                "likes": [row["post_id"] for row in conn.execute("SELECT post_id FROM social_likes WHERE user_id=? ORDER BY created_at", (current_user["id"],))],
+                "following": [dict(row) for row in conn.execute("SELECT sp.public_id AS person, f.state FROM social_follows f JOIN social_profiles sp "
+                                                                "ON sp.user_id=f.author_id WHERE f.follower_id=? ORDER BY f.requested_at", (current_user["id"],))],
+                "followers": conn.execute("SELECT COUNT(*) FROM social_follows WHERE author_id=? AND state='approved'", (current_user["id"],)).fetchone()[0]}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("social.json", json.dumps(data, ensure_ascii=False, indent=1))
+        for name, blob in files.items():
+            archive.writestr(name, revisions.read_asset(blob), compress_type=zipfile.ZIP_STORED)
+    return Response(buffer.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="stitch-social.zip"', "Cache-Control": "no-store"})

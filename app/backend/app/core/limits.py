@@ -13,7 +13,7 @@ ONE_PICTURE = 21 * MB
 LIBRARY = 251 * MB    # 200 MB of pictures or a PDF of 50 MB, and the form around them
 ARCHIVE = 64 * 1024 * MB
 _LIBRARY = re.compile(r"/api/(?:recipes|recipes/check-duplicate|recipes/[^/]+/add-images|import/upload-group)")
-_PICTURES = re.compile(r"/api/(?:yarns(?:/.+)?|inventory/pictures|projects/[^/]+/photos|admin/branding/icon)")
+_PICTURES = re.compile(r"/api/(?:yarns(?:/.+)?|inventory/pictures|projects/[^/]+/photos|admin/branding/icon|social/uploads|social/me/avatar)")
 CHECK_ARCHIVE = "/api/admin/backups/validate"
 
 

@@ -103,7 +103,7 @@ class AdmissionTests(StorageCase):
         """).splitlines()[-1])
         before = self.dump()
         self.start(f"""
-            assert TestClient(app).get('/api/access').json() == {{'registration_mode': 'approval_required', 'community': True, 'open_signup': False, 'recovery': False}}
+            assert TestClient(app).get('/api/access').json() == {{'registration_mode': 'approval_required', 'community': True, 'social': True, 'open_signup': False, 'recovery': False}}
             assert TestClient(app).post('/api/auth/login', json={{'username': 'kim', 'password': PASSWORD}}).json()['detail']['code'] == 'account_pending'
             assert TestClient(app).get('/api/public/community').status_code == 200
         """)
@@ -180,7 +180,7 @@ class AdmissionTests(StorageCase):
         self.restored()
         self.assertNotIn("invitations", self.dump())
         self.start("""
-            assert TestClient(app).get('/api/access').json() == {'registration_mode': 'invite_only', 'community': False, 'open_signup': False, 'recovery': False}
+            assert TestClient(app).get('/api/access').json() == {'registration_mode': 'invite_only', 'community': False, 'social': False, 'open_signup': False, 'recovery': False}
             owner = sign_in(TestClient(app))
             assert {item['admission'] for item in owner.get('/api/admin/users').json()} == {'active'}
             assert owner.post('/api/admin/invitations', json={'days': 1}).status_code == 200

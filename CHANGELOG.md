@@ -47,6 +47,21 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - Backups and restores keep sharing names, shares and copies. Database version 11.
 - `scripts/smoke_compose.py --suite sharing`.
 
+### Profiles and the timeline
+
+- **Nobody takes part until they choose to.** After an update nobody has a profile, a post or a follower. A sharing name is not a profile, and nothing
+  of an account is filled in.
+- **A profile** under **My Account**: a name and a few words that you type, a picture if you like, and who may open it: only you, members, or everybody.
+- **Timeline**: posts with words and up to eight pictures, uploaded or taken from your own projects as a copy, for only you, chosen people, followers or
+  everybody, chosen each time. Pictures are drawn again without hidden details. A posted copy does not change when its project or photo does.
+- Following needs the author's yes. Likes and comments count once, also when a request is sent again.
+- Its author can change the words of a post, which then shows "edited"; nothing else of it changes. A post can be narrowed in place. More people, also more
+  chosen people, makes a new post without the old comments and likes. Withdrawing stops every read at once, also of pictures.
+- **Turn off** hides everything social of a person, **Delete profile** removes it, both after showing how much. **Export my posts** has only your own.
+- Guests read only what is for everybody, and only while guests may browse. Administrators see no more than anybody else.
+- Backups and restores keep profiles, posts, pictures, follows, likes and comments; pictures that were not posted yet are left out. Database version 12.
+- `scripts/smoke_compose.py --suite social`.
+
 ### Guests and new members
 
 - **Settings → Guests and registration**, for administrators: new members by invitation only (as before, and at first), after approval, or open to

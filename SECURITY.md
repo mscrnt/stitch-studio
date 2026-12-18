@@ -39,7 +39,17 @@ pattern no more than its terms, a shared copy no more than what was shared. The 
 the recipient's own record and names its source only by title, version, sharing name and credits, never by its id. What a pattern inherited (Community
 terms by an allowlist of fields, and every earlier step of a shared copy) is frozen with each share and copy, and the database refuses to change it.
 
-People without an account reach only `app/access/`: which way of joining is open, joining itself, and the published Community patterns if two settings
+The timeline (`app/social/`) has one rule for who may read what (`app/social/policy.py`), used as SQL in every list, post, profile, comment, count,
+picture and conditional read, so pages are counted after hidden posts. Somebody takes part only with a profile that is on and an account that is turned on;
+everybody else's posts, comments and likes are left out as if they did not exist. A post is the author's alone, or for the people chosen, the approved
+followers, or everybody; for guests only the last and only while guests may browse. Pictures are answered after that check, never "not modified" before it,
+with `Cache-Control: private` and `Vary: Cookie`; guest answers are not stored. Uploads are drawn again without metadata, and project photos are copied, so a
+post never points at a project. A retried post or comment is answered from its first result only when a hash of everything it asked for matches. A profile
+shows only the name and picture its owner chose and an opaque id. Only its author can change a post's words, against the version that was looked at, and
+nothing else of it; its audience can only narrow in place. The photo chooser names a project by its own name or the pinned version, never by a pattern as it is now.
+Administrators have no other way in.
+
+People without an account reach only `app/access/` and the guest timeline under `/api/public/social/`: which way of joining is open, joining itself, and the published Community patterns if two settings
 allow them. Those routes have a list of fields of their own and do not go through the routes for members, so there is no pretended member. The settings are read
 again for every answer, which nothing may store. Drafts, archived patterns and unknown ids get the same answer. Whether an account was admitted is recorded apart from whether it is
 turned off, and every way to sign in, every session and every command asks for both. A request gets no session; how it stands is told only to whoever knows its

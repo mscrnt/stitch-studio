@@ -15,6 +15,7 @@ from app.core.routes import router as core_router
 from app.inventory.routes import router as inventory_router
 from app.recipes.routes import router as recipes_router
 from app.sharing.routes import router as sharing_router
+from app.social.routes import router as social_router
 from app.review.routes import router as review_router
 from app.mail.routes import router as mail_router
 from app.projects.routes import router as projects_router
@@ -27,6 +28,7 @@ from app.backups import service as backups
 from app.db import upgrade
 from app.projects import revisions
 from app.recipes import importing, search
+from app.social import media as social_media
 
 
 wire_services()
@@ -34,6 +36,7 @@ upgrade.start(foundation.init_db)
 ownership.remind()
 catalog.reconcile()
 revisions.clear_staging()
+social_media.expire()
 importing.recover()
 search.fill()
 backups.recover()
@@ -70,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(recipes_router, dependencies=only_visible)
     app.include_router(community_router)
     app.include_router(sharing_router)
+    app.include_router(social_router)
     app.include_router(projects_router, dependencies=only_visible)
     app.include_router(ai_router, dependencies=only_visible)
     app.include_router(chatgpt_router, dependencies=only_visible)

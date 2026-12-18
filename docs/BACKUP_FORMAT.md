@@ -26,6 +26,9 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 12 it has the social profiles, posts with their own copies of pictures, follows, likes and comments, the same after a restore.
+Pictures that were sent for a post that was never posted are not restored. A backup from before has no profile in it, so nobody takes part.
+
 Since schema version 11 it has the sharing names, every share including ended ones, and the copies that people made of shared patterns with where they came
 from. After a restore the same things are shared and every copy is still its owner's. A backup from before has no sharing name in it, so nothing is shared.
 

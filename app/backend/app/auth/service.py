@@ -206,7 +206,7 @@ def get_navigation_progress(current_user: dict = Depends(get_current_user)):
 
 
 def save_navigation_progress(data: dict = Body(default={}), current_user: dict = Depends(get_current_user)):
-    allowed_views = {"home", "projects", "recipes", "inventory", "yarnDatabase", "shopping", "community", "shared", "calculators", "settings", "stats", "help"}
+    allowed_views = {"home", "projects", "recipes", "inventory", "yarnDatabase", "shopping", "community", "shared", "timeline", "calculators", "settings", "stats", "help"}
     active_view = str(data.get("activeView") or data.get("active_view") or "home")
     if active_view not in allowed_views:
         active_view = "home"

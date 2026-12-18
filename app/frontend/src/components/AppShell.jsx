@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, LibraryBig, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Share2, Wrench, X,
+  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, LibraryBig, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Share2, Wrench, X, Newspaper,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import WorkQueueDock from './WorkQueueDock';
@@ -60,6 +60,7 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
   const items = [
     { key: 'community', icon: <LibraryBig size={18} />, label: t('communityTitle') },
     { key: 'shared', icon: <Share2 size={18} />, label: t('navShared') },
+    { key: 'timeline', icon: <Newspaper size={18} />, label: t('navTimeline') },
     { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
     { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
     { key: 'settings', icon: <Settings size={18} />, label: t('settings') },
@@ -345,7 +346,7 @@ function MobileNav({
         {items[2].icon}
         <span>{t('navInventoryShort')}</span>
       </button>
-      <button className={`mobile-nav-item-main ${['community', 'shared', 'settings', 'stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
+      <button className={`mobile-nav-item-main ${['community', 'shared', 'timeline', 'settings', 'stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
         <Menu size={21} />
         <span>{t('navMenu')}</span>
       </button>
@@ -362,6 +363,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
     { key: 'community', icon: <LibraryBig size={19} />, label: t('navCommunity') },
     { key: 'inventory', icon: <Boxes size={19} />, label: t('tabInventory') },
     { key: 'shared', icon: <Share2 size={19} />, label: t('navShared') },
+    { key: 'timeline', icon: <Newspaper size={19} />, label: t('navTimeline') },
   ];
   const secondary = [
     { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },

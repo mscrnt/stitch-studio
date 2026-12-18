@@ -74,6 +74,8 @@ def forget_sign_ins(conn) -> None:
         conn.execute("UPDATE invitations SET grant_sha256=NULL, closed_at=?, closed_as='restored' WHERE closed_at IS NULL", (datetime.utcnow().isoformat(),))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mail_grants'").fetchone():   # since version 10
         conn.execute("DELETE FROM mail_grants")
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_uploads'").fetchone():   # since version 12: not a post yet
+        conn.execute("DELETE FROM social_uploads")
 
 
 def references(conn) -> dict[str, str]:
@@ -84,6 +86,10 @@ def references(conn) -> dict[str, str]:
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_photos'").fetchone():   # a backup from before there were any
         for [sha] in conn.execute("SELECT sha256 FROM project_photos UNION SELECT thumb_sha256 FROM project_photos"):
+            needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_media'").fetchone():   # since version 12
+        for [sha] in conn.execute("SELECT sha256 FROM social_media UNION SELECT thumb_sha256 FROM social_media "
+                                  "UNION SELECT avatar_sha256 FROM social_profiles WHERE avatar_sha256 IS NOT NULL"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]

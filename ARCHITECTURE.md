@@ -819,3 +819,53 @@ automatic duplicate clean rebuild and whole mutation/suite matrix on every
 correction; broaden only for a concrete dependency or failure. Keep check batches
 under 20 minutes and report unfinished evidence honestly. Full release gates
 remain required on the final release candidate.
+
+## ADR-023: profiles, publication snapshots and timeline audiences
+
+ST-107B adds opt-in social profiles and photo/text posts without changing private
+resource ownership or the named grants of ST-107A. Upgrade creates no profiles,
+posts or follows for existing users. A sharing name is not consent to a public
+profile. Display names, avatars and biography are chosen explicitly; no login
+name/email or private profile field becomes a public author default. A Public
+post may deliberately show its chosen author identity while the rest of that
+person's profile remains private. Profile and post visibility are separate and
+their effective audiences are explained before publication.
+
+Post audiences are private, selected active people, followers and Public. Public
+anonymous reads additionally need allow_guest_browsing; Community visibility is
+independent and never gates or publishes social content. Guests read only the
+minimal permitted projection and cannot follow, react, comment or publish.
+Require current eligible accounts and one audience policy across feeds, detail,
+profiles, comments/counts and every original/thumbnail/conditional media read.
+Following grants no library, stash or private project access. Default to owner-
+approved follows for follower-only content; if open following is offered it is
+an explicit author choice, never a silent broadening of private content.
+
+Publishing text or a chosen private project photo creates an independently
+referenced, reviewed content snapshot. It does not point readers into the private
+project or attach its notes, source instructions, counters or other photographs.
+Retain only bounded redrawn images without location/comment metadata, using
+existing immutable blobs and asset locks. Source project/photo edits or deletion
+do not rewrite the published snapshot. Withdrawal stops subsequent reads but
+cannot erase bytes a visitor already saved. Dedicated media routes recheck
+audience before bytes or 304; no unrestricted blob address or public offline cache.
+
+Comments are explicitly submitted to the post's current audience. Do not widen
+someone else's comment audience silently when its post is edited: prefer a new
+post without previous interactions for a broader publication, while allowing
+narrowing in place. Define changing selected lists and approved followers
+consistently. Comments remain bounded safe text with author edit/delete; like
+counts are aggregate and unique per person/post, not a public identity list.
+All interactions recheck access and use retry/stale-write semantics. An author
+can remove their own comment after losing view access without thereby gaining
+the hidden post's contents.
+
+Profiles/feed are chronological and opt-in, without a global private-account
+directory. Query visibility before pagination/counts. Personal social exports
+contain that person's chosen profile, posts/media and own interactions, not
+other people's private comments, account fields or source projects. Define
+deletion/disable/profile-off semantics and media reference cleanup in the first
+design update. Preserve managed full backups and older restores separately from
+personal exports. No blanket administrator browse permission is introduced.
+Blocking/reporting/moderation remains ST-107C before social acceptance; keep the
+central policy ready for that later restriction. No public deployment is implied.

@@ -34,7 +34,8 @@ def for_everybody() -> dict:
     """What the pages before the sign-in have to know, and no more than that."""
     with database() as conn:
         mode, mail = read(conn)["registration_mode"], post.ready(conn)
-        return {"registration_mode": mode, "community": guests_see_community(conn), "open_signup": mode == "open" and mail, "recovery": mail}
+        return {"registration_mode": mode, "community": guests_see_community(conn), "social": read(conn)["allow_guest_browsing"],
+                "open_signup": mode == "open" and mail, "recovery": mail}
 
 
 def _shown(conn) -> dict:

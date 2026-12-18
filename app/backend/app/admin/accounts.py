@@ -169,7 +169,9 @@ def _keeps(conn, user_id: str) -> bool:
 
 def delete_user(user_id: str, admin: dict = Depends(require_admin)):
     """Only an account that was turned off first or never let in, and only when no pattern, project, note or stock belongs to it."""
+    from app.core import assets
     from app.recipes import importing, labels
+    from app.social import media as social_media
 
     def check(conn, target):
         if target["disabled_at"] is None and target["admission"] == "active":
@@ -180,10 +182,13 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
     with _change(admin, "account_deleted", user_id, only_check=True, applicant=True) as (conn, target):
         check(conn, target)
     importing.discard_all(user_id)   # nobody else could see or finish their waiting imports
-    with _change(admin, "account_deleted", user_id, applicant=True) as (conn, target):
-        check(conn, target)
-        for table in PERSONAL:
-            conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
-        labels.forget(conn, user_id)
-        conn.execute("DELETE FROM users WHERE id=?", (user_id,))
+    with assets.LIBRARY:   # their posts and pictures go with the account, and the files after it
+        with _change(admin, "account_deleted", user_id, applicant=True) as (conn, target):
+            check(conn, target)
+            gone = social_media.hashes_of_user(conn, user_id)
+            for table in PERSONAL:
+                conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+            labels.forget(conn, user_id)
+            conn.execute("DELETE FROM users WHERE id=?", (user_id,))
+        social_media.discard(gone)
     return {"message": "User deleted"}

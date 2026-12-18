@@ -70,7 +70,7 @@ class MailTests(StorageCase):
                 assert client.get('/api/auth/me').json()['id'] == name
                 assert client.get('/api/auth/email').json() == {'entered': 'Same@Example.com', 'verified': '', 'waiting': None, 'available': False}
             # Open registration was on and has no address for its links, so it says so and lets nobody in.
-            assert TestClient(app).get('/api/access').json() == {'registration_mode': 'open', 'community': False, 'open_signup': False, 'recovery': False}
+            assert TestClient(app).get('/api/access').json() == {'registration_mode': 'open', 'community': False, 'social': False, 'open_signup': False, 'recovery': False}
             answer = TestClient(app).post('/api/access/enroll', json={'email': 'kim@example.com'})
             assert (answer.status_code, answer.json()['detail']['code']) == (409, 'mail_unavailable'), answer.text
             shown = TestClient(app, headers={'X-Session-Token': 'kept'}).get('/api/admin/mail').json()

@@ -9,6 +9,8 @@ export type Mode = typeof MODES[number];
 /** All that the pages before the sign-in are told about the settings. */
 export interface Access {
   registration_mode: Mode; community: boolean;
+  /** Whether guests may read Public posts. */
+  social: boolean;
   /** Whether somebody can make an account with a mailbox now. False in open mode: the server cannot send mail. */
   open_signup: boolean;
   /** Whether a forgotten password can be replaced with a message. */

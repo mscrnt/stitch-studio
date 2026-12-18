@@ -124,7 +124,7 @@ class Admission(Household):
                 for number, mode in enumerate(MODES):
                     shown = self.policy(allow_guest_browsing=guests, community_visible_to_guests=community, registration_mode=mode)
                     self.assertEqual((shown["allow_guest_browsing"], shown["community_visible_to_guests"], shown["effective"]), (guests, community, {"community": guests and community, "mail": False}))
-                    self.assertEqual(self.ok(people["anonymous"].get("/api/access")), {"registration_mode": mode, "community": guests and community, "open_signup": False, "recovery": False})
+                    self.assertEqual(self.ok(people["anonymous"].get("/api/access")), {"registration_mode": mode, "community": guests and community, "social": guests, "open_signup": False, "recovery": False})
                     for who, client in people.items():
                         with self.subTest(guests=guests, community=community, mode=mode, who=who):
                             for path in ("/api/public/community", f"/api/public/community/entries/{RUG}"):
@@ -149,7 +149,7 @@ class Admission(Household):
     def test_everything_is_closed_until_an_administrator_opens_it(self):
         closed = {"allow_guest_browsing": False, "community_visible_to_guests": False, "registration_mode": "invite_only", "revision": 1}
         self.assertEqual(self.ok(self.admin.get("/api/admin/access")), {**closed, "effective": {"community": False, "mail": False}})
-        self.assertEqual(self.ok(TestClient(app).get("/api/access")), {"registration_mode": "invite_only", "community": False, "open_signup": False, "recovery": False})
+        self.assertEqual(self.ok(TestClient(app).get("/api/access")), {"registration_mode": "invite_only", "community": False, "social": False, "open_signup": False, "recovery": False})
         self.refused(self.join(), 403, "registration_closed")
         self.refused(TestClient(app).get("/api/public/community"), 403, "community_not_public")
 

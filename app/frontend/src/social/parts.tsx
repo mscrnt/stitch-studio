@@ -1,0 +1,60 @@
+/** Small pieces that every social page uses: a person's chosen name and picture, a post in a list, its pictures and audience. */
+import { Globe2, Heart, Lock, MessageCircle, UserCheck, Users } from 'lucide-react';
+import { useApp } from '../projects/app.ts';
+import { fill } from '../projects/text.ts';
+import { avatarAddress, mediaAddress, type Audience, type Person, type Picture, type Post } from './api.ts';
+
+export function Avatar({ who, guest = false, size = 36 }: { who: Person; guest?: boolean; size?: number }) {
+  return who.avatar !== null
+    ? <img className="social-avatar" src={avatarAddress(who, guest)} alt="" width={size} height={size} />
+    : <span className="social-avatar social-avatar--letter" style={{ width: size, height: size }} aria-hidden="true">{who.name.slice(0, 1).toUpperCase()}</span>;
+}
+
+const ICONS = { private: Lock, selected: UserCheck, followers: Users, public: Globe2 };
+
+/** Who can see a post, in the words of whoever looks at it. */
+export function AudienceBadge({ audience }: { audience: Audience }) {
+  const { t } = useApp();
+  const Icon = ICONS[audience];
+  return <span className={`social-audience social-audience--${audience}`} data-audience={audience}><Icon size={14} aria-hidden="true" /> {t(`socialAudience_${audience}`)}</span>;
+}
+
+export function when(value: string, language: string): string {
+  try { return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); } catch { return value.slice(0, 16); }
+}
+
+export function Pictures({ media, guest = false, full = false }: { media: Picture[]; guest?: boolean; full?: boolean }) {
+  if (!media.length) return null;
+  return (
+    <div className={`social-pictures social-pictures--${Math.min(media.length, 4)}${full ? ' social-pictures--full' : ''}`}>
+      {media.map(picture => (
+        <img key={picture.id} src={mediaAddress(picture.id, full ? 'full' : 'small', guest)} alt={picture.alt} loading="lazy"
+          width={picture.width} height={picture.height} data-media={picture.id} />
+      ))}
+    </div>
+  );
+}
+
+/** One post in a list. Opening it shows its comments. */
+export function PostCard({ post, guest = false, onOpen, onPerson }: { post: Post; guest?: boolean; onOpen: () => void; onPerson?: () => void }) {
+  const { t, language } = useApp();
+  return (
+    <article className="social-post" data-post={post.id} data-state={post.state ?? 'published'}>
+      <header className="social-post-head">
+        <button type="button" className="social-who" onClick={onPerson} disabled={!onPerson} data-person={post.author.id}>
+          <Avatar who={post.author} guest={guest} /> <strong>{post.author.name}</strong>
+        </button>
+        <span className="social-meta">{when(post.created_at, language)} · <AudienceBadge audience={post.audience} />
+          {post.edited_at && <> · <span data-edited>{t('socialEdited')}</span></>}
+          {post.state === 'withdrawn' && <> · <span className="project-badge" data-withdrawn>{t('socialWithdrawn')}</span></>}</span>
+      </header>
+      {post.body && <p className="social-body">{post.body}</p>}
+      <Pictures media={post.media} guest={guest} />
+      <footer className="social-post-foot">
+        <span aria-label={fill(t('socialLikesCount'), { count: post.likes })}><Heart size={16} aria-hidden="true" fill={post.liked ? 'currentColor' : 'none'} /> {post.likes}</span>
+        <span aria-label={fill(t('socialCommentsCount'), { count: post.comments })}><MessageCircle size={16} aria-hidden="true" /> {post.comments}</span>
+        <button type="button" className="project-button" onClick={onOpen} data-open={post.id}>{t('socialOpen')}</button>
+      </footer>
+    </article>
+  );
+}

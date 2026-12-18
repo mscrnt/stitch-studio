@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import GuestPage from '../access/GuestPage.tsx';
+import GuestTimeline, { guestTarget } from '../social/GuestTimeline.tsx';
 import Join, { CodeCard, WaitingCard, standing, type Applicant } from '../access/Join.tsx';
 import { access, type Access } from '../access/api.ts';
 import { invited } from '../access/invite.ts';
@@ -21,7 +22,7 @@ import { useApp } from '../projects/app.ts';
 import '../household/household.css';
 import './LoginPage.css';
 
-type Step = 'password' | 'code' | 'change' | 'forgot' | 'join' | 'enroll' | 'link' | 'invitation' | 'waiting' | 'guest';
+type Step = 'password' | 'code' | 'change' | 'forgot' | 'join' | 'enroll' | 'link' | 'invitation' | 'waiting' | 'guest' | 'social';
 /** The address of the page for guests, for a link or a bookmark. */
 const GUESTS = '#community';
 const markAddress = (hash: string) => window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + hash);
@@ -68,6 +69,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
       if (!current) return;
       setOffered(found);
       if (!overlay && window.location.hash === GUESTS) setStep(before => (before === 'password' ? 'guest' : before));
+      if (!overlay && found.social && guestTarget(window.location.hash)) setStep(before => (before === 'password' ? 'social' : before));
     }, () => undefined);   // signing in works all the same
     void look();
     window.addEventListener('online', look);
@@ -79,7 +81,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   useEffect(() => { if (fromMail && !overlay && purposeOf(fromMail) !== 'address') { mailed.set({ code: '' }); setLink(fromMail); setNote(''); setStep('link'); } }, [fromMail, overlay]);
 
   const go = (next: Step) => { setStep(next); setError(''); setCode(''); };
-  const leave = () => { setInvitation(''); setLink(''); setApplicant(null); if (window.location.hash === GUESTS) markAddress(''); go('password'); };
+  const leave = () => { setInvitation(''); setLink(''); setApplicant(null); if (window.location.hash === GUESTS || guestTarget(window.location.hash)) markAddress(''); go('password'); };
   const run = async (event: FormEvent, work: () => Promise<void>) => {
     event.preventDefault();
     if (busy) return;
@@ -122,6 +124,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   const problem = error && <p className="login-error" role="alert">{error}</p>;
 
   if (step === 'guest') return <GuestPage onSignIn={leave} />;
+  if (step === 'social') return <GuestTimeline onSignIn={leave} />;
   if (step === 'invitation') return <CodeCard onCode={text => invited.set({ code: text })} onBack={leave} />;
   if (step === 'join') return (
     <Join key={invitation} code={invitation} onEntered={enter} onBack={leave}
@@ -194,6 +197,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
           {offered.registration_mode === 'invite_only' && <p>{t('joinInviteOnly')}</p>}
           {!offered.open_signup && <button type="button" data-invitation onClick={() => go('invitation')}>{t('joinHaveInvitation')}</button>}
           {offered.community && <button type="button" data-guest onClick={() => { markAddress(GUESTS); go('guest'); }}>{t('communityBrowse')}</button>}
+          {offered.social && <button type="button" data-guest-social onClick={() => { markAddress('#timeline'); go('social'); }}>{t('socialBrowse')}</button>}
         </div>
       )}
     </SignInCard>

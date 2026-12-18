@@ -13,6 +13,8 @@ import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import SharedPage from './sharing/SharedPage.tsx';
+import TimelinePage from './social/TimelinePage.tsx';
+import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog } from './mail/EmailPanel.tsx';
 import { mailed, purposeOf } from './mail/link.ts';
@@ -277,6 +279,9 @@ function AppInner() {
     persistAppLocation({ activeView: 'inventory' });
   };
 
+  // A link to a post or a person opens it on the timeline, also for somebody who is signed in.
+  useEffect(() => { if (user && guestTarget(window.location.hash)) navigateApp('timeline'); }, [user]);
+
   useEffect(() => {
     if (!user || resumeCheckedRef.current) return;
     resumeCheckedRef.current = true;
@@ -484,6 +489,7 @@ function AppInner() {
 
         {activeView === 'community' && <CommunityPage onOpenRecipe={openRecipe} />}
         {activeView === 'shared' && <SharedPage onOpenRecipe={openRecipe} onSettings={() => navigateApp('settings')} />}
+        {activeView === 'timeline' && <TimelinePage onSettings={() => navigateApp('settings')} />}
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (

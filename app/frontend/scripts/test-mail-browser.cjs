@@ -213,7 +213,7 @@ async function before() {
     assert.equal(await visitor.locator('[data-enroll], [data-join]').count(), 0);
     await measured(visitor, 'signing in without mail');
     await shot(visitor, '02-no-signup');
-    assert.deepEqual(await api(visitor, 'GET', '/api/access'), { registration_mode: 'open', community: false, open_signup: false, recovery: false });
+    assert.deepEqual(await api(visitor, 'GET', '/api/access'), { registration_mode: 'open', community: false, social: false, open_signup: false, recovery: false });
     assert.deepEqual(await answer(visitor, 'POST', '/api/access/enroll', { email: address('early'), language: 'en' }), [409, 'mail_unavailable']);
     assert.deepEqual(await answer(visitor, 'POST', '/api/access/register', person('early')), [409, 'email_proof_needed']);
     await button(visitor, 'Forgot your password?').click();
