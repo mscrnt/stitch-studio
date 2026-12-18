@@ -19,9 +19,11 @@ from app.inventory import stock
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier, _text
+from app.publishing import rights
 from app.sharing import access, copies, names
 
-SHARE = {"kind", "id", "recipient", "fields", "rights", "basis", "statement"}
+SHARE = {"kind", "id", "recipient", "fields", "rights", "basis", "statement", "public_credit", "public_conditions"}
+CREDIT, CONDITIONS = 300, 2000
 BASES = ("unknown", "own_work", "permitted")
 
 
@@ -31,17 +33,27 @@ def _owner(conn, user: dict) -> None:
 
 
 def _rights(conn, recipe_id: str, body: dict) -> tuple[str, str, dict]:
-    """basis, statement and rights. A Community copy and a shared copy bring their own terms; nothing widens them."""
+    """basis, statement and rights. A Community copy, a shared copy and a remix bring their own terms; nothing widens them.
+    Publishing on Community is a right of its own, given only together with remixing and a public credit."""
     asked = body.get("rights") or {}
     if not isinstance(asked, dict) or set(asked) - set(access.RIGHTS) or any(not isinstance(value, bool) for value in asked.values()):
-        fail(400, "invalid_request", "rights: copy, derive and republish, each true or false")
+        fail(400, "invalid_request", "rights: copy, derive, republish and publish, each true or false")
     statement = _text(body.get("statement", ""), "statement", 1000).strip()
+    credit = _text(body.get("public_credit", ""), "public_credit", CREDIT).strip()
+    if asked.get("publish") and not asked.get("derive"):
+        fail(400, "share_publish_needs_derive", "Publishing on Community is for remixes: allow remixing too")
+    if asked.get("publish") and not credit:
+        fail(400, "share_public_credit_needed", "Say how you are to be credited on Community")
+    conditions = _text(body.get("public_conditions", ""), "public_conditions", CONDITIONS).strip()
     if adoption.provenance(conn, recipe_id):
         basis, allowed, statement = "community", {"copy"}, ""
     elif held := copies.provenance(conn, recipe_id):
         if not held["rights"]["republish"]:
             fail(409, "share_not_permitted", "This pattern was shared with you without the right to pass it on")
-        basis, allowed, statement = "shared_copy", {right for right in access.RIGHTS if held["rights"][right]}, ""
+        basis, allowed, statement = "shared_copy", {right for right in access.RIGHTS if held["rights"].get(right)}, ""
+    elif remix := rights.remix_of(conn, recipe_id):
+        # A remix passes on at most what its sources allowed; who made what is in its lineage, not in a statement.
+        basis, allowed, statement = "permitted", {right for right in access.RIGHTS if remix["rights"].get(right)}, ""
     else:
         basis = body.get("basis", "unknown")
         if basis not in BASES:
@@ -54,7 +66,14 @@ def _rights(conn, recipe_id: str, body: dict) -> tuple[str, str, dict]:
         fail(409, "share_basis_fixed", "Where this pattern comes from decides its terms", basis=basis)
     if wider := sorted(right for right, wanted in asked.items() if wanted and right not in allowed):
         fail(409, "rights_not_allowed", "These rights cannot be given for this pattern", rights=wider)
-    return basis, statement, {right: bool(asked.get(right)) for right in access.RIGHTS}
+    given = {right: bool(asked.get(right)) for right in access.RIGHTS}
+    if given["publish"]:
+        # What the owner states about where they have it from is theirs and stays private. The conditions of that permission
+        # that must go with a published remix are said separately, for Community to show; with a statement, they are needed.
+        if statement and not conditions:
+            fail(400, "share_public_conditions_needed", "Say which conditions of your permission must go with a published remix")
+        given.update(scope=access.SCOPE, public_credit=credit, **({"public_conditions": conditions} if conditions else {}))
+    return basis, statement, given
 
 
 def _fields_of(body: dict) -> list[str]:
@@ -77,10 +96,14 @@ def _prepare(conn, body: dict, user: dict, kind: str, resource: str, recipient_i
     if "fields" in body:
         fail(400, "invalid_request", "A pattern has rights, not fields")
     visibility.require_confirmed(conn, [resource], user)
-    basis, statement, rights = _rights(conn, resource, body)
+    basis, statement, given = _rights(conn, resource, body)
     revision = revisions.record(conn, revisions.read_source(conn, resource), user_id=user["id"])
-    share.update(recipe_id=resource, revision_id=revision, basis=basis, statement=statement, rights_json=json.dumps(rights, sort_keys=True),
-                 inherited_json=json.dumps(copies.inherited(conn, resource, basis), ensure_ascii=False, sort_keys=True))
+    remix = rights.remix_of(conn, resource)
+    came = {"remix": rights.lineage_for_others(remix["lineage"])} if remix else copies.inherited(conn, resource, basis)
+    if given["publish"]:   # shown in the preview the owner confirms: exactly this is what Community may show of it
+        given["public_reference"] = rights.public_reference(conn, revision, given.pop("public_conditions", ""))
+    share.update(recipe_id=resource, revision_id=revision, basis=basis, statement=statement, rights_json=json.dumps(given, sort_keys=True),
+                 inherited_json=json.dumps(came, ensure_ascii=False, sort_keys=True))
     return {"share": share, "expected": revision}
 
 
@@ -115,8 +138,14 @@ def _asked(purpose: str, target: str, kind: str, resource: str, body: dict) -> s
     canonical = {"purpose": purpose, "target": target, "kind": kind, "id": resource,
                  "recipient": str(body.get("recipient", "")).strip().lower() if purpose == "create" else None,
                  "fields": sorted({str(field) for field in fields}) if isinstance(fields, list) else repr(fields),
-                 "rights": {right: rights.get(right) is True for right in access.RIGHTS} if isinstance(rights, dict) else repr(rights),
+                 # Publishing came later: a request without it hashes as it always did.
+                 "rights": {right: rights.get(right) is True for right in access.RIGHTS if right != "publish" or "publish" in rights}
+                 if isinstance(rights, dict) else repr(rights),
                  "basis": body.get("basis"), "statement": statement.strip() if isinstance(statement, str) else repr(statement), "expect": body.get("expect")}
+    if "public_credit" in body:
+        canonical["public_credit"] = str(body["public_credit"]).strip()
+    if "public_conditions" in body:   # came later: a request without it hashes as it always did
+        canonical["public_conditions"] = str(body["public_conditions"]).strip()
     return hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False, default=repr).encode("utf-8")).hexdigest()
 
 
@@ -163,7 +192,7 @@ def share(body: dict = Body(...), current_user: dict = Depends(get_current_user)
 
 def replace(share_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body as for share(), without kind, id and recipient: the same thing to the same person, shown as now chosen."""
-    _fields(body, {"operation_id", "expect", "fields", "rights", "basis", "statement"})
+    _fields(body, {"operation_id", "expect", "fields", "rights", "basis", "statement", "public_credit", "public_conditions"})
     operation = _identifier(body.get("operation_id"), "operation_id")
     with database() as conn:
         old = _own(conn, share_id, current_user)

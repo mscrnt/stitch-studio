@@ -33,7 +33,7 @@ ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|he
 ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours"),
              ("DELETE", "/api/social/uploads/{upload_id}"), ("DELETE", "/api/social/posts/{post_id}"), ("DELETE", "/api/social/comments/{comment_id}"),
              ("DELETE", "/api/social/blocks/{handle}")}
-NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0"}
+NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0", "number": "1"}
 # Posts, profiles, blocks and reports are made to be seen by others, or are nobody's belongings: they have rules of their own,
 # in social_scenarios.py and moderation_scenarios.py. Here nobody has any, so asking with somebody's ids must answer as for nobody's.
 SOCIAL_IDS = ("upload_id", "post_id", "comment_id", "media_id", "public_id", "request_id", "report_id", "hold_id", "handle")
@@ -90,6 +90,11 @@ class Privacy(Household):
             ok(client.post(f"{base}/records", json={"op_id": new_id(), "kind": kind, "id": record, "base_version": 0, "set": values}))
         own["waiting"] = ok(client.post("/api/import/text", json={"text": f"{word} import", "title": f"{word} import", "format": "plain"}))["recipe_id"]
         own["copy"] = ok(client.post("/api/community/adoptions", json={"operation_id": new_id(), "entry_id": "stitch-studio/granny-square", "version": 1}))["recipe_id"]
+        # A pattern offered to Community and waiting for review: only its contributor and administrators see it.
+        offer = {"recipe": own["recipe_id"], "basis": "own_work", "credit": f"{word} credit", "summary": f"{word} summary", "craft": "crochet", "language": "en",
+                 "terms_name": f"{word} terms", "terms": f"{word} terms text", "others_may": {"remix": False, "publish": False}}
+        own["submission_id"] = ok(client.post("/api/publishing/submissions", json={**offer, "op_id": new_id(), "confirm": True,
+                                                                                    "expect": ok(client.post("/api/publishing/preview", json=offer))["expect"]}))["submission"]["id"]
         own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id", *SOCIAL_IDS)}
         ok(client.put("/api/social/me", json={"version": 0, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
         # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
@@ -124,6 +129,11 @@ class Privacy(Household):
         file, files = {"files": {"file": PNG}}, {"files": [("files", PNG)]}
         recipe, project, lot, yarn = "/api/recipes/{recipe_id}", "/api/projects/{project_id}", "/api/inventory/{item_id}", "/api/yarns/{yarn_id}"
         known = {
+            ("POST", "/api/publishing/submissions/{submission_id}/resubmit"): {"json": {
+                "op_id": new_id(), "version": 1, "expect": "x", "confirm": True, "recipe": "x", "credit": "x", "summary": "x", "craft": "crochet", "language": "en",
+                "terms_name": "x", "terms": "x"}},
+            ("POST", "/api/publishing/submissions/{submission_id}/withdraw"): {"json": {"version": 1}},
+            ("POST", "/api/publishing/entries/withdraw/{entry_id:path}"): {"json": {"confirm": True}},
             ("PUT", recipe): {"data": {"title": "x"}}, ("POST", f"{recipe}/add-images"): files, ("PUT", f"{recipe}/text-version"): {"json": {"content_markdown": "x"}},
             ("PUT", recipe + "/charts/{chart_id}"): {"json": {"cells": [["x"]]}},
             ("POST", f"{recipe}/feedback"): {"json": {"session_id": "x", "rating_recipe": 5, "rating_difficulty": 5, "rating_result": 5}},

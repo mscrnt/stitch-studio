@@ -74,6 +74,27 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
   Database version 13. Your social export has your blocks and reports.
 - `scripts/smoke_compose.py --suite moderation`.
 
+### Remixes and offering your own patterns to Community
+
+- **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms
+  allow it. Everything it came from is credited, with each step's terms in full, in the app and in every export, and the source never changes.
+  The six starters allow remixes and publishing them, exactly as they came with the app; a changed version of a starter does not.
+- **Sharing** has a new right, **Publish remixes on Community**, with the credit to show there. Its preview also shows the title, designer and
+  source that Community may show with a published remix, and nothing else of the shared pattern goes public. What you state about your
+  permission stays private; if you state one, you also say which of its conditions must go with a published remix, and Community shows
+  exactly those with every later remix. A source address that works only
+  inside your own network cannot be shown, so that right is refused for it. Shares and copies from before never have it: **Pass it on** still
+  means passing on privately.
+- **Offer to Community** sends exactly what you see in its preview, after you confirm it, to the administrators. They approve it as it is,
+  ask for changes with a note, or reject it. Nothing is published before that, and approval does not mark it as tested. An update to your
+  Community pattern is approved only if the pattern is still as you saw it when you sent it: once you withdraw it, only something you send
+  afterwards offers it again.
+- **My submissions** under Community shows what you sent, what reviewers said, and lets you send again, withdraw, forget or download it. Only you
+  and administrators see it. What was not published is forgotten 90 days after it closed, or at once if you ask. You can withdraw your own
+  Community pattern at any time; copies people made stay theirs.
+- Community patterns can now be a PDF or pictures as well as text, for members and, where guests may look, for guests.
+- `scripts/smoke_compose.py --suite publishing`.
+
 ### Guests and new members
 
 - **Settings → Guests and registration**, for administrators: new members by invitation only (as before, and at first), after approval, or open to

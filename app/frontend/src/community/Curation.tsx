@@ -129,13 +129,14 @@ function EntryDialog({ id, title, onChanged, onEdit, onClose }: { id: string; ti
     <FormDialog title={entry?.title ?? title} action={t('communityPublish')} t={t} wide busy={busy} error={online ? error : t('communityNeedsConnection')}
       onSubmit={waits ? () => void change('publish') : undefined} onClose={onClose}
       footer={entry && <>
-        <button type="button" className="project-button" disabled={busy || !online} onClick={() => onEdit(entry)}><Pencil size={16} /> {t('communityEdit')}</button>
-        <button type="button" className="project-button" data-archive disabled={busy || !online} onClick={() => void change(entry.state === 'archived' ? 'restore' : 'archive')}>
-          {entry.state === 'archived' ? <ArchiveRestore size={16} /> : <Archive size={16} />} {t(entry.state === 'archived' ? 'communityRestore' : 'communityArchive')}</button>
+        {!entry.contributed && <button type="button" className="project-button" disabled={busy || !online} onClick={() => onEdit(entry)}><Pencil size={16} /> {t('communityEdit')}</button>}
+        {!(entry.author_withdrawn && entry.state === 'archived') && <button type="button" className="project-button" data-archive disabled={busy || !online} onClick={() => void change(entry.state === 'archived' ? 'restore' : 'archive')}>
+          {entry.state === 'archived' ? <ArchiveRestore size={16} /> : <Archive size={16} />} {t(entry.state === 'archived' ? 'communityRestore' : 'communityArchive')}</button>}
       </>}>
       {!entry && !error && <p role="status">{t('loading')}</p>}
       {entry && <>
         <p className="project-note" role="status"><State entry={entry} /></p>
+        {entry.contributed && <p className="project-hint" data-contributed>{t(entry.author_withdrawn ? 'communityAuthorWithdrawn' : 'communityContributed')}</p>}
         <Pattern entry={entry} />
         <details className="iw-details">
           <summary>{t('historyVersions')}</summary>

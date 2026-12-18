@@ -3,6 +3,7 @@ import { ApiError, isOver, isUnreachable, request } from '../projects/api.ts';
 import { fill, type Translate } from '../projects/text.ts';
 import type { TextFormat } from '../projects/types.ts';
 import type { Details } from '../library/api.ts';
+import type { LineageStep, SnapshotFile } from '../publishing/api.ts';
 
 export const CRAFTS = ['crochet', 'knitting', 'other'] as const;
 export const LANGUAGES = ['en', 'no', 'de', 'fr', 'es', 'hu'] as const;
@@ -12,14 +13,20 @@ export interface Mine { recipe_id: string; version: number }
 export interface Facts {
   id: string; version: number; title: string; summary: string; craft: typeof CRAFTS[number]; language: string; attribution: string; terms_name: string;
   tested: boolean; difficulty: string; terminology: string;
+  /** Since version 14: a version is words, or a PDF, or pictures; whether it is a remix, and what it allows. */
+  instructions?: 'text' | 'pdf' | 'images'; remix_of?: boolean; allows?: { remix: boolean; publish: boolean };
 }
 export interface Entry extends Facts { mine: Mine | null }
-export interface Full { content: string; format: TextFormat; details: Details; permission: string; terms: string }
-export type Preview = Entry & Full;
+/** A member's look also says whether a member contributed it. */
+export type Contributed = { contributed?: boolean };
+export interface Full { content: string; format: TextFormat; details: Details; permission: string; terms: string; lineage?: LineageStep[]; files?: SnapshotFile[] }
+export type Preview = Entry & Full & Contributed;
 
 /** An entry as administrators see it, with its newest version. */
 export interface Managed extends Facts {
   origin: 'shipped' | 'curated'; state: 'draft' | 'published' | 'archived'; revision: number; published_version: number | null; updated_at: string;
+  /** Sent by a member and approved: it changes only when they send an update. */
+  contributed?: boolean; author_withdrawn?: boolean;
 }
 export type ManagedFull = Managed & Full & { versions: { number: number; seed_version: number | null; title: string; created_at: string; created_by: string }[] };
 export interface Written {

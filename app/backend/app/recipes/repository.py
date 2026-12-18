@@ -99,6 +99,13 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
     from app.sharing import copies
 
     recipe["shared_copy"] = copies.provenance(conn, recipe_id)
+    from app.projects import revisions
+    from app.publishing import remixes, rights
+
+    if recipe["shared_copy"]:
+        recipe["shared_copy"]["earlier"] = rights.readable(recipe["shared_copy"]["earlier"])
+
+    recipe["remix"] = remixes.provenance(conn, recipe_id) if revisions.publishing(conn) else None
     recipe["details"] = details.read(conn, recipe_id)
     recipe["text_state"] = texts.state(conn, recipe_id)
     recipe["favorite"] = bool(current_user and conn.execute(

@@ -35,10 +35,12 @@ def purge(conn, report_ids: list[str]) -> list[str]:
 
 
 def expire() -> int:
-    """Purge every closed report whose time is up."""
+    """Purge every closed report whose time is up; and every closed Community submission (app/publishing/submissions.py),
+    which keeps what was sent for the same 90 days."""
     with assets.LIBRARY:
         with database(write=True) as conn:
             due = [row[0] for row in conn.execute("SELECT id FROM reports WHERE state='closed' AND purged_at IS NULL AND purge_after <= ?", (now(),))]
             hashes = purge(conn, due)
         media.discard(hashes)
-    return len(due)
+    from app.publishing import submissions   # it reads reports' administrators; imported late to keep the two apart
+    return len(due) + submissions.expire()

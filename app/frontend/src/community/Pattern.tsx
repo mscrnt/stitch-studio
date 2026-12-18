@@ -1,10 +1,11 @@
 /** A catalog pattern to read before deciding, and where a copy came from. */
-import { ShieldCheck, TriangleAlert, UserRound } from 'lucide-react';
+import { FileText, GitFork, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import PatternText from '../library/PatternText.tsx';
 import { DetailsList } from '../library/DetailsFields.tsx';
 import { getLanguageLocale } from '../utils/translations.js';
+import Lineage from '../publishing/Lineage.tsx';
 import type { Facts, Full } from './api.ts';
 import './community.css';
 
@@ -24,6 +25,7 @@ export function Badges({ entry }: { entry: Shown }) {
       {entry.difficulty && <span className="project-badge">{t(`difficulty_${entry.difficulty}`)}</span>}
       <span className="project-badge">{languageName(entry.language, language)}</span>
       {entry.terminology && <span className="project-badge">{t(`terminology_${entry.terminology}`)}</span>}
+      {entry.remix_of && <span className="project-badge" data-remix-badge><GitFork size={13} aria-hidden="true" /> {t('lineageKind_remix')}</span>}
     </span>
   );
 }
@@ -39,7 +41,8 @@ function Terms({ name, terms, permission }: { name: string; terms: string; permi
   );
 }
 
-export default function Pattern({ entry }: { entry: Shown & Full }) {
+/** `file`: where each file of a PDF or picture version is read; without it, only their names. */
+export default function Pattern({ entry, file }: { entry: Shown & Full; file?: (position: number) => string }) {
   const { t, language } = useApp();
   const facts: [string, string][] = [
     [t('communityCraft'), t(`craft_${entry.craft}`)], [t('communityLanguage'), languageName(entry.language, language)],
@@ -59,7 +62,19 @@ export default function Pattern({ entry }: { entry: Shown & Full }) {
       <dl className="lot-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       <DetailsList value={details} />
       <Terms name={entry.terms_name} terms={entry.terms} permission={entry.permission} />
-      <div className="community-text" lang={entry.language}><PatternText content={entry.content} format={entry.format} prefix="community" below={2} /></div>
+      {entry.lineage && entry.lineage.length > 0 && <Lineage steps={entry.lineage} />}
+      {entry.allows && <p className="project-hint" data-allows>{t(entry.allows.remix ? (entry.allows.publish ? 'communityAllowsPublish' : 'communityAllowsRemix') : 'communityAllowsNothing')}</p>}
+      {(entry.instructions ?? 'text') === 'text' ? (
+        <div className="community-text" lang={entry.language}><PatternText content={entry.content} format={entry.format} prefix="community" below={2} /></div>
+      ) : (
+        <div className="publish-files" data-community-files={entry.instructions}>
+          {(entry.files ?? []).map(item => item.role === 'pdf' ? (
+            file ? <p key={item.position}><a className="project-button" href={file(item.position)} target="_blank" rel="noopener noreferrer"><FileText size={16} aria-hidden="true" /> {t('shareOpenPdf')}</a></p>
+              : <p key={item.position} className="project-hint">{fill(t('shareFilePdf'), { name: item.filename })}</p>
+          ) : file ? <img key={item.position} src={file(item.position)} alt={fill(t('sharePageAlt'), { number: item.position + 1, title: entry.title })} loading="lazy" />
+            : <p key={item.position} className="project-hint">{item.filename}</p>)}
+        </div>
+      )}
     </>
   );
 }

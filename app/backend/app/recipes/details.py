@@ -9,6 +9,8 @@ LIMITS = {"source_name": 200, "source_url": outbound.LONGEST_URL, "designer": 20
           "gauge": 500, "hook_sizes": 200, "dimensions": 500, "terminology": 2}
 DIFFICULTIES = ("", "beginner", "easy", "intermediate", "advanced")
 TERMINOLOGIES = ("", "us", "uk")
+# Names that only mean something inside one network (RFC 6761, 6762, 8375 and common intranet use).
+PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".intranet", ".lan", ".home", ".corp", ".private", ".arpa", ".invalid", ".test")
 
 
 def check(data) -> dict:
@@ -28,6 +30,19 @@ def check(data) -> dict:
         except outbound.OutboundError:
             fail(400, "invalid_details", "The source address is not a web address")
     return values
+
+
+def public_address(text: str) -> bool:
+    """A source address anybody may follow: http(s), no credentials, a public IP address or a name on the internet. Not a
+    computer of one's own network. Nothing is looked up."""
+    try:
+        host = outbound.web_address(text).host.rstrip(".").lower()
+    except outbound.OutboundError:
+        return False
+    try:
+        return outbound.is_public(host)
+    except ValueError:   # a name, not an address
+        return "." in host and host != "localhost" and not host.endswith(PRIVATE_SUFFIXES)
 
 
 def read(conn, recipe_id: str) -> dict:

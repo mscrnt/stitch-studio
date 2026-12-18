@@ -62,6 +62,11 @@ def _asset(role: str, position: int, path: Path, data: bytes | None = None) -> d
             "media_type": MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")}
 
 
+def publishing(conn) -> bool:
+    """False only for a database from before v0014 (remixes and Community submissions)."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='remix_requests'").fetchone() is not None
+
+
 def _knows_text(conn) -> bool:
     """False only while a database from before v0004 is being upgraded: v0001 takes snapshots with this code too."""
     return any(row["name"] == "facts_json" for row in conn.execute("PRAGMA table_info(pattern_revisions)"))
@@ -213,6 +218,10 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     # Shares of it end, and a copy that was made from a share can be asked for again.
     conn.execute("UPDATE shares SET state='ended', ended_by='source', ended_at=? WHERE recipe_id=? AND state='active'", (now(), recipe_id))
     conn.execute("UPDATE share_requests SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+    if publishing(conn):
+        # A deleted remix is not made again by an old request. What was sent for review stays as it was sent.
+        conn.execute("UPDATE remix_requests SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
+        conn.execute("UPDATE community_submissions SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     for table in PATTERN_TABLES:
         conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
     for table in PERSONAL_TABLES:
@@ -246,7 +255,9 @@ def discard_unused(conn, hashes: list[str]) -> None:
                             "WHERE sha256=? UNION SELECT 1 FROM project_photos WHERE thumb_sha256=? "
                             "UNION SELECT 1 FROM social_media WHERE sha256=? UNION SELECT 1 FROM social_media WHERE thumb_sha256=? "
                             "UNION SELECT 1 FROM social_uploads WHERE sha256=? UNION SELECT 1 FROM social_uploads WHERE thumb_sha256=? "
-                            "UNION SELECT 1 FROM social_profiles WHERE avatar_sha256=? UNION SELECT 1 FROM report_media WHERE sha256=?", (sha256,) * 11).fetchone():
+                            "UNION SELECT 1 FROM social_profiles WHERE avatar_sha256=? UNION SELECT 1 FROM report_media WHERE sha256=?", (sha256,) * 11).fetchone() \
+                and not (publishing(conn) and conn.execute("SELECT 1 FROM submission_media WHERE sha256=? UNION SELECT 1 FROM community_version_media "
+                                                            "WHERE sha256=?", (sha256, sha256)).fetchone()):
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
     conn.commit()

@@ -929,3 +929,76 @@ Limits, purge triggers, stale/retry semantics and deletion/export projections
 must be concrete in the first implementation design update. Every new API and
 screen must obey the existing account/visit/library boundaries. No new public
 deployment or external notification service is part of this slice.
+
+## ADR-025: permission-bound remixes and reviewed Community publication
+
+ST-112 implements ADR-017 after the completed sharing/social slices. A remix is
+an independent private library pattern made from an accessible exact version,
+with ordinary immutable revisions and project pins. Its immutable provenance
+records the parent version/content identity, complete earlier credit and terms,
+the creator's explicitly chosen credit and change notes. Editing or removing a
+source cannot rewrite a fork. Ordinary edits never erase that provenance or
+restore permissions the source did not grant. A remix is not automatically
+tested merely because its parent was tested or a curator approved publication.
+
+View, ordinary copying, derivative creation and redistribution are distinct
+recorded permissions. Do not infer rights from a title, attribution, format,
+model conversion, license-name string or a library import. Centralize effective
+rights across Community, direct shares, existing permitted copies and remix
+lineage; new grants cannot widen inherited restrictions. Old shared "Pass it on"
+choices did not explicitly explain public Community publication. Preserve their
+existing onward-sharing meaning but require fresh explicit public-publication
+scope or already recorded applicable public terms before a Community submission.
+New permission UI must explain Community visitors and retain the exact asserted
+scope/version. Unknown terms need a recorded authorized decision; no automatic
+license interpreter is introduced. The six shipped starters' exact unchanged
+instructions and bundled terms can receive trusted structured permissions;
+do not assign those rights to a similarly named or modified curated version.
+
+Community submission is a separate explicit owner action. The person previews
+an exact selected revision, instructions/files, chosen author/credit, terms and
+lineage, language/terminology and effective member/guest audience. A server-built
+immutable snapshot is private to its contributor and eligible curators. It
+never includes a private project, inventory, annotations, unrelated originals
+or account identity by default. Support the existing PDF/image/text/Markdown
+pattern forms through the existing revision/blob and Community entry/version
+services, with dedicated audience-checked media routes. Do not replace a PDF or
+image submission with a title or summary while claiming its instructions were
+published. Public lineage uses authorized public references and chosen credit,
+never private share/library/account IDs or a private author profile. If required
+credit cannot be presented with permission, keep the fork private and explain.
+
+Submission states are pending, changes requested, rejected, withdrawn and
+approved. Resubmission is an explicit new immutable review snapshot. Approval
+rechecks current curator role, submitter eligibility, submission/version and
+the applicable publication authority inside the transaction, and publishes only
+the reviewed snapshot. Source edits after submission cannot change those bytes;
+an ended original grant cannot authorize new copying or fresh live-source access.
+Existing lawful independent copies keep their recorded terms. An independent
+remix publishes as its own stable Community entry; updates to an entry require
+that entry's authorized contributor and a fresh approved version. Preserve all
+existing entry IDs, version hashes, adoptions, shares and project pins on upgrade.
+
+Pending submissions can be withdrawn; account deletion withdraws their pending
+reviews. Disabled or unadmitted contributors cannot have pending work approved.
+After approval the catalog version and its evidence are independent of private
+files and account existence, and chosen attribution stays with permitted copies.
+The contributor can stop their accepted entry being offered on this server;
+that archives the publication and its media for new readers/adoptions without
+erasing existing independent copies or revoking their recorded terms. Restoring
+an author-withdrawn publication requires fresh contributor consent. Administrators
+can archive inappropriate published entries without opening unrelated private
+patterns. Preserve normal server guest/Community flags, mutual block boundaries
+for live private sources and the existing moderation holds. A separate curator
+review exception opens only an explicitly submitted snapshot.
+
+Closed unpublished submission content/reasons are retained for 90 days, or
+purged sooner on the contributor's deletion request, then reduced to minimal
+operation/outcome tombstones so retries cannot recreate them. Approved catalog
+versions and required attribution persist as catalog records; source/account
+deletion never creates a hidden route into newer private data. Define curator
+notes, deletion notices, purge triggers, personal export and backup references
+in the design update. Managed restore preserves lineage, review decisions,
+permissions and media, excludes sign-ins as before and applies expiry before
+serving review evidence. No curator approval is a claim of legal verification,
+physical testing or owner release acceptance. No public deployment is implied.

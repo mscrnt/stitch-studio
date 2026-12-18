@@ -14,7 +14,7 @@ const CHOSEN_BASES: Basis[] = ['unknown', 'own_work', 'permitted'];
 export default function ShareDialog({ kind, id, title, fixedBasis, changing, onClose, onShared }: {
   kind: 'item' | 'pattern'; id: string; title: string;
   /** A Community copy or a copy shared with this person brings its own terms. */
-  fixedBasis?: 'community' | 'shared_copy';
+  fixedBasis?: 'community' | 'shared_copy' | 'remix';
   /** The share that this one replaces. */
   changing?: Made; onClose: () => void; onShared?: (made: Made) => void;
 }) {
@@ -23,7 +23,9 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   const [fields, setFields] = useState<ItemField[]>(changing?.fields ?? []);
   const [basis, setBasis] = useState<Basis>(changing?.basis ?? fixedBasis ?? 'unknown');
   const [statement, setStatement] = useState(changing?.statement ?? '');
-  const [rights, setRights] = useState<Rights>(changing?.rights ?? { copy: false, derive: false, republish: false });
+  const [rights, setRights] = useState<Rights>({ copy: false, derive: false, republish: false, publish: false, ...changing?.rights });
+  const [publicCredit, setPublicCredit] = useState(changing?.public_credit ?? '');
+  const [conditions, setConditions] = useState('');
   const [looked, setLooked] = useState<{ recipient: string; expect: number | string; shown: Shown } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,11 +34,16 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   // One request for as long as the choice stays the same, so that asking again after a lost answer makes one share.
   const operation = useRef<string | null>(null);
 
-  const limited = fixedBasis === 'community' ? ['copy'] : fixedBasis === 'shared_copy' ? [...RIGHTS] : basis === 'unknown' ? [] : [...RIGHTS];
+  const limited: string[] = fixedBasis === 'community' ? ['copy'] : fixedBasis ? [...RIGHTS] : basis === 'unknown' ? [] : [...RIGHTS];
+  // Publishing on Community is for remixes, so it needs remixing too, and the credit to show there.
+  const given = (right: typeof RIGHTS[number]) => limited.includes(right) && rights[right] && (right !== 'publish' || rights.derive);
+  // A stated permission stays private; its conditions that go with a published remix are said separately, and are then needed.
+  const stated = !fixedBasis && basis !== 'unknown' && Boolean(statement.trim());
+  const missing = given('publish') && (!publicCredit.trim() || (stated && !conditions.trim()));
   const choice = (): Choice => kind === 'item'
     ? { kind, id, recipient: recipient.trim(), fields }
-    : { kind, id, recipient: recipient.trim(), rights: Object.fromEntries(RIGHTS.map(right => [right, limited.includes(right) && rights[right]])) as Rights,
-      ...(fixedBasis ? {} : { basis, statement: basis === 'unknown' ? '' : statement.trim() }) };
+    : { kind, id, recipient: recipient.trim(), rights: Object.fromEntries(RIGHTS.map(right => [right, given(right)])) as Rights,
+      ...(fixedBasis ? {} : { basis, statement: basis === 'unknown' ? '' : statement.trim() }), ...(given('publish') ? { public_credit: publicCredit.trim(), ...(conditions.trim() ? { public_conditions: conditions.trim() } : {}) } : {}) };
   const changed = () => { setLooked(null); operation.current = null; setError(''); setUnsure(false); };
 
   const look = async () => {
@@ -53,7 +60,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
     try {
       const chosen = choice();
       const answer = changing
-        ? await replace(changing.id, operation.current, looked.expect, { fields: chosen.fields, rights: chosen.rights, basis: chosen.basis, statement: chosen.statement })
+        ? await replace(changing.id, operation.current, looked.expect, { fields: chosen.fields, rights: chosen.rights, basis: chosen.basis, statement: chosen.statement, public_credit: chosen.public_credit, public_conditions: chosen.public_conditions })
         : await share(operation.current, looked.expect, chosen);
       setMade(answer.share);
       setUnsure(false);
@@ -73,7 +80,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   const action = made ? t('close') : looked ? fill(t(changing ? 'shareChangeNow' : 'shareNow'), { name: looked.recipient }) : t('sharePreview');
   return (
     <FormDialog title={fill(t(changing ? 'shareChangeTitle' : 'shareTitle'), { title })} action={action} t={t} wide busy={busy} unsure={unsure} done={Boolean(made)}
-      dirty={Boolean(recipient.trim()) && !made} error={error} disabled={!recipient.trim()}
+      dirty={Boolean(recipient.trim()) && !made} error={error} disabled={!recipient.trim() || missing}
       onSubmit={() => { if (made) onClose(); else if (looked) void send(); else void look(); }} onClose={onClose}>
       {made ? <p className="project-note" role="status" data-shared><Check size={18} aria-hidden="true" /> {fill(t('shareDone'), { name: made.to })}</p> : <>
         <p className="project-hint">{t(kind === 'item' ? 'shareItemIntro' : 'sharePatternIntro')}</p>
@@ -116,11 +123,21 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
             <label className="project-check"><input type="checkbox" checked disabled /><span>{t('shareRight_view')}</span></label>
             {RIGHTS.map(right => (
               <label key={right} className="project-check">
-                <input type="checkbox" value={right} checked={limited.includes(right) && rights[right]} disabled={!limited.includes(right)}
+                <input type="checkbox" value={right} checked={given(right)} disabled={!limited.includes(right) || (right === 'publish' && !rights.derive)}
                   onChange={event => { setRights(now => ({ ...now, [right]: event.target.checked })); changed(); }} />
                 <span>{t(`shareRightChoice_${right}`)}</span>
               </label>
             ))}
+            {given('publish') && (
+              <Field label={t('sharePublicCredit')} hint={t('sharePublicCreditHint')}>
+                <input value={publicCredit} maxLength={300} autoComplete="off" data-public-credit onChange={event => { setPublicCredit(event.target.value); changed(); }} />
+              </Field>
+            )}
+            {given('publish') && (
+              <Field label={t(stated ? 'sharePublicConditionsNeeded' : 'sharePublicConditions')} hint={t('sharePublicConditionsHint')}>
+                <textarea value={conditions} maxLength={2000} rows={3} data-public-conditions onChange={event => { setConditions(event.target.value); changed(); }} />
+              </Field>
+            )}
             {!limited.length && <p className="project-hint">{t('shareRightsUnknown')}</p>}
             <p className="project-hint">{t('shareRightsLater')}</p>
           </fieldset>

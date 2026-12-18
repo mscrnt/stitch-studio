@@ -60,6 +60,18 @@ made on, and only an unchanged source can be hidden or ended. Hidden things are 
 do not end them. Decided reports lose their reason, evidence, files, note and reporter after 90 days, checked at every start and before every read, so an
 older backup restored later forgets them too. Logs carry only ids, counts and outcomes.
 
+Remixes and submissions (`app/publishing/`) take their rights from one resolver (`rights.py`), read again inside the transaction that uses them:
+never from the request. Unknown origin, looking only and an ordinary import allow no remix; a Community version allows what its recorded rights say,
+which only the six starters exactly as shipped and approved contributions have; a share or copy allows what was granted, and publishing needs its own
+right with a public credit, which older shares never have. A remix freezes its whole lineage and the terms in full, bounded in steps and size and refused
+rather than shortened. Every member request of these routes reads the account again inside its transaction. A submission is a server-made snapshot of one revision with its files, taken under the library lock and kept as immutable blobs;
+only its contributor and active administrators read it, through routes that check before any byte or "not modified". Approval re-checks the
+administrator, the contributor and the recorded right, and publishes exactly that snapshot once; an update only onto the entry state it was sent
+for. Public lineage names nobody by sharing name, id or address: a privately shared step shows only the credit and the title, designer and source
+its owner allowed when granting publication, with the conditions of their permission that they gave for Community (their own statement stays
+private and, when present, needs such conditions); a private credit not allowed that way, a stated permission without conditions given, a private-network source address or an id of the library
+refuses publication instead of being dropped. File names are sent as RFC 6266 `filename*`. Closed unpublished snapshots and feedback are forgotten after 90 days, at start and on request, keeping only a tombstone.
+
 People without an account reach only `app/access/` and the guest timeline under `/api/public/social/`: which way of joining is open, joining itself, and the published Community patterns if two settings
 allow them. Those routes have a list of fields of their own and do not go through the routes for members, so there is no pretended member. The settings are read
 again for every answer, which nothing may store. Drafts, archived patterns and unknown ids get the same answer. Whether an account was admitted is recorded apart from whether it is

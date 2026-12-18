@@ -7,6 +7,7 @@ import { LogIn } from 'lucide-react';
 import AppBrand from '../components/AppBrand.jsx';
 import { Catalog } from '../community/Catalog.tsx';
 import Pattern from '../community/Pattern.tsx';
+import { communityFile } from '../publishing/api.ts';
 import { ApiError } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { FormDialog } from '../stash/parts.tsx';
@@ -89,7 +90,7 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
       </main>
       {open && (
         <FormDialog title={shown?.title ?? open.title} action={t('guestSignIn')} t={t} wide local done error={problem} onSubmit={onSignIn} onClose={() => void look(null)}>
-          {shown ? <Pattern entry={shown} /> : !problem && <p role="status">{t('loading')}</p>}
+          {shown ? <Pattern entry={shown} file={position => communityFile(open.id, position, true)} /> : !problem && <p role="status">{t('loading')}</p>}
         </FormDialog>
       )}
     </div>

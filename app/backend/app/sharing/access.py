@@ -13,6 +13,14 @@ from app.projects import revisions
 ACTIVE = "u.disabled_at IS NULL AND u.admission='active' AND u.temporary_until IS NULL"
 
 
+def member_now(conn, user: dict) -> None:
+    """Read again in the caller's transaction, as for administrators (review.admin_now): a full member. Whatever changed
+    while the request waited for a lock (turned off, admission, a temporary password) is seen here, before anything is
+    read, made or answered again."""
+    if not conn.execute(f"SELECT 1 FROM users u WHERE u.id=? AND {ACTIVE}", (user["id"],)).fetchone():
+        fail(403, "account_not_active", "This account cannot do this now")
+
+
 def unblocked(a: str, b: str) -> str:
     """SQL: neither of the two accounts has blocked the other. The one rule for blocks, used by sharing and by the social policy."""
     return (f"NOT EXISTS (SELECT 1 FROM blocks bl_ WHERE (bl_.blocker_id={a} AND bl_.blocked_id={b}) "
@@ -36,7 +44,10 @@ ITEM_FIELDS = {"category": ("category",), "brand": ("brand",), "colour": ("colou
 MEASURED = {"skein_weight", "skein_length", "gauge_stitches", "gauge_rows", "hook_size", "on_hand"}
 # What of a pattern version is shown. 'source' (the files as they came, with where from and by whom) is not.
 PATTERN_ROLES = ("text", "pdf", "image", "page", "thumbnail")
-RIGHTS = ("copy", "derive", "republish")
+# 'republish' (Pass it on) is sharing a copy on with somebody else, never more. 'publish' (scope 2, since version 14) lets a remix
+# be submitted to Community, under the public credit the owner chose; shares made before it have no such right.
+RIGHTS = ("copy", "derive", "republish", "publish")
+SCOPE = 2
 
 
 def received(conn, share_id: str, user: dict):
@@ -102,9 +113,32 @@ def shown(conn, share) -> dict:
     if share["kind"] == "item":
         return {**common, "item": item_of(conn, share)}
     return {**common, "pattern": pattern_view(conn, share["revision_id"]), "rights": rights_of(share), "basis": share["basis"],
-            "statement": share["statement"], "inherited": json.loads(share["inherited_json"])}
+            "statement": share["statement"], "inherited": _readable(json.loads(share["inherited_json"])),
+            **({"public_credit": credit, "public_reference": public_reference(share)} if (credit := public_credit(share)) else {})}
+
+
+def _readable(inherited: dict | None) -> dict | None:
+    from app.publishing import rights   # it reads shares too
+    return rights.inherited_shown(inherited)
 
 
 def rights_of(share) -> dict:
-    granted = json.loads(share["rights_json"] or "{}")
-    return {"view": True, **{right: bool(granted.get(right)) for right in RIGHTS}}
+    return {"view": True, **granted(json.loads(share["rights_json"] or "{}"))}
+
+
+def granted(stored: dict) -> dict:
+    """The rights a stored grant gives. Publication only where it was given explicitly, with a public credit."""
+    rights = {right: bool(stored.get(right)) for right in RIGHTS}
+    rights["publish"] = rights["publish"] and stored.get("scope") == SCOPE and bool(stored.get("public_credit"))
+    return rights
+
+
+def public_credit(share) -> str:
+    stored = json.loads(share["rights_json"] or "{}")
+    return stored.get("public_credit", "") if granted(stored)["publish"] else ""
+
+
+def public_reference(share) -> dict:
+    """The title and credit of the shared version that its owner saw and allowed Community to show with a published remix."""
+    stored = json.loads(share["rights_json"] or "{}")
+    return dict(stored.get("public_reference") or {}) if granted(stored)["publish"] else {}

@@ -473,6 +473,7 @@ function AppInner() {
               onDeleted={() => { setViewingRecipeId(null); setRefreshKey(k => k + 1); persistAppLocation({ activeView: 'recipes' }); }}
               onTextJobQueued={refreshWorkQueue}
               onOpenProject={openProject}
+              onOpenRecipe={id => openRecipe(id, 'original')}
               toolOpen={globalToolsOpen}
               onOpenTools={() => setGlobalToolsOpen(true)}
               onCloseTools={() => setGlobalToolsOpen(false)}

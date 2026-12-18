@@ -371,6 +371,10 @@ Nothing is in anybody's library until that person adds it.
 - **Administrators** choose **Manage** there to write patterns, offer them, change them and archive them. Each needs
   a source, the reason why it may be offered, and its terms. Every change is a new version, and if two administrators
   change the same pattern, the second one sees both versions first. Updates of the app do not undo their changes.
+- **Remix** makes your own private version of a Community pattern, where its terms allow it, with everybody before you credited.
+  The six starters allow it. A remix starts as not tested.
+- **Offer to Community** sends one of your own patterns, exactly as its preview shows, for an administrator to review.
+  Nothing is published until they approve it. **My submissions** shows what happened to it, and you can withdraw it at any time.
 - This is a list inside your own app. Nothing is sent to or fetched from other people's installations.
 
 ## Projects

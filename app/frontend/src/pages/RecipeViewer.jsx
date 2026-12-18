@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
@@ -23,10 +23,13 @@ import TaxonomyField from '../components/TaxonomyManager';
 import { CopyOrigin } from '../community/Pattern.tsx';
 import ShareDialog from '../sharing/ShareDialog.tsx';
 import { SharedOrigin } from '../sharing/Shown.tsx';
+import RemixDialog from '../publishing/RemixDialog.tsx';
+import RemixOrigin from '../publishing/RemixOrigin.tsx';
+import SubmitDialog from '../publishing/SubmitDialog.tsx';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
 
-export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onTextJobQueued, onOpenProject, toolOpen = false, onOpenTools, onCloseTools }) {
+export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onOpenRecipe, onTextJobQueued, onOpenProject, toolOpen = false, onOpenTools, onCloseTools }) {
   const { t, language, user, visit, theme } = useApp();
   const { ask, tell } = useQuestions();
   const initialResume = readViewerResume(user, recipeId);
@@ -82,6 +85,8 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [writing, setWriting] = useState(false);      // typing the text of a scan
   const [exporting, setExporting] = useState(null);   // what the export dialog is about
   const [sharing, setSharing] = useState(false);
+  const [remixing, setRemixing] = useState(false);
+  const [offering, setOffering] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const textOnly = recipe?.file_type === 'text';
   const aiEnabled = aiAllowed && !textOnly;           // there are no pages to scan
@@ -916,6 +921,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     />
   ) : null;
 
+  // Only what came with recorded rights can be remixed; one's own imports are simply edited.
+  const remixable = Boolean(recipe.community || recipe.shared_copy || recipe.remix);
+
   return (
     <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
       <h1 className="unseen">{recipe.title}</h1>
@@ -960,6 +968,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             </button>
             <button className="viewer-action-btn" onClick={() => setSharing(true)} title={t('shareAction')} aria-label={t('shareAction')} data-share-pattern>
               <Share2 size={18} />
+            </button>
+            {remixable && (
+              <button className="viewer-action-btn" onClick={() => setRemixing(true)} title={t('remixAction')} aria-label={t('remixAction')} data-remix-pattern>
+                <GitFork size={18} />
+              </button>
+            )}
+            <button className="viewer-action-btn" onClick={() => setOffering(true)} title={t('publishAction')} aria-label={t('publishAction')} data-offer-pattern>
+              <Send size={18} />
             </button>
             <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')} aria-label={t('editRecipe')}>
               <Pencil size={18} />
@@ -1317,8 +1333,13 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       )}
       {sharing && (
         <ShareDialog kind="pattern" id={recipeId} title={recipe.title} onClose={() => setSharing(false)}
-          fixedBasis={recipe.community ? 'community' : recipe.shared_copy ? 'shared_copy' : undefined} />
+          fixedBasis={recipe.community ? 'community' : recipe.shared_copy ? 'shared_copy' : recipe.remix ? 'remix' : undefined} />
       )}
+      {remixing && (
+        <RemixDialog source={{ recipe: recipeId }} title={recipe.title} onClose={() => setRemixing(false)}
+          onOpen={made => { setRemixing(false); onOpenRecipe?.(made); }} />
+      )}
+      {offering && <SubmitDialog recipe={recipeId} title={recipe.title} onClose={() => setOffering(false)} />}
       {historyOpen && !exporting && (
         <HistoryDialog recipe={recipe} onClose={() => setHistoryOpen(false)}
           onExport={revision => setExporting({ recipe: recipeId, revision: revision.id, hasText: !!revision.has_text || recipe.file_type === 'pdf' && hasText })} />
@@ -1471,6 +1492,16 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button className="mobile-action-row" onClick={() => { setSharing(true); setMobilePanel(null); }}>
                 <Share2 size={19} />
                 <span>{t('shareAction')}</span>
+              </button>
+              {remixable && (
+                <button className="mobile-action-row" onClick={() => { setRemixing(true); setMobilePanel(null); }}>
+                  <GitFork size={19} />
+                  <span>{t('remixAction')}</span>
+                </button>
+              )}
+              <button className="mobile-action-row" onClick={() => { setOffering(true); setMobilePanel(null); }}>
+                <Send size={19} />
+                <span>{t('publishAction')}</span>
               </button>
               {recipe.file_type === 'images' && recipe.has_pdf && recipe.images?.length > 0 && (
                 <button className="mobile-action-row" onClick={() => { setRepairOpen(true); setMobilePanel(null); }}>
@@ -2485,6 +2516,7 @@ function SidebarInfoContent({ recipe, recipeId, thumbCacheBust, thumbSet, onUpda
       {recipe.description && <p className="viewer-description">{recipe.description}</p>}
       {recipe.community && <CopyOrigin origin={recipe.community} />}
       {recipe.shared_copy && <SharedOrigin origin={recipe.shared_copy} />}
+      {recipe.remix && <RemixOrigin remix={recipe.remix} />}
       {recipe.details && <DetailsList value={recipe.details} />}
       {recipe.missing_fonts?.length > 0 && <p className="project-note">{fill(t('missingFonts'), { names: recipe.missing_fonts.join(', ') })}</p>}
       {(recipe.text_state === 'none' || recipe.text_state === 'failed') && (

@@ -119,7 +119,7 @@ class Sharing(Household):
         preview, share = self.offer("pattern", recipe)
         shown = self.seen(share["id"])
         self.assertEqual((shown["pattern"]["title"], shown["pattern"]["version"]), ("Shared ball", 1))
-        self.assertEqual(shown["rights"], {"view": True, "copy": False, "derive": False, "republish": False})
+        self.assertEqual(shown["rights"], {"view": True, "copy": False, "derive": False, "republish": False, "publish": False})
         self.assertEqual(shown["pattern"], preview["shown"]["pattern"])
         self.assertTrue({item["role"] for item in shown["pattern"]["files"]} <= {"text", "pdf", "image", "page", "thumbnail"})
         pdf = next(item for item in shown["pattern"]["files"] if item["role"] == "pdf")
@@ -160,7 +160,7 @@ class Sharing(Household):
         self.refused(self.ana.post("/api/sharing/preview", json={**body, "rights": {"copy": True}}), 409, "rights_not_allowed")
         self.refused(self.ana.post("/api/sharing/preview", json={**body, "basis": "permitted", "rights": {"copy": True}}), 400, "share_statement_needed")
         allowed = self.ok(self.ana.post("/api/sharing/preview", json={**body, "basis": "permitted", "statement": "The designer said yes", "rights": {"copy": True}}))
-        self.assertEqual(allowed["shown"]["rights"], {"view": True, "copy": True, "derive": False, "republish": False})
+        self.assertEqual(allowed["shown"]["rights"], {"view": True, "copy": True, "derive": False, "republish": False, "publish": False})
         self.refused(self.ana.post("/api/sharing/preview", json={**body, "rights": {"everything": True}}), 400, "invalid_request")
         adopted = self.ok(self.ana.post("/api/community/adoptions", json={"operation_id": new_id(), "entry_id": COMMUNITY_BALL, "version": 1}))["recipe_id"]
         community = {"kind": "pattern", "id": adopted, "recipient": "ben"}
@@ -183,7 +183,7 @@ class Sharing(Household):
         provenance = copy["shared_copy"]
         self.assertEqual((provenance["source_version"], provenance["basis"], provenance["statement"], provenance["credit"]["shared_by"]),
                          (1, "own_work", "I made it", "ana.knits"))
-        self.assertEqual(provenance["rights"], {"copy": True, "derive": False, "republish": False})
+        self.assertEqual(provenance["rights"], {"copy": True, "derive": False, "republish": False, "publish": False})
         self.assertNotIn(recipe, json.dumps(provenance))
         self.assertEqual(self.seen(share["id"])["copy"], made["recipe_id"])
         # The copy is Ben's own: Ana does not see it, and it stays when the share ends and the source goes.
@@ -231,7 +231,7 @@ class Sharing(Household):
             earlier = shown["inherited"]["earlier"]
             self.assertEqual((shown["basis"], earlier["shared_by"], earlier["basis"], earlier["statement"], earlier["title"], earlier["version"]),
                              ("shared_copy", "ana.knits", "permitted", said, "History", 1))
-            self.assertEqual(earlier["rights"], {"copy": True, "derive": False, "republish": True})
+            self.assertEqual(earlier["rights"], {"copy": True, "derive": False, "republish": True, "publish": False})
             for private in (recipe, middle, first["id"], "share_id", "copied_at"):
                 self.assertNotIn(private, json.dumps(shown))
         last = self.ok(self.cara.post(f"/api/shared/{onward['id']}/copy", json={"operation_id": new_id()}))["recipe_id"]
@@ -240,7 +240,7 @@ class Sharing(Household):
         self.ok(self.ana.post(f"/api/shares/{first['id']}/end"))
         self.ok(self.ana.delete(f"/api/recipes/{recipe}"))
         held = self.ok(self.cara.get(f"/api/recipes/{last}"))["shared_copy"]
-        self.assertEqual((held["credit"]["shared_by"], held["basis"], held["rights"]), ("ben", "shared_copy", {"copy": True, "derive": False, "republish": False}))
+        self.assertEqual((held["credit"]["shared_by"], held["basis"], held["rights"]), ("ben", "shared_copy", {"copy": True, "derive": False, "republish": False, "publish": False}))
         self.assertEqual((held["earlier"]["shared_by"], held["earlier"]["statement"], held["earlier"]["title"]), ("ana.knits", said, "History"))
         self.assertIsNone(held["earlier"]["earlier"])
         # Every export that carries words carries the history; the original file goes along unchanged, with the history beside it.
@@ -417,7 +417,7 @@ class CommunityCreditInExports(unittest.TestCase):
     of its terms and the terms. Invented values; the export helpers are called directly."""
     TERMS = {"attribution": "Invented original author", "terms_name": "Invented licence name", "terms": "Invented licence body"}
     HISTORY = {"title": "Invented", "source_version": 2, "credit": {"shared_by": "first.maker"}, "basis": "community", "statement": "",
-               "rights": {"copy": True, "derive": False, "republish": False}, "community": TERMS, "earlier": None}
+               "rights": {"copy": True, "derive": False, "republish": False, "publish": False}, "community": TERMS, "earlier": None}
 
     def subject(self, content, kind="plain", direct=True, originals=()):
         return {"title": "Invented", "community": self.TERMS if direct else None, "shared_copy": None if direct else self.HISTORY,

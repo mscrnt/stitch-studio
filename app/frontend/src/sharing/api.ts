@@ -1,13 +1,15 @@
 /** Sharing a stock item or one version of a pattern with one person, read only. Online only: nothing of it is kept in this browser. */
 import { ApiError, fetchFile, isOver, isUnreachable, request } from '../projects/api.ts';
 import { fill, type Translate } from '../projects/text.ts';
+import type { LineageStep } from '../publishing/api.ts';
 
 export const ITEM_FIELDS = ['category', 'brand', 'colour', 'dye_lot', 'fibre', 'weight_class', 'skein', 'gauge', 'hook', 'quantity', 'picture'] as const;
 export type ItemField = typeof ITEM_FIELDS[number];
-export const RIGHTS = ['copy', 'derive', 'republish'] as const;
+/** `publish`: on Community, with the credit the owner chose; it needs `derive`. Older shares never have it. */
+export const RIGHTS = ['copy', 'derive', 'republish', 'publish'] as const;
 export type Right = typeof RIGHTS[number];
 export type Rights = Record<Right, boolean>;
-export type Basis = 'unknown' | 'own_work' | 'permitted' | 'community' | 'shared_copy';
+export type Basis = 'unknown' | 'own_work' | 'permitted' | 'community' | 'shared_copy' | 'remix';
 
 export interface Mine { name: string; sharing: number; shared_with_me: number }
 export interface ShownItem { type: string; name: string; [field: string]: string | boolean | null }
@@ -21,21 +23,31 @@ export interface CommunityTerms { title: string; version: number; attribution: s
 export interface Step {
   title: string; version: number; shared_by: string; credit: { designer?: string; source_name?: string; source_url?: string };
   basis: Basis; statement: string; rights: Rights; community: CommunityTerms | null; earlier: Step | null;
+  /** Instead of all of the above: a remix was shared here, and this is its own chain. */
+  remix?: LineageStep[];
 }
 /** What a pattern brought along when it was shared: Community terms, or the history of a copy that was shared on. */
-export interface Inherited { community?: CommunityTerms | null; earlier?: Step | null }
+export interface Inherited { community?: CommunityTerms | null; earlier?: Step | null; remix?: LineageStep[] }
 /** What the person it is shared with sees. The owner's preview is exactly this. */
 export interface Shown {
   id: string | null; kind: 'item' | 'pattern'; from: string; shared_at: string;
   item?: ShownItem; pattern?: ShownPattern; rights?: Rights & { view: true }; basis?: Basis; statement?: string; inherited?: Inherited | null; copy?: string | null;
+  public_credit?: string;
+  /** What Community may show of this version with a published remix, as its owner allowed it. */
+  public_reference?: PublicReference;
 }
+export interface PublicReference { title?: string; designer?: string; source_name?: string; source_url?: string; conditions?: string }
 export interface Received { id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights }
 export interface Made {
   id: string; kind: 'item' | 'pattern'; title: string; to: string; state: 'active' | 'ended'; ended_by: string; created_at: string; ended_at: string | null;
   replaces: string | null; item_id?: string; fields?: ItemField[]; recipe_id?: string; version?: number; rights?: Rights; basis?: Basis; statement?: string;
+  public_credit?: string;
 }
 /** What the owner chose. A pattern has rights, an item has fields. */
-export interface Choice { kind: 'item' | 'pattern'; id: string; recipient: string; fields?: ItemField[]; rights?: Partial<Rights>; basis?: Basis; statement?: string }
+export interface Choice {
+  kind: 'item' | 'pattern'; id: string; recipient: string; fields?: ItemField[]; rights?: Partial<Rights>; basis?: Basis; statement?: string; public_credit?: string;
+  public_conditions?: string;
+}
 
 export const mine = () => request<Mine>('GET', '/sharing/me');
 export const chooseName = (name: string) => request<Mine>('PUT', '/sharing/name', { name });
@@ -65,7 +77,8 @@ export const fileText = (share: string, file: string) => fetchFile(fileAddress(s
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
 const OWN = new Set(['share_name_invalid', 'share_name_taken', 'share_name_unknown', 'share_self', 'share_name_needed', 'share_lookups', 'share_not_found',
   'share_changed', 'share_exists', 'share_ended', 'share_not_permitted', 'share_basis_fixed', 'rights_not_allowed', 'share_statement_needed',
-  'share_copy_not_allowed', 'share_copy_deleted', 'operation_reused', 'item_not_found', 'item_archived', 'pattern_not_found', 'pattern_not_ready']);
+  'share_copy_not_allowed', 'share_copy_deleted', 'operation_reused', 'item_not_found', 'item_archived', 'pattern_not_found', 'pattern_not_ready',
+  'share_publish_needs_derive', 'share_public_credit_needed', 'share_reference_private', 'share_public_conditions_needed']);
 
 /** What went wrong, in words for the person. */
 export function explain(error: unknown, t: Translate, unsure = 'shareUnsure'): string {

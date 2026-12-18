@@ -17,6 +17,7 @@ from app.recipes.routes import router as recipes_router
 from app.sharing.routes import router as sharing_router
 from app.social.routes import router as social_router
 from app.moderation.routes import router as moderation_router
+from app.publishing.routes import router as publishing_router
 from app.review.routes import router as review_router
 from app.mail.routes import router as mail_router
 from app.projects.routes import router as projects_router
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(community_router)
     app.include_router(sharing_router)
     app.include_router(social_router)
+    app.include_router(publishing_router)
     app.include_router(moderation_router)
     app.include_router(projects_router, dependencies=only_visible)
     app.include_router(ai_router, dependencies=only_visible)

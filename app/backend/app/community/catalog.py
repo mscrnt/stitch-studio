@@ -8,8 +8,9 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import Body, Depends
+from fastapi import Body, Depends, Request, Response
 
 from app.auth.service import get_current_user, require_admin
 from app.core.database import database
@@ -33,15 +34,48 @@ OFFERED = "e.published_version IS NOT NULL AND e.archived_at IS NULL"
 # ── Versions ─────────────────────────────────────────────────────────────────
 
 def digest(version: dict) -> str:
-    return hashlib.sha256(json.dumps([version[key] for key in CONTENT], ensure_ascii=False).encode()).hexdigest()
+    """Of everything a version says. Text versions hash as they always did; a version whose instructions are files also
+    hashes which files, in which order (version 14)."""
+    if version.get("instructions", "text") == "text":
+        return hashlib.sha256(json.dumps([version[key] for key in CONTENT], ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([*[version[key] for key in CONTENT], version["instructions"], version["files_sha256"]],
+                                     ensure_ascii=False).encode()).hexdigest()
 
 
-def _add_version(conn, entry_id: str, version: dict, seed_version: int | None = None, user_id: str = "") -> int:
+def files_digest(media: list[dict]) -> str:
+    return hashlib.sha256(json.dumps([[item["role"], item["sha256"], item["size"], item["media_type"], item["filename"]] for item in media],
+                                     ensure_ascii=False).encode()).hexdigest()
+
+
+def publishing(conn) -> bool:
+    """False only for a database from before version 14."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_version_rights'").fetchone() is not None
+
+
+def _add_version(conn, entry_id: str, version: dict, seed_version: int | None = None, user_id: str = "", media: list[dict] | None = None) -> int:
     number = conn.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM community_versions WHERE entry_id=?", (entry_id,)).fetchone()[0]
     row = {"entry_id": entry_id, "number": number, "seed_version": seed_version, **{key: version[key] for key in CONTENT},
            "sha256": digest(version), "created_by": user_id, "created_at": now()}
+    if version.get("instructions", "text") != "text":
+        row.update(instructions=version["instructions"], files_sha256=version["files_sha256"])
     conn.execute(f"INSERT INTO community_versions ({', '.join(row)}) VALUES ({','.join('?' * len(row))})", tuple(row.values()))
+    if media:   # a database from before v0014 has no such table, and text versions have no files
+        conn.executemany("INSERT INTO community_version_media (entry_id, number, position, role, sha256, size, media_type, filename) VALUES (?,?,?,?,?,?,?,?)",
+                         [(entry_id, number, position, item["role"], item["sha256"], item["size"], item["media_type"], item["filename"])
+                          for position, item in enumerate(media)])
     return number
+
+
+def bind_starter(conn, entry_id: str, number: int) -> bool:
+    """Structured rights for a shipped starter, only where the version is exactly as it was shipped, on its bundled terms.
+    A version an administrator wrote, or changed, or another pattern with the same name, gets none."""
+    version = conn.execute("SELECT * FROM community_versions WHERE entry_id=? AND number=?", (entry_id, number)).fetchone()
+    shipped = next((seed for seed in seeds() if seed["id"] == entry_id and seed["seed_version"] == (version["seed_version"] if version else None)), None)
+    if not version or not shipped or version["created_by"] != "" or version["sha256"] != digest(shipped) or digest(dict(version)) != version["sha256"]:
+        return False
+    conn.execute("INSERT OR IGNORE INTO community_version_rights (entry_id, number, derive, publish, basis, recorded_at) VALUES (?,?,1,1,'starter',?)",
+                 (entry_id, number, now()))
+    return True
 
 
 def _add_entry(conn, entry_id: str, origin: str, published: int | None) -> None:
@@ -54,13 +88,26 @@ def version_of(conn, entry_id: str, number: int) -> dict:
     return dict(conn.execute("SELECT * FROM community_versions WHERE entry_id=? AND number=?", (entry_id, number)).fetchone())
 
 
-def public(version: dict, full: bool = True) -> dict:
-    """A version as people read it. Who wrote it is between the administrators."""
+def public(version: dict, full: bool = True, conn=None) -> dict:
+    """A version as people read it. Who wrote it is between the administrators. With conn: what it allows, what it was
+    remixed from and, in full, its files (version 14)."""
     facts = json.loads(version["details_json"])
     shown = {"version": version["number"], **{key: version[key] for key in ("title", "summary", "craft", "language", "attribution", "terms_name")},
              "tested": bool(version["tested"]), "difficulty": facts["difficulty"], "terminology": facts["terminology"]}
+    known = conn is not None and publishing(conn)
+    if known:
+        allowed = conn.execute("SELECT derive, publish, lineage_json FROM community_version_rights WHERE entry_id=? AND number=?",
+                               (version["entry_id"], version["number"])).fetchone()
+        steps = json.loads(allowed["lineage_json"]) if allowed else None
+        shown.update(instructions=version.get("instructions") or "text", remix_of=bool(steps and steps.get("steps")),
+                     allows={"remix": bool(allowed and allowed["derive"]), "publish": bool(allowed and allowed["publish"])})
     if full:
         shown.update(content=version["content"], format=version["format"], details=facts, permission=version["permission"], terms=version["terms"])
+        if known:
+            from app.publishing import rights   # it reads the catalog too
+            shown.update(lineage=rights.public(steps), files=[dict(row) for row in conn.execute(
+                "SELECT position, role, size, media_type, filename FROM community_version_media WHERE entry_id=? AND number=? ORDER BY position",
+                (version["entry_id"], version["number"]))])
     return shown
 
 
@@ -90,12 +137,16 @@ def reconcile() -> None:
             entry = conn.execute("SELECT * FROM community_entries WHERE id=?", (seed["id"],)).fetchone()
             if not entry:
                 _add_entry(conn, seed["id"], "shipped", 1)
-                _add_version(conn, seed["id"], seed, seed["seed_version"])
+                number = _add_version(conn, seed["id"], seed, seed["seed_version"])
+                if publishing(conn):
+                    bind_starter(conn, seed["id"], number)
                 continue
             known = [row["seed_version"] for row in conn.execute("SELECT seed_version FROM community_versions WHERE entry_id=?", (seed["id"],))]
             if seed["seed_version"] <= max(number or 0 for number in known):
                 continue
             number = _add_version(conn, seed["id"], seed, seed["seed_version"])
+            if publishing(conn):
+                bind_starter(conn, seed["id"], number)
             goes_out = entry["archived_at"] is None and all(known)
             conn.execute("UPDATE community_entries SET published_version=?, revision=revision+1, updated_at=? WHERE id=?",
                          (number if goes_out else entry["published_version"], now(), seed["id"]))
@@ -125,12 +176,52 @@ def browse(current_user: dict = Depends(get_current_user)):
     """Everything that is offered now, and which of it this person has already."""
     with database() as conn:
         mine = _mine(conn, current_user)
-        return {"entries": [{"id": row["entry_id"], **public(dict(row), full=False), "mine": mine.get(row["entry_id"])} for row in offered(conn)]}
+        return {"entries": [{"id": row["entry_id"], **public(dict(row), full=False, conn=conn), "mine": mine.get(row["entry_id"])} for row in offered(conn)]}
+
+
+def contributed_by(conn, entry_id: str, user: dict) -> bool:
+    return publishing(conn) and conn.execute("SELECT 1 FROM community_entries WHERE id=? AND contributor_id=?", (entry_id, user["id"])).fetchone() is not None
 
 
 def preview(entry_id: str, current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        return {"id": entry_id, **public(offered_version(conn, entry_id)), "mine": _mine(conn, current_user).get(entry_id)}
+        return {"id": entry_id, **public(offered_version(conn, entry_id), conn=conn), "mine": _mine(conn, current_user).get(entry_id),
+                "contributed": contributed_by(conn, entry_id, current_user)}
+
+
+def media_row(conn, entry_id: str, position: str):
+    """A file of the version offered now. Asked for anything else, the same answer as for a pattern that is not offered."""
+    version = offered_version(conn, entry_id)
+    row = position.isdigit() and len(position) <= 3 and conn.execute(
+        "SELECT * FROM community_version_media WHERE entry_id=? AND number=? AND position=?", (entry_id, version["number"], int(position))).fetchone()
+    if not row:
+        fail(404, "community_not_found", "This pattern is not offered")
+    return row
+
+
+def disposition(name: str) -> str:
+    """Shown in the browser, under the name it was sent with: plain ASCII for old browsers, and the exact name in UTF-8
+    (RFC 6266). A header is Latin-1, so the name is never put in as it is."""
+    plain = re.sub(r"[^A-Za-z0-9 ._()-]", "_", name).strip() or "file"
+    return f"inline; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"
+
+
+def answer_file(request: Request, row) -> Response:
+    """After every check: the file, or 304 when the browser has exactly this one. Asked again every time."""
+    headers = {"ETag": f'"{row["sha256"]}"', "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    from app.projects import revisions
+    return Response(revisions.read_asset({"sha256": row["sha256"], "size": row["size"]}), media_type=row["media_type"],
+                    headers={**headers, "Content-Disposition": disposition(row["filename"])})
+
+
+def file(entry_id: str, position: str, request: Request, current_user: dict = Depends(get_current_user)):
+    from app.sharing import access
+    with database() as conn:
+        access.member_now(conn, current_user)
+        row = media_row(conn, entry_id, position)
+    return answer_file(request, row)
 
 
 # ── Looking after it ─────────────────────────────────────────────────────────
@@ -156,11 +247,19 @@ def _latest(conn, entry_id: str) -> dict:
     return dict(conn.execute("SELECT * FROM community_versions WHERE entry_id=? ORDER BY number DESC LIMIT 1", (entry_id,)).fetchone())
 
 
+def _contributed(conn, entry) -> bool:
+    """A member's pattern, also after their account is gone: its versions were reviewed submissions."""
+    return publishing(conn) and (entry["contributor_id"] is not None or conn.execute(
+        "SELECT 1 FROM community_version_rights WHERE entry_id=? AND basis='contributor'", (entry["id"],)).fetchone() is not None)
+
+
 def _managed(conn, entry, full: bool = False) -> dict:
     """For administrators. How many people have a copy is not told: copies are personal."""
     state = "archived" if entry["archived_at"] else "published" if entry["published_version"] else "draft"
+    contributed = _contributed(conn, entry)
+    withdrawn = publishing(conn) and entry["author_withdrawn_at"] is not None
     shown = {"id": entry["id"], "origin": entry["origin"], "state": state, "revision": entry["revision"], "published_version": entry["published_version"],
-             "updated_at": entry["updated_at"], **public(_latest(conn, entry["id"]), full)}
+             "updated_at": entry["updated_at"], "contributed": contributed, "author_withdrawn": withdrawn, **public(_latest(conn, entry["id"]), full, conn)}
     if full:
         shown["versions"] = [dict(row) for row in conn.execute(
             "SELECT v.number, v.seed_version, v.title, v.created_at, COALESCE(u.username, '') AS created_by FROM community_versions v "
@@ -223,6 +322,9 @@ def edit(entry_id: str, body: dict = Body(...), admin: dict = Depends(require_ad
         entry = _entry(conn, entry_id)
         if _latest(conn, entry_id)["sha256"] == digest(version):   # nothing to save, or saved already and the answer got lost
             return _managed(conn, entry, True)
+        if _contributed(conn, entry) or _latest(conn, entry_id).get("instructions", "text") != "text":
+            # What a member contributed changes only through a new version they submit and somebody reviews.
+            fail(409, "community_contributed", "A member contributed this pattern. Ask them for changes instead of editing it")
         _still(conn, entry, revision)
         _add_version(conn, entry_id, version, user_id=admin["id"])
         return _changed(conn, admin, "community_edited", entry_id)
@@ -241,6 +343,8 @@ def set_state(entry_id: str, body: dict = Body(...), admin: dict = Depends(requi
         if {"publish": entry["published_version"] == version and not archived, "archive": archived, "restore": not archived}[action]:
             return _managed(conn, entry, True)   # it is so already
         _still(conn, entry, revision)
+        if action in ("publish", "restore") and publishing(conn) and entry["author_withdrawn_at"] is not None:
+            fail(409, "community_author_withdrawn", "Its contributor stopped offering this pattern. Only a new version they submit offers it again")
         if action == "publish":
             if version != _latest(conn, entry_id)["number"]:
                 fail(409, "community_stale", "There is a newer version", current=_managed(conn, entry, True))

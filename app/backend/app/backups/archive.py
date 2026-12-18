@@ -94,6 +94,9 @@ def references(conn) -> dict[str, str]:
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='report_media'").fetchone():   # since version 13
         for [sha] in conn.execute("SELECT DISTINCT sha256 FROM report_media"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='submission_media'").fetchone():   # since version 14
+        for [sha] in conn.execute("SELECT sha256 FROM submission_media UNION SELECT sha256 FROM community_version_media"):
+            needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]
     for recipe, kind, order in conn.execute("SELECT id, file_type, image_order FROM recipes"):

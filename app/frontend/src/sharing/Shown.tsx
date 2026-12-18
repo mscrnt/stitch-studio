@@ -7,6 +7,7 @@ import type { TextFormat } from '../projects/types.ts';
 import PatternText from '../library/PatternText.tsx';
 import { DetailsList } from '../library/DetailsFields.tsx';
 import type { Details } from '../library/api.ts';
+import Lineage from '../publishing/Lineage.tsx';
 import { explain, fileAddress, fileText, pictureAddress, RIGHTS, type CommunityTerms, type Shown, type ShownItem, type ShownPattern, type Step } from './api.ts';
 import './sharing.css';
 
@@ -60,7 +61,7 @@ function Pattern({ shown, pattern, share }: { shown: Shown; pattern: ShownPatter
   const { t } = useApp();
   const pictures = pattern.files.filter(item => item.role === 'page' || item.role === 'image').sort((a, b) => (a.role === b.role ? a.position - b.position : a.role === 'image' ? -1 : 1));
   const pdf = pattern.files.find(item => item.role === 'pdf');
-  const rights = shown.rights ?? { view: true, copy: false, derive: false, republish: false };
+  const rights = shown.rights ?? { view: true, copy: false, derive: false, republish: false, publish: false };
   return (
     <>
       {pattern.description && <p>{pattern.description}</p>}
@@ -69,7 +70,14 @@ function Pattern({ shown, pattern, share }: { shown: Shown; pattern: ShownPatter
         <div><dt>{t('shareAllowed')}</dt><dd data-rights>{[t('shareRight_view'), ...RIGHTS.filter(right => rights[right]).map(right => t(`shareRight_${right}`))].join(', ')}</dd></div>
       </dl>
       <Terms basis={shown.basis ?? 'unknown'} statement={shown.statement ?? ''} />
+      {shown.public_credit && <p className="project-hint" data-public-credit>{fill(t('sharePublicCreditShown'), { credit: shown.public_credit })}</p>}
+      {shown.public_credit && shown.public_reference && <p className="project-hint" data-public-reference>{fill(t('sharePublicReferenceShown'), {
+        reference: [shown.public_reference.title, shown.public_reference.designer, shown.public_reference.source_name, shown.public_reference.source_url].filter(Boolean).join(' · '),
+      })}</p>}
+      {shown.public_credit && shown.public_reference?.conditions && <p className="project-hint" data-public-conditions>
+        {fill(t('sharePublicConditionsShown'), { conditions: shown.public_reference.conditions })}</p>}
       <History community={shown.inherited?.community ?? null} earlier={shown.inherited?.earlier ?? null} />
+      {shown.inherited?.remix && <Lineage steps={shown.inherited.remix} />}
       <DetailsList value={pattern.details as Details} />
       {share ? <>
         {pdf && <p><a className="project-button" href={fileAddress(share, pdf.id)} target="_blank" rel="noopener noreferrer"><FileText size={16} aria-hidden="true" /> {t('shareOpenPdf')}</a></p>}
@@ -105,9 +113,13 @@ export function Terms({ basis, statement }: { basis: string; statement: string }
 export function History({ community, earlier }: { community: CommunityTerms | null; earlier: Step | null }) {
   const { t } = useApp();
   const steps: Step[] = [];
-  for (let step = earlier; step; step = step.earlier) steps.push(step);
+  let remix: Step['remix'] = undefined;
+  for (let step = earlier; step; step = step.earlier) {
+    if (step.remix) { remix = step.remix; break; }   // a remix was shared here: its chain says the rest
+    steps.push(step);
+  }
   const terms = community ?? steps.find(step => step.community)?.community ?? null;
-  if (!terms && !steps.length) return null;
+  if (!terms && !steps.length && !remix) return null;
   return (
     <div className="shared-history" data-inherited>
       <p className="shared-history-title">{t('shareHistory')}</p>
@@ -121,6 +133,7 @@ export function History({ community, earlier }: { community: CommunityTerms | nu
           </div>
         );
       })}
+      {remix && <Lineage steps={remix} />}
       {terms && (
         <div className="shared-step" data-community-terms>
           <p>{t('shareCommunityTerms')}: {terms.attribution} · {terms.terms_name}</p>

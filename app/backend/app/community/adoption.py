@@ -75,6 +75,15 @@ def _answer(adoption, created: bool) -> dict:
 
 def _make(conn, recipe_id: str, version: dict, user: dict) -> dict:
     """The copy with its folder. A note in the folder lets importing.recover() clean up after a server that stopped in here."""
+    if version.get("instructions", "text") != "text":
+        # The PDF or the pictures are the pattern: the copy is made from exactly those files of the version.
+        from app.recipes import making
+        media = [dict(row) for row in conn.execute("SELECT * FROM community_version_media WHERE entry_id=? AND number=? AND role IN ('pdf', 'image') "
+                                                   "ORDER BY position", (version["entry_id"], version["number"]))]
+        making.make(conn, recipe_id, user, title=version["title"], description=version["summary"],
+                    file_type="pdf" if version["instructions"] == "pdf" else "images", assets=media, text=None,
+                    stated=json.loads(version["details_json"]), origin="community")
+        return _adopted(conn, recipe_id, version, user)
     folder, content = DATA_DIR / recipe_id, version["content"].encode("utf-8")
     sha256, plain = hashlib.sha256(content).hexdigest(), version["format"] == "plain"
     folder.mkdir(parents=True)
@@ -89,6 +98,10 @@ def _make(conn, recipe_id: str, version: dict, user: dict) -> dict:
     details.save(conn, recipe_id, json.loads(version["details_json"]))
     search.update(conn, recipe_id)
     revisions.record(conn, revisions.read_source(conn, recipe_id), user_id=user["id"])
+    return _adopted(conn, recipe_id, version, user)
+
+
+def _adopted(conn, recipe_id: str, version: dict, user: dict) -> dict:
     adoption = {"id": str(uuid.uuid4()), "user_id": user["id"], "entry_id": version["entry_id"], "version": version["number"],
                 "recipe_id": recipe_id, "adopted_at": now()}
     conn.execute(f"INSERT INTO community_adoptions ({', '.join(adoption)}) VALUES ({','.join('?' * len(adoption))})", tuple(adoption.values()))
