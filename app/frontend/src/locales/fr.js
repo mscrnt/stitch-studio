@@ -3294,7 +3294,7 @@ const fr = {
     extractNoPicture: "Aucune image de cette page n'a été enregistrée avec cette version.",
     extractText: "Texte extrait",
     extractNeedsOcr: "Pas de couche texte : cette page demande une reconnaissance de texte (OCR), pas encore disponible ici. La page elle-même est conservée.",
-    extractUncertain: "L'ordre de lecture de cette page est incertain ({reason}). Son texte est affiché dans l'ordre de l'outil PDF ; compare-le avec la page.",
+    extractUncertain: "L'ordre de lecture est incertain ici ({reason}). Comparez le texte avec la page, ou passez à l'ordre de l'outil PDF.",
     extractReason_rotated_text: "texte tourné",
     extractReason_overlapping_text: "texte superposé",
     extractReason_many_columns_or_table: "plusieurs colonnes ou un tableau",

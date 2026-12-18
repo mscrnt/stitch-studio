@@ -3328,7 +3328,7 @@ const no = {
     extractNoPicture: "Det ble ikke lagret noe bilde av denne siden med denne versjonen.",
     extractText: "Uttrukket tekst",
     extractNeedsOcr: "Uten tekstlag: denne siden trenger tekstgjenkjenning (OCR), som ikke finnes her ennå. Selve siden beholdes.",
-    extractUncertain: "Leserekkefølgen på denne siden er usikker ({reason}). Teksten vises i rekkefølgen fra PDF-verktøyet; sammenlign den med siden.",
+    extractUncertain: "Vi er ikke sikre på leserekkefølgen her ({reason}). Sammenlign teksten med siden, eller bytt til rekkefølgen fra PDF-verktøyet.",
     extractReason_rotated_text: "rotert tekst",
     extractReason_overlapping_text: "overlappende tekst",
     extractReason_many_columns_or_table: "flere spalter eller en tabell",

@@ -3329,7 +3329,7 @@ const en = {
     extractNoPicture: "No picture of this page was saved with this version.",
     extractText: "Extracted text",
     extractNeedsOcr: "No text layer: this page needs OCR, which is not available here yet. The page itself is kept.",
-    extractUncertain: "The reading order of this page is uncertain ({reason}). Its text is shown in the order of the PDF tool; compare it with the page.",
+    extractUncertain: "We couldn't be sure of the reading order here ({reason}). Please compare the text with the page, or switch to the PDF tool's order.",
     extractReason_rotated_text: "turned text",
     extractReason_overlapping_text: "overlapping text",
     extractReason_many_columns_or_table: "several columns or a table",

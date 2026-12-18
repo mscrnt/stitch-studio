@@ -10,6 +10,7 @@ from contextlib import closing
 import native_fixtures as nf
 import reading_examples as rx
 from app.native import document, transfer
+from app.extraction import manifest as extracted
 from test_projects import BACKEND, NEWEST, StorageCase
 from test_reading import RELEASED as RELEASED_18
 
@@ -49,6 +50,18 @@ class TransferDocument(unittest.TestCase):
         self.assertEqual(passed['grammar']['profile'], 'community-en/1')
         transfer.validate(passed)
         self.assertEqual(transfer.encode(passed), transfer.encode(transfer.from_transfer(passed, {})))
+        # The newer source-layout profile also survives approval and onward transfer.
+        newer = copy.deepcopy(source)
+        newer['extractor'].update(version='1.1', settings=extracted.KNOWN_VERSIONS['1.1']['text'],
+                                  settings_sha256=extracted.settings_sha256('text', '1.1'))
+        extracted.validate(newer)
+        newer_info = nf.info_of(newer)
+        newer_doc = document.derive(newer, newer_info, review)
+        document.validate(newer_doc, newer, newer_info)
+        newer_transfer = transfer.from_approved(newer_doc, {})
+        transfer.validate(newer_transfer)
+        self.assertEqual(newer_transfer['source']['extractor_version'], '1.1')
+        self.assertEqual(transfer.encode(newer_transfer), transfer.encode(transfer.from_transfer(newer_transfer, {})))
         wrong = copy.deepcopy(passed)
         wrong['grammar']['profile'] = 'future-profile'
         with self.assertRaises(document.Invalid):

@@ -29,11 +29,14 @@ def job(data: bytes, kind="pdf", media="application/pdf") -> dict:
             "media_type": media, "source_sha256": hashlib.sha256(data).hexdigest(), "source_size": len(data), "kind": kind}
 
 
-def run(data: bytes, kind="pdf", media="application/pdf", seconds=60) -> dict:
+def run(data: bytes, kind="pdf", media="application/pdf", seconds=60, version=None) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "source"
         path.write_bytes(data)
-        return extract.run(manifest.identity(job(data, kind, media)), path, lambda done, total: None, time.monotonic() + seconds)
+        source = job(data, kind, media)
+        if version is not None:
+            source.update(extractor_version=version, settings_sha256=manifest.settings_sha256(kind, version))
+        return extract.run(manifest.identity(source), path, lambda done, total: None, time.monotonic() + seconds)
 
 
 def texts(page: dict, order="proposed_order") -> list[str]:
@@ -79,6 +82,33 @@ class Ordering(unittest.TestCase):
             undecorated = [r for r in page["proposed_order"] if not next(x for x in page["regions"] if x["id"] == r)["kind"].endswith("candidate")]
             lines = [next(x for x in page["regions"] if x["id"] == r)["lines"][0] for r in undecorated]
             self.assertEqual(lines, [l for l in page["original_order"] if l in lines])
+
+    def test_pinned_layout_groups_tables_and_continued_instructions_without_hiding_uncertainty(self):
+        data = fx.pdf(fx.table_beside_prose, fx.instructions_above_labels)
+        classic = run(data)
+        document = run(data, version="1.1")
+        self.assert_conserved(classic)
+        self.assert_conserved(document)
+        self.assertEqual(classic['extractor']['version'], '1.0')
+        self.assertEqual(document['extractor']['version'], '1.1')
+        first, second = document['pages']
+        self.assertEqual(first['status'], 'uncertain')  # table ordering is a proposal requiring review
+        content = texts(first)
+        self.assertIn('S\nM\nL\nXL', content)
+        self.assertLess(content.index('S\nM\nL\nXL'), next(i for i, t in enumerate(content) if t.startswith('Guide 1:')))
+        self.assertIn('1st row:\nKnit to the last two stitches,\nthen knit two together.\n2nd row: Purl every stitch.', texts(second))
+        self.assertEqual(second['status'], 'uncertain')  # lower labels are not interpreted as instructions or a chart
+        for old, new in zip(classic['pages'], document['pages']):
+            self.assertEqual(old['words'], new['words'])
+            self.assertEqual(old['lines'], new['lines'])
+            self.assertEqual(old['original_order'], new['original_order'])
+        broken = copy.deepcopy(document)
+        broken['extractor']['version'] = '9.9'
+        with self.assertRaises(manifest.Invalid):
+            manifest.validate(broken)
+        broken['extractor']['version'] = '1.0'  # a known version with another profile's settings is refused too
+        with self.assertRaises(manifest.Invalid):
+            manifest.validate(broken)
 
     def test_margins_are_kept_and_a_page_only_in_the_margin_works(self):
         page = run(fx.pdf(fx.margin_only))["pages"][0]

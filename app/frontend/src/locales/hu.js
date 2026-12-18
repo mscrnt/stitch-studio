@@ -3339,7 +3339,7 @@ const hu = {
     extractNoPicture: "Ehhez a változathoz nem mentettünk képet erről az oldalról.",
     extractText: "Kinyert szöveg",
     extractNeedsOcr: "Nincs szövegréteg: ehhez az oldalhoz szövegfelismerés (OCR) kell, ami itt még nem érhető el. Maga az oldal megmarad.",
-    extractUncertain: "Ennek az oldalnak bizonytalan az olvasási sorrendje ({reason}). A szöveg a PDF-eszköz sorrendjében látható; vesd össze az oldallal.",
+    extractUncertain: "Itt nem egyértelmű az olvasási sorrend ({reason}). Vesd össze a szöveget az oldallal, vagy válts a PDF-eszköz sorrendjére.",
     extractReason_rotated_text: "elforgatott szöveg",
     extractReason_overlapping_text: "egymást fedő szöveg",
     extractReason_many_columns_or_table: "több hasáb vagy táblázat",

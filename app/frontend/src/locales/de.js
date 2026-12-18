@@ -3294,7 +3294,7 @@ const de = {
     extractNoPicture: "Mit dieser Version wurde kein Bild dieser Seite gespeichert.",
     extractText: "Ausgelesener Text",
     extractNeedsOcr: "Keine Textebene: Diese Seite braucht Texterkennung (OCR), die es hier noch nicht gibt. Die Seite selbst bleibt erhalten.",
-    extractUncertain: "Die Lesereihenfolge dieser Seite ist unsicher ({reason}). Ihr Text steht in der Reihenfolge des PDF-Werkzeugs; vergleiche ihn mit der Seite.",
+    extractUncertain: "Die Lesereihenfolge ist hier nicht eindeutig ({reason}). Bitte vergleichen Sie den Text mit der Seite oder wechseln Sie zur Reihenfolge des PDF-Werkzeugs.",
     extractReason_rotated_text: "gedrehter Text",
     extractReason_overlapping_text: "überlappender Text",
     extractReason_many_columns_or_table: "mehrere Spalten oder eine Tabelle",

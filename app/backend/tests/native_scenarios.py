@@ -46,14 +46,15 @@ class Native(Household):
         waiting = self.ok((client or self.ana).post("/api/import/text", json={"text": text, "title": title, "format": "markdown"}))
         return self.ok((client or self.ana).post(f"/api/import/confirm/{waiting['recipe_id']}", json={"title": title}))["recipe_id"]
 
-    def extracted(self, text=nf.KNIT, client=None):
+    def extracted(self, text=nf.KNIT, client=None, profile=None):
         """A pattern, its saved version and a finished extraction of its text."""
         client = client or self.ana
         recipe = self.text_pattern(text, client)
         self.ok(client.post(f"/api/recipes/{recipe}/revisions"))
         revision = self.ok(client.get(f"/api/recipes/{recipe}/extraction-sources"))["revisions"][0]
         asset = next(item for item in revision["files"] if item["kind"] == "text")
-        made = self.ok(client.post(f"/api/recipes/{recipe}/extractions", json={"operation_id": new_id(), "revision_id": revision["id"], "asset_id": asset["asset_id"]}))
+        made = self.ok(client.post(f"/api/recipes/{recipe}/extractions", json={"operation_id": new_id(), "revision_id": revision["id"], "asset_id": asset["asset_id"],
+                                     **({'profile': profile} if profile is not None else {})}))
         for _ in range(400):
             seen = self.ok(client.get(f"/api/extractions/{made['id']}"))
             if seen["status"] not in ("queued", "running"):
@@ -75,8 +76,8 @@ class Native(Household):
             time.sleep(0.025)
         self.fail(f"still {seen['status']}")
 
-    def drafted(self, text=nf.KNIT, client=None, **more):
-        recipe, revision, extraction_id = self.extracted(text, client)
+    def drafted(self, text=nf.KNIT, client=None, extraction_profile=None, **more):
+        recipe, revision, extraction_id = self.extracted(text, client, profile=extraction_profile)
         return recipe, revision, extraction_id, self.wait(self.ok(self.create(recipe, extraction_id, client=client, **more))["id"], client)
 
     def document(self, draft_id, client=None):

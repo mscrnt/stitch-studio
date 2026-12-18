@@ -73,6 +73,33 @@ def table(c, number=1, total=1):
             c.drawString(LEFT + cell * 95, TOP - 40 - row * 18, f"{words(row + cell, 1)} {row * 5 + cell}")
 
 
+def table_beside_prose(c, number=1, total=1):
+    _header(c, number, total)
+    c.setFont("Helvetica", 10)
+    c.drawCentredString(WIDTH / 2, TOP, "Invented size guide")
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(LEFT, TOP - 70, "Sizes")
+    c.setFont("Helvetica", 10)
+    for row, cells in enumerate((("S", "M", "L", "XL"), ("82", "94", "106", "118"), ("200", "250", "300", "350"))):
+        for column, value in enumerate(cells):
+            c.drawString(36 if column == 0 else LEFT + column * 50, TOP - 100 - row * 18, value)
+    # A full-width line within the left column closes its internal table gutters.
+    c.drawString(LEFT, TOP - 170, "The printed measurements are in centimetres.")
+    for row in range(9):
+        c.drawString(WIDTH / 2 + 15, TOP - 70 - row * 14, f"Guide {row + 1}: " + words(row, 4))
+
+
+def instructions_above_labels(c, number=1, total=1):
+    _header(c, number, total)
+    c.setFont("Helvetica", 10)
+    for row, text in enumerate(("1st row:", "Knit to the last two stitches,", "then knit two together.", "2nd row: Purl every stitch.")):
+        c.drawString(LEFT, TOP - row * 14, text)
+    # Independent labels below a large blank space must not split the instruction paragraph.
+    for column in range(3):
+        for row in range(4):
+            c.drawString(LEFT + column * 165, TOP - 250 - row * 14, f"Panel {column + 1}.{row + 1}")
+
+
 def margin_only(c, number=1, total=1):
     c.setFont("Helvetica", 7)
     for row in range(8):

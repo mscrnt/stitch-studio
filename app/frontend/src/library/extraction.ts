@@ -30,7 +30,7 @@ const at = (id: string) => encodeURIComponent(id);
 
 export const loadSources = (recipe: string) => request<Sources>('GET', `/recipes/${at(recipe)}/extraction-sources`, undefined, 60_000);
 export const listExtractions = (recipe: string) => request<{ items: Extraction[]; days: number }>('GET', `/recipes/${at(recipe)}/extractions`);
-export const startExtraction = (recipe: string, body: { operation_id: string; revision_id: string; asset_id: string }) =>
+export const startExtraction = (recipe: string, body: { operation_id: string; revision_id: string; asset_id: string; profile?: 'community-layout/1' }) =>
   request<Extraction>('POST', `/recipes/${at(recipe)}/extractions`, body);
 /** Saves the pattern as it is now as a version, or finds the identical one. */
 export const saveVersion = (recipe: string) => request<unknown>('POST', `/recipes/${at(recipe)}/revisions`, undefined, 120_000);

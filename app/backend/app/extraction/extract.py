@@ -32,7 +32,7 @@ def _checked(path: Path, size: int, sha256: str, limit: int) -> None:
         raise Stopped("asset_changed")
 
 
-def _pdf(path: Path, progress, deadline: float) -> tuple[list[dict], dict, list[dict]]:
+def _pdf(path: Path, progress, deadline: float, profile=None) -> tuple[list[dict], dict, list[dict]]:
     total = tools.page_count(path, _never, deadline)
     if total < 1:
         raise Stopped("unreadable_pdf")
@@ -69,7 +69,7 @@ def _pdf(path: Path, progress, deadline: float) -> tuple[list[dict], dict, list[
                           + ([{"code": "graphics_not_interpreted", "reason": "pictures"}] if page["images"] else [])})
             continue
         lines = layout.lines_of(page["number"], page["lines"])
-        ordered = layout.order_page(head, found, lines, repeated)
+        ordered = layout.order_page(head, found, lines, repeated, profile)
         diagnostics = ordered["diagnostics"]
         if page["images"]:
             diagnostics.append({"code": "graphics_not_interpreted", "reason": "pictures"})
@@ -106,15 +106,18 @@ def _text(data: bytes, markdown: bool, progress) -> tuple[list[dict], dict, list
 def run(identity: dict, path: Path, progress, deadline: float) -> dict:
     """identity: manifest.identity() of the job. path: its recorded file. Raises Stopped or manifest.Invalid with a failure code."""
     source = identity["source"]
+    version = identity['extractor_version']
+    if version not in manifest.KNOWN_VERSIONS or identity['settings_sha256'] != manifest.settings_sha256(identity['kind'], version):
+        raise manifest.Invalid('manifest_invalid')
     head = {"extraction_id": identity["extraction_id"], "created_at": identity["created_at"], "source": source}
     if identity["kind"] == "pdf":
         _checked(path, source["size"], source["sha256"], manifest.MOST_PDF_BYTES)
-        pages, used, diagnostics = _pdf(path, progress, deadline)
-        document = manifest.build(head, "pdf", pages, used, diagnostics)
+        pages, used, diagnostics = _pdf(path, progress, deadline, manifest.LAYOUT_PROFILE if version == '1.1' else None)
+        document = manifest.build(head, "pdf", pages, used, diagnostics, extractor_version=version)
     else:
         _checked(path, source["size"], source["sha256"], manifest.MOST_TEXT_BYTES)
         markdown = source["media_type"] == "text/markdown"
         pages, used, diagnostics, decoded = _text(path.read_bytes(), markdown, progress)
-        document = manifest.build(head, "text", pages, used, diagnostics, decoded)
+        document = manifest.build(head, "text", pages, used, diagnostics, decoded, extractor_version=version)
     manifest.validate(document, identity)
     return document

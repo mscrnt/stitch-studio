@@ -153,7 +153,7 @@ def band_texts(page: dict, lines: list[dict]) -> set[str]:
             if not (TOP_BAND <= _centre_y(l) / page["height"] <= BOTTOM_BAND) and normal(l["text"])}
 
 
-def order_page(page: dict, words: list[dict], lines: list[dict], repeated_bands: set[str]) -> dict:
+def order_page(page: dict, words: list[dict], lines: list[dict], repeated_bands: set[str], profile=None) -> dict:
     """Regions, the proposed order and diagnostics of one page that has words. `repeated_bands`: band texts seen on
     more than one page, as band_texts() gives them."""
     width, height = page["width"], page["height"]
@@ -164,39 +164,50 @@ def order_page(page: dict, words: list[dict], lines: list[dict], repeated_bands:
     decoration = _decoration(page, lines, repeated)
     margin = {l["id"] for l in lines if l["id"] not in decoration
               and (l["bbox"][2] <= MARGIN_STRIP * width or l["bbox"][0] >= (1 - MARGIN_STRIP) * width)}
+    if profile is not None:
+        from app.extraction import community_layout
+
+        if profile != community_layout.PROFILE:
+            raise ValueError('Unknown layout profile')
+        margin = community_layout.margins(lines, margin, decoration)
     body = [l for l in lines if l["id"] not in decoration and l["id"] not in margin]
     diagnostics, uncertain, layout = [], None, "single"
 
-    if _sideways(words):
-        uncertain = "rotated_text"
-    elif _overlapping(words):
-        uncertain = "overlapping_text"
-    elif body:
-        left, right = min(l["bbox"][0] for l in body), max(l["bbox"][2] for l in body)
-        gutters = _gutters(body, left, right)
-        narrow = [l for l in body if l["bbox"][2] - l["bbox"][0] <= NARROW * (right - left)]
-        if len(gutters) >= 2 and len(narrow) >= MOST_NARROW_SHARE * len(body):
-            uncertain = "many_columns_or_table"
-        elif len(gutters) == 1 and len(narrow) >= MOST_NARROW_SHARE * len(body):
-            gutter = gutters[0]
-            sides = [[l for l in narrow if l["bbox"][2] <= gutter[0]], [l for l in narrow if l["bbox"][0] >= gutter[1]]]
-            if min(len(side) for side in sides) < LEAST_PER_COLUMN:
-                uncertain = "ambiguous_columns"
-            elif any(_table_like(side) for side in sides):
+    if profile is None:
+        if _sideways(words):
+            uncertain = "rotated_text"
+        elif _overlapping(words):
+            uncertain = "overlapping_text"
+        elif body:
+            left, right = min(l["bbox"][0] for l in body), max(l["bbox"][2] for l in body)
+            gutters = _gutters(body, left, right)
+            narrow = [l for l in body if l["bbox"][2] - l["bbox"][0] <= NARROW * (right - left)]
+            if len(gutters) >= 2 and len(narrow) >= MOST_NARROW_SHARE * len(body):
+                uncertain = "many_columns_or_table"
+            elif len(gutters) == 1 and len(narrow) >= MOST_NARROW_SHARE * len(body):
+                gutter = gutters[0]
+                sides = [[l for l in narrow if l["bbox"][2] <= gutter[0]], [l for l in narrow if l["bbox"][0] >= gutter[1]]]
+                if min(len(side) for side in sides) < LEAST_PER_COLUMN:
+                    uncertain = "ambiguous_columns"
+                elif any(_table_like(side) for side in sides):
+                    uncertain = "table_like"
+                else:
+                    layout = "two_column"
+            elif _table_like(body):
                 uncertain = "table_like"
-            else:
-                layout = "two_column"
-        elif _table_like(body):
-            uncertain = "table_like"
 
-    if uncertain:
-        layout = "raw"
-        diagnostics.append({"code": "reading_order_uncertain", "reason": uncertain})
-        groups = _group_raw([l for l in (by_id[i] for i in tool_order) if l["id"] not in decoration and l["id"] not in margin])
-    elif layout == "two_column":
-        groups = _two_columns(body, gutter)
+        if uncertain:
+            layout = "raw"
+            diagnostics.append({"code": "reading_order_uncertain", "reason": uncertain})
+            groups = _group_raw([l for l in (by_id[i] for i in tool_order) if l["id"] not in decoration and l["id"] not in margin])
+        elif layout == "two_column":
+            groups = _two_columns(body, gutter)
+        else:
+            groups = _paragraphs([l for row in _rows(body) for l in row])
+
     else:
-        groups = _paragraphs([l for row in _rows(body) for l in row])
+        groups, layout, uncertain = community_layout.propose(body, words)
+        diagnostics = [{'code': 'reading_order_uncertain', 'reason': uncertain}] if uncertain else []
 
     usual = median(_height(l) for l in lines)
     regions = []

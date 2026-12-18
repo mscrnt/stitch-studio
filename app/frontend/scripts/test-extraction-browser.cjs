@@ -244,7 +244,7 @@ async function before(browser) {
     assert.equal(selected, proposed[left]);
     const goTo = async number => { await box.locator('.extract-pager select').selectOption(String(number)); await box.locator(`.extract-compare[data-page="${number}"]`).waitFor(); };
     await goTo(3);
-    await box.locator('.extract-note', { hasText: 'uncertain (several columns or a table)' }).waitFor();
+    await box.locator('.extract-note', { hasText: /reading order.*several columns or a table/ }).waitFor();
     await goTo(4);
     await box.locator('.extract-note', { hasText: 'needs OCR, which is not available here yet' }).waitFor();
     await goTo(5);

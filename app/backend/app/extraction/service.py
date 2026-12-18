@@ -157,10 +157,14 @@ def listed(recipe_id: str, current_user: dict = Depends(get_current_user)):
 
 def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """{"operation_id", "revision_id", "asset_id"}: read this file of this saved version of the pattern."""
-    _fields(data, {"operation_id", "revision_id", "asset_id"})
+    _fields(data, {"operation_id", "revision_id", "asset_id", 'profile'})
     op_id = _identifier(data.get("operation_id"), "operation_id")
     revision_id, asset_id = (_identifier(data.get(name), name, _ROW_ID) for name in ("revision_id", "asset_id"))
-    asked = _digest(["create", recipe_id, revision_id, asset_id])
+    profile = data.get('profile')
+    if profile not in (None, manifest.LAYOUT_PROFILE):
+        fail(400, 'invalid_request', 'This page layout profile is not supported')
+    version = '1.1' if profile is not None else manifest.EXTRACTOR_VERSION
+    asked = _digest(["create", recipe_id, revision_id, asset_id] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
         access.member_now(conn, current_user)
         if prior := _requested(conn, current_user, op_id, "create", asked):
@@ -181,7 +185,7 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
         conn.execute("INSERT INTO extraction_jobs (id, owner_id, recipe_id, revision_id, asset_id, source_sha256, source_size, media_type, kind, "
                      "extractor_version, settings_sha256, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'queued',?)",
                      (extraction_id, current_user["id"], recipe_id, revision_id, asset_id, asset["sha256"], asset["size"], asset["media_type"],
-                      kind, manifest.EXTRACTOR_VERSION, manifest.settings_sha256(kind), now()))
+                      kind, version, manifest.settings_sha256(kind, version), now()))
         _record(conn, current_user, op_id, "create", asked, extraction_id)
         answer = _view(conn.execute(_JOB + "WHERE j.id=?", (extraction_id,)).fetchone())
     _log.info("extraction %s queued", extraction_id)

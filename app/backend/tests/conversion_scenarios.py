@@ -38,6 +38,8 @@ class Conversion(Household):
         self.assertEqual(run['state'], 'review', run)
         self.assertEqual(run['settings']['craft'], 'knitting')
         self.assertTrue(run['extraction_id']); self.assertTrue(run['draft_id'])
+        extracted = self.ok(self.ana.get(f"/api/extractions/{run['extraction_id']}/manifest"))
+        self.assertEqual(extracted['extractor']['version'], '1.1')
         draft = self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))
         self.assertEqual(draft['document']['schema'], 'stitch-native')
         self.assertEqual(draft['document']['review']['profile'], 'community-en/1')

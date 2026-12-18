@@ -1493,3 +1493,36 @@ repeating a previously worked row/round `N more times` adds exactly `N` passes
 (zero adds no work), while an inline repeat prints its body once and then adds
 the requested repetitions. The profile uses the existing reference AST and reader
 rules; it does not change either interpretation for classic documents.
+
+## ADR-037 — Pin source layout separately from written syntax
+
+Status: adopted for ST-101E3 (2026-12-18).
+
+`stitch-source/1` keeps its shape. Extractor `1.0` and its exact settings stay
+supported. Modern extraction and native-import starts explicitly choose
+`community-layout/1`, recorded as extractor `1.1` with a separately hashed settings
+document. Existing extraction job columns bind that choice before the child runs;
+no schema migration, silent retry or reinterpretation of an older manifest occurs.
+Absent-profile API requests retain their digest and 1.0 behavior. Unknown profiles,
+versions and mismatched settings are refused. Native approvals and transfers accept
+both known extractor versions and keep their original source hashes.
+
+The new geometry policy separates horizontal areas at a blank gap greater than
+2.5 usual line heights, then proposes column order within each area. Within a
+proposed column, cells on the same visual row stay together and interrupt adjacent
+paragraphs. A cell near the page edge stays in its row when aligned with at least
+two body segments. Isolated marginal notes retain their old treatment. No rule
+examines pattern vocabulary, designer identity, filenames or a particular source.
+
+Tables and ambiguous columns remain uncertain even when a proposed order is
+available. Consecutive geometric neighbours can form a paragraph within an
+ambiguous area; sideways or overlapping text remains separate. Original tool lines
+and every word stay in the manifest. The preview offers proposed and tool order,
+and its warning does not claim that the proposed view follows tool order.
+Geometry does not infer measurement meanings, sizes, diagram semantics or stitches.
+Those still need the native parser and explicit source-linked review.
+
+The existing supervised child, caps, ownership, retention, tombstones and backup
+path remain the execution boundary. No OCR/model download or provider request is
+introduced. Invented mixed-layout cases and the owner's local-only PDF trial guide
+verification; the private source and its derived wording do not ship.

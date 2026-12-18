@@ -2,6 +2,12 @@
 
 ## Native import flow (development)
 
+Source extraction now pins a layout profile too. It keeps continued instructions
+together above distant diagram labels, and proposes size-table rows beside prose
+without losing cells near the page edge. The original line order and every word
+remain available; uncertain layouts still need review. Older extracted results,
+approvals and transfers keep their original bytes.
+
 New drafts also pin a parser profile. It recognizes ordinal row/round labels,
 repeat references and paired US/UK crochet names, and avoids reading prose or
 measurement numbers under a size heading as size labels. Existing approvals and

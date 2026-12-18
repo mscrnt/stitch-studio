@@ -3294,7 +3294,7 @@ const es = {
     extractNoPicture: "No se guardó ninguna imagen de esta página con esta versión.",
     extractText: "Texto extraído",
     extractNeedsOcr: "Sin capa de texto: esta página necesita OCR, que aún no está disponible aquí. La página se conserva.",
-    extractUncertain: "El orden de lectura de esta página es incierto ({reason}). Su texto aparece en el orden de la herramienta PDF; compáralo con la página.",
+    extractUncertain: "No hemos podido determinar el orden de lectura aquí ({reason}). Compara el texto con la página o cambia al orden de la herramienta PDF.",
     extractReason_rotated_text: "texto girado",
     extractReason_overlapping_text: "texto superpuesto",
     extractReason_many_columns_or_table: "varias columnas o una tabla",

@@ -318,16 +318,19 @@ class Transfer(sharing_scenarios.Sharing):
         self.assertNotEqual(after.get("current"), native_revision)
         self.assertEqual(self.ok(self.ben.get(f"/api/projects/{project['id']}"))["revision_id"], native_revision)   # the pin stays
 
-        # Keep the classic copy above; a second source checks the new profile through the real child/copy path.
-        profiled, _source, _extraction, draft = self.drafted(nf.COMMUNITY, craft='crochet', profile='community-en/1')
-        approved = self.ok(self.approve(draft))
-        _preview, offered = self.native_offer(profiled, approved['revision']['id'], rights={'copy': True})
-        copied = self.ok(self.ben.post(f"/api/shared/{offered['id']}/copy", json={'operation_id': new_id()}))
-        project = self.ok(self.ben.post('/api/projects', json={'recipe_id': copied['recipe_id'], 'revision_id': copied['native_revision_id'], 'creation_key': new_id()}))
-        self.ok(self.ana.post(f"/api/shares/{offered['id']}/end"))
-        passed = self.ok(self.ben.get(f"/api/projects/{project['id']}/native"))
-        self.assertEqual(passed['grammar']['profile'], 'community-en/1')
-        self.assertEqual([size['label'] for size in passed['sizes']['labels']], ['XS', 'S', 'M', 'L', '2XL'])
+        # Keep both earlier profiles; one extra input checks the newer extraction
+        # through the bounded child, approval, transfer and independent-copy path.
+        for layout_profile, version in ((None, '1.0'), ('community-layout/1', '1.1')):
+            profiled, _source, _extraction, draft = self.drafted(nf.COMMUNITY, craft='crochet', profile='community-en/1', extraction_profile=layout_profile)
+            approved = self.ok(self.approve(draft))
+            _preview, offered = self.native_offer(profiled, approved['revision']['id'], rights={'copy': True})
+            copied = self.ok(self.ben.post(f"/api/shared/{offered['id']}/copy", json={'operation_id': new_id()}))
+            project = self.ok(self.ben.post('/api/projects', json={'recipe_id': copied['recipe_id'], 'revision_id': copied['native_revision_id'], 'creation_key': new_id()}))
+            self.ok(self.ana.post(f"/api/shares/{offered['id']}/end"))
+            passed = self.ok(self.ben.get(f"/api/projects/{project['id']}/native"))
+            self.assertEqual(passed['grammar']['profile'], 'community-en/1')
+            self.assertEqual(passed['source']['extractor_version'], version)
+            self.assertEqual([size['label'] for size in passed['sizes']['labels']], ['XS', 'S', 'M', 'L', '2XL'])
 
     def test_a_pinned_copy_keeps_the_version_its_received_pattern_names_when_the_copy_is_deleted(self):
         """ST-101D1: the received row names its source-only version (ON DELETE CASCADE), so a pattern deleted under an

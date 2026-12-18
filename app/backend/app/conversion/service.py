@@ -14,7 +14,7 @@ from app.conversion import stored
 from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
-from app.extraction import service as extraction
+from app.extraction import manifest, service as extraction
 from app.native import document, service as native
 from app.native.community import PROFILE
 from app.projects import revisions
@@ -260,7 +260,7 @@ def step(run_id):
         return
     if row['state'] == 'queued':
         made = extraction.create(row['recipe_id'], {'operation_id': str(uuid.uuid5(uuid.UUID(run_id), 'extract')),
-                                  'revision_id': row['revision_id'], 'asset_id': row['asset_id']}, user)
+                                  'revision_id': row['revision_id'], 'asset_id': row['asset_id'], 'profile': manifest.LAYOUT_PROFILE}, user)
         if not _land(run_id, user, extraction_id=made['id'], state='extracting', started_at=stored.stamp()):
             _stop_jobs({**row, 'extraction_id': made['id']}, user)
     elif row['state'] == 'extracting':

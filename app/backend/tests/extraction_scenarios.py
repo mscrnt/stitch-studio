@@ -56,9 +56,9 @@ class Extraction(Household):
         self.assertEqual(listed["current_revision_id"], revision["id"])
         return revision["id"], next(item for item in revision["files"] if item["kind"] == kind)
 
-    def create(self, recipe, revision, asset, op=None, client=None):
+    def create(self, recipe, revision, asset, op=None, client=None, profile=None):
         return (client or self.ana).post(f"/api/recipes/{recipe}/extractions", json={"operation_id": op or new_id(), "revision_id": revision,
-                                                                                    "asset_id": asset["asset_id"] if isinstance(asset, dict) else asset})
+                     "asset_id": asset["asset_id"] if isinstance(asset, dict) else asset, **({'profile': profile} if profile is not None else {})})
 
     def wait(self, extraction_id, client=None, until=("complete", "partial", "needs_ocr", "failed", "cancelled", "interrupted")):
         for _ in range(400):
@@ -187,6 +187,17 @@ class Extraction(Household):
         again = self.ok(self.create(recipe, revision, asset, op))
         self.assertEqual(first["id"], again["id"])
         self.assertEqual(self.rows("SELECT COUNT(*) FROM extraction_jobs WHERE recipe_id=?", recipe)[0][0], 1)
+        # The same source under a chosen layout profile is a distinct, pinned job.
+        self.refused(self.create(recipe, revision, asset, op, profile=manifest.LAYOUT_PROFILE), 409, 'operation_reused')
+        self.refused(self.create(recipe, revision, asset, profile='unknown-layout'), 400, 'invalid_request')
+        modern_op = new_id()
+        modern = self.ok(self.create(recipe, revision, asset, modern_op, profile=manifest.LAYOUT_PROFILE))
+        self.assertEqual(self.ok(self.create(recipe, revision, asset, modern_op, profile=manifest.LAYOUT_PROFILE))['id'], modern['id'])
+        self.wait(modern['id'])
+        modern_manifest = self.ok(self.ana.get(f"/api/extractions/{modern['id']}/manifest"))
+        self.assertEqual(modern_manifest['extractor']['version'], '1.1')
+        self.assertEqual(modern_manifest['extractor']['settings_sha256'], manifest.settings_sha256('text', '1.1'))
+        self.assertEqual(layout.rebuild(modern_manifest['pages']), 'one\ntwo\n')
         other_file = self.rows("SELECT id FROM pattern_revision_assets WHERE revision_id=? AND id<>?", revision, asset["asset_id"])[0][0]
         self.refused(self.create(recipe, revision, other_file, op), 409, "operation_reused")
         self.wait(first["id"])
@@ -198,6 +209,7 @@ class Extraction(Household):
         self.assertEqual(self.ok(self.ana.post(f"/api/extractions/{first['id']}/delete", json={"operation_id": removal})), {"deleted": True})
         self.refused(self.create(recipe, revision, asset, op), 410, "extraction_gone")   # never made again
         self.refused(self.ana.get(f"/api/extractions/{first['id']}"), 404, "extraction_not_found")
+        self.ok(self.ana.post(f"/api/extractions/{modern['id']}/delete", json={'operation_id': new_id()}))
         self.assertEqual(self.rows("SELECT COUNT(*) FROM extraction_jobs WHERE recipe_id=?", recipe)[0][0], 0)
         # Another person's request with the same id is theirs alone and reaches nothing of Ana's.
         self.refused(self.create(recipe, revision, asset, op, client=self.ben), 404, "pattern_not_found")

@@ -99,8 +99,11 @@ The joined written flow is the first ST-101E slice, not import acceptance. A loc
 owner-supplied community PDF trial exposed missing size-table handling, ordinal
 row/round labels and combined US/UK stitch notation. The pinned community parser
 now recognizes ordinal labels, repeat references and known paired stitch names;
-it rejects ambiguous size prose instead of inventing labels. Layout/size tables
-and construction wording still need work before common-pattern acceptance.
+it rejects ambiguous size prose instead of inventing labels. A separately pinned
+source-layout profile now keeps table rows beside prose and continued instructions
+above diagram labels together, retaining the original order and uncertainty warnings.
+The local trial keeps all six printed size labels, but measurement semantics and
+construction wording still need work before common-pattern acceptance.
 Keep the private input out of source, images and fixtures. Grammar
 expansion must preserve validation of existing approvals and transfers; do not
 silently reinterpret their stored instructions with a changed parser.

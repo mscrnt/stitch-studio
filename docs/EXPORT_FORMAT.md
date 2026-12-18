@@ -145,7 +145,18 @@ it is shown or downloaded. A new field means a new version.
 | `lines[]` | PDF: `id`, `words`, `bbox`, `text` (the words joined by one space). Text: `id`, `number`, `start`, `end`, `text` and `eol`, the line ending; joining every line with its ending gives the text back exactly (`decoded_sha256`) |
 | `regions[]` | `id`, `kind` (`body`, `heading`, `header_candidate`, `footer_candidate`, `page_number_candidate`, `margin`, `blank`), `lines`, `text`, its `sha256` and `length`. PDF: also `bbox`, and a `reason` for candidates and margin text. Text: also `start` and `end`, those of its first and last line. Every line is in exactly one region |
 | `decoded_sha256` | Text only: SHA-256 of the decoded text, which the lines rebuild exactly |
-| `original_order`, `proposed_order` | The lines in the order of the tool, and the regions in the proposed reading order. Where the order is uncertain, both follow the tool |
+| `original_order`, `proposed_order` | The lines in the order of the tool, and the regions in the proposed reading order. Extractor 1.0 keeps tool order where uncertain. Extractor 1.1 may propose column/table-row order while retaining the uncertainty warning and original line order |
+
+Extractor `1.0` and its settings remain supported without changing stored results.
+New imports and source extractions choose `community-layout/1` (extractor `1.1`).
+The profile separates horizontal areas at blank gaps of more than 2.5 usual line
+heights, proposes columns within each area, and keeps cells of a visual row together
+within a proposed column. Edge cells aligned with at least two body segments stay
+with that row. Consecutive geometric neighbours may form paragraphs on uncertain
+pages; overlapping or sideways text remains separate. Tables and ambiguous columns
+still require review. No words, measurements or diagram labels are silently removed
+or interpreted. Text-file decoding is unchanged. The job binds the chosen version
+and exact settings hash; unknown versions or mismatched settings are refused.
 
 ## Written patterns
 

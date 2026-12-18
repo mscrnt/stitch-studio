@@ -77,7 +77,7 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
     }
   };
   const start = (picked: Choice, key = `create:${picked.revision}:${picked.asset}`) =>
-    act(key, () => startExtraction(recipe.id, { operation_id: opFor(key), revision_id: picked.revision, asset_id: picked.asset }));
+    act(key, () => startExtraction(recipe.id, { operation_id: opFor(key), revision_id: picked.revision, asset_id: picked.asset, profile: 'community-layout/1' }));
   const cancel = (item: Extraction) => act(`cancel:${item.id}`, () => cancelExtraction(item.id, opFor(`cancel:${item.id}`)));
   const remove = (item: Extraction) => act(`delete:${item.id}`, async () => {
     await deleteExtraction(item.id, opFor(`delete:${item.id}`));

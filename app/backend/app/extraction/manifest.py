@@ -9,6 +9,7 @@ import math
 import re
 
 from app.extraction import layout
+from app.extraction.community_layout import BAND_GAP, PROFILE as LAYOUT_PROFILE
 
 SCHEMA, VERSION = "stitch-source", 1
 EXTRACTOR = "stitch-studio-source"
@@ -34,6 +35,14 @@ SETTINGS = {
     "text": {"encoding": "utf-8", "bom": "removed", "page_break": "form_feed", "line_endings": ["\r\n", "\n", "\r"],
              "markdown_headings": "atx", "limits": [MOST_TEXT_BYTES, MOST_TEXT_LINES, MOST_PAGES]},
 }
+# 1.0 is permanent: stored approvals and transfers bind its settings hash.
+# Modern imports opt in to 1.1; accepting it never re-extracts an older result.
+KNOWN_VERSIONS = {'1.0': SETTINGS, '1.1': {
+    'pdf': {**SETTINGS['pdf'], 'layout_profile': LAYOUT_PROFILE, 'band_gap': BAND_GAP,
+            'table_rows': 'within_proposed_column', 'uncertain_paragraphs': 'consecutive_geometry',
+            'margin_cells': 'aligned_with_two_body_segments'},
+    'text': {**SETTINGS['text'], 'layout_profile': LAYOUT_PROFILE},
+}}
 CONVENTIONS = {
     "pages": "numbered from 1 in the order of the file; in a text file a form feed starts the next page",
     "units": "PDF points (1/72 inch)",
@@ -56,8 +65,8 @@ class Invalid(Exception):
         self.code = code
 
 
-def settings_sha256(kind: str) -> str:
-    return hashlib.sha256(json.dumps(SETTINGS[kind], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+def settings_sha256(kind: str, version=EXTRACTOR_VERSION) -> str:
+    return hashlib.sha256(json.dumps(KNOWN_VERSIONS[version][kind], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def status_of(pages: list[dict]) -> str:
@@ -65,13 +74,14 @@ def status_of(pages: list[dict]) -> str:
     return "needs_ocr" if unread == len(pages) else "partial" if unread else "complete"
 
 
-def build(head: dict, kind: str, pages: list[dict], tools: dict, diagnostics: list[dict], decoded_sha256: str | None = None) -> dict:
+def build(head: dict, kind: str, pages: list[dict], tools: dict, diagnostics: list[dict], decoded_sha256: str | None = None,
+          extractor_version=EXTRACTOR_VERSION) -> dict:
     counts = {"pages": len(pages), "words": sum(len(p.get("words", ())) for p in pages), "lines": sum(len(p["lines"]) for p in pages),
               "regions": sum(len(p["regions"]) for p in pages), "characters": sum(r["length"] for p in pages for r in p["regions"]),
               "uncertain_pages": sum(p["status"] == "uncertain" for p in pages), "needs_ocr_pages": sum(p["status"] == "needs_ocr" for p in pages)}
     document = {"schema": SCHEMA, "version": VERSION, **head,
-                "extractor": {"name": EXTRACTOR, "version": EXTRACTOR_VERSION, "tools": tools, "settings": SETTINGS[kind],
-                              "settings_sha256": settings_sha256(kind)},
+                "extractor": {"name": EXTRACTOR, "version": extractor_version, "tools": tools, "settings": KNOWN_VERSIONS[extractor_version][kind],
+                              "settings_sha256": settings_sha256(kind, extractor_version)},
                 "conventions": CONVENTIONS, "kind": kind, "status": status_of(pages), "counts": counts, "diagnostics": diagnostics, "pages": pages}
     if decoded_sha256:
         document["decoded_sha256"] = decoded_sha256
@@ -149,7 +159,8 @@ def identity(job: dict) -> dict:
             "source": {"recipe_id": job["recipe_id"], "revision_id": job["revision_id"], "revision_number": job["revision_number"],
                        "asset_id": job["asset_id"], "role": job["role"], "filename": job["filename"], "media_type": job["media_type"],
                        "sha256": job["source_sha256"], "size": job["source_size"]},
-            "extractor_version": job.get("extractor_version", EXTRACTOR_VERSION), "settings_sha256": job.get("settings_sha256") or settings_sha256(job["kind"])}
+            "extractor_version": job.get("extractor_version", EXTRACTOR_VERSION),
+            "settings_sha256": job.get("settings_sha256") or settings_sha256(job["kind"], job.get("extractor_version", EXTRACTOR_VERSION))}
 
 
 def validate(document, expected: dict | None = None) -> None:
@@ -178,10 +189,10 @@ def _validate(document, expected: dict | None) -> None:
 
     extractor = document["extractor"]
     _keys(extractor, _EXTRACTOR)
-    _need(extractor["name"] == EXTRACTOR and extractor["version"] == EXTRACTOR_VERSION)
-    _need(extractor["settings"] == SETTINGS[kind] and _sha(extractor["settings_sha256"])
+    _need(extractor["name"] == EXTRACTOR and isinstance(extractor['version'], str) and extractor["version"] in KNOWN_VERSIONS)
+    _need(extractor["settings"] == KNOWN_VERSIONS[extractor['version']][kind] and _sha(extractor["settings_sha256"])
           and extractor["settings_sha256"] == hashlib.sha256(json.dumps(extractor["settings"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-          and extractor["settings_sha256"] == settings_sha256(kind))
+          and extractor["settings_sha256"] == settings_sha256(kind, extractor['version']))
     tools = extractor["tools"]
     if kind == "pdf":
         _keys(tools, {"poppler"})

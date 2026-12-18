@@ -78,9 +78,9 @@ def check_source(source) -> None:
     _need(_sha256(source["file_sha256"]), "schema_invalid", "source.file_sha256")
     _need(_integer(source["file_size"], 1, MOST_FILE[kind]), "schema_invalid", "source.file_size")
     _need(source["media_type"] in MEDIA_TYPES[kind], "schema_invalid", "source.media_type")
-    _need(isinstance(source["extractor_version"], str) and source["extractor_version"] == extracted.EXTRACTOR_VERSION,
+    _need(isinstance(source["extractor_version"], str) and source["extractor_version"] in extracted.KNOWN_VERSIONS,
           "grammar_unsupported", "source.extractor_version")
-    _need(_sha256(source["settings_sha256"]) and source["settings_sha256"] == extracted.settings_sha256(kind), "grammar_unsupported",
+    _need(_sha256(source["settings_sha256"]) and source["settings_sha256"] == extracted.settings_sha256(kind, source['extractor_version']), "grammar_unsupported",
           "source.settings_sha256")
     _need(source["scope"] == "selected_file", "schema_invalid", "source.scope")
     pages, regions = source["pages"], source["regions"]
