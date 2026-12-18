@@ -214,7 +214,7 @@ print(json.dumps({"library": library, "tables": tables, "files": files, "session
 
 # Their browser scripts prepare the accounts in a step of its own.
 FIRST = {"community": "earlier", "progress": "earlier", "privacy": "fresh", "crafting": "earlier", "catalog": "earlier", "extraction": "earlier", "native": "earlier", "reader": "earlier",
-         "transfer": "earlier", "charts": "earlier", "chart-reader": "earlier", "chart-transfer": "earlier"}
+         "transfer": "earlier", "charts": "earlier", "chart-reader": "earlier", "chart-transfer": "earlier", "import": "earlier"}
 # Runs inside a container: what an upgrade has to leave as it was, as sorted rows of the columns that the older version had.
 OLD_ROWS = r"""
 import json, sqlite3, sys
@@ -234,7 +234,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation", "publishing", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation", "publishing", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer", "import"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -255,7 +255,7 @@ def main():
     clean = {key: value for key, value in os.environ.items()
              if not key.startswith(("STITCH_", "COMPOSE_", "TRUSTED_PROXIES", "ALLOWED_ORIGINS")) and key != "TZ"}
     project = f"stitch-smoke-{uuid.uuid4().hex[:8]}"
-    if options.upgrade_from and options.suite not in ("privacy", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer"):
+    if options.upgrade_from and options.suite not in ("privacy", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer", "import"):
         parser.error("--upgrade-from belongs to the privacy, crafting, catalog, extraction, native, reader, transfer and charts suites")
     if options.next and options.suite != "version":
         parser.error("--next belongs to the version suite")
@@ -280,7 +280,7 @@ def main():
                   "moderation": "test-moderation-browser.cjs", "publishing": "test-publishing-browser.cjs",
                   "crafting": "test-crafting-browser.cjs", "catalog": "test-catalog-browser.cjs",
                   "extraction": "test-extraction-browser.cjs", "native": "test-native-browser.cjs", "reader": "test-reader-browser.cjs",
-                  "transfer": "test-transfer-browser.cjs", "charts": "test-charts-browser.cjs", "chart-reader": "test-chart-reader-browser.cjs", "chart-transfer": "test-chart-transfer-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "transfer": "test-transfer-browser.cjs", "charts": "test-charts-browser.cjs", "chart-reader": "test-chart-reader-browser.cjs", "chart-transfer": "test-chart-transfer-browser.cjs", "import": "test-import-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
@@ -338,7 +338,7 @@ def main():
             run(*compose, "up", "-d", "--no-build", "--wait", env=clean)
             assert look(container) == after, "another start changed something"
         evidence["upgrade"] = {"schema": [before["schema"], after["schema"]], "same_tables": len(old) - 1, "same_files": len(before["files"])}
-        if options.suite in ("crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer"):
+        if options.suite in ("crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer", "import"):
             return   # its projects and lots had owners already: what follows is about the households from before owners
         facts = json.loads((output / "facts.json").read_text("utf-8"))
         log = run("docker", "logs", container) + subprocess.run(["docker", "logs", container], capture_output=True, text=True, encoding="utf-8").stderr
@@ -377,7 +377,7 @@ def main():
                      # What waited at the backup is interrupted in the copy and finished here, with results that came later;
                      # and the requests that started it came after the backup.
                      "extraction": {"extraction_jobs", "extraction_requests"},
-                     "native": set(), "reader": set(), "transfer": set(), "charts": set(), "chart-reader": set(), "chart-transfer": set()}[options.suite]
+                     "native": set(), "reader": set(), "transfer": set(), "charts": set(), "chart-reader": set(), "chart-transfer": set(), "import": set()}[options.suite]
             if options.suite in ("catalog", "extraction"):
                 later |= set(json.loads((output / "facts.json").read_text("utf-8"))["unbacked"])
             assert set(different) <= {"app_navigation_progress", *later} and before["library"] != restored["library"], different
@@ -569,7 +569,7 @@ networks:
             run(*compose, "-f", str(work / "managed.yml"), "up", "-d", "--no-build", "--wait", env=clean)
             browser("managed")
             evidence["backup"] = check_mail_backup(output / "mail-backup.zip", json.loads((output / "facts.json").read_text("utf-8"))["secrets"])
-        if options.suite in ("community", "progress", "mail", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer"):
+        if options.suite in ("community", "progress", "mail", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer", "import"):
             restore_anew()
         evidence["health"] = run("docker", "inspect", "-f", "{{.State.Health.Status}}", container)
         evidence["integrity_check"] = inside(

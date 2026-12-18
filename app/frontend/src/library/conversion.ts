@@ -1,0 +1,22 @@
+import { newId, request } from '../projects/api.ts';
+import type { Craft, Terms } from './native.ts';
+
+export interface ImportSettings { craft: Craft | 'auto'; language: 'en' | 'other'; terminology: Terms }
+export interface Conversion {
+  id: string; recipe_id: string; revision_id: string; extraction_id: string | null; draft_id: string | null; approved_revision_id: string | null;
+  state: 'queued' | 'extracting' | 'choices' | 'reading' | 'review' | 'approved' | 'needs_source' | 'failed' | 'interrupted' | 'cancelled';
+  failure_code: string | null; version: number; created_at: string; settings: ImportSettings;
+}
+const at = (recipe: string) => `/recipes/${encodeURIComponent(recipe)}/native-import`;
+export const getConversion = (recipe: string) => request<{ run: Conversion | null }>('GET', at(recipe));
+export const startConversion = (recipe: string, operation_id: string, settings?: ImportSettings) =>
+  request<{ run: Conversion }>('POST', at(recipe) + '/start', { operation_id, ...(settings ? { settings } : {}) });
+export const chooseConversion = (recipe: string, operation_id: string, run: Conversion, settings: ImportSettings) =>
+  request<{ run: Conversion }>('POST', at(recipe) + '/choices', { operation_id, run: run.id, version: run.version, settings });
+export const stopConversion = (recipe: string, operation_id: string, run: Conversion) =>
+  request<{ run: Conversion }>('POST', at(recipe) + '/cancel', { operation_id, run: run.id });
+export const finishConversion = async (recipe: string, run: Conversion, revision_id: string) => {
+  const latest = (await getConversion(recipe)).run;
+  if (!latest || latest.id !== run.id) throw new Error('conversion_changed');
+  return request<{ run: Conversion }>('POST', at(recipe) + '/finish', { operation_id: newId(), run: run.id, version: latest.version, revision_id });
+};

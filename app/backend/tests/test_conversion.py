@@ -1,0 +1,56 @@
+"""The joined import workflow reads locally, preserves its source and never approves itself."""
+import hashlib
+import unittest
+from test_projects import BACKEND, StorageCase
+from test_admission import BACK_UP
+
+
+class Conversion(StorageCase):
+    def test_local_import_scenarios(self):
+        previous = BACKEND / 'app/db/versions/v0023_chart_transfer'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         'beb16b8f4c5f01f18158e31d53afd21ca313779e3bfa662d56af6aedad379672')
+        result = self.python(str(BACKEND / 'tests/conversion_scenarios.py'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('Ran 0 tests', result.stderr)
+
+    def test_restart_and_restore_keep_the_source_but_do_not_restart_work(self):
+        self.start("""
+from app.conversion import service
+from app.core.database import database
+service._paused.set()
+owner = setup()
+staged = owner.post('/api/import/text', json={'text': 'Cast on 4 sts.\\nRow 1: k4 (4 sts).', 'title': 'Kept original', 'format': 'plain'}).json()
+recipe = owner.post(f"/api/import/confirm/{staged['recipe_id']}", json={'title': 'Kept original'}).json()['recipe_id']
+made = owner.post(f'/api/recipes/{recipe}/native-import/start', json={'operation_id': 'restart-original'})
+assert made.status_code == 200, made.text
+assert made.json()['run']['state'] == 'queued'
+""" + BACK_UP + """
+with database() as conn:
+    assert conn.execute('SELECT state FROM native_import_runs').fetchone()[0] == 'queued', 'a backup must not stop the live import'
+""")
+        files = self.library_files()
+        self.start(REOPEN)
+        self.assertEqual(self.library_files(), files)
+        restored = self.root / 'restored'
+        result = self.python('-m', 'app.cli', 'restore-backup', str(self.root / 'one.zip'), '--into', str(restored))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.data, self.db = restored, restored / 'recipes.db'
+        self.start(REOPEN)
+        self.assertEqual(self.library_files(), files)
+
+
+REOPEN = """
+owner = sign_in(TestClient(app), 'owner')
+recipes = owner.get('/api/recipes').json()['recipes']
+assert len(recipes) == 1, recipes
+recipe = recipes[0]['id']
+run = owner.get(f'/api/recipes/{recipe}/native-import').json()['run']
+assert run['state'] == 'interrupted', run
+assert run['failure_code'] == 'interrupted'
+assert run['extraction_id'] is None and run['draft_id'] is None
+again = owner.post(f'/api/recipes/{recipe}/native-import/start', json={'operation_id': 'restart-original'})
+assert again.status_code == 200 and again.json()['run']['id'] == run['id'], again.text
+assert again.json()['run']['state'] == 'interrupted', 'an old retry must not restart work'
+assert owner.get(f'/api/recipes/{recipe}').json()['title'] == 'Kept original'
+"""

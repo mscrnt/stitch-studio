@@ -1,0 +1,127 @@
+/** One local import flow, ending in the native reader. Originals stay a separate comparison choice. */
+import { useEffect, useRef, useState } from 'react';
+import { fetchFile, listRevisions, newId } from '../projects/api.ts';
+import { useApp } from '../projects/app.ts';
+import { isCurrent } from '../offline/visit.ts';
+import NativeReader, { readApproved, startPlace } from '../projects/NativeReader.tsx';
+import type { NativeIndex } from '../projects/nativeNav.ts';
+import type { NativePlace, RevisionSummary } from '../projects/types.ts';
+import NewProjectDialog from '../projects/NewProjectDialog.tsx';
+import { fill } from '../projects/text.ts';
+import { DraftReview } from './NativeDraftDialog.tsx';
+import { loadDraft, type Approved, type Craft, type Terms } from './native.ts';
+import { chooseConversion, finishConversion, getConversion, startConversion, stopConversion, type Conversion } from './conversion.ts';
+import ChartView from './ChartView.tsx';
+import { acceptsConversion } from './conversionState.ts';
+
+export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
+  recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
+  onCharts: () => void; onOpenProject?: (id: string) => void;
+}) {
+  const { t, visit } = useApp();
+  const [run, setRun] = useState(initial);
+  const [reviewing, setReviewing] = useState(false);
+  const [craft, setCraft] = useState<Craft | null>(null);
+  const [terms, setTerms] = useState<Terms>('unknown');
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [pendingRevision, setPendingRevision] = useState<string | null>(null);
+  const operations = useRef(new Map<string,string>());
+  const operation = (key:string) => operations.current.get(key) ?? operations.current.set(key,newId()).get(key)!;
+  const current = useRef(true);
+  const reviewingNow = useRef(reviewing); reviewingNow.current = reviewing;
+  const runNow = useRef(run);
+  const accept = (value: Conversion) => {
+    if (!acceptsConversion(runNow.current, value)) return;
+    runNow.current = value; setRun(value); onRun(value);
+  };
+  useEffect(() => {
+    current.current = true;
+    let alive = true;
+    const refresh = () => getConversion(recipe.id).then(({ run: value }) => {
+      if (alive && isCurrent(visit) && value && (!reviewingNow.current || value.id === runNow.current.id)) accept(value);
+    }).catch(() => { /* the explicit action reports a connection problem; an old visit never lands here */ });
+    void refresh();
+    const timer = setInterval(refresh, 1500);
+    return () => { alive = false; current.current = false; clearInterval(timer); };
+  }, [recipe.id, visit]);
+  const act = async (work: () => Promise<{ run: Conversion }>) => {
+    setBusy(true); setError('');
+    try {
+      const answer = await work();
+      if (current.current && isCurrent(visit)) accept(answer.run);
+    } catch {
+      if (current.current && isCurrent(visit)) setError(t('nativeImportFailed'));
+    } finally { if (current.current && isCurrent(visit)) setBusy(false); }
+  };
+  const finish = async (revision: string) => {
+    setPendingRevision(revision);
+    await act(() => finishConversion(recipe.id, run, revision));
+    if (current.current && isCurrent(visit)) setReviewing(false);
+  };
+  const review = async () => {
+    if (!run.draft_id) return;
+    setError('');
+    try {
+      const draft = await loadDraft(run.draft_id);
+      if (!current.current || !isCurrent(visit)) return;
+      if (draft.status === 'approved' && draft.approved_revision_id) await finish(draft.approved_revision_id);
+      else setReviewing(true);
+    } catch { if (current.current && isCurrent(visit)) setError(t('nativeImportFailed')); }
+  };
+  if (reviewing && run.draft_id) return <DraftReview id={run.draft_id} recipe={recipe} t={t}
+    onBack={() => setReviewing(false)} onClose={() => setReviewing(false)} onOpenProject={onOpenProject}
+    onApproved={(approved: Approved) => { void finish(approved.revision.id); }} />;
+  if (run.state === 'approved' && run.approved_revision_id) return <NativeResult recipe={recipe} revisionId={run.approved_revision_id} onOpenProject={onOpenProject} />;
+  const working = ['queued','extracting','reading'].includes(run.state);
+  return <section className="native-reader" data-native-import={run.state}>
+    <h2>{t('nativeImportTitle')}</h2>
+    <p role="status">{t(working ? 'nativeImportReading' : run.state === 'review' ? 'nativeImportReady'
+      : run.state === 'choices' ? 'nativeImportChoose' : run.state === 'needs_source' ? 'nativeImportNeedsSource' : 'nativeImportStopped')}</p>
+    <p className="project-hint">{t('nativeImportHow')}</p>
+    {run.state === 'choices' && <fieldset className="shared-choices"><legend>{t('nativeImportCraft')}</legend>
+      {(['knitting','crochet'] as const).map(value => <label key={value} className="project-check"><input type="radio" name="import-craft" checked={craft===value} onChange={() => setCraft(value)} />{t(`nativeCraft_${value}`)}</label>)}
+      <label className="project-field"><span>{t('nativeImportTerms')}</span><select value={terms} onChange={event=>setTerms(event.target.value as Terms)}>
+        {(['unknown','us','uk'] as const).map(value=><option key={value} value={value}>{t(`nativeTerms_${value}`)}</option>)}
+      </select></label>
+      <p className="project-hint">{t('nativeImportLanguage')}</p>
+      <button type="button" className="project-button" disabled={busy || !craft} onClick={()=>{ if(craft)void act(()=>chooseConversion(recipe.id,operation(`choose:${run.id}:${run.version}:${craft}:${terms}`),run,{craft,terminology:terms,language:'en'})); }}>{t('nativeImportContinue')}</button>
+    </fieldset>}
+    {run.state === 'review' && <button type="button" className="project-button project-button--main" disabled={busy} data-review-import onClick={()=>void review()}>{t('nativeImportReview')}</button>}
+    {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}
+    {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}
+    {['queued','extracting','reading','review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>stopConversion(recipe.id,operation(`stop:${run.id}`),run))}>{t('nativeImportStop')}</button>}
+    {pendingRevision && error && <button type="button" className="project-button" disabled={busy} onClick={()=>void finish(pendingRevision)}>{t('nativeImportUse')}</button>}
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+function NativeResult({ recipe, revisionId, onOpenProject }: { recipe: {id:string;title:string;file_type:string}; revisionId:string; onOpenProject?: (id:string)=>void }) {
+  const { t, visit, language } = useApp();
+  const [ready,setReady]=useState<{visit:typeof visit;revision:RevisionSummary;index:NativeIndex|null;place:NativePlace|null}|null>(null);
+  const [failed,setFailed]=useState(false),[starting,setStarting]=useState(false);
+  useEffect(()=>{
+    let current=true;setReady(null);setFailed(false);
+    listRevisions(recipe.id).then(async answer=>{
+      const revision=answer.revisions.find(item=>item.id===revisionId);
+      if(!revision) throw new Error('native_not_found');
+      let index:NativeIndex|null=null;
+      if(revision.native?.sha256 && revision.native.size){
+        const {data}=await fetchFile(`/recipes/${encodeURIComponent(recipe.id)}/revisions/${encodeURIComponent(revisionId)}/native`);
+        index=await readApproved(await data.arrayBuffer(),revision.native.sha256,revision.native.size);
+      }
+      if(current&&isCurrent(visit))setReady({visit,revision,index,place:index?startPlace(index,'').place:null});
+    }).catch(()=>{if(current&&isCurrent(visit))setFailed(true);});
+    return()=>{current=false;};
+  },[recipe.id,revisionId,visit]);
+  const shown=ready?.visit===visit?ready:null;
+  return <section className="native-reader" data-native-result>
+    <h2>{t('nativeImportResult')}</h2>
+    {failed?<p role="alert">{t('nativeImportFailed')}</p>:!shown?<p role="status">{t('loading')}</p>:<>
+      <p className="project-hint">{fill(t('nativeImportVersion'),{n:shown.revision.number})}</p>
+      {shown.index&&shown.place&&<NativeReader index={shown.index} place={shown.place} t={t} onPlace={place=>setReady(now=>now?.visit===visit?{...now,place}:now)} />}
+      {Boolean(shown.revision.charts)&&<ChartView recipe={recipe.id} revision={shown.revision} t={t} language={language} />}
+      {onOpenProject&&<button type="button" className="project-button project-button--main" data-import-project onClick={()=>setStarting(true)}>{t('nativeStartProject')}</button>}
+      {starting&&<NewProjectDialog pattern={recipe} revision={revisionId} onClose={()=>setStarting(false)} onCreated={project=>{setStarting(false);onOpenProject?.(project.id);}} />}
+    </>}
+  </section>;
+}

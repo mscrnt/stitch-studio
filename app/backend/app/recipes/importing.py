@@ -356,7 +356,7 @@ def confirm(recipe_id: str, body: dict = Body(...), current_user: dict = Depends
     """Put a waiting import into the library. Its content becomes revision 1.
 
     Body: title, description, categories, tags, details and, for a text pattern, text as the person left it."""
-    _fields(body, {"title", "description", "categories", "tags", "details", "text", "group_name"})
+    _fields(body, {"title", "description", "categories", "tags", "details", "text", "group_name", 'native_import'})
     title = _text(body.get("title", ""), "title", MAX_TITLE)
     if not title.strip():
         fail(400, "title_missing", "Title is required")
@@ -364,10 +364,18 @@ def confirm(recipe_id: str, body: dict = Body(...), current_user: dict = Depends
     categories, tags = (_text(body.get(key) or "", key, 10_000) for key in ("categories", "tags"))
     stated = details.check(body.get("details") or {})
     edited = None if body.get("text") is None else _text(body["text"], "text", MAX_TEXT_BYTES, required=True)
-    return {"status": "confirmed", "recipe_id": _publish(recipe_id, title.strip(), description, categories, tags, stated, edited, current_user)}
+    from app.conversion import service as conversion
+    choice = body.get('native_import')
+    if choice is not None and choice is not False and choice is not True and not isinstance(choice, dict):
+        fail(400, 'invalid_request', 'native_import is true, false or conversion settings')
+    chosen = conversion.settings(None if choice is True else choice) if choice is not None and choice is not False else None
+    final = _publish(recipe_id, title.strip(), description, categories, tags, stated, edited, current_user, chosen)
+    if chosen is not None:
+        conversion.wake()
+    return {"status": "confirmed", "recipe_id": final}
 
 
-def _publish(recipe_id: str, title: str, description: str, categories: str, tags: str, stated: dict, edited: str | None, user: dict) -> str:
+def _publish(recipe_id: str, title: str, description: str, categories: str, tags: str, stated: dict, edited: str | None, user: dict, native_import=None) -> str:
     with SOURCE_LOCK:
         old = DATA_DIR / recipe_id
         moved = None
@@ -387,12 +395,15 @@ def _publish(recipe_id: str, title: str, description: str, categories: str, tags
                 old.rename(new)
                 moved = new
                 # The first revision has the text as it arrived. What the person changed in it while confirming is the next one.
-                revisions.record(conn, revisions.read_source(conn, final), user_id=user["id"])
+                recorded = revisions.record(conn, revisions.read_source(conn, final), user_id=user["id"])
                 before = texts.saved(conn, final)
                 if edited is not None and before and edited.replace("\r\n", "\n") != before["content"]:
                     texts.write(conn, final, edited.replace("\r\n", "\n"), before["format"], "manual", user["username"], before["language"])
-                    revisions.record(conn, revisions.read_source(conn, final), user_id=user["id"])
+                    recorded = revisions.record(conn, revisions.read_source(conn, final), user_id=user["id"])
                 search.update(conn, final)
+                if native_import is not None:
+                    from app.conversion import service as conversion
+                    conversion.enqueue(conn, user, final, recorded, native_import)
                 _log_user_action(conn, user, "recipe_added", recipe_id=final, recipe_title=title, metadata={})
         except BaseException:
             if moved:

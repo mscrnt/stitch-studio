@@ -168,6 +168,8 @@ def _clean(conn) -> None:
     from app.charts import stored as charts
 
     charts.interrupt(conn)   # since version 21: nor reads a chart by itself
+    from app.conversion import stored as conversion
+    conversion.interrupt(conn)   # an import never resumes parsing automatically in a restored copy
 
 
 def _forget_expired(conn) -> None:
@@ -184,6 +186,8 @@ def _forget_expired(conn) -> None:
     from app.charts import stored as charts
 
     charts.forget_expired(conn)   # since version 21: chart drafts too; approved charts always go along
+    from app.conversion import stored as conversion
+    conversion.expire(conn)
     conn.commit()
 
 

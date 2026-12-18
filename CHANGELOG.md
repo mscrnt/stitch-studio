@@ -1,5 +1,19 @@
 # Changelog
 
+## Native import flow (development)
+
+Adding a pattern through the import screen now starts local source extraction and
+a written native draft. If the craft is unclear, Stitch Studio asks first. Review
+and approval stay explicit; the reviewed version opens in the native reader, with
+the original available for comparison. A project started there uses that exact
+version. Closing the browser does not stop processing; restarting or restoring the
+server leaves unfinished work interrupted for an explicit retry.
+
+This joins the existing converters; it does not expand their supported instruction
+grammar. Complex size tables, ordinal row labels and combined US/UK stitch names
+still need import work. Scans and unsupported charts remain unresolved. No hosted
+AI, OCR model or automatic approval is introduced here.
+
 ## Unreleased
 
 This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.

@@ -4,6 +4,12 @@ This describes the JSON file and the ZIP package that Stitch Studio makes from o
 pattern or one project. The other exports are ordinary files: the original files, the
 text as `.txt` or `.md`, and a PDF.
 
+Native import progress is workflow metadata, not a new instruction format.
+Approved written instructions and charts continue to use the formats documented
+below, with their exact reviewed bytes and source references. Selecting a native
+import result does not change existing project pins, approval records or original
+files. Unsupported input remains a draft; exporting it does not make it approved.
+
 An export is for taking a pattern or your own work along. It is not a backup of the
 library, and Stitch Studio cannot read it back in yet.
 

@@ -149,8 +149,9 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
 type Selected = { node?: string; page?: number; size?: number };
 
 /** One draft: the source beside what was read from it, the problems, the person's decisions, saving and approving. */
-function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject }: {
+export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onApproved }: {
   id: string; recipe: Pattern; t: Translate; onBack: () => void; onClose: () => void; onOpenProject?: (id: string) => void;
+  onApproved?: (approved: Approved) => void;
 }) {
   const [answer, setAnswer] = useState<DocumentAnswer | null>(null);
   const [review, setReview] = useState<Review | null>(null);
@@ -246,7 +247,7 @@ function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject }: {
       const made = await approveDraft(id, { operation_id: opFor(key), version: answer.version, document_sha256: answer.document_sha256,
         source_revision_id: draft.revision_id, manifest_sha256: draft.manifest_sha256, source_reviewed: true });
       ops.current.delete(key);
-      if (alive.current) setApproved(made);
+      if (alive.current) { setApproved(made); onApproved?.(made); }
     } catch (reason) {
       if (!alive.current) return;
       if (reason instanceof ApiError && reason.code === 'stale_draft') setConflict((reason.detail.current ?? null) as Draft | null);

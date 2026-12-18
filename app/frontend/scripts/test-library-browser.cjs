@@ -85,6 +85,9 @@ async function pattern(page, name) {
   await library(page);
   await card(page, name).click();
   await page.locator('.viewer').waitFor();
+  // These cases exercise original files and their edits; native import is checked by the import suite.
+  const source = page.locator('[data-native-source]');
+  if (await source.count()) await source.click();
 }
 async function startImport(page) {
   await library(page);
@@ -303,7 +306,7 @@ async function before(browser) {
     assert(await page.locator('.text-origin').innerText().then(text => text.includes('Original text')));
     const shown = await article(page).evaluate(box => [...box.children].map(item => item.textContent).join('\n\n'));
     assert.equal(shown.replace(/\n+$/, ''), WHALE.replace(/\n+$/, ''));
-    assert.equal(await page.locator('.viewer-mode-tab').count(), 0, 'there are no pages to switch to');
+    assert.equal(await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab').count(), 0, 'there are no original pages to switch to');
     assert.equal(await page.locator('.recipe-reading-fullscreen').count(), 0);
     await page.locator('.pattern-details:visible', { hasText: 'Ida Berg' }).first().waitFor();
     await shot(page, 'desktop-09-text-pattern');
@@ -315,13 +318,13 @@ async function before(browser) {
 
   await step('PDF text is told apart from the pages, and a scan is not presented as text', async () => {
     await pattern(page, 'Square');
-    await page.locator('.viewer-mode-tab', { hasText: 'Text version' }).click();
+    await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab', { hasText: 'Text version' }).click();
     await page.locator('.text-origin[data-origin=extracted]').waitFor();
     await article(page).getByText('Round 1: 6 sc in magic ring').waitFor();
-    await page.locator('.viewer-mode-tab', { hasText: 'Original' }).click();
+    await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab', { hasText: 'Original' }).click();
     await pattern(page, 'Old scan');
     await page.locator('.pdf-page-block canvas, .pdf-page-block img').first().waitFor();
-    assert.equal(await page.locator('.viewer-mode-tab').count(), 0);
+    assert.equal(await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab').count(), 0);
     const note = page.locator('.viewer-sidebar [data-text-state=none]');
     await note.waitFor();
     await shot(page, 'desktop-10-scan');
@@ -665,11 +668,14 @@ async function languageTour(page, language) {
   const patterns = { no: 'Oppskrifter', de: 'Anleitungen', fr: 'Modèles', es: 'Patrones', hu: 'Minták' }[language];
   await menu(page, patterns).click();
   await page.locator('.recipe-card-title', { hasText: /^Tiny whale$/ }).click();
+  await page.locator('.viewer').waitFor();
+  const source = page.locator('[data-native-source]');
+  if (await source.count()) await source.click();
   await article(page).waitFor();
   await fits(page, `${language} text`);
-  for (const [row, name] of [[3, 'export'], [2, 'history']]) {
+  for (const [icon, name] of [['download', 'export'], ['history', 'history']]) {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' })));
-    await page.locator('.mobile-panel--open .mobile-action-row').nth(row).click();
+    await page.locator(`.mobile-panel--open .mobile-action-row:has(svg.lucide-${icon})`).click();
     await page.locator('.project-dialog').waitFor();
     await fits(page, `${language} ${name}`);
     await shot(page, `phone-language-${language}-${name}`);

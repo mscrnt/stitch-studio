@@ -158,6 +158,11 @@ class Privacy(Household):
         file, files = {"files": {"file": PNG}}, {"files": [("files", PNG)]}
         recipe, project, lot, yarn = "/api/recipes/{recipe_id}", "/api/projects/{project_id}", "/api/inventory/{item_id}", "/api/yarns/{yarn_id}"
         known = {
+            ("POST", recipe + "/native-import/start"): {"json": {"operation_id": new_id()}},
+            ("POST", recipe + "/native-import/choices"): {"json": {"operation_id": new_id(), "run": new_id(), "version": 1,
+                                                                      "settings": {"craft": "crochet", "language": "en", "terminology": "us"}}},
+            ("POST", recipe + "/native-import/cancel"): {"json": {"operation_id": new_id(), "run": new_id()}},
+            ("POST", recipe + "/native-import/finish"): {"json": {"operation_id": new_id(), "run": new_id(), "version": 1, "revision_id": new_id()}},
             ("POST", "/api/publishing/submissions/{submission_id}/resubmit"): {"json": {
                 "op_id": new_id(), "version": 1, "expect": "x", "confirm": True, "recipe": "x", "credit": "x", "summary": "x", "craft": "crochet", "language": "en",
                 "terms_name": "x", "terms": "x"}},

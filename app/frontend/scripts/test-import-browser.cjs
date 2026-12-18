@@ -1,0 +1,182 @@
+// Joined native import, in the existing disposable smoke runner. Invented English instructions only.
+// The UI case catches enrollment/approval/result/project wiring; account switching catches late client responses.
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const { setUp, addMember, token } = require('./accounts.cjs');
+const { startProxy, database: query } = require('./proxy.cjs');
+const [phase, target, , output, container] = process.argv.slice(2);
+const owner = { username: 'import-owner', password: 'disposable-owner-password' };
+const ana = { username: 'ana', password: 'disposable-ana-password' };
+const ben = { username: 'ben', password: 'disposable-ben-password' };
+const factsFile = path.join(output, 'facts.json');
+const facts = phase === 'earlier' ? {} : JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+const proxy = startProxy(target), steps = [], pages = [], errors = [];
+const words = fs.readFileSync(path.join(__dirname, '../../backend/tests/native_fixtures.py'), 'utf8').match(/^ROUNDS = """([\s\S]*?)"""/m)[1];
+const id = () => crypto.randomUUID();
+const database = (sql, ...args) => query(container, sql, ...args);
+let base;
+async function step(name, work) {
+  console.error(`step: ${name}`);
+  const started = Date.now(); let timer;
+  try { await Promise.race([work(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('step exceeded two minutes')), 120_000); })]); }
+  finally { clearTimeout(timer); }
+  steps.push({ name, ms: Date.now() - started });
+}
+async function poll(work) {
+  for (let end = Date.now() + 60_000; Date.now() < end;) {
+    const value = await work(); if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.fail('condition did not become true');
+}
+async function signIn(page, who) {
+  await page.locator('.login-page #username').fill(who.username);
+  await page.locator('.login-page #password').fill(who.password);
+  await page.locator('.login-btn').click();
+  await page.locator('.app-shell').waitFor();
+}
+async function open(browser, who) {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' })).newPage();
+  page.setDefaultTimeout(15_000); pages.push(page);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base); if (who) await signIn(page, who);
+  return page;
+}
+async function api(page, method, url, data) {
+  const response = await page.request.fetch(target + url, { method, headers: await token(page.context()), ...(data === undefined ? {} : { data }) });
+  assert(response.ok(), `${method} ${url}: ${response.status()} ${await response.text()}`);
+  return response.json();
+}
+async function pattern(page, recipe) {
+  const me = (await api(page, 'GET', '/api/auth/me')).id;
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`knitting_app_resume_v1_${me}`,
+    JSON.stringify({ activeView: 'recipes', recipeId: recipe, initialViewMode: 'original', unsent: true, updatedAt: Date.now() })]);
+  await page.reload(); await page.locator('.viewer').waitFor();
+}
+async function earlier(browser) {
+  await step('a previous-version private pattern and project', async () => {
+    const admin = await open(browser); await setUp(admin, owner); await admin.locator('.login-btn').click(); await admin.locator('.app-shell').waitFor();
+    for (const who of [ana, ben]) await addMember(admin, target, who);
+    const page = await open(browser, ana);
+    const staged = await api(page, 'POST', '/api/import/text', { title: 'Earlier private pattern', text: 'Cast on 4 sts.\nRow 1: k4 (4 sts).', format: 'plain' });
+    facts.old = (await api(page, 'POST', `/api/import/confirm/${staged.recipe_id}`, { title: 'Earlier private pattern' })).recipe_id;
+    facts.oldProject = (await api(page, 'POST', '/api/projects', { recipe_id: facts.old, creation_key: id() })).id;
+  });
+}
+async function before(browser) {
+  const page = await open(browser, ana);
+  await step('modern paste import automatically makes a draft and keeps approval explicit', async () => {
+    await page.locator('.desktop-nav-item:visible', { hasText: 'Patterns' }).click();
+    await page.getByRole('button', { name: /^Add pattern$/i }).first().click();
+    const wizard = page.locator('.iw-modal');
+    await wizard.getByRole('button', { name: 'Paste text', exact: true }).click();
+    await wizard.getByLabel('Pattern name').fill('Native Pebble');
+    await wizard.getByLabel('Pattern text').fill(words);
+    await wizard.getByRole('button', { name: 'Look at it first', exact: true }).click();
+    await page.locator('#iw-title').waitFor();
+    const confirmed = page.waitForResponse(response => response.url().includes('/api/import/confirm/') && response.request().method() === 'POST');
+    await wizard.getByRole('button', { name: /Save & next/ }).click();
+    const answer = await confirmed; assert.equal(answer.status(), 200); facts.recipe = (await answer.json()).recipe_id;
+    assert.equal(answer.request().postDataJSON().native_import, true);
+    await wizard.locator('.iw-btn-primary', { hasText: 'Close' }).click();
+    await pattern(page, facts.recipe);
+    await page.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });
+    assert.equal(await page.locator('.viewer-content .text-version-panel, .viewer-content .pdf-viewer').count(), 0);
+    assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);
+    facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
+    await page.locator('[data-review-import]').click();
+    const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
+    await dialog.locator('.native-outline').waitFor();
+    await dialog.getByRole('button', { name: 'Approve…', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Approve as a new version', exact: true }).click();
+    await page.locator('[data-native-result] .native-step').waitFor();
+    facts.used = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
+    assert.equal(facts.used.state, 'approved');
+    assert.equal(database('SELECT COUNT(*) FROM project_sessions WHERE recipe_id=?', facts.recipe)[0][0], 0);
+  });
+  await step('the source is secondary and the project starts on the reviewed native version', async () => {
+    await page.locator('[data-native-source]').click();
+    await page.locator('.text-version-panel, .markdown-view').first().waitFor();
+    await page.locator('[data-native-primary]').click(); await page.locator('[data-native-result]').waitFor();
+    await page.locator('[data-import-project]').click();
+    const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
+    assert.equal(await dialog.locator('select').inputValue(), facts.used.approved_revision_id);
+    await dialog.locator('footer button[type=submit]').click();
+    facts.project = await poll(() => database('SELECT id FROM project_sessions WHERE recipe_id=? AND revision_id=?', facts.recipe, facts.used.approved_revision_id)[0]?.[0]);
+    await page.locator('[data-native-reader]').waitFor();
+    facts.native = (await api(page, 'GET', `/api/projects/${facts.project}`)).revision.native.sha256;
+    assert.equal(database('SELECT COUNT(*) FROM project_counter_events WHERE project_id=?', facts.project)[0][0], 0);
+  });
+  await step('a delayed import answer cannot open the previous person’s pattern', async () => {
+    await pattern(page, facts.recipe);
+    let release; const hold = new Promise(resolve => { release = resolve; });
+    const rule = { match: entry => entry.method === 'GET' && entry.url === `/api/recipes/${facts.recipe}/native-import`, times: 1, hold };
+    proxy.rules.push(rule); await poll(() => rule.times === 0);
+    try {
+      await page.context().clearCookies(); await page.goto(base); await signIn(page, ben);
+    } finally { release(); }
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-native-import], [data-native-result]').count(), 0);
+    assert(!((await page.locator('body').innerText()).includes('Native Pebble')));
+  });
+  await step('representative native result layout in English 390 px and German 320 px', async () => {
+    const reader = await open(browser, ana);
+    for (const [language, width] of [['en', 390], ['de', 320]]) {
+      await api(reader, 'PUT', '/api/auth/settings', { language, theme: language === 'en' ? 'light' : 'dark', currency: 'EUR', colour_theme: 'studio' });
+      await reader.setViewportSize({ width, height: 844 }); await pattern(reader, facts.recipe);
+      await reader.locator('[data-native-result] .native-step').waitFor();
+      await reader.locator('[data-native-source]').click();
+      await reader.locator('.text-version-panel, .markdown-view').first().waitFor();
+      await reader.locator('[data-native-primary]').click();
+      await reader.locator('[data-native-result] .native-step').waitFor();
+      const sizes = await reader.evaluate(() => [document.body.scrollWidth, innerWidth]); assert(sizes[0] <= sizes[1] + 1, JSON.stringify(sizes));
+      await reader.screenshot({ path: path.join(output, `import-${language}-${width}.png`) });
+    }
+    await api(reader, 'PUT', '/api/auth/settings', { language: 'en', theme: 'light', currency: 'EUR', colour_theme: 'studio' });
+    const staged = await api(reader, 'POST', '/api/import/text', { title: 'Explicit phone conversion', text: 'Cast on 4 sts.\nRow 1: k4 (4 sts).', format: 'plain' });
+    const recipe = (await api(reader, 'POST', `/api/import/confirm/${staged.recipe_id}`, { title: 'Explicit phone conversion' })).recipe_id;
+    await pattern(reader, recipe);
+    await reader.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
+    await reader.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-book-open-check)').click();
+    await reader.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });
+    await reader.getByRole('button', { name: 'Stop converting', exact: true }).click();
+    await reader.locator('[data-native-import=cancelled]').waitFor();
+  });
+}
+async function same(browser) {
+  const page = await open(browser, ana);
+  await step('native result and exact project version survive', async () => {
+    const run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
+    assert.equal(run.state, 'approved'); assert.equal(run.approved_revision_id, facts.used.approved_revision_id);
+    const project = await api(page, 'GET', `/api/projects/${facts.project}`); assert.equal(project.revision.native.sha256, facts.native);
+    assert.equal((await api(page, 'GET', `/api/recipes/${facts.old}/native-import`)).run, null, 'older patterns were not silently enrolled');
+    await pattern(page, facts.recipe); await page.locator('[data-native-result] .native-step').waitFor();
+  });
+}
+async function after(browser) {
+  await same(browser);
+  await step('managed backup of the import, native instructions and project', async () => {
+    const admin = await open(browser, owner); const count = (await api(admin, 'GET', '/api/admin/backups')).runs.length;
+    await api(admin, 'POST', '/api/admin/backups', {});
+    const run = await poll(async () => { const { runs } = await api(admin, 'GET', '/api/admin/backups'); return runs.length > count && runs[0].status === 'succeeded' && runs[0]; });
+    const response = await admin.request.get(target + `/api/admin/backups/${run.id}/download`); assert(response.ok());
+    fs.writeFileSync(path.join(output, 'import-backup.zip'), await response.body());
+  });
+}
+(async () => {
+  fs.mkdirSync(output, { recursive: true });
+  await new Promise(resolve => proxy.server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${proxy.server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    await ({ earlier, before, after, restored: same })[phase](browser);
+    assert.deepEqual(errors, []); if (phase !== 'restored') fs.writeFileSync(factsFile, JSON.stringify(facts));
+    console.log(JSON.stringify({ phase, steps }));
+  } catch (error) {
+    await Promise.all(pages.filter(page => !page.isClosed()).map((page, at) => page.screenshot({ path: path.join(output, `failure-${phase}-${at}.png`) }).catch(() => {})));
+    throw error;
+  } finally { await browser.close(); proxy.server.closeAllConnections(); proxy.server.close(); }
+})().catch(error => { console.error(error); process.exit(1); });

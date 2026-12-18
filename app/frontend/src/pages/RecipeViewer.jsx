@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { BookOpenCheck } from 'lucide-react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
@@ -16,6 +17,9 @@ import ExportDialog from '../library/ExportDialog.tsx';
 import HistoryDialog from '../library/HistoryDialog.tsx';
 import ExtractionDialog from '../library/ExtractionDialog.tsx';
 import ChartDialog from '../library/ChartDialog.tsx';
+import NativeImport from '../library/NativeImport.tsx';
+import { startConversion } from '../library/conversion.ts';
+import { newId as nativeImportId } from '../projects/api.ts';
 import { deletePattern, explain, projectUse, savePattern, saveText, setFavorite } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
 import RecipeReader, { RecipeTextEditor } from '../components/RecipeReader';
@@ -91,6 +95,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [offering, setOffering] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [extractOpen, setExtractOpen] = useState(false);
+  const [sourceShown, setSourceShown] = useState(false);
+  const nativeRunChanged = useCallback(run => setRecipe(current => current?.id === run.recipe_id
+    && (current.native_import?.id !== run.id || current.native_import?.version !== run.version) ? { ...current, native_import: run } : current), []);
+  const convertNative = async () => {
+    try { const { run } = await startConversion(recipeId, nativeImportId()); if (isCurrent(visit)) { nativeRunChanged(run); setSourceShown(false); } }
+    catch { if (isCurrent(visit)) setError(t('nativeImportFailed')); }
+  };
+  useEffect(() => setSourceShown(false), [recipeId]);
   const [chartOpen, setChartOpen] = useState(false);
   const textOnly = recipe?.file_type === 'text';
   const aiEnabled = aiAllowed && !textOnly;           // there are no pages to scan
@@ -816,12 +828,13 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   }, [updateFullscreen]);
 
   const handleKey = useCallback((e) => {
+    if (recipe?.native_import && !sourceShown) return;
     if (e.target instanceof Element && e.target.closest('input, textarea, select, [role="dialog"], [role="alertdialog"]')) return;
     if (e.key === 'Escape') updateFullscreen(false);
     if (!recipe || recipe.file_type !== 'images') return;
     if (e.key === 'ArrowLeft')  setImageIndex(i => Math.max(0, i - 1));
     if (e.key === 'ArrowRight') setImageIndex(i => Math.min(recipe.images.length - 1, i + 1));
-  }, [recipe, updateFullscreen]);
+  }, [recipe, updateFullscreen, sourceShown]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKey);
@@ -969,6 +982,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             <button className="viewer-action-btn" onClick={() => setHistoryOpen(true)} title={t('historyTitle')} aria-label={t('historyTitle')}>
               <History size={18} />
             </button>
+            <button className="viewer-action-btn" data-native-convert onClick={() => void convertNative()} title={t('nativeImportAction')} aria-label={t('nativeImportAction')}>
+              <BookOpenCheck size={18} />
+            </button>
             <button className="viewer-action-btn" onClick={() => setExtractOpen(true)} title={t('extractAction')} aria-label={t('extractAction')}>
               <ScanText size={18} />
             </button>
@@ -999,7 +1015,11 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         </div>
       </div>
 
-      {showTabs && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
+      {recipe.native_import && <div className="viewer-mode-tabs viewer-native-tabs" role="group" aria-label={t('nativeImportTitle')}>
+        <button type="button" className={`viewer-mode-tab ${!sourceShown ? 'active' : ''}`} aria-pressed={!sourceShown} data-native-primary onClick={() => setSourceShown(false)}>{t('nativeImportResult')}</button>
+        <button type="button" className={`viewer-mode-tab ${sourceShown ? 'active' : ''}`} aria-pressed={sourceShown} data-native-source onClick={() => setSourceShown(true)}>{t('nativeImportSource')}</button>
+      </div>}
+      {showTabs && (!recipe.native_import || sourceShown) && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
         <button
           className={`viewer-mode-tab ${viewMode === 'original' ? 'active' : ''}`}
           onClick={() => updateViewMode('original')}
@@ -1029,7 +1049,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         </button>}
       </div>}
 
-      {viewMode === 'original' && recipe.file_type === 'images' && recipe.has_pdf && recipe.has_images && (
+      {(!recipe.native_import || sourceShown) && viewMode === 'original' && recipe.file_type === 'images' && recipe.has_pdf && recipe.has_images && (
         <div className="viewer-source-tabs" role="group" aria-label={t('recipeSourceView')}>
           <button
             className={sourceMode === 'pdf' ? 'active' : ''}
@@ -1050,7 +1070,8 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
       <div className="viewer-body">
         <div className="viewer-content">
-          {viewMode === 'text' ? (
+          {recipe.native_import && !sourceShown ? <NativeImport key={`${recipeId}:${visit.person}:${visit.library}`} recipe={recipe} initial={recipe.native_import}
+            onRun={nativeRunChanged} onCharts={() => setChartOpen(true)} onOpenProject={onOpenProject} /> : viewMode === 'text' ? (
             <TextVersionPanel
               t={t}
               recipeId={recipeId}
@@ -1498,6 +1519,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               <button className="mobile-action-row" onClick={() => { setHistoryOpen(true); setMobilePanel(null); }}>
                 <History size={19} />
                 <span>{t('historyTitle')}</span>
+              </button>
+              <button className="mobile-action-row" onClick={() => { void convertNative(); setMobilePanel(null); }}>
+                <BookOpenCheck size={19} />
+                <span>{t('nativeImportAction')}</span>
               </button>
               <button className="mobile-action-row" onClick={() => { setExtractOpen(true); setMobilePanel(null); }}>
                 <ScanText size={19} />

@@ -3272,6 +3272,9 @@ a.viewer-action-btn { text-decoration: none; }
   .viewer { padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
   .viewer .viewer-mode-tabs, .viewer .viewer-source-tabs,
   .viewer .pdf-container:not(.pdf-fullscreen) > .pdf-controls { display: none; }
+  /* Native imports need an explicit way back to their originals on a phone too. */
+  .viewer .viewer-native-tabs { display: flex; flex: 0 0 auto; padding: 8px 12px; }
+  .viewer-native-tabs .viewer-mode-tab { flex: 1 1 0; min-height: 44px; padding: 6px 8px; }
   .viewer-body { height: auto; flex: 1; padding-bottom: var(--app-mobile-nav-space, 0px); }
   .viewer-content, .image-viewer, .image-viewer-main { height: 100%; flex: 1 1 auto; min-height: 0; }
   .viewer-content { display: flex; flex-direction: column; }

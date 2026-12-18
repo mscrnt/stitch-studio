@@ -37,7 +37,7 @@ export const readLink = (url: string) => request<LinkAnswer>('POST', '/import/li
 export const waitingImports = () => request<{ items: Waiting[] }>('GET', '/import/queue', undefined, 60_000).then(answer => answer.items);
 export const confirmImport = (id: string, data: {
   title: string; description: string; categories: string; tags: string; details: Details; text?: string;
-}) => request<{ recipe_id: string }>('POST', `/import/confirm/${at(id)}`, data, 120_000);
+}) => request<{ recipe_id: string }>('POST', `/import/confirm/${at(id)}`, { ...data, native_import: true }, 120_000);
 export const discardImport = (id: string) => request<unknown>('POST', `/import/discard/${at(id)}`);
 
 export interface Known { id: string; title: string }

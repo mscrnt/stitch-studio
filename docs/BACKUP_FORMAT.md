@@ -6,6 +6,14 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 24 also keeps native-import progress and the explicitly chosen
+reviewed result. In a backup copy, unfinished extraction/conversion is marked
+interrupted; restoring never sends it off to run again. The running installation
+keeps processing normally while its backup is made. Original files, retained
+drafts and approved instructions use their existing file references. Request
+records prevent an old retry from silently creating another conversion, even
+after its progress record expires. These records are removed with the account.
+
 Since schema version 22, project reading positions, working steps and bookmarks
 can also name an exact approved chart, size, drawn cell and repeat turns. Existing
 file and written-pattern places are preserved on upgrade and restore. Chart JSON,

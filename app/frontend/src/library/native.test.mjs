@@ -3,10 +3,21 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { countFor, fresh, marked, nodes, outline, rebase, sha256, spansOf, statementOf, withEntry, withoutEntry } from './nativeReview.ts';
 import { sliceCodePoints } from './sourceText.ts';
+import { acceptsConversion } from './conversionState.ts';
 
 const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
 const rounds = read('rounds.stitch-native.json');
+
+test('a delayed import reply cannot replace a newer approval or a later conversion', () => {
+  const approved = { id: 'a', version: 5, created_at: '2026-12-18T12:00:00+00:00' };
+  assert.equal(acceptsConversion(approved, { ...approved, version: 4 }), false);
+  assert.equal(acceptsConversion(approved, { ...approved, version: 5 }), true);
+  assert.equal(acceptsConversion(approved, { ...approved, version: 6 }), true);
+  const later = { id: 'b', version: 1, created_at: '2026-12-18T12:01:00+00:00' };
+  assert.equal(acceptsConversion(approved, later), true);
+  assert.equal(acceptsConversion(later, approved), false);
+});
 
 test('spans count code points like the server', () => {
   for (const item of read('offsets.json')) {

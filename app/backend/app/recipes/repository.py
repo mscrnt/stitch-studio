@@ -146,6 +146,10 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
         recipe["avg_score"]      = None
         recipe["feedback_count"] = 0
     _apply_project_status(recipe, recipe["sessions"])
+    if current_user:
+        from app.conversion import stored as conversion
+        if run := conversion.latest(conn, recipe_id, current_user['id']):
+            recipe['native_import'] = conversion.view(run)
     return recipe
 
 

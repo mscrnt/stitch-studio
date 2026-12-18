@@ -1,5 +1,16 @@
 # Walkthrough
 
+For the current native-import development flow, add an invented English written
+pattern through **Add pattern**. After saving, open it and look for the native
+draft rather than opening the original file viewer. If asked, choose knitting or
+crochet and the source's stitch terminology. Review the draft beside its source;
+unresolved instructions must stay visible and prevent approval. An understood
+draft can be approved explicitly and then read as a **Native pattern**. Check
+**Original source** for comparison, and start a project from the native result:
+it must use that exact reviewed version and must not count anything merely by
+opening it. Older source-only patterns stay usable. Complex community PDFs and
+scans are still import-coverage work, so this is not the final import acceptance.
+
 Try what Stitch Studio can do now, once from beginning to end. Part 1 is everyday use and takes
 about 40 minutes. Part 2 is for whoever runs the server. Use an empty installation and invented names. The
 only patterns you need come with the app.
