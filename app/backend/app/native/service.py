@@ -144,9 +144,9 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     craft, language, terminology = data.get("craft"), data.get("language", "en"), data.get("terminology", "unknown")
     if craft not in document.CRAFTS or language not in document.LANGUAGES or terminology not in document.TERMS:
         fail(400, "invalid_request", "Choose knitting or crochet, the language and the terms")
-    from app.native.community import PROFILE
+    from app.native import community, crochet_spaces
     profile = data.get('profile')
-    if profile not in (None, PROFILE):
+    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE):
         fail(400, 'invalid_request', 'This parser profile is not supported')
     asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology] + ([profile] if profile is not None else []))
     with database(write=True) as conn:

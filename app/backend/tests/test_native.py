@@ -67,6 +67,29 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
 
 
 class CommunityProfile(unittest.TestCase):
+    def test_spaces_keep_their_destinations_and_never_consume_stitch_counts(self):
+        from app.native import crochet_spaces
+        cases = json.loads((BACKEND / 'tests/fixtures/native/space-clauses.json').read_text(encoding='utf-8'))
+        for case in cases:
+            for words in (case['written'], case['said']):
+                clauses = crochet_spaces.clauses(words, 0, len(words), 'crochet')
+                crochet_spaces.resolve(clauses, 'crochet', 'us')
+                self.assertEqual([{k:v for k,v in c.items() if k != 'span'} for c in clauses], [case['op']], words)
+        text = '# Invented Space Swatch\n\nUS terms.\n' + '\n'.join(f"Round {n}: {case['written']}." for n,case in enumerate(cases, 1))
+        review = document.empty_review('crochet', 'en', 'us', profile='community-en/2')
+        doc, source, info = derived(text, review=review)
+        document.validate(doc, source, info)
+        rows = [item for section in doc['sections'] for item in section['items'] if item['type']=='row']
+        self.assertEqual(len(rows), len(cases))
+        self.assertTrue(doc['summary']['approvable'], doc['diagnostics'])
+        self.assertTrue(all(row['computed'] == [None] for row in rows))
+        self.assertEqual(doc['summary']['characters']['unresolved'], 0)
+        invalid(self, doc, source, info, lambda d: node(d, rows[0]['clauses'][0]['id'])['target'].update(where='somewhere'), 'schema_invalid')
+        invalid(self, doc, source, info, lambda d: node(d, rows[0]['clauses'][0]['id'])['target'].update(chains=True), 'schema_invalid')
+        for words in ('dc in next ch-0 space', 'dc in same 3 spaces', 'dc in each 2 spaces', '3 dc on the edge', '(3 dc, ch 2) in next space'):
+            clauses = crochet_spaces.clauses(words, 0, len(words), 'crochet')
+            self.assertTrue(any(c['type']=='unknown' for c in clauses), words)
+
     def test_ordinal_rows_paired_terms_and_a_size_header_keep_their_source_and_counts(self):
         review = document.empty_review('crochet', 'en', 'unknown', profile='community-en/1')
         doc, source, info = derived(nf.COMMUNITY, 'crochet', review=review)

@@ -318,3 +318,16 @@ test('counts stored after a range or a reference are said to be for the whole bl
   assert.equal(countsScope(index.steps.find(item => item.type === 'row' && item.from === 8), 0, 0), 'row');
   assert.equal(countsScope({ ...more, times: null }, 2 * MOST_PASSES - 1, 0), 'block', 'an unknown length has no known last row');
 });
+
+test('corrected crochet spaces retain next, same, each and chain length using the server contract vectors', () => {
+  const cases = JSON.parse(readFileSync(new URL('space-clauses.json', examples), 'utf8'));
+  const index = indexOf(SHA, read('coaster-uk'));
+  for (const { op, said } of cases) {
+    const clause = { ...op, id: 'space-op', source: [] };
+    assert.equal(clauseText(index, clause), said);
+    assert.equal(clauseText(index, { ...clause, target: { ...op.target, where: 'somewhere' } }), null);
+  }
+  const op = { ...cases[0].op, id: 'space-op', source: [] };
+  assert.equal(clauseText(index, { ...op, target: { ...op.target, chains: true } }), null);
+  assert.equal(clauseText(index, { ...op, target: { ...op.target, where: 'same' }, n: { n: 3 } }), null);
+});

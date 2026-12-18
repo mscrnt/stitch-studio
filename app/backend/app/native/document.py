@@ -100,9 +100,9 @@ def source_block(manifest: dict, info: dict) -> dict:
 def grammar_of(review):
     if 'profile' not in review:
         return grammar
-    from app.native import community
-    _need(review['profile'] == community.PROFILE, 'grammar_unsupported', 'review.profile')
-    return community
+    from app.native import community, crochet_spaces
+    _need(review['profile'] in (community.PROFILE, crochet_spaces.PROFILE), 'grammar_unsupported', 'review.profile')
+    return community if review['profile'] == community.PROFILE else crochet_spaces
 
 
 class _Builder:
@@ -278,7 +278,7 @@ class _Builder:
                 out.append({"type": "repeat", "id": node, "mode": item["mode"], "count": item["count"], "last": item["last"], "body": body, "source": spans})
             elif item["type"] == "op":
                 clause = {"type": "op", "id": node, "name": item["name"], "stitch": item["stitch"], "n": item["n"]}
-                for key in ("into", "ring", "skip", "turning"):
+                for key in ("into", "ring", "skip", "turning", 'target'):
                     if key in item:
                         clause[key] = item[key]
                 if not correction:
@@ -605,6 +605,8 @@ def _validate(document, manifest: dict, info: dict) -> None:
             where = f"{path}[{index}]"
             _need(isinstance(clause, dict) and clause.get("type") in _CLAUSES, "schema_invalid", where)
             required, optional = _CLAUSES[clause["type"]]
+            if clause['type'] == 'op' and document['review'].get('profile') == 'community-en/2':
+                optional = optional | {'target'}
             _keys(clause, required, optional, where)
             node(clause, where)
             if clause["type"] == "op":
@@ -620,6 +622,16 @@ def _validate(document, manifest: dict, info: dict) -> None:
                     _quantity(n, count, where + ".n", nullable=False)
                 if "into" in clause:
                     _quantity(clause["into"], count, where + ".into", nullable=False)
+                if 'target' in clause:
+                    target = clause['target']
+                    _keys(target, {'kind', 'where', 'chains'}, set(), where + '.target')
+                    _need(document['settings']['craft'] == 'crochet' and target['kind'] == 'space'
+                          and target['where'] in ('next', 'same', 'each', 'as_written')
+                          and (target['chains'] is None or _integer(target['chains'], 1, grammar.MOST_NUMBER))
+                          and not {'ring', 'skip', 'turning'} & clause.keys(), 'schema_invalid', where + '.target')
+                    _need((n == 'to_end' or isinstance(n, dict) and 'to_last' not in n)
+                          and (n == 'to_end') == (target['where'] == 'each')
+                          and (target['where'] not in ('same', 'each') or n in ('to_end', {'n': 1})), 'schema_invalid', where + '.n')
                 _need(clause.get("ring", True) is True and _integer(clause.get("skip", 1), 1, 3)
                       and clause.get("turning", "counts") in ("counts", "does_not_count", "unstated"), "schema_invalid", where)
             elif clause["type"] == "repeat":

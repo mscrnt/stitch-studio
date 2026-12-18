@@ -42,7 +42,7 @@ class Conversion(Household):
         self.assertEqual(extracted['extractor']['version'], '1.1')
         draft = self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))
         self.assertEqual(draft['document']['schema'], 'stitch-native')
-        self.assertEqual(draft['document']['review']['profile'], 'community-en/1')
+        self.assertEqual(draft['document']['review']['profile'], 'community-en/2')
         self.assertEqual(draft['document']['source']['file_sha256'],
                          self.ok(self.ana.get(f"/api/extractions/{run['extraction_id']}"))['source_sha256'])
         self.assertIsNone(run['approved_revision_id'])
@@ -96,7 +96,7 @@ class Conversion(Household):
         self.assertEqual(later['settings']['terminology'], 'uk')
         result = self.ok(self.ana.get(f"/api/native-drafts/{later['draft_id']}/document"))['document']
         self.assertEqual((result['settings']['craft'], result['settings']['terminology']), ('crochet', 'uk'))
-        self.assertEqual(result['review']['profile'], 'community-en/1')
+        self.assertEqual(result['review']['profile'], 'community-en/2')
         loaded = self.ok(self.ana.get(f"/api/native-drafts/{later['draft_id']}/document"))
         changed_profile = {**result['review']}
         changed_profile.pop('profile')
@@ -106,7 +106,7 @@ class Conversion(Household):
         changed_terms = {**result['review'], 'settings': {**result['review']['settings'], 'terminology': 'us'}}
         self.ok(self.ana.post(url, json={**asked, 'operation_id': new_id(), 'review': changed_terms}))
         saved = self.ok(self.ana.get(f"/api/native-drafts/{later['draft_id']}/document"))['document']
-        self.assertEqual((saved['review']['profile'], saved['settings']['terminology']), ('community-en/1', 'us'))
+        self.assertEqual((saved['review']['profile'], saved['settings']['terminology']), ('community-en/2', 'us'))
         with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM native_drafts WHERE recipe_id=?', (recipe,)).fetchone()[0], 1)
 

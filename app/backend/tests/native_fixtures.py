@@ -87,6 +87,9 @@ Rows 4-5: Rep rows 9-10.
 Rep rows 1-3 2 times.
 """
 
+# Explicit space destination: a separate input keeps the earlier paired-name example unchanged.
+SPACES = COMMUNITY + '\n5th round: 3 dc(tr) in next ch-2 space.\n'
+
 # Non-BMP and combining characters inside instructions and prose: offsets are code points everywhere.
 UNICODE = """# Invented Kelp Hat 🧶
 

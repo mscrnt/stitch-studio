@@ -341,6 +341,10 @@ class _Counts:
                     continue
                 raise _Unknown
             if kind == "op":
+                if 'target' in clause:
+                    # Available stitches say nothing about how many spaces exist,
+                    # or how the pattern distributes stitches among those spaces.
+                    raise _Unknown
                 unit = grammar.effect(clause)
                 if unit is None:
                     raise _Unknown

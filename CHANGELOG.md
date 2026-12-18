@@ -2,6 +2,12 @@
 
 ## Native import flow (development)
 
+Written drafts can now keep explicit crochet space destinations: next, same or
+each space, including a stated chain length and stitches per space. Counts involving
+those spaces remain unknown, with a review note; the app never treats a space as
+one available stitch. Corrected wording keeps the destination too. This is a new
+pinned parser profile; earlier approvals keep their original rules.
+
 Source extraction now pins a layout profile too. It keeps continued instructions
 together above distant diagram labels, and proposes size-table rows beside prose
 without losing cells near the page edge. The original line order and every word

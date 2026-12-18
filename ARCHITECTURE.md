@@ -1526,3 +1526,36 @@ The existing supervised child, caps, ownership, retention, tombstones and backup
 path remain the execution boundary. No OCR/model download or provider request is
 introduced. Invented mixed-layout cases and the owner's local-only PDF trial guide
 verification; the private source and its derived wording do not ship.
+
+## ADR-038 — Preserve crochet destinations without inventing a space lattice
+
+Status: adopted for ST-101E4 (2026-12-18).
+
+The pinned `community-en/2` profile reuses `community-en/1` and adds explicit
+crochet space destinations in `native/crochet_spaces.py`. File names describe the
+responsibility; persisted profile identifiers bind behavior. Classic and the first
+community profile remain unchanged and supported. Modern starts choose the new
+profile explicitly. It is immutable per draft and travels in the transfer grammar
+descriptor, as before.
+
+Only this profile allows an op's optional `target` with closed fields
+`{kind: "space", where: "next"|"same"|"each"|"as_written", chains: null|positive int}`.
+`n` names the number of destination spaces (or `to_end` only for `each`); `into`,
+when present, names stitches made per space. `same` has one destination. Chain
+length is bounded by the existing numeric limit. A destination not qualified in
+the source is `as_written`, never silently `next`. Existing ring/skip/turning
+modifiers cannot be combined with a space target.
+
+The stitch-count evaluator returns unknown whenever a space-target op affects the
+row. A preceding stitch count cannot establish how many spaces exist or their
+arrangement. Stated counts remain source facts, never computed confirmations.
+The reader retains exact source wording; corrected clauses can say their complete
+space target from structured data. Unknown shapes fall back to the full correction
+instead of a shortened instruction. Existing position/record shapes and bounds do
+not change, so no schema or IndexedDB upgrade is needed.
+
+These are individual space-target operations, not group-wide placement, a diagram
+interpreter or general joining/assembly support. Unsupported wording stays blocking.
+Approval is still a person's explicit review; no automatic approval, model call or
+claim of physical testing. Shared invented phrase/AST/display vectors verify both
+server meaning and client wording, with existing classic cases retained.

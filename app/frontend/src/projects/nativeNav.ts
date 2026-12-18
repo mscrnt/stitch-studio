@@ -310,6 +310,19 @@ function knitOp(op: Node): string | null {
  */
 function crochetOp(op: Node): string | null {
   const name = String(op.name), n = op.n;
+  if (op.target !== undefined) {
+    const target = op.target as Record<string, unknown> | null;
+    if (!target || Object.keys(target).sort().join(',') !== 'chains,kind,where' || target.kind !== 'space'
+      || !['next', 'same', 'each', 'as_written'].includes(String(target.where))
+      || (target.chains !== null && (!Number.isInteger(target.chains) || Number(target.chains) < 1 || Number(target.chains) > 100_000))
+      || op.ring !== undefined || op.skip !== undefined || op.turning !== undefined) return null;
+    const where = String(target.where), count = quantityText(n), amount = op.into === undefined ? '' : quantityText(op.into);
+    if (amount === null || (where === 'each' ? n !== 'to_end' : count === null)
+      || (where === 'same' && !isOne(n))) return null;
+    const spaces = `${target.chains === null ? '' : `ch-${target.chains} `}space${where !== 'each' && count !== '1' ? 's' : ''}`;
+    const place = where === 'each' ? `each ${spaces}` : `${where === 'as_written' ? '' : `${where} `}${count === '1' ? '' : `${count} `}${spaces}`;
+    return `${amount === '' ? '' : `${amount} `}${name} in ${place}`;
+  }
   if (name === 'ch' || name === 'sk') {
     const count = quantityText(n);
     if (count === null) return null;

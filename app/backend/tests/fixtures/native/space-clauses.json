@@ -1,0 +1,9 @@
+[
+ {"written":"3 dc in next ch-2 space","said":"3 dc in next ch-2 space","op":{"type":"op","name":"dc","stitch":"dc","n":{"n":1},"into":{"n":3},"target":{"kind":"space","where":"next","chains":2}}},
+ {"written":"dc in same 2-ch sp","said":"dc in same ch-2 space","op":{"type":"op","name":"dc","stitch":"dc","n":{"n":1},"target":{"kind":"space","where":"same","chains":2}}},
+ {"written":"sc in each space","said":"sc in each space","op":{"type":"op","name":"sc","stitch":"sc","n":"to_end","target":{"kind":"space","where":"each","chains":null}}},
+ {"written":"2 dc(tr) into the next chain-3\nsp","said":"2 dc(tr) in next ch-3 space","op":{"type":"op","name":"dc(tr)","stitch":"dc","n":{"n":1},"into":{"n":2},"target":{"kind":"space","where":"next","chains":3}}},
+ {"written":"hdc in next 2 spaces","said":"hdc in next 2 spaces","op":{"type":"op","name":"hdc","stitch":"hdc","n":{"n":2},"target":{"kind":"space","where":"next","chains":null}}},
+ {"written":"3 sc in each ch-1 sp","said":"3 sc in each ch-1 space","op":{"type":"op","name":"sc","stitch":"sc","n":"to_end","into":{"n":3},"target":{"kind":"space","where":"each","chains":1}}},
+ {"written":"2 dc in ch-4 space","said":"2 dc in ch-4 space","op":{"type":"op","name":"dc","stitch":"dc","n":{"n":1},"into":{"n":2},"target":{"kind":"space","where":"as_written","chains":4}}}
+]

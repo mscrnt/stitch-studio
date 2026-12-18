@@ -165,9 +165,9 @@ draft (JSON)** gives `<pattern> - draft <D> (v<N>).stitch-native.json`, which is
 version's download give `<pattern> - v<N>.stitch-native.json` of an approved version. Both are yours alone. The document is portable: it
 holds the text it was read from and hashes, never the ids of your library, accounts or files.
 
-Version 1 is exact, like `stitch-source/1`: each object has its fields and no others, and the whole document is checked again before it is
-stored, shown, downloaded or approved, by reading it again from its source and review and comparing byte for byte. A new field means a new
-version.
+Version 1 is exact, like `stitch-source/1`: each object has the fields declared for its parser profile and no others. The whole document is
+checked again before it is stored, shown, downloaded or approved, by reading it again from its source and review and comparing byte for byte.
+A field change requires a new document or parser-profile version; an existing profile's fields never change. Unsupported profiles are refused.
 
 | Field | Meaning |
 |---|---|
@@ -275,7 +275,7 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For `stitch-native/1`, optional `review.profile: "community-en/1"` records which
+For `stitch-native/1`, optional `review.profile` (`"community-en/1"` or `"community-en/2"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
@@ -287,6 +287,19 @@ The first community profile adds ordinal row/round labels and repeat references,
 known paired US/UK crochet names and conservative size-header recognition. It does
 not infer an ambiguous measurement table or understand every construction phrase.
 Unresolved content remains in the document and prevents approval.
+
+The second profile retains those rules and permits an op's closed optional
+`target: {kind: "space", where: "next"|"same"|"each"|"as_written", chains: null|integer}`.
+`chains` is 1–100,000 when stated. With this target, `n` counts destination spaces;
+`n: "to_end"` is permitted only for `each`, and `same` has one space. An optional
+`into` quantity gives stitches per space. Ring, skip and turning modifiers cannot
+be combined with this target. Earlier profiles refuse the field. A location the
+source does not qualify stays `as_written`; it is never assumed to be `next`.
+The count evaluator does not infer a space arrangement from available stitches:
+computed counts remain unknown for affected rows, while stated counts stay intact.
+Source clauses keep their exact words, and corrected clauses can be displayed with
+their complete space destination. Group-wide placement and assembly wording are
+still outside this subset and remain unresolved.
 
 ## Your product suggestions
 
