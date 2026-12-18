@@ -9,6 +9,7 @@ import { FormDialog } from '../stash/parts.tsx';
 import { copy, end, explain, isUnsure, made as listMade, mine, open as openShare, received, remove, type Made, type Received, type Shown } from './api.ts';
 import ShareDialog from './ShareDialog.tsx';
 import ShownThing from './Shown.tsx';
+import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import './sharing.css';
 
 /** One share, read only. `waiting`: copy requests that nobody answered, so that a second try is the same request. */
@@ -22,6 +23,8 @@ function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
   const [unsure, setUnsure] = useState(waiting.has(item.id));
   const [error, setError] = useState('');
   const [added, setAdded] = useState(false);
+  const [safety, setSafety] = useState<'report' | 'block' | null>(null);
+  const [blocked, setBlocked] = useState(false);
   const load = useCallback(() => openShare(item.id).then(setShown, problem => { setError(explain(problem, t, 'shareLoadFailed')); }), [item.id]);
   useEffect(() => { if (online) void load(); }, [online, load]);
 
@@ -53,13 +56,24 @@ function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
   return (
     <FormDialog title={item.title} t={t} wide busy={busy} unsure={unsure && !shown?.copy} error={online ? error : t('shareNeedsConnection')} done={Boolean(shown?.copy)}
       action={t(shown?.copy ? 'shareOpenCopy' : 'shareAddCopy')} onSubmit={canCopy ? () => { if (shown?.copy) onOpenRecipe(shown.copy); else void add(); } : undefined}
-      onClose={onClose} footer={<button type="button" className="project-button" data-remove onClick={() => void leave()} disabled={busy}><Trash2 size={16} /> {t('shareRemove')}</button>}>
+      onClose={onClose} footer={<>
+        <SafetyButtons report={() => setSafety('report')} blocking={() => setSafety('block')} />
+        <button type="button" className="project-button" data-remove onClick={() => void leave()} disabled={busy}><Trash2 size={16} /> {t('shareRemove')}</button>
+      </>}>
       {shown?.copy && <p className="project-note" role="status" data-copied><Check size={18} aria-hidden="true" /> {t(added ? 'shareCopyDone' : 'shareCopyHave')}</p>}
       {shown ? <ShownThing shown={shown} /> : !error && <p role="status">{t('loading')}</p>}
       {shown?.kind === 'pattern' && !canCopy && <p className="project-hint" data-view-only>{t('shareViewOnly')}</p>}
       <p className="project-hint">{t('shareOnlineOnly')}</p>
+      {safety === 'report' && <ReportDialog kind="share" subject={item.id} onClose={() => setSafety(null)} />}
+      {safety === 'block' && <BlockDialog target={{ share: item.id }} name={item.from} onDone={() => setBlocked(true)}
+        onClose={() => { setSafety(null); if (blocked) { onGone(); onClose(); } }} />}
     </FormDialog>
   );
+}
+
+/** Whom one shared with. Empty while either has blocked the other: their name is not read again, also for ended shares. */
+function toWhom(name: string, t: (key: string) => string) {
+  return name ? fill(t('shareTo'), { name }) : <span data-to-hidden>{t('shareToHidden')}</span>;
 }
 
 export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe: (recipe: string) => void; onSettings: () => void }) {
@@ -117,7 +131,7 @@ export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe:
       {tab === 'by' && byMe && <>
         {active.length ? <ul className="shared-list" data-by-me>{active.map(share => (
           <li key={share.id} className="shared-made" data-made={share.id}>
-            <div><strong>{share.title}</strong><span>{fill(t('shareTo'), { name: share.to })} · {share.kind === 'item'
+            <div><strong>{share.title}</strong><span>{toWhom(share.to, t)} · {share.kind === 'item'
               ? (share.fields?.length ? share.fields.map(field => t(`shareChoice_${field}`)).join(', ') : t('shareOnlyName'))
               : [t('shareRight_view'), ...(['copy', 'derive', 'republish'] as const).filter(right => share.rights?.[right]).map(right => t(`shareRight_${right}`))].join(', ')}</span></div>
             <div className="household-actions">
@@ -127,7 +141,7 @@ export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe:
           </li>
         ))}</ul> : <p className="project-hint" data-empty>{t('shareNothingByMe')}</p>}
         {ended.length > 0 && <details className="iw-details"><summary>{fill(t('shareEnded'), { count: ended.length })}</summary>
-          <ul className="shared-list">{ended.map(share => <li key={share.id}><strong>{share.title}</strong> <span>{fill(t('shareTo'), { name: share.to })} · {t(`shareEndedBy_${share.ended_by}`)}</span></li>)}</ul>
+          <ul className="shared-list">{ended.map(share => <li key={share.id}><strong>{share.title}</strong> <span>{toWhom(share.to, t)} · {t(`shareEndedBy_${share.ended_by}`)}</span></li>)}</ul>
         </details>}
         <p className="project-hint"><BookCopy size={15} aria-hidden="true" /> {t('shareLimits')}</p>
       </>}

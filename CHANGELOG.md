@@ -62,6 +62,18 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 - Backups and restores keep profiles, posts, pictures, follows, likes and comments; pictures that were not posted yet are left out. Database version 12.
 - `scripts/smoke_compose.py --suite social`.
 
+### Blocking and reports
+
+- **Block** somebody you see on the timeline or in a share: both ways, neither sees the other's social things any more, follows and shares between you end,
+  copies stay. **Unblock** brings nothing back. Your list is private and shows the name you saw.
+- **Report** a post, comment, profile or something shared with you. The server keeps exactly what you saw, with its pictures or files, and your reason.
+  Reporting hides nothing. **My reports** shows your own and what became of them.
+- **Settings → Reports** for administrators: the evidence without who sent it, and a decision with a reason: dismiss, hide the post, comment or profile, or
+  end the share. Only what is still as it was reported can be hidden or ended. What is hidden stays hidden through edits and new profiles until it is shown again.
+- Decided reports are deleted 90 days after the decision, or sooner by an administrator; what was decided and what is hidden stay. Backups keep all of it.
+  Database version 13. Your social export has your blocks and reports.
+- `scripts/smoke_compose.py --suite moderation`.
+
 ### Guests and new members
 
 - **Settings → Guests and registration**, for administrators: new members by invitation only (as before, and at first), after approval, or open to

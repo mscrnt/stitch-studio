@@ -1,0 +1,16 @@
+/* The evidence of a report, for administrators. Built on the social and sharing styles; light and dark come from their variables. */
+.report-review { display: grid; gap: 10px; min-width: 0; }
+.report-review h3 { margin: 6px 0 0; font-size: 1rem; }
+.report-evidence { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--border, #ddd); border-radius: 10px; background: rgba(127, 127, 127, 0.08); min-width: 0; }
+.report-evidence .report-evidence { background: transparent; }
+.report-evidence > div { display: grid; grid-template-columns: minmax(90px, 28%) minmax(0, 1fr); gap: 8px; min-width: 0; }
+.report-evidence dt { font-weight: 600; color: var(--text-secondary); overflow-wrap: anywhere; }
+.report-evidence dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.report-evidence-list { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.report-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.report-files li { display: grid; gap: 4px; min-width: 0; }
+.report-files img { width: 100%; height: auto; max-height: 220px; object-fit: contain; border-radius: 8px; background: rgba(127, 127, 127, 0.12); }
+.report-files a { overflow-wrap: anywhere; min-height: 44px; display: inline-flex; align-items: center; }
+@media (max-width: 420px) {
+  .report-evidence > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

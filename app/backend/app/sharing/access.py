@@ -1,7 +1,7 @@
 """The one rule for whether a share can be seen, and what of it.
 
-A share counts while all of this holds, read in the same transaction as what it shows: it was not ended, both
-people are full members (no temporary password) and have a sharing name, and the thing is still its owner's own, not archived and not
+A share counts while all of this holds, read in the same transaction as what it shows: it was not ended, neither person
+blocked the other, both people are full members (no temporary password) and have a sharing name, and the thing is still its owner's own, not archived and not
 deleted. Anything else is answered like a share that never existed."""
 import json
 
@@ -12,8 +12,15 @@ from app.projects import revisions
 # A full member: turned on, admitted, and not waiting to replace a temporary password.
 ACTIVE = "u.disabled_at IS NULL AND u.admission='active' AND u.temporary_until IS NULL"
 
+
+def unblocked(a: str, b: str) -> str:
+    """SQL: neither of the two accounts has blocked the other. The one rule for blocks, used by sharing and by the social policy."""
+    return (f"NOT EXISTS (SELECT 1 FROM blocks bl_ WHERE (bl_.blocker_id={a} AND bl_.blocked_id={b}) "
+            f"OR (bl_.blocker_id={b} AND bl_.blocked_id={a}))")
+
+
 # SQL for the share `s`, without parameters.
-LIVE = f"""(s.state='active'
+LIVE = f"""(s.state='active' AND {unblocked('s.owner_id', 's.recipient_id')}
  AND EXISTS (SELECT 1 FROM users u JOIN share_names n ON n.user_id=u.id WHERE u.id=s.owner_id AND {ACTIVE})
  AND EXISTS (SELECT 1 FROM users u JOIN share_names n ON n.user_id=u.id WHERE u.id=s.recipient_id AND {ACTIVE})
  AND ((s.kind='item' AND EXISTS (SELECT 1 FROM inventory_items i WHERE i.id=s.item_id AND i.owner_id=s.owner_id AND i.archived_at IS NULL))
@@ -53,6 +60,14 @@ def name_of(conn, user_id: str) -> str:
     return row["name"] if row else ""
 
 
+def name_seen(conn, viewer_id: str, user_id: str) -> str:
+    """The sharing name of `user_id` as `viewer_id` may see it now: nothing while either has blocked the other, also in the
+    history of ended shares. Never a name from before: the person may have changed it after the block."""
+    row = conn.execute(f"SELECT n.name FROM share_names n WHERE n.user_id=:user AND {unblocked(':viewer', ':user')}",
+                       {"user": user_id, "viewer": viewer_id}).fetchone()
+    return row["name"] if row else ""
+
+
 # ── What is shown ────────────────────────────────────────────────────────────
 
 def item_view(item, fields: list[str]) -> dict:
@@ -83,7 +98,7 @@ def pattern_view(conn, revision_id: str) -> dict:
 
 def shown(conn, share) -> dict:
     """What the person it is shared with sees. The owner's preview is this, too."""
-    common = {"id": share["id"], "kind": share["kind"], "from": name_of(conn, share["owner_id"]), "shared_at": share["created_at"]}
+    common = {"id": share["id"], "kind": share["kind"], "from": name_seen(conn, share["recipient_id"], share["owner_id"]), "shared_at": share["created_at"]}
     if share["kind"] == "item":
         return {**common, "item": item_of(conn, share)}
     return {**common, "pattern": pattern_view(conn, share["revision_id"]), "rights": rights_of(share), "basis": share["basis"],

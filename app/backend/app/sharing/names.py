@@ -15,7 +15,7 @@ from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.projects.revisions import now
 from app.projects.service import _fields
-from app.sharing.access import ACTIVE
+from app.sharing.access import ACTIVE, unblocked
 
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,29}")
 LOOKUPS, PER = 30, 60.0   # names one person may try in a minute
@@ -79,14 +79,17 @@ def recipient(conn, value, user: dict) -> dict:
     row = conn.execute(f"SELECT u.id, n.name FROM share_names n JOIN users u ON u.id=n.user_id WHERE n.name=? AND {ACTIVE}", (name,)).fetchone()
     if row and row["id"] == user["id"]:
         fail(409, "share_self", "This is your own sharing name")
+    if row and not conn.execute(f"SELECT {unblocked('?', '?')}", (row["id"], user["id"], user["id"], row["id"])).fetchone()[0]:
+        row = None   # blocked either way: the same answer as for a name that nobody has
     if not row:
         fail(404, "share_name_unknown", "Nobody can be found with this sharing name")
     return dict(row)
 
 
-def still_there(conn, user_id: str) -> dict:
+def still_there(conn, user_id: str, user: dict) -> dict:
     """The person a share already names, if they can still be shared with. No lookup by name, so nothing is counted."""
-    row = conn.execute(f"SELECT u.id, n.name FROM share_names n JOIN users u ON u.id=n.user_id WHERE u.id=? AND {ACTIVE}", (user_id,)).fetchone()
+    row = conn.execute(f"SELECT u.id, n.name FROM share_names n JOIN users u ON u.id=n.user_id WHERE u.id=? AND {ACTIVE} AND {unblocked('u.id', '?')}",
+                       (user_id, user["id"], user["id"])).fetchone()
     if not row:
         fail(404, "share_name_unknown", "Nobody can be found with this sharing name")
     return dict(row)

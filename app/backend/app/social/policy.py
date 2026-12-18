@@ -10,11 +10,15 @@ The pieces are SQL with two named parameters: :viewer, the id of a full member w
 - A comment, where its post can be seen and its author is present, or by its author.
 - A profile page by its owner, and while they are present: 'members' by members, 'public' also by guests while allowed.
 - Somebody's name and picture where their profile page can be seen, or a post or comment of theirs.
-Whatever cannot be seen is answered as if it did not exist. ST-107C adds blocking here, once, for all of these.
+- A block, either way, hides each from the other in all of the above, for signed-in people (sharing.access.unblocked).
+  Guests are nobody in particular, so a block does not change what they see.
+- What an administrator hid after a report (social_holds) is shown to nobody but its author: a post, a comment, or
+  the whole social presence of a person. Their own state and edits do not lift it.
+Whatever cannot be seen is answered as if it did not exist.
 """
 from app.access import policy as access_policy
 from app.core.errors import fail
-from app.sharing.access import ACTIVE
+from app.sharing.access import ACTIVE, unblocked
 
 
 def present(column: str) -> str:
@@ -22,8 +26,23 @@ def present(column: str) -> str:
             f"WHERE u.id={column} AND sp_.state='on' AND {ACTIVE})")
 
 
+def held(kind: str, column: str) -> str:
+    return f"EXISTS (SELECT 1 FROM social_holds h_ WHERE h_.kind='{kind}' AND h_.subject_id={column} AND h_.lifted_at IS NULL)"
+
+
+def shown_person(column: str) -> str:
+    """Present, and their social presence not hidden by an administrator: whose posts, comments and likes others see."""
+    return f"({present(column)} AND NOT {held('profile', column)})"
+
+
+def not_blocked(column: str) -> str:
+    """Neither the one who asks nor this person blocked the other. A guest is nobody: nothing to compare."""
+    return f"(:viewer IS NULL OR {unblocked(':viewer', column)})"
+
+
 def post_seen(p: str = "p") -> str:
-    return f"""({p}.author_id IS :viewer OR ({p}.state='published' AND {present(f'{p}.author_id')} AND (
+    return f"""({p}.author_id IS :viewer OR ({p}.state='published' AND {shown_person(f'{p}.author_id')} AND NOT {held('post', f'{p}.id')}
+   AND {not_blocked(f'{p}.author_id')} AND (
       ({p}.audience='public' AND (:viewer IS NOT NULL OR :guests=1))
    OR ({p}.audience='followers' AND :viewer IS NOT NULL AND {present(':viewer')} AND EXISTS (SELECT 1 FROM social_follows f_
          WHERE f_.author_id={p}.author_id AND f_.follower_id=:viewer AND f_.state='approved'))
@@ -33,11 +52,11 @@ def post_seen(p: str = "p") -> str:
 
 def comment_seen(c: str = "c") -> str:
     return (f"(EXISTS (SELECT 1 FROM social_posts p2 WHERE p2.id={c}.post_id AND {post_seen('p2')}) "
-            f"AND ({c}.author_id IS :viewer OR {present(f'{c}.author_id')}))")
+            f"AND ({c}.author_id IS :viewer OR ({shown_person(f'{c}.author_id')} AND NOT {held('comment', f'{c}.id')} AND {not_blocked(f'{c}.author_id')})))")
 
 
 def profile_seen(sp: str = "sp") -> str:
-    return f"""({sp}.user_id IS :viewer OR ({present(f'{sp}.user_id')} AND (
+    return f"""({sp}.user_id IS :viewer OR ({shown_person(f'{sp}.user_id')} AND {not_blocked(f'{sp}.user_id')} AND (
       ({sp}.visibility='public' AND (:viewer IS NOT NULL OR :guests=1))
    OR ({sp}.visibility='members' AND :viewer IS NOT NULL))))"""
 
@@ -50,11 +69,12 @@ def identity_seen(column: str) -> str:
 
 
 def likes_of(p: str = "p") -> str:
-    return f"(SELECT COUNT(*) FROM social_likes l_ WHERE l_.post_id={p}.id AND {present('l_.user_id')})"
+    return f"(SELECT COUNT(*) FROM social_likes l_ WHERE l_.post_id={p}.id AND {shown_person('l_.user_id')} AND {not_blocked('l_.user_id')})"
 
 
 def comments_of(p: str = "p") -> str:
-    return f"(SELECT COUNT(*) FROM social_comments c_ WHERE c_.post_id={p}.id AND {present('c_.author_id')})"
+    return (f"(SELECT COUNT(*) FROM social_comments c_ WHERE c_.post_id={p}.id AND {shown_person('c_.author_id')} "
+            f"AND NOT {held('comment', 'c_.id')} AND {not_blocked('c_.author_id')})")
 
 
 # ── Who asks ─────────────────────────────────────────────────────────────────

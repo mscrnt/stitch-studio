@@ -869,3 +869,63 @@ design update. Preserve managed full backups and older restores separately from
 personal exports. No blanket administrator browse permission is introduced.
 Blocking/reporting/moderation remains ST-107C before social acceptance; keep the
 central policy ready for that later restriction. No public deployment is implied.
+
+## ADR-024: blocking and moderation of specifically reported content
+
+ST-107C completes the social slice without granting general access to private
+crafting data. Blocking belongs to an eligible signed-in account, including one
+without a social profile. Targets are identified through a currently visible
+social identity or a share the caller can actually see, not a private-account
+directory. Only the blocker sees their block list. For signed-in viewers a block
+in either direction removes mutual profile/post/comment/avatar/media visibility,
+follows, interactions and resource grants through the common policies. Filter
+before pagination, counts and conditional reads. Do not identify who blocked
+whom in another person's refusal. An anonymous visitor cannot be identified as a
+blocked account; explicitly Public content remains publicly readable while the
+server permits guests. State that limit before confirming a block.
+
+Blocking removes follow relationships and chosen-recipient access in both
+directions and ends existing direct shares. Unblocking does not restore these
+grants or follows; new sharing/follow approval requires new consent. Existing
+independent library copies and their attribution are retained, as are lawful
+personal export/deletion operations. Previously saved bytes cannot be recalled.
+Unblocking can make otherwise Public content visible again. Private crafting
+resources remain private and unchanged.
+
+Eligible signed-in users may report a post, comment, profile or received share
+they can currently see. A report is not a way to query hidden objects. The server
+captures only that permitted projection and its bounded necessary media, under
+the existing asset locks and transaction rules. It records the source version
+and cannot silently follow the source into later edits or private instructions.
+Report text, immutable evidence and reporter information are never public, never
+part of ordinary activity/log views and never copied into another person's
+personal export. A reporter may see their own submitted reason and disposition,
+not moderator notes or subsequently collected private information. Reporting
+does not require making one's profile public, and guests must sign in to report.
+
+Administrators gain a separate report queue with access to that report's frozen
+evidence only. Access is role-checked again inside the read/write transaction;
+evidence media is rechecked before bytes or 304. No report can open a general
+user library, project, live private revision, purchase record or account secret.
+Decisions are bounded to dismissing a report, hiding the reported social object,
+or ending the reported grant, with explicit reasons and version checks. Stale
+reports cannot silently authorize action against changed content. A social hide
+is separate from its author's own state: editing or toggling a profile cannot
+silently undo it, and lifting it cannot publish withdrawn/private content or
+reopen an ended grant. Ordinary account-administration rules remain separate.
+
+Report evidence remains available after source withdrawal/deletion only for this
+limited review purpose, disclosed at submission and in deletion notices. Open
+reports retain their bounded evidence until decided; evidence/reasons/notes of
+closed reports expire after 90 days and can be purged earlier by an administrator.
+After purge retain only minimal action/date/outcome identifiers and effective
+restrictions, not content or reporter detail. Account deletion detaches live
+account references while an existing report's disclosed evidence follows the
+same retention period; it grants no further live-resource access. Capture and
+purge must include evidence blob references, backup/restore and cleanup. Personal
+exports exclude other people's report snapshots and moderator notes. Restore
+preserves blocks/restrictions and purges expired evidence before serving it.
+Limits, purge triggers, stale/retry semantics and deletion/export projections
+must be concrete in the first implementation design update. Every new API and
+screen must obey the existing account/visit/library boundaries. No new public
+deployment or external notification service is part of this slice.

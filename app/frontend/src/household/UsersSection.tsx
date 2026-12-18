@@ -111,6 +111,7 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
       {action === 'email' ? <Field label={t('emailAddress')} hint={t('emailAdminHint')}><input type="email" value={email} maxLength={254} onChange={event => setEmail(event.target.value)} /></Field>
         : <p>{fill(t(action === 'role' ? `${role}Text` : `userAction_${action}Text`), name)}</p>}
       {(action === 'reset' || action === 'disable') && <p className="project-hint">{t('userOfflineCopies')}</p>}
+      {action === 'delete' && <p className="project-hint" data-report-retention>{t('moderationAccountNote')}</p>}
     </FormDialog>
   );
 }

@@ -12,6 +12,8 @@ import {
   type Audience, type Comment, type Full, type Mine, type Person,
 } from './api.ts';
 import { AudienceBadge, Avatar, Pictures, when } from './parts.tsx';
+import { ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
+import type { ReportKind } from '../moderation/api.ts';
 
 /** What a comment is written for: the audience of the post now. */
 function CommentNote({ shown, me }: { shown: Full; me: Mine | null }) {
@@ -112,6 +114,7 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
   const [narrowing, setNarrowing] = useState(false);
   const [wording, setWording] = useState(false);
   const [confirm, setConfirm] = useState<'withdraw' | 'delete' | null>(null);
+  const [reporting, setReporting] = useState<{ kind: ReportKind; subject: string } | null>(null);
   // The comment that was sent and not answered keeps its id, so that sending it again makes no second one.
   const pending = useRef<{ op: string; body: string } | null>(null);
   const turn = useRef(0);
@@ -178,7 +181,9 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
         {shown.state === 'published' && shown.audience !== 'public' && <button type="button" className="project-button" data-widen onClick={() => onWiden?.(shown)}>{t('socialWiden')}</button>}
         {shown.state === 'published' && <button type="button" className="project-button" data-withdraw onClick={() => setConfirm('withdraw')}>{t('socialWithdraw')}</button>}
         <button type="button" className="project-button" data-delete onClick={() => setConfirm('delete')}><Trash2 size={16} /> {t('socialDelete')}</button>
-      </div> : undefined}>
+      </div> : shown && <div className="household-actions" data-post-safety>
+        <SafetyButtons guest={guest} onSignIn={onSignIn} report={() => setReporting({ kind: 'post', subject: shown.id })} />
+      </div>}>
       {!shown ? (!error && <p role="status">{t('loading')}</p>) : <div className="social-full" data-full={shown.id}>
         <header className="social-post-head">
           <button type="button" className="social-who" onClick={() => onPerson?.(shown.author)} disabled={!onPerson} data-person={shown.author.id}>
@@ -187,6 +192,7 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
           <span className="social-meta">{when(shown.created_at, language)} · <AudienceBadge audience={shown.audience} />{shown.edited_at && <> · <span data-edited>{t('socialEdited')}</span></>}</span>
         </header>
         {shown.state === 'withdrawn' && <p className="project-note" data-withdrawn>{t('socialWithdrawnText')}</p>}
+        {shown.held && <p className="project-note" data-held>{t('heldPost')}</p>}
         {shown.mine && shown.audience === 'selected' && <p className="project-hint" data-chosen>{fill(t('socialChosenPeople'), { names: (shown.people ?? []).map(item => item.name).join(', ') })}</p>}
         {shown.body && <p className="social-body">{shown.body}</p>}
         <Pictures media={shown.media} guest={guest} full />
@@ -201,11 +207,15 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
             <div key={item.id} className="social-comment" data-comment={item.id}>
               <button type="button" className="social-who" onClick={() => onPerson?.(item.author)} disabled={!onPerson}><Avatar who={item.author} guest={guest} size={28} /> <strong>{item.author.name}</strong></button>
               <span className="social-meta">{when(item.created_at, language)}{item.updated_at !== item.created_at && ` · ${t('socialEdited')}`}</span>
+              {item.held && <p className="project-note" data-held-comment>{t('heldComment')}</p>}
               {editing?.id === item.id ? <EditComment item={item} busy={busy} onSave={body => void save(item, body)} onCancel={() => setEditing(null)} />
                 : <p className="social-body">{item.body}</p>}
               {item.mine && !guest && editing?.id !== item.id && <div className="household-actions">
                 <button type="button" className="project-button" onClick={() => setEditing(item)} data-edit-comment><Pencil size={14} /> {t('socialEdit')}</button>
                 <button type="button" className="project-button" onClick={() => void drop(item)} data-remove-comment><Trash2 size={14} /> {t('socialRemove')}</button>
+              </div>}
+              {!item.mine && !guest && <div className="household-actions" data-comment-safety>
+                <SafetyButtons report={() => setReporting({ kind: 'comment', subject: item.id })} />
               </div>}
             </div>
           ))}
@@ -219,6 +229,7 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
         </section>
       </div>}
       {wording && shown && <EditWords shown={shown} onDone={found => { setShown(found); onChanged?.(); }} onClose={() => setWording(false)} />}
+      {reporting && <ReportDialog kind={reporting.kind} subject={reporting.subject} onClose={() => setReporting(null)} />}
       {narrowing && shown && <Narrow shown={shown} onDone={found => { setShown(found); onChanged?.(); }} onClose={() => setNarrowing(false)} />}
     </FormDialog>
   );

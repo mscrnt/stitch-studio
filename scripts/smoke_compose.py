@@ -210,7 +210,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -252,7 +252,8 @@ def main():
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
                   "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs",
                   "version": "test-version-browser.cjs", "admission": "test-admission-browser.cjs", "mail": "test-mail-browser.cjs",
-                  "sharing": "test-sharing-browser.cjs", "social": "test-social-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "sharing": "test-sharing-browser.cjs", "social": "test-social-browser.cjs",
+                  "moderation": "test-moderation-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)
@@ -540,7 +541,7 @@ networks:
             inside(f"wget -q -O /dev/null 'http://127.0.0.1:8080/api/recipes?{name}=dummy-credential&probe=1' || true")
         logs = run("docker", "logs", container) + inside("cat /data/logs/*.log")
         assert "disposable-smoke-password" not in logs, "password reached the logs"
-        if options.suite in ("admission", "mail"):
+        if options.suite in ("admission", "mail", "moderation"):
             private = ["disposable-", *(["an-invented-mail-password", "@example.com", "secret detail"] if options.suite == "mail" else []), *json.loads((output / "facts.json").read_text("utf-8"))["secrets"]]
             assert len(private) > 3 and not any(item in logs for item in private), "a password, an invitation, an address or a link reached the logs"
         assert "dummy-credential" not in logs, "query credential reached the logs"

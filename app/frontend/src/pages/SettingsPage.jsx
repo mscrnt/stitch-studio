@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
   RefreshCw, Send, CheckCircle, XCircle, Smartphone, Palette, Bot, ExternalLink,
-  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen,
+  Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen, Flag,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -34,6 +34,8 @@ import AboutSection from '../about/AboutSection';
 import EmailPanel from '../mail/EmailPanel';
 import SharingName from '../sharing/SharingName.tsx';
 import ProfileSection from '../social/ProfileSection.tsx';
+import MySafety from '../moderation/MySafety.tsx';
+import ReportsSection from '../moderation/ReportsSection.tsx';
 import MailSection from '../mail/MailSection';
 
 export default function SettingsPage({ onBack }) {
@@ -49,6 +51,7 @@ export default function SettingsPage({ onBack }) {
     ...(user?.is_admin ? [
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true, count: applicants },
       { id: 'access',        icon: <DoorOpen size={18} />,    label: t('accessTitle'), sub: t('accessSub') },
+      { id: 'reports',       icon: <Flag size={18} />,        label: t('reviewSection'), sub: t('reviewSectionSub') },
       { id: 'backups',       icon: <HardDriveDownload size={18} />, label: t('backups'), sub: t('settingsBackupsSub') },
       { id: 'logs',          icon: <Terminal size={18} />,    label: t('adminLogs'), sub: t('settingsLogsSub') },
       { id: 'mail',          icon: <Mail size={18} />,        label: t('adminMail'), sub: t('settingsMailSub') },
@@ -127,6 +130,7 @@ export default function SettingsPage({ onBack }) {
           {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
           {user?.is_admin && activeSection === 'access'        && <AccessSection />}
+          {user?.is_admin && activeSection === 'reports'       && <ReportsSection />}
           {user?.is_admin && activeSection === 'backups'       && <BackupSection />}
           {user?.is_admin && activeSection === 'logs'          && <LogsSection />}
           {user?.is_admin && activeSection === 'mail'          && <MailSection />}
@@ -765,6 +769,8 @@ function AccountSection() {
       <SharingName />
 
       <ProfileSection />
+
+      <MySafety />
 
       {/* ── 2FA self-service ─────────────────────────────────────────── */}
       <h4 className="subsection-heading" style={{ marginTop: '2rem' }}>{t('twoFA')}</h4>

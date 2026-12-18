@@ -49,6 +49,17 @@ shows only the name and picture its owner chose and an opaque id. Only its autho
 nothing else of it; its audience can only narrow in place. The photo chooser names a project by its own name or the pinned version, never by a pattern as it is now.
 Administrators have no other way in.
 
+Blocks (`app/social/blocks.py`) are part of the same rules: `policy.not_blocked` and `sharing.access.unblocked` leave out, both ways and for signed-in people only,
+another person's profile, identity, posts, comments, likes, counts, pictures, follow requests, chosen places, sharing name and shares, so a refusal looks like
+an unknown address. A block is found only through somebody one can see now or a share one is part of, never by account. Blocking ends follows, chosen
+places and shares both ways in the same transaction; unblocking restores none of it. Reports (`app/moderation/`) are captured by the server in the reporter's
+transaction from what that person may see, with its source and version; a refused or unknown subject gets the same answer and stores nothing. Their files are
+kept as copies of their own, registered for cleanup and backups. The administrators' routes read again in every transaction, and before any file, that the
+asker is an administrator whose account is on; files are answered with `Cache-Control: no-store`. A decision names the report and source versions it was
+made on, and only an unchanged source can be hidden or ended. Hidden things are kept apart from the author's own state, so edits, new posts or a new profile
+do not end them. Decided reports lose their reason, evidence, files, note and reporter after 90 days, checked at every start and before every read, so an
+older backup restored later forgets them too. Logs carry only ids, counts and outcomes.
+
 People without an account reach only `app/access/` and the guest timeline under `/api/public/social/`: which way of joining is open, joining itself, and the published Community patterns if two settings
 allow them. Those routes have a list of fields of their own and do not go through the routes for members, so there is no pretended member. The settings are read
 again for every answer, which nothing may store. Drafts, archived patterns and unknown ids get the same answer. Whether an account was admitted is recorded apart from whether it is

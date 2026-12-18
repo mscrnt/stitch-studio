@@ -68,7 +68,8 @@ def post(conn, row, seen: dict) -> dict:
                               f"FROM social_post_people x JOIN social_profiles sp ON sp.user_id=x.user_id WHERE x.post_id=? ORDER BY sp.display_name",
                               (row["id"],)).fetchall()
         shown.update({"state": row["state"], "version": row["version"], "people": [identity(person) for person in people],
-                      "broadened_from": row["broadened_from"]})
+                      "broadened_from": row["broadened_from"],
+                      "held": bool(conn.execute(f"SELECT {policy.held('post', '?')}", (row["id"],)).fetchone()[0])})
     return shown
 
 

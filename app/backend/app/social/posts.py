@@ -40,7 +40,12 @@ def _comments(conn, seen: dict, post_id: str) -> list[dict]:
                         f"WHERE c.post_id=:post AND {policy.comment_seen()} ORDER BY c.created_at, c.id LIMIT {MOST_COMMENTS}",
                         {**seen, "post": post_id}).fetchall()
     return [{"id": row["id"], "author": shown.identity(row), "body": row["body"], "created_at": row["created_at"], "updated_at": row["updated_at"],
-             "mine": row["author_id"] == seen["viewer"], **({"version": row["version"]} if row["author_id"] == seen["viewer"] else {})} for row in rows]
+             "mine": row["author_id"] == seen["viewer"], **({"version": row["version"], "held": _held(conn, "comment", row["id"])} if row["author_id"] == seen["viewer"] else {})} for row in rows]
+
+
+def _held(conn, kind: str, subject: str) -> bool:
+    """Hidden by an administrator: only its author is told, and only about their own."""
+    return bool(conn.execute(f"SELECT {policy.held(kind, '?')}", (subject,)).fetchone()[0])
 
 
 def full(conn, seen: dict, post_id: str) -> dict:
@@ -74,7 +79,8 @@ def _people(conn, author_id: str, ids) -> list[str]:
         fail(400, "invalid_request", f"people must name 1 to {MOST_PEOPLE} people")
     found = []
     for public_id in sorted(set(ids)):
-        row = conn.execute(f"""SELECT sp.user_id FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer AND {policy.present('sp.user_id')}
+        row = conn.execute(f"""SELECT sp.user_id FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer AND {policy.shown_person('sp.user_id')}
+            AND {policy.not_blocked('sp.user_id')}
             AND (EXISTS (SELECT 1 FROM social_follows f WHERE f.state='approved' AND ((f.follower_id=sp.user_id AND f.author_id=:viewer)
                                                                                   OR (f.follower_id=:viewer AND f.author_id=sp.user_id)))
                  OR {policy.identity_seen('sp.user_id')})""", {"viewer": author_id, "guests": 0, "person": public_id}).fetchone()
@@ -138,6 +144,11 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
             widened = body.get("broadened_from")
             if widened is not None and not conn.execute("SELECT 1 FROM social_posts WHERE id=? AND author_id=?", (widened, current_user["id"])).fetchone():
                 fail(404, "social_post_not_found", "This post cannot be found")
+            # What an administrator hid cannot come back as a new post: not by widening it, not by taking its pictures.
+            from_posts = {widened} | {row["post_id"] for row in (conn.execute("SELECT post_id FROM social_media WHERE id=?", (source["post_media"],)).fetchone()
+                                                                  for source in sources if isinstance(source, dict) and "post_media" in source) if row}
+            if any(conn.execute(f"SELECT {policy.held('post', '?')}", (post,)).fetchone()[0] for post in from_posts if post):
+                fail(409, "social_post_held", "An administrator hid this post. It cannot be published again")
             post_id, moment = shown.new_id(), now()
             conn.execute("INSERT INTO social_posts (id, author_id, op_id, request_sha256, body, audience, broadened_from, created_at, updated_at) "
                          "VALUES (?,?,?,?,?,?,?,?,?)", (post_id, current_user["id"], op_id, asked, text, body["audience"], widened, moment, moment))

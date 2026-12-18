@@ -222,11 +222,31 @@ post away from everybody else at once, and **Delete** removes it.
 **Turn off** hides your profile, posts, comments and likes until you turn it on again. **Delete profile** removes all of them for good,
 after showing how many there are. **Export my posts** gives a ZIP with your own profile, posts, pictures, comments and likes, and whom
 you follow. None of it touches your patterns, stash or projects. An account that is turned off or deleted disappears from the timeline the same
-way. Administrators see no more of it than anybody else.
+way. Administrators see no more of it than anybody else, except what somebody reports to them.
 
 If the administrators allow guests to browse (**Settings → Guests and registration**), people without an account can read the posts and
 profiles that are for everybody, also by a direct link (`#timeline`, `#post/...` or `#people/...` after the address). Nothing else is shown to them.
 The timeline needs a connection.
+
+### Blocking and reports
+
+**Block** on somebody's page, or on something they shared with you, works both ways: neither of you sees the other's profile, posts, comments,
+likes or pictures any more, also under other people's posts. Following ends both ways, you leave each other's chosen people, and every share
+between you ends. Copies already added stay, with their credit, and nobody is told. Guests still read what is for everybody. **Settings → My
+Account → Blocked people** lists whom you blocked, by the name you saw then; **Unblock** brings none of it back. You need no profile to block.
+
+**Report** is on every post, comment and profile of somebody else, and on whatever is shared with you; a guest is offered to sign in. The
+server keeps a copy of exactly what you see then, with its pictures or files, and the reason you give (up to 2000 characters). It keeps
+nothing you could not see, and reporting hides nothing by itself. A report holds up to 12 files and 50 MB; when something shared with you
+is larger, or a file of it cannot be read, nothing is sent and you are told. Only administrators see a report, and not who sent it. **My reports**
+shows your own: the reason, when, and whether it was looked at or acted on. You can have 20 open and send 10 an hour.
+
+Administrators find them under **Settings → Reports**. A report shows whether the reported thing is still as it was; only then can it be
+hidden (a post, a comment, or somebody's whole social presence) or the share be ended. Each decision needs a reason, and says first what it
+does. Something hidden stays hidden, also when its author edits it, posts it anew, or turns the profile off and on, until an administrator
+shows it again. Its author is told. Hiding a profile takes away only the social part: the account, library and shares stay. A decided report,
+its reason, what it kept and the notes, also the note given for showing something again, are deleted 90 days after the decision, or
+sooner by **Delete report now**; what was decided and anything still hidden stay. Open reports keep everything until they are decided, also when the reporter or the reported account is deleted.
 
 ## Backups
 
@@ -555,7 +575,8 @@ offline. With `--next` and the name of an image with another version, it also up
 without an account: as a guest, with a request, with an invitation and by registering, also after a lost answer and in a browser that still
 holds somebody else's unsent work, and an administrator opens and closes all of it meanwhile. The fourteenth has one person share a yarn
 and a pattern with another by sharing name, with a lost answer and a copy, while everybody else is refused. The fifteenth has three people
-and a guest take part in the timeline: who sees which post, follows, comments after a lost answer, narrowing, withdrawing, and six languages. Run the fourth
+and a guest take part in the timeline: who sees which post, follows, comments after a lost answer, narrowing, withdrawing, and six languages. The sixteenth
+has members block and report by clicking, and an administrator decide with the evidence in front of them. Run the fourth
 and fifth one after the other, because they use the same network:
 
 ```sh
@@ -574,6 +595,7 @@ python scripts/smoke_compose.py --suite admission --output smoke-output
 python scripts/smoke_compose.py --suite mail --output smoke-output
 python scripts/smoke_compose.py --suite sharing --output smoke-output
 python scripts/smoke_compose.py --suite social --output smoke-output
+python scripts/smoke_compose.py --suite moderation --output smoke-output
 ```
 
 The image as a package: how it starts, stops and refuses, updates from two older versions, a backup moved to a new

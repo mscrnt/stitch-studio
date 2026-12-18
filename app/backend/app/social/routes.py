@@ -2,7 +2,7 @@
 no until the administrators let guests browse."""
 from fastapi import APIRouter
 
-from app.social import exports, follows, media, posts, profiles, public
+from app.social import blocks, exports, follows, media, posts, profiles, public
 
 router = APIRouter()
 
@@ -34,6 +34,9 @@ router.add_api_route("/api/social/people/{public_id}/avatar", media.avatar, meth
 router.add_api_route("/api/social/people/{public_id}/follow", follows.follow, methods=["PUT"])
 router.add_api_route("/api/social/follows", follows.mine, methods=["GET"])
 router.add_api_route("/api/social/follows/{request_id}", follows.decide, methods=["POST"])
+router.add_api_route("/api/social/blocks", blocks.listing, methods=["GET"])
+router.add_api_route("/api/social/blocks", blocks.block, methods=["POST"])
+router.add_api_route("/api/social/blocks/{handle}", blocks.unblock, methods=["DELETE"])
 
 router.add_api_route("/api/public/social/timeline", public.timeline, methods=["GET"])
 router.add_api_route("/api/public/social/posts/{post_id}", public.post, methods=["GET"])

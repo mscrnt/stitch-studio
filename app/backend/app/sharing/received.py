@@ -20,7 +20,7 @@ AGAIN = "private, no-cache"
 
 
 def _summary(conn, share) -> dict:
-    common = {"id": share["id"], "kind": share["kind"], "from": access.name_of(conn, share["owner_id"]), "shared_at": share["created_at"]}
+    common = {"id": share["id"], "kind": share["kind"], "from": access.name_seen(conn, share["recipient_id"], share["owner_id"]), "shared_at": share["created_at"]}
     if share["kind"] == "item":
         item = access.item_of(conn, share)
         return {**common, "title": item["name"], "type": item["type"]}

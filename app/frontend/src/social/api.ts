@@ -10,7 +10,7 @@ export const VISIBILITIES: Visibility[] = ['private', 'members', 'public'];
 /** The name and picture somebody chose. `avatar` changes with every new picture. */
 export interface Person { id: string; name: string; avatar: number | null }
 export interface Picture { id: string; width: number; height: number; alt: string }
-export interface Comment { id: string; author: Person; body: string; created_at: string; updated_at: string; mine: boolean; version?: number }
+export interface Comment { id: string; author: Person; body: string; created_at: string; updated_at: string; mine: boolean; version?: number; held?: boolean }
 export interface Post {
   id: string; author: Person; body: string; audience: Audience; created_at: string; media: Picture[]; likes: number; comments: number; mine: boolean;
   /** When its author last changed its words, or null. */
@@ -18,12 +18,14 @@ export interface Post {
   liked?: boolean;
   /** Only for its author. */
   state?: 'published' | 'withdrawn'; version?: number; people?: Person[]; broadened_from?: string | null;
+  /** Hidden by an administrator: only its author sees it, and is told. */
+  held?: boolean;
 }
 export interface Full extends Post { thread: Comment[] }
 export interface Page { posts: Post[]; next: string | null }
 export interface Profile { id: string; name: string; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number }
 export interface Counts { posts: number; published: number; pictures: number; comments: number; likes: number; followers: number; following: number; requests: number; waiting: number }
-export interface Mine { profile: Profile | null; counts: Counts | null; limits: { body: number; pictures: number; comment: number; bio: number; name: number } }
+export interface Mine { profile: Profile | null; counts: Counts | null; held?: boolean; limits: { body: number; pictures: number; comment: number; bio: number; name: number } }
 export interface PersonPage extends Page { person: Person; open: boolean; mine: boolean; bio?: string; following?: 'none' | 'pending' | 'approved' }
 export interface Follow { request: string; state: 'pending' | 'approved'; person: Person; since: string }
 export interface Follows { requests: Follow[]; followers: Follow[]; following: Follow[] }
@@ -102,7 +104,7 @@ export const guestPerson = (id: string, before?: string | null) => look<PersonPa
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
 const OWN = new Set(['social_not_member', 'social_not_public', 'social_profile_needed', 'social_post_not_found', 'social_person_not_found', 'social_media_not_found',
   'social_upload_not_found', 'social_uploads_full', 'social_comment_not_found', 'social_comments_full', 'social_follow_not_found', 'social_post_withdrawn',
-  'audience_broader', 'operation_reused', 'stale', 'photo_not_found', 'photo_too_large', 'unreadable_photo']);
+  'audience_broader', 'operation_reused', 'stale', 'photo_not_found', 'photo_too_large', 'unreadable_photo', 'social_post_held']);
 
 /** What went wrong, in words for the person. */
 export function explain(error: unknown, t: Translate, unsure = 'socialUnsure'): string {

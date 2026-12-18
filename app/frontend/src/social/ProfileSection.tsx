@@ -65,6 +65,7 @@ export default function ProfileSection() {
           <Avatar who={profile} size={48} /> <strong data-profile-name>{profile.name}</strong>
           <span className={`project-badge ${profile.state === 'on' ? 'project-badge--active' : ''}`}>{t(profile.state === 'on' ? 'socialProfileOn' : 'socialProfileOff')}</span>
         </div>
+        {own.held && <p className="project-note" data-held-profile>{t('heldProfile')}</p>}
         <p className="project-hint" data-visibility={profile.visibility}>{t(`socialVisibilityText_${profile.visibility}`)}</p>
         <div className="household-actions">
           <button type="button" className="project-button" onClick={() => begin('edit')} data-profile-edit>{t('socialProfileEdit')}</button>
@@ -113,6 +114,7 @@ export default function ProfileSection() {
             </ul>
             <p className="project-hint">{t(open === 'off' ? 'socialOffKeeps' : 'socialDeleteKeeps')}</p>
             <p className="project-hint">{t('socialSavedCopies')}</p>
+            {open === 'delete' && <p className="project-hint" data-report-retention>{t('moderationDeleteNote')}</p>}
           </div>}
         </FormDialog>
       )}

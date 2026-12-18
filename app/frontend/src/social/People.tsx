@@ -7,6 +7,7 @@ import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { decide, explain, follow, follows as listFollows, guestPerson, person as loadPerson, type Follows, type Mine, type Person, type PersonPage } from './api.ts';
 import { Avatar, PostCard } from './parts.tsx';
+import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 
 export function PersonView({ who, me, guest = false, onClose, onOpen, onSignIn }: {
   who: Person; me: Mine | null; guest?: boolean; onClose: () => void; onOpen: (post: string) => void; onSignIn?: () => void;
@@ -16,6 +17,8 @@ export function PersonView({ who, me, guest = false, onClose, onOpen, onSignIn }
   const [page, setPage] = useState<PersonPage | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [safety, setSafety] = useState<'report' | 'block' | null>(null);
+  const [blocked, setBlocked] = useState(false);
   const turn = useRef(0);
   const load = useCallback(async (before?: string | null) => {
     const mine = ++turn.current;
@@ -50,10 +53,16 @@ export function PersonView({ who, me, guest = false, onClose, onOpen, onSignIn }
           </div>
         ) : <p className="project-hint">{t('socialNeedProfile')}</p>)}
         {page && !guest && !page.mine && <p className="project-hint">{t('socialFollowGrantsNothing')}</p>}
+        {page && !page.mine && <div className="household-actions" data-person-safety>
+          <SafetyButtons guest={guest} onSignIn={onSignIn} report={() => setSafety('report')} blocking={() => setSafety('block')} />
+        </div>}
         {page && (page.posts.length ? <div className="social-list">{page.posts.map(item => <PostCard key={item.id} post={item} guest={guest} onOpen={() => onOpen(item.id)} />)}</div>
           : <p className="project-hint" data-no-posts>{t('socialNoPostsHere')}</p>)}
         {page?.next && <button type="button" className="project-button" onClick={() => void load(page.next)} data-more>{t('socialMore')}</button>}
       </div>
+      {safety === 'report' && <ReportDialog kind="profile" subject={who.id} onClose={() => setSafety(null)} />}
+      {safety === 'block' && <BlockDialog target={{ person: who.id }} name={page?.person.name ?? who.name} onDone={() => setBlocked(true)}
+        onClose={() => { setSafety(null); if (blocked) onClose(); }} />}
     </FormDialog>
   );
 }

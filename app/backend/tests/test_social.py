@@ -14,8 +14,17 @@ earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sq
 upgrade.available = lambda: earlier
 from app.social import media
 media.expire = lambda: None   # there is nothing social to clean up in version 11
-""" + PRELUDE + SHARED + """
+from app.moderation import retention
+retention.expire = lambda: None   # nor any report
+""" + PRELUDE + """
 from app.core.database import database
+with database(write=True) as conn:   # the sharing of today asks about blocks; version 11 had none, and this is gone below
+    conn.execute('CREATE TABLE blocks (blocker_id TEXT, blocked_id TEXT)')
+    conn.execute('CREATE TABLE share_endings (share_id TEXT, cause TEXT, at TEXT)')
+""" + SHARED + """
+with database(write=True) as conn:
+    conn.execute('DROP TABLE blocks')
+    conn.execute('DROP TABLE share_endings')
 with database() as conn:
     assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 12))
 """

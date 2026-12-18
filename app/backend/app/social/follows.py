@@ -58,7 +58,8 @@ def follow(public_id: str, body: dict = Body(...), current_user: dict = Depends(
                          (current_user["id"], public_id))
             return {"following": "none"}
         seen = policy.taking_part(conn, current_user)
-        row = conn.execute(f"SELECT sp.user_id FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer AND {policy.present('sp.user_id')} "
+        row = conn.execute(f"SELECT sp.user_id FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer AND {policy.shown_person('sp.user_id')} "
+                           f"AND {policy.not_blocked('sp.user_id')} "
                            f"AND ({policy.profile_seen()} OR EXISTS (SELECT 1 FROM social_posts p WHERE p.author_id=sp.user_id AND {policy.post_seen()}))",
                            {**seen, "person": public_id}).fetchone()
         if not row:
@@ -72,7 +73,7 @@ def follow(public_id: str, body: dict = Body(...), current_user: dict = Depends(
 
 def _people(conn, sql: str, user_id: str) -> list[dict]:
     rows = conn.execute(f"SELECT f.*, {shown.AUTHOR} FROM social_follows f JOIN social_profiles sp ON {sql} "
-                        f"ORDER BY f.requested_at DESC, f.request_id", (user_id,)).fetchall()
+                        f"ORDER BY f.requested_at DESC, f.request_id", {"viewer": user_id, "guests": 0}).fetchall()
     return [{"request": row["request_id"], "state": row["state"], "person": shown.identity(row), "since": row["decided_at"] or row["requested_at"]} for row in rows]
 
 
@@ -80,10 +81,10 @@ def mine(current_user: dict = Depends(get_current_user)):
     """Who asks to follow one, who follows one, and whom one follows or asked to. Only people who are present now."""
     with database() as conn:
         policy.member(conn, current_user)
-        present = policy.present("sp.user_id")
-        theirs = _people(conn, f"sp.user_id=f.follower_id AND f.author_id=? AND {present}", current_user["id"])
+        present = f"{policy.shown_person('sp.user_id')} AND {policy.not_blocked('sp.user_id')}"
+        theirs = _people(conn, f"sp.user_id=f.follower_id AND f.author_id=:viewer AND {present}", current_user["id"])
         return {"requests": [item for item in theirs if item["state"] == "pending"], "followers": [item for item in theirs if item["state"] == "approved"],
-                "following": _people(conn, f"sp.user_id=f.author_id AND f.follower_id=? AND {present}", current_user["id"])}
+                "following": _people(conn, f"sp.user_id=f.author_id AND f.follower_id=:viewer AND {present}", current_user["id"])}
 
 
 def decide(request_id: str, body: dict = Body(...), current_user: dict = Depends(get_current_user)):

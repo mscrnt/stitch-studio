@@ -26,6 +26,9 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 13 it has blocks, reports with the copies they kept, decisions and what is hidden. A decided report whose 90 days are over when a
+restored backup starts is forgotten then, as it would have been. A backup from before has none of them, so nobody is blocked and nothing is hidden.
+
 Since schema version 12 it has the social profiles, posts with their own copies of pictures, follows, likes and comments, the same after a restore.
 Pictures that were sent for a post that was never posted are not restored. A backup from before has no profile in it, so nobody takes part.
 

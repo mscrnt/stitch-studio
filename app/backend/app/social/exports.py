@@ -1,7 +1,7 @@
 """A person's own social data to take away: the profile they chose, their posts with their pictures, and what they did.
 
 Nothing of anybody else: not the words of other people's comments, not who exactly a post was for, not the account
-behind anybody. Nothing of a project either, also when a post shows one of its photos. A full backup of the
+behind anybody, not what a report kept or what an administrator wrote. Nothing of a project either, also when a post shows one of its photos. A full backup of the
 installation is something else, for administrators (app/backups)."""
 import io
 import json
@@ -15,6 +15,8 @@ from app.core.database import database
 from app.core.errors import fail
 from app.projects import revisions
 from app.projects.revisions import now
+from app.moderation import retention
+from app.moderation.reports import _mine
 from app.social import policy
 
 FORMAT = "stitch-social/1"
@@ -22,6 +24,7 @@ FORMAT = "stitch-social/1"
 
 def export(current_user: dict = Depends(get_current_user)):
     files: dict[str, dict] = {}
+    retention.expire()
     with database() as conn:
         policy.member(conn, current_user)
         me = conn.execute("SELECT * FROM social_profiles WHERE user_id=?", (current_user["id"],)).fetchone()
@@ -38,7 +41,8 @@ def export(current_user: dict = Depends(get_current_user)):
                 pictures.append({"file": name, "alt": media["alt"], "width": media["width"], "height": media["height"]})
             chosen = conn.execute("SELECT COUNT(*) FROM social_post_people WHERE post_id=?", (post["id"],)).fetchone()[0]
             posts.append({"id": post["id"], "body": post["body"], "audience": post["audience"], **({"chosen_people": chosen} if post["audience"] == "selected" else {}),
-                          "state": post["state"], "created_at": post["created_at"], "edited_at": post["edited_at"], "withdrawn_at": post["withdrawn_at"], "pictures": pictures})
+                          "state": post["state"], "created_at": post["created_at"], "edited_at": post["edited_at"], "withdrawn_at": post["withdrawn_at"], "pictures": pictures,
+                          **({"hidden_by_administrators": True} if conn.execute(f"SELECT {policy.held('post', '?')}", (post["id"],)).fetchone()[0] else {})})
         data = {"format": FORMAT, "exported_at": now(),
                 "profile": {"id": me["public_id"], "name": me["display_name"], "bio": me["bio"], "visibility": me["visibility"], "state": me["state"],
                             "avatar": "avatar.jpg" if me["avatar_sha256"] else None, "created_at": me["created_at"]},
@@ -48,7 +52,11 @@ def export(current_user: dict = Depends(get_current_user)):
                 "likes": [row["post_id"] for row in conn.execute("SELECT post_id FROM social_likes WHERE user_id=? ORDER BY created_at", (current_user["id"],))],
                 "following": [dict(row) for row in conn.execute("SELECT sp.public_id AS person, f.state FROM social_follows f JOIN social_profiles sp "
                                                                 "ON sp.user_id=f.author_id WHERE f.follower_id=? ORDER BY f.requested_at", (current_user["id"],))],
-                "followers": conn.execute("SELECT COUNT(*) FROM social_follows WHERE author_id=? AND state='approved'", (current_user["id"],)).fetchone()[0]}
+                "followers": conn.execute("SELECT COUNT(*) FROM social_follows WHERE author_id=? AND state='approved'", (current_user["id"],)).fetchone()[0],
+                # Whom one blocked, by the name one saw then; and one's own reports, as one sees them in the app.
+                "blocked": [dict(row) for row in conn.execute("SELECT label AS name, created_at AS since FROM blocks WHERE blocker_id=? ORDER BY created_at",
+                                                              (current_user["id"],))],
+                "reports": [_mine(row) for row in conn.execute("SELECT * FROM reports WHERE reporter_id=? ORDER BY created_at, id", (current_user["id"],))]}
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("social.json", json.dumps(data, ensure_ascii=False, indent=1))

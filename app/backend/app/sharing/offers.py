@@ -176,7 +176,7 @@ def replace(share_id: str, body: dict = Body(...), current_user: dict = Depends(
         if old["state"] != "active":
             fail(409, "share_ended", "This share has ended. Share it again")
         _owner(conn, current_user)
-        to = names.still_there(conn, old["recipient_id"])
+        to = names.still_there(conn, old["recipient_id"], current_user)
         conn.execute("UPDATE shares SET state='ended', ended_by='replaced', ended_at=? WHERE id=?", (now(), share_id))
         return _make(conn, {**body, "kind": kind, "id": resource}, current_user, operation, kind, resource, to, "replace", asked, replaces=share_id)
 
@@ -189,7 +189,8 @@ def _own(conn, share_id: str, user: dict):
 
 
 def _listed(conn, share) -> dict:
-    """For the owner. Whether the other person can open it right now is not said: that would tell about their account."""
+    """For the owner. Whether the other person can open it right now is not said: that would tell about their account.
+    Their name is empty while either has blocked the other (access.name_seen), also for ended shares and answers of retries."""
     if share["kind"] == "item":
         title = (conn.execute("SELECT name FROM inventory_items WHERE id=?", (share["item_id"],)).fetchone() or {"name": ""})["name"]
         what = {"item_id": share["item_id"], "fields": json.loads(share["fields_json"])}
@@ -198,8 +199,13 @@ def _listed(conn, share) -> dict:
         title = revision["title"] if revision else ""
         what = {"recipe_id": share["recipe_id"], "version": revision["number"] if revision else None, "rights": access.rights_of(share),
                 "basis": share["basis"], "statement": share["statement"]}
-    return {"id": share["id"], "kind": share["kind"], "title": title, "to": access.name_of(conn, share["recipient_id"]), **what,
-            "state": share["state"], "ended_by": share["ended_by"], "created_at": share["created_at"], "ended_at": share["ended_at"],
+    # Ended by a block: called so only for the person who blocked. The other side sees it ended by them, as any ending.
+    ended_by = share["ended_by"]
+    cause = conn.execute("SELECT cause FROM share_endings WHERE share_id=?", (share["id"],)).fetchone()
+    if cause and (cause["cause"] == "moderated" or ended_by == "owner"):
+        ended_by = cause["cause"]
+    return {"id": share["id"], "kind": share["kind"], "title": title, "to": access.name_seen(conn, share["owner_id"], share["recipient_id"]), **what,
+            "state": share["state"], "ended_by": ended_by, "created_at": share["created_at"], "ended_at": share["ended_at"],
             "replaces": share["replaces"]}
 
 

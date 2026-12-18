@@ -39,7 +39,8 @@ def _counts(conn, user_id: str) -> dict:
 
 def _mine(conn, user: dict) -> dict:
     row = conn.execute("SELECT * FROM social_profiles WHERE user_id=?", (user["id"],)).fetchone()
-    return {"profile": _own(row) if row else None, "counts": _counts(conn, user["id"]) if row else None,
+    held = bool(conn.execute(f"SELECT {policy.held('profile', '?')}", (user["id"],)).fetchone()[0])
+    return {"profile": _own(row) if row else None, "counts": _counts(conn, user["id"]) if row else None, "held": held,
             "limits": {"body": 5000, "pictures": 8, "comment": 2000, "bio": 500, "name": 60}}
 
 

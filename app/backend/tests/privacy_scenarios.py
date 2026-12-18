@@ -30,8 +30,14 @@ BARCODE = "4006381333931"   # they all bought the same product
 # Routes about the server, the catalog for everybody, or the person who asks. They take no id of anybody's belongings.
 ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community|access|public)\b")
 # Deleting twice is no error, and a yarn that is not there has no colours. Something hidden answers just like that.
-ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours")}
-NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png"}
+ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours"),
+             ("DELETE", "/api/social/uploads/{upload_id}"), ("DELETE", "/api/social/posts/{post_id}"), ("DELETE", "/api/social/comments/{comment_id}"),
+             ("DELETE", "/api/social/blocks/{handle}")}
+NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0"}
+# Posts, profiles, blocks and reports are made to be seen by others, or are nobody's belongings: they have rules of their own,
+# in social_scenarios.py and moderation_scenarios.py. Here nobody has any, so asking with somebody's ids must answer as for nobody's.
+SOCIAL_IDS = ("upload_id", "post_id", "comment_id", "media_id", "public_id", "request_id", "report_id", "hold_id", "handle")
+SOCIAL = ("/api/social/", "/api/public/social/", "/api/reports", "/api/admin/reports", "/api/admin/holds")
 PNG = ("a.png", picture("red"), "image/png")
 
 
@@ -84,7 +90,8 @@ class Privacy(Household):
             ok(client.post(f"{base}/records", json={"op_id": new_id(), "kind": kind, "id": record, "base_version": 0, "set": values}))
         own["waiting"] = ok(client.post("/api/import/text", json={"text": f"{word} import", "title": f"{word} import", "format": "plain"}))["recipe_id"]
         own["copy"] = ok(client.post("/api/community/adoptions", json={"operation_id": new_id(), "entry_id": "stitch-studio/granny-square", "version": 1}))["recipe_id"]
-        own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id")}
+        own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id", *SOCIAL_IDS)}
+        ok(client.put("/api/social/me", json={"version": 0, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
         # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
         if not hasattr(type(self), "giver"):
             ok(self.admin.post("/api/admin/users", json={"username": "giver", "password": PASSWORD}))
@@ -134,6 +141,10 @@ class Privacy(Household):
             ("POST", f"{lot}/archive"): {"json": {"archived": True}}, ("POST", "/api/inventory/movements/{movement_id}/reverse"): {"json": {"operation_id": new_id()}},
             ("POST", "/api/inventory/pages/{draft_id}/picture"): {"json": {"choice": 0}},
             ("POST", "/api/shares/{share_id}/replace"): {"json": {"operation_id": new_id(), "expect": 1}}, ("POST", "/api/shared/{share_id}/copy"): {"json": {"operation_id": new_id()}},
+            ("PUT", "/api/social/posts/{post_id}/audience"): {"json": {"version": 1, "audience": "private"}}, ("PUT", "/api/social/posts/{post_id}/body"): {"json": {"version": 1, "body": "x"}},
+            ("PUT", "/api/social/posts/{post_id}/like"): {"json": {"liked": True}}, ("POST", "/api/social/posts/{post_id}/comments"): {"json": {"op_id": new_id(), "body": "x"}},
+            ("PUT", "/api/social/comments/{comment_id}"): {"json": {"version": 1, "body": "x"}}, ("PUT", "/api/social/people/{public_id}/follow"): {"json": {"following": True}},
+            ("POST", "/api/social/follows/{request_id}"): {"json": {"decision": "approve"}},
             ("PUT", "/api/shopping/{entry_id}"): {"json": {**need, "version": 1, "checked": False}}, ("POST", "/api/shopping/{entry_id}/receipts"): {"json": {**step, "item_id": self.has[name]["item_id"]}},
         }
         return known.get((method, path), {} if method in ("GET", "DELETE") else {"json": {}})
@@ -283,7 +294,7 @@ class Privacy(Household):
         for name, client in self.people.items():
             own, word = {**self.has[name], "word": WORDS[name]}, WORDS[name]
             for method, route, names in self.routes():
-                if method == "GET" and names and not route.path.endswith(missing):
+                if method == "GET" and names and not route.path.endswith(missing) and not route.path.startswith(SOCIAL):
                     self.assertEqual(client.get(self.address(route, own)).status_code, 200, f"{name}: {route.path}")
             for path in ("/api/recipes", "/api/projects", "/api/yarns", "/api/inventory", "/api/shopping", "/api/inventory/export.csv", "/api/shopping/export.csv", "/api/import/queue", "/api/work-queue", "/api/reminders"):
                 text = client.get(path).text
