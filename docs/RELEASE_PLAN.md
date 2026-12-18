@@ -85,6 +85,18 @@ universal recognition. Prefer text-layer extraction and deterministic recognitio
 use OCR or an optional provider where supported-case evidence shows a benefit.
 Consent, usage estimates and budget controls still apply to paid import attempts.
 
+The owner's PDF, Tunisian stitch tutorial and Ravelry listing are recorded in
+[IMPORT_COVERAGE.md](IMPORT_COVERAGE.md). They remain acceptance gaps, not successful
+conversion examples. Continue the hybrid import path with consented local/hosted
+assistance and practical OCR where useful, rather than relying only on further
+hand-written parser rules. A listing without the actual instructions needs the
+pattern document; Tunisian instructions need distinct forward/return phases in
+the native model.
+
+The owner subsequently supplied the Gecko Frecko PDF and explicitly prioritized
+AI implementation before further import/parser expansion. Pause that expansion,
+deliver ST-102A/B, then revisit the acceptance examples with assisted interpretation.
+
 Native-first import is the product goal: uploading a PDF/image/text file or
 importing a permitted website starts reading and conversion automatically.
 Present sizes, materials/gauge, sections, instructions, rows/repeats and supported
