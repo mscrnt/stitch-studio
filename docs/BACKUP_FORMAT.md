@@ -26,6 +26,12 @@ It also holds the Community catalog with all its versions and terms. The app doe
 A backup from before schema version 8 can be restored and is upgraded at the first start. What has no known owner in it is kept, and nobody sees it until
 [somebody says whose it is](DEPLOYMENT.md#records-without-an-owner).
 
+Since schema version 21 it has each person's chart drafts that are still kept, with every saved version of each, the picture of its
+region and the short record of each request about one, and the approved charts of every version with the file and page each was read
+from. Approved charts are part of the pattern's versions and are kept as long as a version has them. A chart draft that was waiting or
+being read when the backup was made is marked as interrupted in it, and nothing starts again by itself after a restore. Drafts whose
+30 days are over are not in it. A backup from before has none, and its versions have no charts.
+
 Since schema version 20 it has the written patterns that were passed on: what each share, each round sent to Community and each
 Community version carries (the document made for it, as in [EXPORT_FORMAT.md](EXPORT_FORMAT.md#passed-on-written-patterns), and never
 the sender's private notes), and which versions of a copy received one, from where and when. A backup from before has none: what was

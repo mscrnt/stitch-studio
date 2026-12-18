@@ -460,6 +460,9 @@ def _approve(conn, row, stored, user: dict) -> dict:
                  "manifest_size, file_sha256, blocking, advisory, approved_by, approved_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?)",
                  (revision_id, source["id"], source["number"], native_sha, stored["document_size"], row["manifest_sha256"], row["manifest_size"],
                   row["file_sha256"], stored["advisory"], user["id"], stamp))
+    from app.charts import service as charts
+
+    charts.carry(conn, source["id"], revision_id, written=False)   # the charts it had stay, with their own approvers (since v0021)
     return {"id": revision_id, "number": number, "source_number": source["number"]}
 
 

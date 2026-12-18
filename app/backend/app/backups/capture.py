@@ -165,11 +165,14 @@ def _clean(conn) -> None:
     from app.native import stored as native
 
     native.interrupt(conn)   # since version 18: nor reads a draft by itself
+    from app.charts import stored as charts
+
+    charts.interrupt(conn)   # since version 21: nor reads a chart by itself
 
 
 def _forget_expired(conn) -> None:
     """Since version 17: extraction results whose 30 days are over stay out of the copy, records and files alike; since version 18
-    also written drafts."""
+    also written drafts, and since version 21 chart drafts."""
     from app.extraction import service as extraction
 
     if extraction.ready(conn):
@@ -178,6 +181,9 @@ def _forget_expired(conn) -> None:
     from app.native import stored as native
 
     native.forget_expired(conn)   # since version 18: so do drafts after their 30 days; approved content always goes along
+    from app.charts import stored as charts
+
+    charts.forget_expired(conn)   # since version 21: chart drafts too; approved charts always go along
     conn.commit()
 
 

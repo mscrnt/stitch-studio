@@ -18,6 +18,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 os.environ["STITCH_AI_ENABLED"] = "true"   # without it, its routes are not there to be asked
+from app.charts import document as charts_document
 from app.core import visibility
 from app.core.paths import DATA_ROOT, DB_PATH, LOG_DIR
 from app.db import upgrade
@@ -88,6 +89,14 @@ class Privacy(Household):
                                                                                 "craft": "knitting", "language": "en", "terminology": "us"}))["id"]
         for _ in range(400):
             if ok(client.get(f"/api/native-drafts/{own['native_draft_id']}"))["status"] == "open":
+                break
+            time.sleep(0.025)
+        # A chart draft of one of its pictures (nothing there is a chart, so it says so): only the pattern's owner reaches it.
+        picture_asset = next(item["id"] for item in ok(client.get(f"{base}/revisions/{own['revision_id']}/chart-sources"))["items"] if item["role"] == "image")
+        own["chart_draft_id"] = ok(client.post(f"{base}/chart-drafts", json={"operation_id": new_id(), "revision_id": own["revision_id"], "asset_id": picture_asset,
+                                                                             "selection": {"page": None, "region": [0, 0, 60, 80], "legend_region": None, "kind": "auto"}}))["id"]
+        for _ in range(400):
+            if ok(client.get(f"/api/chart-drafts/{own['chart_draft_id']}"))["status"] not in ("queued", "running"):
                 break
             time.sleep(0.025)
         base = f"/api/projects/{own['project_id']}"
@@ -186,6 +195,16 @@ class Privacy(Household):
                                                                                "source_revision_id": "x", "manifest_sha256": "0" * 64, "source_reviewed": True}},
             ("POST", "/api/native-drafts/{native_draft_id}/cancel"): {"json": {"operation_id": new_id()}},
             ("POST", "/api/native-drafts/{native_draft_id}/delete"): {"json": {"operation_id": new_id()}},
+            ("POST", f"{recipe}/chart-drafts"): {"json": {"operation_id": new_id(), "revision_id": self.has[name]["revision_id"], "asset_id": new_id(),
+                                                          "selection": {"page": None, "region": [0, 0, 10, 10], "legend_region": None, "kind": "auto"}}},
+            ("POST", "/api/chart-drafts/{chart_draft_id}/save"): {"json": {"operation_id": new_id(), "base_version": 1, "base_sha256": "0" * 64,
+                                                                           "review": charts_document.empty_review()}},
+            ("POST", "/api/chart-drafts/{chart_draft_id}/reselect"): {"json": {"operation_id": new_id(), "base_version": 1, "base_sha256": "0" * 64,
+                                                                               "selection": {"page": None, "region": [0, 0, 10, 10], "legend_region": None, "kind": "auto"}}},
+            ("POST", "/api/chart-drafts/{chart_draft_id}/approve"): {"json": {"operation_id": new_id(), "version": 1, "document_sha256": "0" * 64,
+                                                                              "source_revision_id": "x", "file_sha256": "0" * 64, "source_reviewed": True}},
+            ("POST", "/api/chart-drafts/{chart_draft_id}/cancel"): {"json": {"operation_id": new_id()}},
+            ("POST", "/api/chart-drafts/{chart_draft_id}/delete"): {"json": {"operation_id": new_id()}},
             ("PUT", "/api/shopping/{entry_id}"): {"json": {**need, "version": 1, "checked": False}}, ("POST", "/api/shopping/{entry_id}/receipts"): {"json": {**step, "item_id": self.has[name]["item_id"]}},
         }
         return known.get((method, path), {} if method in ("GET", "DELETE") else {"json": {}})
@@ -290,6 +309,8 @@ class Privacy(Household):
             "receiving into her lot": lambda ids: client.post(f"{entry}/receipts", json={"operation_id": new_id(), "quantity": "1", "item_id": ids["item_id"]}),
             "needing her lot": lambda ids: client.post(f"{project}/needs", json=step(item_id=ids["item_id"])),
             "one's need of her lot": lambda ids: client.put(f"{project}/needs/{own['need_id']}", json={**need, "version": 1, "item_id": ids["item_id"]}),
+            "a chart of her version": lambda ids: client.post(f"{recipe}/chart-drafts", json={"operation_id": new_id(), "revision_id": ids["revision_id"], "asset_id": new_id(),
+                                                                                             "selection": {"page": None, "region": [0, 0, 10, 10], "legend_region": None, "kind": "auto"}}),
             "a draft of her extraction": lambda ids: client.post(f"{recipe}/native-drafts", json={"operation_id": new_id(), "extraction_id": ids["extraction_id"],
                                                                                                    "craft": "knitting", "language": "en", "terminology": "us"}),
         }
@@ -334,8 +355,11 @@ class Privacy(Household):
     def test_everything_is_there_for_its_owner(self):
         """The same addresses work for the person they belong to. Otherwise a server that refuses everybody would pass."""
         missing = ("/feedback/{session_id}", "/pdf", "/source", "/review-assets/{asset_path:path}", "/pdf-pages/{filename}", "/download", "/files/{asset_id}",
-                   "/pages/{number}/picture", "/native", "/native/{number}", "/native/{entry_id:path}")   # these patterns have none (a text
-        # extraction has no page pictures, no version has an approved written pattern, so none was passed on or sent);
+                   "/pages/{number}/picture", "/native", "/native/{number}", "/native/{entry_id:path}", "/chart-sources/{asset_id}/page",
+                   "/charts/{position}", "/charts/{position}/preview", "/{chart_draft_id}/document", "/{chart_draft_id}/preview")   # these patterns have none (a text
+        # extraction has no page pictures, no version has an approved written pattern, so none was passed on or sent; the asset
+        # of an address is a page picture, which no chart is read from, and nothing in the pictures is a chart, so their chart
+        # drafts have no version and no version has a chart: chart_scenarios.py);
         # shared files: sharing_scenarios.py; passed-on written patterns: native_transfer_scenarios.py
         for name, client in self.people.items():
             own, word = {**self.has[name], "word": WORDS[name]}, WORDS[name]

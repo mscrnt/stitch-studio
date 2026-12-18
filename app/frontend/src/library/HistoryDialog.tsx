@@ -8,6 +8,7 @@ import { FormDialog } from '../stash/parts.tsx';
 import { explain, fileSize, listOriginals, revisionText, type Original, type PatternText as Text } from './api.ts';
 import PatternText from './PatternText.tsx';
 import NativeReader, { readApproved, startPlace } from '../projects/NativeReader.tsx';
+import ChartView from './ChartView.tsx';
 import type { NativeIndex } from '../projects/nativeNav.ts';
 import type { NativePlace } from '../projects/types.ts';
 
@@ -23,6 +24,7 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
   const [error, setError] = useState('');
   // An approved written pattern, read here only: the place in it is not kept anywhere.
   const [written, setWritten] = useState<{ revision: RevisionSummary; index: NativeIndex; place: NativePlace } | null>(null);
+  const [charted, setCharted] = useState<RevisionSummary | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -57,8 +59,10 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
 
   return (
     <FormDialog title={t('historyTitle')} t={t} wide error={error} onClose={onClose}
-      footer={(reading || written) && <button type="button" className="project-button" onClick={() => { setReading(null); setWritten(null); }}>{t('back')}</button>}>
-      {written ? (
+      footer={(reading || written || charted) && <button type="button" className="project-button" onClick={() => { setReading(null); setWritten(null); setCharted(null); }}>{t('back')}</button>}>
+      {charted ? (
+        <ChartView recipe={recipe.id} revision={charted} t={t} language={language} />
+      ) : written ? (
         <section aria-label={name(written.revision)} data-library-reader>
           <h3>{name(written.revision)}</h3>
           <NativeReader index={written.index} place={written.place} onPlace={place => setWritten({ ...written, place })} t={t} />
@@ -99,6 +103,7 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
                 <div>
                   {(Boolean(item.has_text) || recipe.file_type === 'pdf') && <button type="button" className="project-button" onClick={() => void read(item)}>{t('historyRead')}</button>}
                   {item.native && <button type="button" className="project-button" data-read-written onClick={() => void readWritten(item)}>{t('readerShow')}</button>}
+                  {(item.charts ?? 0) > 0 && <button type="button" className="project-button" data-read-charts onClick={() => setCharted(item)}>{fill(t('chartsShow'), { n: item.charts ?? 0 })}</button>}
                   <button type="button" className="project-button" onClick={() => onExport(item)}>{t('exportAction')}</button>
                 </div>
               </li>

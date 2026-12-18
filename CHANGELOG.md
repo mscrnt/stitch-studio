@@ -206,6 +206,25 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
   from it, and must be approvable. The format is described in `docs/EXPORT_FORMAT.md` and `docs/BACKUP_FORMAT.md`.
 - `scripts/smoke_compose.py --suite transfer`, which can begin on an older image.
 
+### Reviewed charts of your own patterns
+
+- Review the printed row numbers and source-linked stitch counts, and keep repeat directions, bounds and per-size counts visible in
+  History. Zero repeats and unknown counts stay distinct. Stitch arithmetic shown for a grid row describes one pass over its cells.
+
+- **Read a chart** on a pattern of your own: choose a saved version, one of its PDFs or pictures, a page and a rectangle around a chart,
+  and optionally its legend. It is read here without any model: colourwork drawn in a PDF, symbols in a PDF's text, and pictures with
+  ruled, evenly spaced lines. Curves, several grids, unruled pictures and cells with several colours or symbols are not read.
+- The draft is reviewed beside the source. Nothing is assumed: you confirm the grid, flat or round, the craft and terms (never converted),
+  each row's side and direction, and what every colour or symbol means with the legend's words, typed ones marked. Cells are corrected
+  with a reason, near colours told apart or taken as one, and repeats given with their axis, times per size or unknown, and nesting.
+  Stitch counts are worked out only where the legend gives stitches, and compared only where the pattern states one.
+- Approval makes a new version of the pattern with the chart, bound to the exact draft and file you compared. Projects stay where they
+  are. Later approvals keep the charts; editing the files makes a version without them. **History** shows the charts of a version, and
+  pattern exports carry them as `charts/chart-N.stitch-chart.json`. Charts are not passed on with shares, copies or Community.
+- Drafts are yours alone, kept 30 days after their last change, and can be cancelled, read again from another region, or deleted.
+  Sending the same request again gives the same answer. Exports, backups and restores keep charts. Database version 21.
+- `scripts/smoke_compose.py --suite charts`, which can begin on an older image.
+
 ### Remixes and offering your own patterns to Community
 
 - **Remix** makes your own private pattern from a Community pattern, a pattern shared with you, or your own copy of either, where its terms

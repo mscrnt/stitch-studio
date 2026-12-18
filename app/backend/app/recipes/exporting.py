@@ -112,6 +112,7 @@ def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
             text = {"content": found["content"], "format": "plain", "origin": "extracted", "language": "", "unreadable": found["unreadable"]}
     return {"id": recipe_id, "title": row["title"], "description": row["description"], "kind": row["file_type"],
             "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")}, "native": _native(conn, revision_id),
+            "charts": _charts(conn, revision_id),
             "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **(_labels(conn, recipe_id) if own else {"categories": [], "tags": []}),
             "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
             "community": adoption.provenance(conn, recipe_id) if own else None, "shared_copy": copies.provenance(conn, recipe_id) if own else None,
@@ -130,6 +131,19 @@ def _native(conn, revision_id: str) -> dict | None:
     when = {"approved_at": row["approved_at"]} if row["kind"] == "approved" else {"received_at": row["received_at"], "reviewed_before_transfer": True}
     return {"schema": transfers.schema_of(row), "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
             "source_revision_number": row["source_number"], "source_file_sha256": row["file_sha256"], **when}
+
+
+def _charts(conn, revision_id: str) -> list[dict]:
+    """The reviewed charts of this revision (since v0021), each exactly as it was approved: one selected region of one file."""
+    from app.charts import stored as charts
+
+    if not charts.ready(conn):
+        return []
+    return [{"position": row["position"], "schema": "stitch-chart", "version": 1, "sha256": row["chart_sha256"], "size": row["chart_size"],
+             "title": row["title"], "scope": "selected_region", "source_file_sha256": row["file_sha256"], "source_media_type": row["media_type"],
+             "source_kind": row["source_kind"], "page": row["page"], "source_revision_number": row["source_number"], "advisory": row["advisory"],
+             "approved_at": row["approved_at"], "kept_from_earlier_version": bool(row["carried"])}
+            for row in conn.execute("SELECT * FROM pattern_revision_chart WHERE revision_id=? ORDER BY position", (revision_id,))]
 
 
 def _labels(conn, recipe_id: str) -> dict:
@@ -409,6 +423,10 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         name = "pattern.stitch-native.json" if native["schema"] == "stitch-native" else "pattern.stitch-native-transfer.json"
         add("native", f"native/{name}", {"filename": name, "media_type": "application/json",
             "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
+    for chart in subject.get("charts") or []:   # each reviewed chart, exactly as it was approved
+        name = f"chart-{chart['position'] + 1}.stitch-chart.json"
+        add("chart", f"charts/{name}", {"filename": name, "media_type": "application/json", "sha256": chart["sha256"], "size": chart["size"],
+            "path": revisions.blob_path(chart["sha256"])}, source_file_sha256=chart["source_file_sha256"], page=chart["page"])
     pictured = project["photos"][::-1] if project else []   # the earliest first
     if project:
         project = {key: value for key, value in project.items() if key != "photos"}
@@ -423,11 +441,12 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
                     "shared_copy": subject.get("shared_copy"), **({"remix": subject["remix"]} if subject.get("remix") else {})},
         "revision": subject["revision"],
         **({"native": subject["native"]} if subject.get("native") else {}),
+        **({"charts": subject["charts"]} if subject.get("charts") else {}),
         "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
                  "content": text["content"] if text else None},
         "files": files, "project": project,
         "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []),
-                     *(["approved_written_pattern"] if subject.get("native") else []), *(["own_project_state_saved_on_the_server", "own_working_steps_and_project_bookmarks"] if project else []),
+                     *(["approved_written_pattern"] if subject.get("native") else []), *(["approved_charts"] if subject.get("charts") else []), *(["own_project_state_saved_on_the_server", "own_working_steps_and_project_bookmarks"] if project else []),
                      *(["progress_photos" if with_files else "progress_photo_descriptions"] if pictured else [])],
         "excluded": [*EXCLUDED, *([] if text else ["text_not_available"]), *([] if project else ["project_state"]),
                      *([] if with_files else ["file_contents"])],

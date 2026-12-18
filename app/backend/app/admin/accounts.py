@@ -174,6 +174,7 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
     from app.catalog import service as product_catalog
     from app.extraction import service as extraction
     from app.native import service as native
+    from app.charts import service as charts
     from app.publishing import submissions
     from app.social import media as social_media
 
@@ -194,6 +195,7 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
             gone += product_catalog.account_gone(conn, user_id)   # so are their product suggestions and import previews
             gone += extraction.account_gone(conn, user_id)   # and their source extractions
             gone += native.account_gone(conn, user_id)   # and their written drafts
+            gone += charts.account_gone(conn, user_id)   # and their chart drafts
             for table in PERSONAL:
                 conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
             labels.forget(conn, user_id)

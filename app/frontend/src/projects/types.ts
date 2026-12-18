@@ -150,4 +150,6 @@ export interface RevisionSummary {
     source_number: number; approved_at: string | null; advisory: number; sha256?: string; size?: number;
     schema?: 'stitch-native' | 'stitch-native-transfer'; received_at?: string | null;
   } | null;
+  /** How many reviewed charts it has (since v0021); each read only from History. */
+  charts?: number;
 }

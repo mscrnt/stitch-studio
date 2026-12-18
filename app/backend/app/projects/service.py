@@ -486,7 +486,10 @@ def _with_native(conn, row) -> dict:
     found = transfers.native_of(conn, row["id"])
     native = {"source_number": found["source_number"], "approved_at": found["approved_at"], "received_at": found["received_at"],
               "advisory": found["advisory"], "sha256": found["native_sha256"], "size": found["native_size"], "schema": transfers.schema_of(found)} if found else None
-    return {**dict(row), "native": native}
+    from app.charts import stored as charts   # how many reviewed charts it has (since v0021)
+
+    count = conn.execute("SELECT COUNT(*) FROM pattern_revision_chart WHERE revision_id=?", (row["id"],)).fetchone()[0] if charts.ready(conn) else 0
+    return {**dict(row), "native": native, "charts": count}
 
 
 def list_revisions(recipe_id: str, current_user: dict = Depends(get_current_user)):

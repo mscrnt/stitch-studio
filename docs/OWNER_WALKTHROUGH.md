@@ -238,6 +238,23 @@ Use the pattern with the approved written pattern from part 11, and `robin`.
 | **Offer to Community** with the written pattern, and approve it as an administrator | The curator and, later, members read exactly what was sent. Guests only where both guest settings are on |
 | Download the export of `robin`'s version | `native/pattern.stitch-native-transfer.json` in the ZIP, as described in [EXPORT_FORMAT.md](EXPORT_FORMAT.md#passed-on-written-patterns) |
 
+### 14. A chart of your own pattern
+
+Use a PDF pattern of your own with a colourwork or symbol chart, ideally with its legend on the same page.
+
+| Do | What you should see |
+|---|---|
+| Open the pattern, **Read a chart**, then **Read a new chart** | Its versions with how many charts each has, its PDFs and pictures, and a picture of page 1 |
+| Choose the page, drag a rectangle around the chart with its row numbers, then **Its legend (optional)** and one around the legend, **Read this region** | **Waiting**, **Reading**, then **Ready to review**, or why it could not be read (for example no ruled grid in a picture) |
+| **Review** | The source beside **What was read**, marked **Draft: not approved**, and the problems to resolve. Nothing is assumed: not the grid, the craft, the terms, the rows or what a colour means |
+| **These … cells are the chart's grid**, then under **The chart**: flat or round, the craft and terms as the pattern says | Those problems go. Terms are never converted |
+| Under **Legend**, say what each colour or symbol means and choose the legend's words for it; tell near colours apart or take them as one | Each binding names its words. For a picture without text you type them, and they are marked **typed** |
+| **Confirm every row this way**, then choose a cell with the mouse or the arrow keys and correct it with a reason | The rows written out in the order they are worked. The corrected cell is marked, and the reason kept |
+| Add a repeat, then **Save** | A new draft version. A repeat that crosses another is refused |
+| **Approve…**, tick that you compared every row with the source, **Approve** | A new version of the pattern. The pattern as it is today and your projects did not change |
+| **History**, then **Charts** on that version, **Show** and **Download chart** | The chart with its legend, rows written out and the source, and a `.stitch-chart.json` file. Nothing is counted |
+| As `robin` or an administrator, look for the draft or its address | Nothing: it is yours alone |
+
 Installing on Unraid, the `https` address, updates and the way back are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Only you can check these
@@ -250,6 +267,7 @@ No program can do them, and nobody has done them yet:
 - The same address from outside your home, and whether `auth.log` shows the visitor's address and not the proxy's.
 - The installation on your Unraid server, a restart of the server, and a backup kept on another disk.
 - Whether the starters work up as written. Only somebody who has made one can say so.
+- Whether a chart read from a real pattern matches it, cell by cell, and whether its rows read the way you work them.
 - Whether a written pattern that was passed on works up as written. **Reviewed** means somebody looked through the conversion, not that it was made.
 - Whether it is pleasant to use while crocheting.
 - Counting with a real Bluetooth page turner or presentation remote: which keys it sends, and that one press counts once. Only made-up key presses were tested.

@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.catalog import copies
+from app.charts import stored as charts_stored
 from app.native import stored as native_stored
 from app.core.webdata import load_json
 from app.db import upgrade
@@ -107,6 +108,8 @@ def references(conn) -> dict[str, str]:
         for [sha] in conn.execute("SELECT DISTINCT result_sha256 FROM extraction_jobs WHERE result_sha256 IS NOT NULL"):
             needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for sha in sorted(native_stored.references(conn)):   # since version 18: drafts, their sources and approved written patterns
+        needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    for sha in sorted(charts_stored.references(conn)):   # since version 21: chart drafts and the charts of revisions
         needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]

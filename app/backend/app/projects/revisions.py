@@ -221,6 +221,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     from app.native import service as native
 
     hashes.update(native.pattern_gone(conn, recipe_id))   # so do its written drafts; approved content stays with a revision that stays
+    from app.charts import service as charts
+
+    hashes.update(charts.pattern_gone(conn, recipe_id))   # and its chart drafts; a chart stays with each revision that stays
     # Shares of it end, and a copy that was made from a share can be asked for again.
     conn.execute("UPDATE shares SET state='ended', ended_by='source', ended_at=? WHERE recipe_id=? AND state='active'", (now(), recipe_id))
     conn.execute("UPDATE share_requests SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
@@ -232,8 +235,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
     for table in PERSONAL_TABLES:
         conn.execute(f"DELETE FROM {table} WHERE recipe_id=?" + (" AND user_id=?" if used else ""), (recipe_id, owner_id) if used else (recipe_id,))
-    conn.execute("DELETE FROM pattern_revisions WHERE recipe_id=? AND id NOT IN (SELECT revision_id FROM project_sessions WHERE recipe_id=? AND revision_id IS NOT NULL)",
-                 (recipe_id, recipe_id))
+    conn.execute("DELETE FROM pattern_revisions WHERE recipe_id=? AND id NOT IN (SELECT revision_id FROM project_sessions WHERE recipe_id=? AND revision_id IS NOT NULL)"
+                 + (" AND id NOT IN (SELECT x.source_revision_id FROM pattern_revision_native_received x JOIN project_sessions p ON p.revision_id=x.revision_id "
+                    "WHERE p.recipe_id=?)" if _received(conn) else ""), (recipe_id, recipe_id) + ((recipe_id,) if _received(conn) else ()))
     conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     conn.execute("UPDATE ai_text_jobs SET recipe_title='', dismissed=1 WHERE recipe_id=?", (recipe_id,))   # its name goes with it
     if used:
@@ -248,6 +252,12 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     return sorted(hashes)
 
 
+def _received(conn) -> bool:
+    """Since version 20 a revision can carry a written pattern passed on to its owner; that row needs the source-only
+    revision it names (ON DELETE CASCADE), so a project pinned to the carrier keeps that revision too, until it goes."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_revision_native_received'").fetchone() is not None
+
+
 def forget_deleted_pattern(conn, recipe_id: str) -> list[str]:
     """After a project was deleted: what delete_pattern() kept goes with the last one. Returns hashes like it."""
     if not conn.execute("SELECT 1 FROM recipes r WHERE r.id=? AND r.deleted_at IS NOT NULL "
@@ -258,6 +268,7 @@ def forget_deleted_pattern(conn, recipe_id: str) -> list[str]:
 
 def discard_unused(conn, hashes: list[str]) -> None:
     """Delete files that nothing uses any more, and what was read from them. Hold SOURCE_LOCK, after commit."""
+    from app.charts import stored as charts   # chart drafts and the charts of revisions (since v0021)
     from app.native import stored as native   # drafts and approved written patterns (since v0018)
 
     for sha256 in hashes:
@@ -273,7 +284,7 @@ def discard_unused(conn, hashes: list[str]) -> None:
                          and conn.execute("SELECT 1 FROM catalog_imports WHERE upload_sha256=?", (sha256,)).fetchone()) \
                 and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_jobs'").fetchone()
                          and conn.execute("SELECT 1 FROM extraction_jobs WHERE result_sha256=?", (sha256,)).fetchone()) \
-                and not native.in_use(conn, sha256):
+                and not native.in_use(conn, sha256) and not charts.in_use(conn, sha256):
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))
     conn.commit()

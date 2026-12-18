@@ -23,6 +23,7 @@ ignore the ones you do not know.
 | `text/pattern.txt` or `text/pattern.md` | The readable text, when there is one |
 | `photos/001-<date>.jpg` … | The progress photos of a project, the earliest first. Never in the export of a pattern |
 | `terms.txt` | Whose pattern it is and its terms in full. Only there for a copy of a Community pattern |
+| `charts/chart-1.stitch-chart.json` … | The approved charts of the version, in their order. See [Charts](#charts) |
 
 Names are made safe for any computer. `filename` in the manifest is the original name.
 To check a file, compare its SHA-256 with the manifest:
@@ -45,8 +46,10 @@ print(all(hashlib.sha256(z.read(f['path'])).hexdigest() == f['sha256'] for f in 
 | `text.format` | `plain`, `gfm-v1` (Markdown) or `legacy` (Markdown from an earlier version) |
 | `text.unreadable_characters` | Letters whose meaning the PDF does not give |
 | `native` | Only for a version with a written pattern: `schema`, `version`, `sha256`, `size`, `advisory` (notes that remain), `source_revision_number` (the version it was read from) and `source_file_sha256`. One approved in this library also has `approved_at`; its file is `native/pattern.stitch-native.json` in a ZIP. One that was passed on to you (`schema` `"stitch-native-transfer"`, see [below](#passed-on-written-patterns)) has `received_at` and `reviewed_before_transfer` (`true`) instead; its file is `native/pattern.stitch-native-transfer.json`. Either way `included` names `approved_written_pattern` |
-| `files[]` | `role` (`original`, `edited_image`, `text`, `terms`, `native` or `progress_photo`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
+| `charts[]` | Only for a version with approved charts, in their order: `position` (from 0), `schema` (`"stitch-chart"`), `version` (`1`), `sha256`, `size`, `title`, `scope` (`"selected_region"`: one region of one file), `source_file_sha256`, `source_media_type`, `source_kind`, `page` (`null` for a picture), `source_revision_number` (the version it was read from), `advisory` (notes that remain), `approved_at` and `kept_from_earlier_version`. Then `included` names `approved_charts` |
+| `files[]` | `role` (`original`, `edited_image`, `text`, `terms`, `native`, `chart` or `progress_photo`), `path` (ZIP only), `filename`, `media_type`, `sha256`, `size` |
 | `files[]` of an original | Also `origin` (`upload`, `paste`, `website`, or `found` for files from before originals were recorded), `source_url` and `added_at` |
+| `files[]` of a chart | Also `source_file_sha256` and `page` |
 | `files[]` of a progress photo | Also `caption`, `taken_on` (a date, or empty) and `added_at`. The picture as the app stores it, without the place where it was taken |
 | `project` | The project below, or `null` |
 | `included`, `excluded` | What is in this export and what is deliberately not |
@@ -196,6 +199,37 @@ the pattern by knitting or crocheting it: nobody has confirmed that it works up 
 **A version of its own.** A received written pattern belongs to a new version of the copy, so the versions and projects you had are
 not changed: a project stays on the version it was started on, and the fingerprints of earlier versions stay as they were. A version
 of a Community pattern that has a written pattern is told apart from one without by its fingerprint; versions without one keep theirs.
+
+## Charts
+
+A chart is read from a region that you choose on one page of a PDF, or of a picture, of a saved version. A chart draft and an approved
+chart are one JSON document, `schema` `"stitch-chart"` and `version` `1`. **Download this draft** gives
+`<pattern> - chart draft <D> (v<N>).stitch-chart.json`, which is not approved; **Download chart** in **History** gives
+`<pattern> - v<N> chart <n>.stitch-chart.json` of an approved one. Both are yours alone. The document holds hashes of the file and
+the words read near the chart, never the ids of your library, accounts or files.
+
+Version 1 is exact: each object has its fields and no others, with limits (at most 200 × 200 cells, 64 colours or symbols, 12
+sizes, 32 repeats, two deep). The whole document is checked again before it is stored, shown, downloaded or approved, by working out
+`derived`, `diagnostics` and `summary` again from `detection` and `review` and comparing byte for byte. A new field means a new
+version.
+
+| Field | Meaning |
+|---|---|
+| `profile` | How it was read: `name` (`"stitch-chart-extract"`), `version` and `settings_sha256`, the hash of the exact settings. Settings are only ever added, so an older chart is always read with its own |
+| `detection` | What was read, before any decision: `source` (`kind`: `pdf_vector` for drawn shapes, `pdf_glyph` for symbols in the text, `pdf_raster` or `image_raster` for a picture with ruled lines; the file's `media_type`, `file_sha256` and `file_size`, `page`, the `region` and optional `legend_region` in the page's points or the picture's pixels, its `frame` and whether it has a `text_layer`), `grid` (`columns`, `rows`, the edges, and `inferred` when some lines were worked out), `observed` (each distinct colour or symbol: `id`, `kind` `fill`, `glyph`, `empty`, `mark` or `merged`, its colour or text and how many cells), `cells` (an observation per cell, top left first, as drawn), `texts` (words in and near the region), `suggestions` (row numbers printed beside the grid) and `preview` (the hash of a picture of the region) |
+| `review` | Your decisions: `grid` (the hash of `detection`, once you confirmed the cells), `construction` (`flat` or `round`), `craft` (`knitting`, `crochet` or `other`) and `terminology` (`us`, `uk` or `not_applicable`, never converted), `title`, `sizes` (in the pattern's order), `typed` (legend words you typed for a picture without text, marked as typed), `legend` (what each observation means: `colour`, `symbol`, `no_stitch`, `background` or `absent`, with its `key`, the legend words it came from and, for a symbol, the single-cell operation on the right and wrong side), `distinct` and `merge` (near colours told apart or taken as one, measured with CIE76), `rows` (side, direction and printed number of each row), `repeats` (axis, columns, rows, how many times, per size or unknown, and the repeat it is inside), `counts` (stitch counts the pattern states), `cells` (corrected cells, each with a reason), `notes` and `outdated` |
+| `derived` | The cells after corrections and merges, each row's `counts` (cells, and stitches used and made where the legend says; a colour alone says nothing about stitches) and the list of `corrections` with what was read before |
+| `diagnostics[]` | `code`, `severity`, `count`, up to 50 `cells` and a `ref`. `blocking` ones prevent approval: unconfirmed grid, construction, terms or rows, a colour or symbol without a meaning, empty cells nobody explained, cells that could not be read as one thing, near colours not decided, missing legend words or wrong-side meanings, numbering out of order, a stated count that differs, and repeats that cross or leave the chart. `advisory` ones stay with an approved chart: unknown stitch counts or repeat times, typed words, corrected cells, outdated decisions, inferred lines and counts that could not be compared |
+| `summary` | Counts of cells, observations, unmapped and unresolved ones, corrections, blocking and advisory diagnostics, and `approvable` |
+
+**What is read.** Colourwork drawn as filled squares in a PDF, symbol charts whose symbols are characters of the PDF's text, and pictures
+or scanned pages with clearly ruled, evenly spaced lines. A region with curves, more than one grid or no ruled lines is refused, as are
+cells with several colours or symbols at once: those stay unresolved for you to correct one by one. Nothing is guessed from a model.
+
+**A version of its own.** Approving a chart makes a new version of the pattern with the same files and everything the version had,
+each with its own approval, and the chart. Approving a written pattern or another chart on that version keeps the charts; editing the
+pattern's files makes a version without them. A project stays on the version it was started on. Charts are not passed on with a
+share, a copy or Community.
 
 ## Your product suggestions
 

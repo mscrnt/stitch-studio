@@ -1343,3 +1343,55 @@ re-checks the frozen identities and permissions. A received conversion never
 claims its recipient performed the original review. Native inclusion is refused
 when the actual selected source is not already among the permitted transferred
 files; no additional original-file exposure is introduced in this slice.
+
+## ADR-033: bounded chart conversion and source-linked chart reading
+
+ST-101D implements a declared subset of structured charts, beginning with regular
+rectangular colourwork grids and PDF text-glyph symbol grids with a source legend.
+Raster colourwork uses detectable ruled grids and explicitly confirmed palette
+labels. This is not general diagram recognition: schematics, radial charts,
+unsupported symbols and ambiguous layouts retain their source and a visible
+unresolved status. A page image alone is not a structured conversion.
+
+Before implementation, review one concrete chart contract and its integration
+with strict existing native/transfer versions. Do not add new node shapes to a
+released closed schema without a compatible declared version or sibling contract.
+Source file hash, page/region geometry and coordinate conventions, cell locations,
+legend definitions, row numbering, reading direction, sides and repeat bounds must
+be explicit. Keep unknowns and all size/panel alternatives; do not guess stitch
+meaning from a colour, mirror a chart or silently fill omitted rows. A cell count
+is not automatically a stitch count. Human corrections are source-linked and
+checked, and approval names the exact immutable chart snapshot and its scope.
+
+Chart review is review of the selected chart conversion, not approval of every
+other instruction or physical Human Verified status. Derivation, raster/vector
+decoding and validation use supervised bounded processes with explicit limits,
+cancellation and failure states. Ordinary approved chart reading is local and
+requires no parser, provider, OCR or model. Structured row/cell navigation does
+not create counter, timer or completion events.
+
+Bind chart places, cues and bookmarks to the project's pinned chart identity.
+Preserve older written-native documents, project pins and queued work through any
+server/device compatibility boundary. Kept projects verify chart and exact source
+bytes and show missing or stale content explicitly. Personal export, references,
+retention, deletion and managed recovery must preserve genuinely used snapshots.
+
+Approved chart sharing/remixing/publishing/adoption follows C2's existing explicit
+permissions, chosen snapshot, source consent and private-review projection rules.
+Old grants and published versions gain no visibility automatically. Private notes,
+raw manifests and private approval hashes do not become public provenance. Every
+new read/download/conditional response uses the actual owner, live share or
+offered Community version and applicable guest policy.
+
+The design checkpoint reuses the invented preflight evidence and current runtime
+tools; no new engine, dependency install, external call or owner file is implied.
+Practical OCR and provider usage/execution remain ST-102 work, followed by ST-113's
+warm English pass and final release/device/owner acceptance.
+
+Charts are delivered as D1 private conversion/review/library reading, D2 durable
+pinned project panels, and D3 explicit transfer/Community. A later slice uses a
+new migration rather than changing an earlier accepted one. Complete chart
+approval refuses unsupported or ambiguous multi-cell symbol semantics; preserving
+them as unresolved source is not conversion. Repeat axes and size alternatives
+are explicit. Carried written/chart components must resolve without unbounded
+indirection and remain referenced while any pinned revision uses them.

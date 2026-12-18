@@ -7,8 +7,8 @@ process watches the clock and the cancel flag and ends the whole group at once w
 pattern or account goes away, or the time is up: in a PDF tool, in the layout, in validation or in encoding alike.
 
 It writes one JSON message per line on stdout: progress, then exactly one last message with "failure" or the result.
-It imports only the extraction modules, and for a written draft the native ones (app/native/run.py), which make no
-folders and open no database."""
+It imports only the extraction modules, for a written draft the native ones (app/native/run.py), and for a chart the
+chart ones (app/charts/run.py), which make no folders and open no database."""
 import hashlib
 import json
 import sys
@@ -24,7 +24,7 @@ except ImportError:   # not on Windows, where the app does not run in production
     resource = None
 
 MOST_REQUEST = 6 * 1024 * 1024   # a draft's review entries come along (at most 4 MiB)
-MODES = ("extract", "check", "native_parse", "native_check", "native_transfer")
+MODES = ("extract", "check", "native_parse", "native_check", "native_transfer", "chart_page", "chart_extract", "chart_derive", "chart_check")
 
 
 def _limit(seconds: int) -> None:
@@ -84,6 +84,10 @@ def main() -> int:
         from app.native import run
 
         return run.main(request, _say)
+    if request["mode"].startswith("chart_"):
+        from app.charts import run as charts
+
+        return charts.main(request, _say)
     try:
         (_extract if request["mode"] == "extract" else _check)(request)
     except Stopped as exc:

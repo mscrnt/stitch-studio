@@ -318,6 +318,33 @@ class Transfer(sharing_scenarios.Sharing):
         self.assertNotEqual(after.get("current"), native_revision)
         self.assertEqual(self.ok(self.ben.get(f"/api/projects/{project['id']}"))["revision_id"], native_revision)   # the pin stays
 
+    def test_a_pinned_copy_keeps_the_version_its_received_pattern_names_when_the_copy_is_deleted(self):
+        """ST-101D1: the received row names its source-only version (ON DELETE CASCADE), so a pattern deleted under an
+        older project pinned only to the carrier keeps that version too, until the last such project goes."""
+        recipe, _source, revision, _doc = self.approved()
+        _preview, share = self.native_offer(recipe, revision, {"c1": EXPLAINED}, rights={"copy": True})
+        made = self.ok(self.ben.post(f"/api/shared/{share['id']}/copy", json={"operation_id": new_id()}))
+        copy, carrier = made["recipe_id"], made["native_revision_id"]
+        received = lambda: self.rows("SELECT source_revision_id, transfer_sha256 FROM pattern_revision_native_received WHERE revision_id=?", carrier)
+        before = received()
+        self.assertEqual(len(before), 1)
+        pinned = self.ok(self.ana.post("/api/projects", json={"recipe_id": self.text_pattern(), "creation_key": new_id()}))["id"]
+        with closing(sqlite3.connect(DB_PATH)) as conn, conn:   # from before version 8, a project can be of somebody else's pattern
+            names = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='project_sessions'")]
+            triggers = [conn.execute("SELECT sql FROM sqlite_master WHERE name=?", (name,)).fetchone()[0] for name in names]
+            for name in names:
+                conn.execute(f"DROP TRIGGER {name}")
+            conn.execute("UPDATE project_sessions SET recipe_id=?, revision_id=? WHERE id=?", (copy, carrier, pinned))
+            for sql in triggers:
+                conn.execute(sql)
+        self.ok(self.ben.delete(f"/api/recipes/{copy}"))
+        self.assertEqual(received(), before)
+        self.assertEqual({row[0] for row in self.rows("SELECT id FROM pattern_revisions WHERE recipe_id=?", copy)}, {carrier, before[0][0]})
+        self.ok(self.ana.get(f"/api/projects/{pinned}"))
+        self.ok(self.ana.delete(f"/api/projects/{pinned}"))   # the last pin takes the rest with it
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM pattern_revisions WHERE recipe_id=?", copy)[0][0], 0)
+        self.assertEqual(received(), [])
+
     def test_passed_on_again_with_new_explanations_and_remixed_without_the_first_owner(self):
         recipe, _source, revision, _doc = self.approved()
         approved_sha, manifest_sha, marked = self.secrets(revision)

@@ -58,6 +58,12 @@ Deliver and review smaller slices in this order; all remain part of 0.1.0:
    manifests are not published merely by including an approved native document.
 4. ST-101D: bounded structured colourwork/glyph-chart conversion and panels;
    unsupported symbols and schematics stay visibly unresolved.
+   Define supported grids, legend/direction/repeat semantics and chart-only review
+   scope before implementation. Preserve written-native versions and old pins;
+   carry approved charts through the same explicit transfer and source-consent rules.
+   D1 delivers private conversion/review/approval and a library panel; D2 adds
+   pinned project reading, durable places and offline use; D3 adds permitted
+   transfer/Community integration. Each is reviewed separately; all are required.
 5. ST-102A: private/server connections, content consent, usage ledger, rate
    estimates and concurrent budget reservations, exercised with controlled fakes.
 6. ST-102B: OpenAI, native Claude, configurable OpenAI-compatible and Ollama

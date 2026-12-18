@@ -131,6 +131,11 @@ export const fetchFile = (path: string): Promise<{ data: Blob; name: string }> =
   return { data: await response.blob(), name: name ? decodeURIComponent(name) : 'pattern' };
 }, { timeout: 300_000, cache: 'no-store' });
 
+/** A picture and what the server says about it in a header (a chart page: its size and how many pages there are). */
+export const fetchPicture = (path: string, header: string): Promise<{ data: Blob; about: string | null }> => call(path, async response => (
+  { data: await response.blob(), about: response.headers.get(header) }
+), { timeout: 60_000, cache: 'no-store' });
+
 export const fetchAsset = (projectId: string, assetId: string, signal: AbortSignal) =>
   call(`${at(projectId)}/assets/${encodeURIComponent(assetId)}`, async response => (
     { data: await response.arrayBuffer(), type: response.headers.get('content-type') ?? '', etag: response.headers.get('etag') }
