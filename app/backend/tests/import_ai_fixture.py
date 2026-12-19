@@ -21,6 +21,7 @@ class Provider(BaseHTTPRequestHandler):
         if body['model']=='forged':entries[0]['target_sha256']='0'*64
         if body['model']=='keep-all':
             for entry,unit in zip(entries,supplied['units']):entry.update(action='keep_prose',text=unit['text'])
+        if body['model']=='no-changes':entries=[]
         proposal=json.dumps({'schema':'stitch-ai-proposal','version':1,'entries':entries})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],

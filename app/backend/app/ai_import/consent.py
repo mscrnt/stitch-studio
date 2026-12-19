@@ -57,7 +57,8 @@ def _view(conn,user,row,source,snapshot):
     quote=None if cfg['billing']=='local' else ledger.cost(snapshot['input_bound'],cfg['output_limit'],cfg)
     return {'id':row['id'],'consent_sha256':row['consent_sha256'],'expires_at':row['expires_at'],'funding':snapshot['scope'],
             'source':{'recipe_id':row['recipe_id'],'extraction_id':row['extraction_id'],'revision':source['revision_number'],'filename':source['filename'],
-                      'pages':payload['input']['scope']['pages'],'total_pages':source['page_count'],'needs_ocr_pages':source['needs_ocr_pages']},
+                      'pages':payload['input']['scope']['pages'],'total_pages':source['page_count'],'needs_ocr_pages':source['needs_ocr_pages'],
+                      'passages':payload['input']['scope'].get('passages',{'first':1,'last':len(payload['input']['units']),'total':len(payload['input']['units'])})},
             'destination':{**{k:cfg[k] for k in ('provider','base_url','model','billing','currency','rate_date','output_limit')},
                            'response_mode':cfg.get('response_mode','prompt')},
             'rates':{'input':settings.values.amount(cfg['input_micro']),'output':settings.values.amount(cfg['output_micro'])},
@@ -66,7 +67,7 @@ def _view(conn,user,row,source,snapshot):
 
 
 def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)):
-    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology'})
+    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count'})
     operation=_identifier(data.get('operation_id'),'operation_id')
     extraction_id=_identifier(data.get('extraction_id'),'extraction_id');connection_id=_identifier(data.get('connection_id'),'connection_id')
     chosen={'craft':data.get('craft'),'language':data.get('language'),'terminology':data.get('terminology')}
@@ -99,11 +100,14 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         regions.extend({'page':number,'id':key,'kind':lookup[key]['kind'],'text':lookup[key]['text'],'sha256':lookup[key]['sha256']} for key in page['proposed_order'])
     if not any(r['text'].strip() for r in regions):
         fail(409,'ai_text_missing','These pages need readable text or OCR first')
-    payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,
-             'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected)},'regions':regions,
-             'units':proposals.units(regions)}}
-    if len(regions)>2000 or len(payload['input']['units'])>2000:
+    all_units=proposals.units(regions)
+    if len(regions)>2000 or len(all_units)>2000:
         fail(413,'ai_consent_large','Choose fewer pages for this request')
+    try:units,passages=proposals.batch(all_units,data.get('first_passage',1),data.get('passage_count',proposals.DEFAULT_PASSAGES))
+    except proposals.Invalid:fail(400,'ai_consent_choices','Choose a passage in these pages and up to 32 passages to read')
+    payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,
+             'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages},'regions':regions,
+             'units':units}}
     with database(write=True) as conn:
         access.member_now(conn,user);visibility.require_confirmed(conn,[recipe_id],user)
         current=extraction._job(conn,user,extraction_id)

@@ -58,7 +58,10 @@ class Consent(Household):
     def test_exact_preview_single_use_claim_and_private_history(self):
         self.connection=self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),
             'version':self.connection['version'],'config':{**self.connection['config'],'enabled':True,'response_mode':'json_schema'}}))
-        answer,asked=self.preview();shown=self.ok(answer)
+        answer,asked=self.preview(first_passage=2,passage_count=1);shown=self.ok(answer)
+        self.assertEqual(shown['source']['passages'],{'first':2,'last':2,'total':2})
+        self.assertEqual(len(shown['payload']['input']['units']),1)
+        self.assertTrue(shown['payload']['input']['units'][0]['text'].startswith('Row'))
         self.assertEqual(shown['destination']['response_mode'],'json_schema')
         self.assertIn('output_schema',shown['payload'])
         self.assertEqual(self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/import-ai/preview',json=asked))['id'],shown['id'])

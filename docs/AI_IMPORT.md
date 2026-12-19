@@ -41,8 +41,13 @@ From the native import, choose **Review an AI request**. Pick the connection,
 source language, craft, terminology and page range. Check the exact text,
 destination and funding before agreeing to send. This path sends text only;
 the original PDF and pictures stay on your server. Scanned pages need readable
-text or OCR first. For a larger source, choose smaller page ranges and take their
-suggestions into the same native draft.
+text or OCR first. Requests work on up to 12 passages by default (you can choose
+1–32), with the selected pages supplied as context. The preview shows the exact
+passage range and total. After using or clearing your choices, **Preview next
+part** prepares the next batch; it still needs your consent before sending.
+All batches can improve the same native draft without removing earlier edits.
+For a dense page or a cut-off reply, choose fewer passages instead of having to
+resend the whole page. Each new send has its own usage and cost.
 
 Compare each returned suggestion with its original passage. Nothing is selected
 for you. Choose the wording you have checked, then continue to the ordinary
@@ -50,6 +55,13 @@ native review. Your earlier edits remain unless you explicitly choose another
 suggestion for that same passage. Unmentioned passages remain in the draft;
 unsupported or incomplete work is still shown for review. AI cannot approve a
 pattern, replace a project pin or establish that someone made the finished item.
+
+The request includes tested native-reading examples for per-size values and
+crochet groups, including their ring or same/next space destinations. It asks
+for useful structural changes rather than cosmetic edits or copies of unchanged
+metadata. If the model has no useful suggestions, you can continue the native
+review with your original import unchanged. A reply with no changes still has
+reported usage and may incur provider charges.
 
 You can close the window while a request runs and find it again in **Usage and
 costs**. A request can be stopped and has a three-minute deadline. The provider

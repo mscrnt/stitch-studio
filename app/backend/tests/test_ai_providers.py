@@ -13,10 +13,26 @@ from app.ai_import import proposals,providers
 class Protocol(unittest.TestCase):
     def test_prompt_example_is_readable_as_native_instructions_for_each_size(self):
         from test_native import derived
+        from app.native import document
         found,_,_=derived('Sizes: S (M, L)\nCast on 8 (12, 16) sts.\n'+proposals.NORMALIZED_EXAMPLE)
         self.assertEqual(found['summary']['blocking'],0)
         row=next(item for section in found['sections'] for item in section['items'] if item['type']=='row')
         self.assertEqual(row['computed'],[8,12,16]);self.assertIn(proposals.NORMALIZED_EXAMPLE,proposals.SYSTEM)
+        for source,rewritten in proposals.NATIVE_EXAMPLES:
+            review=document.empty_review('crochet','en','us',profile='community-en/2')
+            before,_,_=derived(source,review=review);after,_,_=derived(rewritten,review=review)
+            self.assertGreater(before['summary']['blocking'],0)
+            self.assertEqual(after['summary']['blocking'],0,after['diagnostics'])
+            self.assertEqual(after['summary']['characters']['unresolved'],0)
+            clauses=[c for s in after['sections'] for n in s['items'] for c in n.get('clauses',[])]
+            ops=[op for c in clauses for op in (c['body'] if c['type']=='repeat' else [c])]
+            stitches=[c for c in ops if c.get('name')=='dc(tr)'];self.assertTrue(stitches)
+            self.assertTrue(all(c['stitch']=='dc' for c in stitches))
+            if 'ring' in source:self.assertTrue(all(c.get('ring') for c in stitches))
+            else:
+                self.assertEqual([c['target']['where'] for c in stitches],['next','same'] if 'next' in source else ['same','same'])
+                self.assertTrue(all(c['target']['chains']==1 for c in stitches))
+                self.assertTrue(all(n['computed']==[None] for s in after['sections'] for n in s['items'] if n['type']=='row'))
 
     def test_cancelled_queued_requests_cannot_create_unbounded_threads(self):
         from app.ai_import.worker import Executor
@@ -81,6 +97,13 @@ class Protocol(unittest.TestCase):
         unit=source[0];good={'schema':'stitch-ai-proposal','version':1,'entries':[{'target':unit['target'],'target_sha256':unit['target_sha256'],
             'action':'rewrite','text':'Row 1: k4 (4 sts).','explanation':'Same four stitches.','uncertainty':None}]}
         self.assertEqual(proposals.validate(good,source),good)
+        self.assertEqual(proposals.validate({**good,'entries':[]},source)['entries'],[])
+        many=proposals.units([{'id':'p1r2','page':1,'text':'\n'.join(f'Row {n}: k4.' for n in range(1,16))}])
+        first,scope=proposals.batch(many);rest,tail=proposals.batch(many,scope['last']+1)
+        self.assertEqual(scope,{'first':1,'last':12,'total':15});self.assertEqual(tail,{'first':13,'last':15,'total':15})
+        self.assertEqual([(u['target'],u['target_sha256']) for u in first+rest],[(u['target'],u['target_sha256']) for u in many])
+        for start,count in ((True,12),(0,12),(16,12),(1,False),(1,33)):
+            with self.assertRaises(proposals.Invalid):proposals.batch(many,start,count)
         kept={**good,'entries':[{**good['entries'][0],'action':'keep','text':unit['text']}]}
         self.assertEqual(proposals.validate(kept,source),kept)
         with self.assertRaises(proposals.Invalid):proposals.validate({**kept,'entries':[{**kept['entries'][0],'text':'changed wording'}]},source)

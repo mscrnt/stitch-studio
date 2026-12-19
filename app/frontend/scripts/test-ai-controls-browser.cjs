@@ -153,7 +153,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await api(admin,'PUT','/api/import-ai/local-policy',{operation_id:id(),version:current.local_policy.version,origins:[...current.local_policy.origins,'http://ai-fixture.test:8081']});
     const connection=await api(admin,'POST','/api/import-ai/connections',{operation_id:id(),scope:'personal',config:{name:'Controlled import fixture',provider:'openai_compatible',
       base_url:'http://ai-fixture.test:8081',model:'structured',response_mode:'json_schema',billing:'local',currency:'USD',input_rate:null,output_rate:null,rate_date:null,output_limit:4096,enabled:true}});
-    const staged=await api(admin,'POST','/api/import/text',{title:'Invented assisted pattern',text:'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).',format:'plain'});
+    const staged=await api(admin,'POST','/api/import/text',{title:'Invented assisted pattern',text:'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).\n'+Array.from({length:13},(_,i)=>`Row ${i+2}: k4 (4 sts).`).join('\n'),format:'plain'});
     facts.assistedRecipe=(await api(admin,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Invented assisted pattern'})).recipe_id;
     await api(admin,'POST',`/api/recipes/${facts.assistedRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});
     await poll(async()=>((await api(admin,'GET',`/api/recipes/${facts.assistedRecipe}/native-import`)).run)?.state==='review');
@@ -176,20 +176,53 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     facts.assistedAttempt=query(container,'SELECT attempt_id FROM ai_import_results')[0][0];
     const result=await poll(async()=>{const value=await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`);return value.result?.draft.status==='open'&&value;});
     assert.equal(result.attempt.state,'succeeded');assert.equal(result.result.draft.version,1);assert(result.result.entries.some(e=>e.text.includes('k4')));
+    assert.deepEqual(result.result.passages,{first:1,last:12,total:15});
     assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],0);
     const first=form.locator('[data-ai-suggestion]').first();assert((await first.innerText()).includes('Original wording'));
     assert(await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).isDisabled());
     for(const check of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await check.check();
+    assert(await form.getByRole('button',{name:'Preview next part',exact:true}).isDisabled());
     await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();
     await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
+    await form.getByRole('button',{name:'Back',exact:true}).click();await form.getByRole('button',{name:'Preview next part',exact:true}).click();
+    form=box(admin);await form.locator('[name=ai-first-passage]').waitFor();assert.equal(await form.locator('[name=ai-first-passage]').inputValue(),'13');
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();assert((await form.locator('[data-ai-passage-range]').innerText()).includes('13–15 / 15'));
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
+    await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    form=box(admin);await form.locator('[data-ai-suggestion]').first().waitFor();assert.equal(await form.locator('[data-ai-suggestion]').count(),3);
+    for(const check of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await check.check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
     const applied=await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`);
     const draft=await api(admin,'GET',`/api/native-drafts/${applied.result.draft.id}/document`);assert.equal(draft.document.summary.blocking,0);assert.equal(draft.draft.status,'open');
+    assert.equal(draft.version,3);assert.equal(draft.document.review.corrections.length,15);
     await admin.screenshot({path:path.join(output,'assisted-native-review.png')});
     const approved=await api(admin,'POST',`/api/native-drafts/${draft.draft.id}/approve`,{operation_id:id(),version:draft.version,document_sha256:draft.document_sha256,
       source_revision_id:draft.draft.revision_id,manifest_sha256:draft.draft.manifest_sha256,source_reviewed:true});
     facts.assistedRevision=approved.revision.id;
-    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],2);
     assert.equal((await state(page)).personal.some(x=>x.id===connection.id),false);
+    facts.assistedConnection=connection.id;
+  });
+  await step('no useful changes shows an honest result and keeps the native source unchanged',async()=>{
+    await box(admin).locator('header button').click();
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,config:{...connection.config,enabled:true,model:'no-changes'}});
+    const run=(await api(admin,'GET',`/api/recipes/${facts.assistedRecipe}/native-import`)).run;
+    const shown=await api(admin,'POST',`/api/recipes/${facts.assistedRecipe}/import-ai/preview`,{operation_id:id(),extraction_id:run.extraction_id,
+      connection_id:connection.id,craft:'knitting',language:'en',terminology:'us'});
+    const receipt=await api(admin,'POST',`/api/import-ai/consents/${shown.id}/confirm`,{operation_id:id(),consent_sha256:shown.consent_sha256,confirm:true});
+    const result=await poll(async()=>{const value=await api(admin,'GET',`/api/import-ai/attempts/${receipt.id}`);return value.result?.draft.status==='open'&&value;});
+    assert.equal(result.attempt.state,'succeeded');assert.deepEqual(result.result.entries,[]);
+    const before=await api(admin,'GET',`/api/native-drafts/${result.result.draft.id}/document`);
+    await settings(admin);await admin.locator(`[data-ai-attempt="${receipt.id}"]`).getByRole('button',{name:'View suggestions',exact:true}).click();
+    let form=box(admin);await form.locator('[data-ai-no-changes]').waitFor();assert.equal(await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).count(),0);
+    await admin.setViewportSize({width:320,height:844});assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+    await admin.screenshot({path:path.join(output,'no-changes-320.png')});await admin.setViewportSize({width:1280,height:900});
+    await form.getByRole('button',{name:'Open native review',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${result.result.draft.id}/document`);assert.equal(after.document_sha256,before.document_sha256);
+    assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],1);
+    await form.locator('header button').click();
   });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);

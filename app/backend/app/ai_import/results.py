@@ -63,6 +63,9 @@ def one(attempt_id:str,user:dict=Depends(get_current_user)):
             originals={u['target']:u for u in json.loads(row['units_json'])}
             recipe=conn.execute('SELECT id,title FROM recipes WHERE id=?',(row['recipe_id'],)).fetchone()
             answer['result']={'draft':native._view(draft),'recipe':dict(recipe),'source_units':len(originals),
+                              'passages':{'first':min(u.get('passage',1) for u in originals.values()),
+                                          'last':max(u.get('passage',len(originals)) for u in originals.values()),
+                                          'total':max(u.get('total_passages',len(originals)) for u in originals.values())},
                               'entries':[{**item,'original':originals[item['target']]['text'],'page':originals[item['target']]['page']} for item in json.loads(row['proposal_json'])['entries']]}
         return answer
 

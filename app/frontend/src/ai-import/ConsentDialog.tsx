@@ -15,6 +15,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const {t,visit,language:uiLanguage}=useApp();const [settings,setSettings]=useState<api.Settings|null>(null),[connection,setConnection]=useState('');
   const [chosenCraft,setCraft]=useState(craft==='auto'?'':craft),[language,setLanguage]=useState('en'),[terminology,setTerms]=useState(terms);
   const [first,setFirst]=useState('1'),[last,setLast]=useState('1'),[pages,setPages]=useState(0);
+  const [firstPassage,setFirstPassage]=useState('1'),[passageCount,setPassageCount]=useState('12');
   const [value,setValue]=useState<api.ConsentPreview|null>(null),[accepted,setAccepted]=useState(false),[receipt,setReceipt]=useState<api.Attempt|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const operation=useRef(newId()),approval=useRef(newId());
   const body=useRef<string|null>(null),sent=useRef(false);
@@ -28,15 +29,18 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const change=()=>{operation.current=newId();setError('');};
   const start=async()=>{setBusy(true);setError('');try{
     const scope=Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
-    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope},operation.current);
+    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount)},operation.current);
     if(isCurrent(visit)){setValue(result);body.current=result.id;setAccepted(false);approval.current=newId();}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const submit=async()=>{if(!value||!accepted||!value.execution_ready)return;setBusy(true);setError('');try{
     const result=await api.confirm(value,approval.current);if(isCurrent(visit)){sent.current=true;setReceipt(result);}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
-  const valid=Boolean(connection&&chosenCraft&&Number.isInteger(Number(first))&&Number.isInteger(Number(last))&&Number(first)>=1&&Number(last)>=Number(first)&&Number(last)<=pages);
+  const valid=Boolean(connection&&chosenCraft&&Number.isInteger(Number(first))&&Number.isInteger(Number(last))&&Number(first)>=1&&Number(last)>=Number(first)&&Number(last)<=pages
+    &&Number.isInteger(Number(firstPassage))&&Number(firstPassage)>=1&&Number(firstPassage)<=2000&&Number.isInteger(Number(passageCount))&&Number(passageCount)>=1&&Number(passageCount)<=32);
   const offered=settings?[...settings.personal,...settings.server]:[];
-  if(receipt)return <SuggestionDialog attempt={receipt.id} onClose={onClose} onApproved={onApproved} targetDraft={targetDraft}/>;
+  if(receipt)return <SuggestionDialog attempt={receipt.id} onClose={onClose} onApproved={onApproved} targetDraft={targetDraft} onNext={next=>{
+    setReceipt(null);setValue(null);setAccepted(false);setFirstPassage(String(next));body.current=null;sent.current=false;operation.current=newId();approval.current=newId();
+  }}/>;
   return <FormDialog t={t} title={t('importAiReviewRequest')} action={receipt?undefined:t(value?'importAiSend':'importAiPreview')} busy={busy} error={error} wide onClose={onClose}
     onSubmit={receipt?undefined:()=>void(value?submit():start())} disabled={value?!accepted||value.stale||!value.execution_ready:!valid}>
     <div className="import-ai-content">
@@ -46,6 +50,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
       <p>{t('importAiField_response_mode')}: {t(value.destination.response_mode==='json_schema'?'importAiResponseSchema':'importAiResponsePrompt')}</p>
       <p>{t(value.funding==='server'?'importAiFundedUsage':'importAiPersonalFunding')}</p>
       <p>{t('importAiSource')}: {value.source.filename} · {t('importAiVersion')}: {value.source.revision} · {value.source.pages.join(', ')}</p>
+      <p data-ai-passage-range>{t('importAiPassages')}: {value.source.passages.first}–{value.source.passages.last} / {value.source.passages.total}</p><p>{t('importAiBatchHint')}</p>
       <p>{t('importAiTextOnly')}</p>
       {value.source.needs_ocr_pages>0&&<p>{t('importAiOcrMissing')}</p>}
       <p>{value.quoted_cost===null?t('importAiLocalCost'):`${t('importAiReserved')}: ${money(value.destination.currency,value.quoted_cost)}`}</p>
@@ -65,9 +70,12 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
         <Field label={t('nativeImportCraft')}><select name="ai-craft" value={chosenCraft} onChange={e=>{setCraft(e.target.value);change();}}><option value="">{t('importAiChooseCraft')}</option>{['knitting','crochet'].map(c=><option key={c} value={c}>{t(`nativeCraft_${c}`)}</option>)}</select></Field>
         <Field label={t('language')}><select name="ai-language" value={language} onChange={e=>{setLanguage(e.target.value);change();}}>{['en','de','fr','es','hu','no'].map(c=><option value={c} key={c}>{new Intl.DisplayNames([uiLanguage],{type:'language'}).of(c)}</option>)}</select></Field>
         <Field label={t('nativeImportTerms')}><select name="ai-terms" value={terminology} onChange={e=>{setTerms(e.target.value);change();}}>{['unknown','us','uk'].map(c=><option value={c} key={c}>{t(`nativeTerms_${c}`)}</option>)}</select></Field>
-        <Field label={t('importAiFirstPage')}><input name="ai-first-page" type="number" min={1} max={pages} value={first} onChange={e=>{setFirst(e.target.value);change();}}/></Field>
-        <Field label={t('importAiLastPage')}><input name="ai-last-page" type="number" min={1} max={pages} value={last} onChange={e=>{setLast(e.target.value);change();}}/></Field>
+        <Field label={t('importAiFirstPage')}><input name="ai-first-page" type="number" min={1} max={pages} value={first} onChange={e=>{setFirst(e.target.value);setFirstPassage('1');change();}}/></Field>
+        <Field label={t('importAiLastPage')}><input name="ai-last-page" type="number" min={1} max={pages} value={last} onChange={e=>{setLast(e.target.value);setFirstPassage('1');change();}}/></Field>
+        <Field label={t('importAiFirstPassage')}><input name="ai-first-passage" type="number" min={1} max={2000} value={firstPassage} onChange={e=>{setFirstPassage(e.target.value);change();}}/></Field>
+        <Field label={t('importAiPassageCount')}><input name="ai-passage-count" type="number" min={1} max={32} value={passageCount} onChange={e=>{setPassageCount(e.target.value);change();}}/></Field>
       </div><p>{t('importAiTextOnly')}</p>
+      <p>{t('importAiBatchHint')}</p>
     </>:<p>{t('loading')}</p>}
     </div>
   </FormDialog>;

@@ -2,6 +2,14 @@
 
 ## Import assistance settings (development)
 
+Import requests now work in small passage batches, including within a dense
+single page. Each preview shows its range and remaining passages, and the next
+batch needs fresh consent. Earlier choices stay in the same native draft.
+Requests include tested native-reading examples for crochet groups. A model can
+return no changes without reporting a false failure; you can continue reviewing
+the original. Cut-off replies suggest using fewer passages. Real-pattern quality
+is still under evaluation; a successful request does not mean a pattern converted.
+
 Import assistance can now make a consented text request through OpenAI Responses,
 native Claude Messages, an OpenAI-compatible chat endpoint or operator-only
 Ollama. Each suggestion stays beside the exact source passage. Choose wording

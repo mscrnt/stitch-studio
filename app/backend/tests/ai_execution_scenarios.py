@@ -106,6 +106,12 @@ class Execution(Household):
         self.assertGreater(before['document']['summary']['blocking'],0)
         self.assertEqual(after['document']['summary']['blocking'],0)
         self.assertTrue(after['document']['summary']['approvable']);self.assertEqual(len(after['document']['review']['classifications']),1)
+        unchanged=self.start(self.local('no-changes'));worker.run(unchanged['id'])
+        empty=self.wait(lambda:(lambda value:value if value['result'] and value['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+unchanged['id']))))
+        self.assertEqual(empty['attempt']['state'],'succeeded');self.assertEqual(empty['attempt']['usage']['output_tokens'],6)
+        self.assertEqual(empty['result']['entries'],[])
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))['document_sha256'],after['document_sha256'])
+        self.refused(self.ana.post('/api/import-ai/attempts/'+unchanged['id']+'/apply',json={**choice,'operation_id':new_id(),'selected':[]}),400,'ai_result_selection')
 
     def test_cancel_and_deadline_end_process_without_publishing_or_retry(self):
         for mode in ('cancel','timeout'):
