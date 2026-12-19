@@ -13,9 +13,9 @@ from app.ai_import import proposals,providers
 class Protocol(unittest.TestCase):
     def test_native_tool_plan_builds_joins_and_groups_without_losing_source_operands(self):
         from app.ai_import import native_tools
-        def payload(text):
-            units=proposals.units([{'id':'p1r1','page':1,'text':text}],craft='crochet',profile='community-en/3')
-            return native_tools.prepare({'system':'unused','input':{'parser_profile':'community-en/3',
+        def payload(text,profile='community-en/3'):
+            units=proposals.units([{'id':'p1r1','page':1,'text':text}],craft='crochet',profile=profile)
+            return native_tools.prepare({'system':'unused','input':{'parser_profile':profile,
                 'settings':{'craft':'crochet','terminology':'us','language':'en'},'units':units}})
         def reply(p,**changes):
             unit=p['input']['units'][0]
@@ -53,6 +53,11 @@ class Protocol(unittest.TestCase):
                 made=native_tools.proposal(reply(p,operation='rewrite',source_quote=None,chains=None,text=wording),p)
                 self.assertEqual(made['entries'][0]['action'],'rewrite')
                 self.assertEqual(made['entries'][0]['text'],wording)
+        latest=payload('Round 1: Close with a slip stitch into the top of the initial ch-2.','community-en/4')
+        group=latest['input']['library']['examples'][-1]['clauses'][0]
+        self.assertEqual(group['type'],'repeat');self.assertEqual(group['mode'],'to_end')
+        self.assertEqual([op['target']['where'] for op in group['body'] if op['name']!='ch'],['next','same'])
+        self.assertEqual(native_tools.proposal(reply(latest),latest)['entries'][0]['text'],'join with slst in top of beginning 2 ch')
 
     def test_native_tools_are_explicit_strict_single_call_and_thinking_is_optional(self):
         from app.ai_import import native_tools,values

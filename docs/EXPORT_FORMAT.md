@@ -275,7 +275,7 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For `stitch-native/1`, optional `review.profile` (`"community-en/1"`, `"community-en/2"` or `"community-en/3"`) records which
+For `stitch-native/1`, optional `review.profile` (`"community-en/1"`, `"community-en/2"`, `"community-en/3"` or `"community-en/4"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
@@ -311,6 +311,16 @@ affected computed counts remain unknown. `into`, ring, skip and turning modifier
 are not permitted on a join. A yarn attachment, first-stitch destination or other
 unsupported wording stays unresolved. Earlier profiles keep their original bytes
 and interpretation. Corrected joins retain the same destination when displayed.
+
+The fourth profile also keeps a bracketed simple stitch/chain group worked in
+each space as one ordered `repeat` with `mode: "to_end"`, null `count` and null
+`last`. Its first stitch has a `next` space target and later stitches a `same`
+target; each has `n: {n: 1}` and its original stitch quantity in `into`. Chains
+keep their own quantities. Fixed and per-size operands retain their source order.
+The number of spaces and computed stitch counts remain unknown. Unsupported
+bodies, including their own destinations or nested groups, stay unresolved.
+The working reader says inherited destinations explicitly; source comparison
+keeps the author's exact wording. Earlier profiles are unchanged.
 
 ## Your import-assistance settings
 

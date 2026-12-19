@@ -67,6 +67,31 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
 
 
 class CommunityProfile(unittest.TestCase):
+    def test_each_space_repeats_the_whole_group_in_order_without_guessing_space_counts(self):
+        from app.native import crochet_groups,crochet_joins,transfer
+        text='Sizes: S (M)\nUS terms.\nMagic ring.\nRound 1: [2 (3) dc(tr), ch 2, 3 (4) dc(tr)] in each 2chsp around (30 (40) sts).'
+        doc,source,info=derived(text,review=document.empty_review('crochet','en','us',profile=crochet_groups.PROFILE))
+        self.assertTrue(doc['summary']['approvable'],doc['diagnostics'])
+        row,=items(doc,'row');group,=row['clauses'];body=group['body']
+        self.assertEqual((group['type'],group['mode'],group['count']),('repeat','to_end',None))
+        self.assertEqual([op['name'] for op in body],['dc(tr)','ch','dc(tr)'])
+        self.assertEqual([body[0]['into'],body[1]['n'],body[2]['into']],[{'per_size':[2,3]},{'n':2},{'per_size':[3,4]}])
+        self.assertEqual([body[0]['target'],body[2]['target']],[{'kind':'space','where':'next','chains':2},{'kind':'space','where':'same','chains':2}])
+        self.assertEqual(row['computed'],[None,None]);self.assertEqual(row['stated'],{'per_size':[30,40]})
+        self.assertEqual(doc['summary']['characters']['unresolved'],0)
+        self.assertEqual(sum(c['end']-c['start'] for c in doc['accounting']),doc['summary']['characters']['total'])
+        transfer.validate(transfer.from_approved(doc,{}))
+        older,_,_=derived(text,review=document.empty_review('crochet','en','us',profile=crochet_joins.PROFILE))
+        self.assertGreater(older['summary']['blocking'],0)
+        for words in ('[3 sc, ch 1] into each space','(3 dc(tr), ch 2) in each ch-2 space'):
+            group,=crochet_groups.clauses(words,0,len(words),'crochet')
+            self.assertEqual(group['type'],'repeat',words)
+        for words in ('[3 dc, turn] in each 2chsp','[ch 2] in each space','[dc in next st, ch 2] in each space',
+                      '[3 dc, join yarn] in each space','[3 dc, ch 2] in each 2 spaces','[dc to end, ch 2] in each space',
+                      '[3 dc, ch 2] in each ch-0 space'):
+            found=crochet_groups.clauses(words,0,len(words),'crochet')
+            self.assertEqual(found[0]['type'],'unknown',words)
+
     def test_joins_keep_their_destination_without_assuming_a_stitch_count_or_changing_old_profiles(self):
         from app.native import crochet_joins,crochet_spaces,transfer
         cases=json.loads((EXAMPLES/'join-clauses.json').read_text(encoding='utf-8'))

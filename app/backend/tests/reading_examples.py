@@ -15,6 +15,21 @@ from app.native import document
 
 EXAMPLES = Path(__file__).resolve().parent / "fixtures" / "native"
 
+EACH_SPACE = """# Invented Shell Study
+
+US terms.
+Magic ring.
+Round 1: [2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp around (30 sts).
+"""
+
+
+def each_space():
+    from app.native import crochet_groups
+    source=nf.manifest_of(EACH_SPACE);info=nf.info_of(source)
+    built=document.derive(source,info,document.empty_review('crochet','en','us',profile=crochet_groups.PROFILE))
+    document.validate(built,source,info)
+    return built
+
 # A reference and an inner repeat that one size works no times, and a row of repeats that make nothing at all.
 ZERO = """# Invented Slate Scarf
 
@@ -145,6 +160,7 @@ def made(name: str) -> dict:
 def write() -> None:
     for name in EXAMPLES_MADE:
         (EXAMPLES / f"{name}.stitch-native.json").write_text(json.dumps(made(name), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    (EXAMPLES/'each-space.stitch-native.json').write_text(json.dumps(each_space(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":

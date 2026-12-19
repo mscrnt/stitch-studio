@@ -1,5 +1,10 @@
 # Changelog
 
+New native imports keep stitch groups worked in each chain space together, in
+the right order. The working steps show where each stitch goes, while unknown
+repeat and stitch counts stay unknown. Earlier reviewed versions keep their
+original interpretation.
+
 Compatible import servers can now use native pattern tools: a single request
 includes the reader's supported forms, and the app builds source-linked join
 and group suggestions from a typed reply. Unsupported work stays in the pattern.

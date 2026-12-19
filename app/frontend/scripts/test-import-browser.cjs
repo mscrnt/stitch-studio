@@ -15,7 +15,7 @@ const factsFile = path.join(output, 'facts.json');
 const facts = phase === 'earlier' ? {} : JSON.parse(fs.readFileSync(factsFile, 'utf8'));
 const proxy = startProxy(target), steps = [], pages = [], errors = [];
 const words = fs.readFileSync(path.join(__dirname, '../../backend/tests/native_fixtures.py'), 'utf8').match(/^ROUNDS = """([\s\S]*?)"""/m)[1]
-  + '\n5th round: dc(tr) in each st around (24 sts).\n6th round: 3 dc(tr) in next ch-2 space.\n';
+  + '\n5th round: dc(tr) in each st around (24 sts).\n6th round: 3 dc(tr) in next ch-2 space.\n7th round: [2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp around.\n';
 const id = () => crypto.randomUUID();
 const database = (sql, ...args) => query(container, sql, ...args);
 let base;
@@ -100,13 +100,17 @@ async function before(browser) {
     assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);
     facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
     const native = await api(page, 'GET', `/api/native-drafts/${facts.run.draft_id}/document`);
-    assert.equal(native.document.review.profile, 'community-en/3');
+    assert.equal(native.document.review.profile, 'community-en/4');
     assert.equal(native.document.source.extractor_version, '1.1');
     const fifth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 5);
     assert.equal(fifth.clauses[0].stitch, 'dc'); assert.deepEqual(fifth.computed, [24]);
     const sixth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 6);
     assert.deepEqual(sixth.clauses[0].target, {kind:'space', where:'next', chains:2});
     assert.deepEqual(sixth.computed, [null]);
+    const seventh=native.document.sections.flatMap(section=>section.items).find(item=>item.type==='row'&&item.from===7);
+    assert.equal(seventh.clauses[0].type,'repeat');assert.equal(seventh.clauses[0].count,null);
+    assert.deepEqual(seventh.clauses[0].body.map(c=>c.name),['dc(tr)','ch','dc(tr)']);
+    assert.deepEqual(seventh.computed,[null]);
     await page.locator('[data-review-import]').click();
     const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
     await dialog.locator('.native-outline').waitFor();
@@ -117,10 +121,14 @@ async function before(browser) {
     assert.equal(facts.used.state, 'approved');
     const reader = page.locator('[data-native-result] [data-native-reader]');
     await reader.locator('details:has(.native-reader-outline) > summary').click();
-    await reader.locator('.native-reader-outline li[data-type=row] button').last().click();
+    await reader.locator('.native-reader-outline li[data-type=row] button').nth(5).click();
     assert.match(await reader.locator('.native-step').innerText(), /3 dc\(tr\) in next ch-2 space/);
     assert.match(await reader.locator('[data-native-counts]').innerText(), /—/);
     await reader.locator('[data-native-notes] [data-code=count_unknown]').waitFor();
+    await reader.locator('.native-reader-outline li[data-type=row] button').last().click();
+    assert.match(await reader.locator('.native-step').innerText(),/in each 2chsp around/);
+    await reader.locator('[data-native-enter]').click();
+    assert(await reader.locator('.native-step').innerText().then(text=>text.includes('2 dc(tr) in next ch-2 space')&&text.includes('3 dc(tr) in same ch-2 space')));
     assert.equal(database('SELECT COUNT(*) FROM project_sessions WHERE recipe_id=?', facts.recipe)[0][0], 0);
   });
   await step('the source is secondary and the project starts on the reviewed native version', async () => {

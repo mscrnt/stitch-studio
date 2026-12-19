@@ -1805,3 +1805,35 @@ reply mode are included in the displayed destination and accounting snapshot;
 changing them invalidates old consent. Unsupported requests are refused without
 fallback. Raw reasoning is not stored as a suggestion. No migration, bundled
 model, automatic server reconfiguration or change to approved revisions occurs.
+
+## ADR-045 — Preserve ordered groups worked in each chain space
+
+Status: adopted for the next native import slice (2026-12-19).
+
+The native reader must distinguish repeating a complete shell in each space from
+working each component in all spaces separately. Pinned `community-en/4` extends
+the unchanged join profile with bracketed simple stitch/chain groups followed by
+`in each ... space`, optionally `around`. It uses the existing repeat-to-end AST:
+one iteration works the first stitch into the next space, later stitches into
+that same space, with intervening chains and all per-size operands preserved.
+The original stitch amount becomes the op's `into` quantity; its destination
+count is one. This preserves order instead of flattening the group.
+
+Neither the number of spaces nor a stitch count is inferred. The repeat has an
+unknown number of turns and keeps the existing bounded navigation and expansion
+rules. Destination-bearing work still has an unknown computed count; the
+author's stated count remains separate. A body with an unknown clause, its own
+destination, ring, skip, turn, turning-chain annotation or non-fixed operand is
+left unread. Nested and unsupported group arrangements are not flattened.
+
+In a native working view, profile 4 says each inherited space destination
+explicitly, even though the author placed its words on the parent group. Exact
+source wording is retained for comparison. The same display rule applies to
+received native documents. No other clause wording or older profile changes.
+
+New conversions, manual starts and independent AI requests select profile 4;
+an existing draft continues with its pinned profile. Approved versions and
+project pins are never re-derived in place. The existing document/transfer
+schema can already carry this AST, so there is no migration, IDB change or new
+model dependency. This removes a representation gap rather than asking an LLM
+to disguise unsupported work. Overall pattern acceptance remains separate.

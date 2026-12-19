@@ -1,0 +1,384 @@
+{
+ "schema": "stitch-native",
+ "version": 1,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "223e22dcb476ddbfc9bd462532ce74fec862eb994c85d1e0339fb6b4d5d6ab62",
+  "file_size": 113,
+  "media_type": "text/markdown",
+  "manifest_sha256": "c00ec1582ae919bd7f52a0b2cb5dad4ed0190477b33a87e753900bdf6eaec7df",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Shell Study",
+    "length": 22,
+    "sha256": "339f36ccbdf7a07befea0d66343a0a510091e9798ec27957247fb6009bfb1873"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r3",
+    "page": 1,
+    "kind": "body",
+    "text": "US terms.\nMagic ring.\nRound 1: [2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp around (30 sts).",
+    "length": 88,
+    "sha256": "4e40d2a5def4ea300d09bb2a832be623cb997b404493aa3f890f8b29395ac653"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "crochet",
+  "language": "en",
+  "terminology": "us",
+  "terminology_from": "owner",
+  "terminology_declared": [
+   "us"
+  ]
+ },
+ "sizes": {
+  "declared": false,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ],
+  "item": null
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Shell Study",
+   "source": [
+    [
+     0,
+     22
+    ]
+   ],
+   "items": [
+    {
+     "type": "meta",
+     "id": "meta:p1r3:0",
+     "field": "terminology",
+     "text": "US terms.",
+     "per_size": null,
+     "source": [
+      [
+       0,
+       9
+      ]
+     ]
+    },
+    {
+     "type": "setup",
+     "id": "setup:p1r3:10",
+     "method": "magic_ring",
+     "count": {
+      "n": 0
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       10,
+       21
+      ]
+     ],
+     "computed": [
+      0
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r3:22",
+     "unit": "round",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "repeat",
+       "id": "repeat:p1r3:31",
+       "mode": "to_end",
+       "count": null,
+       "last": null,
+       "body": [
+        {
+         "type": "op",
+         "id": "op:p1r3:32",
+         "name": "dc(tr)",
+         "stitch": "dc",
+         "n": {
+          "n": 1
+         },
+         "into": {
+          "n": 2
+         },
+         "target": {
+          "kind": "space",
+          "where": "next",
+          "chains": 2
+         },
+         "source": [
+          [
+           32,
+           40
+          ]
+         ]
+        },
+        {
+         "type": "op",
+         "id": "op:p1r3:42",
+         "name": "ch",
+         "stitch": "ch",
+         "n": {
+          "n": 2
+         },
+         "source": [
+          [
+           42,
+           46
+          ]
+         ]
+        },
+        {
+         "type": "op",
+         "id": "op:p1r3:48",
+         "name": "dc(tr)",
+         "stitch": "dc",
+         "n": {
+          "n": 1
+         },
+         "into": {
+          "n": 3
+         },
+         "target": {
+          "kind": "space",
+          "where": "same",
+          "chains": 2
+         },
+         "source": [
+          [
+           48,
+           56
+          ]
+         ]
+        }
+       ],
+       "source": [
+        [
+         31,
+         32
+        ],
+        [
+         56,
+         78
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 30
+     },
+     "source": [
+      [
+       22,
+       30
+      ],
+      [
+       79,
+       88
+      ]
+     ],
+     "computed": [
+      null
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 22,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 0,
+   "end": 9,
+   "disposition": "represented",
+   "node": "meta:p1r3:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 9,
+   "end": 10,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 10,
+   "end": 21,
+   "disposition": "represented",
+   "node": "setup:p1r3:10"
+  },
+  {
+   "region": "p1r3",
+   "start": 21,
+   "end": 22,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 22,
+   "end": 30,
+   "disposition": "represented",
+   "node": "row:p1r3:22"
+  },
+  {
+   "region": "p1r3",
+   "start": 30,
+   "end": 31,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 31,
+   "end": 32,
+   "disposition": "represented",
+   "node": "repeat:p1r3:31"
+  },
+  {
+   "region": "p1r3",
+   "start": 32,
+   "end": 40,
+   "disposition": "represented",
+   "node": "op:p1r3:32"
+  },
+  {
+   "region": "p1r3",
+   "start": 40,
+   "end": 42,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r3",
+   "start": 42,
+   "end": 46,
+   "disposition": "represented",
+   "node": "op:p1r3:42"
+  },
+  {
+   "region": "p1r3",
+   "start": 46,
+   "end": 48,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r3",
+   "start": 48,
+   "end": 56,
+   "disposition": "represented",
+   "node": "op:p1r3:48"
+  },
+  {
+   "region": "p1r3",
+   "start": 56,
+   "end": 78,
+   "disposition": "represented",
+   "node": "repeat:p1r3:31"
+  },
+  {
+   "region": "p1r3",
+   "start": 78,
+   "end": 79,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r3",
+   "start": 79,
+   "end": 88,
+   "disposition": "represented",
+   "node": "row:p1r3:22"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "crochet",
+   "language": "en",
+   "terminology": "us"
+  },
+  "corrections": [],
+  "classifications": [],
+  "pages": [],
+  "profile": "community-en/4"
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "count_unknown",
+   "severity": "advisory",
+   "node": "row:p1r3:22",
+   "values": {
+    "sizes": 1
+   }
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 102,
+   "excluded": 8,
+   "unresolved": 0,
+   "total": 110
+  },
+  "blocking": 0,
+  "advisory": 1,
+  "approvable": true
+ }
+}

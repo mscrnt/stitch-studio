@@ -83,6 +83,14 @@ class Places(unittest.TestCase):
             places.check(doc, value, kind)
         self.assertEqual(raised.exception.code, code)
 
+    def test_each_space_group_is_source_linked_and_its_turn_count_stays_unknown(self):
+        built=reading_examples.each_space()
+        self.assertEqual(json.loads((EXAMPLES/'each-space.stitch-native.json').read_text(encoding='utf-8')),built)
+        doc=example('each-space');row=steps(doc,'row')[0];group=row['clauses'][0]
+        self.assertEqual(doc.turns(group,0),(places.MOST_TURNS,False))
+        self.assertTrue(places.check(doc,place(doc,row['id'],repeats=[{'node':group['id'],'turn':places.MOST_TURNS-1}]),'position'))
+        self.refused(doc,place(doc,row['id'],repeats=[{'node':group['id'],'turn':places.MOST_TURNS}]))
+
     def test_steps_rows_and_sizes(self):
         doc, _built = made()
         setup, row7 = steps(doc, "setup")[0], next(item for item in steps(doc, "row") if item["from"] == 7)

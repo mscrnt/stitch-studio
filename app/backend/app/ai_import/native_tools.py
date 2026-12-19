@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_import import proposals
 from app.ai_import.fragments import Fragment
-from app.native import crochet_joins, document, grammar
+from app.native import crochet_groups, crochet_joins, document, grammar
 
 NAME = 'plan_native_import'
 SYSTEM = (
@@ -83,8 +83,10 @@ def reference(payload):
     examples = ['k4 (6, 8)', '[k2, p2] 3 times'] if craft == 'knitting' else [
         '3 dc(tr) in next ch-2 space', '3 dc(tr) in same ch-2 space, ch 2, 3 dc(tr) in same ch-2 space',
         '[2 dc(tr) in ring, ch 1] 4 times']
-    if craft == 'crochet' and payload['input']['parser_profile'] == crochet_joins.PROFILE:
+    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_joins.PROFILE, crochet_groups.PROFILE):
         examples.append('join with slst in top of beginning 2 ch')
+    if craft == 'crochet' and payload['input']['parser_profile'] == crochet_groups.PROFILE:
+        examples.append('[2 dc(tr), ch 2, 3 dc(tr)] in each ch-2 space')
     def shape(nodes):
         return [{k: shape(v) if k == 'body' else v for k, v in node.items() if k not in ('id', 'source', 'span')}
                 for node in nodes]
@@ -108,7 +110,7 @@ def tool(payload):
 
 
 def _join(step, unit, payload):
-    if payload['input']['settings']['craft'] != 'crochet' or payload['input']['parser_profile'] != crochet_joins.PROFILE:
+    if payload['input']['settings']['craft'] != 'crochet' or payload['input']['parser_profile'] not in (crochet_joins.PROFILE, crochet_groups.PROFILE):
         raise proposals.Invalid()
     quote = step.source_quote
     if step.text is not None or step.chains is None or quote is None or quote not in unit['text']:

@@ -90,6 +90,7 @@ Rep rows 1-3 2 times.
 # Explicit space destination: a separate input keeps the earlier paired-name example unchanged.
 SPACES = COMMUNITY + '\n5th round: 3 dc(tr) in next ch-2 space.\n'
 JOINS = SPACES + '\n6th round: ch 2, 3 dc(tr) in same ch-2 space, join with slst in top of beginning 2 ch.\n'
+GROUPS = JOINS + '\n7th round: [2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp around.\n'
 
 # Non-BMP and combining characters inside instructions and prose: offsets are code points everywhere.
 UNICODE = """# Invented Kelp Hat 🧶

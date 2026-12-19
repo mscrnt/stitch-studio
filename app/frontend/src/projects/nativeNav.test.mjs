@@ -16,6 +16,20 @@ const row = (index, from) => rows(index).find(item => item.from === from);
 const refs = index => index.steps.filter(item => item.type === 'ref');
 const at = (index, node, more = {}) => ({ v: 1, document: index.sha256, size: 0, node: node.id, range: 0, repeats: [], ...more });
 
+test('each-space groups keep ordered working destinations and an unknown repeat count', () => {
+  const index=indexOf(SHA,read('each-space')),first=row(index,1),group=first.clauses[0];
+  assert.deepEqual(turnsOf(group,0),{turns:MOST_TURNS,known:false});
+  assert.deepEqual(group.body.map(c=>clauseText(index,c)),['2 dc(tr) in next ch-2 space','ch 2','3 dc(tr) in same ch-2 space']);
+  assert.equal(originalOf(index,group),'[2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp around');
+  assert.equal(expand(index,first,0).pieces.length,1,'an unknown number of spaces is never expanded into invented work');
+  assert.equal(expand(index,first,0).pieces[0].unknown,true);
+  assert.ok(check(index,at(index,first,{repeats:[{node:group.id,turn:MOST_TURNS-1}]}),'position'));
+  assert.equal(check(index,at(index,first,{repeats:[{node:group.id,turn:MOST_TURNS}]}),'position'),null);
+  const received=structuredClone(index.doc);received.schema='stitch-native-transfer';received.grammar={profile:'community-en/4'};received.decisions=received.review;delete received.review;
+  const copy=indexOf(SHA,received);
+  assert.equal(clauseText(copy,row(copy,1).clauses[0].body[0]),'2 dc(tr) in next ch-2 space');
+});
+
 test('a document that is not stitch-native/1 is refused, as are bytes that are not the approved ones', async () => {
   assert.throws(() => indexOf(SHA, { ...read('knit'), version: 2 }), NativeError);
   assert.throws(() => indexOf('short', read('knit')), NativeError);

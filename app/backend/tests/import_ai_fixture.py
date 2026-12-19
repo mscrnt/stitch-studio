@@ -41,7 +41,7 @@ class Provider(BaseHTTPRequestHandler):
             tool,=body['tools'];assert tool['function']['strict'] is True
             assert body['tool_choice']['function']['name']=='plan_native_import'
             assert body['chat_template_kwargs']=={'enable_thinking':False}
-            assert supplied['library']['parser_profile']==supplied['parser_profile']=='community-en/3'
+            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4')
             steps={u['target']:None for u in supplied['units']}
             for unit in supplied['units']:
                 if unit['text'].startswith('Close this round'):
