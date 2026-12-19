@@ -1,0 +1,123 @@
+"""Import settings on invented accounts/endpoints. No provider request is needed or permitted."""
+import json
+import unittest
+from contextlib import closing
+import sqlite3
+from unittest import mock
+
+import httpx
+from fastapi.testclient import TestClient
+from app.main import app
+from app.ai_import import copies
+from app.core.database import database
+from app.core.paths import DB_PATH
+from app.backups import archive
+from project_scenarios import Household, new_id
+
+
+def config(**more):
+    return {'name':'Invented connection','provider':'openai_compatible','base_url':'https://model.example.test/v1',
+            'model':'invented-text','billing':'hosted','currency':'USD','input_rate':'1.50','output_rate':'3',
+            'rate_date':'2026-12-18','output_limit':4096,'enabled':True,**more}
+
+
+class Controls(Household):
+    def setUp(self):
+        with database(write=True) as conn:
+            for table in ('ai_import_keys','ai_import_connections','ai_import_requests','ai_import_limits','ai_import_policy'):
+                conn.execute(f'DELETE FROM {table}')
+            conn.execute('UPDATE users SET disabled_at=NULL WHERE id=?',(self.ana_user['id'],))
+        self.ana=self.sign_in('/api/auth/login','ana')
+
+    def make(self,client=None,server=False,**more):
+        cfg=config(**{**({'monthly_limit':'10','member_limit':'3','job_limit':'1'} if server else {}),**more})
+        body={'operation_id':new_id(),'scope':'server' if server else 'personal','config':cfg,'api_key':'invented-test-key'}
+        return (client or self.ana).post('/api/import-ai/connections',json=body),body
+
+    def state(self,client=None):
+        return self.ok((client or self.ana).get('/api/import-ai/settings'))
+
+    def save(self,row,client=None,**more):
+        return (client or self.ana).put('/api/import-ai/connections/'+row['id'],json={
+            'operation_id':new_id(),'version':row['version'],'config':{**row['config'],'enabled':row['enabled']},**more})
+
+    def test_personal_and_server_scopes_replay_stale_and_secret_destination(self):
+        answer,asked=self.make()
+        first=self.ok(answer)
+        self.assertTrue(first['key_set'])
+        self.assertEqual(first['needs'],'budget_missing')
+        self.assertNotIn('invented-test-key',answer.text)
+        self.assertEqual(self.ok(self.ana.post('/api/import-ai/connections',json=asked))['id'],first['id'])
+        self.assertEqual(self.state(self.ben)['personal'],[])
+        self.assertEqual(self.state(self.admin)['personal'],[])
+        for other in (self.ben,self.admin):
+            self.refused(self.save(first,other),404,'ai_connection_unknown')
+        fresh=self.ok(self.save(first))
+        self.refused(self.save(first),409,'ai_settings_changed')
+        changed={**fresh['config'],'enabled':True,'base_url':'https://other.example.test/v1'}
+        self.refused(self.save(fresh,config=changed),409,'ai_key_reenter')
+        cleared=self.ok(self.save(fresh,config=changed,api_key=None))
+        self.assertFalse(cleared['key_set'])
+        limits={'operation_id':new_id(),'version':0,'currency':'USD','monthly_limit':'9.123456','job_limit':'2.50'}
+        self.assertEqual(self.ok(self.ana.put('/api/import-ai/limits',json=limits))['monthly_limit'],'9.123456')
+        self.assertEqual(self.ok(self.ana.put('/api/import-ai/limits',json=limits))['version'],1)
+        self.refused(self.ana.put('/api/import-ai/limits',json={**limits,'operation_id':new_id()}),409,'ai_settings_changed')
+        self.refused(self.make(server=True)[0],403,'admin_required')
+        funded,_=self.make(self.admin,server=True)
+        shared=self.ok(funded)
+        self.assertIn(shared['id'],[x['id'] for x in self.state()['server']])
+        self.assertNotIn('monthly_limit',self.state()['server'][0]['config'])
+        self.assertEqual(self.state()['server'][0]['config']['member_limit'],'3.000000')
+        self.refused(self.save(shared),404,'ai_connection_unknown')
+        self.assertNotIn('invented-test-key',json.dumps(self.state()))
+        exported=self.ok(self.ana.get('/api/import-ai/export'))
+        self.assertEqual(len(exported['connections']),1)
+        self.assertEqual(exported['connections'][0]['id'],first['id'])
+        self.assertNotIn('invented-test-key',json.dumps(exported))
+        removal={'operation_id':new_id(),'version':cleared['version']}
+        for _ in range(2):
+            self.assertEqual(self.ok(self.ana.post(f"/api/import-ai/connections/{cleared['id']}/remove",json=removal)),{'removed':True})
+        self.refused(self.ana.post('/api/import-ai/connections',json=asked),410,'ai_connection_gone')
+
+    def test_local_origins_money_account_state_and_saving_sends_nothing(self):
+        # TestClient uses its own in-process transport; any actual provider HTTP call
+        # during configuration is a distinct product/privacy failure.
+        async def no_send(*args,**kwargs):
+            raise AssertionError('Saving configuration must not contact a provider')
+        with mock.patch.object(httpx.AsyncClient,'send',no_send):
+            result,_=self.make(billing='local',provider='ollama',base_url='http://local.example.test:11434',input_rate=None,output_rate=None,rate_date=None)
+            local=self.ok(result)
+            self.assertEqual(local['needs'],'local_origin')
+            state=self.state(self.admin)
+            approval={'operation_id':new_id(),'version':state['local_policy']['version'],'origins':['http://LOCAL.example.test:11434/']}
+            self.refused(self.ana.put('/api/import-ai/local-policy',json=approval),403,'admin_required')
+            self.ok(self.admin.put('/api/import-ai/local-policy',json=approval))
+            self.assertIsNone(next(x for x in self.state()['personal'] if x['id']==local['id'])['needs'])
+            for bad in ('0.0000001','-1','1e2','1,50',1.5,True):
+                self.refused(self.make(input_rate=bad)[0],400,'ai_settings_invalid')
+            for bad in ('https://user:secret@example.test','https://example.test?key=secret','https://example.test/#secret','http://example.test'):
+                self.refused(self.make(base_url=bad)[0],400,'ai_settings_invalid')
+            self.refused(self.make(output_limit=True)[0],400,'ai_settings_invalid')
+            self.refused(self.make(rate_date='2026-02-30')[0],400,'ai_settings_invalid')
+        with database(write=True) as conn:
+            conn.execute('UPDATE users SET disabled_at=? WHERE id=?',('2026-12-18',self.ana_user['id']))
+        self.assertIn(self.ana.get('/api/import-ai/settings').status_code,(401,403))
+        self.assertIn(TestClient(app).get('/api/import-ai/settings').status_code,(401,403))
+
+    def test_backup_copy_forgets_keys_and_disables_connections_without_changing_live_data(self):
+        made,_=self.make()
+        row=self.ok(made)
+        with database() as conn:
+            self.assertGreater(conn.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0],0)
+        with closing(sqlite3.connect(DB_PATH)) as live,closing(sqlite3.connect(':memory:')) as copied:
+            live.backup(copied)
+            copies.forget(copied)
+            self.assertEqual(copied.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0],0)
+            self.assertEqual(copied.execute('SELECT COUNT(*) FROM ai_import_requests').fetchone()[0],0)
+            self.assertEqual(copied.execute('SELECT enabled FROM ai_import_connections WHERE id=?',(row['id'],)).fetchone()[0],0)
+            self.assertEqual(live.execute('SELECT enabled FROM ai_import_connections WHERE id=?',(row['id'],)).fetchone()[0],1)
+        self.assertEqual(self.ana.get('/api/import-ai/settings').headers.get('cache-control'),'no-store')
+
+
+if __name__=='__main__':
+    unittest.main()

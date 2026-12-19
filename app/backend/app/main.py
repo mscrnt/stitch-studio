@@ -8,6 +8,7 @@ from app.access.routes import router as access_router
 from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
+from app.ai_import.routes import router as ai_import_router
 from app.auth.routes import router as auth_router
 from app.catalog.routes import router as catalog_router
 from app.community import catalog
@@ -98,6 +99,7 @@ def create_app() -> FastAPI:
     app.include_router(projects_router, dependencies=only_visible)
     app.include_router(ai_router, dependencies=only_visible)
     app.include_router(chatgpt_router, dependencies=only_visible)
+    app.include_router(ai_import_router)
     app.include_router(review_router, dependencies=only_visible)
     app.include_router(extraction_router, dependencies=only_visible)
     app.include_router(native_router, dependencies=only_visible)

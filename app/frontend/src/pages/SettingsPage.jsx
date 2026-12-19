@@ -39,6 +39,7 @@ import MySafety from '../moderation/MySafety.tsx';
 import ReportsSection from '../moderation/ReportsSection.tsx';
 import CatalogSection from '../stash/CatalogSection.tsx';
 import MailSection from '../mail/MailSection';
+import ImportAISettings from '../ai-import/ImportAISettings.tsx';
 
 export default function SettingsPage({ onBack }) {
   const { user, t, branding } = useApp();
@@ -49,6 +50,7 @@ export default function SettingsPage({ onBack }) {
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
+    ...(branding.features?.ai ? [{ id: 'import-ai', icon: <Bot size={18} />, label: t('importAiTitle'), sub: t('importAiSub') }] : []),
     { id: 'about',      icon: <Info size={18} />,       label: t('settingsAbout'), sub: t('settingsAboutSub') },
     ...(user?.is_admin ? [
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true, count: applicants },
@@ -93,7 +95,7 @@ export default function SettingsPage({ onBack }) {
               {item.adminDivider && (
                 <div className="settings-mobile-divider">{t('adminPanel')}</div>
               )}
-              <button className="settings-mobile-row" onClick={() => openSection(item.id)}>
+              <button className="settings-mobile-row" data-settings-section={item.id} onClick={() => openSection(item.id)}>
                 <span className="settings-mobile-row-icon">{item.icon}</span>
                 <span className="settings-mobile-row-copy">
                   <span>{item.label}</span>
@@ -116,6 +118,7 @@ export default function SettingsPage({ onBack }) {
               )}
               <button
                 className={`settings-nav-btn ${activeSection === item.id ? 'active' : ''}`}
+                data-settings-section={item.id}
                 onClick={() => setActiveSection(item.id)}
                 aria-current={activeSection === item.id ? 'true' : undefined}
               >
@@ -130,6 +133,7 @@ export default function SettingsPage({ onBack }) {
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'account'    && <AccountSection />}
+          {activeSection === 'import-ai' && branding.features?.ai && <ImportAISettings />}
           {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
           {user?.is_admin && activeSection === 'access'        && <AccessSection />}

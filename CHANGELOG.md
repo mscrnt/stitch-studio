@@ -1,5 +1,18 @@
 # Changelog
 
+## Import assistance settings (development)
+
+When optional AI is enabled, each person can save private import connections and
+dated token rates, and choose monthly and per-import spending limits. Administrators
+can offer server-funded connections with member allowances and approve local AI
+server addresses. Keys stay write-only; changing a destination requires entering
+its key again or clearing it. Backups keep settings while removing keys and
+disabling connections.
+
+This is the settings foundation. Saving does not contact a provider or download
+a model. Content consent, usage accounting, budget enforcement and assisted import
+execution are still being built; no new AI import runs from these settings yet.
+
 ## Native import flow (development)
 
 Written drafts can now keep explicit crochet space destinations: next, same or

@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.catalog import copies
+from app.ai_import import copies as ai_copies
 from app.charts import stored as charts_stored
 from app.native import stored as native_stored
 from app.core.webdata import load_json
@@ -80,6 +81,7 @@ def forget_sign_ins(conn) -> None:
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_uploads'").fetchone():   # since version 12: not a post yet
         conn.execute("DELETE FROM social_uploads")
     copies.forget_open(conn)   # since version 16: a preview is confirmed only where it was made
+    ai_copies.forget(conn)   # since version 25: credentials and deployment approval stay on their server
 
 
 def references(conn) -> dict[str, str]:
@@ -184,6 +186,9 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
                 raise Invalid("inconsistent", "This backup still has open invitations in it")
             if "mail_grants" in tables and count("mail_grants"):
                 raise Invalid("inconsistent", "This backup still has working links from messages in it")
+            if 'ai_import_connections' in tables and (count('ai_import_keys') or count('ai_import_requests')
+                    or count('ai_import_connections','enabled=1') or count('ai_import_policy',"local_origins_json<>'[]'")):
+                raise Invalid('inconsistent','This backup still has active import connections or credentials in it')
             return facts, references(conn)
     except sqlite3.Error as exc:
         raise Invalid("damaged", f"The database in this backup cannot be read: {exc}") from exc

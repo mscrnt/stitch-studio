@@ -12,4 +12,4 @@ def ai_enabled() -> bool:
 
 def is_ai_path(path: str) -> bool:
     """Routes that configure or call an AI provider; not served while AI is off."""
-    return path.startswith(_AI_PATHS[0]) or path.endswith(_AI_PATHS[1:])
+    return path.startswith((_AI_PATHS[0], '/api/import-ai/')) or path.endswith(_AI_PATHS[1:])

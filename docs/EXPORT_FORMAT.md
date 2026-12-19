@@ -301,6 +301,17 @@ Source clauses keep their exact words, and corrected clauses can be displayed wi
 their complete space destination. Group-wide placement and assembly wording are
 still outside this subset and remain unresolved.
 
+## Your import-assistance settings
+
+**Download my settings** in **Settings → Import assistance** gives
+`import-ai-settings.json`, with schema `stitch-ai-import-settings`, version `1`.
+It contains your personal connections and spending limits. It excludes API keys,
+other people's connections and server-funded configuration. `key_set` only says
+whether a key was present; `tested: false` does not claim connectivity. Rates and
+limits are exact decimal strings with six fractional places; a null rate means
+unknown. Dates record when you entered the rates, not a provider price guarantee.
+This download is a readable export, not a configuration-import endpoint.
+
 ## Your product suggestions
 
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the

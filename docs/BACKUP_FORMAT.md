@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 25 adds private import-assistance connections, dated rates and
+spending settings. A backup keeps the configuration and limits, removes API keys
+and settings-request receipts, disables every connection and clears approved
+local-server addresses. Set up credentials and local approval again after restoring.
+Making a backup does not change connections in the running installation.
+
 Schema version 24 also keeps native-import progress and the explicitly chosen
 reviewed result. In a backup copy, unfinished extraction/conversion is marked
 interrupted; restoring never sends it off to run again. The running installation

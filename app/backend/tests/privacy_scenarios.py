@@ -124,6 +124,11 @@ class Privacy(Household):
         # A product suggestion for the shared catalog, waiting for review: only its author and administrators see it.
         own["suggestion_id"] = ok(client.post("/api/catalog/submissions", json={
             "op_id": new_id(), "kind": "new", "barcode": BARCODE, "barcode_type": "", "fields": {"kind": "yarn", "name": f"{word} product"}, "confirm": True}))["submission"]["id"]
+        own["connection_id"] = ok(client.post('/api/import-ai/connections', json={
+            'operation_id': new_id(), 'scope': 'personal', 'api_key': f'invented-key-{word}',
+            'config': {'name': f'{word} connection', 'provider': 'openai_compatible', 'base_url': 'https://invented.example.test/v1',
+                       'model': f'{word}-model', 'billing': 'hosted', 'currency': 'USD', 'input_rate': None, 'output_rate': None,
+                       'rate_date': None, 'output_limit': 4096, 'enabled': False}}))['id']
         own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id", *SOCIAL_IDS)}
         ok(client.put("/api/social/me", json={"version": 0, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
         # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
@@ -158,6 +163,9 @@ class Privacy(Household):
         file, files = {"files": {"file": PNG}}, {"files": [("files", PNG)]}
         recipe, project, lot, yarn = "/api/recipes/{recipe_id}", "/api/projects/{project_id}", "/api/inventory/{item_id}", "/api/yarns/{yarn_id}"
         known = {
+            ('PUT', '/api/import-ai/connections/{connection_id}'): {'json': {
+                'operation_id': new_id(), 'version': 1, 'config': {}}},
+            ('POST', '/api/import-ai/connections/{connection_id}/remove'): {'json': {'operation_id': new_id(), 'version': 1}},
             ("POST", recipe + "/native-import/start"): {"json": {"operation_id": new_id()}},
             ("POST", recipe + "/native-import/choices"): {"json": {"operation_id": new_id(), "run": new_id(), "version": 1,
                                                                       "settings": {"craft": "crochet", "language": "en", "terminology": "us"}}},

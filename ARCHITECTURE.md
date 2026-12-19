@@ -1559,3 +1559,32 @@ interpreter or general joining/assembly support. Unsupported wording stays block
 Approval is still a person's explicit review; no automatic approval, model call or
 claim of physical testing. Shared invented phrase/AST/display vectors verify both
 server meaning and client wording, with existing classic cases retained.
+
+## ADR-039 — Separate import connection settings from execution
+
+Status: adopted for ST-102A1 (2026-12-18).
+
+Import assistance has its own configuration, behind `STITCH_AI_ENABLED`. It never
+adopts an existing global AI key or changes the existing optional integration.
+Personal connections belong to one full member; administrative status grants no
+access to another person's connection. Administrators manage server-funded
+connections and approved local origins. Members see their allowance, not the
+operator's total monthly pool. Current membership and administrative authority
+are checked in each transaction.
+
+Schema 25 adds connections, write-only keys, personal limits, local-origin policy
+and replay receipts. Settings use optimistic versions and per-person operation
+identities. A retained key cannot follow a changed provider or destination.
+Money is an exact decimal string converted to integer millionths; missing rates
+are unknown. Rates are dated user entries, not fetched prices or invoices.
+
+Saving performs no network activity, DNS lookup, model listing or download.
+Connections remain explicitly untested. This slice records spending settings;
+consent, usage accounting and atomic budget reservations must be implemented
+before the new settings can drive a provider attempt. No settings-only action
+starts an import, and the original pattern remains unchanged.
+
+Backup copies remove keys and replay receipts, disable connections and clear
+local-origin approval. A pure SQL helper avoids importing application startup
+during empty-root restore. Personal exports contain own configuration and limits
+without keys; managed backups retain configuration for all accounts.
