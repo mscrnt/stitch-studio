@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Response
-from app.ai_import import consent, settings, usage
+from app.ai_import import consent, results, settings, usage
 
 def private(response:Response):
     response.headers['Cache-Control']='no-store'
@@ -22,3 +22,6 @@ router.add_api_route('/api/recipes/{recipe_id}/import-ai/preview',consent.previe
 router.add_api_route('/api/import-ai/consents/{consent_id}',consent.one,methods=['GET'])
 router.add_api_route('/api/import-ai/consents/{consent_id}',consent.remove,methods=['DELETE'])
 router.add_api_route('/api/import-ai/consents/{consent_id}/confirm',consent.confirm,methods=['POST'])
+router.add_api_route('/api/import-ai/attempts/{attempt_id}',results.one,methods=['GET'])
+router.add_api_route('/api/import-ai/attempts/{attempt_id}/cancel',results.cancel,methods=['POST'])
+router.add_api_route('/api/import-ai/attempts/{attempt_id}/apply',results.apply,methods=['POST'])

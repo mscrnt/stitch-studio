@@ -178,6 +178,7 @@ class Privacy(Household):
         file, files = {"files": {"file": PNG}}, {"files": [("files", PNG)]}
         recipe, project, lot, yarn = "/api/recipes/{recipe_id}", "/api/projects/{project_id}", "/api/inventory/{item_id}", "/api/yarns/{yarn_id}"
         known = {
+            ('POST','/api/import-ai/attempts/{attempt_id}/apply'):{'json':{'operation_id':new_id(),'base_version':1,'base_sha256':'0'*64,'selected':['x'],'confirm':True}},
             ('POST',recipe+'/import-ai/preview'):{'json':{'operation_id':new_id(),'extraction_id':self.has[name]['extraction_id'],
                 'connection_id':self.has[name]['connection_id'],'craft':'crochet','language':'en','terminology':'us'}},
             ('POST','/api/import-ai/consents/{consent_id}/confirm'):{'json':{'operation_id':new_id(),'consent_sha256':'0'*64,'confirm':True}},

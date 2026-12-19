@@ -1,0 +1,35 @@
+"""Invented provider replies only. No external requests, models or stored source bodies."""
+import json
+import time
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+
+
+class Provider(BaseHTTPRequestHandler):
+    seen=[]
+    def log_message(self,*args):pass
+    def do_POST(self):
+        body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.seen.append({'path':self.path,'model':body['model']})
+        if body['model']=='stall':time.sleep(8)
+        if body['model']=='reject':self.send_error(429);return
+        supplied=json.loads(body['input'] if 'input' in body else body['messages'][-1]['content'])
+        entries=[{'target':u['target'],'target_sha256':u['target_sha256'],'action':'rewrite',
+                  'text':u['text'].replace('Knit four stitches','k4'),'explanation':'Spell the same four stitches in standard notation.','uncertainty':None} for u in supplied['units']]
+        if body['model']=='forged':entries[0]['target_sha256']='0'*64
+        proposal=json.dumps({'schema':'stitch-ai-proposal','version':1,'entries':entries})
+        if self.path.endswith('/responses'):
+            answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],
+                    'usage':{'input_tokens':20,'output_tokens':6}}
+        elif self.path.endswith('/messages'):
+            answer={'stop_reason':'end_turn','content':[{'type':'text','text':proposal}],'usage':{'input_tokens':20,'output_tokens':6}}
+        elif self.path.endswith('/api/chat'):
+            answer={'done':True,'done_reason':'stop','message':{'content':proposal},'prompt_eval_count':20,'eval_count':6,'total_duration':1000000}
+        else:
+            answer={'choices':[{'finish_reason':'stop','message':{'role':'assistant','content':proposal}}],
+                    'usage':{'prompt_tokens':20,'completion_tokens':6}}
+        data=json.dumps(answer).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers()
+        try:self.wfile.write(data)
+        except (BrokenPipeError,ConnectionResetError):pass
+
+
+if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',8081),Provider).serve_forever()

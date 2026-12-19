@@ -9,7 +9,7 @@ from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
 from app.ai_import.routes import router as ai_import_router
-from app.ai_import import accounting_store
+from app.ai_import import accounting_store,worker as import_ai_worker
 from app.auth.routes import router as auth_router
 from app.catalog.routes import router as catalog_router
 from app.community import catalog
@@ -64,6 +64,7 @@ conversion.recover()
 importing.recover()
 search.fill()
 backups.recover()
+import_ai_worker.install()
 
 
 def create_app() -> FastAPI:

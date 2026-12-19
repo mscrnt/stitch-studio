@@ -38,6 +38,11 @@ def _row_view(conn,row,own=False):
                            'JOIN pattern_owners o ON o.recipe_id=r.id AND o.user_id=e.owner_id '
                            'WHERE e.id=? AND e.owner_id=? AND r.deleted_at IS NULL',(row['job_id'],row['user_id'])).fetchone()
         result['source_title']=title[0] if title else None
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_outcomes'").fetchone():
+            outcome=conn.execute('SELECT code FROM ai_import_outcomes WHERE attempt_id=?',(row['id'],)).fetchone()
+            result['failure_code']=outcome[0] if outcome else None
+            result['result_available']=bool(conn.execute('SELECT 1 FROM ai_import_results r JOIN native_drafts d ON d.id=r.native_draft_id WHERE r.attempt_id=? '
+                'AND r.expires_at>? AND (d.expires_at IS NULL OR d.expires_at>?)',(row['id'],ledger.stamp(),ledger.stamp())).fetchone())
     return result
 
 

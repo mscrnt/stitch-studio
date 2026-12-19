@@ -6,6 +6,7 @@ import { newId } from '../projects/api.ts';
 import { Field,FormDialog,plain } from '../stash/parts.tsx';
 import { errorText } from './errors.ts';
 import * as api from './api.ts';
+import SuggestionDialog from './SuggestionDialog.tsx';
 
 export const money=(currency:string,value:string)=>`${currency} ${value.replace(/\.?0+$/,'')||'0'}`;
 
@@ -25,11 +26,12 @@ export default function UsagePanel({administrator}:{administrator:boolean}){
   const {t,visit,language}=useApp();const [month,setMonth]=useState(()=>new Date().toISOString().slice(0,7));
   const [own,setOwn]=useState<api.UsageReport|null>(null),[funded,setFunded]=useState<api.FundedReport|null>(null),[record,setRecord]=useState<api.Attempt|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);const sequence=useRef(0);
+  const [suggestions,setSuggestions]=useState<string|null>(null);
   const load=useCallback(async(cursor?:string)=>{const ticket=++sequence.current;setBusy(true);try{
     const [mine,server]=await Promise.all([api.usage(month,cursor),administrator?api.fundedUsage(month):Promise.resolve(null)]);
     if(isCurrent(visit)&&ticket===sequence.current){setOwn(previous=>cursor&&previous?.period===mine.period?{...mine,attempts:[...previous.attempts,...mine.attempts]}:mine);setFunded(server);setError('');}
   }catch(problem){if(isCurrent(visit)&&ticket===sequence.current)setError(errorText(t,problem));}finally{if(ticket===sequence.current)setBusy(false);}},[visit,month,administrator,language]);
-  useEffect(()=>{setRecord(null);},[visit,month,administrator]);
+  useEffect(()=>{setRecord(null);setSuggestions(null);},[visit,month,administrator]);
   useEffect(()=>{setOwn(null);setFunded(null);void load();return()=>{sequence.current++;};},[load]);
   const olderFunded=async()=>{if(!funded?.next)return;const ticket=sequence.current;setBusy(true);try{const next=await api.fundedUsage(month,funded.next);
     if(isCurrent(visit)&&ticket===sequence.current)setFunded(previous=>previous?{...next,unresolved:[...previous.unresolved,...next.unresolved]}:next);
@@ -47,6 +49,7 @@ export default function UsagePanel({administrator}:{administrator:boolean}){
     <p>{t(`importAiAttempt_${value.state}`)} · {t(`importAiCost_${value.cost_state}`)}</p>
     {value.billing==='hosted'&&<p>{t('importAiCounted')}: {money(value.currency,value.exposure)}</p>}
     {value.usage&&<p>{t('importAiTokens')}: {value.usage.input_tokens??'—'} / {value.usage.output_tokens??'—'}</p>}
+    {(value.result_available||['reserved','sending'].includes(value.state))&&value.job_id&&<button type="button" className="project-button" onClick={()=>setSuggestions(value.id)}>{t('importAiViewSuggestions')}</button>}
     {canRecord&&value.billing==='hosted'&&value.cost_state==='unknown'&&!['reserved','sending'].includes(value.state)&&<button type="button" className="project-button" onClick={()=>setRecord(value)}>{t('importAiRecordCost')}</button>}
   </article>;
   return <section data-ai-usage><h4>{t('importAiUsage')}</h4><p>{t('importAiUsageHint')}</p>
@@ -63,5 +66,6 @@ export default function UsagePanel({administrator}:{administrator:boolean}){
       {funded.groups_limited&&<p>{t('importAiReportLimited')}</p>}{funded.unresolved.map(value=>item(value,true))}
       {funded.next&&<button type="button" className="project-button" disabled={busy} onClick={()=>void olderFunded()}>{t('importAiOlder')}</button>}</div>}
     {record&&<CostForm item={record} onClose={()=>setRecord(null)} onSaved={()=>load()}/>}
+    {suggestions&&<SuggestionDialog attempt={suggestions} onClose={()=>{setSuggestions(null);void load();}}/>}
   </section>;
 }

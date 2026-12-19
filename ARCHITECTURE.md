@@ -1676,3 +1676,61 @@ The execution registry currently has no transport installed. Previews and usage
 are usable, but confirmation refuses before reservation when execution is absent.
 The following slice must implement bounded provider transport and validate
 source-linked native proposals; it must not silently fall back to legacy keys.
+
+## ADR-042 — Keep provider suggestions source-bound and explicitly chosen
+
+Status: adopted for the ST-102B text path (2026-12-18).
+
+The executor makes one stateless request per consented attempt: OpenAI Responses,
+native Anthropic Messages, compatible Chat Completions or native Ollama Chat.
+The wire formats and usage fields follow the official [OpenAI reference](https://developers.openai.com/api/reference/python/resources/responses/methods/create),
+[Claude Messages reference](https://platform.claude.com/docs/en/api/messages) and
+[Ollama Chat reference](https://docs.ollama.com/api/chat), checked on 2026-12-18.
+No web subscription credentials, remote tools, uploaded files, automatic model
+listing/pulling or automatic fallback are used. OpenAI requests set store=false.
+Compatible endpoints may omit credentials; direct OpenAI and Claude require them.
+
+Two worker slots supervise separate limited child processes. The existing
+extraction supervisor bounds DNS, connect, TLS, body reads, JSON decoding and
+validation together at 180 seconds, ending the whole process group on stop or
+loss of access. Child input is private stdin, not command-line arguments. The
+request resolves once and connects to the chosen address while keeping the
+original TLS hostname and Host. Hosted destinations must resolve entirely to
+public addresses; a local destination requires current operator authority and
+explicit origin approval. No redirect, environment proxy or TLS downgrade is
+followed. Reply envelopes are capped at 512 KiB, proposals at 256 KiB. There is
+one network attempt, so an ambiguous reply never triggers a second charge.
+
+The exact consent payload now includes bounded source units with original words,
+page/region and target hash. stitch-ai-proposal/1 has a closed shape: at most 400
+entries, each bound to a supplied target/hash, either a suggested rewrite or an
+unchanged prose passage, plus explanation and uncertainty. Unknown references,
+duplicate targets, hidden fields, tool calls, truncated completions and malformed
+output are refused. The model supplies no native AST, count, exclusion or approval.
+Unmentioned source remains in the full native draft and its accounting.
+
+Schema 28 adds private results, safe outcome codes and an explicit target-draft
+binding. A retained result queues a standard native draft from the exact source
+snapshot, under the existing native limits. Each suggestion must be chosen by
+the person; the server turns only those choices into ordinary review entries,
+retaining AI provenance and uncertainty in their notes. The limited native child
+re-derives and validates instructions and counts. Applying never approves. A
+target must be owned and have identical source revision, manifest and settings;
+separate page requests can improve the same draft while preserving other edits.
+Optimistic versions and native operation receipts prevent stale/lost replies from
+silently overwriting work or applying twice. Existing approvals and pins stay put.
+
+Results are private even from other administrators. Their 30-day source snapshot
+uses the native draft's existing blob references; extraction deletion does not
+break it. Draft/pattern/account deletion removes result sidecars. Backups retain
+results and chosen target bindings with native snapshots, but retain no sendable
+consent bodies or provider credentials and resume nothing on restore. Expired
+results are unavailable before cleanup. Financial receipts outlive suggestions.
+
+Usage is normalized per dialect. Missing usage and extra billing units keep costs
+unknown rather than pretending they are free. Cache and reasoning units and local
+durations remain visible as reported units; only the declared two-rate case is
+estimated. A recent successful validated text attempt at the same connection
+version can mark text as confirmed. This does not infer image, OCR, structured-
+output extensions or model quality from a name. Live model quality and practical
+OCR remain separate acceptance work; only controlled fixtures run in this slice.

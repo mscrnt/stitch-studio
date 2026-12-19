@@ -516,8 +516,10 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 - A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
   other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
-- AI text recognition is off and hidden. `STITCH_AI_ENABLED=true` only reveals
-  its settings; an administrator must still configure and enable a provider.
+- AI assistance is off and hidden by default. With `STITCH_AI_ENABLED=true`, a
+  member can configure a hosted provider and explicitly consent to each text
+  request. Local LLMs are operator-only. Suggestions go through native review;
+  they never approve a pattern automatically. See [AI import assistance](docs/AI_IMPORT.md).
 - Mail is sent only if an administrator sets up a mail server, and never contains a password. Your address is seen by you and by administrators,
   and goes to that server only for messages to you.
 

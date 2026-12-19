@@ -66,6 +66,7 @@ class Controls(Household):
         limits={'operation_id':new_id(),'version':0,'currency':'USD','monthly_limit':'9.123456','job_limit':'2.50'}
         self.assertEqual(self.ok(self.ana.put('/api/import-ai/limits',json=limits))['monthly_limit'],'9.123456')
         self.assertEqual(self.ok(self.ana.put('/api/import-ai/limits',json=limits))['version'],1)
+        self.assertIsNone(next(row for row in self.state()['personal'] if row['id']==cleared['id'])['needs'])
         self.refused(self.ana.put('/api/import-ai/limits',json={**limits,'operation_id':new_id()}),409,'ai_settings_changed')
         self.refused(self.make(server=True)[0],403,'admin_required')
         funded,_=self.make(self.admin,server=True)

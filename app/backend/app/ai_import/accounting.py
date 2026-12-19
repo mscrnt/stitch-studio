@@ -60,7 +60,7 @@ def _connection(conn, user_id, connection_id):
         if values.origin(config['base_url']) not in policy.origins(conn):
             raise Refused('ai_local_origin')
     if config['billing']=='hosted':
-        if not conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?', (connection_id,)).fetchone():
+        if config['provider']!='openai_compatible' and not conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?', (connection_id,)).fetchone():
             raise Refused('ai_key_missing')
         if config['input_micro'] is None or config['output_micro'] is None or not config['rate_date']:
             raise Refused('ai_rates_missing')

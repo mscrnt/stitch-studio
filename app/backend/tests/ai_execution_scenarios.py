@@ -1,0 +1,109 @@
+"""Real supervised HTTP fixture -> chosen wording -> native approval; invented text only."""
+import json
+import threading
+import time
+import unittest
+from unittest import mock
+from http.server import ThreadingHTTPServer
+
+from app.ai_import import execution,worker
+from app.core.database import database
+from app.native import crochet_spaces
+import ai_consent_scenarios as controls
+from import_ai_fixture import Provider
+from project_scenarios import Household,new_id
+
+
+class Execution(Household):
+    setUp=controls.Consent.setUp
+    make_connection=controls.Consent.make_connection
+    preview=controls.Consent.preview
+    approve=controls.Consent.approve
+
+    def local(self,model='invented',provider='openai_compatible'):
+        server=ThreadingHTTPServer(('127.0.0.1',0),Provider)
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
+        endpoint=f'http://127.0.0.1:{server.server_port}'
+        with database(write=True) as conn:conn.execute('UPDATE users SET is_admin=1 WHERE id=?',(self.ana_user['id'],))
+        policy=self.ok(self.ana.get('/api/import-ai/settings'))['local_policy']
+        self.ok(self.ana.put('/api/import-ai/local-policy',json={'operation_id':new_id(),'version':policy['version'],'origins':[endpoint]}))
+        return self.make_connection(self.ana,billing='local',provider=provider,base_url=endpoint,model=model,input_rate=None,output_rate=None,rate_date=None)
+
+    def start(self,connection):
+        shown=self.ok(self.preview(connection)[0]);return self.ok(self.approve(shown)[0])
+
+    def wait(self,work):
+        for _ in range(500):
+            answer=work()
+            if answer:return answer
+            time.sleep(.02)
+        self.fail('Controlled operation did not finish')
+
+    def test_real_request_choice_native_review_and_old_pins(self):
+        self.ok(self.ana.put(f'/api/recipes/{self.pattern_id}/text-version',json={'content_markdown':'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).'}))
+        revision=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/revisions'))
+        source=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(x for x in source['files'] if x['kind']=='text')['asset_id']
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={'operation_id':new_id(),'revision_id':source['id'],'asset_id':asset}))['id']
+        self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
+        pinned=self.ok(self.ana.post('/api/projects',json={'recipe_id':self.pattern_id,'creation_key':new_id()}))
+        connection=self.local()
+        with mock.patch.object(execution,'handler',worker.Executor()):
+            attempt=self.start(connection)
+            result=self.wait(lambda:(lambda value:value if value['result'] and value['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        self.assertEqual(result['attempt']['state'],'succeeded');self.assertEqual(result['attempt']['cost_state'],'local')
+        self.assertTrue(next(item for item in self.ok(self.ana.get('/api/import-ai/settings'))['personal'] if item['id']==connection['id'])['tested'])
+        draft=result['result']['draft'];self.assertNotEqual(draft['status'],'approved')
+        for client in (self.ben,self.admin):self.refused(client.get('/api/import-ai/attempts/'+attempt['id']),404,'ai_attempt_unknown')
+        target=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
+            'craft':'knitting','language':'en','terminology':'us','profile':crochet_spaces.PROFILE}))
+        self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+target['id']))['status']=='open')
+        manual=self.ok(self.ana.get('/api/native-drafts/'+target['id']+'/document'))
+        setup=next(item for item in result['result']['entries'] if item['original'].startswith('Cast on'))
+        manual['document']['review']['corrections'].append({'id':'my-setup','target':setup['target'],'target_sha256':setup['target_sha256'],
+            'text':setup['original'],'reason':'Keep my setup wording.'})
+        self.ok(self.ana.post('/api/native-drafts/'+target['id']+'/save',json={'operation_id':new_id(),'base_version':manual['version'],
+            'base_sha256':manual['document_sha256'],'review':manual['document']['review']}))
+        draft=self.ok(self.ana.get('/api/native-drafts/'+target['id']))
+        # The source snapshot survives extraction removal; suggestions cannot silently lose their evidence.
+        self.ok(self.ana.post('/api/extractions/'+self.extraction+'/delete',json={'operation_id':new_id()}))
+        before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertGreater(before['document']['summary']['blocking'],0)
+        selected=[item['target'] for item in result['result']['entries'] if item['original'].startswith('Row')]
+        choice={'operation_id':new_id(),'draft_id':draft['id'],'base_version':before['version'],'base_sha256':before['document_sha256'],'selected':selected,'confirm':True}
+        for _ in range(2):self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=choice))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(after['version'],3);self.assertEqual(after['document']['summary']['blocking'],0)
+        self.assertEqual(next(x for x in after['document']['review']['corrections'] if x['id']=='my-setup')['reason'],'Keep my setup wording.')
+        self.assertEqual(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))['result']['draft']['id'],draft['id'])
+        rows=[node for section in after['document']['sections'] for node in section['items'] if node['type']=='row']
+        self.assertEqual(rows[0]['computed'],[4])
+        approved=self.ok(self.ana.post('/api/native-drafts/'+draft['id']+'/approve',json={'operation_id':new_id(),'version':after['version'],
+            'document_sha256':after['document_sha256'],'source_revision_id':draft['revision_id'],'manifest_sha256':draft['manifest_sha256'],'source_reviewed':True}))
+        self.assertNotEqual(approved['revision']['id'],pinned['revision_id'])
+        self.assertEqual(self.ok(self.ana.get('/api/projects/'+pinned['id']))['revision_id'],pinned['revision_id'])
+
+    def test_forged_output_keeps_usage_but_publishes_no_source(self):
+        attempt=self.start(self.local('forged'));worker.run(attempt['id'])
+        answer=self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))
+        self.assertEqual(answer['attempt']['state'],'failed');self.assertIsNone(answer['result'])
+        self.assertEqual(answer['attempt']['failure_code'],'provider_invalid');self.assertEqual(answer['attempt']['usage']['output_tokens'],6)
+        with database() as conn:self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_consents WHERE attempt_id=?',(attempt['id'],)).fetchone()[0],0)
+
+    def test_cancel_and_deadline_end_process_without_publishing_or_retry(self):
+        for mode in ('cancel','timeout'):
+            with self.subTest(mode=mode):
+                attempt=self.start(self.local('stall',provider='ollama'))
+                with mock.patch.object(worker,'SECONDS',2):
+                    thread=threading.Thread(target=worker.run,args=(attempt['id'],));thread.start()
+                    self.wait(lambda:'ai:'+attempt['id'] in worker.extraction.running_child)
+                    if mode=='cancel':self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/cancel'))
+                    thread.join(5);self.assertFalse(thread.is_alive())
+                self.assertNotIn('ai:'+attempt['id'],worker.extraction.running_child)
+                answer=self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))
+                self.assertIsNone(answer['result']);self.assertEqual(answer['attempt']['state'],'cancelled' if mode=='cancel' else 'failed')
+                self.assertEqual(answer['attempt']['failure_code'],'provider_cancelled' if mode=='cancel' else 'provider_timeout')
+
+
+if __name__=='__main__':unittest.main()

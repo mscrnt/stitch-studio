@@ -118,7 +118,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const [downloaded]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download your settings without keys',exact:true}).click()]);
     const exported=JSON.parse(fs.readFileSync(await downloaded.path(),'utf8'));assert.equal(exported.connections.length,1);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes(facts.secrets[1]));
   });
-  await step('native import shows exact text, funding and destination without sending an unavailable request',async()=>{
+  await step('native import shows exact text, funding and destination before any request is sent',async()=>{
     await api(page,'POST',`/api/recipes/${facts.recipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});
     const run=await poll(async()=>{const value=(await api(page,'GET',`/api/recipes/${facts.recipe}/native-import`)).run;return value?.state==='review'&&value;});
     facts.extraction=run.extraction_id;
@@ -128,7 +128,8 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-text]').waitFor();
     assert((await form.locator('[data-ai-request-text]').innerText()).includes('Cast on 4 sts.'));
     assert((await form.innerText()).includes('https://provider.example.test/v1'));assert((await form.innerText()).includes('Server-funded usage'));
-    await form.locator('[name=send-confirm]').check();assert(await form.getByRole('button',{name:'Send this request',exact:true}).isDisabled());
+    assert(await form.getByRole('button',{name:'Send this request',exact:true}).isDisabled());
+    await form.locator('[name=send-confirm]').check();assert(await form.getByRole('button',{name:'Send this request',exact:true}).isEnabled());
     for(const width of[390,320]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await page.screenshot({path:path.join(output,`consent-en-${width}.png`)});}
     await form.getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],0);
@@ -144,6 +145,49 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_reconciliations WHERE attempt_id=?',facts.unknownAttempt)[0][0],1);
     const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download your usage',exact:true}).click();const exported=JSON.parse(fs.readFileSync(await(await download).path(),'utf8'));
     assert.equal(exported.attempts.length,2);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes('Cast on 4 sts.'));
+  });
+  await step('operator fixture request becomes a source-linked native draft only after choosing wording',async()=>{
+    const current=await state(admin);
+    await api(admin,'PUT','/api/import-ai/local-policy',{operation_id:id(),version:current.local_policy.version,origins:[...current.local_policy.origins,'http://ai-fixture.test:8081']});
+    const connection=await api(admin,'POST','/api/import-ai/connections',{operation_id:id(),scope:'personal',config:{name:'Controlled import fixture',provider:'openai_compatible',
+      base_url:'http://ai-fixture.test:8081',model:'invented',billing:'local',currency:'USD',input_rate:null,output_rate:null,rate_date:null,output_limit:4096,enabled:true}});
+    const staged=await api(admin,'POST','/api/import/text',{title:'Invented assisted pattern',text:'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).',format:'plain'});
+    facts.assistedRecipe=(await api(admin,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Invented assisted pattern'})).recipe_id;
+    await api(admin,'POST',`/api/recipes/${facts.assistedRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});
+    await poll(async()=>((await api(admin,'GET',`/api/recipes/${facts.assistedRecipe}/native-import`)).run)?.state==='review');
+    await pattern(admin,facts.assistedRecipe);await admin.locator('[data-ai-assist]').click();let form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[name=send-confirm]').check();
+    proxy.lose(e=>e.method==='POST'&&/\/consents\/[^/]+\/confirm$/.test(e.url),1);
+    await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    await poll(async()=>{
+      if(await admin.locator('[data-ai-suggestions] [data-ai-suggestion]').count())return 'done';
+      if(await form.locator('[role=alert]').count())return 'retry';
+      if(await admin.locator('[data-ai-suggestions]').count()){
+        const attempt=(await api(admin,'GET','/api/import-ai/usage')).attempts.find(x=>x.billing==='local');
+        if(attempt&&['failed','cancelled'].includes(attempt.state))assert.fail(JSON.stringify({state:attempt.state,code:attempt.failure_code}));
+      }
+      return null;
+    });
+    if(await form.locator('[role=alert]').count())await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    form=box(admin);await form.locator('[data-ai-suggestion]').first().waitFor();
+    facts.assistedAttempt=query(container,'SELECT attempt_id FROM ai_import_results')[0][0];
+    const result=await poll(async()=>{const value=await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`);return value.result?.draft.status==='open'&&value;});
+    assert.equal(result.attempt.state,'succeeded');assert.equal(result.result.draft.version,1);assert(result.result.entries.some(e=>e.text.includes('k4')));
+    assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],0);
+    const first=form.locator('[data-ai-suggestion]').first();assert((await first.innerText()).includes('Original wording'));
+    assert(await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).isDisabled());
+    for(const check of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await check.check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();
+    await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const applied=await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`);
+    const draft=await api(admin,'GET',`/api/native-drafts/${applied.result.draft.id}/document`);assert.equal(draft.document.summary.blocking,0);assert.equal(draft.draft.status,'open');
+    await admin.screenshot({path:path.join(output,'assisted-native-review.png')});
+    const approved=await api(admin,'POST',`/api/native-drafts/${draft.draft.id}/approve`,{operation_id:id(),version:draft.version,document_sha256:draft.document_sha256,
+      source_revision_id:draft.draft.revision_id,manifest_sha256:draft.draft.manifest_sha256,source_reviewed:true});
+    facts.assistedRevision=approved.revision.id;
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
+    assert.equal((await state(page)).personal.some(x=>x.id===connection.id),false);
   });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
@@ -176,6 +220,7 @@ async function after(browser){await step('settings and credentials survive recre
   const page=await open(browser,ana),admin=await open(browser,owner);assert.deepEqual((await state(page)).personal,facts.personalSaved);assert.deepEqual((await state(admin)).server,facts.serverSaved);
   assert.deepEqual((await state(admin)).personal,facts.operatorSaved);
   assert.deepEqual((await state(admin)).default,facts.defaultSaved);
+  assert.equal((await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`)).result.draft.approved_revision_id,facts.assistedRevision);
   assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_consents')[0][0],0);
   facts.pendingRequest.operation_id=id();
   facts.pendingPreview=(await api(page,'POST',`/api/recipes/${facts.recipe}/import-ai/preview`,facts.pendingRequest)).id;
@@ -189,6 +234,7 @@ async function restored(browser){await step('restore keeps config and budgets, r
   assert.deepEqual(mine.personal.map(x=>x.id),facts.personalSaved.map(x=>x.id));assert.deepEqual(shared.server.map(x=>x.id),facts.serverSaved.map(x=>x.id));
   assert.deepEqual(shared.personal.map(x=>x.id),facts.operatorSaved.map(x=>x.id));
   assert.deepEqual(shared.default,facts.defaultSaved);assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_consents')[0][0],0);
+  assert.equal((await api(await open(browser,owner),'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`)).result.draft.approved_revision_id,facts.assistedRevision);
   const recorded=(await api(await open(browser,ana),'GET','/api/import-ai/usage')).attempts.find(x=>x.id===facts.unknownAttempt);assert.equal(recorded.recorded_cost,'0.001000');
   for(const [rows,old] of[[mine.personal,facts.personalSaved],[shared.personal,facts.operatorSaved],[shared.server,facts.serverSaved]])for(let i=0;i<rows.length;i++){
     assert.deepEqual(rows[i].config,old[i].config);assert.equal(rows[i].enabled,false);assert.equal(rows[i].key_set,false);assert(rows[i].version>old[i].version);

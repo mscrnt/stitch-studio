@@ -90,7 +90,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
     </fieldset>}
     {run.state === 'review' && <button type="button" className="project-button project-button--main" disabled={busy} data-review-import onClick={()=>void review()}>{t('nativeImportReview')}</button>}
     {branding.features?.ai&&run.extraction_id&&!working&&<button type="button" className="project-button" data-ai-assist onClick={()=>setAssisting(true)}>{t('importAiReviewRequest')}</button>}
-    {assisting&&run.extraction_id&&<ConsentDialog recipe={recipe.id} extraction={run.extraction_id} craft={run.settings.craft} terms={run.settings.terminology} onClose={()=>setAssisting(false)}/>}
+    {assisting&&run.extraction_id&&<ConsentDialog recipe={recipe.id} extraction={run.extraction_id} targetDraft={run.draft_id} craft={run.settings.craft} terms={run.settings.terminology} onClose={()=>setAssisting(false)} onApproved={approved=>{void finish(approved.revision.id);}}/>}
     {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}
     {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}
     {['queued','extracting','reading','review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>stopConversion(recipe.id,operation(`stop:${run.id}`),run))}>{t('nativeImportStop')}</button>}

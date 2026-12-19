@@ -82,7 +82,7 @@ def _view(conn,row):
     elif local_policy.local(conn,config) and values.origin(config['base_url']) not in _policy(conn)['origins']:
         reason='local_origin'
     elif config['billing']=='hosted':
-        if not key_set:
+        if not key_set and config['provider']!='openai_compatible':
             reason='key_missing'
         elif config['input_micro'] is None or config['output_micro'] is None:
             reason='rates_missing'
@@ -94,8 +94,12 @@ def _view(conn,row):
                 reason='currency'
             elif limits['monthly_limit']=='0.000000' or limits['job_limit']=='0.000000':
                 reason='budget_missing'
+    tested=False
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_results'").fetchone():
+        tested=bool(conn.execute("SELECT 1 FROM ai_import_attempts a JOIN ai_import_results r ON r.attempt_id=a.id WHERE a.connection_id=? "
+            "AND a.state='succeeded' AND json_extract(a.snapshot_json,'$.connection_version')=? AND r.expires_at>? LIMIT 1",(row['id'],row['version'],stamp())).fetchone())
     return {'id':row['id'],'scope':row['scope'],'version':row['version'],'enabled':bool(row['enabled']),
-            'config':values.public(config),'key_set':key_set,'needs':reason,'tested':False}
+            'config':values.public(config),'key_set':key_set,'needs':reason,'tested':tested}
 
 
 def read(user:dict=Depends(get_current_user)):

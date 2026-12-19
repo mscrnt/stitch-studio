@@ -106,7 +106,7 @@ export default function ImportAISettings() {
   const card=(item:api.Connection,editable:boolean)=><article key={item.id} className="import-ai-card" data-import-ai-connection={item.id}>
     <h4>{item.config.name}</h4><p>{t(`importAiProvider_${item.config.provider}`)} · {item.config.model||t('importAiNoModel')}</p>
     <p className="import-ai-address">{item.config.base_url}</p>
-    <p>{t(item.needs?`importAiNeeds_${item.needs}`:'importAiSaved')} · {t('importAiUntested')}</p>
+    <p>{t(item.needs?`importAiNeeds_${item.needs}`:'importAiSaved')} · {t(item.tested?'importAiTextConfirmed':'importAiUntested')}</p>
     {item.id===data?.default.connection_id&&<p>{t('importAiDefault')}</p>}
     {editable&&<div className="import-ai-actions"><button className="project-button" type="button" onClick={()=>setEdit({scope:item.scope,item})}><Pencil size={18}/>{t('edit')}</button>
       <button className="project-button" type="button" onClick={()=>{setRemoval(item);removeOp.current=newId();}}><Trash2 size={18}/>{t('remove')}</button>

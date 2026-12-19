@@ -1,0 +1,62 @@
+# Help importing a pattern with AI
+
+Import a PDF, text file or supported pattern page, then open **Native pattern**.
+The original stays available for comparison. AI assistance is optional; ordinary
+reading and manual native review work without it.
+
+When the installation enables `STITCH_AI_ENABLED=true`, **Settings → Import
+assistance** lets you save a private hosted connection, its dated token prices
+and spending limits. An operator can also offer a shared hosted connection and
+choose it as the default. Shared credentials remain private to the server.
+Local LLMs, including shared Ollama connections, are available only to operators
+(active application administrators).
+
+Use an API credential rather than assuming a ChatGPT or Claude web subscription
+includes API access. These settings do not reuse an older integration's key.
+
+| Connection | Usual base URL | Text request |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | Responses API |
+| Claude | `https://api.anthropic.com/v1` | Native Messages API |
+| OpenAI-compatible | The provider's API base, often ending in `/v1` | Chat Completions |
+| Ollama, operators only | Your explicitly approved server origin, normally port 11434 | Native `/api/chat` |
+
+Enter a model that your provider already offers. No model is downloaded or
+started for you. Compatible servers may omit an API key when their service does
+not require one. Compatibility varies: this path needs a text reply in the
+requested JSON shape. An unsupported parameter or incomplete reply ends the
+attempt; it does not try a different endpoint and charge again. A successful
+request confirms the text path for those exact connection settings, not OCR,
+image support or the correctness of every future pattern.
+
+From the native import, choose **Review an AI request**. Pick the connection,
+source language, craft, terminology and page range. Check the exact text,
+destination and funding before agreeing to send. This path sends text only;
+the original PDF and pictures stay on your server. Scanned pages need readable
+text or OCR first. For a larger source, choose smaller page ranges and take their
+suggestions into the same native draft.
+
+Compare each returned suggestion with its original passage. Nothing is selected
+for you. Choose the wording you have checked, then continue to the ordinary
+native review. Your earlier edits remain unless you explicitly choose another
+suggestion for that same passage. Unmentioned passages remain in the draft;
+unsupported or incomplete work is still shown for review. AI cannot approve a
+pattern, replace a project pin or establish that someone made the finished item.
+
+You can close the window while a request runs and find it again in **Usage and
+costs**. A request can be stopped and has a three-minute deadline. The provider
+may still bill work already received, so cancellation is not presented as free.
+Check usage before starting another request after a failure. Reported tokens,
+estimated costs, unknown exposure and amounts checked with the provider stay
+separate. Cache, reasoning and other units that the entered rates cannot price
+remain unknown. Your provider's bill is authoritative.
+
+Suggestions last up to 30 days and keep the exact source snapshot for review.
+Deleting the corresponding draft or pattern removes them. Approved native
+instructions have the normal pattern-version lifecycle. Backups retain those
+private suggestions and native drafts, but remove credentials and pending send
+bodies and never resume a provider request automatically.
+
+The implemented path is tested with invented provider fixtures. Live model
+quality, scanned-pattern OCR and the common-pattern acceptance examples remain
+release work; saving a connection alone does not establish any of those.

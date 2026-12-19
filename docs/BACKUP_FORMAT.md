@@ -6,6 +6,14 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 28 also keeps private AI suggestions, safe provider outcome codes
+and their chosen native-draft targets. Original passages and suggestions remain
+private pattern data. The native draft supplies the source snapshot and blob
+references; removing an extraction does not break a retained suggestion. Results
+expire after 30 days and disappear with the draft, pattern or account. Completed
+native approvals retain their existing lifecycle. Restore starts no provider
+request, even when a previous request was unfinished.
+
 Schema version 27 adds a shared default, expiring private source previews,
 consent retry receipts and separately recorded checked costs. Backup copies omit
 every private preview body; the validator refuses a copy that contains one.

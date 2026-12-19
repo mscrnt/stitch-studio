@@ -308,7 +308,10 @@ still outside this subset and remain unresolved.
 It contains your currently available personal connections and spending limits. A
 member without the operator role does not receive saved local connections. It excludes API keys,
 other people's connections and server-funded configuration. `key_set` only says
-whether a key was present; `tested: false` does not claim connectivity. Rates and
+whether a key was present. `tested` is true only after a recent successful,
+validated text request with that connection version; it says nothing about image
+or OCR support. A changed or restored configuration needs a fresh successful
+request. Rates and
 limits are exact decimal strings with six fractional places; a null rate means
 unknown. Dates record when you entered the rates, not a provider price guarantee.
 This download is a readable export, not a configuration-import endpoint.
@@ -329,6 +332,11 @@ Own receipts may name the corresponding owned source title while it exists.
 The export contains no prompts, source text, generated output, API keys or other
 people's receipts. Operators' funded aggregate views omit private pattern titles
 and job identities. This export is separate from provider billing statements.
+
+Chosen AI wording and uncertainty notes enter the ordinary native draft and its
+downloads, with the original words preserved beside corrections. Approved native
+exports use the same review and source-accounting contract as manual changes.
+Unchosen suggestions are private retained results, not approved pattern content.
 
 ## Your product suggestions
 

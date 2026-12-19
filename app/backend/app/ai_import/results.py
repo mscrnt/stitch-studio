@@ -1,0 +1,114 @@
+"""Private, source-linked model suggestions; chosen wording enters ordinary native review."""
+import json
+import uuid
+
+from fastapi import Body,Depends
+
+from app.ai_import import accounting as ledger,consent,proposals,usage
+from app.auth.service import get_current_user
+from app.core.database import database
+from app.core.errors import fail
+from app.native import crochet_spaces,document,service as native
+from app.projects import revisions
+from app.projects.service import _fields,_identifier,_integer
+from app.sharing import access
+
+
+def publish(conn,attempt_id,reply):
+    """Caller holds SOURCE_LOCK and a write transaction; a late/cancelled reply keeps no content."""
+    attempt=conn.execute('SELECT * FROM ai_import_attempts WHERE id=?',(attempt_id,)).fetchone()
+    if attempt is None or attempt['state']!='sending' or attempt['user_id'] is None:return False
+    user={'id':attempt['user_id']}
+    body=conn.execute('SELECT * FROM ai_import_consents WHERE attempt_id=?',(attempt_id,)).fetchone()
+    if body is None:return False
+    kept,source,snapshot=consent._kept(conn,user,body['id'])
+    units=json.loads(kept['payload_json'])['input']['units']
+    proposals.validate(reply,units)
+    if conn.execute("SELECT COUNT(*) FROM native_drafts WHERE owner_id=? AND status IN ('queued','running')",(user['id'],)).fetchone()[0]>=native.MOST_OPEN_EACH:
+        fail(429,'native_busy','Other drafts are still being read')
+    if conn.execute('SELECT COUNT(*) FROM native_drafts d WHERE owner_id=? AND '+native.KEPT,(user['id'],revisions.now())).fetchone()[0]>=native.MOST_KEPT_EACH:
+        fail(429,'too_many_drafts','Please remove an older draft before making another')
+    choices=json.loads(kept['payload_json'])['input']['settings']
+    # The original remains in its language. Only individually chosen rewrites are interpreted as English instructions.
+    saved={'settings':{'craft':choices['craft'],'language':'en','terminology':choices['terminology']},
+           'identity':consent.extraction.manifest.identity(dict(source)),'info':native._info(conn,source),'profile':crochet_spaces.PROFILE}
+    draft_id=str(uuid.uuid4());stamp=revisions.now();until=native._after()
+    conn.execute("INSERT INTO native_drafts (id,owner_id,recipe_id,revision_id,asset_id,extraction_id,manifest_sha256,manifest_size,"
+                 "file_sha256,file_size,media_type,kind,settings_json,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'queued',?,?)",
+                 (draft_id,user['id'],source['recipe_id'],source['revision_id'],source['asset_id'],source['id'],source['result_sha256'],source['result_size'],
+                  source['source_sha256'],source['source_size'],source['media_type'],source['kind'],json.dumps(saved,ensure_ascii=False,sort_keys=True),stamp,stamp))
+    conn.execute('INSERT INTO ai_import_results VALUES (?,?,?,?,?,?,?,?)',
+                 (attempt_id,user['id'],source['recipe_id'],draft_id,ledger.encode(units),ledger.encode(reply),stamp,until))
+    return True
+
+
+def _row(conn,user,attempt_id):
+    access.member_now(conn,user)
+    row=conn.execute('SELECT * FROM ai_import_results WHERE attempt_id=? AND owner_id=? AND expires_at>?',(attempt_id,user['id'],ledger.stamp())).fetchone()
+    if row is None:fail(404,'ai_result_gone','These suggestions are no longer available')
+    native._draft(conn,user,row['native_draft_id'])
+    return row
+
+
+def one(attempt_id:str,user:dict=Depends(get_current_user)):
+    with database() as conn:
+        access.member_now(conn,user)
+        try:attempt=ledger._attempt(conn,user['id'],attempt_id)
+        except ledger.Refused:fail(404,'ai_attempt_unknown','This request is not available')
+        answer={'attempt':usage._row_view(conn,attempt,own=True),'result':None}
+        row=conn.execute('SELECT * FROM ai_import_results WHERE attempt_id=? AND owner_id=? AND expires_at>?',(attempt_id,user['id'],ledger.stamp())).fetchone()
+        if row:
+            target=conn.execute('SELECT native_draft_id FROM ai_import_result_targets WHERE attempt_id=?',(attempt_id,)).fetchone()
+            draft=native._draft(conn,user,target[0] if target else row['native_draft_id'])
+            originals={u['target']:u for u in json.loads(row['units_json'])}
+            recipe=conn.execute('SELECT id,title FROM recipes WHERE id=?',(row['recipe_id'],)).fetchone()
+            answer['result']={'draft':native._view(draft),'recipe':dict(recipe),'source_units':len(originals),
+                              'entries':[{**item,'original':originals[item['target']]['text'],'page':originals[item['target']]['page']} for item in json.loads(row['proposal_json'])['entries']]}
+        return answer
+
+
+def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)):
+    _fields(data,{'operation_id','base_version','base_sha256','selected','confirm','draft_id'})
+    operation=_identifier(data.get('operation_id'),'operation_id');version=_integer(data.get('base_version'),'base_version',1,2**53)
+    chosen=data.get('selected')
+    if data.get('confirm') is not True or not isinstance(chosen,list) or not 1<=len(chosen)<=proposals.MOST_ENTRIES or not all(isinstance(x,str) for x in chosen) or len(set(chosen))!=len(chosen):
+        fail(400,'ai_result_selection','Choose the suggestions you have checked')
+    with database(write=True) as conn:
+        row=dict(_row(conn,user,attempt_id));proposal=json.loads(row['proposal_json']);units={u['target']:u for u in json.loads(row['units_json'])}
+        bound=conn.execute('SELECT native_draft_id FROM ai_import_result_targets WHERE attempt_id=?',(attempt_id,)).fetchone()
+        target=data.get('draft_id',bound[0] if bound else row['native_draft_id'])
+        target=_identifier(target,'draft_id')
+        origin=native._draft(conn,user,row['native_draft_id']);destination=native._draft(conn,user,target)
+        if bound and target!=bound[0]:fail(409,'ai_result_target','These suggestions already belong to another draft')
+        if any(origin[key]!=destination[key] for key in ('recipe_id','revision_id','manifest_sha256','file_sha256','settings_json')):
+            fail(409,'ai_result_target','Choose a draft of this exact source and settings')
+        conn.execute('INSERT OR IGNORE INTO ai_import_result_targets VALUES (?,?)',(attempt_id,target))
+    found={entry['target']:entry for entry in proposal['entries']}
+    if any(target not in found for target in chosen):fail(400,'ai_result_selection','Choose suggestions from this request')
+    old=json.loads(native.read_document(target,version,user).body)
+    if old['document_sha256']!=data.get('base_sha256'):fail(409,'draft_changed','This draft changed. Open it again before choosing suggestions')
+    review=old['document']['review']
+    for unit_target in chosen:
+        item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
+        note=('AI suggestion accepted. '+('Uncertainty: '+item['uncertainty']+'. ' if item['uncertainty'] else '')+item['explanation'])[:500]
+        if item['action']=='rewrite':
+            review['corrections']=[x for x in review['corrections'] if x['target']!=unit_target]
+            review['corrections'].append({'id':ident,'target':unit_target,'target_sha256':item['target_sha256'],'text':item['text'],
+                                          'reason':note})
+        else:
+            node=f"prose:{source['region']}:{source['start']}"
+            review['classifications']=[x for x in review['classifications'] if x['target']!=node]
+            review['classifications'].append({'id':ident,'target':node,'target_sha256':item['target_sha256'],'as':'prose','reason':None,'note':note})
+    native_operation=str(uuid.uuid5(uuid.NAMESPACE_URL,'stitch-ai-apply:'+operation))
+    answer=native.save(target,{'operation_id':native_operation,'base_version':version,'base_sha256':data['base_sha256'],'review':review},user)
+    return {'draft':answer}
+
+
+def cancel(attempt_id:str,user:dict=Depends(get_current_user)):
+    with database(write=True) as conn:
+        access.member_now(conn,user)
+        try:
+            row=ledger.cancel(conn,user['id'],attempt_id)
+        except ledger.Refused:fail(404,'ai_attempt_unknown','This request is not available')
+        conn.execute('DELETE FROM ai_import_consents WHERE attempt_id=?',(attempt_id,))
+        return usage._row_view(conn,row,own=True)

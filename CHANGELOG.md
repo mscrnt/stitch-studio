@@ -2,6 +2,23 @@
 
 ## Import assistance settings (development)
 
+Import assistance can now make a consented text request through OpenAI Responses,
+native Claude Messages, an OpenAI-compatible chat endpoint or operator-only
+Ollama. Each suggestion stays beside the exact source passage. Choose wording
+to take into the native draft, then use the ordinary review and approval flow.
+Requests for different page ranges can improve the same draft without replacing
+earlier human edits. Nothing is approved or applied to an existing project for you.
+
+Requests have a hard deadline and can be stopped. Invalid or cut-off replies
+publish no suggestions; reported usage is still accounted for. Unknown or
+unpriced usage stays unknown. There is no automatic retry, model download or
+remote fallback. Custom compatible endpoints may omit an API key. A successful
+text request confirms only that path with those exact settings, not OCR or vision.
+
+Controlled provider fixtures verify the request-to-native-review path. Live
+provider credentials and common-pattern import quality still need acceptance;
+this does not yet claim general scanned-pattern or chart understanding.
+
 Local LLMs are reserved for server operators. Regular members can set up hosted
 providers, while local personal and shared connections are hidden and refused.
 This also applies to older recognition routes and queued local attempts after
@@ -27,9 +44,8 @@ checked with the provider. Personal records stay private; operators see funded
 totals without other people's pattern titles or source text. Checked amounts and
 retry receipts survive restore; private request bodies do not.
 
-Provider execution and native proposal integration remain in progress. The new
-preview can be used now, but Send stays unavailable until an executor is installed.
-No common-pattern conversion or model connectivity is claimed by these controls.
+Provider execution is now connected to reviewed native suggestions as described
+above. No common-pattern conversion quality is claimed by the controls alone.
 
 ## Native import flow (development)
 

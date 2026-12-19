@@ -261,6 +261,14 @@ def main():
         parser.error("--next belongs to the version suite")
 
     def use(image):
+        if options.suite=='ai-controls':
+            provider={'image':image,'entrypoint':['python','-B','/provider.py'],'read_only':True,
+                      'volumes':[f"{(ROOT / 'app/backend/tests/import_ai_fixture.py').as_posix()}:/provider.py:ro"],
+                      'networks':{'provider':{'aliases':['ai-fixture.test']}},
+                      'healthcheck':{'test':['CMD','python','-c',"import socket; socket.create_connection(('127.0.0.1',8081),2)"],'interval':'1s'}}
+            app={'image':image,'environment':{'STITCH_AI_ENABLED':'true'},'networks':['default','provider'],'depends_on':{'provider':{'condition':'service_healthy'}}}
+            (work/'image.yml').write_text(json.dumps({'services':{'app':app,'provider':provider},'networks':{'provider':{'internal':True}}}),encoding='utf-8')
+            return
         extra = "    environment:\n      STITCH_AI_ENABLED: 'true'\n" if options.suite == "ai-controls" else ""
         (work / "image.yml").write_text(f"services:\n  app:\n    image: {image}\n{extra}", encoding="utf-8")
 

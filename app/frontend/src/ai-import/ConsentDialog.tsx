@@ -6,10 +6,12 @@ import { Field,FormDialog } from '../stash/parts.tsx';
 import { loadExtraction } from '../library/extraction.ts';
 import { errorText } from './errors.ts';
 import { money } from './UsagePanel.tsx';
+import SuggestionDialog from './SuggestionDialog.tsx';
+import type {Approved} from '../library/native.ts';
 import * as api from './api.ts';
 import './import-ai.css';
 
-export default function ConsentDialog({recipe,extraction,craft='',terms='unknown',onClose}:{recipe:string;extraction:string;craft?:string;terms?:string;onClose:()=>void}){
+export default function ConsentDialog({recipe,extraction,craft='',terms='unknown',onClose,onApproved,targetDraft}:{recipe:string;extraction:string;craft?:string;terms?:string;onClose:()=>void;onApproved?:(approved:Approved)=>void;targetDraft?:string|null}){
   const {t,visit,language:uiLanguage}=useApp();const [settings,setSettings]=useState<api.Settings|null>(null),[connection,setConnection]=useState('');
   const [chosenCraft,setCraft]=useState(craft==='auto'?'':craft),[language,setLanguage]=useState('en'),[terminology,setTerms]=useState(terms);
   const [first,setFirst]=useState('1'),[last,setLast]=useState('1'),[pages,setPages]=useState(0);
@@ -34,6 +36,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const valid=Boolean(connection&&chosenCraft&&Number.isInteger(Number(first))&&Number.isInteger(Number(last))&&Number(first)>=1&&Number(last)>=Number(first)&&Number(last)<=pages);
   const offered=settings?[...settings.personal,...settings.server]:[];
+  if(receipt)return <SuggestionDialog attempt={receipt.id} onClose={onClose} onApproved={onApproved} targetDraft={targetDraft}/>;
   return <FormDialog t={t} title={t('importAiReviewRequest')} action={receipt?undefined:t(value?'importAiSend':'importAiPreview')} busy={busy} error={error} wide onClose={onClose}
     onSubmit={receipt?undefined:()=>void(value?submit():start())} disabled={value?!accepted||value.stale||!value.execution_ready:!valid}>
     <div className="import-ai-content">

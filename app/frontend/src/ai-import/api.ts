@@ -26,7 +26,7 @@ export interface Attempt {
   id:string;job_id?:string;source_title?:string|null;scope:'personal'|'server';billing:'hosted'|'local';currency:string;period:string;provider:Config['provider'];model:string;
   state:string;cost_state:string;quoted_cost:string;estimated_cost:string|null;recorded_cost:string|null;exposure:string;
   input_rate:string|null;output_rate:string|null;rate_date:string|null;created_at:string;started_at:string|null;finished_at:string|null;expected:string;
-  usage:{input_tokens:number|null;output_tokens:number|null;unpriced_units:Record<string,number>}|null;
+  usage:{input_tokens:number|null;output_tokens:number|null;unpriced_units:Record<string,number>}|null;failure_code?:string|null;result_available?:boolean;
 }
 export interface UsageGroup {currency:string;billing:'hosted'|'local';provider:Config['provider'];model:string;attempts:number;estimated:string;recorded:string;held:string;unknown_exposure:string;unknown_count:number}
 export interface UsageReport {period:string;groups:UsageGroup[];groups_limited:boolean;attempts:Attempt[];next:string|null}
@@ -47,3 +47,10 @@ export const preview=(recipe:string,extraction_id:string,connection_id:string,ch
   request<ConsentPreview>('POST',`/recipes/${encodeURIComponent(recipe)}/import-ai/preview`,{operation_id,extraction_id,connection_id,...choices});
 export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
 export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);
+
+export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep_prose';text:string;original:string;page:number;explanation:string;uncertainty:string|null}
+export interface AttemptResult {attempt:Attempt;result:{draft:import('../library/native.ts').Draft;recipe:{id:string;title:string};source_units:number;entries:Suggestion[]}|null}
+export const attemptResult=(id:string)=>request<AttemptResult>('GET',`/import-ai/attempts/${encodeURIComponent(id)}`);
+export const cancelAttempt=(id:string)=>request<Attempt>('POST',`/import-ai/attempts/${encodeURIComponent(id)}/cancel`);
+export const applySuggestions=(id:string,base:import('../library/native.ts').DocumentAnswer,selected:string[],operation_id:string)=>
+  request<{draft:import('../library/native.ts').Draft}>('POST',`/import-ai/attempts/${encodeURIComponent(id)}/apply`,{operation_id,draft_id:base.draft.id,base_version:base.version,base_sha256:base.document_sha256,selected,confirm:true},150000);
