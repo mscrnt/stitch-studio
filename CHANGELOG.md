@@ -2,6 +2,11 @@
 
 ## Import assistance settings (development)
 
+Repeated PDF page headers, footers and matching page numbers are omitted from
+AI requests by default. The preview shows what was left out, while keeping the
+original source. Recognized instructions and pattern facts stay in context;
+you can include page labels when you need them.
+
 Import requests now work in small passage batches, including within a dense
 single page. Each preview shows its range and remaining passages, and the next
 batch needs fresh consent. Earlier choices stay in the same native draft.

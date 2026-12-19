@@ -11,6 +11,18 @@ from app.ai_import import proposals,providers
 
 
 class Protocol(unittest.TestCase):
+    def test_page_furniture_never_removes_unmarked_body_or_detected_work(self):
+        from app.ai_import import page_furniture
+        cases=[('header_candidate','Invented Studio',False),('footer_candidate','More at example.test',False),
+               ('page_number_candidate','Page 3 / 8',False),('page_number_candidate','24',True),
+               ('footer_candidate','Repeat row 2 until the piece fits.',True),('header_candidate','Row 3: k4.',True),
+               ('header_candidate','Gauge: 20 sts per 10 cm.',True),('body','Page 3 / 8',True),('margin','3',True),
+               ('header_candidate','SLEEVES',True),('footer_candidate','32 (36, 40) cm',True)]
+        regions=[{'id':str(i),'page':3,'kind':kind,'text':text} for i,(kind,text,_) in enumerate(cases)]
+        original=__import__('copy').deepcopy(regions);kept,count=page_furniture.select(regions)
+        self.assertEqual([r['id'] for r in kept],[str(i) for i,(_,_,keep) in enumerate(cases) if keep]);self.assertEqual(count,3)
+        self.assertEqual(regions,original)
+
     def test_prompt_example_is_readable_as_native_instructions_for_each_size(self):
         from test_native import derived
         from app.native import document

@@ -41,7 +41,14 @@ From the native import, choose **Review an AI request**. Pick the connection,
 source language, craft, terminology and page range. Check the exact text,
 destination and funding before agreeing to send. This path sends text only;
 the original PDF and pictures stay on your server. Scanned pages need readable
-text or OCR first. Requests work on up to 12 passages by default (you can choose
+text or OCR first.
+
+Repeated PDF headers and footers and matching page numbers are left out of the
+model request by default. The preview shows how many were omitted. Recognized
+instruction lines, labelled pattern facts and ordinary body text are kept. Your source is
+unchanged; choose **Include page headers and footers** if you need that context.
+
+Requests work on up to 12 passages by default (you can choose
 1–32), with the selected pages supplied as context. The preview shows the exact
 passage range and total. After using or clearing your choices, **Preview next
 part** prepares the next batch; it still needs your consent before sending.

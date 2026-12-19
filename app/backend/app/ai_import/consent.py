@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Body, Depends, HTTPException
 
-from app.ai_import import accounting as ledger, execution, policy, proposals, requests, settings, usage
+from app.ai_import import accounting as ledger, execution, page_furniture, policy, proposals, requests, settings, usage
 from app.auth.service import get_current_user
 from app.core import visibility
 from app.core.database import database
@@ -58,6 +58,7 @@ def _view(conn,user,row,source,snapshot):
     return {'id':row['id'],'consent_sha256':row['consent_sha256'],'expires_at':row['expires_at'],'funding':snapshot['scope'],
             'source':{'recipe_id':row['recipe_id'],'extraction_id':row['extraction_id'],'revision':source['revision_number'],'filename':source['filename'],
                       'pages':payload['input']['scope']['pages'],'total_pages':source['page_count'],'needs_ocr_pages':source['needs_ocr_pages'],
+                      'omitted_page_furniture':payload['input']['scope'].get('omitted_page_furniture',0),
                       'passages':payload['input']['scope'].get('passages',{'first':1,'last':len(payload['input']['units']),'total':len(payload['input']['units'])})},
             'destination':{**{k:cfg[k] for k in ('provider','base_url','model','billing','currency','rate_date','output_limit')},
                            'response_mode':cfg.get('response_mode','prompt')},
@@ -67,13 +68,15 @@ def _view(conn,user,row,source,snapshot):
 
 
 def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)):
-    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count'})
+    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count','include_page_furniture'})
     operation=_identifier(data.get('operation_id'),'operation_id')
     extraction_id=_identifier(data.get('extraction_id'),'extraction_id');connection_id=_identifier(data.get('connection_id'),'connection_id')
     chosen={'craft':data.get('craft'),'language':data.get('language'),'terminology':data.get('terminology')}
     if chosen['craft'] not in ('knitting','crochet') or chosen['language'] not in ('en','de','fr','es','hu','no') or chosen['terminology'] not in ('unknown','us','uk'):
         fail(400,'ai_consent_choices','Choose a craft, language and terminology')
     pages=data.get('pages')
+    if type(data.get('include_page_furniture',False)) is not bool:
+        fail(400,'ai_consent_choices','Choose whether to include the page labels')
     if pages is not None and (not isinstance(pages,list) or not 1<=len(pages)<=500 or any(type(n) is not int or not 1<=n<=500 for n in pages) or len(set(pages))!=len(pages)):
         fail(400,'ai_consent_choices','Choose the pages to include')
     expire()
@@ -100,13 +103,16 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         regions.extend({'page':number,'id':key,'kind':lookup[key]['kind'],'text':lookup[key]['text'],'sha256':lookup[key]['sha256']} for key in page['proposed_order'])
     if not any(r['text'].strip() for r in regions):
         fail(409,'ai_text_missing','These pages need readable text or OCR first')
+    regions,omitted=(regions,0) if data.get('include_page_furniture',False) else page_furniture.select(regions)
+    if not any(r['text'].strip() for r in regions):
+        fail(409,'ai_instruction_text_missing','Choose a page with pattern text after leaving out its page labels')
     all_units=proposals.units(regions)
     if len(regions)>2000 or len(all_units)>2000:
         fail(413,'ai_consent_large','Choose fewer pages for this request')
     try:units,passages=proposals.batch(all_units,data.get('first_passage',1),data.get('passage_count',proposals.DEFAULT_PASSAGES))
     except proposals.Invalid:fail(400,'ai_consent_choices','Choose a passage in these pages and up to 32 passages to read')
     payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,
-             'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages},'regions':regions,
+             'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages,'omitted_page_furniture':omitted},'regions':regions,
              'units':units}}
     with database(write=True) as conn:
         access.member_now(conn,user);visibility.require_confirmed(conn,[recipe_id],user)

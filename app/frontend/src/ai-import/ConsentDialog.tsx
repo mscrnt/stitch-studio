@@ -16,6 +16,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const [chosenCraft,setCraft]=useState(craft==='auto'?'':craft),[language,setLanguage]=useState('en'),[terminology,setTerms]=useState(terms);
   const [first,setFirst]=useState('1'),[last,setLast]=useState('1'),[pages,setPages]=useState(0);
   const [firstPassage,setFirstPassage]=useState('1'),[passageCount,setPassageCount]=useState('12');
+  const [includeLabels,setIncludeLabels]=useState(false);
   const [value,setValue]=useState<api.ConsentPreview|null>(null),[accepted,setAccepted]=useState(false),[receipt,setReceipt]=useState<api.Attempt|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const operation=useRef(newId()),approval=useRef(newId());
   const body=useRef<string|null>(null),sent=useRef(false);
@@ -29,7 +30,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const change=()=>{operation.current=newId();setError('');};
   const start=async()=>{setBusy(true);setError('');try{
     const scope=Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
-    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount)},operation.current);
+    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels},operation.current);
     if(isCurrent(visit)){setValue(result);body.current=result.id;setAccepted(false);approval.current=newId();}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const submit=async()=>{if(!value||!accepted||!value.execution_ready)return;setBusy(true);setError('');try{
@@ -51,6 +52,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
       <p>{t(value.funding==='server'?'importAiFundedUsage':'importAiPersonalFunding')}</p>
       <p>{t('importAiSource')}: {value.source.filename} · {t('importAiVersion')}: {value.source.revision} · {value.source.pages.join(', ')}</p>
       <p data-ai-passage-range>{t('importAiPassages')}: {value.source.passages.first}–{value.source.passages.last} / {value.source.passages.total}</p><p>{t('importAiBatchHint')}</p>
+      {value.source.omitted_page_furniture>0&&<p>{t('importAiPageLabelsOmitted').replace('{count}',String(value.source.omitted_page_furniture))}</p>}
       <p>{t('importAiTextOnly')}</p>
       {value.source.needs_ocr_pages>0&&<p>{t('importAiOcrMissing')}</p>}
       <p>{value.quoted_cost===null?t('importAiLocalCost'):`${t('importAiReserved')}: ${money(value.destination.currency,value.quoted_cost)}`}</p>
@@ -76,6 +78,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
         <Field label={t('importAiPassageCount')}><input name="ai-passage-count" type="number" min={1} max={32} value={passageCount} onChange={e=>{setPassageCount(e.target.value);change();}}/></Field>
       </div><p>{t('importAiTextOnly')}</p>
       <p>{t('importAiBatchHint')}</p>
+      <label className="import-ai-check"><input name="ai-page-labels" type="checkbox" checked={includeLabels} onChange={e=>{setIncludeLabels(e.target.checked);setFirstPassage('1');change();}}/>{t('importAiIncludePageLabels')}</label>
     </>:<p>{t('loading')}</p>}
     </div>
   </FormDialog>;

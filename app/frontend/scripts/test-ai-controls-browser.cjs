@@ -127,6 +127,9 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const versions=query(container,'SELECT COUNT(*) FROM pattern_revisions WHERE recipe_id=?',facts.recipe)[0][0];
     await pattern(page,facts.recipe);await page.locator('[data-ai-assist]').click();const form=box(page);
     await poll(async()=>await form.locator('[name=ai-connection]').inputValue()===facts.server);
+    assert.equal(await form.locator('[name=ai-page-labels]').isChecked(),false);
+    await form.locator('[name=ai-first-passage]').fill('2');await form.locator('[name=ai-page-labels]').check();
+    assert.equal(await form.locator('[name=ai-first-passage]').inputValue(),'1');await form.locator('[name=ai-page-labels]').uncheck();
     await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-text]').waitFor();
     assert((await form.locator('[data-ai-request-text]').innerText()).includes('Cast on 4 sts.'));
     assert((await form.innerText()).includes('https://provider.example.test/v1'));assert((await form.innerText()).includes('Server-funded usage'));

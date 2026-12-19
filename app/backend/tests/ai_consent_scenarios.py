@@ -55,6 +55,36 @@ class Consent(Household):
         body={'operation_id':new_id(),'consent_sha256':preview['consent_sha256'],'confirm':True,**changes}
         return self.ana.post('/api/import-ai/consents/'+preview['id']+'/confirm',json=body),body
 
+    def test_repeated_pdf_furniture_is_not_in_context_or_claim_and_source_is_kept(self):
+        import extraction_fixtures as fx
+        def page(c,number,total):
+            c.setFont('Helvetica',8);c.drawString(60,fx.HEIGHT-28,'Invented Page Header')
+            c.drawString(60,35,'Repeated invented footer');c.drawString(280,18,str(number))
+            if number<3:
+                c.drawString(60,55,'Repeat row 1 once.')
+                c.setFont('Helvetica',11);c.drawString(60,fx.HEIGHT-150,f'Row {number}: k4 (4 sts).')
+        self.pattern_id=self.pattern(('furniture.pdf',fx.pdf(page,page,page),'application/pdf'),client=self.ana)
+        self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/revisions'))
+        revision=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(f for f in revision['files'] if f['kind']=='pdf')
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={'operation_id':new_id(),'revision_id':revision['id'],'asset_id':asset['asset_id']}))['id']
+        for _ in range(300):
+            if self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete':break
+            time.sleep(.025)
+        else:self.fail('Invented PDF extraction did not finish')
+        original=self.ana.get('/api/extractions/'+self.extraction+'/manifest').content
+        shown=self.ok(self.preview()[0])
+        body=json.dumps(shown['payload']);self.assertNotIn('Invented Page Header',body);self.assertNotIn('Repeated invented footer',body)
+        self.assertEqual(shown['source']['omitted_page_furniture'],9)
+        self.assertIn('Repeat row 1 once.',body);self.assertIn('Row 2:',body)
+        pending=self.ok(self.approve(shown)[0]);claimed=consent.claim(pending['id'])
+        self.assertEqual(claimed['payload'],shown['payload'])
+        consent.finish(pending['id'],'succeeded',{'input_tokens':20,'output_tokens':3,'unpriced_units':{}})
+        included=self.ok(self.preview(include_page_furniture=True)[0]);self.assertEqual(included['source']['omitted_page_furniture'],0)
+        self.assertIn('Invented Page Header',json.dumps(included['payload']))
+        self.assertEqual(self.ana.get('/api/extractions/'+self.extraction+'/manifest').content,original)
+        self.refused(self.preview(pages=[3])[0],409,'ai_instruction_text_missing')
+
     def test_exact_preview_single_use_claim_and_private_history(self):
         self.connection=self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),
             'version':self.connection['version'],'config':{**self.connection['config'],'enabled':True,'response_mode':'json_schema'}}))
