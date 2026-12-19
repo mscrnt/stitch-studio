@@ -1761,3 +1761,47 @@ requests use the latest profile; retained requests without a parser field keep
 the previous `community-en/2` behavior. Applying still requires identical source
 and settings, preserves prior edits, and never approves or changes project pins.
 No migration, new record field, model download or provider retry is introduced.
+
+## ADR-044 — Give compatible import models a bounded native-library tool
+
+Status: adopted for ST-102 guided import (2026-12-19).
+
+Live Qwen4 checks showed that a successful JSON reply could still make a passage
+less readable, and that fetching a guide through additional model turns added
+latency without improving the source contract. An optional `native_tools` reply
+mode therefore attaches the current draft's actual parser examples as a resource
+and requests one `plan_native_import` function call. It is explicitly selected
+for a compatible Chat Completions endpoint; no model name enables it implicitly.
+Other reply modes and provider dialects retain their previous wire contracts.
+
+The closed `stitch-native-plan/1` input has one slot per displayed source target,
+containing either null or an operation with wording/chain evidence, explanation
+and uncertainty. Builder-specific shapes prevent irrelevant arguments; fixed
+slots prevent competing choices for the same passage. Duplicate JSON keys are
+refused before decoding the typed plan. The function declares `strict: true`
+as described in the [vLLM tool-calling contract](https://docs.vllm.ai/en/stable/features/tool_calling/):
+newer vLLM versions do not necessarily constrain argument fields for a named tool
+unless strictness is explicit. The host still validates every field and target.
+
+Two conservative builders produce canonical wording: a beginning-chain join
+requires an exact source quote and matching count, and a same/next-space group
+is rebuilt from its original stitch operands, preserving intervening chains and
+paired stitch names. An each-space group is refused by that builder. Other
+rewrites must parse in the pinned grammar; unsupported wording becomes an exact
+keep with a limitation, never an exclusion or a prose bypass. None of these
+checks proves that an arbitrary model rewrite is semantically or physically
+correct. Suggestions still need the person's choice and ordinary native review.
+
+This is an internal, read-only tool adapter, not an MCP server or a tool with
+access to other accounts, files or network destinations. The limited provider
+child executes it after the single billed reply; no additional model call is
+made to execute a builder or copy its result. Existing attempt receipts, token
+limits, consent, cancellation and result retention remain authoritative.
+
+Compatible connections may also explicitly request thinking on or off through
+`chat_template_kwargs.enable_thinking`, or retain the provider default. This is
+a declared server capability, not a universal OpenAI parameter. The setting and
+reply mode are included in the displayed destination and accounting snapshot;
+changing them invalidates old consent. Unsupported requests are refused without
+fallback. Raw reasoning is not stored as a suggestion. No migration, bundled
+model, automatic server reconfiguration or change to approved revisions occurs.

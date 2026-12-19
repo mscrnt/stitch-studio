@@ -42,14 +42,20 @@ function ConnectionForm({ item, scope, allowLocal, onClose, onSaved }: { item?: 
       <Field label={t('importAiField_name')}><input name="name" autoFocus maxLength={80} value={cfg.name} onChange={e=>set('name',e.target.value)}/></Field>
       <Field label={t('importAiField_provider')}><select name="provider" value={cfg.provider} onChange={e=>{
         const provider=e.target.value as api.Config['provider'];setCfg(now=>({...now,provider,billing:provider==='ollama'?'local':'hosted',
-          ...(provider==='anthropic'&&now.response_mode==='json_schema'?{response_mode:'prompt' as const}:{}),
+          ...((provider==='anthropic'||(provider!=='openai_compatible'&&now.response_mode==='native_tools'))?{response_mode:'prompt' as const}:{}),
+          ...(provider!=='openai_compatible'?{thinking:'default' as const}:{}),
           ...(provider==='ollama'?{input_rate:null,output_rate:null,rate_date:null}:{})}));operation.current=newId();
       }}>{(['openai_compatible','openai','anthropic',...(allowLocal?['ollama'] as const:[])] as const).map(provider=><option key={provider} value={provider}>{t(`importAiProvider_${provider}`)}</option>)}</select></Field>
       <Field label={t('importAiField_base_url')} hint={t('importAiAddressHint')}><input name="base_url" autoComplete="off" maxLength={2048} value={cfg.base_url} onChange={e=>set('base_url',e.target.value)}/></Field>
       <Field label={t('importAiField_model')} hint={t('importAiModelHint')}><input name="model" autoComplete="off" maxLength={200} value={cfg.model} onChange={e=>set('model',e.target.value)}/></Field>
-      {cfg.provider!=='anthropic'&&<Field label={t('importAiField_response_mode')} hint={t('importAiResponseHint')}>
+      {cfg.provider!=='anthropic'&&<Field label={t('importAiField_response_mode')} hint={t(cfg.response_mode==='native_tools'?'importAiNativeHint':'importAiResponseHint')}>
         <select name="response_mode" value={cfg.response_mode??'prompt'} onChange={e=>set('response_mode',e.target.value)}>
           <option value="prompt">{t('importAiResponsePrompt')}</option><option value="json_schema">{t('importAiResponseSchema')}</option>
+          {cfg.provider==='openai_compatible'&&<option value="native_tools">{t('importAiResponseNative')}</option>}
+        </select></Field>}
+      {cfg.provider==='openai_compatible'&&<Field label={t('importAiField_thinking')} hint={t('importAiThinkingHint')}>
+        <select name="thinking" value={cfg.thinking??'default'} onChange={e=>set('thinking',e.target.value)}>
+          {(['default','on','off'] as const).map(value=><option key={value} value={value}>{t(`importAiThinking_${value}`)}</option>)}
         </select></Field>}
       {allowLocal&&<Field label={t('importAiField_billing')}><select name="billing" value={cfg.billing} onChange={e=>set('billing',e.target.value)} disabled={cfg.provider!=='openai_compatible'}>
         <option value="hosted">{t('importAiHosted')}</option><option value="local">{t('importAiLocal')}</option></select></Field>}

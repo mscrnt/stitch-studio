@@ -5,7 +5,8 @@ export interface Config {
   name: string; provider: 'openai'|'anthropic'|'openai_compatible'|'ollama'; base_url: string; model: string;
   billing: 'hosted'|'local'; currency: string; input_rate: string|null; output_rate: string|null;
   rate_date: string|null; output_limit: number; monthly_limit?: string; member_limit?: string; job_limit?: string;
-  response_mode?: 'prompt'|'json_schema';
+  response_mode?: 'prompt'|'json_schema'|'native_tools';
+  thinking?: 'default'|'on'|'off';
 }
 export interface Connection { id: string; scope: 'personal'|'server'; version: number; enabled: boolean; config: Config; key_set: boolean; needs: string|null; tested: boolean }
 export interface Limits { currency: string; monthly_limit: string; job_limit: string; version: number }
@@ -41,7 +42,7 @@ export interface Passages {first:number;last:number;total:number}
 export interface ConsentPreview {
   id:string;consent_sha256:string;expires_at:string;funding:'personal'|'server';quoted_cost:string|null;stale:boolean;execution_ready:boolean;attempt:Attempt|null;
   source:{recipe_id:string;extraction_id:string;revision:number;filename:string;pages:number[];total_pages:number;needs_ocr_pages:number;passages:Passages;omitted_page_furniture:number};
-  destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'|'response_mode'>;
+  destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'|'response_mode'|'thinking'>;
   rates:{input:string|null;output:string|null};
   payload:{system:string;input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
 }

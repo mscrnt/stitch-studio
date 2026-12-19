@@ -11,6 +11,78 @@ from app.ai_import import proposals,providers
 
 
 class Protocol(unittest.TestCase):
+    def test_native_tool_plan_builds_joins_and_groups_without_losing_source_operands(self):
+        from app.ai_import import native_tools
+        def payload(text):
+            units=proposals.units([{'id':'p1r1','page':1,'text':text}],craft='crochet',profile='community-en/3')
+            return native_tools.prepare({'system':'unused','input':{'parser_profile':'community-en/3',
+                'settings':{'craft':'crochet','terminology':'us','language':'en'},'units':units}})
+        def reply(p,**changes):
+            unit=p['input']['units'][0]
+            step={'operation':'join','source_quote':'the top of the initial ch-2','chains':2,
+                  'text':None,'explanation':'Keep the beginning-chain destination.','uncertainty':None,**changes}
+            target=step.pop('target',unit['target'])
+            args=json.dumps({'format':'stitch-native-plan/1','entries':{target:step}})
+            return {'choices':[{'finish_reason':'tool_calls','message':{'content':None,'tool_calls':[{'type':'function',
+                'function':{'name':native_tools.NAME,'arguments':args}}]}}]}
+        p=payload('Round 1: 5 hdc in ring, Close this round with a slip stitch into the top of the initial ch-2 (6 sts).')
+        original=__import__('copy').deepcopy(p)
+        made=native_tools.proposal(reply(p),p)
+        self.assertEqual(made['entries'][0]['text'],'join with slst in top of beginning 2 ch')
+        self.assertEqual(p,original)
+        duplicate=reply(p)
+        args=duplicate['choices'][0]['message']['tool_calls'][0]['function']['arguments']
+        duplicate['choices'][0]['message']['tool_calls'][0]['function']['arguments']=args.replace('"entries": {','"entries": {}, "entries": {')
+        with self.assertRaises(ValueError):native_tools.proposal(duplicate,p)
+        for changes in ({'chains':3},{'chains':True},{'source_quote':'another beginning ch-2'},
+                        {'target':'unknown'},{'text':'omit the beginning chain'}):
+            with self.subTest(refused=changes),self.assertRaises(ValueError):native_tools.proposal(reply(p,**changes),p)
+        p=payload('Round 1: [2 dc(tr), ch 2, 3 dc(tr)] in next 2chsp.')
+        made=native_tools.proposal(reply(p,operation='shared_space',source_quote=None,chains=None),p)
+        self.assertEqual(made['entries'][0]['text'],'2 dc(tr) in next ch-2 space, ch 2, 3 dc(tr) in same ch-2 space')
+        each=payload('Round 1: [2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp.')
+        with self.assertRaises(ValueError):native_tools.proposal(reply(each,operation='shared_space',source_quote=None,chains=None),each)
+        unsupported=native_tools.proposal(reply(p,operation='rewrite',source_quote=None,chains=None,text='do a mysterious stitch'),p)
+        self.assertEqual(unsupported['entries'][0]['action'],'keep')
+        self.assertEqual(unsupported['entries'][0]['text'],p['input']['units'][0]['text'])
+        self.assertIn('Kept the original wording',unsupported['entries'][0]['explanation'])
+        self.assertTrue(unsupported['entries'][0]['uncertainty'])
+        for original,wording in (('Chain two.','Chain 2.'),('Repeat round one twice.','Rep round 1 2 times.')):
+            with self.subTest(valid_instruction=wording):
+                p=payload(original)
+                made=native_tools.proposal(reply(p,operation='rewrite',source_quote=None,chains=None,text=wording),p)
+                self.assertEqual(made['entries'][0]['action'],'rewrite')
+                self.assertEqual(made['entries'][0]['text'],wording)
+
+    def test_native_tools_are_explicit_strict_single_call_and_thinking_is_optional(self):
+        from app.ai_import import native_tools,values
+        connection={'name':'Invented tools','provider':'openai_compatible','base_url':'https://provider.example.test/v1',
+            'model':'invented','billing':'hosted','currency':'USD','input_rate':'0.1','output_rate':'0.2','rate_date':'2026-12-19',
+            'output_limit':512,'enabled':True,'response_mode':'native_tools','thinking':'off'}
+        cfg=values.connection(connection)
+        source=proposals.units([{'id':'p1r1','page':1,'text':'Row 1: Knit four stitches (4 sts).'}],craft='knitting',profile='community-en/3')
+        payload=native_tools.prepare({'system':'unused','input':{'parser_profile':'community-en/3',
+            'settings':{'craft':'knitting','language':'en','terminology':'us'},'units':source}})
+        _,_,body=providers.request(cfg,payload,None)
+        tool,=body['tools'];self.assertIs(tool['function']['strict'],True)
+        self.assertEqual(body['tool_choice']['function']['name'],native_tools.NAME)
+        self.assertFalse(body['parallel_tool_calls']);self.assertFalse(body['stream'])
+        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+        self.assertNotIn('response_format',body)
+        self.assertIn('library',json.loads(body['messages'][1]['content']))
+        variants=tool['function']['parameters']['$defs']['Step']['anyOf']
+        self.assertEqual([v['properties']['operation']['enum'][0] for v in variants],['join','shared_space','rewrite','keep'])
+        slots=tool['function']['parameters']['properties']['entries']
+        self.assertEqual(slots['required'],[u['target'] for u in source]);self.assertFalse(slots['additionalProperties'])
+        self.assertEqual(list(slots['properties']),[u['target'] for u in source])
+        self.assertEqual(variants[1]['properties']['source_quote'],{'type':'null'})
+        self.assertEqual(variants[1]['properties']['text'],{'type':'null'})
+        _,_,default=providers.request({**cfg,'thinking':'default'},payload,None)
+        self.assertNotIn('chat_template_kwargs',default)
+        with self.assertRaises(ValueError):values.connection({**connection,'provider':'anthropic'})
+        with self.assertRaises(ValueError):values.connection({**connection,'thinking':'guessed'})
+        with self.assertRaises(ValueError):providers.request(cfg,{**payload,'tool_schema':{}},None)
+
     def test_unread_fragments_preserve_known_work_and_only_patch_their_source(self):
         from app.ai_import.fragments import Fragment,Changed,patch
         text='Row 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'

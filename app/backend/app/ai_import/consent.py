@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Body, Depends, HTTPException
 
-from app.ai_import import accounting as ledger, execution, page_furniture, policy, proposals, requests, settings, usage
+from app.ai_import import accounting as ledger, execution, native_tools, page_furniture, policy, proposals, requests, settings, usage
 from app.auth.service import get_current_user
 from app.core import visibility
 from app.core.database import database
@@ -62,7 +62,7 @@ def _view(conn,user,row,source,snapshot):
                       'omitted_page_furniture':payload['input']['scope'].get('omitted_page_furniture',0),
                       'passages':payload['input']['scope'].get('passages',{'first':1,'last':len(payload['input']['units']),'total':len(payload['input']['units'])})},
             'destination':{**{k:cfg[k] for k in ('provider','base_url','model','billing','currency','rate_date','output_limit')},
-                           'response_mode':cfg.get('response_mode','prompt')},
+                           'response_mode':cfg.get('response_mode','prompt'),'thinking':cfg.get('thinking','default')},
             'rates':{'input':settings.values.amount(cfg['input_micro']),'output':settings.values.amount(cfg['output_micro'])},
             'quoted_cost':settings.values.amount(quote),'payload':payload,'stale':stale,'execution_ready':execution.ready(cfg),
             'attempt':usage._row_view(conn,ledger._attempt(conn,user['id'],row['attempt_id']),own=True) if row['attempt_id'] else None}
@@ -136,6 +136,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
             if cfg.get('response_mode','prompt')=='json_schema':payload['output_schema']=proposals.output_schema(payload['input']['units'])
+            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload)
             encoded=ledger.encode(payload)
             if len(encoded.encode())>65536:fail(413,'ai_consent_large','Choose fewer pages for this request')
             payload_sha=ledger.digest(payload)

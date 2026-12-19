@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.ai_import import proposals, values
+from app.ai_import import native_tools, proposals, values
 from app.core.outbound import is_public,resolve
 
 MOST_RESPONSE=512*1024
@@ -40,6 +40,13 @@ def request(config,payload,key):
         if provider=='openai':body['text']['format']=format
         elif provider=='ollama':body['format']=schema
         else:body['response_format']={'type':'json_schema','json_schema':{k:v for k,v in format.items() if k!='type'}}
+    elif config.get('response_mode')=='native_tools':
+        if provider!='openai_compatible':raise Refused('provider_invalid')
+        body.update(tools=[native_tools.tool(payload)],tool_choice={'type':'function','function':{'name':native_tools.NAME}},parallel_tool_calls=False)
+    thinking=config.get('thinking','default')
+    if thinking!='default':
+        if provider!='openai_compatible' or thinking not in ('on','off'):raise Refused('provider_invalid')
+        body['chat_template_kwargs']={'enable_thinking':thinking=='on'}
     if key and provider!='anthropic':headers['Authorization']='Bearer '+key
     return base+suffix,headers,body
 
@@ -149,9 +156,12 @@ def main(task,say):
             raw=runner.run(send(task['config'],task['payload'],task['api_key'],task['local_allowed']))
         if not isinstance(raw,dict):raise Refused('provider_invalid')
         result['usage']=usage(task['config']['provider'],raw)
-        text=output(task['config']['provider'],raw)
-        if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
-        result['proposal']=proposals.validate(json.loads(text),task['payload']['input']['units'])
+        if task['config'].get('response_mode')=='native_tools':
+            result['proposal']=native_tools.proposal(raw,task['payload'])
+        else:
+            text=output(task['config']['provider'],raw)
+            if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
+            result['proposal']=proposals.validate(json.loads(text),task['payload']['input']['units'])
     except Refused as error:result['code']=str(error)
     except (ValueError,KeyError,TypeError,AttributeError,RecursionError):result['code']='provider_invalid'
     except (OSError,httpx.HTTPError,TimeoutError):result['code']='provider_unavailable'

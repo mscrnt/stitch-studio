@@ -48,7 +48,8 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
     {receipt?<p role="status">{t('importAiQueued')}</p>:value?<>
       <p>{t('importAiNothingSent')}</p><h4>{t('importAiDestination')}</h4>
       <p>{t(`importAiProvider_${value.destination.provider}`)} · {value.destination.model}</p><p className="import-ai-address">{value.destination.base_url}</p>
-      <p>{t('importAiField_response_mode')}: {t(value.destination.response_mode==='json_schema'?'importAiResponseSchema':'importAiResponsePrompt')}</p>
+      <p>{t('importAiField_response_mode')}: {t(value.destination.response_mode==='native_tools'?'importAiResponseNative':value.destination.response_mode==='json_schema'?'importAiResponseSchema':'importAiResponsePrompt')}</p>
+      {value.destination.provider==='openai_compatible'&&<p>{t('importAiField_thinking')}: {t(`importAiThinking_${value.destination.thinking??'default'}`)}</p>}
       <p>{t(value.funding==='server'?'importAiFundedUsage':'importAiPersonalFunding')}</p>
       <p>{t('importAiSource')}: {value.source.filename} · {t('importAiVersion')}: {value.source.revision} · {value.source.pages.join(', ')}</p>
       <p data-ai-passage-range>{t('importAiPassages')}: {value.source.passages.first}–{value.source.passages.last} / {value.source.passages.total}</p><p>{t('importAiBatchHint')}</p>

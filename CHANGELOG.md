@@ -1,5 +1,11 @@
 # Changelog
 
+Compatible import servers can now use native pattern tools: a single request
+includes the reader's supported forms, and the app builds source-linked join
+and group suggestions from a typed reply. Unsupported work stays in the pattern.
+You can also choose whether a supported server thinks before answering. Both
+choices appear before sending, and every suggested change still needs review.
+
 - New native imports retain round-ending slip-stitch joins and their stated
   beginning-chain destination. Counts remain unknown where the source does not
   establish them. AI requests follow the draft's parser so older reviews can

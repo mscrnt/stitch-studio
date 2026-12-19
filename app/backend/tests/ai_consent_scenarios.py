@@ -87,12 +87,13 @@ class Consent(Household):
 
     def test_exact_preview_single_use_claim_and_private_history(self):
         self.connection=self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),
-            'version':self.connection['version'],'config':{**self.connection['config'],'enabled':True,'response_mode':'json_schema'}}))
+            'version':self.connection['version'],'config':{**self.connection['config'],'enabled':True,'response_mode':'json_schema','thinking':'off'}}))
         answer,asked=self.preview(first_passage=2,passage_count=1);shown=self.ok(answer)
         self.assertEqual(shown['source']['passages'],{'first':2,'last':2,'total':2})
         self.assertEqual(len(shown['payload']['input']['units']),1)
         self.assertTrue(shown['payload']['input']['units'][0]['text'].startswith('Row'))
         self.assertEqual(shown['destination']['response_mode'],'json_schema')
+        self.assertEqual(shown['destination']['thinking'],'off')
         self.assertIn('output_schema',shown['payload'])
         self.assertEqual(self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/import-ai/preview',json=asked))['id'],shown['id'])
         text='\n'.join(r['text'] for r in shown['payload']['input']['regions'])
@@ -108,6 +109,7 @@ class Consent(Household):
         self.assertEqual(self.ok(self.ana.post('/api/import-ai/consents/'+shown['id']+'/confirm',json=accept))['id'],receipt['id'])
         self.assertEqual(self.ok(self.approve(shown)[0])['id'],receipt['id']);self.assertEqual(self.fake.queued,[receipt['id']])
         claimed=consent.claim(receipt['id']);self.assertEqual(claimed['payload'],shown['payload']);self.assertEqual(claimed['api_key'],'invented-consent-key')
+        self.assertEqual(claimed['config']['thinking'],'off')
         self.assertEqual(claimed['config']['response_mode'],'json_schema')
         self.assertIsNone(consent.claim(receipt['id']))
         consent.finish(receipt['id'],'succeeded',{'input_tokens':20,'output_tokens':3,'unpriced_units':{}})

@@ -96,6 +96,19 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.getByRole('button',{name:'Close',exact:true}).click();await page.getByRole('button',{name:'Discard',exact:true}).click();
     await card.getByRole('button',{name:'Edit',exact:true}).click();form=box(page);assert.equal(await form.locator('[name=model]').inputValue(),'newer-model');await form.getByRole('button',{name:'Close',exact:true}).click();
   });
+  await step('native tools and thinking are explicit saved choices and provider changes reset unsupported options',async()=>{
+    const card=page.locator(`[data-import-ai-connection="${facts.personal}"]`);await card.getByRole('button',{name:'Edit',exact:true}).click();
+    let form=box(page);assert.equal(await form.locator('[name=thinking]').inputValue(),'default');
+    await form.locator('[name=response_mode]').selectOption('native_tools');await form.locator('[name=thinking]').selectOption('off');
+    await form.locator('[name=provider]').selectOption('anthropic');assert.equal(await form.locator('[name=thinking]').count(),0);
+    await form.locator('[name=provider]').selectOption('openai_compatible');
+    assert.equal(await form.locator('[name=response_mode]').inputValue(),'prompt');assert.equal(await form.locator('[name=thinking]').inputValue(),'default');
+    await form.locator('[name=response_mode]').selectOption('native_tools');await form.locator('[name=thinking]').selectOption('off');await submit(page,form);
+    const saved=(await state(page)).personal.find(x=>x.id===facts.personal);assert.equal(saved.config.response_mode,'native_tools');assert.equal(saved.config.thinking,'off');
+    await card.getByRole('button',{name:'Edit',exact:true}).click();form=box(page);
+    assert.equal(await form.locator('[name=response_mode]').inputValue(),'native_tools');assert.equal(await form.locator('[name=thinking]').inputValue(),'off');
+    await form.getByRole('button',{name:'Close',exact:true}).click();
+  });
   await step('private visibility, shared hosted connection and operator-only local models',async()=>{
     assert.deepEqual((await state(admin)).personal,[]);const other=await open(browser,ben);assert.deepEqual((await state(other)).personal,[]);
     await settings(admin);await submit(admin,await fillConnection(admin,'Shared import connection',facts.secrets[1],{server:true}));
@@ -137,6 +150,11 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.locator('[name=send-confirm]').check();assert(await form.getByRole('button',{name:'Send this request',exact:true}).isEnabled());
     for(const width of[390,320]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await page.screenshot({path:path.join(output,`consent-en-${width}.png`)});}
     await form.getByRole('button',{name:'Close',exact:true}).click();
+    await page.locator('[data-ai-assist]').click();const own=box(page);await own.locator('[name=ai-connection]').selectOption(facts.personal);
+    await own.getByRole('button',{name:'Preview the request',exact:true}).click();await own.locator('[data-ai-request-text]').waitFor();
+    assert((await own.innerText()).includes('Native pattern tools'));assert((await own.innerText()).includes('Keep it quick'));
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],0);
+    await own.getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],0);
     assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revisions WHERE recipe_id=?',facts.recipe)[0][0],versions);
     await page.setViewportSize({width:1280,height:900});await settings(page);

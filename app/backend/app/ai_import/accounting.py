@@ -89,6 +89,7 @@ def plan(conn, user_id, connection_id, job_id, source_sha256, payload_sha256, in
             limits = {k:config[k] for k in ('currency','monthly_micro','member_micro','job_micro')}
     shown = {k:config[k] for k in ('provider','base_url','model','billing','currency','input_micro','output_micro','rate_date','output_limit')}
     if 'response_mode' in config:shown['response_mode']=config['response_mode']
+    if 'thinking' in config:shown['thinking']=config['thinking']
     snapshot = {'version':1, 'period':stamp()[:7], 'connection_id':connection_id, 'connection_version':row['version'], 'scope':row['scope'],
                 'job_id':job_id, 'source_sha256':source_sha256, 'payload_sha256':payload_sha256,
                 'input_bound':input_bound, 'config':shown, 'limits':limits}

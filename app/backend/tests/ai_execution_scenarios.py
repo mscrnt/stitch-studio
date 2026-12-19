@@ -150,6 +150,34 @@ class Execution(Household):
         self.assertEqual(row['clauses'][-1]['target'],{'kind':'join','where':'beginning_chain','chains':2})
         self.assertEqual(row['computed'],[None]);self.assertEqual(after['draft']['status'],'open')
 
+    def test_one_native_tool_request_keeps_work_while_chosen_builders_improve_the_reader(self):
+        self.source('US terms.\nMagic ring.\nRound 1: ch 2 (counts as a st), 5 hdc in ring, Close this round with a slip stitch into the top of the initial ch-2 (6 sts).\n'
+                    'Round 2: [2 dc(tr), ch 2, 3 dc(tr)] in next 2chsp.\nRound 3: do a mysterious stitch.')
+        connection=self.local('native-tools',response_mode='native_tools',thinking='off')
+        shown=self.ok(self.preview(connection,craft='crochet')[0])
+        self.assertIn('library',shown['payload']['input']);self.assertIn('tool_schema',shown['payload'])
+        self.assertEqual(shown['destination']['thinking'],'off')
+        before_calls=sum(x['model']=='native-tools' for x in Provider.seen)
+        attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        self.assertEqual(sum(x['model']=='native-tools' for x in Provider.seen)-before_calls,1)
+        self.assertEqual(result['attempt']['usage']['output_tokens'],6)
+        draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(len(result['result']['entries']),2)
+        body={'operation_id':new_id(),'base_version':before['version'],'base_sha256':before['document_sha256'],
+              'selected':[e['target'] for e in result['result']['entries']],'confirm':True}
+        for _ in range(2):self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=body))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(after['document']['source'],before['document']['source'])
+        self.assertEqual(after['document']['summary']['blocking'],before['document']['summary']['blocking']-2)
+        rows=[n for s in after['document']['sections'] for n in s['items'] if n['type']=='row']
+        self.assertEqual(rows[0]['clauses'][1]['n'],{'n':5})
+        self.assertEqual(rows[0]['clauses'][-1]['target'],{'kind':'join','where':'beginning_chain','chains':2})
+        self.assertEqual([c['name'] for c in rows[1]['clauses']],['dc(tr)','ch','dc(tr)'])
+        self.assertEqual(rows[1]['clauses'][-1]['target']['where'],'same')
+        self.assertEqual(rows[2]['clauses'][0]['type'],'unknown')
+        self.assertEqual(after['draft']['status'],'open')
+
     def test_forged_output_keeps_usage_but_publishes_no_source(self):
         attempt=self.start(self.local('forged'));worker.run(attempt['id'])
         answer=self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))

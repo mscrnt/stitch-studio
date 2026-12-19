@@ -37,6 +37,22 @@ class Provider(BaseHTTPRequestHandler):
         else:
             answer={'choices':[{'finish_reason':'stop','message':{'role':'assistant','content':proposal}}],
                     'usage':{'prompt_tokens':20,'completion_tokens':6}}
+        if body['model']=='native-tools':
+            tool,=body['tools'];assert tool['function']['strict'] is True
+            assert body['tool_choice']['function']['name']=='plan_native_import'
+            assert body['chat_template_kwargs']=={'enable_thinking':False}
+            assert supplied['library']['parser_profile']==supplied['parser_profile']=='community-en/3'
+            steps={u['target']:None for u in supplied['units']}
+            for unit in supplied['units']:
+                if unit['text'].startswith('Close this round'):
+                    operation='join';quote='the top of the initial ch-2';chains=2
+                elif unit['text'].startswith('['):operation='shared_space';quote=None;chains=None
+                else:continue
+                steps[unit['target']]={'operation':operation,'source_quote':quote,'chains':chains,'text':None,
+                                      'explanation':'Keep the exact work and its destination.','uncertainty':None}
+            arguments=json.dumps({'format':'stitch-native-plan/1','entries':steps})
+            answer['choices']=[{'finish_reason':'tool_calls','message':{'role':'assistant','content':None,'tool_calls':[
+                {'type':'function','function':{'name':'plan_native_import','arguments':arguments}}]}}]
         data=json.dumps(answer).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers()
         try:self.wfile.write(data)
         except (BrokenPipeError,ConnectionResetError):pass
