@@ -11,7 +11,7 @@ from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import service as extraction
-from app.native import crochet_groups,service as native
+from app.native import passages as native_passages,service as native
 from app.projects.service import _fields, _identifier
 from app.sharing import access
 
@@ -94,7 +94,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     original,manifest=extraction._result(extraction_id,user)
     if original['recipe_id']!=recipe_id:
         fail(404,'extraction_not_found','This extraction is not available')
-    profile=crochet_groups.PROFILE
+    profile=native_passages.PROFILE
     if data.get('draft_id') is not None:
         with database() as conn:
             target=native._draft(conn,user,_identifier(data['draft_id'],'draft_id'))

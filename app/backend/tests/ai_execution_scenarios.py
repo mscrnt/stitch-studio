@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 from app.ai_import import execution,worker
 from app.core.database import database
-from app.native import crochet_groups,crochet_joins,crochet_spaces
+from app.native import passages,crochet_joins,crochet_spaces
 import ai_consent_scenarios as controls
 from import_ai_fixture import Provider
 from project_scenarios import Household,new_id
@@ -60,7 +60,7 @@ class Execution(Household):
         draft=result['result']['draft'];self.assertNotEqual(draft['status'],'approved')
         for client in (self.ben,self.admin):self.refused(client.get('/api/import-ai/attempts/'+attempt['id']),404,'ai_attempt_unknown')
         target=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
-            'craft':'knitting','language':'en','terminology':'us','profile':crochet_groups.PROFILE}))
+            'craft':'knitting','language':'en','terminology':'us','profile':passages.PROFILE}))
         self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+target['id']))['status']=='open')
         manual=self.ok(self.ana.get('/api/native-drafts/'+target['id']+'/document'))
         setup=next(item for item in result['result']['entries'] if item['original'].startswith('Cast on'))
@@ -121,7 +121,7 @@ class Execution(Household):
         connection=self.local()
         shown=self.ok(self.preview(connection,draft_id=old['id'])[0])
         self.assertEqual(shown['payload']['input']['parser_profile'],crochet_spaces.PROFILE)
-        self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],crochet_groups.PROFILE)
+        self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],passages.PROFILE)
         self.refused(self.preview(connection,draft_id=old['id'],craft='crochet')[0],409,'ai_result_target')
         self.refused(self.preview(connection,draft_id=new_id())[0],404,'native_draft_not_found')
         attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
@@ -136,7 +136,7 @@ class Execution(Household):
     def test_a_chosen_ai_join_keeps_the_beginning_chain_and_surrounding_stitches(self):
         self.source('# Invented Joining Swatch\n\nUS terms.\nMagic ring.\nRound 1: 4 sc in ring, Close this round using a slip stitch at the top of the starting two chain.')
         shown=self.ok(self.preview(self.local('joins'),craft='crochet')[0]);attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
-        self.assertEqual(shown['payload']['input']['parser_profile'],crochet_groups.PROFILE)
+        self.assertEqual(shown['payload']['input']['parser_profile'],passages.PROFILE)
         result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         entry,=result['result']['entries'];self.assertIn('4 sc in ring',entry['context'])

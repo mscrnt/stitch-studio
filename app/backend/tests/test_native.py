@@ -67,6 +67,29 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
 
 
 class CommunityProfile(unittest.TestCase):
+    def test_wrapped_groups_stay_one_instruction_and_broken_groups_do_not_swallow_the_next_row(self):
+        from app.native import passages,crochet_groups,transfer
+        crochet='US terms.\nMagic ring.\nRound 1: [2 dc(tr),\nch 2, 3 dc(tr)]\nin each ch-2 space.\nRound 2: 6 sc in ring (6 sts).'
+        knit='Sizes: S (M)\nCast on 8 (12) sts.\nRow 1: [k2 (3)\n, p2 (3)]\n2 times (8 (12) sts).\nRow 2: k8 (12) (8 (12) sts).'
+        for text,craft in ((crochet,'crochet'),(knit,'knitting')):
+            with self.subTest(craft=craft):
+                new,source,info=derived(text,review=document.empty_review(craft,'en','us',profile=passages.PROFILE))
+                self.assertTrue(new['summary']['approvable'],new['diagnostics'])
+                self.assertEqual([row['from'] for row in items(new,'row')],[1,2])
+                group=items(new,'row')[0]['clauses'][0];self.assertEqual(group['type'],'repeat')
+                self.assertEqual(new['summary']['characters']['unresolved'],0)
+                self.assertEqual(sum(a['end']-a['start'] for a in new['accounting']),new['summary']['characters']['total'])
+                self.assertEqual(document.encode(new),document.encode(document.derive(source,info,new['review'])))
+                transfer.validate(transfer.from_approved(new,{}))
+                old,_,_=derived(text,review=document.empty_review(craft,'en','us',profile=crochet_groups.PROFILE))
+                self.assertGreater(old['summary']['blocking'],0)
+        for broken in ('[k2,\np2','[k2),\np2','[k2,\nunsupported words] 2 times'):
+            text='Cast on 4 sts.\nRow 1: '+broken+'\nRow 2: k4 (4 sts).'
+            new,_,_=derived(text,review=document.empty_review('knitting','en','us',profile=passages.PROFILE))
+            self.assertFalse(new['summary']['approvable'])
+            self.assertEqual([r['from'] for r in items(new,'row')],[1,2])
+            self.assertEqual(items(new,'row')[-1]['computed'],[4])
+
     def test_each_space_repeats_the_whole_group_in_order_without_guessing_space_counts(self):
         from app.native import crochet_groups,crochet_joins,transfer
         text='Sizes: S (M)\nUS terms.\nMagic ring.\nRound 1: [2 (3) dc(tr), ch 2, 3 (4) dc(tr)] in each 2chsp around (30 (40) sts).'

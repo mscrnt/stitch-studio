@@ -78,7 +78,7 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
     }
   };
   const start = (settings: { craft: Craft; terminology: Terms }, key = `create:${settings.craft}:${settings.terminology}`) =>
-    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/4', ...settings }));
+    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/5', ...settings }));
   const loadMore = () => more && act('more', async () => {
     const listed = await listDrafts(recipe.id, more);
     setItems(current => [...(current ?? []), ...listed.items]);

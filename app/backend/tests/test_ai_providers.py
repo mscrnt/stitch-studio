@@ -58,6 +58,21 @@ class Protocol(unittest.TestCase):
         self.assertEqual(group['type'],'repeat');self.assertEqual(group['mode'],'to_end')
         self.assertEqual([op['target']['where'] for op in group['body'] if op['name']!='ch'],['next','same'])
         self.assertEqual(native_tools.proposal(reply(latest),latest)['entries'][0]['text'],'join with slst in top of beginning 2 ch')
+        wrapped=payload('Round 1: [2 dc(tr),\nch 2, 3 dc(tr)]\nin each ch-2 space, Close with a slip stitch into the top of the initial ch-2.','community-en/5')
+        unit,=wrapped['input']['units']
+        self.assertEqual(unit['text'],'Close with a slip stitch into the top of the initial ch-2')
+        self.assertTrue(unit['fragment']['statement_text'].startswith('Round 1: [2 dc(tr),\nch 2'))
+        suggestion=native_tools.proposal(reply(wrapped),wrapped)['entries'][0]
+        from app.ai_import.fragments import Fragment,patch
+        bound=Fragment.model_validate(unit['fragment']).bind(unit)
+        changed=patch(bound.statement_text,[(bound,suggestion['text'])])
+        self.assertTrue(changed.startswith('Round 1: [2 dc(tr),\nch 2, 3 dc(tr)]\nin each ch-2 space,'))
+        from app.native import document
+        import native_fixtures as nf
+        source=nf.manifest_of('US terms.\nMagic ring.\n'+changed);info=nf.info_of(source)
+        converted=document.derive(source,info,document.empty_review('crochet','en','us',profile='community-en/5'))
+        document.validate(converted,source,info)
+        self.assertTrue(converted['summary']['approvable'],converted['diagnostics'])
 
     def test_native_tools_are_explicit_strict_single_call_and_thinking_is_optional(self):
         from app.ai_import import native_tools,values

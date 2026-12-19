@@ -360,7 +360,7 @@ export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): stri
     const profile = index.received ? (index.doc as unknown as { grammar?: { profile?: string } }).grammar?.profile : index.doc.review?.profile;
     // A group's destination is written on its parent. Show it on the working
     // stitch too, so stepping into a repeat does not lose that context.
-    if (profile === 'community-en/4' && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
+    if (['community-en/4', 'community-en/5'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
     if (written) return written;
     if (clause.type === 'repeat') {
       const body = (Array.isArray(clause.body) ? clause.body : []).map((item: Node) => clauseText(index, item, unit));

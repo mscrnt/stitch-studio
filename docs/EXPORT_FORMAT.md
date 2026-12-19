@@ -275,7 +275,7 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For `stitch-native/1`, optional `review.profile` (`"community-en/1"`, `"community-en/2"`, `"community-en/3"` or `"community-en/4"`) records which
+For `stitch-native/1`, optional `review.profile` (`"community-en/1"` through `"community-en/5"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
@@ -321,6 +321,14 @@ The number of spaces and computed stitch counts remain unknown. Unsupported
 bodies, including their own destinations or nested groups, stay unresolved.
 The working reader says inherited destinations explicitly; source comparison
 keeps the author's exact wording. Earlier profiles are unchanged.
+
+The fifth profile keeps the fourth profile's syntax and joins candidate
+statements across line wraps inside brackets, or between a closing group and
+its `in`/`into` destination or repeat tail. It changes no source words or
+offset conventions. A clear next numbered row, heading or setup can interrupt
+an unclosed group; the broken instruction remains unread. Source regions are
+never joined. The same boundaries define source-bound AI passages and native
+correction targets. Older drafts keep their pinned boundaries and bytes.
 
 ## Your import-assistance settings
 

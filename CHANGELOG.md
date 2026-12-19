@@ -1,5 +1,10 @@
 # Changelog
 
+New imports keep bracketed instructions together across PDF line breaks, so the
+native reader and optional AI help receive the complete instruction. Wrapped
+destinations and repeat counts stay with their group. Earlier saved versions
+keep their original interpretation.
+
 New native imports keep stitch groups worked in each chain space together, in
 the right order. The working steps show where each stitch goes, while unknown
 repeat and stitch counts stay unknown. Earlier reviewed versions keep their

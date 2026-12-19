@@ -1837,3 +1837,26 @@ project pins are never re-derived in place. The existing document/transfer
 schema can already carry this AST, so there is no migration, IDB change or new
 model dependency. This removes a representation gap rather than asking an LLM
 to disguise unsupported work. Overall pattern acceptance remains separate.
+
+## ADR-046 — Keep wrapped instruction passages complete
+
+Status: adopted for new native imports (2026-12-19).
+
+PDF line ends are not necessarily instruction ends. Profile 4 can cut an open
+group before a line beginning with a chain operation, or cut a closing group
+from a destination or repeat tail. Fragment-based AI choices cannot repair a
+passage whose parent statement is already incomplete.
+
+Pinned `community-en/5` inherits the unchanged profile 4 syntax and merges its
+candidate statement spans while brackets remain open, or when a closing group
+is followed by an `in`/`into` destination or a supported repeat tail. Original
+characters and code-point offsets are retained. Explicit next numbered rows,
+headings and setups provide recovery after malformed brackets; the preceding
+broken instruction stays unread. There is no cross-region joining or new stitch
+meaning, prose classification, page exclusion or approval.
+
+New conversions, manual starts and independent AI requests select profile 5.
+Existing drafts and approved files retain their earlier profile and bytes. The
+AI request and native draft use the same pinned statement boundaries, so a
+chosen fragment still binds the complete parent instruction by source hash.
+Schema, persistence, IDB, accounting and provider request counts are unchanged.
