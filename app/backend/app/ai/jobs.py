@@ -10,6 +10,29 @@ from app.ai.chatgpt_protocol import ChatGPTError
 from app.ai import transcription as transcription_options
 from app.ai import request_metrics as transcription_metrics
 from app.core import features
+from app.ai_import import policy as import_ai_policy, values as import_ai_values
+
+
+def _require_local_ai_operator(cfg, user_id=None, conn=None):
+    """Keep the older recognition path under the same current operator policy."""
+    if cfg.get('ai_provider')=='chatgpt_subscription' or not cfg.get('ai_base_url','').strip():
+        return
+    own=conn is None
+    current=conn if conn is not None else get_db()
+    try:
+        try:
+            endpoint=import_ai_values.endpoint(cfg['ai_base_url'])
+        except import_ai_values.Invalid:
+            raise HTTPException(status_code=400,detail='Please check the AI server address') from None
+        if not import_ai_policy.local(current,{'billing':'hosted','provider':cfg.get('ai_provider','openai_compatible'),'base_url':endpoint}):
+            return
+        identity=user_id or cfg.get('_local_operator_id','')
+        if not current.execute("SELECT 1 FROM users WHERE id=? AND is_admin=1 AND disabled_at IS NULL AND admission='active' AND temporary_until IS NULL",(identity,)).fetchone():
+            raise HTTPException(status_code=403,detail='Local AI is available to server operators only.')
+        cfg['_local_operator_id']=identity
+    finally:
+        if own:
+            current.close()
 
 def _ai_settings(conn, reveal_secret: bool = False) -> dict:
     rows = conn.execute("SELECT key, value FROM app_settings WHERE key LIKE 'ai_%'").fetchall()
@@ -105,6 +128,7 @@ def _ai_temperature(cfg: dict, key: str, default: float) -> float:
 
 
 async def _call_ai_vision_page_scan(path: Path, page_no: int, page_count: int, language: str, cfg: dict, timeout: int) -> tuple[str, dict, str]:
+    _require_local_ai_operator(cfg)
     base_url, model = _require_ai_vision_config(cfg)
     prompt = _ai_scan_prompt(language, cfg)
     if cfg.get("ai_provider") == "chatgpt_subscription":
@@ -152,6 +176,7 @@ async def _call_ai_vision_page_scan(path: Path, page_no: int, page_count: int, l
 
 
 async def _call_ai_page_cleanup(text: str, page_no: int, page_count: int, language: str, cfg: dict, timeout: int) -> tuple[str, dict, str]:
+    _require_local_ai_operator(cfg)
     base_url, model = _require_ai_vision_config(cfg)
     prompt = _ai_cleanup_prompt(language, cfg)
     if cfg.get("ai_provider") == "chatgpt_subscription":
@@ -429,6 +454,7 @@ async def _generate_text_version(recipe_id: str, language: str, current_user: di
     max_pages = int(_clamped_float(cfg.get("ai_max_pages"), 8, 1, 30))
     fingerprint = _source_fingerprint(recipe_id, conn)
     try:
+        _require_local_ai_operator(cfg,current_user['id'],conn)
         result = await _generate_text_content(recipe_id, language, cfg, conn, timeout, max_pages)
     except httpx.ReadTimeout:
         conn.close()
@@ -818,6 +844,7 @@ async def _run_ai_text_job(job_id: str) -> None:
         timeout = int(_clamped_float(cfg.get("ai_timeout"), 600, 60, 1800))
         timeout = max(300, timeout)
         try:
+            _require_local_ai_operator(cfg,row['requester_id'],conn)
             result = await _create_review_session_from_ai_pages(recipe_id, language, cfg, row["generated_by"], job_id=job_id)
         finally:
             conn.close()
@@ -923,6 +950,11 @@ async def create_recipe_text_job(
     if cfg.get("ai_enabled", "false").lower() != "true":
         conn.close()
         raise HTTPException(status_code=400, detail="AI text recognition is not enabled")
+    try:
+        _require_local_ai_operator(cfg,current_user['id'],conn)
+    except HTTPException:
+        conn.close()
+        raise
     recipe = conn.execute("SELECT id, title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
     if not recipe:
         conn.close()

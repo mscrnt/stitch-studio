@@ -3901,6 +3901,7 @@ const de = {
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
     importAiError_ai_currency_in_use: "Bitte behalten Sie diese W?hrung bei, solange Ausgaben oder offene Kosten gez?hlt werden. Danach k?nnen Sie sie ?ndern.",
+    importAiError_ai_local_operator_only: "Lokale KI steht nur Serveradministratoren zur Verf?gung. Hier k?nnen Sie einen gehosteten Anbieter w?hlen.",
 };
 
 export default de;

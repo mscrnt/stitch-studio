@@ -2,6 +2,11 @@
 
 ## Import assistance settings (development)
 
+Local LLMs are reserved for server operators. Regular members can set up hosted
+providers, while local personal and shared connections are hidden and refused.
+This also applies to older recognition routes and queued local attempts after
+a role change. Existing settings and pattern files are kept.
+
 When optional AI is enabled, each person can save private import connections and
 dated token rates, and choose monthly and per-import spending limits. Administrators
 can offer server-funded connections with member allowances and approve local AI

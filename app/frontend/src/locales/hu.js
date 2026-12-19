@@ -3946,6 +3946,7 @@ const hu = {
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
     importAiError_ai_currency_in_use: "Tartsd meg ezt a p?nznemet, am?g kiad?sok vagy f?gg? k?lts?gek vannak elsz?mol?s alatt. Ezut?n megv?ltoztathatod.",
+    importAiError_ai_local_operator_only: "A helyi MI-t csak a szerver ?zemeltet?i haszn?lhatj?k. Itt k?ls? szolg?ltat?t v?laszthatsz.",
 };
 
 export default hu;

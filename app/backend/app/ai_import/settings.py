@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import Body, Depends
 from fastapi.responses import JSONResponse
 
-from app.ai_import import accounting, values
+from app.ai_import import accounting, policy as local_policy, values
 from app.auth.service import get_current_user
 from app.core.database import database
 from app.core.errors import fail
@@ -55,7 +55,7 @@ def _remember(conn,user,operation,purpose,digest,subject):
 def _row(conn,user,connection_id,archived=False):
     admin=_admin(conn,user)
     row=conn.execute('SELECT * FROM ai_import_connections WHERE id=?',(connection_id,)).fetchone()
-    if row is None or not (row['owner_id']==user['id'] or (row['scope']=='server' and admin)):
+    if row is None or not (row['owner_id']==user['id'] or (row['scope']=='server' and admin)) or (not admin and local_policy.local(conn,json.loads(row['config_json']))):
         fail(404,'ai_connection_unknown','This connection is not available')
     if row['archived_at'] and not archived:
         fail(410,'ai_connection_gone','This connection was removed')
@@ -79,7 +79,7 @@ def _view(conn,row):
     reason=None
     if not row['enabled']:
         reason='disabled'
-    elif config['billing']=='local' and values.origin(config['base_url']) not in _policy(conn)['origins']:
+    elif local_policy.local(conn,config) and values.origin(config['base_url']) not in _policy(conn)['origins']:
         reason='local_origin'
     elif config['billing']=='hosted':
         if not key_set:
@@ -104,12 +104,12 @@ def read(user:dict=Depends(get_current_user)):
         own=conn.execute("SELECT * FROM ai_import_connections WHERE owner_id=? AND archived_at IS NULL ORDER BY created_at,id",(user['id'],)).fetchall()
         shared=conn.execute("SELECT * FROM ai_import_connections WHERE scope='server' AND archived_at IS NULL "
                             + ('' if admin else 'AND enabled=1 ') + 'ORDER BY created_at,id').fetchall()
-        offered=[_view(conn,row) for row in shared]
+        offered=[_view(conn,row) for row in shared if admin or not local_policy.local(conn,json.loads(row['config_json']))]
         if not admin:
             for item in offered:
                 item['config'].pop('monthly_limit',None)  # members see their allowance, not the operator's whole pool
-        return {'personal':[_view(conn,row) for row in own],'server':offered,
-                'limits':_limits(conn,user['id']),'local_policy':_policy(conn),'can_manage_server':admin}
+        return {'personal':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))],'server':offered,
+                'limits':_limits(conn,user['id']),'local_policy':_policy(conn) if admin else {'origins':[],'version':0},'can_manage_server':admin}
 
 
 def _secret(conn,connection_id,action,key):
@@ -129,7 +129,9 @@ def create(data:dict=Body(...),user:dict=Depends(get_current_user)):
     enabled=config.pop('enabled')
     action,key=_value(values.key_action,data)
     with database(write=True) as conn:
-        _admin(conn,user,required=scope=='server')
+        admin=_admin(conn,user,required=scope=='server')
+        if not admin and local_policy.local(conn,config):
+            fail(403,'ai_local_operator_only','Local AI connections are available to operators only')
         old,digest=_asked(conn,user,operation,'create',data)
         if old:
             return _view(conn,_row(conn,user,old['subject_id']))
@@ -159,6 +161,8 @@ def change(connection_id:str,data:dict=Body(...),user:dict=Depends(get_current_u
             fail(409,'ai_settings_changed','These settings changed. Please open them again')
         config=_value(values.connection,data.get('config'),server=row['scope']=='server')
         enabled=config.pop('enabled');before=json.loads(row['config_json'])
+        if local_policy.local(conn,config) and not local_policy.operator(conn,user['id']):
+            fail(403,'ai_local_operator_only','Local AI connections are available to operators only')
         if row['scope']=='server' and config['currency']!=before['currency'] and accounting.currency_in_use(conn,config['currency'],pool_id=connection_id):
             fail(409,'ai_currency_in_use','Keep this currency while its spending is still being counted')
         has_key=conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?',(connection_id,)).fetchone()
@@ -233,7 +237,7 @@ def policy(data:dict=Body(...),user:dict=Depends(get_current_user)):
 
 def export(user:dict=Depends(get_current_user)):
     with database() as conn:
-        access.member_now(conn,user)
+        admin=_admin(conn,user)
         own=conn.execute('SELECT * FROM ai_import_connections WHERE owner_id=? AND archived_at IS NULL ORDER BY created_at,id',(user['id'],)).fetchall()
         return JSONResponse({'schema':'stitch-ai-import-settings','version':1,'limits':_limits(conn,user['id']),
-                             'connections':[_view(conn,row) for row in own]},headers={'Content-Disposition':'attachment; filename="import-ai-settings.json"','Cache-Control':'no-store'})
+                             'connections':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))]},headers={'Content-Disposition':'attachment; filename="import-ai-settings.json"','Cache-Control':'no-store'})

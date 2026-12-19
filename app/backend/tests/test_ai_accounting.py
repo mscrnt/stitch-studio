@@ -23,7 +23,7 @@ class Accounting(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name)/'ledger.db'
         with self.db() as conn:
-            conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY,disabled_at TEXT,admission TEXT DEFAULT 'active',temporary_until TEXT)")
+            conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY,disabled_at TEXT,admission TEXT DEFAULT 'active',temporary_until TEXT,is_admin INTEGER DEFAULT 0)")
             conn.executemany('INSERT INTO users(id) VALUES (?)',[('ana',),('ben',)])
             for version in ('v0025_ai_import_controls','v0026_ai_import_accounting'):
                 conn.executescript((VERSIONS/(version+'.sql')).read_text())
@@ -165,11 +165,19 @@ class Accounting(unittest.TestCase):
         self.assertIsNone(zero['estimated_cost_micro'])
         self.fail('ai_usage_unresolved',lambda:self.reserve(conn,'zero-retry',connection='zero-rate'))
         self.add_connection(conn,'local',provider='ollama',base_url='http://local.example.test:11434',billing='local',input_rate=None,output_rate=None,rate_date=None)
+        self.fail('ai_local_operator_only',lambda:self.reserve(conn,'member-local',connection='local'))
+        conn.execute("UPDATE users SET is_admin=1 WHERE id='ana'")
         self.fail('ai_local_origin',lambda:self.reserve(conn,'local',connection='local'))
         conn.execute("INSERT INTO ai_import_policy VALUES (1,?,1,'now')",(json.dumps(['http://local.example.test:11434']),))
         local=self.reserve(conn,'local',connection='local');ledger.begin(conn,'ana',local['id'],lambda *a:True)
         done=ledger.settle(conn,'ana',local['id'],'succeeded',{'input_tokens':12,'output_tokens':4,'unpriced_units':{}})
         self.assertEqual((done['cost_state'],done['exposure_micro'],done['estimated_cost_micro']),('local',0,None))
+        self.add_connection(conn,'shared-local',server=True,provider='ollama',base_url='http://local.example.test:11434',billing='local',input_rate=None,output_rate=None,rate_date=None)
+        self.fail('ai_local_operator_only',lambda:self.reserve(conn,'member-shared-local',user='ben',connection='shared-local'))
+        waiting=self.reserve(conn,'local-waiting',connection='local')
+        conn.execute("UPDATE users SET is_admin=0 WHERE id='ana'")
+        self.assertFalse(ledger.begin(conn,'ana',waiting['id'],lambda *a:True))
+        self.assertEqual(self.row(conn,waiting['id'])['exposure_micro'],0)
         conn.commit()
 
     def test_restart_and_backup_release_unsent_only_and_preserve_live_attempts(self):

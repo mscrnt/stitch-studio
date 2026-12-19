@@ -12,7 +12,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from app.ai_import import values
+from app.ai_import import policy, values
 from app.core import features
 
 
@@ -54,14 +54,16 @@ def _connection(conn, user_id, connection_id):
     config = json.loads(row['config_json'])
     if not config['model']:
         raise Refused('ai_model_missing')
-    if config['billing']=='local':
-        policy = conn.execute('SELECT local_origins_json FROM ai_import_policy WHERE singleton=1').fetchone()
-        if policy is None or values.origin(config['base_url']) not in json.loads(policy[0]):
+    if policy.local(conn,config):
+        if not policy.operator(conn,user_id):
+            raise Refused('ai_local_operator_only')
+        if values.origin(config['base_url']) not in policy.origins(conn):
             raise Refused('ai_local_origin')
-    elif not conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?', (connection_id,)).fetchone():
-        raise Refused('ai_key_missing')
-    elif config['input_micro'] is None or config['output_micro'] is None or not config['rate_date']:
-        raise Refused('ai_rates_missing')
+    if config['billing']=='hosted':
+        if not conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?', (connection_id,)).fetchone():
+            raise Refused('ai_key_missing')
+        if config['input_micro'] is None or config['output_micro'] is None or not config['rate_date']:
+            raise Refused('ai_rates_missing')
     return row, config
 
 

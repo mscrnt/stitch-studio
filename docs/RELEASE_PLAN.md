@@ -171,6 +171,9 @@ preflight's permissive illustrative schema is not an accepted production format.
   with clear license, size, hardware and integrity information; weights stay out
   of source, the base image and ordinary library backups. No automatic remote
   fallback. ST-102 defines the bounded supported install path.
+  Local LLM connections and use are restricted to operators (active application
+  administrators), including shared local connections and the older recognition
+  path. Regular members can choose their own or shared hosted providers.
   Hosted-model usage and estimated costs are visible per job/person with budget
   controls and honest unknowns; estimates are distinct from provider invoices.
   ST-102 also covers a tested Ollama path and prioritises existing PDF text and

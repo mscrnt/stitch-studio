@@ -22,7 +22,7 @@ function errorText(t: Translate, error: unknown): string {
   return problemText(t,error);
 }
 
-function ConnectionForm({ item, scope, onClose, onSaved }: { item?: api.Connection; scope: api.Connection['scope']; onClose:()=>void; onSaved:()=>Promise<void> }) {
+function ConnectionForm({ item, scope, allowLocal, onClose, onSaved }: { item?: api.Connection; scope: api.Connection['scope']; allowLocal:boolean; onClose:()=>void; onSaved:()=>Promise<void> }) {
   const { t,visit }=useApp();
   const [cfg,setCfg]=useState<api.Config & {enabled:boolean}>(()=> item ? {...item.config,enabled:item.enabled} : {
     name:'',provider:'openai_compatible',base_url:'',model:'',billing:'hosted',currency:'USD',input_rate:null,output_rate:null,
@@ -49,16 +49,17 @@ function ConnectionForm({ item, scope, onClose, onSaved }: { item?: api.Connecti
   return <FormDialog t={t} title={t(item?'importAiEdit':'importAiAdd')} action={t('save')} wide busy={busy} error={error}
     dirty={JSON.stringify(cfg)!==initial.current||Boolean(key)||clear} onClose={onClose} onSubmit={()=>void save()} disabled={!cfg.name.trim()||!cfg.base_url.trim()}>
     <p>{t(scope==='server'?'importAiServerHint':'importAiPersonalHint')}</p>
+    {!allowLocal&&<p className="project-hint">{t('importAiError_ai_local_operator_only')}</p>}
     <div className="import-ai-grid">
       <Field label={t('importAiField_name')}><input name="name" autoFocus maxLength={80} value={cfg.name} onChange={e=>set('name',e.target.value)}/></Field>
       <Field label={t('importAiField_provider')}><select name="provider" value={cfg.provider} onChange={e=>{
         const provider=e.target.value as api.Config['provider'];setCfg(now=>({...now,provider,billing:provider==='ollama'?'local':'hosted',
           ...(provider==='ollama'?{input_rate:null,output_rate:null,rate_date:null}:{})}));operation.current=newId();
-      }}>{(['openai_compatible','openai','anthropic','ollama'] as const).map(provider=><option key={provider} value={provider}>{t(`importAiProvider_${provider}`)}</option>)}</select></Field>
+      }}>{(['openai_compatible','openai','anthropic',...(allowLocal?['ollama'] as const:[])] as const).map(provider=><option key={provider} value={provider}>{t(`importAiProvider_${provider}`)}</option>)}</select></Field>
       <Field label={t('importAiField_base_url')} hint={t('importAiAddressHint')}><input name="base_url" autoComplete="off" maxLength={2048} value={cfg.base_url} onChange={e=>set('base_url',e.target.value)}/></Field>
       <Field label={t('importAiField_model')} hint={t('importAiModelHint')}><input name="model" autoComplete="off" maxLength={200} value={cfg.model} onChange={e=>set('model',e.target.value)}/></Field>
-      <Field label={t('importAiField_billing')}><select name="billing" value={cfg.billing} onChange={e=>set('billing',e.target.value)} disabled={cfg.provider!=='openai_compatible'}>
-        <option value="hosted">{t('importAiHosted')}</option><option value="local">{t('importAiLocal')}</option></select></Field>
+      {allowLocal&&<Field label={t('importAiField_billing')}><select name="billing" value={cfg.billing} onChange={e=>set('billing',e.target.value)} disabled={cfg.provider!=='openai_compatible'}>
+        <option value="hosted">{t('importAiHosted')}</option><option value="local">{t('importAiLocal')}</option></select></Field>}
       <Field label={t('importAiField_output_limit')} hint={t('importAiOutputHint')}><input name="output_limit" type="number" min={256} max={32768} value={cfg.output_limit} onChange={e=>set('output_limit',Number(e.target.value))}/></Field>
     </div>
     <Field label={t('importAiField_api_key')} hint={t(item?.key_set?'importAiKeyKeep':'importAiKeyHint')}>
@@ -129,7 +130,7 @@ export default function ImportAISettings() {
         <button type="button" className="project-button" onClick={()=>setPolicy(true)}>{t('edit')}</button></section>}
       <button type="button" className="project-button" onClick={()=>void(async()=>{try{const value=await api.exported();if(!isCurrent(visit))return;const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
         const link=document.createElement('a');link.href=url;link.download='import-ai-settings.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}})()}><Download size={18}/>{t('importAiExport')}</button>
-      {edit&&<ConnectionForm {...edit} onClose={()=>setEdit(null)} onSaved={load}/>}
+      {edit&&<ConnectionForm {...edit} allowLocal={data.can_manage_server} onClose={()=>setEdit(null)} onSaved={load}/>}
       {budget&&<BudgetForm value={data.limits} onClose={()=>setBudget(false)} onSaved={load}/>}
       {policy&&<PolicyForm value={data.local_policy} onClose={()=>setPolicy(false)} onSaved={load}/>}
       {removal&&<FormDialog t={t} title={t('importAiRemove')} action={t('remove')} busy={busy} error={error} onClose={()=>setRemoval(null)} onSubmit={()=>void(async()=>{

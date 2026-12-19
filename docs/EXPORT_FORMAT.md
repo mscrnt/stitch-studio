@@ -305,7 +305,8 @@ still outside this subset and remain unresolved.
 
 **Download my settings** in **Settings → Import assistance** gives
 `import-ai-settings.json`, with schema `stitch-ai-import-settings`, version `1`.
-It contains your personal connections and spending limits. It excludes API keys,
+It contains your currently available personal connections and spending limits. A
+member without the operator role does not receive saved local connections. It excludes API keys,
 other people's connections and server-funded configuration. `key_set` only says
 whether a key was present; `tested: false` does not claim connectivity. Rates and
 limits are exact decimal strings with six fractional places; a null rate means

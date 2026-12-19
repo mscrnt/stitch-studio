@@ -3935,6 +3935,7 @@ const no = {
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
     importAiError_ai_currency_in_use: "Behold denne valutaen mens utgifter eller ventende kostnader fortsatt telles. Du kan endre den n?r perioden er avklart.",
+    importAiError_ai_local_operator_only: "Lokal KI er bare tilgjengelig for serveradministratorer. Du kan velge en ekstern leverand?r her.",
 };
 
 export default no;

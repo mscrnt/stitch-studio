@@ -3901,6 +3901,7 @@ const fr = {
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
     importAiError_ai_currency_in_use: "Gardez cette devise tant que des d?penses ou des co?ts en attente sont comptabilis?s. Vous pourrez la changer ensuite.",
+    importAiError_ai_local_operator_only: "L?IA locale est r?serv?e aux administrateurs du serveur. Vous pouvez choisir un fournisseur h?berg? ici.",
 };
 
 export default fr;

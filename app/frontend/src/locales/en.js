@@ -3936,6 +3936,7 @@ const en = {
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
     importAiError_ai_currency_in_use: "Please keep this currency while spending or pending costs are still being counted. You can change it once the period is clear.",
+    importAiError_ai_local_operator_only: "Local AI is available to server operators only. You can choose a hosted provider here.",
 };
 
 export default en;

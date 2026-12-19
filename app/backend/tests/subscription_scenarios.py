@@ -125,7 +125,7 @@ class SubscriptionScenarios(unittest.TestCase):
 
     def test_a_job_that_waited_while_the_provider_changed(self):
         """It was asked for when everybody could use the service, and starts when only one person can."""
-        self.save_settings(ai_provider='openai_compatible', ai_base_url='http://127.0.0.1:9', ai_model='m')
+        self.save_settings(ai_provider='openai_compatible', ai_base_url='https://provider.example.test/v1', ai_model='m')
         answer = self.other.post(f'/api/recipes/{self.other_recipe_id}/text-version/jobs', json={})
         self.assertEqual(answer.status_code, 200, answer.text)
         self.save_settings()

@@ -362,6 +362,7 @@ async def start_recipe_review_session(recipe_id: str, data: dict = Body(default=
         return await create_recipe_text_job(recipe_id, {"language": language}, current_user)
     if cfg.get("ai_enabled", "false").lower() != "true":
         raise HTTPException(status_code=400, detail="AI text recognition is not enabled")
+    _require_local_ai_operator(cfg,current_user['id'])
     session = await _create_review_session_from_ai_pages(recipe_id, language, cfg, current_user["username"])
     session["exists"] = True
     return session

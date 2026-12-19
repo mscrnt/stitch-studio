@@ -1572,6 +1572,17 @@ connections and approved local origins. Members see their allowance, not the
 operator's total monthly pool. Current membership and administrative authority
 are checked in each transaction.
 
+Owner clarification: local LLMs, including Ollama and self-hosted compatible
+endpoints, are operator-only. Here an operator has the current active administrator
+role. This applies to personal and server connections, saved legacy connections,
+exports and queued attempts. Regular members can use personal or shared hosted
+providers. Local choices and addresses are omitted from their settings. Known
+local destinations and explicitly approved local origins stay restricted even if
+labelled hosted. Saving performs no DNS lookup; the eventual import transport
+must also enforce the rule against the connected peer. The older recognition
+routes check the same operator policy, including before each local model request;
+the separate hosted subscription approval flow remains unchanged.
+
 Schema 25 adds connections, write-only keys, personal limits, local-origin policy
 and replay receipts. Settings use optimistic versions and per-person operation
 identities. A retained key cannot follow a changed provider or destination.
@@ -1609,7 +1620,7 @@ current-period spending or unresolved exposure. Rates per million tokens and
 integer currency millionths produce an estimate rounded upward once.
 
 A worker must recheck the feature switch, membership, current connection and
-limits, local-origin approval and source consent before claiming an unsent
+limits, operator role for local models, local-origin approval and source consent before claiming an unsent
 attempt, then commit before its one network request. It must never send while
 holding the database transaction. Cancellation before that claim releases the
 reservation; cancellation after it keeps unknown exposure. Late usage can settle

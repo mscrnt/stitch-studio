@@ -70,7 +70,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.getByRole('button',{name:'Close',exact:true}).click();await page.getByRole('button',{name:'Discard',exact:true}).click();
     await card.getByRole('button',{name:'Edit',exact:true}).click();form=box(page);assert.equal(await form.locator('[name=model]').inputValue(),'newer-model');await form.getByRole('button',{name:'Close',exact:true}).click();
   });
-  await step('private visibility, server-funded connection and administrator-approved local address',async()=>{
+  await step('private visibility, shared hosted connection and operator-only local models',async()=>{
     assert.deepEqual((await state(admin)).personal,[]);const other=await open(browser,ben);assert.deepEqual((await state(other)).personal,[]);
     await settings(admin);await submit(admin,await fillConnection(admin,'Shared import connection',facts.secrets[1],{server:true}));
     facts.server=(await state(admin)).server[0].id;
@@ -78,10 +78,14 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert(!('monthly_limit' in(await state(other)).server[0].config));
     const localSection=admin.locator('[data-import-ai-settings] section').filter({has:admin.getByRole('heading',{name:'Approved local AI servers',exact:true})});
     await localSection.getByRole('button',{name:'Edit',exact:true}).click();const policy=box(admin);await policy.locator('[name=origins]').fill('http://local-ai.example.test:11434');await submit(admin,policy);
-    await submit(page,await fillConnection(page,'Local import connection','',{local:true}));
-    facts.local=(await state(page)).personal.find(x=>x.config.billing==='local').id;assert.equal((await state(page)).personal.find(x=>x.id===facts.local).needs,null);
+    await submit(admin,await fillConnection(admin,'Local import connection','',{local:true}));
+    facts.local=(await state(admin)).personal.find(x=>x.config.billing==='local').id;assert.equal((await state(admin)).personal.find(x=>x.id===facts.local).needs,null);
+    assert(!(await state(page)).personal.some(x=>x.id===facts.local));assert(!(await state(other)).server.some(x=>x.id===facts.local));
+    await page.locator('[data-import-ai-settings]').getByRole('button',{name:'Add connection',exact:true}).click();
+    const memberForm=box(page);assert.equal(await memberForm.locator('[name=provider] option[value=ollama]').count(),0);
+    assert.equal(await memberForm.locator('[name=billing] option[value=local]').count(),0);await memberForm.getByRole('button',{name:'Close',exact:true}).click();
     const download=page.waitForEvent('download');await page.locator('[data-import-ai-settings] button:has(svg.lucide-download)').click();const downloaded=await download;
-    const exported=JSON.parse(fs.readFileSync(await downloaded.path(),'utf8'));assert.equal(exported.connections.length,2);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes(facts.secrets[1]));
+    const exported=JSON.parse(fs.readFileSync(await downloaded.path(),'utf8'));assert.equal(exported.connections.length,1);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes(facts.secrets[1]));
   });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
@@ -105,10 +109,11 @@ async function before(browser){const page=await open(browser,ana),admin=await op
       await form.locator('header button').click();
     }
   });
-  facts.personalSaved=(await state(await open(browser,ana))).personal;facts.serverSaved=(await state(admin)).server;facts.limits=(await state(await open(browser,ana))).limits;
+  facts.personalSaved=(await state(await open(browser,ana))).personal;facts.operatorSaved=(await state(admin)).personal;facts.serverSaved=(await state(admin)).server;facts.limits=(await state(await open(browser,ana))).limits;
 }
 async function after(browser){await step('settings and credentials survive recreation, then a managed backup',async()=>{
   const page=await open(browser,ana),admin=await open(browser,owner);assert.deepEqual((await state(page)).personal,facts.personalSaved);assert.deepEqual((await state(admin)).server,facts.serverSaved);
+  assert.deepEqual((await state(admin)).personal,facts.operatorSaved);
   const count=(await api(admin,'GET','/api/admin/backups')).runs.length;await api(admin,'POST','/api/admin/backups',{});
   const run=await poll(async()=>{const {runs}=await api(admin,'GET','/api/admin/backups');return runs.length>count&&runs[0].status==='succeeded'&&runs[0];});
   const answer=await admin.request.get(target+`/api/admin/backups/${run.id}/download`);assert(answer.ok());fs.writeFileSync(path.join(output,'ai-controls-backup.zip'),await answer.body());
@@ -116,7 +121,8 @@ async function after(browser){await step('settings and credentials survive recre
 async function restored(browser){await step('restore keeps config and budgets, removes keys, disables connections and clears local approval',async()=>{
   const mine=await state(await open(browser,ana)),shared=await state(await open(browser,owner));assert.deepEqual(mine.limits,facts.limits);assert.deepEqual(mine.local_policy.origins,[]);
   assert.deepEqual(mine.personal.map(x=>x.id),facts.personalSaved.map(x=>x.id));assert.deepEqual(shared.server.map(x=>x.id),facts.serverSaved.map(x=>x.id));
-  for(const [rows,old] of[[mine.personal,facts.personalSaved],[shared.server,facts.serverSaved]])for(let i=0;i<rows.length;i++){
+  assert.deepEqual(shared.personal.map(x=>x.id),facts.operatorSaved.map(x=>x.id));
+  for(const [rows,old] of[[mine.personal,facts.personalSaved],[shared.personal,facts.operatorSaved],[shared.server,facts.serverSaved]])for(let i=0;i<rows.length;i++){
     assert.deepEqual(rows[i].config,old[i].config);assert.equal(rows[i].enabled,false);assert.equal(rows[i].key_set,false);assert(rows[i].version>old[i].version);
   }
   assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_keys')[0][0],0);assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_requests')[0][0],0);
