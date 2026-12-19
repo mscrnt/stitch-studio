@@ -10,6 +10,14 @@ from test_admission import BACK_UP
 
 
 class Values(unittest.TestCase):
+    def test_structured_replies_are_explicit_and_old_connections_keep_their_shape(self):
+        original={'name':'Invented','provider':'openai_compatible','base_url':'https://example.test/v1','model':'invented',
+                  'billing':'hosted','currency':'USD','input_rate':None,'output_rate':None,'rate_date':None,'output_limit':512,'enabled':True}
+        self.assertNotIn('response_mode',values.public(values.connection(original)))
+        self.assertEqual(values.connection({**original,'response_mode':'json_schema'})['response_mode'],'json_schema')
+        for change in ({'response_mode':'automatic'},{'response_mode':'json_schema','provider':'anthropic'}):
+            with self.assertRaises(values.Invalid):values.connection({**original,**change})
+
     def test_money_is_exact_and_rates_are_not_inferred(self):
         self.assertEqual(values.money('1.000001','money'),1_000_001)
         self.assertEqual(values.amount(1_000_001),'1.000001')

@@ -88,15 +88,22 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
     old=json.loads(native.read_document(target,version,user).body)
     if old['document_sha256']!=data.get('base_sha256'):fail(409,'draft_changed','This draft changed. Open it again before choosing suggestions')
     review=old['document']['review']
+    prose={item['id']:item for section in old['document']['sections'] for item in section['items'] if item['type']=='prose'}
     for unit_target in chosen:
         item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
         note=('AI suggestion accepted. '+('Uncertainty: '+item['uncertainty']+'. ' if item['uncertainty'] else '')+item['explanation'])[:500]
+        if item['action']=='keep':continue
         if item['action']=='rewrite':
+            review['classifications']=[x for x in review['classifications'] if x['target']!='prose:'+unit_target]
             review['corrections']=[x for x in review['corrections'] if x['target']!=unit_target]
             review['corrections'].append({'id':ident,'target':unit_target,'target_sha256':item['target_sha256'],'text':item['text'],
                                           'reason':note})
         else:
             node=f"prose:{source['region']}:{source['start']}"
+            # Keeping already structured wording is a no-op, never a stale prose decision.
+            if node not in prose:continue
+            if prose[node]['text']!=source['text']:
+                fail(409,'ai_result_target','This passage has been edited. Review its current wording first')
             review['classifications']=[x for x in review['classifications'] if x['target']!=node]
             review['classifications'].append({'id':ident,'target':node,'target_sha256':item['target_sha256'],'as':'prose','reason':None,'note':note})
     native_operation=str(uuid.uuid5(uuid.NAMESPACE_URL,'stitch-ai-apply:'+operation))

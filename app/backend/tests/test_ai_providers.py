@@ -11,6 +11,13 @@ from app.ai_import import proposals,providers
 
 
 class Protocol(unittest.TestCase):
+    def test_prompt_example_is_readable_as_native_instructions_for_each_size(self):
+        from test_native import derived
+        found,_,_=derived('Sizes: S (M, L)\nCast on 8 (12, 16) sts.\n'+proposals.NORMALIZED_EXAMPLE)
+        self.assertEqual(found['summary']['blocking'],0)
+        row=next(item for section in found['sections'] for item in section['items'] if item['type']=='row')
+        self.assertEqual(row['computed'],[8,12,16]);self.assertIn(proposals.NORMALIZED_EXAMPLE,proposals.SYSTEM)
+
     def test_cancelled_queued_requests_cannot_create_unbounded_threads(self):
         from app.ai_import.worker import Executor
         executor=Executor()
@@ -33,6 +40,18 @@ class Protocol(unittest.TestCase):
         _,headers,_=providers.request({'provider':'openai_compatible','base_url':'https://example.test','model':'invented','output_limit':512},
             {'system':'policy','input':{}},None)
         self.assertNotIn('Authorization',headers)
+        source=proposals.units([{'id':'p1r1','page':1,'text':'Row 1: Knit four stitches (4 sts).\nRow 2: Purl four stitches (4 sts).'}])
+        schema=proposals.output_schema(source)
+        variants=schema['properties']['entries']['items']['anyOf']
+        self.assertEqual([(v['properties']['target']['enum'][0],v['properties']['target_sha256']['enum'][0]) for v in variants],
+                         [(u['target'],u['target_sha256']) for u in source])
+        self.assertEqual(len(variants),2)
+        for name in ('openai','openai_compatible','ollama'):
+            with self.subTest(structured=name):
+                _,_,body=providers.request({'provider':name,'base_url':'https://example.test/v1','model':'invented-model','output_limit':512,'response_mode':'json_schema'},
+                    {'system':'policy','input':{'units':source},'output_schema':schema},None)
+                sent=body['text']['format']['schema'] if name=='openai' else body['format'] if name=='ollama' else body['response_format']['json_schema']['schema']
+                self.assertEqual(sent,schema)
 
     def test_completed_text_usage_and_uncertain_units_stay_distinct(self):
         fixtures=[('openai',{'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':'{}'}]}],
@@ -48,6 +67,11 @@ class Protocol(unittest.TestCase):
                 self.assertEqual(bool(used['unpriced_units']),name!='openai_compatible')
         self.assertIsNone(providers.usage('openai',{'usage':{'input_tokens':True,'output_tokens':0}}))
         self.assertIsNone(providers.usage('anthropic',{'usage':{'input_tokens':2}}))
+        nullable=providers.usage('openai_compatible',{'usage':{'prompt_tokens':20,'completion_tokens':6,
+            'prompt_tokens_details':None,'completion_tokens_details':{'reasoning_tokens':None}}})
+        self.assertIsNotNone(nullable)
+        self.assertEqual(nullable['input_tokens'],20);self.assertEqual(nullable['output_tokens'],6)
+        self.assertGreater(nullable['unpriced_units']['unknown_details'],0)
         for name,data in [('openai',{'status':'incomplete'}),('anthropic',{'stop_reason':'max_tokens'}),
                           ('ollama',{'done':True,'done_reason':'length'}),('openai_compatible',{'choices':[{'finish_reason':'tool_calls'}]})]:
             with self.assertRaises(providers.Refused):providers.output(name,data)
@@ -57,6 +81,9 @@ class Protocol(unittest.TestCase):
         unit=source[0];good={'schema':'stitch-ai-proposal','version':1,'entries':[{'target':unit['target'],'target_sha256':unit['target_sha256'],
             'action':'rewrite','text':'Row 1: k4 (4 sts).','explanation':'Same four stitches.','uncertainty':None}]}
         self.assertEqual(proposals.validate(good,source),good)
+        kept={**good,'entries':[{**good['entries'][0],'action':'keep','text':unit['text']}]}
+        self.assertEqual(proposals.validate(kept,source),kept)
+        with self.assertRaises(proposals.Invalid):proposals.validate({**kept,'entries':[{**kept['entries'][0],'text':'changed wording'}]},source)
         for change in ({'target_sha256':'0'*64},{'target':'somewhere-else'},{'action':'exclude'},{'text':''},{'tools':[]}):
             with self.assertRaises(proposals.Invalid):proposals.validate({**good,'entries':[{**good['entries'][0],**change}]},source)
         with self.assertRaises(proposals.Invalid):proposals.validate({**good,'entries':good['entries']*2},source)

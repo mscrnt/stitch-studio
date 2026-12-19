@@ -56,7 +56,11 @@ class Consent(Household):
         return self.ana.post('/api/import-ai/consents/'+preview['id']+'/confirm',json=body),body
 
     def test_exact_preview_single_use_claim_and_private_history(self):
+        self.connection=self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),
+            'version':self.connection['version'],'config':{**self.connection['config'],'enabled':True,'response_mode':'json_schema'}}))
         answer,asked=self.preview();shown=self.ok(answer)
+        self.assertEqual(shown['destination']['response_mode'],'json_schema')
+        self.assertIn('output_schema',shown['payload'])
         self.assertEqual(self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/import-ai/preview',json=asked))['id'],shown['id'])
         text='\n'.join(r['text'] for r in shown['payload']['input']['regions'])
         self.assertIn('Cast on 4 sts.',text);self.assertIn('k4',text)
@@ -71,6 +75,7 @@ class Consent(Household):
         self.assertEqual(self.ok(self.ana.post('/api/import-ai/consents/'+shown['id']+'/confirm',json=accept))['id'],receipt['id'])
         self.assertEqual(self.ok(self.approve(shown)[0])['id'],receipt['id']);self.assertEqual(self.fake.queued,[receipt['id']])
         claimed=consent.claim(receipt['id']);self.assertEqual(claimed['payload'],shown['payload']);self.assertEqual(claimed['api_key'],'invented-consent-key')
+        self.assertEqual(claimed['config']['response_mode'],'json_schema')
         self.assertIsNone(consent.claim(receipt['id']))
         consent.finish(receipt['id'],'succeeded',{'input_tokens':20,'output_tokens':3,'unpriced_units':{}})
         self.refused(self.ana.get('/api/import-ai/consents/'+shown['id']),404,'ai_consent_gone')
@@ -98,7 +103,7 @@ class Consent(Household):
     def test_changed_settings_expiry_and_source_deletion_stop_unsent_work(self):
         shown=self.ok(self.preview()[0]);first=self.ok(self.approve(shown)[0])
         self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),'version':self.connection['version'],
-                 'config':{**self.connection['config'],'enabled':True,'model':'changed-model'}}))
+                 'config':{**self.connection['config'],'enabled':True,'model':'changed-model','response_mode':'json_schema'}}))
         self.assertIsNone(consent.claim(first['id']))
         self.assertEqual(self.ok(self.ana.get('/api/import-ai/usage'))['attempts'][0]['cost_state'],'not_sent')
         shown,asked=self.preview();shown=self.ok(shown);pending=self.ok(self.approve(shown)[0])

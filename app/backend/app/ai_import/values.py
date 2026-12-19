@@ -91,7 +91,7 @@ def origin(url):
 
 def connection(data, server=False):
     expected = FIELDS | (SERVER_FIELDS if server else set())
-    if not isinstance(data, dict) or set(data) != expected:
+    if not isinstance(data, dict) or set(data)-{'response_mode'} != expected:
         raise Invalid('connection')
     if data['provider'] not in PROVIDERS or data['billing'] not in ('hosted','local') or type(data['enabled']) is not bool:
         raise Invalid('provider')
@@ -101,6 +101,10 @@ def connection(data, server=False):
     if (data['provider']=='ollama' and data['billing']!='local') or (data['provider'] in ('openai','anthropic') and data['billing']!='hosted'):
         raise Invalid('billing')
     result = {key:data[key] for key in ('provider','billing','enabled')}
+    if 'response_mode' in data:
+        if data['response_mode'] not in ('prompt','json_schema') or (data['provider']=='anthropic' and data['response_mode']!='prompt'):
+            raise Invalid('response_mode')
+        result['response_mode']=data['response_mode']
     result.update(name=text(data['name'],'name',80), base_url=base, model=text(data['model'],'model',200,empty=not data['enabled']),
                   currency=currency(data['currency']), input_micro=money(data['input_rate'],'input_rate',True),
                   output_micro=money(data['output_rate'],'output_rate',True), output_limit=integer(data['output_limit'],'output_limit',256,32768))

@@ -33,6 +33,13 @@ def request(config,payload,key):
         body={'model':config['model'],'messages':messages,'format':'json','stream':False,'options':{'num_predict':config['output_limit']}}
     else:
         suffix='/chat/completions';body={'model':config['model'],'messages':messages,'max_tokens':config['output_limit'],'stream':False}
+    if config.get('response_mode','prompt')=='json_schema':
+        schema=payload.get('output_schema')
+        if provider=='anthropic' or schema!=proposals.output_schema(payload['input']['units']):raise Refused('provider_invalid')
+        format={'type':'json_schema','name':'stitch_ai_proposal','strict':True,'schema':schema}
+        if provider=='openai':body['text']['format']=format
+        elif provider=='ollama':body['format']=schema
+        else:body['response_format']={'type':'json_schema','json_schema':{k:v for k,v in format.items() if k!='type'}}
     if key and provider!='anthropic':headers['Authorization']='Bearer '+key
     return base+suffix,headers,body
 
@@ -59,8 +66,14 @@ def usage(provider,data):
     elif provider in ('openai','openai_compatible'):
         for field in ('input_tokens_details','prompt_tokens_details','output_tokens_details','completion_tokens_details'):
             detail=value.get(field,{})
+            if detail is None:
+                extra['unknown_details']=1
+                continue
             if not isinstance(detail,dict):return None
             for name,count in detail.items():
+                if count is None:
+                    extra['unknown_details']=1
+                    continue
                 if not _integer(count):return None
                 if count:
                     normalized={'cached_tokens':'cached_tokens','cache_write_tokens':'cache_write_tokens','reasoning_tokens':'reasoning_tokens',

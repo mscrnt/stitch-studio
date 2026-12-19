@@ -29,6 +29,14 @@ attempt; it does not try a different endpoint and charge again. A successful
 request confirms the text path for those exact connection settings, not OCR,
 image support or the correctness of every future pattern.
 
+For OpenAI, compatible servers and Ollama, **Reply format** offers an optional
+**JSON schema** mode. Choose it when the server supports structured replies: it
+constrains each suggestion to an exact source passage and its matching hash.
+Existing connections keep their standard prompt mode. The schema is included in
+your request preview and token bound. Changing the mode requires a fresh preview;
+an unsupported schema ends the attempt without a retry in another mode. All
+replies still pass the same source and content checks before they become suggestions.
+
 From the native import, choose **Review an AI request**. Pick the connection,
 source language, craft, terminology and page range. Check the exact text,
 destination and funding before agreeing to send. This path sends text only;
@@ -57,6 +65,8 @@ instructions have the normal pattern-version lifecycle. Backups retain those
 private suggestions and native drafts, but remove credentials and pending send
 bodies and never resume a provider request automatically.
 
-The implemented path is tested with invented provider fixtures. Live model
-quality, scanned-pattern OCR and the common-pattern acceptance examples remain
-release work; saving a connection alone does not establish any of those.
+Invented provider fixtures cover the complete request and review path. A local
+model trial also converted a small three-size knitting example into native
+instructions with the expected counts. Real-pattern quality, scanned-pattern OCR
+and the common-pattern acceptance examples remain release work; saving a
+connection alone does not establish any of those.

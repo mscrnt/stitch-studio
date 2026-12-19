@@ -20,7 +20,7 @@ class Execution(Household):
     preview=controls.Consent.preview
     approve=controls.Consent.approve
 
-    def local(self,model='invented',provider='openai_compatible'):
+    def local(self,model='invented',provider='openai_compatible',**more):
         server=ThreadingHTTPServer(('127.0.0.1',0),Provider)
         threading.Thread(target=server.serve_forever,daemon=True).start()
         self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
@@ -28,7 +28,7 @@ class Execution(Household):
         with database(write=True) as conn:conn.execute('UPDATE users SET is_admin=1 WHERE id=?',(self.ana_user['id'],))
         policy=self.ok(self.ana.get('/api/import-ai/settings'))['local_policy']
         self.ok(self.ana.put('/api/import-ai/local-policy',json={'operation_id':new_id(),'version':policy['version'],'origins':[endpoint]}))
-        return self.make_connection(self.ana,billing='local',provider=provider,base_url=endpoint,model=model,input_rate=None,output_rate=None,rate_date=None)
+        return self.make_connection(self.ana,billing='local',provider=provider,base_url=endpoint,model=model,input_rate=None,output_rate=None,rate_date=None,**more)
 
     def start(self,connection):
         shown=self.ok(self.preview(connection)[0]);return self.ok(self.approve(shown)[0])
@@ -40,15 +40,18 @@ class Execution(Household):
             time.sleep(.02)
         self.fail('Controlled operation did not finish')
 
-    def test_real_request_choice_native_review_and_old_pins(self):
-        self.ok(self.ana.put(f'/api/recipes/{self.pattern_id}/text-version',json={'content_markdown':'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).'}))
-        revision=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/revisions'))
+    def source(self,text):
+        self.ok(self.ana.put(f'/api/recipes/{self.pattern_id}/text-version',json={'content_markdown':text}))
+        self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/revisions'))
         source=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
         asset=next(x for x in source['files'] if x['kind']=='text')['asset_id']
         self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={'operation_id':new_id(),'revision_id':source['id'],'asset_id':asset}))['id']
         self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
+
+    def test_real_request_choice_native_review_and_old_pins(self):
+        self.source('Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).')
         pinned=self.ok(self.ana.post('/api/projects',json={'recipe_id':self.pattern_id,'creation_key':new_id()}))
-        connection=self.local()
+        connection=self.local('structured',response_mode='json_schema')
         with mock.patch.object(execution,'handler',worker.Executor()):
             attempt=self.start(connection)
             result=self.wait(lambda:(lambda value:value if value['result'] and value['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
@@ -90,6 +93,19 @@ class Execution(Household):
         self.assertEqual(answer['attempt']['state'],'failed');self.assertIsNone(answer['result'])
         self.assertEqual(answer['attempt']['failure_code'],'provider_invalid');self.assertEqual(answer['attempt']['usage']['output_tokens'],6)
         with database() as conn:self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_consents WHERE attempt_id=?',(attempt['id'],)).fetchone()[0],0)
+
+    def test_keeping_structured_wording_adds_no_stale_prose_decisions(self):
+        self.source(controls.TEXT+'\nWeave in all ends.')
+        attempt=self.start(self.local('keep-all'));worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda value:value if value['result'] and value['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        choice={'operation_id':new_id(),'base_version':before['version'],'base_sha256':before['document_sha256'],
+                'selected':[item['target'] for item in result['result']['entries']],'confirm':True}
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=choice))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertGreater(before['document']['summary']['blocking'],0)
+        self.assertEqual(after['document']['summary']['blocking'],0)
+        self.assertTrue(after['document']['summary']['approvable']);self.assertEqual(len(after['document']['review']['classifications']),1)
 
     def test_cancel_and_deadline_end_process_without_publishing_or_retry(self):
         for mode in ('cancel','timeout'):

@@ -58,7 +58,8 @@ def _view(conn,user,row,source,snapshot):
     return {'id':row['id'],'consent_sha256':row['consent_sha256'],'expires_at':row['expires_at'],'funding':snapshot['scope'],
             'source':{'recipe_id':row['recipe_id'],'extraction_id':row['extraction_id'],'revision':source['revision_number'],'filename':source['filename'],
                       'pages':payload['input']['scope']['pages'],'total_pages':source['page_count'],'needs_ocr_pages':source['needs_ocr_pages']},
-            'destination':{k:cfg[k] for k in ('provider','base_url','model','billing','currency','rate_date','output_limit')},
+            'destination':{**{k:cfg[k] for k in ('provider','base_url','model','billing','currency','rate_date','output_limit')},
+                           'response_mode':cfg.get('response_mode','prompt')},
             'rates':{'input':settings.values.amount(cfg['input_micro']),'output':settings.values.amount(cfg['output_micro'])},
             'quoted_cost':settings.values.amount(quote),'payload':payload,'stale':stale,'execution_ready':execution.ready(cfg),
             'attempt':usage._row_view(conn,ledger._attempt(conn,user['id'],row['attempt_id']),own=True) if row['attempt_id'] else None}
@@ -101,10 +102,8 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,
              'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected)},'regions':regions,
              'units':proposals.units(regions)}}
-    encoded=ledger.encode(payload)
-    if len(encoded.encode())>65536 or len(regions)>2000 or len(payload['input']['units'])>2000:
+    if len(regions)>2000 or len(payload['input']['units'])>2000:
         fail(413,'ai_consent_large','Choose fewer pages for this request')
-    payload_sha=ledger.digest(payload)
     with database(write=True) as conn:
         access.member_now(conn,user);visibility.require_confirmed(conn,[recipe_id],user)
         current=extraction._job(conn,user,extraction_id)
@@ -116,6 +115,11 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         if conn.execute('SELECT COUNT(*) FROM ai_import_consents WHERE owner_id=?',(user['id'],)).fetchone()[0]>=20:
             fail(429,'ai_attempts_busy','Close an earlier request before making another')
         try:
+            _,cfg=ledger._connection(conn,user['id'],connection_id)
+            if cfg.get('response_mode','prompt')=='json_schema':payload['output_schema']=proposals.output_schema(payload['input']['units'])
+            encoded=ledger.encode(payload)
+            if len(encoded.encode())>65536:fail(413,'ai_consent_large','Choose fewer pages for this request')
+            payload_sha=ledger.digest(payload)
             snapshot,consent_sha=ledger.plan(conn,user['id'],connection_id,extraction_id,current['source_sha256'],payload_sha,len(encoded.encode())+4096)
         except ledger.Refused as error:
             fail(409,error.code,'This connection is not ready for this request')

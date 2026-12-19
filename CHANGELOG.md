@@ -15,6 +15,12 @@ unpriced usage stays unknown. There is no automatic retry, model download or
 remote fallback. Custom compatible endpoints may omit an API key. A successful
 text request confirms only that path with those exact settings, not OCR or vision.
 
+Connections to OpenAI, compatible servers and Ollama can opt into JSON-schema
+replies when supported. Exact source references are then constrained during
+generation and still checked on receipt. The format is included in consent;
+unsupported requests never retry in another mode. Unchanged instructions stay
+unchanged, and nullable provider usage details keep their known token totals.
+
 Controlled provider fixtures verify the request-to-native-review path. Live
 provider credentials and common-pattern import quality still need acceptance;
 this does not yet claim general scanned-pattern or chart understanding.

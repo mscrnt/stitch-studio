@@ -5,6 +5,7 @@ export interface Config {
   name: string; provider: 'openai'|'anthropic'|'openai_compatible'|'ollama'; base_url: string; model: string;
   billing: 'hosted'|'local'; currency: string; input_rate: string|null; output_rate: string|null;
   rate_date: string|null; output_limit: number; monthly_limit?: string; member_limit?: string; job_limit?: string;
+  response_mode?: 'prompt'|'json_schema';
 }
 export interface Connection { id: string; scope: 'personal'|'server'; version: number; enabled: boolean; config: Config; key_set: boolean; needs: string|null; tested: boolean }
 export interface Limits { currency: string; monthly_limit: string; job_limit: string; version: number }
@@ -39,7 +40,7 @@ export const recordCost=(item:Attempt,amount:string,operation_id:string)=>reques
 export interface ConsentPreview {
   id:string;consent_sha256:string;expires_at:string;funding:'personal'|'server';quoted_cost:string|null;stale:boolean;execution_ready:boolean;attempt:Attempt|null;
   source:{recipe_id:string;extraction_id:string;revision:number;filename:string;pages:number[];total_pages:number;needs_ocr_pages:number};
-  destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'>;
+  destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'|'response_mode'>;
   rates:{input:string|null;output:string|null};
   payload:{system:string;input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
 }
@@ -48,7 +49,7 @@ export const preview=(recipe:string,extraction_id:string,connection_id:string,ch
 export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
 export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);
 
-export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep_prose';text:string;original:string;page:number;explanation:string;uncertainty:string|null}
+export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep'|'keep_prose';text:string;original:string;page:number;explanation:string;uncertainty:string|null}
 export interface AttemptResult {attempt:Attempt;result:{draft:import('../library/native.ts').Draft;recipe:{id:string;title:string};source_units:number;entries:Suggestion[]}|null}
 export const attemptResult=(id:string)=>request<AttemptResult>('GET',`/import-ai/attempts/${encodeURIComponent(id)}`);
 export const cancelAttempt=(id:string)=>request<Attempt>('POST',`/import-ai/attempts/${encodeURIComponent(id)}/cancel`);

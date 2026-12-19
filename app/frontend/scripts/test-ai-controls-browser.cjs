@@ -76,6 +76,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     }
     assert.deepEqual((await state(page)).personal,[]);await settings(page);
     const form=await fillConnection(page,'Private import connection',facts.secrets[0]);
+    assert.equal(await form.locator('[name=response_mode]').inputValue(),'prompt');await form.locator('[name=response_mode]').selectOption('json_schema');
     proxy.lose(e=>e.method==='POST'&&e.url==='/api/import-ai/connections',1);await submit(page,form);
     let saved=await state(page);assert.equal(saved.personal.length,1);facts.personal=saved.personal[0].id;assert.equal(saved.personal[0].needs,'budget_missing');
     assert(!JSON.stringify(saved).includes(facts.secrets[0]));
@@ -83,6 +84,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const budget=box(page);await budget.locator('[name=monthly_limit]').fill('2.123456');await budget.locator('[name=job_limit]').fill('0.5');await submit(page,budget);
     saved=await state(page);assert.equal(saved.limits.monthly_limit,'2.123456');assert.equal(saved.personal[0].needs,null);
     assert.equal(saved.personal[0].tested,false);
+    assert.equal(saved.personal[0].config.response_mode,'json_schema');
   });
   await step('stale editor cannot overwrite a newer setting; reopening uses that version and never prefills a key',async()=>{
     const card=page.locator(`[data-import-ai-connection="${facts.personal}"]`);await card.getByRole('button',{name:'Edit',exact:true}).click();
@@ -150,7 +152,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const current=await state(admin);
     await api(admin,'PUT','/api/import-ai/local-policy',{operation_id:id(),version:current.local_policy.version,origins:[...current.local_policy.origins,'http://ai-fixture.test:8081']});
     const connection=await api(admin,'POST','/api/import-ai/connections',{operation_id:id(),scope:'personal',config:{name:'Controlled import fixture',provider:'openai_compatible',
-      base_url:'http://ai-fixture.test:8081',model:'invented',billing:'local',currency:'USD',input_rate:null,output_rate:null,rate_date:null,output_limit:4096,enabled:true}});
+      base_url:'http://ai-fixture.test:8081',model:'structured',response_mode:'json_schema',billing:'local',currency:'USD',input_rate:null,output_rate:null,rate_date:null,output_limit:4096,enabled:true}});
     const staged=await api(admin,'POST','/api/import/text',{title:'Invented assisted pattern',text:'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).',format:'plain'});
     facts.assistedRecipe=(await api(admin,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Invented assisted pattern'})).recipe_id;
     await api(admin,'POST',`/api/recipes/${facts.assistedRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});

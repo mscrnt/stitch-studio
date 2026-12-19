@@ -13,9 +13,14 @@ class Provider(BaseHTTPRequestHandler):
         if body['model']=='stall':time.sleep(8)
         if body['model']=='reject':self.send_error(429);return
         supplied=json.loads(body['input'] if 'input' in body else body['messages'][-1]['content'])
+        if body['model']=='structured':
+            expected=body['response_format']['json_schema']['schema']['properties']['entries']['items']['anyOf']
+            assert [(v['properties']['target']['enum'][0],v['properties']['target_sha256']['enum'][0]) for v in expected]==[(u['target'],u['target_sha256']) for u in supplied['units']]
         entries=[{'target':u['target'],'target_sha256':u['target_sha256'],'action':'rewrite',
                   'text':u['text'].replace('Knit four stitches','k4'),'explanation':'Spell the same four stitches in standard notation.','uncertainty':None} for u in supplied['units']]
         if body['model']=='forged':entries[0]['target_sha256']='0'*64
+        if body['model']=='keep-all':
+            for entry,unit in zip(entries,supplied['units']):entry.update(action='keep_prose',text=unit['text'])
         proposal=json.dumps({'schema':'stitch-ai-proposal','version':1,'entries':entries})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],
