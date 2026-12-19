@@ -9,7 +9,7 @@ export interface Config {
 export interface Connection { id: string; scope: 'personal'|'server'; version: number; enabled: boolean; config: Config; key_set: boolean; needs: string|null; tested: boolean }
 export interface Limits { currency: string; monthly_limit: string; job_limit: string; version: number }
 export interface Policy { origins: string[]; version: number }
-export interface Settings { personal: Connection[]; server: Connection[]; limits: Limits; local_policy: Policy; can_manage_server: boolean }
+export interface Settings { personal: Connection[]; server: Connection[]; limits: Limits; local_policy: Policy; can_manage_server: boolean; default:{connection_id:string|null;version:number} }
 export const read = () => request<Settings>('GET','/import-ai/settings');
 export const create = (operation_id: string, scope: Connection['scope'], config: Config & { enabled: boolean }, secret: { api_key?: string|null }) =>
   request<Connection>('POST','/import-ai/connections',{operation_id,scope,config,...secret});
@@ -20,3 +20,30 @@ export const remove = (item: Connection, operation_id: string) =>
 export const limits = (value: Limits, operation_id: string) => request<Limits>('PUT','/import-ai/limits',{...value,operation_id});
 export const policy = (value: Policy, operation_id: string) => request<Policy>('PUT','/import-ai/local-policy',{...value,operation_id});
 export const exported = () => request<unknown>('GET','/import-ai/export');
+export const setDefault=(connection_id:string|null,version:number,operation_id:string)=>request('PUT','/import-ai/default',{connection_id,version,operation_id});
+
+export interface Attempt {
+  id:string;job_id?:string;source_title?:string|null;scope:'personal'|'server';billing:'hosted'|'local';currency:string;period:string;provider:Config['provider'];model:string;
+  state:string;cost_state:string;quoted_cost:string;estimated_cost:string|null;recorded_cost:string|null;exposure:string;
+  input_rate:string|null;output_rate:string|null;rate_date:string|null;created_at:string;started_at:string|null;finished_at:string|null;expected:string;
+  usage:{input_tokens:number|null;output_tokens:number|null;unpriced_units:Record<string,number>}|null;
+}
+export interface UsageGroup {currency:string;billing:'hosted'|'local';provider:Config['provider'];model:string;attempts:number;estimated:string;recorded:string;held:string;unknown_exposure:string;unknown_count:number}
+export interface UsageReport {period:string;groups:UsageGroup[];groups_limited:boolean;attempts:Attempt[];next:string|null}
+export interface FundedReport {period:string;groups:UsageGroup[];groups_limited:boolean;unresolved:Attempt[];next:string|null}
+export const usage=(period:string,cursor?:string)=>request<UsageReport>('GET','/import-ai/usage?'+new URLSearchParams({period,...(cursor?{cursor}:{})}));
+export const fundedUsage=(period:string,cursor?:string)=>request<FundedReport>('GET','/admin/import-ai/usage?'+new URLSearchParams({period,...(cursor?{cursor}:{})}));
+export const usageExport=(period:string)=>request<unknown>('GET','/import-ai/usage/export?'+new URLSearchParams({period}));
+export const recordCost=(item:Attempt,amount:string,operation_id:string)=>request<Attempt>('POST',`/import-ai/usage/${encodeURIComponent(item.id)}/reconcile`,{operation_id,expected:item.expected,amount,confirm:true});
+
+export interface ConsentPreview {
+  id:string;consent_sha256:string;expires_at:string;funding:'personal'|'server';quoted_cost:string|null;stale:boolean;execution_ready:boolean;attempt:Attempt|null;
+  source:{recipe_id:string;extraction_id:string;revision:number;filename:string;pages:number[];total_pages:number;needs_ocr_pages:number};
+  destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'>;
+  rates:{input:string|null;output:string|null};
+  payload:{system:string;input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
+}
+export const preview=(recipe:string,extraction_id:string,connection_id:string,choices:{craft:string;language:string;terminology:string;pages:number[]|null},operation_id:string)=>
+  request<ConsentPreview>('POST',`/recipes/${encodeURIComponent(recipe)}/import-ai/preview`,{operation_id,extraction_id,connection_id,...choices});
+export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
+export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);

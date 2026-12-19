@@ -6,11 +6,20 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 27 adds a shared default, expiring private source previews,
+consent retry receipts and separately recorded checked costs. Backup copies omit
+every private preview body; the validator refuses a copy that contains one.
+Checked costs, the configured default and operation tombstones survive restore,
+so a lost reply cannot silently reserve or send another request. Restored
+connections remain disabled; an unavailable default is not offered to members.
+Restart also discards preview bodies and never resumes provider work. The live
+installation's previews are unchanged when making a backup.
+
 Schema version 26 keeps import-attempt accounting. In the backup copy, definitely
 unsent attempts are cancelled and release their reservations; an attempt that
 may have reached a provider keeps its exposure with an unknown outcome. Restoring
 does not retry it. Accounting contains hashes and usage, not prompts or pattern
-text. This is an internal foundation; assisted import execution is still pending.
+text. Assisted import provider execution is still pending.
 
 Schema version 25 adds private import-assistance connections, dated rates and
 spending settings. A backup keeps the configuration and limits, removes API keys

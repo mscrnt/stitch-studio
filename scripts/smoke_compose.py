@@ -379,7 +379,7 @@ def main():
                      # What waited at the backup is interrupted in the copy and finished here, with results that came later;
                      # and the requests that started it came after the backup.
                      "extraction": {"extraction_jobs", "extraction_requests"},
-                     "native": set(), "reader": set(), "transfer": set(), "charts": set(), "chart-reader": set(), "chart-transfer": set(), "import": set(), "ai-controls": {"ai_import_connections", "ai_import_keys", "ai_import_requests", "ai_import_policy"}}[options.suite]
+                     "native": set(), "reader": set(), "transfer": set(), "charts": set(), "chart-reader": set(), "chart-transfer": set(), "import": set(), "ai-controls": {"ai_import_connections", "ai_import_keys", "ai_import_requests", "ai_import_policy", "ai_import_consents"}}[options.suite]
             if options.suite in ("catalog", "extraction"):
                 later |= set(json.loads((output / "facts.json").read_text("utf-8"))["unbacked"])
             assert set(different) <= {"app_navigation_progress", *later} and before["library"] != restored["library"], different

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=requ
 const {chromium}=require('playwright');
 const {setUp,addMember,token}=require('./accounts.cjs');
 const {startProxy,database:query}=require('./proxy.cjs');
+const {execFileSync}=require('node:child_process');
 const [phase,target,,output,container]=process.argv.slice(2);
 const owner={username:'controls-owner',password:'disposable-controls-password'},ana={username:'ana',password:'disposable-ana-password'},ben={username:'ben',password:'disposable-ben-password'};
 const file=path.join(output,'facts.json'),facts=phase==='earlier'?{}:JSON.parse(fs.readFileSync(file,'utf8'));
@@ -14,6 +15,29 @@ async function signIn(page,who){await page.locator('.login-page #username').fill
 async function open(browser,who){const page=await(await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce'})).newPage();pages.push(page);page.setDefaultTimeout(15_000);page.on('pageerror',e=>errors.push(e.message));await page.goto(base);if(who)await signIn(page,who);return page;}
 async function api(page,method,url,data){const response=await page.request.fetch(target+url,{method,headers:await token(page.context()),...(data===undefined?{}:{data})});assert(response.ok(),`${method} ${url}: ${response.status()} ${await response.text()}`);return response.json();}
 const state=page=>api(page,'GET','/api/import-ai/settings');
+async function pattern(page,recipe){
+  const me=(await api(page,'GET','/api/auth/me')).id;
+  await page.evaluate(([key,value])=>localStorage.setItem(key,value),[`knitting_app_resume_v1_${me}`,JSON.stringify({activeView:'recipes',recipeId:recipe,initialViewMode:'original',unsent:true,updatedAt:Date.now()})]);
+  await page.reload();await page.locator('.viewer').waitFor();
+}
+function seedUsage(actor,connection,extraction){
+  const script=`import json,sys
+from app.core.database import database
+from app.ai_import import accounting as a
+actor,connection,extraction=json.load(sys.stdin)
+ids=[]
+with database(write=True) as conn:
+    source=conn.execute('SELECT * FROM extraction_jobs WHERE id=? AND owner_id=?',(extraction,actor)).fetchone()
+    assert source
+    for operation in ('invented-ui-known','invented-ui-unknown'):
+        snapshot,sha=a.plan(conn,actor,connection,extraction,source['source_sha256'],'f'*64,100)
+        row=a.reserve(conn,actor,operation,snapshot,sha)
+        assert a.begin(conn,actor,row['id'],lambda *args:True)
+        a.settle(conn,actor,row['id'],'succeeded' if operation.endswith('known') and not operation.endswith('unknown') else 'failed',{'input_tokens':10,'output_tokens':4,'unpriced_units':{}} if operation=='invented-ui-known' else None)
+        ids.append(row['id'])
+print(json.dumps(ids))`;
+  return JSON.parse(execFileSync('docker',['exec','-i',container,'python','-B','-c',script],{input:JSON.stringify([actor,connection,extraction]),encoding:'utf8'}));
+}
 async function settings(page,wait=true){
   if(page.viewportSize().width<700){await page.locator('.mobile-nav-item-main').last().click();await page.locator('.app-menu-item:has(svg.lucide-settings)').click();if(await page.locator('.settings-page--section-open').count())await page.locator('.settings-back').click();await page.locator('.settings-mobile-row[data-settings-section="import-ai"]').click();}
   else{await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();await page.locator('.settings-nav-btn[data-settings-section="import-ai"]').click();}
@@ -74,6 +98,13 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual((await state(admin)).personal,[]);const other=await open(browser,ben);assert.deepEqual((await state(other)).personal,[]);
     await settings(admin);await submit(admin,await fillConnection(admin,'Shared import connection',facts.secrets[1],{server:true}));
     facts.server=(await state(admin)).server[0].id;
+    const sharedAdmin=admin.locator(`[data-import-ai-connection="${facts.server}"]`);
+    proxy.lose(e=>e.method==='PUT'&&e.url==='/api/import-ai/default',1);
+    await sharedAdmin.getByRole('button',{name:'Use as default',exact:true}).click();
+    const defaultSaved=await poll(async()=>await sharedAdmin.getByRole('button',{name:'Clear default',exact:true}).count()?'done':await admin.locator('[data-import-ai-settings] > [role=alert]').count()?'retry':null);
+    if(defaultSaved==='retry')await sharedAdmin.getByRole('button',{name:'Use as default',exact:true}).click();
+    await sharedAdmin.getByRole('button',{name:'Clear default',exact:true}).waitFor();
+    assert.equal((await state(page)).default.connection_id,facts.server);
     await settings(other);const shared=other.locator(`[data-import-ai-connection="${facts.server}"]`);await shared.waitFor();assert.equal(await shared.locator('button').count(),0);
     assert(!('monthly_limit' in(await state(other)).server[0].config));
     const localSection=admin.locator('[data-import-ai-settings] section').filter({has:admin.getByRole('heading',{name:'Approved local AI servers',exact:true})});
@@ -84,8 +115,35 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await page.locator('[data-import-ai-settings]').getByRole('button',{name:'Add connection',exact:true}).click();
     const memberForm=box(page);assert.equal(await memberForm.locator('[name=provider] option[value=ollama]').count(),0);
     assert.equal(await memberForm.locator('[name=billing] option[value=local]').count(),0);await memberForm.getByRole('button',{name:'Close',exact:true}).click();
-    const download=page.waitForEvent('download');await page.locator('[data-import-ai-settings] button:has(svg.lucide-download)').click();const downloaded=await download;
+    const [downloaded]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download your settings without keys',exact:true}).click()]);
     const exported=JSON.parse(fs.readFileSync(await downloaded.path(),'utf8'));assert.equal(exported.connections.length,1);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes(facts.secrets[1]));
+  });
+  await step('native import shows exact text, funding and destination without sending an unavailable request',async()=>{
+    await api(page,'POST',`/api/recipes/${facts.recipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const value=(await api(page,'GET',`/api/recipes/${facts.recipe}/native-import`)).run;return value?.state==='review'&&value;});
+    facts.extraction=run.extraction_id;
+    const versions=query(container,'SELECT COUNT(*) FROM pattern_revisions WHERE recipe_id=?',facts.recipe)[0][0];
+    await pattern(page,facts.recipe);await page.locator('[data-ai-assist]').click();const form=box(page);
+    await poll(async()=>await form.locator('[name=ai-connection]').inputValue()===facts.server);
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-text]').waitFor();
+    assert((await form.locator('[data-ai-request-text]').innerText()).includes('Cast on 4 sts.'));
+    assert((await form.innerText()).includes('https://provider.example.test/v1'));assert((await form.innerText()).includes('Server-funded usage'));
+    await form.locator('[name=send-confirm]').check();assert(await form.getByRole('button',{name:'Send this request',exact:true}).isDisabled());
+    for(const width of[390,320]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await page.screenshot({path:path.join(output,`consent-en-${width}.png`)});}
+    await form.getByRole('button',{name:'Close',exact:true}).click();
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],0);
+    assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revisions WHERE recipe_id=?',facts.recipe)[0][0],versions);
+    await page.setViewportSize({width:1280,height:900});await settings(page);
+  });
+  await step('usage separates unknown costs and a checked amount survives a lost reply',async()=>{
+    const actor=(await api(page,'GET','/api/auth/me')).id;[facts.knownAttempt,facts.unknownAttempt]=seedUsage(actor,facts.personal,facts.extraction);
+    await page.reload();await settings(page);const row=page.locator(`[data-ai-attempt="${facts.unknownAttempt}"]`);await row.waitFor();assert((await row.innerText()).includes('Cost unknown'));
+    await row.getByRole('button',{name:'Record checked cost',exact:true}).click();const form=box(page);await form.locator('[name=amount]').fill('0.001000');await form.locator('[name=cost-confirm]').check();
+    proxy.lose(e=>e.method==='POST'&&e.url===`/api/import-ai/usage/${facts.unknownAttempt}/reconcile`,1);await submit(page,form);
+    await poll(async()=>((await api(page,'GET','/api/import-ai/usage')).attempts.find(x=>x.id===facts.unknownAttempt)?.recorded_cost)==='0.001000');
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_reconciliations WHERE attempt_id=?',facts.unknownAttempt)[0][0],1);
+    const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download your usage',exact:true}).click();const exported=JSON.parse(fs.readFileSync(await(await download).path(),'utf8'));
+    assert.equal(exported.attempts.length,2);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes('Cast on 4 sts.'));
   });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
@@ -109,11 +167,19 @@ async function before(browser){const page=await open(browser,ana),admin=await op
       await form.locator('header button').click();
     }
   });
-  facts.personalSaved=(await state(await open(browser,ana))).personal;facts.operatorSaved=(await state(admin)).personal;facts.serverSaved=(await state(admin)).server;facts.limits=(await state(await open(browser,ana))).limits;
+  const sourceOwner=await open(browser,ana);
+  facts.pendingRequest={operation_id:id(),extraction_id:facts.extraction,connection_id:facts.server,craft:'knitting',language:'en',terminology:'us'};
+  facts.pendingPreview=(await api(sourceOwner,'POST',`/api/recipes/${facts.recipe}/import-ai/preview`,facts.pendingRequest)).id;
+  facts.personalSaved=(await state(sourceOwner)).personal;facts.operatorSaved=(await state(admin)).personal;facts.serverSaved=(await state(admin)).server;facts.defaultSaved=(await state(admin)).default;facts.limits=(await state(sourceOwner)).limits;
 }
 async function after(browser){await step('settings and credentials survive recreation, then a managed backup',async()=>{
   const page=await open(browser,ana),admin=await open(browser,owner);assert.deepEqual((await state(page)).personal,facts.personalSaved);assert.deepEqual((await state(admin)).server,facts.serverSaved);
   assert.deepEqual((await state(admin)).personal,facts.operatorSaved);
+  assert.deepEqual((await state(admin)).default,facts.defaultSaved);
+  assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_consents')[0][0],0);
+  facts.pendingRequest.operation_id=id();
+  facts.pendingPreview=(await api(page,'POST',`/api/recipes/${facts.recipe}/import-ai/preview`,facts.pendingRequest)).id;
+  assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_consents')[0][0],1);
   const count=(await api(admin,'GET','/api/admin/backups')).runs.length;await api(admin,'POST','/api/admin/backups',{});
   const run=await poll(async()=>{const {runs}=await api(admin,'GET','/api/admin/backups');return runs.length>count&&runs[0].status==='succeeded'&&runs[0];});
   const answer=await admin.request.get(target+`/api/admin/backups/${run.id}/download`);assert(answer.ok());fs.writeFileSync(path.join(output,'ai-controls-backup.zip'),await answer.body());
@@ -122,6 +188,8 @@ async function restored(browser){await step('restore keeps config and budgets, r
   const mine=await state(await open(browser,ana)),shared=await state(await open(browser,owner));assert.deepEqual(mine.limits,facts.limits);assert.deepEqual(mine.local_policy.origins,[]);
   assert.deepEqual(mine.personal.map(x=>x.id),facts.personalSaved.map(x=>x.id));assert.deepEqual(shared.server.map(x=>x.id),facts.serverSaved.map(x=>x.id));
   assert.deepEqual(shared.personal.map(x=>x.id),facts.operatorSaved.map(x=>x.id));
+  assert.deepEqual(shared.default,facts.defaultSaved);assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_consents')[0][0],0);
+  const recorded=(await api(await open(browser,ana),'GET','/api/import-ai/usage')).attempts.find(x=>x.id===facts.unknownAttempt);assert.equal(recorded.recorded_cost,'0.001000');
   for(const [rows,old] of[[mine.personal,facts.personalSaved],[shared.personal,facts.operatorSaved],[shared.server,facts.serverSaved]])for(let i=0;i<rows.length;i++){
     assert.deepEqual(rows[i].config,old[i].config);assert.equal(rows[i].enabled,false);assert.equal(rows[i].key_set,false);assert(rows[i].version>old[i].version);
   }

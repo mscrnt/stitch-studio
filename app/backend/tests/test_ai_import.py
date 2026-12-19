@@ -62,7 +62,9 @@ owner=setup()
 from ai_import_scenarios import config
 from app.core.database import database
 from test_stitch_foundation import tiny_pdf
-assert owner.post('/api/recipes',data={'title':'Invented backup file'},files=[('files',('sheet.pdf',tiny_pdf('Invented backup file'),'application/pdf'))]).status_code==200
+import time
+pattern=owner.post('/api/recipes',data={'title':'Invented backup file'},files=[('files',('sheet.pdf',tiny_pdf('Invented backup file'),'application/pdf'))])
+assert pattern.status_code==200,pattern.text
 answer=owner.post('/api/import-ai/connections',json={'operation_id':'backup-connection','scope':'personal','config':config(),'api_key':'invented-backup-key'})
 assert answer.status_code==200,answer.text
 assert owner.put('/api/import-ai/local-policy',json={'operation_id':'backup-policy','version':0,'origins':['http://local.example.test:11434']}).status_code==200
@@ -70,6 +72,10 @@ assert owner.put('/api/import-ai/limits',json={'operation_id':'backup-budget','v
 from app.ai_import import accounting
 user=owner.get('/api/auth/me').json()['id']
 with database(write=True) as conn:
+    snapshot,consent=accounting.plan(conn,user,answer.json()['id'],'recorded-job','1'*64,'2'*64,100)
+    recorded=accounting.reserve(conn,user,'recorded-cost',snapshot,consent)
+    assert accounting.begin(conn,user,recorded['id'],lambda *a:True)
+    accounting.settle(conn,user,recorded['id'],'failed',None)
     for operation in ('sending','waiting'):
         snapshot,consent=accounting.plan(conn,user,answer.json()['id'],'invented-job','1'*64,'2'*64,100)
         attempt=accounting.reserve(conn,user,operation,snapshot,consent)
@@ -77,6 +83,18 @@ with database(write=True) as conn:
             assert accounting.begin(conn,user,attempt['id'],lambda *a:True)
 currency_change=owner.put('/api/import-ai/limits',json={'operation_id':'wrong-currency','version':1,'currency':'EUR','monthly_limit':'1','job_limit':'0.1'})
 assert currency_change.status_code==409 and currency_change.json()['detail']['code']=='ai_currency_in_use',currency_change.text
+receipt=next(row for row in owner.get('/api/import-ai/usage').json()['attempts'] if row['id']==recorded['id'])
+assert owner.post('/api/import-ai/usage/'+recorded['id']+'/reconcile',json={'operation_id':'checked-cost','expected':receipt['expected'],'amount':'0.000123','confirm':True}).status_code==200
+recipe=pattern.json()['id']
+source=owner.get('/api/recipes/'+recipe+'/extraction-sources').json()['revisions'][0]
+extracted=owner.post('/api/recipes/'+recipe+'/extractions',json={'operation_id':'backup-extraction','revision_id':source['id'],'asset_id':source['files'][0]['asset_id']}).json()['id']
+for _ in range(300):
+    if owner.get('/api/extractions/'+extracted).json()['status']=='complete': break
+    time.sleep(.025)
+else: raise AssertionError('Invented backup extraction did not finish')
+preview=owner.post('/api/recipes/'+recipe+'/import-ai/preview',json={'operation_id':'private-preview','extraction_id':extracted,
+    'connection_id':answer.json()['id'],'craft':'knitting','language':'en','terminology':'us'})
+assert preview.status_code==200,preview.text
 with database() as conn:
     assert conn.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0]==1
 """+BACK_UP,STITCH_AI_ENABLED='1')
@@ -84,7 +102,8 @@ with database() as conn:
         files=self.library_files()
         with closing(sqlite3.connect(self.db)) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0],1)
-            self.assertEqual(sorted(row[0] for row in conn.execute('SELECT state FROM ai_import_attempts')),['reserved','sending'])
+            self.assertEqual(sorted(row[0] for row in conn.execute('SELECT state FROM ai_import_attempts')),['failed','reserved','sending'])
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_consents').fetchone()[0],1)
         fresh=self.root/'empty-restore'
         self.data=fresh;self.db=fresh/'recipes.db'
         restored=self.python('-m','app.cli','restore-backup',str(self.root/'one.zip'))
@@ -97,6 +116,9 @@ with database() as conn:
             self.assertEqual(conn.execute('SELECT local_origins_json FROM ai_import_policy').fetchone()[0],'[]')
             rows=conn.execute('SELECT state,cost_state,exposure_micro,estimated_cost_micro FROM ai_import_attempts ORDER BY state').fetchall()
             self.assertEqual(rows[0],('cancelled','not_sent',0,0))
-            self.assertEqual(rows[1][:2],('unknown','unknown'))
-            self.assertGreater(rows[1][2],0)
-            self.assertIsNone(rows[1][3])
+            self.assertEqual(rows[2][:2],('unknown','unknown'))
+            self.assertGreater(rows[2][2],0)
+            self.assertIsNone(rows[2][3])
+            self.assertEqual(conn.execute('SELECT amount_micro FROM ai_import_reconciliations').fetchone()[0],123)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_consents').fetchone()[0],0)
+            self.assertGreater(conn.execute('SELECT COUNT(*) FROM ai_import_control_requests').fetchone()[0],0)

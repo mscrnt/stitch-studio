@@ -100,7 +100,18 @@ def _transaction(conn):
 
 
 def _sum(conn, where, args):
-    return conn.execute('SELECT COALESCE(SUM(exposure_micro),0) FROM ai_import_attempts WHERE '+where, args).fetchone()[0]
+    if _has_reconciliation(conn):
+        return conn.execute('SELECT COALESCE(SUM(COALESCE(r.amount_micro,exposure_micro)),0) FROM ai_import_attempts '
+                            'LEFT JOIN ai_import_reconciliations r ON r.attempt_id=ai_import_attempts.id WHERE '+where,args).fetchone()[0]
+    return conn.execute('SELECT COALESCE(SUM(exposure_micro),0) FROM ai_import_attempts WHERE '+where,args).fetchone()[0]
+
+
+def _has_reconciliation(conn):
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_reconciliations'").fetchone())
+
+
+def _unreconciled(conn):
+    return 'NOT EXISTS (SELECT 1 FROM ai_import_reconciliations r WHERE r.attempt_id=ai_import_attempts.id)' if _has_reconciliation(conn) else '1'
 
 
 def reserve(conn, user_id, operation_id, snapshot, consent_sha256):
@@ -129,12 +140,12 @@ def reserve(conn, user_id, operation_id, snapshot, consent_sha256):
     reserved = 0 if cfg['billing']=='local' else cost(current['input_bound'],cfg['output_limit'],cfg)
     if cfg['billing']=='hosted':
         where,who = ("scope='personal' AND user_id=?",user_id) if scope=='personal' else ('pool_id=?',current['connection_id'])
-        if conn.execute("SELECT 1 FROM ai_import_attempts WHERE "+where+" AND billing='hosted' AND cost_state='unknown' AND exposure_micro=0 LIMIT 1", (who,)).fetchone():
+        if conn.execute("SELECT 1 FROM ai_import_attempts WHERE "+where+" AND billing='hosted' AND cost_state='unknown' AND exposure_micro=0 AND "+_unreconciled(conn)+' LIMIT 1', (who,)).fetchone():
             raise Refused('ai_usage_unresolved')
         if min(limits['monthly_micro'],limits['job_micro'],limits.get('member_micro',1))<=0:
             raise Refused('ai_budget_exceeded')
         # Currency changes never disguise this month's spending, or a job's old attempts.
-        where = "billing='hosted' AND cost_state<>'not_sent' AND user_id=? AND scope=? AND (period=? OR job_id=? OR cost_state IN ('held','unknown')) AND currency<>?"
+        where = "billing='hosted' AND cost_state<>'not_sent' AND user_id=? AND scope=? AND (period=? OR job_id=? OR (cost_state IN ('held','unknown') AND "+_unreconciled(conn)+")) AND currency<>?"
         if conn.execute('SELECT 1 FROM ai_import_attempts WHERE '+where+' LIMIT 1', (user_id,scope,period,current['job_id'],cfg['currency'])).fetchone():
             raise Refused('ai_budget_currency')
         if scope=='personal':
@@ -142,7 +153,7 @@ def reserve(conn, user_id, operation_id, snapshot, consent_sha256):
             job = _sum(conn,"scope='personal' AND user_id=? AND job_id=?",(user_id,current['job_id']))
         else:
             pool = current['connection_id']
-            if conn.execute("SELECT 1 FROM ai_import_attempts WHERE pool_id=? AND cost_state<>'not_sent' AND (period=? OR cost_state IN ('held','unknown')) AND currency<>? LIMIT 1", (pool,period,cfg['currency'])).fetchone():
+            if conn.execute("SELECT 1 FROM ai_import_attempts WHERE pool_id=? AND cost_state<>'not_sent' AND (period=? OR (cost_state IN ('held','unknown') AND "+_unreconciled(conn)+")) AND currency<>? LIMIT 1", (pool,period,cfg['currency'])).fetchone():
                 raise Refused('ai_budget_currency')
             monthly = _sum(conn,'pool_id=? AND period=?',(pool,period))
             member = _sum(conn,'pool_id=? AND user_id=? AND period=?',(pool,user_id,period))
@@ -250,5 +261,5 @@ def currency_in_use(conn, currency, *, user_id=None, pool_id=None):
         return False
     where, whom = ('scope=\'personal\' AND user_id=?',user_id) if user_id is not None else ('pool_id=?',pool_id)
     return bool(conn.execute("SELECT 1 FROM ai_import_attempts WHERE "+where+
-                             " AND billing='hosted' AND cost_state<>'not_sent' AND currency<>? AND (period=? OR cost_state IN ('held','unknown')) LIMIT 1",
+                             " AND billing='hosted' AND cost_state<>'not_sent' AND currency<>? AND (period=? OR (cost_state IN ('held','unknown') AND "+_unreconciled(conn)+")) LIMIT 1",
                              (whom,currency,stamp()[:7])).fetchone())

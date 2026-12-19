@@ -7,5 +7,6 @@ import type { Translate } from './text.ts';
 
 export const useApp = useAppContext as unknown as () => {
   t: Translate; language: string; user: { id: string; username: string; is_admin?: boolean; two_factor?: boolean; library?: string; records_waiting?: boolean };
+  branding: {features?:{ai?:boolean}};
   visit: Visit; signInNote: SignInNote; login: (user: Profile) => Promise<void>; logout: () => void;
 };

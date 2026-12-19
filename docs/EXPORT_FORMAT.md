@@ -303,7 +303,7 @@ still outside this subset and remain unresolved.
 
 ## Your import-assistance settings
 
-**Download my settings** in **Settings → Import assistance** gives
+**Download your settings without keys** in **Settings → Import assistance** gives
 `import-ai-settings.json`, with schema `stitch-ai-import-settings`, version `1`.
 It contains your currently available personal connections and spending limits. A
 member without the operator role does not receive saved local connections. It excludes API keys,
@@ -312,6 +312,23 @@ whether a key was present; `tested: false` does not claim connectivity. Rates an
 limits are exact decimal strings with six fractional places; a null rate means
 unknown. Dates record when you entered the rates, not a provider price guarantee.
 This download is a readable export, not a configuration-import endpoint.
+
+## Your import-assistance usage
+
+**Download your usage** in **Settings → Import assistance** gives
+`import-ai-usage.json`, schema `stitch-ai-import-usage`, version `1`. The selected
+UTC month is `period` (`YYYY-MM`); `attempts` contains your receipts in time/id
+order, up to 10,000 per month. An oversized export is refused explicitly.
+
+Receipts include provider/model, funding, dates, outcome, reported token usage,
+dated rates, quoted reservation, estimated cost, checked cost and remaining
+exposure. Money uses exact six-place decimal strings and a currency. Unknown
+usage stays unknown; `recorded_cost` is an amount you or the funding operator
+explicitly checked, not a claim that Stitch Studio reconciled an invoice.
+Own receipts may name the corresponding owned source title while it exists.
+The export contains no prompts, source text, generated output, API keys or other
+people's receipts. Operators' funded aggregate views omit private pattern titles
+and job identities. This export is separate from provider billing statements.
 
 ## Your product suggestions
 

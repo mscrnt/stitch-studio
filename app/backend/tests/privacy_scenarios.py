@@ -5,6 +5,7 @@ others, with the ids of the first person and with ids that nobody has, and compa
 in the app itself, so a new one cannot be forgotten.
 """
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -127,8 +128,22 @@ class Privacy(Household):
         own["connection_id"] = ok(client.post('/api/import-ai/connections', json={
             'operation_id': new_id(), 'scope': 'personal', 'api_key': f'invented-key-{word}',
             'config': {'name': f'{word} connection', 'provider': 'openai_compatible', 'base_url': 'https://invented.example.test/v1',
-                       'model': f'{word}-model', 'billing': 'hosted', 'currency': 'USD', 'input_rate': None, 'output_rate': None,
-                       'rate_date': None, 'output_limit': 4096, 'enabled': False}}))['id']
+                       'model': f'{word}-model', 'billing': 'hosted', 'currency': 'USD', 'input_rate': '0.1', 'output_rate': '0.1',
+                       'rate_date': '2026-12-18', 'output_limit': 4096, 'enabled': True}}))['id']
+        ok(client.put('/api/import-ai/limits',json={'operation_id':new_id(),'version':0,'currency':'USD','monthly_limit':'1','job_limit':'0.1'}))
+        shown=ok(client.post(f"/api/recipes/{own['recipe_id']}/import-ai/preview",json={'operation_id':new_id(),
+            'extraction_id':own['extraction_id'],'connection_id':own['connection_id'],'craft':'crochet','language':'en','terminology':'us'}))
+        own['consent_id']=shown['id']
+        from app.ai_import import accounting
+        actor=ok(client.get('/api/auth/me'))['id']
+        with closing(sqlite3.connect(DB_PATH)) as conn,conn:
+            conn.row_factory=sqlite3.Row
+            snapshot=json.loads(conn.execute('SELECT snapshot_json FROM ai_import_consents WHERE id=?',(shown['id'],)).fetchone()[0])
+            conn.execute('BEGIN IMMEDIATE')
+            made=accounting.reserve(conn,actor,new_id(),snapshot,shown['consent_sha256'])
+            own['attempt_id']=made['id']
+            accounting.begin(conn,made['user_id'],made['id'],lambda *a:True)
+            accounting.settle(conn,made['user_id'],made['id'],'failed',None)
         own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id", *SOCIAL_IDS)}
         ok(client.put("/api/social/me", json={"version": 0, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
         # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
@@ -163,6 +178,10 @@ class Privacy(Household):
         file, files = {"files": {"file": PNG}}, {"files": [("files", PNG)]}
         recipe, project, lot, yarn = "/api/recipes/{recipe_id}", "/api/projects/{project_id}", "/api/inventory/{item_id}", "/api/yarns/{yarn_id}"
         known = {
+            ('POST',recipe+'/import-ai/preview'):{'json':{'operation_id':new_id(),'extraction_id':self.has[name]['extraction_id'],
+                'connection_id':self.has[name]['connection_id'],'craft':'crochet','language':'en','terminology':'us'}},
+            ('POST','/api/import-ai/consents/{consent_id}/confirm'):{'json':{'operation_id':new_id(),'consent_sha256':'0'*64,'confirm':True}},
+            ('POST','/api/import-ai/usage/{attempt_id}/reconcile'):{'json':{'operation_id':new_id(),'expected':'x','amount':'0','confirm':True}},
             ('PUT', '/api/import-ai/connections/{connection_id}'): {'json': {
                 'operation_id': new_id(), 'version': 1, 'config': {}}},
             ('POST', '/api/import-ai/connections/{connection_id}/remove'): {'json': {'operation_id': new_id(), 'version': 1}},

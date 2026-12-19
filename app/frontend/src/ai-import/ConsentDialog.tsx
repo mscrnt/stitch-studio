@@ -1,0 +1,70 @@
+import { useEffect,useRef,useState } from 'react';
+import { useApp } from '../projects/app.ts';
+import { isCurrent } from '../offline/visit.ts';
+import { newId } from '../projects/api.ts';
+import { Field,FormDialog } from '../stash/parts.tsx';
+import { loadExtraction } from '../library/extraction.ts';
+import { errorText } from './errors.ts';
+import { money } from './UsagePanel.tsx';
+import * as api from './api.ts';
+import './import-ai.css';
+
+export default function ConsentDialog({recipe,extraction,craft='',terms='unknown',onClose}:{recipe:string;extraction:string;craft?:string;terms?:string;onClose:()=>void}){
+  const {t,visit,language:uiLanguage}=useApp();const [settings,setSettings]=useState<api.Settings|null>(null),[connection,setConnection]=useState('');
+  const [chosenCraft,setCraft]=useState(craft==='auto'?'':craft),[language,setLanguage]=useState('en'),[terminology,setTerms]=useState(terms);
+  const [first,setFirst]=useState('1'),[last,setLast]=useState('1'),[pages,setPages]=useState(0);
+  const [value,setValue]=useState<api.ConsentPreview|null>(null),[accepted,setAccepted]=useState(false),[receipt,setReceipt]=useState<api.Attempt|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');const operation=useRef(newId()),approval=useRef(newId());
+  const body=useRef<string|null>(null),sent=useRef(false);
+  useEffect(()=>{let alive=true;void Promise.all([api.read(),loadExtraction(extraction)]).then(([next,source])=>{
+    if(!alive||!isCurrent(visit))return;setSettings(next);setPages(source.page_count??0);setLast(String(source.page_count??1));
+    const offered=[...next.personal,...next.server].filter(c=>!c.needs);
+    setConnection(offered.find(c=>c.id===next.default.connection_id)?.id??offered[0]?.id??'');
+  }).catch(problem=>{if(alive&&isCurrent(visit))setError(errorText(t,problem));});
+    return()=>{alive=false;if(body.current&&!sent.current&&isCurrent(visit))void api.removePreview(body.current).catch(()=>{});};
+  },[recipe,extraction,visit]);
+  const change=()=>{operation.current=newId();setError('');};
+  const start=async()=>{setBusy(true);setError('');try{
+    const scope=Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
+    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope},operation.current);
+    if(isCurrent(visit)){setValue(result);body.current=result.id;setAccepted(false);approval.current=newId();}
+  }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
+  const submit=async()=>{if(!value||!accepted||!value.execution_ready)return;setBusy(true);setError('');try{
+    const result=await api.confirm(value,approval.current);if(isCurrent(visit)){sent.current=true;setReceipt(result);}
+  }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
+  const valid=Boolean(connection&&chosenCraft&&Number.isInteger(Number(first))&&Number.isInteger(Number(last))&&Number(first)>=1&&Number(last)>=Number(first)&&Number(last)<=pages);
+  const offered=settings?[...settings.personal,...settings.server]:[];
+  return <FormDialog t={t} title={t('importAiReviewRequest')} action={receipt?undefined:t(value?'importAiSend':'importAiPreview')} busy={busy} error={error} wide onClose={onClose}
+    onSubmit={receipt?undefined:()=>void(value?submit():start())} disabled={value?!accepted||value.stale||!value.execution_ready:!valid}>
+    <div className="import-ai-content">
+    {receipt?<p role="status">{t('importAiQueued')}</p>:value?<>
+      <p>{t('importAiNothingSent')}</p><h4>{t('importAiDestination')}</h4>
+      <p>{t(`importAiProvider_${value.destination.provider}`)} · {value.destination.model}</p><p className="import-ai-address">{value.destination.base_url}</p>
+      <p>{t(value.funding==='server'?'importAiFundedUsage':'importAiPersonalFunding')}</p>
+      <p>{t('importAiSource')}: {value.source.filename} · {t('importAiVersion')}: {value.source.revision} · {value.source.pages.join(', ')}</p>
+      <p>{t('importAiTextOnly')}</p>
+      {value.source.needs_ocr_pages>0&&<p>{t('importAiOcrMissing')}</p>}
+      <p>{value.quoted_cost===null?t('importAiLocalCost'):`${t('importAiReserved')}: ${money(value.destination.currency,value.quoted_cost)}`}</p>
+      {value.destination.billing==='hosted'&&<p>{t('importAiRateDate')}: {value.destination.rate_date} · {value.rates.input} / {value.rates.output} {t('importAiPerMillion')}</p>}
+      <p>{t('importAiQuoteHint')}</p><p>{t('importAiValidUntil')}: {new Date(value.expires_at).toLocaleString()}</p>
+      <div className="import-ai-source" data-ai-request-text>{value.payload.input.regions.map(r=><p key={`${r.page}:${r.id}`}>{r.text}</p>)}</div>
+      <details><summary>{t('importAiFullRequest')}</summary><pre className="import-ai-source">{JSON.stringify(value.payload,null,2)}</pre></details>
+      <label className="import-ai-check"><input name="send-confirm" type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{t('importAiSendConsent')}</label>
+      {(!value.execution_ready||value.stale)&&<p role="status">{t(value.stale?'importAiRefreshPreview':'importAiNotReady')}</p>}
+      <button type="button" className="project-button" disabled={busy} onClick={()=>{void api.removePreview(value.id).catch(()=>{});body.current=null;setValue(null);setAccepted(false);operation.current=newId();}}>{t('importAiChangeRequest')}</button>
+    </>:settings?<>
+      <p>{t('importAiPrepareHint')}</p>
+      <Field label={t('importAiConnection')}><select name="ai-connection" value={connection} onChange={e=>{setConnection(e.target.value);change();}}><option value="">{t('importAiChooseConnection')}</option>
+        {offered.map(c=><option key={c.id} value={c.id} disabled={Boolean(c.needs)}>{c.config.name} · {c.config.model}{c.needs?` · ${t(`importAiNeeds_${c.needs}`)}`:''}</option>)}</select></Field>
+      {!offered.some(c=>!c.needs)&&<p>{t('importAiSetupFirst')}</p>}
+      <div className="import-ai-grid">
+        <Field label={t('nativeImportCraft')}><select name="ai-craft" value={chosenCraft} onChange={e=>{setCraft(e.target.value);change();}}><option value="">{t('importAiChooseCraft')}</option>{['knitting','crochet'].map(c=><option key={c} value={c}>{t(`nativeCraft_${c}`)}</option>)}</select></Field>
+        <Field label={t('language')}><select name="ai-language" value={language} onChange={e=>{setLanguage(e.target.value);change();}}>{['en','de','fr','es','hu','no'].map(c=><option value={c} key={c}>{new Intl.DisplayNames([uiLanguage],{type:'language'}).of(c)}</option>)}</select></Field>
+        <Field label={t('nativeImportTerms')}><select name="ai-terms" value={terminology} onChange={e=>{setTerms(e.target.value);change();}}>{['unknown','us','uk'].map(c=><option value={c} key={c}>{t(`nativeTerms_${c}`)}</option>)}</select></Field>
+        <Field label={t('importAiFirstPage')}><input name="ai-first-page" type="number" min={1} max={pages} value={first} onChange={e=>{setFirst(e.target.value);change();}}/></Field>
+        <Field label={t('importAiLastPage')}><input name="ai-last-page" type="number" min={1} max={pages} value={last} onChange={e=>{setLast(e.target.value);change();}}/></Field>
+      </div><p>{t('importAiTextOnly')}</p>
+    </>:<p>{t('loading')}</p>}
+    </div>
+  </FormDialog>;
+}

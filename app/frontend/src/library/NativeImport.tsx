@@ -13,14 +13,16 @@ import { loadDraft, type Approved, type Craft, type Terms } from './native.ts';
 import { chooseConversion, finishConversion, getConversion, startConversion, stopConversion, type Conversion } from './conversion.ts';
 import ChartView from './ChartView.tsx';
 import { acceptsConversion } from './conversionState.ts';
+import ConsentDialog from '../ai-import/ConsentDialog.tsx';
 
 export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
   recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
   onCharts: () => void; onOpenProject?: (id: string) => void;
 }) {
-  const { t, visit } = useApp();
+  const { t, visit, branding } = useApp();
   const [run, setRun] = useState(initial);
   const [reviewing, setReviewing] = useState(false);
+  const [assisting,setAssisting]=useState(false);
   const [craft, setCraft] = useState<Craft | null>(null);
   const [terms, setTerms] = useState<Terms>('unknown');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -87,6 +89,8 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
       <button type="button" className="project-button" disabled={busy || !craft} onClick={()=>{ if(craft)void act(()=>chooseConversion(recipe.id,operation(`choose:${run.id}:${run.version}:${craft}:${terms}`),run,{craft,terminology:terms,language:'en'})); }}>{t('nativeImportContinue')}</button>
     </fieldset>}
     {run.state === 'review' && <button type="button" className="project-button project-button--main" disabled={busy} data-review-import onClick={()=>void review()}>{t('nativeImportReview')}</button>}
+    {branding.features?.ai&&run.extraction_id&&!working&&<button type="button" className="project-button" data-ai-assist onClick={()=>setAssisting(true)}>{t('importAiReviewRequest')}</button>}
+    {assisting&&run.extraction_id&&<ConsentDialog recipe={recipe.id} extraction={run.extraction_id} craft={run.settings.craft} terms={run.settings.terminology} onClose={()=>setAssisting(false)}/>}
     {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}
     {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}
     {['queued','extracting','reading','review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>stopConversion(recipe.id,operation(`stop:${run.id}`),run))}>{t('nativeImportStop')}</button>}

@@ -9,3 +9,5 @@ def interrupt(conn):
     conn.execute("UPDATE ai_import_attempts SET state='cancelled',cost_state='not_sent',exposure_micro=0,estimated_cost_micro=0,finished_at=? WHERE state='reserved'", (now,))
     # A sending attempt might have reached the provider. It must not look free.
     conn.execute("UPDATE ai_import_attempts SET state='unknown',cost_state=CASE billing WHEN 'local' THEN 'local' ELSE 'unknown' END,finished_at=? WHERE state='sending'", (now,))
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_consents'").fetchone():
+        conn.execute('DELETE FROM ai_import_consents')

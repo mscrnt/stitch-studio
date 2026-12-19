@@ -191,6 +191,8 @@ def _examine(path: Path) -> tuple[dict, dict[str, str]]:
                 raise Invalid('inconsistent','This backup still has active import connections or credentials in it')
             if 'ai_import_attempts' in tables and count('ai_import_attempts',"state IN ('reserved','sending')"):
                 raise Invalid('inconsistent','This backup still has an unfinished provider attempt in it')
+            if 'ai_import_consents' in tables and count('ai_import_consents'):
+                raise Invalid('inconsistent','This backup still has private provider request bodies in it')
             return facts, references(conn)
     except sqlite3.Error as exc:
         raise Invalid("damaged", f"The database in this backup cannot be read: {exc}") from exc

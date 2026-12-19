@@ -14,14 +14,22 @@ server addresses. Keys stay write-only; changing a destination requires entering
 its key again or clearing it. Backups keep settings while removing keys and
 disabling connections.
 
-This is the settings foundation. Saving does not contact a provider or download
-a model. Content consent, usage accounting, budget enforcement and assisted import
-execution are still being built; no new AI import runs from these settings yet.
+Saving settings does not contact a provider or download a model. Operators can
+choose a shared default; regular members are offered hosted connections only.
 
 The internal accounting core now reserves estimated spending atomically across
 concurrent attempts, keeps retries separate from replay, and preserves unknown
 costs after a timeout, cancellation or restart. Restore never retries an attempt.
-The consent flow, usage screens and provider execution are still to come.
+Native import now offers an exact text-and-destination preview before consent,
+including the selected pages, dated rates, estimated reservation and who funds it.
+Usage screens and downloads distinguish estimates, unknown exposure and a cost
+checked with the provider. Personal records stay private; operators see funded
+totals without other people's pattern titles or source text. Checked amounts and
+retry receipts survive restore; private request bodies do not.
+
+Provider execution and native proposal integration remain in progress. The new
+preview can be used now, but Send stays unavailable until an executor is installed.
+No common-pattern conversion or model connectivity is claimed by these controls.
 
 ## Native import flow (development)
 

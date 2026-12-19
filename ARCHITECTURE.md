@@ -1638,3 +1638,41 @@ detached receipt. No public client may submit its own reported usage.
 
 The consent/payload service, usage screens/export, unresolved-cost reconciliation
 and provider adapters remain follow-up work. No import uses this core yet.
+
+## ADR-041 — Bind displayed source consent to one import attempt
+
+Status: adopted for ST-102A2 controls (2026-12-18).
+
+Schema 27 adds private expiring consent bodies, durable operation tombstones,
+a versioned shared default and separately recorded checked costs. A preview is
+derived from a validated, retained extraction of an owned confirmed pattern.
+Only the chosen pages' region text enters the payload; file names, account ids,
+private database ids and source images are excluded. The screen shows the exact
+payload, destination, funding, dated rates and conservative token reservation.
+Text-only scope and pages needing OCR are explicit. Bodies are capped at 64 KiB,
+2,000 regions and 20 open previews per person, and are available for 15 minutes.
+
+Confirmation binds the owner, source/manifest/payload hashes, connection version,
+rates, budgets and UTC period. One body can reserve one attempt; replay returns
+its receipt. A trusted worker rechecks current membership, local-operator policy,
+source retention and configuration, then commits the one send claim before
+receiving credentials. Queue failure cancels definitely unsent work. Completion
+removes the body; expiry, deletion, restart and backup-copy recovery discard it
+without allowing old operation identities to create fresh spending. Sending
+bodies have a 30-minute hard retention cap and keep unknown exposure on removal.
+
+Own usage is paged by stable time/id cursor and exported separately. Operators
+see funded aggregates and unresolved receipts without other people's titles,
+source bodies or personal configuration. An explicit checked amount can resolve
+a terminal unknown hosted cost once, with optimistic matching and replay safety.
+Raw usage and settlement are preserved; budget calculations use the checked
+amount. It is a user-entered reconciliation, not an invoice integration.
+
+A shared default is only a selection aid. Regular members never receive a local
+default, and disabled or unavailable connections cannot become an effective
+member default. Existing personal choices remain available.
+
+The execution registry currently has no transport installed. Previews and usage
+are usable, but confirmation refuses before reservation when execution is absent.
+The following slice must implement bounded provider transport and validate
+source-linked native proposals; it must not silently fall back to legacy keys.

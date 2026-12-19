@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import Body, Depends
 from fastapi.responses import JSONResponse
 
-from app.ai_import import accounting, policy as local_policy, values
+from app.ai_import import accounting, policy as local_policy, requests, values
 from app.auth.service import get_current_user
 from app.core.database import database
 from app.core.errors import fail
@@ -108,7 +108,10 @@ def read(user:dict=Depends(get_current_user)):
         if not admin:
             for item in offered:
                 item['config'].pop('monthly_limit',None)  # members see their allowance, not the operator's whole pool
-        return {'personal':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))],'server':offered,
+        default=default_value(conn)
+        if not admin and default['connection_id'] not in {item['id'] for item in offered}:
+            default={'connection_id':None,'version':0}
+        return {'personal':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))],'server':offered,'default':default,
                 'limits':_limits(conn,user['id']),'local_policy':_policy(conn) if admin else {'origins':[],'version':0},'can_manage_server':admin}
 
 
@@ -241,3 +244,30 @@ def export(user:dict=Depends(get_current_user)):
         own=conn.execute('SELECT * FROM ai_import_connections WHERE owner_id=? AND archived_at IS NULL ORDER BY created_at,id',(user['id'],)).fetchall()
         return JSONResponse({'schema':'stitch-ai-import-settings','version':1,'limits':_limits(conn,user['id']),
                              'connections':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))]},headers={'Content-Disposition':'attachment; filename="import-ai-settings.json"','Cache-Control':'no-store'})
+
+
+def default_value(conn):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_defaults'").fetchone():
+        return {'connection_id':None,'version':0}
+    row=conn.execute('SELECT * FROM ai_import_defaults WHERE singleton=1').fetchone()
+    return {'connection_id':row['connection_id'] if row else None,'version':row['version'] if row else 0}
+
+
+def set_default(data:dict=Body(...),user:dict=Depends(get_current_user)):
+    _fields(data,{'operation_id','version','connection_id'})
+    operation=_identifier(data.get('operation_id'),'operation_id');version=_integer(data.get('version'),'version',0,2**53)
+    target=data.get('connection_id')
+    if target is not None:
+        target=_identifier(target,'connection_id')
+    with database(write=True) as conn:
+        _admin(conn,user,required=True)
+        old,sha=requests.previous(conn,user,operation,'default',data)
+        if old:
+            return default_value(conn)
+        if default_value(conn)['version']!=version:
+            fail(409,'ai_settings_changed','These settings changed. Please open them again')
+        if target is not None and _row(conn,user,target)['scope']!='server':
+            fail(400,'ai_default_shared','Choose a shared server connection as the default')
+        conn.execute('INSERT INTO ai_import_defaults VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET connection_id=excluded.connection_id,version=excluded.version',(target,version+1))
+        requests.remember(conn,user,operation,'default',sha,'default')
+        return default_value(conn)

@@ -5,22 +5,10 @@ import { isCurrent } from '../offline/visit.ts';
 import { useApp } from '../projects/app.ts';
 import { ApiError, newId } from '../projects/api.ts';
 import { Field, FormDialog, plain } from '../stash/parts.tsx';
-import { problemText } from '../household/api.ts';
-import type { Translate } from '../projects/text.ts';
 import * as api from './api.ts';
+import { errorText } from './errors.ts';
+import UsagePanel from './UsagePanel.tsx';
 import './import-ai.css';
-
-function errorText(t: Translate, error: unknown): string {
-  if (error instanceof ApiError) {
-    const key=`importAiError_${error.code}`, translated=t(key);
-    if (translated!==key) return translated;
-    if (error.code==='ai_settings_invalid') {
-      const field=String(error.detail.field ?? ''), label=t(`importAiField_${field}`);
-      return t('importAiInvalid') + (label===`importAiField_${field}` ? '' : `: ${label}`);
-    }
-  }
-  return problemText(t,error);
-}
 
 function ConnectionForm({ item, scope, allowLocal, onClose, onSaved }: { item?: api.Connection; scope: api.Connection['scope']; allowLocal:boolean; onClose:()=>void; onSaved:()=>Promise<void> }) {
   const { t,visit }=useApp();
@@ -104,16 +92,25 @@ export default function ImportAISettings() {
   const {t,visit,language}=useApp();const [data,setData]=useState<api.Settings|null>(null),[error,setError]=useState('');
   const [edit,setEdit]=useState<{scope:api.Connection['scope'];item?:api.Connection}|null>(null),[budget,setBudget]=useState(false),[policy,setPolicy]=useState(false),[removal,setRemoval]=useState<api.Connection|null>(null);
   const [busy,setBusy]=useState(false);const sequence=useRef(0);const removeOp=useRef(newId());
+  const defaultOp=useRef({key:'',operation:newId()});
   const load=useCallback(async()=>{const ticket=++sequence.current;try{const next=await api.read();if(isCurrent(visit)&&ticket===sequence.current){setData(next);setError('');}}
     catch(problem){if(isCurrent(visit)&&ticket===sequence.current)setError(errorText(t,problem));}},[visit,language]);
   useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);},[visit]);
   useEffect(()=>{void load();return()=>{sequence.current++;};},[load]);
+  const chooseDefault=async(target:string|null)=>{
+    if(!data)return;const key=`${target}:${data.default.version}`;
+    if(defaultOp.current.key!==key)defaultOp.current={key,operation:newId()};
+    setBusy(true);setError('');try{await api.setDefault(target,data.default.version,defaultOp.current.operation);if(isCurrent(visit))await load();}
+    catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}
+  };
   const card=(item:api.Connection,editable:boolean)=><article key={item.id} className="import-ai-card" data-import-ai-connection={item.id}>
     <h4>{item.config.name}</h4><p>{t(`importAiProvider_${item.config.provider}`)} · {item.config.model||t('importAiNoModel')}</p>
     <p className="import-ai-address">{item.config.base_url}</p>
     <p>{t(item.needs?`importAiNeeds_${item.needs}`:'importAiSaved')} · {t('importAiUntested')}</p>
+    {item.id===data?.default.connection_id&&<p>{t('importAiDefault')}</p>}
     {editable&&<div className="import-ai-actions"><button className="project-button" type="button" onClick={()=>setEdit({scope:item.scope,item})}><Pencil size={18}/>{t('edit')}</button>
-      <button className="project-button" type="button" onClick={()=>{setRemoval(item);removeOp.current=newId();}}><Trash2 size={18}/>{t('remove')}</button></div>}
+      <button className="project-button" type="button" onClick={()=>{setRemoval(item);removeOp.current=newId();}}><Trash2 size={18}/>{t('remove')}</button>
+      {item.scope==='server'&&<button className="project-button" type="button" disabled={busy} onClick={()=>void chooseDefault(item.id===data?.default.connection_id?null:item.id)}>{t(item.id===data?.default.connection_id?'importAiClearDefault':'importAiMakeDefault')}</button>}</div>}
   </article>;
   return <div className="settings-section import-ai-settings" data-import-ai-settings>
     <h3 className="section-heading">{t('importAiTitle')}</h3><p>{t('importAiIntro')}</p>
@@ -130,6 +127,7 @@ export default function ImportAISettings() {
         <button type="button" className="project-button" onClick={()=>setPolicy(true)}>{t('edit')}</button></section>}
       <button type="button" className="project-button" onClick={()=>void(async()=>{try{const value=await api.exported();if(!isCurrent(visit))return;const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
         const link=document.createElement('a');link.href=url;link.download='import-ai-settings.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}})()}><Download size={18}/>{t('importAiExport')}</button>
+      <UsagePanel administrator={data.can_manage_server}/>
       {edit&&<ConnectionForm {...edit} allowLocal={data.can_manage_server} onClose={()=>setEdit(null)} onSaved={load}/>}
       {budget&&<BudgetForm value={data.limits} onClose={()=>setBudget(false)} onSaved={load}/>}
       {policy&&<PolicyForm value={data.local_policy} onClose={()=>setPolicy(false)} onSaved={load}/>}
