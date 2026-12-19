@@ -3934,6 +3934,7 @@ const no = {
     importAiProvider_anthropic: "Anthropic Claude API",
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
+    importAiError_ai_currency_in_use: "Behold denne valutaen mens utgifter eller ventende kostnader fortsatt telles. Du kan endre den n?r perioden er avklart.",
 };
 
 export default no;

@@ -3935,6 +3935,7 @@ const en = {
     importAiProvider_anthropic: "Anthropic Claude API",
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
+    importAiError_ai_currency_in_use: "Please keep this currency while spending or pending costs are still being counted. You can change it once the period is clear.",
 };
 
 export default en;

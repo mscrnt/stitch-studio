@@ -30,15 +30,26 @@ async function fillConnection(page,name,key,{server=false,local=false}={}){
   await form.getByRole('checkbox',{name:'Offer this connection for imports',exact:true}).check();return form;
 }
 async function submit(page,form){await form.locator('footer button[type=submit]').click();const result=await poll(async()=>await form.count()===0?'done':await form.locator('[role=alert]').isVisible()?'retry':null);if(result==='retry')await form.locator('footer button[type=submit]').click();await poll(async()=>await form.count()===0);}
-async function earlier(browser){await step('previous image: private source and project, with no import controls',async()=>{
+async function earlier(browser){await step('previous image: private source, project and any available import settings',async()=>{
   const admin=await open(browser);await setUp(admin,owner);await admin.locator('.login-btn').click();await admin.locator('.app-shell').waitFor();for(const who of[ana,ben])await addMember(admin,target,who);
   const page=await open(browser,ana),staged=await api(page,'POST','/api/import/text',{title:'Earlier private source',text:'Cast on 4 sts.\nRow 1: k4 (4 sts).',format:'plain'});
   facts.recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Earlier private source'})).recipe_id;
   facts.project=(await api(page,'POST','/api/projects',{recipe_id:facts.recipe,creation_key:id()})).id;
-  facts.secrets=['invented-ai-personal-key','invented-ai-server-key','invented-ai-local-key','Private import connection','private-invented-model'];
+  facts.secrets=['invented-ai-personal-key','invented-ai-server-key','invented-ai-local-key','Private import connection','private-invented-model','invented-prior-ai-key'];
+  const controls=await page.request.get(target+'/api/import-ai/settings');
+  if(controls.status()!==404){
+    assert(controls.ok(),await controls.text());
+    facts.previousConnection=await api(page,'POST','/api/import-ai/connections',{operation_id:id(),scope:'personal',api_key:facts.secrets[5],
+      config:{name:'Earlier private connection',provider:'openai_compatible',base_url:'https://earlier.example.test/v1',model:'earlier-model',
+        billing:'hosted',currency:'USD',input_rate:'0.1',output_rate:'0.2',rate_date:'2026-12-18',output_limit:4096,enabled:false}});
+  }
 });}
 async function before(browser){const page=await open(browser,ana),admin=await open(browser,owner);
   await step('create one private connection through a lost answer, then set an exact budget',async()=>{
+    if(facts.previousConnection){
+      const previous=(await state(page)).personal;assert.deepEqual(previous,[facts.previousConnection]);
+      await api(page,'POST',`/api/import-ai/connections/${previous[0].id}/remove`,{operation_id:id(),version:previous[0].version});
+    }
     assert.deepEqual((await state(page)).personal,[]);await settings(page);
     const form=await fillConnection(page,'Private import connection',facts.secrets[0]);
     proxy.lose(e=>e.method==='POST'&&e.url==='/api/import-ai/connections',1);await submit(page,form);

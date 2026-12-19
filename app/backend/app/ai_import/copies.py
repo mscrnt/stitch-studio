@@ -1,7 +1,9 @@
 """Pure backup bookkeeping; never import the web app or create data directories."""
+from app.ai_import.accounting_store import interrupt
 
 
 def forget(conn):
+    interrupt(conn)
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_connections'").fetchone():
         conn.execute('DELETE FROM ai_import_keys')
         conn.execute('DELETE FROM ai_import_requests')

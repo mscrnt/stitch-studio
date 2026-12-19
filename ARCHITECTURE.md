@@ -1588,3 +1588,42 @@ Backup copies remove keys and replay receipts, disable connections and clear
 local-origin approval. A pure SQL helper avoids importing application startup
 during empty-root restore. Personal exports contain own configuration and limits
 without keys; managed backups retain configuration for all accounts.
+
+## ADR-040 — Reserve import spending per provider attempt
+
+Status: adopted for the ST-102A2 accounting core (2026-12-18).
+
+Schema 26 adds immutable accounting snapshots and mutable attempt outcomes. It
+stores destination, model, dated rates, source/payload hashes and usage, without
+source text, titles, prompts, responses or credentials. Consent hashes bind the
+person, job, period and exact snapshot. The current core is internal: source
+ownership/retention and displayed-content consent must be integrated before any
+public endpoint can create an attempt. It introduces no transport or execution UI.
+
+Reservations run in short `BEGIN IMMEDIATE` transactions. Personal connections
+share the person's monthly allowance and cumulative job limit. Server-funded
+attempts count against connection, member and cumulative job limits. Concurrent
+requests include existing reservations. New operation identities are distinct
+attempts; replay returns the existing receipt. Currency changes cannot hide
+current-period spending or unresolved exposure. Rates per million tokens and
+integer currency millionths produce an estimate rounded upward once.
+
+A worker must recheck the feature switch, membership, current connection and
+limits, local-origin approval and source consent before claiming an unsent
+attempt, then commit before its one network request. It must never send while
+holding the database transaction. Cancellation before that claim releases the
+reservation; cancellation after it keeps unknown exposure. Late usage can settle
+accounting without undoing cancellation or publishing a result. Missing, malformed
+or unpriced usage is unknown, not a zero bill. Unknown exposure with a zero quote
+blocks further hosted reservations until resolved. Local compute has no invented
+API invoice. Estimates do not guarantee a provider's eventual charges.
+
+Restart and backup-copy recovery cancel definitely unsent reservations and mark
+in-flight outcomes unknown. Nothing retries automatically. The live installation
+is unchanged when making a backup. Account deletion removes personal accounting
+and detaches the account and operation identity from server-funded accounting;
+the server's spent allowance remains. A trusted late worker can settle that
+detached receipt. No public client may submit its own reported usage.
+
+The consent/payload service, usage screens/export, unresolved-cost reconciliation
+and provider adapters remain follow-up work. No import uses this core yet.

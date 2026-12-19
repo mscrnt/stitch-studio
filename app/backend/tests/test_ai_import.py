@@ -66,6 +66,17 @@ assert owner.post('/api/recipes',data={'title':'Invented backup file'},files=[('
 answer=owner.post('/api/import-ai/connections',json={'operation_id':'backup-connection','scope':'personal','config':config(),'api_key':'invented-backup-key'})
 assert answer.status_code==200,answer.text
 assert owner.put('/api/import-ai/local-policy',json={'operation_id':'backup-policy','version':0,'origins':['http://local.example.test:11434']}).status_code==200
+assert owner.put('/api/import-ai/limits',json={'operation_id':'backup-budget','version':0,'currency':'USD','monthly_limit':'1','job_limit':'0.1'}).status_code==200
+from app.ai_import import accounting
+user=owner.get('/api/auth/me').json()['id']
+with database(write=True) as conn:
+    for operation in ('sending','waiting'):
+        snapshot,consent=accounting.plan(conn,user,answer.json()['id'],'invented-job','1'*64,'2'*64,100)
+        attempt=accounting.reserve(conn,user,operation,snapshot,consent)
+        if operation=='sending':
+            assert accounting.begin(conn,user,attempt['id'],lambda *a:True)
+currency_change=owner.put('/api/import-ai/limits',json={'operation_id':'wrong-currency','version':1,'currency':'EUR','monthly_limit':'1','job_limit':'0.1'})
+assert currency_change.status_code==409 and currency_change.json()['detail']['code']=='ai_currency_in_use',currency_change.text
 with database() as conn:
     assert conn.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0]==1
 """+BACK_UP,STITCH_AI_ENABLED='1')
@@ -73,6 +84,7 @@ with database() as conn:
         files=self.library_files()
         with closing(sqlite3.connect(self.db)) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0],1)
+            self.assertEqual(sorted(row[0] for row in conn.execute('SELECT state FROM ai_import_attempts')),['reserved','sending'])
         fresh=self.root/'empty-restore'
         self.data=fresh;self.db=fresh/'recipes.db'
         restored=self.python('-m','app.cli','restore-backup',str(self.root/'one.zip'))
@@ -83,3 +95,8 @@ with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_requests').fetchone()[0],0)
             self.assertEqual(conn.execute('SELECT enabled FROM ai_import_connections').fetchone()[0],0)
             self.assertEqual(conn.execute('SELECT local_origins_json FROM ai_import_policy').fetchone()[0],'[]')
+            rows=conn.execute('SELECT state,cost_state,exposure_micro,estimated_cost_micro FROM ai_import_attempts ORDER BY state').fetchall()
+            self.assertEqual(rows[0],('cancelled','not_sent',0,0))
+            self.assertEqual(rows[1][:2],('unknown','unknown'))
+            self.assertGreater(rows[1][2],0)
+            self.assertIsNone(rows[1][3])

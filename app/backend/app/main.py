@@ -9,6 +9,7 @@ from app.admin.routes import router as admin_router
 from app.ai.routes import router as ai_router
 from app.ai.chatgpt_routes import router as chatgpt_router
 from app.ai_import.routes import router as ai_import_router
+from app.ai_import import accounting_store
 from app.auth.routes import router as auth_router
 from app.catalog.routes import router as catalog_router
 from app.community import catalog
@@ -31,6 +32,7 @@ from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
 from app import ownership
 from app.core import config, features, foundation, identity, limits, security, static, visibility
+from app.core.database import database
 from app.ai import service as ai_service
 from app.backups import service as backups
 from app.catalog import service as product_catalog
@@ -47,6 +49,8 @@ from app.moderation import retention
 
 wire_services()
 upgrade.start(foundation.init_db)
+with database(write=True) as conn:
+    accounting_store.interrupt(conn)
 ownership.remind()
 catalog.reconcile()
 revisions.clear_staging()

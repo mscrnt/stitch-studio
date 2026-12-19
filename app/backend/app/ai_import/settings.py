@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import Body, Depends
 from fastapi.responses import JSONResponse
 
-from app.ai_import import values
+from app.ai_import import accounting, values
 from app.auth.service import get_current_user
 from app.core.database import database
 from app.core.errors import fail
@@ -159,6 +159,8 @@ def change(connection_id:str,data:dict=Body(...),user:dict=Depends(get_current_u
             fail(409,'ai_settings_changed','These settings changed. Please open them again')
         config=_value(values.connection,data.get('config'),server=row['scope']=='server')
         enabled=config.pop('enabled');before=json.loads(row['config_json'])
+        if row['scope']=='server' and config['currency']!=before['currency'] and accounting.currency_in_use(conn,config['currency'],pool_id=connection_id):
+            fail(409,'ai_currency_in_use','Keep this currency while its spending is still being counted')
         has_key=conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?',(connection_id,)).fetchone()
         if action=='keep' and has_key and (config['provider'],config['base_url']) != (before['provider'],before['base_url']):
             fail(409,'ai_key_reenter','Please enter the key again for this destination, or clear it')
@@ -199,6 +201,8 @@ def limits(data:dict=Body(...),user:dict=Depends(get_current_user)):
             return _limits(conn,user['id'])
         if _limits(conn,user['id'])['version']!=version:
             fail(409,'ai_settings_changed','These settings changed. Please open them again')
+        if accounting.currency_in_use(conn,denomination,user_id=user['id']):
+            fail(409,'ai_currency_in_use','Keep this currency while its spending is still being counted')
         conn.execute('INSERT INTO ai_import_limits VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET currency=excluded.currency,'
                      'monthly_micro=excluded.monthly_micro,job_micro=excluded.job_micro,version=excluded.version,updated_at=excluded.updated_at',
                      (user['id'],denomination,monthly,job,version+1,stamp()))

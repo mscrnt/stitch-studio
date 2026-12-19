@@ -3900,6 +3900,7 @@ const fr = {
     importAiProvider_anthropic: "Anthropic Claude API",
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
+    importAiError_ai_currency_in_use: "Gardez cette devise tant que des d?penses ou des co?ts en attente sont comptabilis?s. Vous pourrez la changer ensuite.",
 };
 
 export default fr;

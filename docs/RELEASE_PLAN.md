@@ -66,8 +66,10 @@ Deliver and review smaller slices in this order; all remain part of 0.1.0:
    transfer/Community integration. Each is reviewed separately; all are required.
 5. ST-102A: private/server connections, content consent, usage ledger, rate
    estimates and concurrent budget reservations, exercised with controlled fakes.
-   A1 implements connection/rate/spending settings only. A2 must bind consent and
-   atomically account for attempts before the new connections execute imports.
+   A1 implements connection/rate/spending settings. The A2 internal accounting
+   core reserves attempts atomically and retains unknown exposure. Displayed
+   content consent, source integration, usage screens/export and unresolved-cost
+   handling must be finished before the new connections execute imports.
 6. ST-102B: OpenAI, native Claude, configurable OpenAI-compatible and Ollama
    execution adapters behind the consent and usage/budget gates.
 7. ST-102C: practical conventional OCR and explicit, verified installation of

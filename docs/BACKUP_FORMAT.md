@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 26 keeps import-attempt accounting. In the backup copy, definitely
+unsent attempts are cancelled and release their reservations; an attempt that
+may have reached a provider keeps its exposure with an unknown outcome. Restoring
+does not retry it. Accounting contains hashes and usage, not prompts or pattern
+text. This is an internal foundation; assisted import execution is still pending.
+
 Schema version 25 adds private import-assistance connections, dated rates and
 spending settings. A backup keeps the configuration and limits, removes API keys
 and settings-request receipts, disables every connection and clears approved

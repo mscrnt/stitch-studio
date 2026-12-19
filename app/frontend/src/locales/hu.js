@@ -3945,6 +3945,7 @@ const hu = {
     importAiProvider_anthropic: "Anthropic Claude API",
     importAiProvider_openai_compatible: "OpenAI-compatible",
     importAiProvider_ollama: "Ollama",
+    importAiError_ai_currency_in_use: "Tartsd meg ezt a p?nznemet, am?g kiad?sok vagy f?gg? k?lts?gek vannak elsz?mol?s alatt. Ezut?n megv?ltoztathatod.",
 };
 
 export default hu;

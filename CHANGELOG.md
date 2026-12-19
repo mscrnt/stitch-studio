@@ -13,6 +13,11 @@ This is the settings foundation. Saving does not contact a provider or download
 a model. Content consent, usage accounting, budget enforcement and assisted import
 execution are still being built; no new AI import runs from these settings yet.
 
+The internal accounting core now reserves estimated spending atomically across
+concurrent attempts, keeps retries separate from replay, and preserves unknown
+costs after a timeout, cancellation or restart. Restore never retries an attempt.
+The consent flow, usage screens and provider execution are still to come.
+
 ## Native import flow (development)
 
 Written drafts can now keep explicit crochet space destinations: next, same or
