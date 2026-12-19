@@ -312,6 +312,13 @@ function crochetOp(op: Node): string | null {
   const name = String(op.name), n = op.n;
   if (op.target !== undefined) {
     const target = op.target as Record<string, unknown> | null;
+    if (target?.kind === 'join') {
+      if (Object.keys(target).sort().join(',') !== 'chains,kind,where' || name !== 'slst' || op.stitch !== 'slst' || !isOne(n)
+        || op.into !== undefined || op.ring !== undefined || op.skip !== undefined || op.turning !== undefined) return null;
+      if (target.where === 'as_written' && target.chains === null) return 'slst to join';
+      return target.where === 'beginning_chain' && Number.isInteger(target.chains) && Number(target.chains) >= 1 && Number(target.chains) <= 100_000
+        ? `join with slst in top of beginning ${target.chains} ch` : null;
+    }
     if (!target || Object.keys(target).sort().join(',') !== 'chains,kind,where' || target.kind !== 'space'
       || !['next', 'same', 'each', 'as_written'].includes(String(target.where))
       || (target.chains !== null && (!Number.isInteger(target.chains) || Number(target.chains) < 1 || Number(target.chains) > 100_000))

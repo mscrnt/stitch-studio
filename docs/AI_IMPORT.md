@@ -4,6 +4,11 @@ Import a PDF, text file or supported pattern page, then open **Native pattern**.
 The original stays available for comparison. AI assistance is optional; ordinary
 reading and manual native review work without it.
 
+New native imports can read round-ending slip-stitch joins, including the top of
+a specified beginning chain. Their count effect stays unknown. AI suggestions
+can clarify unfamiliar wording into these supported forms for you to check.
+Continuing an older draft uses its original parser and keeps your review edits.
+
 When the installation enables `STITCH_AI_ENABLED=true`, **Settings → Import
 assistance** lets you save a private hosted connection, its dated token prices
 and spending limits. An operator can also offer a shared hosted connection and

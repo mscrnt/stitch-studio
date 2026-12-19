@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-from app.native import crochet_spaces,grammar
+from app.native import crochet_spaces,document,grammar
 from app.ai_import.fragments import Fragment
 
 MOST_REPLY=256*1024
@@ -35,6 +35,9 @@ SYSTEM=(
     'Per-size quantities use first (second, third), including a stated count: (8 (12, 16) sts), not (8, 12, 16 sts). '
     'The reader supports individual stitch operations, bracketed repeats followed by N times, N more times or to end, '
     'and explicit stitch destinations such as in ring, in next ch-2 space, or in same ch-2 space. '
+    'Only parser_profile community-en/3 supports round joins: "slst to join" when no destination is given, '
+    'or "join with slst in top of beginning 3 ch" when the source names that chain. '
+    'Never omit a stated join destination or use these forms with an older parser profile. '
     'For a group worked into one place, retain the grouping meaning by writing the destination on each stitch operation; '
     'chains between those operations remain chains, not stitches worked into that place. '
     'Preserve the source group\'s same or next destination on its first stitch; later stitches in that group use that same place. '
@@ -57,21 +60,22 @@ SYSTEM=(
 class Invalid(ValueError):pass
 
 
-def units(regions,craft=None):
+def units(regions,craft=None,profile=crochet_spaces.PROFILE):
     out=[]
+    parser=document.grammar_of({'profile':profile} if profile is not None else {})
     for region in regions:
-        for start,end in crochet_spaces.statements(region['text'],region.get('kind','body')):
+        for start,end in parser.statements(region['text'],region.get('kind','body')):
             text=region['text'][start:end]
             if text.strip():
                 unit={'target':f"{region['id']}:{start}",'target_sha256':hashlib.sha256(text.encode()).hexdigest(),
                       'region':region['id'],'start':start,'page':region['page'],'text':text}
                 unknown=[]
                 if craft in ('knitting','crochet') and len(text)<=2000:
-                    kind=crochet_spaces.classify(text,'body',None)
+                    kind=parser.classify(text,'body',None)
                     if kind['type'] in ('row','setup'):
                         ending=grammar.STATED.search(text,kind['rest'])
                         if ending and not grammar.quantity(ending.group(1) or ending.group(2)):ending=None
-                        stack=list(crochet_spaces.clauses(text,kind['rest'],ending.start() if ending else len(text),craft))
+                        stack=list(parser.clauses(text,kind['rest'],ending.start() if ending else len(text),craft))
                         while stack:
                             clause=stack.pop()
                             if clause['type']=='repeat':stack.extend(clause['body'])

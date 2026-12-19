@@ -331,3 +331,14 @@ test('corrected crochet spaces retain next, same, each and chain length using th
   assert.equal(clauseText(index, { ...op, target: { ...op.target, chains: true } }), null);
   assert.equal(clauseText(index, { ...op, target: { ...op.target, where: 'same' }, n: { n: 3 } }), null);
 });
+
+test('corrected round joins retain a named beginning chain and never invent an unstated destination', () => {
+  const cases = JSON.parse(readFileSync(new URL('join-clauses.json', examples), 'utf8'));
+  for (const { op, said } of cases) {
+    const clause = { ...op, id: 'join-op', source: [] };
+    assert.equal(clauseText(coaster, clause), said);
+    assert.equal(clauseText(coaster, { ...clause, target: { ...op.target, where: 'first_stitch' } }), null);
+    assert.equal(clauseText(coaster, { ...clause, target: { ...op.target, chains: true } }), null);
+    assert.equal(clauseText(coaster, { ...clause, into: { n: 1 } }), null);
+  }
+});

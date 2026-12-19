@@ -45,7 +45,7 @@ export interface ConsentPreview {
   rates:{input:string|null;output:string|null};
   payload:{system:string;input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
 }
-export const preview=(recipe:string,extraction_id:string,connection_id:string,choices:{craft:string;language:string;terminology:string;pages:number[]|null;first_passage?:number;passage_count?:number;include_page_furniture?:boolean},operation_id:string)=>
+export const preview=(recipe:string,extraction_id:string,connection_id:string,choices:{craft:string;language:string;terminology:string;pages:number[]|null;first_passage?:number;passage_count?:number;include_page_furniture?:boolean;draft_id?:string|null},operation_id:string)=>
   request<ConsentPreview>('POST',`/recipes/${encodeURIComponent(recipe)}/import-ai/preview`,{operation_id,extraction_id,connection_id,...choices});
 export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
 export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);

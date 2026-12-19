@@ -11,6 +11,7 @@ from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import service as extraction
+from app.native import crochet_joins,service as native
 from app.projects.service import _fields, _identifier
 from app.sharing import access
 
@@ -68,7 +69,7 @@ def _view(conn,user,row,source,snapshot):
 
 
 def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)):
-    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count','include_page_furniture'})
+    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count','include_page_furniture','draft_id'})
     operation=_identifier(data.get('operation_id'),'operation_id')
     extraction_id=_identifier(data.get('extraction_id'),'extraction_id');connection_id=_identifier(data.get('connection_id'),'connection_id')
     chosen={'craft':data.get('craft'),'language':data.get('language'),'terminology':data.get('terminology')}
@@ -93,6 +94,14 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     original,manifest=extraction._result(extraction_id,user)
     if original['recipe_id']!=recipe_id:
         fail(404,'extraction_not_found','This extraction is not available')
+    profile=crochet_joins.PROFILE
+    if data.get('draft_id') is not None:
+        with database() as conn:
+            target=native._draft(conn,user,_identifier(data['draft_id'],'draft_id'))
+            saved=json.loads(target['settings_json'])
+            if any(target[k]!=original[v] for k,v in (('recipe_id','recipe_id'),('revision_id','revision_id'),('manifest_sha256','result_sha256'),('file_sha256','source_sha256'))) or saved['settings']!={'craft':chosen['craft'],'language':'en','terminology':chosen['terminology']}:
+                fail(409,'ai_result_target','Choose a draft of this exact source and settings')
+            profile=saved.get('profile')
     selected=sorted(pages if pages is not None else [p['number'] for p in manifest['pages']])
     by_page={p['number']:p for p in manifest['pages']}
     if any(n not in by_page for n in selected):
@@ -106,12 +115,12 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     regions,omitted=(regions,0) if data.get('include_page_furniture',False) else page_furniture.select(regions)
     if not any(r['text'].strip() for r in regions):
         fail(409,'ai_instruction_text_missing','Choose a page with pattern text after leaving out its page labels')
-    all_units=proposals.units(regions,craft=chosen['craft'] if chosen['language']=='en' else None)
+    all_units=proposals.units(regions,craft=chosen['craft'] if chosen['language']=='en' else None,profile=profile)
     if len(regions)>2000 or len(all_units)>2000:
         fail(413,'ai_consent_large','Choose fewer pages for this request')
     try:units,passages=proposals.batch(all_units,data.get('first_passage',1),data.get('passage_count',proposals.DEFAULT_PASSAGES))
     except proposals.Invalid:fail(400,'ai_consent_choices','Choose a passage in these pages and up to 32 passages to read')
-    payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,
+    payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,'parser_profile':profile,
              'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages,'omitted_page_furniture':omitted},'regions':regions,
              'units':units}}
     with database(write=True) as conn:

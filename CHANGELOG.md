@@ -1,5 +1,10 @@
 # Changelog
 
+- New native imports retain round-ending slip-stitch joins and their stated
+  beginning-chain destination. Counts remain unknown where the source does not
+  establish them. AI requests follow the draft's parser so older reviews can
+  continue without changing their interpretation.
+
 ## Import assistance settings (development)
 
 For partly understood English instructions, AI requests now target unread

@@ -275,7 +275,7 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For `stitch-native/1`, optional `review.profile` (`"community-en/1"` or `"community-en/2"`) records which
+For `stitch-native/1`, optional `review.profile` (`"community-en/1"`, `"community-en/2"` or `"community-en/3"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
@@ -300,6 +300,17 @@ computed counts remain unknown for affected rows, while stated counts stay intac
 Source clauses keep their exact words, and corrected clauses can be displayed with
 their complete space destination. Group-wide placement and assembly wording are
 still outside this subset and remain unresolved.
+
+The third profile also reads explicit slip-stitch round joins. Its join op has
+`name: "slst"`, `stitch: "slst"`, `n: {n: 1}` and the closed target
+`{kind: "join", where: "as_written"|"beginning_chain", chains: null|integer}`.
+An unspecified destination uses `as_written` and null chains. The top of a named
+beginning chain uses `beginning_chain` and its positive chain count, at most
+100,000. These are destinations, not a claim that the join adds a counted stitch;
+affected computed counts remain unknown. `into`, ring, skip and turning modifiers
+are not permitted on a join. A yarn attachment, first-stitch destination or other
+unsupported wording stays unresolved. Earlier profiles keep their original bytes
+and interpretation. Corrected joins retain the same destination when displayed.
 
 ## Your import-assistance settings
 

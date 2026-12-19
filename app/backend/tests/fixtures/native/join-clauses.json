@@ -1,0 +1,6 @@
+[
+  {"written":"sl st to join","said":"slst to join","op":{"type":"op","name":"slst","stitch":"slst","n":{"n":1},"target":{"kind":"join","where":"as_written","chains":null}}},
+  {"written":"join with a slip stitch","said":"slst to join","op":{"type":"op","name":"slst","stitch":"slst","n":{"n":1},"target":{"kind":"join","where":"as_written","chains":null}}},
+  {"written":"join with\nsl st in top of beg 2 ch","said":"join with slst in top of beginning 2 ch","op":{"type":"op","name":"slst","stitch":"slst","n":{"n":1},"target":{"kind":"join","where":"beginning_chain","chains":2}}},
+  {"written":"join with ss to the top of the beginning 4 chains","said":"join with slst in top of beginning 4 ch","op":{"type":"op","name":"slst","stitch":"slst","n":{"n":1},"target":{"kind":"join","where":"beginning_chain","chains":4}}}
+]

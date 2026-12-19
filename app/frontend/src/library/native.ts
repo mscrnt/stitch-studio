@@ -13,7 +13,7 @@ const at = (id: string) => encodeURIComponent(id);
 
 export const listDrafts = (recipe: string, before = '') =>
   request<{ items: Draft[]; days: number; next: string | null }>('GET', `/recipes/${at(recipe)}/native-drafts${before ? `?${new URLSearchParams({ before })}` : ''}`);
-export const startDraft = (recipe: string, body: { operation_id: string; extraction_id: string; craft: Craft; language: string; terminology: Terms; profile?: 'community-en/1' | 'community-en/2' }) =>
+export const startDraft = (recipe: string, body: { operation_id: string; extraction_id: string; craft: Craft; language: string; terminology: Terms; profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' }) =>
   request<Draft>('POST', `/recipes/${at(recipe)}/native-drafts`, body);
 export const loadDraft = (id: string) => request<Draft>('GET', `/native-drafts/${at(id)}`);
 export const draftVersions = (id: string) => request<{ items: DraftVersion[] }>('GET', `/native-drafts/${at(id)}/versions`);

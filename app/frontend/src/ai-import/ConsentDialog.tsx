@@ -30,7 +30,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const change=()=>{operation.current=newId();setError('');};
   const start=async()=>{setBusy(true);setError('');try{
     const scope=Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
-    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels},operation.current);
+    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels,draft_id:targetDraft},operation.current);
     if(isCurrent(visit)){setValue(result);body.current=result.id;setAccepted(false);approval.current=newId();}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const submit=async()=>{if(!value||!accepted||!value.execution_ready)return;setBusy(true);setError('');try{

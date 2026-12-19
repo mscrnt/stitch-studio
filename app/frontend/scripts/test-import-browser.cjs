@@ -100,7 +100,7 @@ async function before(browser) {
     assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);
     facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
     const native = await api(page, 'GET', `/api/native-drafts/${facts.run.draft_id}/document`);
-    assert.equal(native.document.review.profile, 'community-en/2');
+    assert.equal(native.document.review.profile, 'community-en/3');
     assert.equal(native.document.source.extractor_version, '1.1');
     const fifth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 5);
     assert.equal(fifth.clauses[0].stitch, 'dc'); assert.deepEqual(fifth.computed, [24]);

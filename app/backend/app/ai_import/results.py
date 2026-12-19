@@ -28,10 +28,12 @@ def publish(conn,attempt_id,reply):
         fail(429,'native_busy','Other drafts are still being read')
     if conn.execute('SELECT COUNT(*) FROM native_drafts d WHERE owner_id=? AND '+native.KEPT,(user['id'],revisions.now())).fetchone()[0]>=native.MOST_KEPT_EACH:
         fail(429,'too_many_drafts','Please remove an older draft before making another')
-    choices=json.loads(kept['payload_json'])['input']['settings']
+    supplied=json.loads(kept['payload_json'])['input'];choices=supplied['settings']
     # The original remains in its language. Only individually chosen rewrites are interpreted as English instructions.
     saved={'settings':{'craft':choices['craft'],'language':'en','terminology':choices['terminology']},
-           'identity':consent.extraction.manifest.identity(dict(source)),'info':native._info(conn,source),'profile':crochet_spaces.PROFILE}
+           'identity':consent.extraction.manifest.identity(dict(source)),'info':native._info(conn,source)}
+    profile=supplied.get('parser_profile',crochet_spaces.PROFILE)  # retained consents predate the explicit profile
+    if profile is not None:saved['profile']=profile
     draft_id=str(uuid.uuid4());stamp=revisions.now();until=native._after()
     conn.execute("INSERT INTO native_drafts (id,owner_id,recipe_id,revision_id,asset_id,extraction_id,manifest_sha256,manifest_size,"
                  "file_sha256,file_size,media_type,kind,settings_json,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'queued',?,?)",

@@ -1734,3 +1734,30 @@ estimated. A recent successful validated text attempt at the same connection
 version can mark text as confirmed. This does not infer image, OCR, structured-
 output extensions or model quality from a name. Live model quality and practical
 OCR remain separate acceptance work; only controlled fixtures run in this slice.
+
+## ADR-043 — Preserve round joins in the native instruction sequence
+
+Status: adopted for ST-102 import quality (2026-12-19).
+
+Local-model evidence exposed a representation gap after a repeat was clarified:
+round-ending slip-stitch joins still became unread clauses. The separately pinned
+`community-en/3` profile in `native/crochet_joins.py` extends the existing space
+profile with join destinations. Prior parsers and their approved bytes remain
+unchanged. New native starts use this profile; a draft's choice stays immutable.
+
+The existing op target gains `kind: join` only in this profile. Its closed fields
+are `kind`, `where` and `chains`: an unspecified destination is `as_written` with
+null chains; the top of a stated beginning chain is `beginning_chain` with its
+positive count. The op is one `slst`, with no `into`, ring, skip or turning field.
+No space arrangement, join stitch-count effect or unstated destination is inferred.
+The count evaluator already treats destination-bearing work as unknown; stated
+counts remain visible. Corrected wording is serialized with the complete target.
+Yarn attachments and other unsupported join locations remain unread.
+
+AI previews may name the existing owned draft. Before consent, its source and
+settings must match, and its parser becomes part of the exact consented payload.
+Fragment boundaries and result derivation use that same parser. New independent
+requests use the latest profile; retained requests without a parser field keep
+the previous `community-en/2` behavior. Applying still requires identical source
+and settings, preserves prior edits, and never approves or changes project pins.
+No migration, new record field, model download or provider retry is introduced.

@@ -67,6 +67,31 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
 
 
 class CommunityProfile(unittest.TestCase):
+    def test_joins_keep_their_destination_without_assuming_a_stitch_count_or_changing_old_profiles(self):
+        from app.native import crochet_joins,crochet_spaces,transfer
+        cases=json.loads((EXAMPLES/'join-clauses.json').read_text(encoding='utf-8'))
+        for case in cases:
+            for text in (case['written'],case['said']):
+                clauses=crochet_joins.clauses(text,0,len(text),'crochet');crochet_joins.resolve(clauses,'crochet','us')
+                self.assertEqual([{k:v for k,v in c.items() if k!='span'} for c in clauses],[case['op']],text)
+                self.assertEqual(crochet_spaces.clauses(text,0,len(text),'crochet')[0]['type'],'unknown')
+        text='# Invented Round Joins\n\nUS terms.\nMagic ring.\n'+'\n'.join(f"Round {n}: 4 sc in ring, {case['said']}." for n,case in enumerate(cases,1))
+        doc,source,info=derived(text,review=document.empty_review('crochet','en','us',profile=crochet_joins.PROFILE))
+        self.assertTrue(doc['summary']['approvable'],doc['diagnostics'])
+        self.assertTrue(all(r['computed']==[None] for r in items(doc,'row')))
+        self.assertEqual(doc['summary']['characters']['unresolved'],0)
+        projected=transfer.from_approved(doc,{})
+        transfer.validate(projected)
+        self.assertEqual(projected['grammar']['profile'],crochet_joins.PROFILE)
+        join=items(doc,'row')[-1]['clauses'][-1]
+        for changes in ({'target':{**join['target'],'chains':True}},{'target':{**join['target'],'where':'first_stitch'}},
+                        {'n':{'n':2}},{'into':{'n':1}},{'name':'sc'}):
+            invalid(self,doc,source,info,lambda d:node(d,join['id']).update(changes),'schema_invalid')
+        for words in ('join yarn in corner chsp','join with slst in top of beginning 0 ch','join with slst in top of beginning 100001 ch',
+                      'join with slst in first dc','join with slst in top of beginning ch','join with dc'):
+            self.assertEqual(crochet_joins.clauses(words,0,len(words),'crochet')[0]['type'],'unknown',words)
+        self.assertNotIn('target',crochet_joins.clauses('slst in next st',0,len('slst in next st'),'crochet')[0])
+
     def test_spaces_keep_their_destinations_and_never_consume_stitch_counts(self):
         from app.native import crochet_spaces
         cases = json.loads((BACKEND / 'tests/fixtures/native/space-clauses.json').read_text(encoding='utf-8'))
@@ -114,7 +139,8 @@ class CommunityProfile(unittest.TestCase):
         self.assertEqual((chain['type'], chain['stitch'], chain['turning'], chain['span']), ('op', 'turning-ch', 'counts', (0, len(note))))
         [wrong] = community.clauses('sc(tr)', 0, len('sc(tr)'), 'crochet')
         self.assertEqual(wrong['type'], 'unknown')
-        invalid(self, doc, source, info, lambda d: d['review'].update(profile='future-profile'), 'grammar_unsupported')
+        for unsupported in ('future-profile', [], {}, True, None):
+            invalid(self, doc, source, info, lambda d: d['review'].update(profile=unsupported), 'grammar_unsupported')
 
     def test_an_ambiguous_sizes_column_is_not_a_list_of_sizes_or_a_license_to_skip_instructions(self):
         text = ('Sizes\n\nTo fit\n\nM\n\n32 36 40\n\nGOOD TO KNOW\n\nCast on 4 sts.\n1st row: k4 (4 sts).\n\n11st row: k4.'

@@ -342,8 +342,7 @@ class _Counts:
                 raise _Unknown
             if kind == "op":
                 if 'target' in clause:
-                    # Available stitches say nothing about how many spaces exist,
-                    # or how the pattern distributes stitches among those spaces.
+                    # A destination establishes neither a space lattice nor a join's count effect.
                     raise _Unknown
                 unit = grammar.effect(clause)
                 if unit is None:
