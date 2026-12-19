@@ -106,7 +106,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     regions,omitted=(regions,0) if data.get('include_page_furniture',False) else page_furniture.select(regions)
     if not any(r['text'].strip() for r in regions):
         fail(409,'ai_instruction_text_missing','Choose a page with pattern text after leaving out its page labels')
-    all_units=proposals.units(regions)
+    all_units=proposals.units(regions,craft=chosen['craft'] if chosen['language']=='en' else None)
     if len(regions)>2000 or len(all_units)>2000:
         fail(413,'ai_consent_large','Choose fewer pages for this request')
     try:units,passages=proposals.batch(all_units,data.get('first_passage',1),data.get('passage_count',proposals.DEFAULT_PASSAGES))

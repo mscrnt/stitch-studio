@@ -1,5 +1,6 @@
 # Runtime constraints resolved and tested on Python 3.12 / Alpine 3.24 (linux/amd64).
 # Update together with requirements.txt and verify the resulting image scan.
+# Pydantic is also a direct dependency for typed import source fragments.
 PyJWT==2.15.1
 PyYAML==6.0.3
 annotated-doc==0.0.5

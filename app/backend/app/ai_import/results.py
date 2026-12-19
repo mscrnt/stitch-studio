@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import Body,Depends
 
-from app.ai_import import accounting as ledger,consent,proposals,usage
+from app.ai_import import accounting as ledger,consent,fragments,proposals,usage
 from app.auth.service import get_current_user
 from app.core.database import database
 from app.core.errors import fail
@@ -66,7 +66,9 @@ def one(attempt_id:str,user:dict=Depends(get_current_user)):
                               'passages':{'first':min(u.get('passage',1) for u in originals.values()),
                                           'last':max(u.get('passage',len(originals)) for u in originals.values()),
                                           'total':max(u.get('total_passages',len(originals)) for u in originals.values())},
-                              'entries':[{**item,'original':originals[item['target']]['text'],'page':originals[item['target']]['page']} for item in json.loads(row['proposal_json'])['entries']]}
+                              'entries':[{**item,'original':originals[item['target']]['text'],'page':originals[item['target']]['page'],
+                                          **({'context':originals[item['target']]['fragment']['statement_text']} if 'fragment' in originals[item['target']] else {})}
+                                         for item in json.loads(row['proposal_json'])['entries']]}
         return answer
 
 
@@ -92,10 +94,17 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
     if old['document_sha256']!=data.get('base_sha256'):fail(409,'draft_changed','This draft changed. Open it again before choosing suggestions')
     review=old['document']['review']
     prose={item['id']:item for section in old['document']['sections'] for item in section['items'] if item['type']=='prose'}
+    pending={}
     for unit_target in chosen:
         item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
         note=('AI suggestion accepted. '+('Uncertainty: '+item['uncertainty']+'. ' if item['uncertainty'] else '')+item['explanation'])[:500]
         if item['action']=='keep':continue
+        if 'fragment' in source:
+            if item['action']!='rewrite':fail(400,'ai_result_selection','Choose a wording change for this instruction fragment')
+            try:bound=fragments.Fragment.model_validate(source['fragment']).bind(source)
+            except ValueError:fail(409,'ai_result_target','This fragment no longer matches its source')
+            pending.setdefault(bound.statement_target,[]).append((bound,item['text'],ident,note))
+            continue
         if item['action']=='rewrite':
             review['classifications']=[x for x in review['classifications'] if x['target']!='prose:'+unit_target]
             review['corrections']=[x for x in review['corrections'] if x['target']!=unit_target]
@@ -109,6 +118,17 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
                 fail(409,'ai_result_target','This passage has been edited. Review its current wording first')
             review['classifications']=[x for x in review['classifications'] if x['target']!=node]
             review['classifications'].append({'id':ident,'target':node,'target_sha256':item['target_sha256'],'as':'prose','reason':None,'note':note})
+    for parent,changes in sorted(pending.items()):
+        previous=next((c for c in review['corrections'] if c['target']==parent),None)
+        current=previous['text'] if previous else changes[0][0].statement_text
+        try:merged=fragments.patch(current,[(bound,text) for bound,text,_,_ in changes],document.MOST_CORRECTION)
+        except fragments.Changed:fail(409,'ai_result_target','This passage has changed. Review its current wording before choosing another suggestion')
+        note='\n'.join(change[3] for change in changes)
+        if previous:note+='\nPrevious review: '+previous['reason']
+        review['classifications']=[c for c in review['classifications'] if c['target']!='prose:'+parent]
+        review['corrections']=[c for c in review['corrections'] if c['target']!=parent]
+        review['corrections'].append({'id':'ai-'+ledger.digest([attempt_id,parent,sorted(c[2] for c in changes)])[:40],
+                                    'target':parent,'target_sha256':changes[0][0].statement_sha256,'text':merged,'reason':note[:500]})
     native_operation=str(uuid.uuid5(uuid.NAMESPACE_URL,'stitch-ai-apply:'+operation))
     answer=native.save(target,{'operation_id':native_operation,'base_version':version,'base_sha256':data['base_sha256'],'review':review},user)
     return {'draft':answer}

@@ -182,6 +182,8 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(result.result.passages,{first:1,last:12,total:15});
     assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],0);
     const first=form.locator('[data-ai-suggestion]').first();assert((await first.innerText()).includes('Original wording'));
+    const fragment=form.locator('[data-ai-suggestion]').filter({hasText:'Original full instruction'});assert.equal(await fragment.count(),1);
+    await fragment.locator('summary').click();assert((await fragment.innerText()).includes('Row 1: Knit four stitches (4 sts).'));
     assert(await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).isDisabled());
     for(const check of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await check.check();
     assert(await form.getByRole('button',{name:'Preview next part',exact:true}).isDisabled());

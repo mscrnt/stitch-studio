@@ -22,6 +22,8 @@ class Provider(BaseHTTPRequestHandler):
         if body['model']=='keep-all':
             for entry,unit in zip(entries,supplied['units']):entry.update(action='keep_prose',text=unit['text'])
         if body['model']=='no-changes':entries=[]
+        if body['model']=='fragments':
+            for entry in entries:entry['text']=entry['text'].replace('Knit two stitches','k2').replace('Purl two stitches','p2')
         proposal=json.dumps({'schema':'stitch-ai-proposal','version':1,'entries':entries})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],

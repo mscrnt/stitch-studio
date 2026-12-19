@@ -4034,6 +4034,7 @@ const en = {
     importAiOpenReview: "Open native review",
     importAiSuggestedWording: "Suggested wording",
     importAiKeepAsWritten: "Keep the original wording",
+    importAiInstructionContext: "Original full instruction",
     importAiOriginalWording: "Original wording · page",
     importAiUncertain: "Needs a closer look",
     importAiChooseSuggestion: "I checked this suggestion and want to use it.",

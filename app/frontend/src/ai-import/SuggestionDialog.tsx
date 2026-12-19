@@ -38,6 +38,7 @@ export default function SuggestionDialog({attempt,onClose,onApproved,targetDraft
         {result.entries.map(item=><article key={item.target} className="import-ai-card" data-ai-suggestion={item.target}>
           <h4>{t(item.action==='rewrite'?'importAiSuggestedWording':'importAiKeepAsWritten')}</h4>
           <p>{t('importAiOriginalWording')} · {item.page}</p><p className="import-ai-source">{item.original}</p>
+          {item.context&&<details><summary>{t('importAiInstructionContext')}</summary><p className="import-ai-source">{item.context}</p></details>}
           {item.action==='rewrite'&&<p className="import-ai-source">{item.text}</p>}
           <p>{item.explanation}</p>{item.uncertainty&&<p role="note">{t('importAiUncertain')}: {item.uncertainty}</p>}
           <label className="import-ai-check"><input type="checkbox" checked={selected.includes(item.target)} onChange={event=>{setSelected(previous=>event.target.checked?[...previous,item.target]:previous.filter(x=>x!==item.target));operation.current=newId();}}/>{t('importAiChooseSuggestion')}</label>

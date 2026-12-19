@@ -4033,6 +4033,7 @@ const no = {
     importAiOpenReview: "Åpne nativ gjennomgang",
     importAiSuggestedWording: "Foreslått ordlyd",
     importAiKeepAsWritten: "Behold original ordlyd",
+    importAiInstructionContext: "Hele den opprinnelige instruksjonen",
     importAiOriginalWording: "Original ordlyd · side",
     importAiUncertain: "Se nærmere på dette",
     importAiChooseSuggestion: "Jeg har kontrollert dette forslaget og vil bruke det.",

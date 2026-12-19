@@ -11,6 +11,48 @@ from app.ai_import import proposals,providers
 
 
 class Protocol(unittest.TestCase):
+    def test_unread_fragments_preserve_known_work_and_only_patch_their_source(self):
+        from app.ai_import.fragments import Fragment,Changed,patch
+        text='Row 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'
+        units=proposals.units([{'id':'p1r1','page':1,'text':text}],craft='knitting')
+        self.assertEqual([u['text'] for u in units],['Knit two stitches','Purl two stitches'])
+        first,second=(Fragment.model_validate(u['fragment']).bind(u) for u in units)
+        self.assertEqual(patch(text,[(first,'k2'),(second,'p2')]),'Row 1: k2, k2, p2, k2 (8 sts).')
+        manual=text.replace('k2,','knit 2,',1)
+        changed=patch(manual,[(first,'k2')]);finished=patch(changed,[(second,'p2')])
+        self.assertEqual(finished,'Row 1: knit 2, k2, p2, k2 (8 sts).')
+        with self.assertRaises(Changed):patch(finished,[(first,'k3')])
+        with self.assertRaises(Changed):patch(text,[(first,'k2'),(first,'k3')])
+        with self.assertRaises(Changed):patch(text,[(first,'k'*2000)])
+        with self.assertRaises(ValueError):Fragment.model_validate({**units[0]['fragment'],'start':True})
+        duplicate=text+' '+units[0]['text']
+        ambiguous=Fragment(statement_target=first.statement_target,statement_sha256=__import__('hashlib').sha256(duplicate.encode()).hexdigest(),
+                           statement_text=duplicate,start=first.start,end=first.end)
+        with self.assertRaises(Changed):patch(duplicate+' human note',[(ambiguous,'k2')])
+        proposal={'schema':'stitch-ai-proposal','version':1,'entries':[{'target':units[0]['target'],'target_sha256':units[0]['target_sha256'],
+            'action':'keep_prose','text':units[0]['text'],'explanation':'Clear prose','uncertainty':None}]}
+        with self.assertRaises(proposals.Invalid):proposals.validate(proposal,units)
+        from test_native import derived
+        from app.native import document
+        wording='Round 1: ch 3 (counts as a st), 2 dc(tr) in ring, ch 1, [2 dc(tr), ch 1] 4 times in ring, sl st to join, turn.'
+        review=document.empty_review('crochet','en','us',profile='community-en/2')
+        before,manifest,info=derived(wording,review=review)
+        selected=next(u for u in proposals.units(before['source']['regions'],craft='crochet') if u['text'].startswith('['))
+        binding=Fragment.model_validate(selected['fragment']).bind(selected)
+        rewritten=patch(binding.statement_text,[(binding,'[2 dc(tr) in ring, ch 1] 4 times')])
+        review['corrections'].append({'id':'chosen-fragment','target':binding.statement_target,'target_sha256':binding.statement_sha256,
+                                    'text':rewritten,'reason':'Keep the repeat and its ring destination.'})
+        after=document.derive(manifest,info,review);document.validate(after,manifest,info)
+        def clauses(doc):
+            stack=[c for s in doc['sections'] for n in s['items'] for c in n.get('clauses',[])];out=[]
+            while stack:
+                c=stack.pop();out.append(c)
+                if c['type']=='repeat':stack.extend(c['body'])
+            return out
+        self.assertEqual([sum(c['type']=='op' for c in clauses(d)) for d in (before,after)],[4,6])
+        self.assertEqual([c['text'] for c in clauses(after) if c['type']=='unknown'],['sl st to join'])
+        self.assertEqual(before['source'],after['source']);self.assertFalse(after['summary']['approvable'])
+
     def test_page_furniture_never_removes_unmarked_body_or_detected_work(self):
         from app.ai_import import page_furniture
         cases=[('header_candidate','Invented Studio',False),('footer_candidate','More at example.test',False),

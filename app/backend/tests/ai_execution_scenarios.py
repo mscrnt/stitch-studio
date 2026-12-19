@@ -73,7 +73,7 @@ class Execution(Household):
         self.ok(self.ana.post('/api/extractions/'+self.extraction+'/delete',json={'operation_id':new_id()}))
         before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         self.assertGreater(before['document']['summary']['blocking'],0)
-        selected=[item['target'] for item in result['result']['entries'] if item['original'].startswith('Row')]
+        selected=[item['target'] for item in result['result']['entries'] if item.get('context') or item['original'].startswith('Row')]
         choice={'operation_id':new_id(),'draft_id':draft['id'],'base_version':before['version'],'base_sha256':before['document_sha256'],'selected':selected,'confirm':True}
         for _ in range(2):self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=choice))
         after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
@@ -86,6 +86,32 @@ class Execution(Household):
             'document_sha256':after['document_sha256'],'source_revision_id':draft['revision_id'],'manifest_sha256':draft['manifest_sha256'],'source_reviewed':True}))
         self.assertNotEqual(approved['revision']['id'],pinned['revision_id'])
         self.assertEqual(self.ok(self.ana.get('/api/projects/'+pinned['id']))['revision_id'],pinned['revision_id'])
+
+    def test_two_unread_fragments_keep_manual_surroundings_across_choices_and_replay(self):
+        source='Cast on 8 sts.\nRow 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'
+        self.source(source);attempt=self.start(self.local('fragments'));worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        draft=result['result']['draft'];current=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        entries=[e for e in result['result']['entries'] if e.get('context')];self.assertEqual(len(entries),2)
+        units=self.ok(self.preview()[0])['payload']['input']['units'];parent=next(u['fragment'] for u in units if 'fragment' in u)
+        current['document']['review']['corrections'].append({'id':'my-row','target':parent['statement_target'],'target_sha256':parent['statement_sha256'],
+            'text':parent['statement_text'].replace('k2,','knit 2,',1),'reason':'Keep my spelling of the first stitches.'})
+        self.ok(self.ana.post('/api/native-drafts/'+draft['id']+'/save',json={'operation_id':new_id(),'base_version':current['version'],
+            'base_sha256':current['document_sha256'],'review':current['document']['review']}))
+        asks=[]
+        for entry in entries:
+            current=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+            ask={'operation_id':new_id(),'base_version':current['version'],'base_sha256':current['document_sha256'],'selected':[entry['target']],'confirm':True};asks.append(ask)
+            self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=ask))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'));self.assertEqual(after['version'],4)
+        self.assertEqual(after['document']['summary']['blocking'],0)
+        correction=next(c for c in after['document']['review']['corrections'] if c['target']==parent['statement_target'])
+        self.assertEqual(correction['text'],'Row 1: knit 2, k2, p2, k2 (8 sts).')
+        self.assertIn('Keep my spelling',correction['reason'])
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=asks[0]))
+        self.refused(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={**asks[0],'operation_id':new_id(),
+            'base_version':after['version'],'base_sha256':after['document_sha256']}),409,'ai_result_target')
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))['document_sha256'],after['document_sha256'])
 
     def test_forged_output_keeps_usage_but_publishes_no_source(self):
         attempt=self.start(self.local('forged'));worker.run(attempt['id'])

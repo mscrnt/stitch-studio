@@ -3999,6 +3999,7 @@ const de = {
     importAiOpenReview: "Native Prüfung öffnen",
     importAiSuggestedWording: "Vorgeschlagene Formulierung",
     importAiKeepAsWritten: "Originalwortlaut behalten",
+    importAiInstructionContext: "Ursprüngliche vollständige Anweisung",
     importAiOriginalWording: "Originalwortlaut · Seite",
     importAiUncertain: "Bitte genauer ansehen",
     importAiChooseSuggestion: "Ich habe diesen Vorschlag geprüft und möchte ihn verwenden.",

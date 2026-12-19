@@ -3999,6 +3999,7 @@ const fr = {
     importAiOpenReview: "Ouvrir la vérification native",
     importAiSuggestedWording: "Formulation suggérée",
     importAiKeepAsWritten: "Garder le texte original",
+    importAiInstructionContext: "Instruction complète d’origine",
     importAiOriginalWording: "Texte original · page",
     importAiUncertain: "À examiner de plus près",
     importAiChooseSuggestion: "J’ai vérifié cette suggestion et je souhaite l’utiliser.",

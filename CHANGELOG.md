@@ -2,6 +2,11 @@
 
 ## Import assistance settings (development)
 
+For partly understood English instructions, AI requests now target unread
+clauses and show the full original instruction as context. Chosen changes keep
+the surrounding work and earlier text edits. Ambiguous or changed fragments are
+refused, and ordinary native review is still required before approval.
+
 Repeated PDF page headers, footers and matching page numbers are omitted from
 AI requests by default. The preview shows what was left out, while keeping the
 original source. Recognized instructions and pattern facts stay in context;

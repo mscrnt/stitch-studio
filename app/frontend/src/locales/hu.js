@@ -4044,6 +4044,7 @@ const hu = {
     importAiOpenReview: "Natív ellenőrzés megnyitása",
     importAiSuggestedWording: "Javasolt megfogalmazás",
     importAiKeepAsWritten: "Eredeti megfogalmazás megtartása",
+    importAiInstructionContext: "Teljes eredeti utasítás",
     importAiOriginalWording: "Eredeti megfogalmazás · oldal",
     importAiUncertain: "Érdemes közelebbről megnézni",
     importAiChooseSuggestion: "Ellenőriztem ezt a javaslatot, és szeretném használni.",

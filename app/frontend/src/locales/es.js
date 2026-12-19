@@ -3999,6 +3999,7 @@ const es = {
     importAiOpenReview: "Abrir la revisión nativa",
     importAiSuggestedWording: "Redacción sugerida",
     importAiKeepAsWritten: "Conservar la redacción original",
+    importAiInstructionContext: "Instrucción original completa",
     importAiOriginalWording: "Redacción original · página",
     importAiUncertain: "Necesita una revisión más detallada",
     importAiChooseSuggestion: "He comprobado esta sugerencia y quiero usarla.",

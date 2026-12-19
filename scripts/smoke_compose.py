@@ -262,8 +262,7 @@ def main():
 
     def use(image):
         if options.suite=='ai-controls':
-            provider={'image':image,'entrypoint':['python','-B','/provider.py'],'read_only':True,
-                      'volumes':[f"{(ROOT / 'app/backend/tests/import_ai_fixture.py').as_posix()}:/provider.py:ro"],
+            provider={'image':image,'entrypoint':['python','-B','-c',(ROOT / 'app/backend/tests/import_ai_fixture.py').read_text(encoding='utf-8')],'read_only':True,
                       'networks':{'provider':{'aliases':['ai-fixture.test']}},
                       'healthcheck':{'test':['CMD','python','-c',"import socket; socket.create_connection(('127.0.0.1',8081),2)"],'interval':'1s'}}
             app={'image':image,'environment':{'STITCH_AI_ENABLED':'true'},'networks':['default','provider'],'depends_on':{'provider':{'condition':'service_healthy'}}}
@@ -296,8 +295,14 @@ def main():
 
     def restore_into(into, file):
         """The documented command, for the empty volume of another project name."""
-        result = subprocess.run([*into, "run", "--rm", "--no-deps", "-T", "-v", f"{file.as_posix()}:/backup.zip:ro", "--entrypoint", "python", "app",
-                                 "-m", "app.cli", "restore-backup", "/backup.zip"], capture_output=True, text=True, encoding="utf-8", env=clean, stdin=subprocess.DEVNULL)
+        # Stream the fixture into /tmp rather than requiring the daemon to mount a host drive.
+        launch = ("import shutil,subprocess,sys,tempfile\n"
+                  "with tempfile.NamedTemporaryFile(suffix='.zip') as saved:\n"
+                  " shutil.copyfileobj(sys.stdin.buffer,saved);saved.flush()\n"
+                  " raise SystemExit(subprocess.call([sys.executable,'-m','app.cli','restore-backup',saved.name]))\n")
+        with file.open("rb") as source:
+            result = subprocess.run([*into, "run", "--rm", "--no-deps", "-T", "--entrypoint", "python", "app", "-c", launch],
+                                    capture_output=True, text=True, encoding="utf-8", env=clean, stdin=source)
         return {"exit": result.returncode, "said": [line for line in (result.stdout + result.stderr).splitlines() if not line.lstrip().startswith(("Container", "Network", "Volume"))]}
 
     def versions():

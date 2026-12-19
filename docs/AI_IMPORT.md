@@ -63,6 +63,15 @@ suggestion for that same passage. Unmentioned passages remain in the draft;
 unsupported or incomplete work is still shown for review. AI cannot approve a
 pattern, replace a project pin or establish that someone made the finished item.
 
+For English rows and setup instructions that the reader partly understands,
+requests focus on unread clauses. **Original full instruction** shows where a
+clause belongs. Choosing a rewrite patches that clause into its original
+instruction and keeps the surrounding work. Separate choices can improve the
+same instruction while preserving earlier text edits. If a fragment has already
+changed or its location is ambiguous, the app asks you to review the current
+wording rather than guessing. Stored suggestions from earlier versions still
+use their original whole-passage behavior.
+
 The request includes tested native-reading examples for per-size values and
 crochet groups, including their ring or same/next space destinations. It asks
 for useful structural changes rather than cosmetic edits or copies of unchanged
