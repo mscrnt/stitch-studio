@@ -1,5 +1,10 @@
 # Changelog
 
+Native review can now keep sizing, supplies and background as reference notes
+beside the working steps, with the original wording and source comparison.
+Optional AI help can suggest these notes. An information-only draft still needs
+the actual instructions, and free rewrites cannot introduce guessed numbers.
+
 Website imports now keep section and pass labels instead of flattening them into
 ordinary text. In the preview, you can choose just the tutorial or pattern
 section, keep the supplies and notes you need, and edit it before saving. The

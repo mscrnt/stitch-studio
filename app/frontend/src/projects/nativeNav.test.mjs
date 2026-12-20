@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   MOST_PASSES, MOST_TURNS, MOST_WORK, NativeError, check, clauseText, correctionOf, countsOf, countsScope, enter, expand, fitted, inSize, indexOf,
-  lengthOf, metaOf, move, nearest, originalOf, readNative, resolve, shownRow, startOf, turn, turnsOf,
+  lengthOf, metaOf, move, nearest, originalOf, readNative, referencesOf, resolve, shownRow, startOf, turn, turnsOf,
 } from './nativeNav.ts';
 
 // The documents the server derives from invented patterns (test_reading.py keeps them so).
@@ -31,13 +31,26 @@ test('as-written work is a navigable sized step, with exact wording and no inven
   assert.equal(expand(index,last,1).pieces.at(-1).unknown,true);
   assert.equal(index.doc.version,2);
   assert.throws(()=>indexOf(SHA,{...read('as-written'),version:1}),{code:'unsupported'});
-  const future=structuredClone(read('as-written'));future.review.profile='community-en/8';
+  const future=structuredClone(read('as-written'));future.review.profile='community-en/9';
   assert.throws(()=>indexOf(SHA,future),{code:'unsupported'});
   const unknown=structuredClone(read('knit'));unknown.sections[0].items.push({id:'new',type:'future-work'});
   assert.throws(()=>indexOf(SHA,unknown),{code:'unsupported'});
   const received=structuredClone(read('as-written'));received.schema='stitch-native-transfer';received.grammar={profile:'community-en/7'};received.decisions=received.review;delete received.review;
   const copy=indexOf(SHA,received);
   assert.equal(copy.steps.find(item=>item.type==='work').text,work.text);
+});
+
+test('reference notes keep their source wording outside work navigation and bookmarks', () => {
+  const raw=read('reference-notes'), index=indexOf(SHA,raw), notes=referencesOf(index);
+  assert.equal(notes.length,2);
+  assert.deepEqual(index.steps.map(item=>item.type),['setup','row','row']);
+  assert.equal(notes[0].title,'Invented Reed Swatch');
+  assert.equal(originalOf(index,notes[0].node),'Finished width 80 (90) cm.');
+  assert.equal(check(index,at(index,notes[0].node),'bookmark'),null);
+  assert.equal(move(index,at(index,row(index,1)),1).node,row(index,2).id);
+  assert.equal(countsOf(row(index,2),0).computed,4);
+  const old=structuredClone(raw);old.review.profile='community-en/7';
+  assert.throws(()=>indexOf(SHA,old),{code:'unsupported'});
 });
 
 test('corrected loop instructions say their placement, including sizes and received copies', () => {

@@ -43,6 +43,13 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Native profile 8 adds explicitly reviewed reference notes beside work, with
+source comparison, preserved wording and separate working navigation. Optional
+AI proposals offer the same placement. Reference-only drafts cannot be approved,
+and free rewrites cannot introduce numeric values absent from their own source.
+Older profiles remain supported. This improves import review; it does not
+establish whole-pattern or final release acceptance.
+
 Website preparation now preserves HTML/bold section and pass labels, keeping
 instructions in headings as work and joining bare row labels to their body.
 An optional section chooser focuses an import without losing its full original;

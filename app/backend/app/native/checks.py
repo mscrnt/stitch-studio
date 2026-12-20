@@ -17,7 +17,7 @@ BLOCKING, ADVISORY = "blocking", "advisory"
 CODES = {
     # the source and the review
     "unresolved_text": BLOCKING, "page_needs_ocr": BLOCKING, "reading_order_uncertain": BLOCKING, "graphics_not_interpreted": BLOCKING,
-    "decision_stale": BLOCKING,
+    "decision_stale": BLOCKING, "instructions_missing": BLOCKING,
     # sizes and terms
     "size_cardinality": BLOCKING, "sizes_conflict": BLOCKING, "terminology_undeclared": BLOCKING, "terminology_conflict": BLOCKING,
     "stitch_conflicts_terms": BLOCKING,
@@ -29,7 +29,7 @@ CODES = {
     "evaluation_limit": BLOCKING, "too_many_diagnostics": BLOCKING,
     # honest limits that may stay in approved content
     "count_unknown": ADVISORY, "prose_not_interpreted": ADVISORY, "turning_chain_unstated": ADVISORY, "other_files_not_covered": ADVISORY,
-    "excluded_by_review": ADVISORY, "work_as_written": ADVISORY,
+    "excluded_by_review": ADVISORY, "work_as_written": ADVISORY, "reference_not_interpreted": ADVISORY,
 }
 
 
@@ -96,6 +96,10 @@ def run(document: dict, applied: set[str]) -> list[dict]:
                     out.add("sizes_conflict", node=item["id"])
                 labels = labels if labels is not None else item["labels"]
 
+    if review.get('profile') == 'community-en/8' and not any(
+            item['type'] in ('setup', 'row', 'ref', 'work') or (item['type'] == 'prose' and item['status'] == 'reviewed' and item['class'] in ('finishing','assembly'))
+            for section in document['sections'] for item in section['items']):
+        out.add('instructions_missing')
     _Counts(document, sizes, out).run()
     return out.done()
 
@@ -406,6 +410,9 @@ class _Counts:
         return following
 
     def _unresolved(self, item: dict) -> None:
+        if item['type'] == 'reference':
+            self.out.add('reference_not_interpreted', node=item['id'])
+            return
         if item['type'] == 'work':
             self.out.add('work_as_written', node=item['id'])
             return

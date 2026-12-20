@@ -12,6 +12,13 @@ pattern history; your choice becomes the text used for native conversion and
 assistance. Website pictures are not downloaded automatically. The preview says
 when pictures are present, so you can add the necessary source files yourself.
 
+Native review also lets you **Keep as a reference note** for sizing, supplies,
+abbreviations or background. The exact words stay in **Pattern notes**, beside
+the working steps, with their source available for comparison. Keep instructions
+as work. Reference notes do not move your working place or enter stitch
+calculations. A page with only pattern information still needs the actual
+instructions before it can be approved.
+
 New native imports can read round-ending slip-stitch joins, including the top of
 a specified beginning chain. Their count effect stays unknown. AI suggestions
 can clarify unfamiliar wording into these supported forms for you to check.
@@ -86,9 +93,10 @@ Your source comparison and ordinary approval are still required.
 AI receives this choice only for unread instruction-like passages or unread
 clauses. Titles, credits and measurement-table cells are not offered as work.
 Known stitch arithmetic is still checked; a model cannot hide its errors by
-reclassifying the parsed row. JSON providers use source-bound proposal version 2;
-the optional compatible-provider tool mode uses plan/library version 3. Retained
-requests and drafts keep their previous contracts.
+reclassifying the parsed row. New drafts use source-bound JSON proposal version 3
+or tool plan/library version 4, including the separate reference-note choice.
+Profile-7 drafts retain proposal 2 and plan/library 3. Earlier requests and drafts
+keep their previous contracts.
 
 In the new tool format, a well-formed suggestion with an unverifiable source
 reference leaves that passage unchanged and explains that it needs review.

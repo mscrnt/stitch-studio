@@ -9,6 +9,14 @@ export const language = {
 };
 
 const hu = {
+    nativeType_reference: "Tájékoztató megjegyzés",
+    nativeKeepReference: "Megtartás tájékoztató megjegyzésként",
+    nativeKeptAsReference: "Tájékoztató megjegyzésként megtartva",
+    nativeReferenceHelp: "Méretekhez, alapanyagokhoz vagy háttérinformációkhoz. A munkautasítások maradjanak lépések. A megjegyzést szó szerint megőrizzük.",
+    nativeCode_reference_not_interpreted: "Tájékoztató megjegyzésként megtartva. Nem használjuk a szemszám kiszámításához.",
+    nativeCode_instructions_missing: "Találtunk információt a mintáról, de munkalépéseket még nem. Jóváhagyás előtt add hozzá az utasításokat.",
+    readerReference: "A minta megjegyzései",
+    readerReferenceHelp: "Méretek, magyarázatok és háttérinformációk az eredeti szöveggel. Ezek a megjegyzések nem részei a szemszámításnak.",
     importPageSection: "Importálandó szöveg",
     importPageAllText: "Az oldal teljes szövege",
     importPageEditedText: "Az általad szerkesztett szöveg",

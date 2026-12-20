@@ -9,6 +9,14 @@ export const language = {
 };
 
 const en = {
+    nativeType_reference: "Reference note",
+    nativeKeepReference: "Keep as a reference note",
+    nativeKeptAsReference: "Kept as a reference note",
+    nativeReferenceHelp: "For sizing, supplies or background. Keep working instructions as steps. We’ll keep this note exactly as written.",
+    nativeCode_reference_not_interpreted: "Kept as a reference note. It isn’t used in stitch calculations.",
+    nativeCode_instructions_missing: "We found pattern information, but no working steps yet. Add the instructions before approving.",
+    readerReference: "Pattern notes",
+    readerReferenceHelp: "Sizing, explanations and context, just as written. These notes aren’t included in stitch calculations.",
     importPageSection: "Text to bring in",
     importPageAllText: "All text from the page",
     importPageEditedText: "Your edited text",

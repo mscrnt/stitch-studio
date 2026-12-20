@@ -36,6 +36,17 @@ requires confirmation. Optional scopes are bound to the unchanged staged text
 and use Unicode code-point offsets. This improves structure and scope; it does
 not infer Tunisian loop counts or establish full tutorial acceptance.
 
+Profile `community-en/8` separates exact reference notes from working steps.
+The reader keeps sizing, explanations and context with source comparison, while
+only genuine work enters navigation. Optional plan/library 4 and JSON proposal 3
+offer the same reference choice; reference-only drafts cannot be approved.
+One local Qwen4 trial on the selected BHooked tutorial (thinking off, 26 passages,
+113 s) proposed ten as-written work passages, two facts and thirteen reference
+notes. It kept one yarn passage for review after an unoffered details suggestion.
+The experimental draft has one unresolved passage and unchanged source wording.
+It is unapproved; Tunisian loop arithmetic and physical making remain unchecked.
+The raw reply is retained privately for offline validation, with no extra call.
+
 Profile `community-en/7` now represents explicitly chosen, source-bound work
 whose stitch arithmetic is unsupported: measurement conditions, shaping and
 technique wording can be navigable native steps, including unknown clauses in

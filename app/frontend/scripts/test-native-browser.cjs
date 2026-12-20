@@ -382,6 +382,52 @@ async function before(browser) {
   await step('nothing else changed: no stock, text, search, pattern or extraction row', async () => {
     assert.equal(unrelated(), facts.unrelated);
   });
+
+  await step('reference notes are chosen in review and read beside the work, without advancing counters', async () => {
+    const notePage=await open(browser,ana);
+    const text='# Invented reference swatch\n\nFinished width 80 (90) cm.\n\nCast on 4 sts.\nRow 1: k4 (4 sts).\nRow 2: p4 (4 sts).\n';
+    const staged=await api(notePage,'POST','/api/import/text',{text,title:'Reference swatch',format:'plain'});
+    const recipe=(await api(notePage,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Reference swatch'})).recipe_id;
+    const revision=(await api(notePage,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
+    const extraction=await api(notePage,'POST',`/api/recipes/${recipe}/extractions`,{operation_id:id(),revision_id:revision.id,asset_id:revision.files.find(f=>f.kind==='text').asset_id});
+    await poll(async()=>(await api(notePage,'GET',`/api/extractions/${extraction.id}`)).status==='complete','reference extraction',60);
+    const draft=await api(notePage,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/8'});
+    await poll(async()=>(await api(notePage,'GET',`/api/native-drafts/${draft.id}`)).status==='open','reference draft',60);
+    await pattern(notePage,facts.users.ana,recipe);await drafts(notePage);
+    await draftRow(notePage).first().getByRole('button',{name:'Review',exact:true}).click();
+    const box=dialog(notePage);
+    await box.locator('.native-problems li[data-code=unresolved_text] button').click();
+    await box.getByLabel('Note',{exact:true}).fill('Keep the sizing information beside the steps.');
+    await box.getByRole('button',{name:'Keep as a reference note',exact:true}).click();
+    await box.locator('.native-decisions li',{hasText:'Kept as a reference note'}).waitFor();
+    await submit(notePage).click();
+    await box.getByText('Version 2 · 0 to resolve · 1 notes').waitFor();
+    await box.getByRole('button',{name:'Approve…',exact:true}).click();await submit(notePage).click();
+    const approved=await poll(async()=>{const d=await api(notePage,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'reference approval',60);
+    const project=await api(notePage,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Reference swatch work',creation_key:id()});
+    const native=await send(notePage,'GET',`/api/projects/${project.id}/native`);facts.reference={project:project.id,sha:sha(await native.body())};
+    const before=await api(notePage,'GET',`/api/projects/${project.id}`);
+    await notePage.reload();await notePage.locator('.app-shell').waitFor();
+    await notePage.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await notePage.locator('.project-card',{hasText:'Reference swatch work'}).click();
+    const toggle=notePage.locator('[data-native-toggle]');
+    await poll(async()=>toggle.isEnabled(),'the reference pattern can be read');
+    if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
+    const panel=notePage.locator('[data-native-references]');await panel.locator('summary').click();
+    assert.equal(await panel.locator('[data-native-reference-text]').innerText(),'Finished width 80 (90) cm.');
+    const placeBefore=await notePage.locator('[data-native-reader]').getAttribute('data-native-node');
+    await panel.locator('[data-native-reference-compare]').click();
+    await panel.locator('.native-source mark',{hasText:'Finished width 80 (90) cm.'}).waitFor();
+    assert.equal(await notePage.locator('[data-native-reader]').getAttribute('data-native-node'),placeBefore,'checking a note does not move the working place');
+    await notePage.locator('[data-native-reader] [data-native-go="1"]').click();
+    await notePage.locator('[data-native-reader] [data-native-go="1"]').click();
+    await notePage.locator('[data-native-where]',{hasText:'Row 2'}).waitFor();
+    assert.deepEqual((await api(notePage,'GET',`/api/projects/${project.id}`)).counters,before.counters);
+    await notePage.setViewportSize(SIZES.narrow);
+    await panel.locator('[data-native-reference-text]').scrollIntoViewIfNeeded();
+    await measured(notePage,'reference notes at 320 pixels');await shot(notePage,'reference-notes-320');
+    await notePage.context().close();
+  });
 }
 
 // ── After the container was recreated, and again after a restore ───────────
@@ -395,6 +441,8 @@ async function same(page) {
     const listed = await api(page, 'GET', `/api/recipes/${facts.recipe}/revisions`);
     assert.equal(listed.revisions.find(item => item.id === facts.approved.id).native.source_number, 1);
     assert.deepEqual(database("SELECT COUNT(*) FROM native_drafts WHERE status IN ('queued','running')")[0], [0]);
+    const reference=await send(page,'GET',`/api/projects/${facts.reference.project}/native`);
+    assert.equal(sha(await reference.body()),facts.reference.sha,'reference bytes survive recreation and restore');
   });
 }
 

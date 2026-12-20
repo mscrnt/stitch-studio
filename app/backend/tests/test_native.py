@@ -569,6 +569,44 @@ class Grammar(unittest.TestCase):
 class Review(unittest.TestCase):
     """A person's corrections and classifications: kept with the evidence, checked again, never an acknowledgement."""
 
+    def test_reference_notes_keep_source_and_counts_without_becoming_work_or_a_pattern_on_their_own(self):
+        from app.native import places, transfer
+        text=('Finished width 80 (90) cm.\n\nCast on 4 sts.\nRow 1: k4 (4 sts).\n\n'
+              'This sample uses a smooth yarn so the stitches are easier to see.\n\nRow 2: p4 (4 sts).\n')
+        review=document.empty_review('knitting','en','unknown',profile='community-en/8')
+        made,source,known=derived(text,review=review)
+        notes=items(made,'prose')
+        self.assertEqual(len(notes),2)
+        review['classifications']=[{'id':f'r{i}','target':n['id'],'target_sha256':document._sha(n['text']),
+            'as':'reference','reason':None,'note':'Keep this exact sizing or background note beside the working instructions.'} for i,n in enumerate(notes)]
+        kept=document.derive(source,known,review);document.validate(kept,source,known)
+        self.assertTrue(kept['summary']['approvable'],kept['diagnostics'])
+        self.assertEqual([(n['id'],n['text'],n['source']) for n in items(kept,'reference')],[(n['id'],n['text'],n['source']) for n in notes])
+        self.assertEqual([n['computed'] for n in items(kept,'row')],[[4],[4]])
+        self.assertTrue(all(a['disposition']=='represented' for a in kept['accounting'] if a.get('node') in {n['id'] for n in notes}))
+        passed=transfer.project(kept,{});transfer.validate(passed)
+        self.assertEqual(items(passed,'reference'),items(kept,'reference'))
+        self.assertNotIn('Keep this exact',json.dumps(passed))
+        for doc in (kept,passed):
+            indexed=places.Document('a'*64,doc)
+            self.assertTrue(all(n['type']!='reference' for n in indexed.steps))
+        # A known wrong row cannot be hidden by a reference decision.
+        wrong,_,_=derived(text.replace('Row 2: p4 (4 sts).','Row 2: p99 (99 sts).'),review=review)
+        self.assertIn('consumption_mismatch',codes(wrong,'blocking'))
+        work,ws,wi=derived('Work until the piece measures 20 cm.\n',review=document.empty_review('knitting','en','unknown',profile='community-en/8'))
+        n,=items(work,'prose')
+        wr=work['review'];wr['classifications']=[{'id':'not-a-note','target':n['id'],'target_sha256':document._sha(n['text']),
+            'as':'reference','reason':None,'note':'This is an instruction, not reference material.'}]
+        self.assertIn('decision_stale',codes(document.derive(ws,wi,wr),'blocking'))
+        listing,ls,li=derived('Finished width 80 cm.\n',review=document.empty_review('knitting','en','unknown',profile='community-en/8'))
+        n,=items(listing,'prose');lr=listing['review']
+        lr['classifications']=[{'id':'listing','target':n['id'],'target_sha256':document._sha(n['text']),'as':'reference','reason':None,'note':'Only pattern information.'}]
+        self.assertIn('instructions_missing',codes(document.derive(ls,li,lr),'blocking'))
+        lr['classifications'][0]['as']='prose'
+        self.assertIn('instructions_missing',codes(document.derive(ls,li,lr),'blocking'))
+        old=copy.deepcopy(review);old['profile']='community-en/7'
+        with self.assertRaises(document.Invalid):document.derive(source,known,old)
+
     def test_as_written_work_keeps_sizes_source_and_real_count_errors(self):
         text = ('Sizes: S (M)\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).\n'
                 'Work in the established stitch pattern until the piece measures 20 (24) cm.\n'
@@ -597,6 +635,11 @@ class Review(unittest.TestCase):
         review['classifications'].append({'id': 'hide-math', 'target': row3['id'], 'target_sha256': document._sha('k99'),
                                          'as': 'work', 'reason': None, 'note': 'Cannot hide a parsed row.'})
         self.assertIn('decision_stale', codes(document.derive(source, known, review), 'blocking'))
+        reference_fragment=copy.deepcopy(review);reference_fragment['profile']='community-en/8'
+        next(c for c in reference_fragment['classifications'] if c['target']==fragment['id'])['as']='reference'
+        refused=document.derive(source,known,reference_fragment)
+        self.assertIn('unresolved_text',codes(refused,'blocking'))
+        self.assertIn('decision_stale',codes(refused,'blocking'))
         review['profile'] = 'community-en/6'
         with self.assertRaises(document.Invalid):
             document.derive(source, known, review)

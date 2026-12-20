@@ -13,7 +13,7 @@ import { usePinnedFile } from '../offline/keep.ts';
 import { fetchAsset } from './api.ts';
 import {
   NativeError, check, clauseText, correctionOf, countsOf, countsScope, enter, expand, fitted, inSize, lengthOf, metaOf, move, notesOf, originalOf,
-  readNative, rowNumber, shownRow, startOf, turn, turnsOf, type NativeIndex,
+  readNative, referencesOf, rowNumber, shownRow, startOf, turn, turnsOf, type NativeIndex,
 } from './nativeNav.ts';
 import { fill, type Translate } from './text.ts';
 import type { NativeFile, NativePlace, PinnedFile } from './types.ts';
@@ -187,8 +187,30 @@ export default function NativeReader({ index, place, onPlace, native, project, p
           {sized && <div><dt>{t('nativeType_sizes')}</dt><dd>{index.sizes.join(' · ')}</dd></div>}
         </dl>
       </details>
+      {referencesOf(index).length > 0 && <details className="native-reader-more" data-native-references>
+        <summary>{t('readerReference')}</summary>
+        <p className="project-hint">{t('readerReferenceHelp')}</p>
+        <dl className="native-reference-list">
+          {referencesOf(index).map(({node,title}) => <ReferenceNote key={node.id} index={index} node={node} title={title} native={native} project={project} pages={pages} t={t} />)}
+        </dl>
+      </details>}
     </section>
   );
+}
+
+function ReferenceNote({index,node,title,native,project,pages,t}: {index:NativeIndex;node:Node;title:string|null;native?:NativeFile|null;project?:string;pages?:PinnedFile[];t:Translate}) {
+  const [compare,setCompare]=useState(false);
+  const correction=correctionOf(index,node);
+  return <div><dt>{title || t('nativeType_reference')}</dt><dd>
+    <p className="native-item-text" data-native-reference-text>{node.text}</p>
+    {correction && <div className="native-step-correction" data-native-correction>
+      <small>{t('nativeCorrected')}{index.received ? '' : ` · ${correction.reason}`}</small>
+      {index.received && correction.explanation && <p>{fill(t('readerExplained'),{text:correction.explanation})}</p>}
+      <p>{fill(t('nativeOriginal'),{text:originalOf(index,node)})}</p>
+    </div>}
+    <button type="button" className="project-button" aria-pressed={compare} onClick={()=>setCompare(!compare)} data-native-reference-compare>{t('readerCompare')}</button>
+    {compare && <SourceCompare index={index} item={node} native={native} project={project} pages={pages} t={t} />}
+  </dd></div>;
 }
 
 function StepCard({ index, item, shown, place, length, known, worked, onWorked, onPlace, t }: {

@@ -11,7 +11,7 @@ import native_fixtures as nf
 class DocumentPlan(unittest.TestCase):
     def payload(self, texts, version=2):
         regions=[{'id':f'p1r{i}','page':1,'text':text} for i,text in enumerate(texts,1)]
-        profile='community-en/7' if version==3 else 'community-en/6'
+        profile='community-en/8' if version==4 else 'community-en/7' if version==3 else 'community-en/6'
         units=proposals.units(regions,craft='crochet',profile=profile)
         return native_tools.prepare({'system':'unused','input':{'parser_profile':profile,
             'settings':{'craft':'crochet','language':'en','terminology':'us'},'units':units}},version=version)
@@ -41,6 +41,58 @@ class DocumentPlan(unittest.TestCase):
         converted=document.derive(source,nf.info_of(source),review);document.validate(converted,source,nf.info_of(source))
         self.assertTrue(converted['summary']['approvable'])
         self.assertEqual([n['field'] for s in converted['sections'] for n in s['items'] if n['type']=='meta'],['materials','gauge','terminology'])
+
+    def test_reference_suggestions_stay_verbatim_separate_from_work_and_bound_in_tools_and_json(self):
+        from app.ai_import import reference_plan
+        payload=self.payload(['Finished width 80 (90) cm.','Keep all loops on the hook.',
+                              'Round 1: 4 sc in ring.','YO Yarn Over Hook','Chain a length that fits.','Create a slip knot.',
+                              '3rd to 6th (8th) rounds Ch 1, sc to end.',
+                              'EXTENDING STRIP\nWorking from the top corner, join yarn at the marker.',
+                              'This is made in two pieces. Make two pieces before joining.',
+                              '\u2022 \uFFFDWork the unlabelled sequence until the edge fits.'],version=4)
+        before=copy.deepcopy(payload)
+        raw=self.reply(payload,[(0,'reference',None),(1,'as_written',None),
+            (2,'reference',None),(3,'reference',None),(4,'rewrite',None),(5,'reference',None),
+            (6,'reference',None),(7,'reference',None),(8,'reference',None),(9,'reference',None)],version=4)
+        arguments=json.loads(raw['choices'][0]['message']['tool_calls'][0]['function']['arguments'])
+        arguments['entries'][payload['input']['units'][4]['target']]['text']='Ch 4.'
+        raw['choices'][0]['message']['tool_calls'][0]['function']['arguments']=json.dumps(arguments)
+        result=native_tools.proposal(raw,payload)
+        self.assertEqual([e['action'] for e in result['entries']],['keep_reference','keep_work','keep','keep_reference','keep','keep','keep','keep','keep','keep'])
+        self.assertEqual([e['text'] for e in result['entries']],[u['text'] for u in payload['input']['units']])
+        self.assertEqual(proposals.for_payload(result,payload),result)
+        self.assertEqual(payload,before)
+        base=copy.deepcopy(payload);base.pop('tool_schema');base['input'].pop('library')
+        request=reference_plan.prepare_json(base)
+        self.assertEqual(proposals.for_payload(result,request),result)
+        variants=proposals.schema_for_payload(request)['properties']['entries']['items']['anyOf']
+        self.assertIn('keep_reference',variants[0]['properties']['action']['enum'])
+        self.assertNotIn('keep_reference',variants[1]['properties']['action']['enum'])
+        self.assertNotIn('keep_reference',variants[2]['properties']['action']['enum'])
+        forged=copy.deepcopy(result);forged['entries'][1]['action']='keep_reference'
+        with self.assertRaises(ValueError):proposals.for_payload(forged,request)
+        forged=copy.deepcopy(result);forged['entries'][0]['text']='Finished width 100 cm.'
+        with self.assertRaises(ValueError):proposals.for_payload(forged,request)
+        forged=copy.deepcopy(result);forged['entries'][4].update(action='rewrite',text='Ch 4.')
+        with self.assertRaises(ValueError):proposals.for_payload(forged,request)
+        with self.assertRaises(ValueError):proposals.validate(result,payload['input']['units'],allow_work=True)
+        forged=copy.deepcopy(request);forged['input']['reference_options'][payload['input']['units'][0]['target']]=1
+        with self.assertRaises(ValueError):proposals.for_payload(result,forged)
+        retained=copy.deepcopy(payload);retained['input']['library']['placement_options'][payload['input']['units'][0]['target']]['reference']=False
+        native_tools.tool(retained)
+        self.assertEqual(native_tools.proposal(raw,retained)['entries'][0]['action'],'keep')
+        retained=copy.deepcopy(request);retained['input']['reference_options'][payload['input']['units'][0]['target']]=False
+        reference_plan.check_json(retained)
+        with self.assertRaises(ValueError):proposals.for_payload(result,retained)
+        glossary=self.payload(['## Abbreviations','ch chain\ndc(tr) double crochet (treble crochet)\nsc2tog work two single crochet stitches together\nrep repeat\nfoll follows\ng grams\nin inches\noz ounces\nsl st slip stitch\nst/s stitches',
+            '## Sleeve','Edging round [1 sc(dc), sc(dc)2tog] around, sl st to join.',
+            'Edging row Work 1 sc(dc) in each stitch.', 'Rejoin yarn to work the body.'],version=4)
+        offered=glossary['input']['library']['placement_options']
+        unit=glossary['input']['units'][1]
+        self.assertEqual(unit['section_title'],'Abbreviations')
+        self.assertTrue(offered[unit['target']]['reference']);self.assertFalse(offered[unit['target']]['as_written'])
+        checked=native_tools.proposal(self.reply(glossary,[(1,'reference',None),(3,'reference',None),(4,'reference',None),(5,'reference',None)],version=4),glossary)
+        self.assertEqual([e['action'] for e in checked['entries']],['keep_reference','keep','keep','keep'])
 
     def test_known_work_wrong_arguments_and_versions_cannot_be_reclassified(self):
         payload=self.payload(['Round 1: 4 sc in ring.','15 sc and 18 rows to 10 cm.','2 balls of wool.'])

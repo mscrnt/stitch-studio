@@ -275,7 +275,7 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For native documents, optional `review.profile` (`"community-en/1"` through `"community-en/7"`) records which
+For native documents, optional `review.profile` (`"community-en/1"` through `"community-en/8"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
@@ -308,6 +308,24 @@ not that the work was proved correct. Work steps have one navigable place per
 size and use the existing bookmark, source comparison and offline contracts.
 Transfers retain the same work, decisions and diagnostic while dropping private
 notes, as for earlier classifications. Profiles 1–6 cannot accept this choice.
+
+The eighth profile also uses native/2 and transfer/2. A classification can use
+`as: "reference"`, `reason: null` and a private note for eligible whole prose.
+Its `reference` item has the top-level work shape, with the original prose id,
+`status: "reviewed"`, source spans and decision. It remains represented in
+accounting and preserves any separately reviewed correction. Known instructions,
+obvious imperative prose and unknown clauses cannot become reference notes.
+The reference eligibility rules are pinned to this profile. An abbreviation
+definition can contain stitch verbs when it is in its source glossary section
+and matches the profile's known abbreviation/definition forms. Named working
+rows and stitch operands elsewhere remain instructions, even inside prose.
+
+References are not working places and do not alter stitch counts. They are
+shown under Pattern notes with source comparison. Transfers keep their wording,
+source and decisions, without private review notes. `reference_not_interpreted`
+is advisory. New-profile documents containing only facts, references or generic
+prose have blocking `instructions_missing`; keeping catalog information does
+not turn it into instructions. Profiles 1–7 and their canonical bytes are unchanged.
 
 The first community profile adds ordinal row/round labels and repeat references,
 known paired US/UK crochet names and conservative size-header recognition. It does

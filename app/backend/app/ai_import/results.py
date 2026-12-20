@@ -65,6 +65,7 @@ def one(attempt_id:str,user:dict=Depends(get_current_user)):
             originals={u['target']:u for u in json.loads(row['units_json'])}
             parser=document.grammar_of(json.loads(draft['settings_json']))
             def placement(item):
+                if item['action']=='keep_reference':return {'placement':'reference'}
                 if item['action'] in ('keep_prose','keep_work'):return {'placement':'manual'}
                 if item['action']=='rewrite' and 'fragment' not in originals[item['target']] and parser.classify(item['text'],'body',None)['type']=='meta':
                     return {'placement':'details'}
@@ -101,7 +102,7 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
     old=json.loads(native.read_document(target,version,user).body)
     if old['document_sha256']!=data.get('base_sha256'):fail(409,'draft_changed','This draft changed. Open it again before choosing suggestions')
     review=old['document']['review']
-    prose={item['id']:item for section in old['document']['sections'] for item in section['items'] if item['type'] in ('prose','work')}
+    prose={item['id']:item for section in old['document']['sections'] for item in section['items'] if item['type'] in ('prose','work','reference')}
     # A source classification cannot be attached to a newly rewritten row by guessing
     # the generated clause id. Let the person review that edited row instead.
     rewrite_parents={units[key]['fragment']['statement_target'] for key in chosen
@@ -111,8 +112,11 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
         item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
         note=('AI suggestion accepted. '+('Uncertainty: '+item['uncertainty']+'. ' if item['uncertainty'] else '')+item['explanation'])[:500]
         if item['action']=='keep':continue
-        if item['action']=='keep_work':
-            if review.get('profile')!='community-en/7':fail(409,'ai_result_target','This draft does not support as-written work')
+        if item['action'] in ('keep_work','keep_reference'):
+            choice='work' if item['action']=='keep_work' else 'reference'
+            if review.get('profile') not in (('community-en/7','community-en/8') if choice=='work' else ('community-en/8',)):
+                fail(409,'ai_result_target','This draft does not support that source placement')
+            if choice=='reference' and 'fragment' in source:fail(409,'ai_result_target','An instruction fragment cannot become a reference note')
             if 'fragment' in source:
                 try:bound=fragments.Fragment.model_validate(source['fragment']).bind(source)
                 except ValueError:fail(409,'ai_result_target','This fragment no longer matches its source')
@@ -126,14 +130,14 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
                 passage=candidates.get(node)
             else:
                 node=f"prose:{source['region']}:{source['start']}";passage=prose.get(node)
-            if not passage or passage['type'] not in ('prose','unknown','work') or passage['text']!=source['text']:
+            if not passage or passage['type'] not in ('prose','unknown','work','reference') or passage['text']!=source['text']:
                 fail(409,'ai_result_target','This passage has changed. Review its current wording first')
             previous=next((x for x in review['classifications'] if x['target']==node),None)
             if previous:
-                if previous['as']=='work':continue
+                if previous['as']==choice:continue
                 fail(409,'ai_result_target','This passage already has a review choice. Review the draft before replacing it')
             review['classifications'].append({'id':ident,'target':node,'target_sha256':item['target_sha256'],
-                                              'as':'work','reason':None,'note':note})
+                                              'as':choice,'reason':None,'note':note})
             continue
         if 'fragment' in source:
             if item['action']!='rewrite':fail(400,'ai_result_selection','Choose a wording change for this instruction fragment')

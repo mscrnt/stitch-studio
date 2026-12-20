@@ -1,0 +1,440 @@
+{
+ "schema": "stitch-native",
+ "version": 2,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "bb3b7144d61dd207ab08a6f40cb699c05dea0b6b71822594c4bdffad8713bebe",
+  "file_size": 173,
+  "media_type": "text/markdown",
+  "manifest_sha256": "c47a2680b39af9b47fe4f071928480886cc970021a9cd7e5a8cb33c161b1deca",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2",
+     "p1r3",
+     "p1r4",
+     "p1r5",
+     "p1r6",
+     "p1r7",
+     "p1r8",
+     "p1r9"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Reed Swatch",
+    "length": 22,
+    "sha256": "62fddd07d6e087a34a74d065e1d964e7ad0d3d7370416ca2e12eb8704bae5770"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r3",
+    "page": 1,
+    "kind": "body",
+    "text": "Finished width 80 (90) cm.",
+    "length": 26,
+    "sha256": "acea3a795904fa1822409374bbe3033d514986967ba307c6fc3a2018a3ba2c67"
+   },
+   {
+    "id": "p1r4",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r5",
+    "page": 1,
+    "kind": "body",
+    "text": "Cast on 4 sts.\nRow 1: k4 (4 sts).",
+    "length": 33,
+    "sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052"
+   },
+   {
+    "id": "p1r6",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r7",
+    "page": 1,
+    "kind": "body",
+    "text": "This sample uses a smooth yarn so the stitches are easier to see.",
+    "length": 65,
+    "sha256": "ed70910f1c1453f5b36454caa2b9ff692034ded294a8c31c82a8e9477d9223cd"
+   },
+   {
+    "id": "p1r8",
+    "page": 1,
+    "kind": "blank",
+    "text": "",
+    "length": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "id": "p1r9",
+    "page": 1,
+    "kind": "body",
+    "text": "Row 2: p4 (4 sts).",
+    "length": 18,
+    "sha256": "d27ee63134733d0288fb734bc59148a7859c2d13333a9238edb372c163a6dbbb"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "knitting",
+  "language": "en",
+  "terminology": "unknown",
+  "terminology_from": "none",
+  "terminology_declared": []
+ },
+ "sizes": {
+  "declared": false,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ],
+  "item": null
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Reed Swatch",
+   "source": [
+    [
+     0,
+     22
+    ]
+   ],
+   "items": [
+    {
+     "type": "reference",
+     "id": "prose:p1r3:0",
+     "text": "Finished width 80 (90) cm.",
+     "status": "reviewed",
+     "class": "other",
+     "source": [
+      [
+       0,
+       26
+      ]
+     ],
+     "decision": "r0"
+    },
+    {
+     "type": "setup",
+     "id": "setup:p1r5:0",
+     "method": "cast_on",
+     "count": {
+      "n": 4
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       0,
+       13
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r5:15",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r5:22",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 4
+       },
+       "source": [
+        [
+         22,
+         24
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "source": [
+      [
+       15,
+       21
+      ],
+      [
+       25,
+       33
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "reference",
+     "id": "prose:p1r7:0",
+     "text": "This sample uses a smooth yarn so the stitches are easier to see.",
+     "status": "reviewed",
+     "class": "other",
+     "source": [
+      [
+       0,
+       65
+      ]
+     ],
+     "decision": "r1"
+    },
+    {
+     "type": "row",
+     "id": "row:p1r9:0",
+     "unit": "row",
+     "from": 2,
+     "to": 2,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r9:7",
+       "name": "p",
+       "stitch": "p",
+       "n": {
+        "n": 4
+       },
+       "source": [
+        [
+         7,
+         9
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "source": [
+      [
+       0,
+       6
+      ],
+      [
+       10,
+       18
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 22,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r3",
+   "start": 0,
+   "end": 26,
+   "disposition": "represented",
+   "node": "prose:p1r3:0"
+  },
+  {
+   "region": "p1r5",
+   "start": 0,
+   "end": 13,
+   "disposition": "represented",
+   "node": "setup:p1r5:0"
+  },
+  {
+   "region": "p1r5",
+   "start": 13,
+   "end": 15,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r5",
+   "start": 15,
+   "end": 21,
+   "disposition": "represented",
+   "node": "row:p1r5:15"
+  },
+  {
+   "region": "p1r5",
+   "start": 21,
+   "end": 22,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r5",
+   "start": 22,
+   "end": 24,
+   "disposition": "represented",
+   "node": "op:p1r5:22"
+  },
+  {
+   "region": "p1r5",
+   "start": 24,
+   "end": 25,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r5",
+   "start": 25,
+   "end": 33,
+   "disposition": "represented",
+   "node": "row:p1r5:15"
+  },
+  {
+   "region": "p1r7",
+   "start": 0,
+   "end": 65,
+   "disposition": "represented",
+   "node": "prose:p1r7:0"
+  },
+  {
+   "region": "p1r9",
+   "start": 0,
+   "end": 6,
+   "disposition": "represented",
+   "node": "row:p1r9:0"
+  },
+  {
+   "region": "p1r9",
+   "start": 6,
+   "end": 7,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 7,
+   "end": 9,
+   "disposition": "represented",
+   "node": "op:p1r9:7"
+  },
+  {
+   "region": "p1r9",
+   "start": 9,
+   "end": 10,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r9",
+   "start": 10,
+   "end": 18,
+   "disposition": "represented",
+   "node": "row:p1r9:0"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "knitting",
+   "language": "en",
+   "terminology": "unknown"
+  },
+  "corrections": [],
+  "classifications": [
+   {
+    "id": "r0",
+    "target": "prose:p1r3:0",
+    "target_sha256": "acea3a795904fa1822409374bbe3033d514986967ba307c6fc3a2018a3ba2c67",
+    "as": "reference",
+    "reason": null,
+    "note": "Keep this exact reference note."
+   },
+   {
+    "id": "r1",
+    "target": "prose:p1r7:0",
+    "target_sha256": "ed70910f1c1453f5b36454caa2b9ff692034ded294a8c31c82a8e9477d9223cd",
+    "as": "reference",
+    "reason": null,
+    "note": "Keep this exact reference note."
+   }
+  ],
+  "pages": [],
+  "profile": "community-en/8"
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "reference_not_interpreted",
+   "severity": "advisory",
+   "node": "prose:p1r3:0"
+  },
+  {
+   "id": "d2",
+   "code": "reference_not_interpreted",
+   "severity": "advisory",
+   "node": "prose:p1r7:0"
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 158,
+   "excluded": 6,
+   "unresolved": 0,
+   "total": 164
+  },
+  "blocking": 0,
+  "advisory": 2,
+  "approvable": true
+ }
+}

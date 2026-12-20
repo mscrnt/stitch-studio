@@ -86,6 +86,12 @@ class Places(unittest.TestCase):
         self.assertTrue(places.check(doc,place(doc,work['id'],size=1,quote='20 (24) cm'),'bookmark'))
         self.refused(doc,place(doc,work['id'],index=1))
         self.assertEqual(steps(doc,'row')[-1]['computed'],[None,None])
+        references=reading_examples.reference_notes()
+        self.assertEqual(json.loads((EXAMPLES/'reference-notes.stitch-native.json').read_text(encoding='utf-8')),references)
+        doc=example('reference-notes')
+        self.assertEqual([n['type'] for n in doc.steps],['setup','row','row'])
+        note=next(i for s in references['sections'] for i in s['items'] if i['type']=='reference')
+        self.refused(doc,place(doc,note['id']),kind='bookmark')
 
     def refused(self, doc, value, code="anchor_unknown", kind="position"):
         with self.assertRaises(places.Invalid) as raised:

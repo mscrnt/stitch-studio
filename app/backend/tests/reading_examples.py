@@ -169,6 +169,22 @@ def loop_work() -> dict:
     return built
 
 
+REFERENCE_NOTES = ('# Invented Reed Swatch\n\nFinished width 80 (90) cm.\n\nCast on 4 sts.\nRow 1: k4 (4 sts).\n\n'
+                   'This sample uses a smooth yarn so the stitches are easier to see.\n\nRow 2: p4 (4 sts).\n')
+
+
+def reference_notes() -> dict:
+    source=nf.manifest_of(REFERENCE_NOTES);info=nf.info_of(source)
+    review=document.empty_review('knitting','en','unknown',profile='community-en/8')
+    draft=document.derive(source,info,review)
+    for item in (i for s in draft['sections'] for i in s['items'] if i['type']=='prose'):
+        review['classifications'].append({'id':f'r{len(review["classifications"])}','target':item['id'],
+            'target_sha256':document._sha(item['text']),'as':'reference','reason':None,'note':'Keep this exact reference note.'})
+    built=document.derive(source,info,review);document.validate(built,source,info)
+    assert built['summary']['approvable'],built['diagnostics']
+    return built
+
+
 def as_written() -> dict:
     text = ('# Invented Alder Vest\nSizes: S (M)\nCast on 8 (10) sts.\n'
             'Row 1: k8 (10) (8 (10) sts).\n'
@@ -194,6 +210,7 @@ def write() -> None:
     (EXAMPLES/'each-space.stitch-native.json').write_text(json.dumps(each_space(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'loop-work.stitch-native.json').write_text(json.dumps(loop_work(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'as-written.stitch-native.json').write_text(json.dumps(as_written(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+    (EXAMPLES/'reference-notes.stitch-native.json').write_text(json.dumps(reference_notes(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":

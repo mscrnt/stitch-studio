@@ -26,7 +26,7 @@ class Provider(BaseHTTPRequestHandler):
             for entry in entries:entry['text']=entry['text'].replace('Knit two stitches','k2').replace('Purl two stitches','p2')
         if body['model']=='joins':
             entries=[{**entry,'text':'join with slst in top of beginning 2 ch'} for entry in entries if entry['text'].startswith('Close this round')]
-        proposal=json.dumps({'schema':'stitch-ai-proposal','version':1,'entries':entries})
+        proposal=json.dumps({'schema':'stitch-ai-proposal','version':supplied.get('proposal_version',1),'entries':entries})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],
                     'usage':{'input_tokens':20,'output_tokens':6}}
@@ -41,10 +41,11 @@ class Provider(BaseHTTPRequestHandler):
             tool,=body['tools'];assert tool['function']['strict'] is True
             assert body['tool_choice']['function']['name']=='plan_native_import'
             assert body['chat_template_kwargs']=={'enable_thinking':False}
-            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6','community-en/7')
+            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6','community-en/7','community-en/8')
             steps={u['target']:None for u in supplied['units']}
-            work_plan=supplied['library']['schema']=='stitch-import-library/3'
-            document_plan=supplied['library']['schema'] in ('stitch-import-library/2','stitch-import-library/3')
+            reference_plan=supplied['library']['schema']=='stitch-import-library/4'
+            work_plan=supplied['library']['schema'] in ('stitch-import-library/3','stitch-import-library/4')
+            document_plan=supplied['library']['schema'] in ('stitch-import-library/2','stitch-import-library/3','stitch-import-library/4')
             for unit in supplied['units']:
                 field=None
                 if unit['text'].startswith('Close this round'):
@@ -55,10 +56,12 @@ class Provider(BaseHTTPRequestHandler):
                 elif document_plan and unit['text'].startswith('Sew '):operation='manual_step';quote=None;chains=None
                 elif work_plan and (unit['text'].startswith('Work in pattern') or unit['text'].startswith('place the remaining')):
                     operation='as_written';quote=None;chains=None
+                elif reference_plan and unit['text'].startswith(('Finished width','This sample uses')):
+                    operation='reference';quote=None;chains=None
                 else:continue
                 steps[unit['target']]={'operation':operation,'source_quote':quote,'chains':chains,'text':None,
                                       'explanation':'Keep the exact work and its destination.','uncertainty':None,**({'field':field} if document_plan else {})}
-            arguments=json.dumps({'format':'stitch-native-plan/3' if work_plan else 'stitch-native-plan/2' if document_plan else 'stitch-native-plan/1','entries':steps})
+            arguments=json.dumps({'format':'stitch-native-plan/4' if reference_plan else 'stitch-native-plan/3' if work_plan else 'stitch-native-plan/2' if document_plan else 'stitch-native-plan/1','entries':steps})
             answer['choices']=[{'finish_reason':'tool_calls','message':{'role':'assistant','content':None,'tool_calls':[
                 {'type':'function','function':{'name':'plan_native_import','arguments':arguments}}]}}]
         data=json.dumps(answer).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers()

@@ -9,6 +9,14 @@ export const language = {
 };
 
 const es = {
+    nativeType_reference: "Nota de referencia",
+    nativeKeepReference: "Guardar como nota de referencia",
+    nativeKeptAsReference: "Guardado como nota de referencia",
+    nativeReferenceHelp: "Para tallas, materiales o contexto. Conserva las instrucciones como pasos. Mantendremos el texto de esta nota tal como está escrito.",
+    nativeCode_reference_not_interpreted: "Guardado como nota de referencia. No se usa para calcular los puntos.",
+    nativeCode_instructions_missing: "Encontramos información del patrón, pero aún no hay pasos para tejerlo. Añade las instrucciones antes de aprobar.",
+    readerReference: "Notas del patrón",
+    readerReferenceHelp: "Tallas, explicaciones y contexto, tal como están escritos. Estas notas no se incluyen en el cálculo de puntos.",
     importPageSection: "Texto para importar",
     importPageAllText: "Todo el texto de la página",
     importPageEditedText: "Tu texto editado",

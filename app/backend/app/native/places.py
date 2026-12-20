@@ -45,7 +45,7 @@ class Document:
         if kind not in (("stitch-native", 1), ("stitch-native-transfer", 1), ("stitch-native", 2), ("stitch-native-transfer", 2)):
             raise Invalid("native_unsupported")
         profile=document.get('review' if kind[0]=='stitch-native' else 'grammar',{}).get('profile')
-        if (kind[1] == 2) != (profile == 'community-en/7'):
+        if (kind[1] == 2) != (profile in ('community-en/7', 'community-en/8')):
             raise Invalid('native_unsupported')
         try:
             self.sha256 = sha256

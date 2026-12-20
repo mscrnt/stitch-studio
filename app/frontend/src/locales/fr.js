@@ -9,6 +9,14 @@ export const language = {
 };
 
 const fr = {
+    nativeType_reference: "Note du modèle",
+    nativeKeepReference: "Garder comme note de référence",
+    nativeKeptAsReference: "Gardé comme note de référence",
+    nativeReferenceHelp: "Pour les tailles, fournitures ou explications. Gardez les consignes de réalisation comme étapes. Le texte de cette note restera inchangé.",
+    nativeCode_reference_not_interpreted: "Gardé comme note de référence. Elle ne sert pas au calcul des mailles.",
+    nativeCode_instructions_missing: "Nous avons trouvé des informations sur le modèle, mais pas encore d’étapes de réalisation. Ajoutez les instructions avant d’approuver.",
+    readerReference: "Notes du modèle",
+    readerReferenceHelp: "Tailles, explications et contexte, tels qu’ils sont écrits. Ces notes ne sont pas incluses dans le calcul des mailles.",
     importPageSection: "Texte à importer",
     importPageAllText: "Tout le texte de la page",
     importPageEditedText: "Votre texte modifié",

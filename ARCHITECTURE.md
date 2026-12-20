@@ -2040,3 +2040,37 @@ because it contains YO. A retained plan-3/JSON-2 request may have offered a more
 conservative subset of the current cues. Its exact declared choices remain in
 force; fixed library/schema/source fields and any true capability are still
 checked. Updating hints never silently grants an old request a new choice.
+
+## ADR-053 — Source-bound reference notes in native patterns
+
+Profile `community-en/8` inherits profile 7's stitch syntax and adds an explicit
+`reference` classification for whole unresolved prose. It keeps the wording,
+source spans and node identity, with a required private review note. Known work,
+obvious imperative prose and unread instruction fragments cannot become
+references. Recognized abbreviation definitions in their source glossary are
+eligible, while named working rows and stitch operands elsewhere remain work.
+The eligibility rules are frozen in the profile; evolving AI cues cannot
+reinterpret approved bytes. Profiles 1–7 keep their existing semantics.
+
+Reference nodes stay represented in source accounting and transfer. They appear
+under Pattern notes, with original-source comparison and reviewed corrections,
+outside working-step navigation and bookmarks. Reading them changes neither
+the working place nor counters. They do not participate in stitch arithmetic;
+known arithmetic errors remain blocking. Private review notes stay out of
+transfers. Profile 8 adds `instructions_missing`: metadata, references or generic
+reviewed prose alone cannot be approved as a pattern. Parsed work, explicitly
+chosen as-written work or reviewed finishing/assembly is still required.
+
+Profile 8 uses native/2 and transfer/2. The profile guard makes older readers
+refuse it explicitly. No existing content, database or device storage is
+rewritten. New imports use profile 8; requests bound to earlier drafts retain
+their profile. Source-only exports and previously pinned projects stay as before.
+
+Optional AI plan/library 4 and JSON proposal 3 offer `keep_reference` only for
+eligible, exact source text. Existing builders remain source-bound; invalid
+details suggestions keep their source for review. Free rewrites cannot introduce
+numeric values absent from their own passage/context, allowing common spelled
+numbers. This is a conservative bound, not proof of faithful interpretation.
+Declared conservative capability subsets stay fixed for retained requests.
+Applying suggestions preserves earlier human choices and still requires native
+review and explicit approval. No model chooses or approves a user's pattern.

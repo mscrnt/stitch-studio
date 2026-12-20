@@ -100,15 +100,15 @@ def source_block(manifest: dict, info: dict) -> dict:
 def grammar_of(review):
     if 'profile' not in review:
         return grammar
-    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written
-    profiles = {module.PROFILE: module for module in (community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written)}
+    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references
+    profiles = {module.PROFILE: module for module in (community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references)}
     _need(isinstance(review['profile'], str) and review['profile'] in profiles, 'grammar_unsupported', 'review.profile')
     return profiles[review['profile']]
 
 
 def version_of(review):
     """New work types need an explicit reader boundary; earlier approved bytes stay version 1."""
-    return 2 if review.get('profile') == 'community-en/7' else VERSION
+    return 2 if review.get('profile') in ('community-en/7', 'community-en/8') else VERSION
 
 
 class _Builder:
@@ -250,10 +250,14 @@ class _Builder:
         node = self.node_id(rid, a, "prose")
         decided = self.classified.get(node)
         status, reason, decision = "unresolved", None, None
+        if decided and decided['as'] == 'reference':
+            from app.native.references import eligible
+            if not eligible(effective,section_title or self.sections[-1]['title']):
+                decided = None
         if decided:
             if decided["target_sha256"] == _sha(effective):
                 self.applied.add(decided["id"])
-                status = "reviewed" if decided["as"] in ("prose", "work") else "excluded"
+                status = "reviewed" if decided["as"] in ("prose", "work", "reference") else "excluded"
                 reason, decision = (decided.get("reason"), decided["id"])
         title = (section_title or "").lower().strip()
         klass = title if title in ("finishing", "assembly", "notes", "abbreviations") else ("other" if title else None)
@@ -261,8 +265,8 @@ class _Builder:
         item = {"type": "prose", "id": node, "text": effective, "status": status, "class": klass,
                 "source": [self.own(rid, (a, b), disposition, node if status != "excluded" else None, reason if status == "excluded" else None,
                                     decision if status == "excluded" else None)]}
-        if decision and decided['as'] == 'work':
-            item['type'] = 'work'
+        if decision and decided['as'] in ('work', 'reference'):
+            item['type'] = decided['as']
         if decision:
             item["decision"] = decision
         if correction:
@@ -309,7 +313,7 @@ class _Builder:
         content = text if correction else region_text[a + span[0]:a + span[1]]
         decided = self.classified.get(node)
         status, reason, decision = "unresolved", None, None
-        if decided:
+        if decided and decided['as'] != 'reference':
             if decided["target_sha256"] == _sha(content):
                 self.applied.add(decided["id"])
                 status = "reviewed" if decided["as"] in ("prose", "work") else "excluded"
@@ -499,9 +503,10 @@ def check_review(review) -> None:
         _need(isinstance(item["target"], str) and _ID.fullmatch(item["target"]) and item["target"] not in targets, "schema_invalid", path + ".target")
         targets.add(item["target"])
         _need(isinstance(item["target_sha256"], str) and _SHA.fullmatch(item["target_sha256"]), "schema_invalid", path + ".target_sha256")
-        choices = ("prose", "excluded", "work") if review.get('profile') == 'community-en/7' else ("prose", "excluded")
+        choices = (("prose", "excluded", "work", "reference") if review.get('profile') == 'community-en/8' else
+                   ("prose", "excluded", "work") if review.get('profile') == 'community-en/7' else ("prose", "excluded"))
         _need(item["as"] in choices, "schema_invalid", path + ".as")
-        _need((item["as"] in ("prose", "work") and item["reason"] is None) or (item["as"] == "excluded" and item["reason"] in HUMAN), "schema_invalid", path + ".reason")
+        _need((item["as"] in ("prose", "work", "reference") and item["reason"] is None) or (item["as"] == "excluded" and item["reason"] in HUMAN), "schema_invalid", path + ".reason")
         _need(item["as"] == "excluded" or not item["target"].startswith("region:"), "schema_invalid", path + ".as")
         _text(item["note"], MOST_NOTE, path + ".note")
     _need(isinstance(review["pages"], list) and len(review["pages"]) <= MOST_PAGE_DECISIONS, "schema_invalid", "review.pages")
@@ -540,6 +545,7 @@ _ITEMS = {
     "ref": ({"type", "id", "unit", "from", "to", "rows", "times", "mode", "computed", "source"}, {"correction"}),
     "prose": ({"type", "id", "text", "status", "class", "source"}, {"correction", "decision"}),
     "work": ({"type", "id", "text", "status", "class", "source", "decision"}, {"correction"}),
+    "reference": ({"type", "id", "text", "status", "class", "source", "decision"}, {"correction"}),
 }
 _CLAUSES = {
     "op": ({"type", "id", "name", "stitch", "n", "source"}, {"into", "ring", "skip", "turning"}),
@@ -619,9 +625,9 @@ def _validate(document, manifest: dict, info: dict) -> None:
             where = f"{path}[{index}]"
             _need(isinstance(clause, dict) and clause.get("type") in _CLAUSES, "schema_invalid", where)
             required, optional = _CLAUSES[clause["type"]]
-            if clause['type'] == 'op' and document['review'].get('profile') in ('community-en/2', 'community-en/3', 'community-en/4', 'community-en/5', 'community-en/6', 'community-en/7'):
+            if clause['type'] == 'op' and document['review'].get('profile') in ('community-en/2', 'community-en/3', 'community-en/4', 'community-en/5', 'community-en/6', 'community-en/7', 'community-en/8'):
                 optional = optional | {'target'}
-            if clause['type'] == 'op' and document['review'].get('profile') in ('community-en/6', 'community-en/7'):
+            if clause['type'] == 'op' and document['review'].get('profile') in ('community-en/6', 'community-en/7', 'community-en/8'):
                 optional = optional | {'loop'}
             _keys(clause, required, optional, where)
             node(clause, where)
@@ -650,7 +656,7 @@ def _validate(document, manifest: dict, info: dict) -> None:
                           and (target['chains'] is None or _integer(target['chains'], 1, grammar.MOST_NUMBER))
                           and not {'ring', 'skip', 'turning'} & clause.keys(), 'schema_invalid', where + '.target')
                     if target['kind'] == 'join':
-                        _need(document['review'].get('profile') in ('community-en/3', 'community-en/4', 'community-en/5', 'community-en/6', 'community-en/7') and clause['name'] == clause['stitch'] == 'slst'
+                        _need(document['review'].get('profile') in ('community-en/3', 'community-en/4', 'community-en/5', 'community-en/6', 'community-en/7', 'community-en/8') and clause['name'] == clause['stitch'] == 'slst'
                               and n == {'n': 1} and 'into' not in clause
                               and (target['where'] == 'as_written' and target['chains'] is None
                                    or target['where'] == 'beginning_chain' and target['chains'] is not None), 'schema_invalid', where + '.target')
@@ -715,6 +721,8 @@ def _validate(document, manifest: dict, info: dict) -> None:
             else:
                 _text(item["text"], 10**7, where + ".text")
                 _need(item["status"] in ("unresolved", "reviewed", "excluded") and item["class"] in (None, *PROSE_CLASSES), "schema_invalid", where)
+                if kind == 'reference':
+                    _need(document['review'].get('profile') == 'community-en/8' and item['status'] == 'reviewed', 'schema_invalid', where)
             if "correction" in item:
                 _need(isinstance(item["correction"], str), "schema_invalid", where + ".correction")
     _need(sizes["item"] is None or (sizes["item"] in nodes and nodes[sizes["item"]]["type"] == "sizes"), "node_reference", "sizes.item")

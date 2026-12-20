@@ -9,6 +9,14 @@ export const language = {
 };
 
 const no = {
+    nativeType_reference: "Oppskriftsmerknad",
+    nativeKeepReference: "Behold som oppskriftsmerknad",
+    nativeKeptAsReference: "Beholdt som oppskriftsmerknad",
+    nativeReferenceHelp: "For størrelser, materialer eller bakgrunn. Behold arbeidsinstruksjoner som trinn. Vi beholder merknaden akkurat som den er skrevet.",
+    nativeCode_reference_not_interpreted: "Beholdt som oppskriftsmerknad. Den brukes ikke i maskeberegninger.",
+    nativeCode_instructions_missing: "Vi fant informasjon om oppskriften, men ingen arbeidstrinn ennå. Legg til instruksjonene før du godkjenner.",
+    readerReference: "Merknader til oppskriften",
+    readerReferenceHelp: "Størrelser, forklaringer og bakgrunn, akkurat som skrevet. Disse merknadene tas ikke med i maskeberegninger.",
     importPageSection: "Tekst som skal tas med",
     importPageAllText: "All tekst fra siden",
     importPageEditedText: "Teksten du har redigert",

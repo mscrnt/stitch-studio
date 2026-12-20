@@ -297,4 +297,7 @@
 .native-reader-meta { display: grid; gap: 6px; margin: 0; }
 .native-reader-meta div { display: grid; grid-template-columns: minmax(90px, 30%) 1fr; gap: 8px; }
 .native-reader-meta dd { margin: 0; overflow-wrap: anywhere; }
+.native-reference-list { display: grid; gap: 12px; margin: 0; }
+.native-reference-list dt { font-weight: 600; }
+.native-reference-list dd { margin: 4px 0 0; min-width: 0; overflow-wrap: anywhere; }
 .native-reader-outline { max-height: 50vh; overflow: auto; }

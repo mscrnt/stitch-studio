@@ -9,6 +9,14 @@ export const language = {
 };
 
 const de = {
+    nativeType_reference: "Hinweis zur Anleitung",
+    nativeKeepReference: "Als Hinweis behalten",
+    nativeKeptAsReference: "Als Hinweis behalten",
+    nativeReferenceHelp: "Für Größen, Material oder Hintergrund. Arbeitsanweisungen bleiben Schritte. Der Hinweis bleibt im genauen Wortlaut erhalten.",
+    nativeCode_reference_not_interpreted: "Als Hinweis behalten. Er wird nicht für Maschenberechnungen verwendet.",
+    nativeCode_instructions_missing: "Wir haben Angaben zur Anleitung gefunden, aber noch keine Arbeitsschritte. Ergänzen Sie die Anweisungen vor der Freigabe.",
+    readerReference: "Hinweise zur Anleitung",
+    readerReferenceHelp: "Größen, Erklärungen und Hintergrund im ursprünglichen Wortlaut. Diese Hinweise werden nicht in Maschenberechnungen einbezogen.",
     importPageSection: "Zu übernehmender Text",
     importPageAllText: "Gesamter Text der Seite",
     importPageEditedText: "Ihr bearbeiteter Text",
