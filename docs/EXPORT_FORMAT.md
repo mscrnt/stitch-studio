@@ -385,6 +385,15 @@ contains the images; original files and generated text-only exports are not
 rewritten to add diagrams. Earlier profiles cannot accept figure fields.
 Profile 10 is selected for new drafts; retained drafts keep their own profile.
 
+Profile `community-en/12` retains profile 11's native/2 and transfer/2 shapes.
+An ordinal starting-chain operation can carry both `skip` (the existing chain
+offset) and `into` (stitches made in that one chain), with `n: {n:1}`. For
+example, six single crochets in the second chain have `skip:1`, `into:{n:6}`.
+Multiple stitches in each stitch have `n:"to_end"` and their `into` quantity.
+The count checker retains the consumed chain and multiplicity, and the reader
+keeps both in corrected working text. Per-size quantities use the existing
+quantity shape. No source, approved revision or earlier profile is rewritten.
+
 Profile `community-en/11` uses the same native/2 and transfer/2 shapes as 10,
 including `figures`. Its list and marked-heading interpretation is frozen
 separately. Leading bullet, dash or numbered-list punctuation can precede a

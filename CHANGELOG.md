@@ -1,5 +1,9 @@
 # Changelog
 
+Native crochet imports now keep several stitches in one starting chain or in
+each stitch, including quantities for different sizes and corrected wording in
+the reader. Earlier saved patterns keep their original interpretation.
+
 AI help can now look at selected areas of a PDF or picture reading copy.
 Choose a legend or instruction, check the exact images in the request preview,
 and then decide whether to send them. Image suggestions stay in native review;

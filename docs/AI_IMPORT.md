@@ -1,5 +1,15 @@
 # Help importing a pattern with AI
 
+New native drafts can keep several stitches in one starting chain and several
+stitches in each stitch, including quantities for different sizes. Earlier
+drafts keep their saved interpretation. The model still needs to retain the
+destination, quantities and printed totals; unsupported wording stays for
+review. Nothing is replaced with a ring or an unrelated stitch operation.
+
+For integrations: parser profile 12 uses tool plan/library 8, or focused image
+plan/library 9, with JSON proposal version 6. Existing request contracts remain
+supported.
+
 Import a PDF, text file or supported pattern page, then open **Native pattern**.
 The original stays available for comparison. AI assistance is optional; ordinary
 reading and manual native review work without it.

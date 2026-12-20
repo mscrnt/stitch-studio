@@ -43,6 +43,12 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Native profile 12 adds explicit crochet multiplicity at a starting chain and
+in each stitch. Tool plan/library 8 and image plan/library 9 use that parser;
+JSON proposals are version 6. Earlier native profiles and consented tool plans
+stay supported. This closes two representation gaps and does not establish
+whole-pattern quality, source review or physical-making acceptance.
+
 Optional source-image context now has a crop picker, exact-image consent and
 existing usage accounting. Additive schema 31 holds only temporary image bodies;
 completion, expiry, restart and backup copies remove them. Image requests use a

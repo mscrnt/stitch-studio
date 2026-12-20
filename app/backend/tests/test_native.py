@@ -67,6 +67,30 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
 
 
 class CommunityProfile(unittest.TestCase):
+    def test_multiple_stitches_keep_their_starting_chain_and_each_stitch_counts(self):
+        from app.native import crochet_foundations, roles, transfer
+        text=('Sizes: S (M)\nUS terms.\nCh 2.\n'
+              'Round 1: 6 (8) sc in second ch from hook (6 (8) sts).\n'
+              'Round 2: [2 sc in each st around] (12 (16) sts).\n')
+        doc,source,info=derived(text,review=document.empty_review('crochet','en','us',profile=crochet_foundations.PROFILE))
+        self.assertTrue(doc['summary']['approvable'],doc['diagnostics'])
+        first,second=items(doc,'row')
+        self.assertEqual([first['computed'],second['computed']],[[6,8],[12,16]])
+        self.assertEqual((first['clauses'][0]['n'],first['clauses'][0]['skip'],first['clauses'][0]['into']),
+                         ({'n':1},1,{'per_size':[6,8]}))
+        self.assertEqual((second['clauses'][0]['n'],second['clauses'][0]['into']),('to_end',{'n':2}))
+        passed=transfer.from_approved(doc,{});transfer.validate(passed)
+        self.assertEqual(passed['sections'],doc['sections'])
+        old,_,_=derived(text,review=document.empty_review('crochet','en','us',profile=roles.PROFILE))
+        self.assertGreater(old['summary']['blocking'],0)
+        self.assertIn('unresolved_text',codes(old))
+        # A different starting chain must still fail its consumption check.
+        bad,_,_=derived(text.replace('second ch','third ch'),review=document.empty_review('crochet','en','us',profile=crochet_foundations.PROFILE))
+        self.assertIn('consumption_mismatch',codes(bad))
+        for words in ('2 sc in second ch from hook and in each ch across', '[2 sc in each st] twice', '2 sc in each two sts'):
+            result=crochet_foundations.clauses(words,0,len(words),'crochet')
+            self.assertEqual(result[0]['type'],'unknown',words)
+
     def test_loop_placement_and_hook_position_survive_counts_transfer_and_validation(self):
         from app.native import crochet_loops,passages,transfer
         doc,source,info=derived(nf.LOOP_WORK,review=document.empty_review('crochet','en','us',profile=crochet_loops.PROFILE))

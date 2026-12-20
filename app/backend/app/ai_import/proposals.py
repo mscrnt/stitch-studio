@@ -88,12 +88,12 @@ def units(regions,craft=None,profile=crochet_spaces.PROFILE):
         for start,end in parser.statements(region['text'],region.get('kind','body')):
             text=region['text'][start:end]
             if text.strip():
-                if profile in ('community-en/8','community-en/9','community-en/10','community-en/11'):
+                if profile in ('community-en/8','community-en/9','community-en/10','community-en/11','community-en/12'):
                     title=parser.classify(text,region.get('kind','body'),None)
                     if title['type']=='heading':section=title['title']
                 unit={'target':f"{region['id']}:{start}",'target_sha256':hashlib.sha256(text.encode()).hexdigest(),
                       'region':region['id'],'start':start,'page':region['page'],'text':text}
-                if profile in ('community-en/8','community-en/9','community-en/10','community-en/11'):unit['section_title']=section
+                if profile in ('community-en/8','community-en/9','community-en/10','community-en/11','community-en/12'):unit['section_title']=section
                 unknown=[]
                 if craft in ('knitting','crochet') and len(text)<=2000:
                     kind=parser.classify(text,'body',None)
@@ -142,7 +142,7 @@ def output_schema(source,work_targets=None,reference_targets=None,heading_target
 
 
 def validate(value,source,allow_work=False,allow_reference=False,allow_heading=False,allow_roles=False):
-    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
+    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
         raise Invalid()
     if not isinstance(value['entries'],list) or not 0<=len(value['entries'])<=MOST_ENTRIES:
         raise Invalid()
@@ -155,9 +155,9 @@ def validate(value,source,allow_work=False,allow_reference=False,allow_heading=F
             raise Invalid()
         seen.add(target)
         actions=('rewrite','keep','keep_prose')
-        if (allow_work and value['version']==2) or (allow_reference and value['version']==3) or (allow_heading and value['version']==4) or (allow_roles and value['version']==5):actions+=('keep_work',)
-        if (allow_reference and value['version']==3) or (allow_heading and value['version']==4) or (allow_roles and value['version']==5):actions+=('keep_reference',)
-        if (allow_heading and value['version']==4) or (allow_roles and value['version']==5):actions+=('keep_heading',)
+        if (allow_work and value['version']==2) or (allow_reference and value['version']==3) or (allow_heading and value['version']==4) or (allow_roles and value['version'] in (5,6)):actions+=('keep_work',)
+        if (allow_reference and value['version']==3) or (allow_heading and value['version']==4) or (allow_roles and value['version'] in (5,6)):actions+=('keep_reference',)
+        if (allow_heading and value['version']==4) or (allow_roles and value['version'] in (5,6)):actions+=('keep_heading',)
         if item['action'] not in actions:
             raise Invalid()
         if 'fragment' in known[target] and item['action'] in ('keep_prose','keep_reference','keep_heading'):raise Invalid()
@@ -175,9 +175,24 @@ def validate(value,source,allow_work=False,allow_reference=False,allow_heading=F
 
 def for_payload(value,payload):
     """Validate a returned proposal against the exact consented request, including its versioned builders."""
-    if payload['input'].get('vision_mode')=='source-images/1':
+    if payload['input'].get('vision_mode') in ('source-images/1','source-images/2'):
         from app.ai_import import vision_plan
         return vision_plan.for_payload(value,payload)
+    tools8=payload['input'].get('library',{}).get('schema')=='stitch-import-library/8'
+    if tools8 or payload['input'].get('proposal_version')==6:
+        from app.ai_import import placement_plan
+        if tools8:placement_plan.tool(payload)
+        else:placement_plan.check_json(payload)
+        validate(value,payload['input']['units'],allow_roles=True)
+        if value['version']!=6:raise Invalid()
+        units={u['target']:u for u in payload['input']['units']}
+        for item in value['entries']:
+            unit=units[item['target']]
+            if item['action'] in ('keep_work','keep_reference','keep_heading') and not placement_plan.allowed(unit,payload,
+                    {'keep_work':'work','keep_reference':'reference','keep_heading':'heading'}[item['action']]):raise Invalid()
+            if item['action']=='keep_prose' and not placement_plan.prose_allowed(unit,payload):raise Invalid()
+            if item['action']=='rewrite' and not placement_plan.rewrite_supported(item['text'],unit,payload):raise Invalid()
+        return value
     tools6=payload['input'].get('library',{}).get('schema')=='stitch-import-library/6'
     if tools6 or payload['input'].get('proposal_version')==5:
         from app.ai_import import role_plan
@@ -230,9 +245,19 @@ def for_payload(value,payload):
 
 
 def schema_for_payload(payload):
-    if payload['input'].get('vision_mode')=='source-images/1':
+    if payload['input'].get('vision_mode') in ('source-images/1','source-images/2'):
         from app.ai_import import vision_plan
         return vision_plan.json_schema(payload)
+    if payload['input'].get('proposal_version')==6:
+        from app.ai_import import placement_plan
+        placement_plan.check_json(payload)
+        found=output_schema(payload['input']['units'],{t for t,on in payload['input']['work_options'].items() if on},
+            {t for t,on in payload['input']['reference_options'].items() if on},{t for t,on in payload['input']['heading_options'].items() if on})
+        found['properties']['version']['enum']=[6]
+        for variant,unit in zip(found['properties']['entries']['items']['anyOf'],payload['input']['units']):
+            if not placement_plan.prose_allowed(unit,payload):
+                variant['properties']['action']['enum']=[a for a in variant['properties']['action']['enum'] if a!='keep_prose']
+        return found
     if payload['input'].get('proposal_version')==5:
         from app.ai_import import role_plan
         role_plan.check_json(payload)

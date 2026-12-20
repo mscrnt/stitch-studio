@@ -62,7 +62,7 @@ def parse(request: dict, say) -> None:
     try:
         document.check_review(request['review'])
         info=dict(request['info'])
-        if request['review'].get('profile') in ('community-en/10','community-en/11'):
+        if request['review'].get('profile') in ('community-en/10','community-en/11','community-en/12'):
             from app.native import figures
             from app.charts import detect
             old=[]
@@ -95,7 +95,7 @@ def check(request: dict, say) -> None:
     try:
         doc = json.loads(data)
         info=dict(request['info'])
-        if doc.get('review',{}).get('profile') in ('community-en/10','community-en/11'):
+        if doc.get('review',{}).get('profile') in ('community-en/10','community-en/11','community-en/12'):
             from app.native import figures
             info['figures']=figures.retained(doc['figures'])
         document.validate(doc, found, info)
@@ -118,7 +118,7 @@ def transfer_of(request: dict, say) -> None:
             approved = json.loads(data)
             said = approved["source"]
             info = {key: said[key] for key in ("file_sha256", "file_size", "media_type", "manifest_sha256", "other_files")}
-            if approved.get('review',{}).get('profile') in ('community-en/10','community-en/11'):
+            if approved.get('review',{}).get('profile') in ('community-en/10','community-en/11','community-en/12'):
                 from app.native import figures
                 info['figures']=figures.retained(approved['figures'])
             info["origin"] = said["provenance"]["origin"]

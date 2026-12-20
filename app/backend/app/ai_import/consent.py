@@ -14,7 +14,7 @@ from app.core import features
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import service as extraction
-from app.native import as_written,references,sections,illustrations,roles,service as native
+from app.native import as_written,references,sections,illustrations,roles,crochet_foundations,service as native
 from app.projects.service import _fields, _identifier
 from app.projects import revisions
 from app.sharing import access
@@ -159,7 +159,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         with database() as conn:
             try:ledger._connection(conn,user['id'],connection_id)
             except ledger.Refused as error:fail(409,error.code,'This connection is not ready for this request')
-    profile=roles.PROFILE
+    profile=crochet_foundations.PROFILE
     if data.get('draft_id') is not None:
         with database() as conn:
             target=native._draft(conn,user,_identifier(data['draft_id'],'draft_id'))
@@ -167,7 +167,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
             if any(target[k]!=original[v] for k,v in (('recipe_id','recipe_id'),('revision_id','revision_id'),('manifest_sha256','result_sha256'),('file_sha256','source_sha256'))) or saved['settings']!={'craft':chosen['craft'],'language':'en','terminology':chosen['terminology']}:
                 fail(409,'ai_result_target','Choose a draft of this exact source and settings')
             profile=saved.get('profile')
-    if image_views and profile!=roles.PROFILE:
+    if image_views and profile not in (roles.PROFILE,crochet_foundations.PROFILE):
         fail(409,'ai_image_profile','Make a new native draft of this source to include images')
     selected=sorted(pages if pages is not None else [p['number'] for p in manifest['pages']])
     by_page={p['number']:p for p in manifest['pages']}
@@ -210,6 +210,9 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
             if image_views and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import vision_plan
                 payload=vision_plan.prepare(payload,json_mode=True)
+            elif profile==crochet_foundations.PROFILE and cfg.get('response_mode')!='native_tools':
+                from app.ai_import import placement_plan
+                payload=placement_plan.prepare_json(payload)
             elif profile==roles.PROFILE and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import role_plan
                 payload=role_plan.prepare_json(payload)
@@ -223,7 +226,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
                 from app.ai_import import work_plan
                 payload=work_plan.prepare_json(payload)
             if cfg.get('response_mode','prompt')=='json_schema':payload['output_schema']=proposals.schema_for_payload(payload)
-            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload,version=6 if profile==roles.PROFILE else 5 if profile in (sections.PROFILE,illustrations.PROFILE) else 4 if profile==references.PROFILE else 3 if profile==as_written.PROFILE else 2)
+            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload,version=8 if profile==crochet_foundations.PROFILE else 6 if profile==roles.PROFILE else 5 if profile in (sections.PROFILE,illustrations.PROFILE) else 4 if profile==references.PROFILE else 3 if profile==as_written.PROFILE else 2)
             encoded=ledger.encode(payload)
             if len(encoded.encode())>images.MOST_WIRE:fail(413,'ai_image_large','Choose fewer source images or smaller areas')
             try:input_bound=images.input_bound(payload,ledger.encode)

@@ -1,0 +1,326 @@
+{
+ "schema": "stitch-native",
+ "version": 2,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "b60d6c8478f32c545b69ddd3a276bd87fefae39d3c648cfeb07bbc1af0051666",
+  "file_size": 217,
+  "media_type": "text/markdown",
+  "manifest_sha256": "5891261df6e899a2ef96bced4a4b8ed22e218b43688c05e1889f45daa0316f1a",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "body",
+    "text": "Sizes: S (M)\nUS terms.\nCh 2.\nRound 1: make six (eight) single crochet stitches in the second chain from the hook (6 (8) sts).\nRound 2: double the stitches by working two single crochets in every stitch (12 (16) sts).",
+    "length": 216,
+    "sha256": "5e2d104e703439b1584764062b51d6e9ae2ba54c1f8c745d53c470ea2c746f14"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "crochet",
+  "language": "en",
+  "terminology": "us",
+  "terminology_from": "owner",
+  "terminology_declared": [
+   "us"
+  ]
+ },
+ "sizes": {
+  "declared": true,
+  "labels": [
+   {
+    "id": "s1",
+    "label": "S"
+   },
+   {
+    "id": "s2",
+    "label": "M"
+   }
+  ],
+  "item": "sizes:p1r1:0"
+ },
+ "sections": [
+  {
+   "id": "section:0",
+   "title": null,
+   "source": [],
+   "items": [
+    {
+     "type": "sizes",
+     "id": "sizes:p1r1:0",
+     "labels": [
+      "S",
+      "M"
+     ],
+     "source": [
+      [
+       0,
+       12
+      ]
+     ]
+    },
+    {
+     "type": "meta",
+     "id": "meta:p1r1:13",
+     "field": "terminology",
+     "text": "US terms.",
+     "per_size": null,
+     "source": [
+      [
+       13,
+       22
+      ]
+     ]
+    },
+    {
+     "type": "setup",
+     "id": "setup:p1r1:23",
+     "method": "chain",
+     "count": {
+      "n": 2
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       23,
+       28
+      ]
+     ],
+     "computed": [
+      2,
+      2
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r1:29",
+     "unit": "round",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r1:29~0",
+       "name": "sc",
+       "stitch": "sc",
+       "n": {
+        "n": 1
+       },
+       "into": {
+        "per_size": [
+         6,
+         8
+        ]
+       },
+       "skip": 1,
+       "source": []
+      }
+     ],
+     "stated": {
+      "per_size": [
+       6,
+       8
+      ]
+     },
+     "corrected_stated": {
+      "per_size": [
+       6,
+       8
+      ]
+     },
+     "correction": "working-1",
+     "source": [
+      [
+       29,
+       125
+      ]
+     ],
+     "computed": [
+      6,
+      8
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r1:126",
+     "unit": "round",
+     "from": 2,
+     "to": 2,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "row:p1r1:126~0",
+       "name": "sc",
+       "stitch": "sc",
+       "n": "to_end",
+       "into": {
+        "n": 2
+       },
+       "source": []
+      }
+     ],
+     "stated": {
+      "per_size": [
+       12,
+       16
+      ]
+     },
+     "corrected_stated": {
+      "per_size": [
+       12,
+       16
+      ]
+     },
+     "correction": "working-2",
+     "source": [
+      [
+       126,
+       216
+      ]
+     ],
+     "computed": [
+      12,
+      16
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 12,
+   "disposition": "represented",
+   "node": "sizes:p1r1:0"
+  },
+  {
+   "region": "p1r1",
+   "start": 12,
+   "end": 13,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 13,
+   "end": 22,
+   "disposition": "represented",
+   "node": "meta:p1r1:13"
+  },
+  {
+   "region": "p1r1",
+   "start": 22,
+   "end": 23,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 23,
+   "end": 28,
+   "disposition": "represented",
+   "node": "setup:p1r1:23"
+  },
+  {
+   "region": "p1r1",
+   "start": 28,
+   "end": 29,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 29,
+   "end": 125,
+   "disposition": "represented",
+   "node": "row:p1r1:29"
+  },
+  {
+   "region": "p1r1",
+   "start": 125,
+   "end": 126,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 126,
+   "end": 216,
+   "disposition": "represented",
+   "node": "row:p1r1:126"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "crochet",
+   "language": "en",
+   "terminology": "us"
+  },
+  "corrections": [
+   {
+    "id": "working-1",
+    "target": "p1r1:29",
+    "target_sha256": "b0751d2cea3a4e95bc9d0419445dbf82d33014fc2312bdf8c29d814afbeada29",
+    "text": "Round 1: 6 (8) sc in second ch from hook (6 (8) sts).",
+    "reason": "Retain the same quantity and stitch destination."
+   },
+   {
+    "id": "working-2",
+    "target": "p1r1:126",
+    "target_sha256": "139561cc16af454d5a7435e2725ff1e48250232928ae30d6497822884a90252c",
+    "text": "Round 2: [2 sc in each st around] (12 (16) sts).",
+    "reason": "Retain the same quantity and stitch destination."
+   }
+  ],
+  "classifications": [],
+  "pages": [],
+  "profile": "community-en/12",
+  "figures": []
+ },
+ "figures": [],
+ "diagnostics": [],
+ "summary": {
+  "characters": {
+   "represented": 212,
+   "excluded": 4,
+   "unresolved": 0,
+   "total": 216
+  },
+  "blocking": 0,
+  "advisory": 0,
+  "approvable": true
+ }
+}

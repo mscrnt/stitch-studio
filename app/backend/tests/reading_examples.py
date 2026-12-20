@@ -256,6 +256,26 @@ def as_written() -> dict:
     return built
 
 
+def foundations() -> dict:
+    text=('Sizes: S (M)\nUS terms.\nCh 2.\n'
+          'Round 1: make six (eight) single crochet stitches in the second chain from the hook (6 (8) sts).\n'
+          'Round 2: double the stitches by working two single crochets in every stitch (12 (16) sts).\n')
+    source=nf.manifest_of(text);info=nf.info_of(source)
+    review=document.empty_review('crochet','en','us',profile='community-en/12')
+    before=document.derive(source,info,review)
+    corrections=('Round 1: 6 (8) sc in second ch from hook (6 (8) sts).',
+                 'Round 2: [2 sc in each st around] (12 (16) sts).')
+    for row,words in zip((n for s in before['sections'] for n in s['items'] if n['type']=='row'),corrections):
+        region,start=row['id'].split(':')[1:];a=int(start)
+        original=next(r['text'] for r in before['source']['regions'] if r['id']==region)
+        b=next(b for first,b in document.grammar_of(review).statements(original,'body') if first==a)
+        review['corrections'].append({'id':f'working-{row["from"]}','target':f'{region}:{a}',
+            'target_sha256':document._sha(original[a:b]),'text':words,'reason':'Retain the same quantity and stitch destination.'})
+    made=document.derive(source,info,review);document.validate(made,source,info)
+    assert made['summary']['approvable'],made['diagnostics']
+    return made
+
+
 def write() -> None:
     for name in EXAMPLES_MADE:
         (EXAMPLES / f"{name}.stitch-native.json").write_text(json.dumps(made(name), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")

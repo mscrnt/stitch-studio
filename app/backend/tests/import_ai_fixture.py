@@ -51,13 +51,14 @@ class Provider(BaseHTTPRequestHandler):
             tool,=body['tools'];assert tool['function']['strict'] is True
             assert body['tool_choice']['function']['name']=='plan_native_import'
             assert body['chat_template_kwargs']=={'enable_thinking':False}
-            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6','community-en/7','community-en/8','community-en/9','community-en/10','community-en/11')
+            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6','community-en/7','community-en/8','community-en/9','community-en/10','community-en/11','community-en/12')
             steps={u['target']:None for u in supplied['units']}
-            role_plan=supplied['library']['schema']=='stitch-import-library/6'
-            section_plan=supplied['library']['schema'] in ('stitch-import-library/5','stitch-import-library/6')
-            reference_plan=supplied['library']['schema'] in ('stitch-import-library/4','stitch-import-library/5','stitch-import-library/6')
-            work_plan=supplied['library']['schema'] in ('stitch-import-library/3','stitch-import-library/4','stitch-import-library/5','stitch-import-library/6')
-            document_plan=supplied['library']['schema'] in ('stitch-import-library/2','stitch-import-library/3','stitch-import-library/4','stitch-import-library/5','stitch-import-library/6')
+            placements=supplied['library']['schema']=='stitch-import-library/8'
+            role_plan=supplied['library']['schema']=='stitch-import-library/6' or placements
+            section_plan=supplied['library']['schema'] in ('stitch-import-library/5','stitch-import-library/6') or placements
+            reference_plan=supplied['library']['schema'] in ('stitch-import-library/4','stitch-import-library/5','stitch-import-library/6') or placements
+            work_plan=supplied['library']['schema'] in ('stitch-import-library/3','stitch-import-library/4','stitch-import-library/5','stitch-import-library/6') or placements
+            document_plan=supplied['library']['schema'] in ('stitch-import-library/2','stitch-import-library/3','stitch-import-library/4','stitch-import-library/5','stitch-import-library/6') or placements
             for unit in supplied['units']:
                 field=None
                 if unit['text'].startswith('Close this round'):
@@ -78,7 +79,7 @@ class Provider(BaseHTTPRequestHandler):
                 else:continue
                 steps[unit['target']]={'operation':operation,'source_quote':quote,'chains':chains,'text':None,
                                       'explanation':'Keep the exact work and its destination.','uncertainty':None,**({'field':field} if document_plan else {})}
-            arguments=json.dumps({'format':'stitch-native-plan/6' if role_plan else 'stitch-native-plan/5' if section_plan else 'stitch-native-plan/4' if reference_plan else 'stitch-native-plan/3' if work_plan else 'stitch-native-plan/2' if document_plan else 'stitch-native-plan/1','entries':steps})
+            arguments=json.dumps({'format':'stitch-native-plan/8' if placements else 'stitch-native-plan/6' if role_plan else 'stitch-native-plan/5' if section_plan else 'stitch-native-plan/4' if reference_plan else 'stitch-native-plan/3' if work_plan else 'stitch-native-plan/2' if document_plan else 'stitch-native-plan/1','entries':steps})
             answer['choices']=[{'finish_reason':'tool_calls','message':{'role':'assistant','content':None,'tool_calls':[
                 {'type':'function','function':{'name':'plan_native_import','arguments':arguments}}]}}]
         data=json.dumps(answer).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers()

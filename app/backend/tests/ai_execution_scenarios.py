@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 from app.ai_import import execution,worker
 from app.core.database import database
-from app.native import as_written,crochet_loops,crochet_joins,crochet_spaces,references,sections,illustrations,roles
+from app.native import as_written,crochet_loops,crochet_joins,crochet_spaces,references,sections,illustrations,roles,crochet_foundations
 import ai_consent_scenarios as controls
 from import_ai_fixture import Provider
 from project_scenarios import Household,new_id
@@ -60,7 +60,7 @@ class Execution(Household):
         draft=result['result']['draft'];self.assertNotEqual(draft['status'],'approved')
         for client in (self.ben,self.admin):self.refused(client.get('/api/import-ai/attempts/'+attempt['id']),404,'ai_attempt_unknown')
         target=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
-            'craft':'knitting','language':'en','terminology':'us','profile':roles.PROFILE}))
+            'craft':'knitting','language':'en','terminology':'us','profile':crochet_foundations.PROFILE}))
         self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+target['id']))['status']=='open')
         manual=self.ok(self.ana.get('/api/native-drafts/'+target['id']+'/document'))
         setup=next(item for item in result['result']['entries'] if item['original'].startswith('Cast on'))
@@ -145,7 +145,7 @@ class Execution(Household):
         self.source('Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).')
         connection=self.local()
         # Both the original fragment contract and reference-note proposal 3 stay supported.
-        for profile,proposal_version in ((crochet_spaces.PROFILE,1),(references.PROFILE,3)):
+        for profile,proposal_version in ((crochet_spaces.PROFILE,1),(references.PROFILE,3),(roles.PROFILE,5)):
             with self.subTest(profile=profile):
                 old=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
                     'craft':'knitting','language':'en','terminology':'us','profile':profile}))
@@ -153,7 +153,7 @@ class Execution(Household):
                 shown=self.ok(self.preview(connection,draft_id=old['id'])[0])
                 self.assertEqual(shown['payload']['input']['parser_profile'],profile)
                 self.assertEqual(shown['payload']['input'].get('proposal_version',1),proposal_version)
-                self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],roles.PROFILE)
+                self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],crochet_foundations.PROFILE)
                 self.refused(self.preview(connection,draft_id=old['id'],craft='crochet')[0],409,'ai_result_target')
                 self.refused(self.preview(connection,draft_id=new_id())[0],404,'native_draft_not_found')
                 attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
@@ -168,7 +168,7 @@ class Execution(Household):
     def test_a_chosen_ai_join_keeps_the_beginning_chain_and_surrounding_stitches(self):
         self.source('# Invented Joining Swatch\n\nUS terms.\nMagic ring.\nRound 1: 4 sc in ring, Close this round using a slip stitch at the top of the starting two chain.')
         shown=self.ok(self.preview(self.local('joins'),craft='crochet')[0]);attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
-        self.assertEqual(shown['payload']['input']['parser_profile'],roles.PROFILE)
+        self.assertEqual(shown['payload']['input']['parser_profile'],crochet_foundations.PROFILE)
         result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         entry,=result['result']['entries'];self.assertIn('4 sc in ring',entry['context'])
@@ -247,7 +247,7 @@ class Execution(Household):
                     'Work in pattern until the edge fits.')
         connection=self.local('native-tools',response_mode='native_tools',thinking='off')
         shown=self.ok(self.preview(connection,passage_count=32)[0])
-        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/6')
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/8')
         attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
         result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))

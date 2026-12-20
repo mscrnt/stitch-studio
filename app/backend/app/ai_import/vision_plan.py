@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_import import images, native_tools as legacy, proposals, reference_plan
-from app.native import grammar,roles
+from app.native import grammar,roles,crochet_foundations
 
 MODE = 'source-images/1'
 SYSTEM = (
@@ -38,23 +38,38 @@ class Plan(BaseModel):
     entries: dict[str, Step | None] = Field(max_length=proposals.MOST_PASSAGES)
 
 
+class FoundationPlan(Plan):
+    format: Literal['stitch-native-plan/9']
+
+
+def _new(payload):
+    return payload['input'].get('parser_profile') == crochet_foundations.PROFILE
+
+
+def _system(payload):
+    return SYSTEM + (' Multiple stitches in one starting chain and in each stitch are supported in profile 12; '
+        'use their exact placement examples in the supplied library.' if _new(payload) else '')
+
+
 def reference(payload):
-    if payload['input'].get('parser_profile') != roles.PROFILE:
+    if payload['input'].get('parser_profile') not in (roles.PROFILE,crochet_foundations.PROFILE):
         raise proposals.Invalid()
     craft=payload['input']['settings']['craft'];parser=legacy._parser(payload)
     examples=(['k4','[k2, p2] 3 times'] if craft=='knitting' else
               ['sc 3','2 sc in next st','[2 sc in next st] to end','[sc 2, 2 sc in next st] 4 times','sc in second ch from hook'])
+    if _new(payload) and craft=='crochet':examples+=['6 sc in second ch from hook','2 sc in each st around']
     def shape(nodes):
         return [{k:shape(v) if k=='body' else v for k,v in n.items() if k not in ('id','source','span')} for n in nodes]
-    return {'schema':'stitch-import-library/7','parser_profile':roles.PROFILE,
+    return {'schema':'stitch-import-library/9' if _new(payload) else 'stitch-import-library/7','parser_profile':payload['input']['parser_profile'],
         'examples':[{'text':text,'clauses':shape(parser.clauses(text,0,len(text),craft))} for text in examples],
         'labels':'Use Row 1: or Round 1: before a whole numbered instruction. A fragment keeps its existing row label.',
         'counts':'Keep the printed total, such as (16 sts). Do not invent an omitted total or fix a mismatch.',
-        'limits':'The ordinal hook-start form currently represents one stitch. Multiple stitches at that starting chain need review; do not replace that chain with a ring.'}
+        'limits':('The starting-chain destination and stitch multiplicity must both stay explicit; never replace that chain with a ring.' if _new(payload) else
+            'The ordinal hook-start form currently represents one stitch. Multiple stitches at that starting chain need review; do not replace that chain with a ring.')}
 
 
-def schema(units):
-    found=Plan.model_json_schema()
+def schema(units,version=7):
+    found=(FoundationPlan if version==9 else Plan).model_json_schema()
     step=found['$defs']['Step'];variants=[]
     for operation in ('rewrite','keep'):
         variant=deepcopy(step)
@@ -69,29 +84,31 @@ def schema(units):
 
 def prepare(payload, json_mode=False):
     images.for_payload(payload)
-    result={**payload,'system':SYSTEM,'input':{**payload['input'],'vision_mode':MODE,'library':reference(payload)}}
+    result={**payload,'system':_system(payload),'input':{**payload['input'],'vision_mode':'source-images/2' if _new(payload) else MODE,'library':reference(payload)}}
     if json_mode:
-        result['input']['proposal_version']=5
-        result['system']+=' Return only the stitch-ai-proposal version 5 JSON object; actions are rewrite or keep. The exact source references are supplied in each unit.'
+        result['input']['proposal_version']=6 if _new(payload) else 5
+        result['system']+=f" Return only the stitch-ai-proposal version {result['input']['proposal_version']} JSON object; actions are rewrite or keep. The exact source references are supplied in each unit."
     else:
-        result['tool_schema']=schema(payload['input']['units'])
-        result['system']+=' Call plan_native_import once with stitch-native-plan/7. Include every target key; null means no change. For keep, text is null.'
+        version=9 if _new(payload) else 7
+        result['tool_schema']=schema(payload['input']['units'],version)
+        result['system']+=f' Call plan_native_import once with stitch-native-plan/{version}. Include every target key; null means no change. For keep, text is null.'
     return result
 
 
 def check(payload):
-    json_mode=payload['input'].get('proposal_version')==5
+    json_mode=payload['input'].get('proposal_version') in (5,6)
     expected=prepare(payload,json_mode)
-    if (payload['system']!=expected['system'] or payload['input'].get('vision_mode')!=MODE
+    if (payload['system']!=expected['system'] or payload['input'].get('vision_mode')!=expected['input']['vision_mode']
             or payload['input'].get('library')!=expected['input']['library']
-            or (not json_mode and payload.get('tool_schema')!=schema(payload['input']['units']))):
+            or (json_mode and payload['input']['proposal_version']!=expected['input']['proposal_version'])
+            or (not json_mode and payload.get('tool_schema')!=expected['tool_schema'])):
         raise proposals.Invalid()
 
 
 def json_schema(payload):
     check(payload)
     found=proposals.output_schema(payload['input']['units'])
-    found['properties']['version']['enum']=[5]
+    found['properties']['version']['enum']=[6 if _new(payload) else 5]
     for variant in found['properties']['entries']['items']['anyOf']:
         variant['properties']['action']['enum']=['rewrite','keep']
     return found
@@ -100,7 +117,7 @@ def json_schema(payload):
 def tool(payload):
     check(payload)
     return {'type':'function','function':{'name':legacy.NAME,'description':'Read source images and their legend into faithful native instructions for review.',
-        'strict':True,'parameters':schema(payload['input']['units'])}}
+        'strict':True,'parameters':schema(payload['input']['units'],9 if _new(payload) else 7)}}
 
 
 def _supported(item,unit,payload):
@@ -128,7 +145,7 @@ def _total_notation(text):
 def for_payload(value,payload):
     check(payload);proposals.validate(value,payload['input']['units'],allow_roles=True)
     known={u['target']:u for u in payload['input']['units']}
-    if value['version']!=5 or any(e['action'] not in ('rewrite','keep') for e in value['entries']):raise proposals.Invalid()
+    if value['version']!=(6 if _new(payload) else 5) or any(e['action'] not in ('rewrite','keep') for e in value['entries']):raise proposals.Invalid()
     if any(e['action']=='rewrite' and not _supported(e,known[e['target']],payload) for e in value['entries']):raise proposals.Invalid()
     return value
 
@@ -136,7 +153,7 @@ def for_payload(value,payload):
 def normalize(value,payload):
     check(payload);proposals.validate(value,payload['input']['units'],allow_roles=True)
     known={u['target']:u for u in payload['input']['units']};found=deepcopy(value)
-    if value['version']!=5 or any(e['action'] not in ('rewrite','keep') for e in value['entries']):raise proposals.Invalid()
+    if value['version']!=(6 if _new(payload) else 5) or any(e['action'] not in ('rewrite','keep') for e in value['entries']):raise proposals.Invalid()
     for entry in found['entries']:
         if entry['action']=='rewrite':
             text=_total_notation(entry['text'])
@@ -149,7 +166,7 @@ def normalize(value,payload):
 
 
 def proposal(raw,payload):
-    check(payload);plan=Plan.model_validate(legacy._arguments(raw));known={u['target']:u for u in payload['input']['units']}
+    check(payload);plan=(FoundationPlan if _new(payload) else Plan).model_validate(legacy._arguments(raw));known={u['target']:u for u in payload['input']['units']}
     if set(plan.entries)!=set(known):raise proposals.Invalid()
     entries=[]
     for target,step in plan.entries.items():
@@ -157,4 +174,4 @@ def proposal(raw,payload):
         if (step.operation=='rewrite')!=(step.text is not None):raise proposals.Invalid()
         entries.append({'target':target,'target_sha256':known[target]['target_sha256'],'action':step.operation,
             'text':step.text if step.text is not None else known[target]['text'],'explanation':step.explanation,'uncertainty':step.uncertainty})
-    return normalize({'schema':'stitch-ai-proposal','version':5,'entries':entries},payload)
+    return normalize({'schema':'stitch-ai-proposal','version':6 if _new(payload) else 5,'entries':entries},payload)

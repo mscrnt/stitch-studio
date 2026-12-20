@@ -11,7 +11,7 @@ import native_fixtures as nf
 class DocumentPlan(unittest.TestCase):
     def payload(self, texts, version=2):
         regions=[{'id':f'p1r{i}','page':1,'text':text} for i,text in enumerate(texts,1)]
-        profile='community-en/9' if version==5 else 'community-en/8' if version==4 else 'community-en/7' if version==3 else 'community-en/6'
+        profile='community-en/12' if version==8 else 'community-en/9' if version==5 else 'community-en/8' if version==4 else 'community-en/7' if version==3 else 'community-en/6'
         units=proposals.units(regions,craft='crochet',profile=profile)
         return native_tools.prepare({'system':'unused','input':{'parser_profile':profile,
             'settings':{'craft':'crochet','language':'en','terminology':'us'},'units':units}},version=version)
@@ -23,6 +23,30 @@ class DocumentPlan(unittest.TestCase):
               'source_quote':None,'chains':None,'explanation':'Keep the source facts and instructions intact.','uncertainty':None}
         return {'choices':[{'finish_reason':'tool_calls','message':{'content':None,'tool_calls':[{'type':'function',
             'function':{'name':native_tools.NAME,'arguments':json.dumps({'format':f'stitch-native-plan/{version}','entries':entries})}}]}}]}
+
+    def test_placement_builders_keep_multiple_stitches_in_their_original_chain_or_each_stitch(self):
+        from app.ai_import import placement_plan
+        payload=self.payload(['Round 7: put five sc in third ch from hook (5 sts).',
+            'Round 8: put two sc in each st around (10 sts).','2 balls of Invented Cotton in Moss.'],version=8)
+        raw=self.reply(payload,[(2,'details','materials')],version=8)
+        arguments=json.loads(raw['choices'][0]['message']['tool_calls'][0]['function']['arguments'])
+        for unit,text in zip(payload['input']['units'][:2],('5 sc in third ch from hook','2 sc in each st around')):
+            arguments['entries'][unit['target']]={'operation':'rewrite','text':text,'source_quote':None,'chains':None,'field':None,
+                'explanation':'Keep the original stitch quantity and destination.','uncertainty':None}
+        raw['choices'][0]['message']['tool_calls'][0]['function']['arguments']=json.dumps(arguments)
+        result=native_tools.proposal(raw,payload)
+        self.assertEqual(result['version'],6)
+        self.assertEqual([e['action'] for e in result['entries']],['rewrite']*3)
+        self.assertEqual(result['entries'][0]['text'],'5 sc in third ch from hook')
+        self.assertEqual(result['entries'][2]['text'],'Materials: 2 balls of Invented Cotton in Moss.')
+        request=placement_plan.prepare_json({**payload,'input':{k:v for k,v in payload['input'].items() if k!='library'}})
+        self.assertEqual(proposals.for_payload(result,request),result)
+        self.assertEqual(proposals.schema_for_payload(request)['properties']['version']['enum'],[6])
+        for wrong in ('5 sc','Hook: 5 sc in third ch from hook'):
+            changed=copy.deepcopy(result);changed['entries'][0]['text']=wrong
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):proposals.for_payload(changed,request)
+        changed=copy.deepcopy(result);changed['entries'][2].update(action='keep_prose',text=payload['input']['units'][2]['text'])
+        with self.assertRaises(ValueError):proposals.for_payload(changed,request)
 
     def test_facts_and_manual_steps_keep_the_source_while_stitch_work_stays_unread(self):
         texts=['2 balls of Invented Cotton in Moss.','13 sts and 8 rows to 10 cm square.',

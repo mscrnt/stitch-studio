@@ -51,10 +51,10 @@ export function indexOf(sha256: string, doc: NativeDocument): NativeIndex {
   if (!raw || !READABLE.has(raw.schema) || !SHA.test(sha256)) throw new NativeError('unsupported');
   const received = raw.schema === 'stitch-native-transfer';
   const profile = (received ? raw.grammar : raw.review)?.profile;
-  if (raw.version !== (['community-en/7', 'community-en/8', 'community-en/9','community-en/10','community-en/11'].includes(profile) ? 2 : 1)
-      || (profile !== undefined && !/^community-en\/(?:[1-9]|1[01])$/.test(profile))) throw new NativeError('unsupported');
+  if (raw.version !== (['community-en/7', 'community-en/8', 'community-en/9','community-en/10','community-en/11','community-en/12'].includes(profile) ? 2 : 1)
+      || (profile !== undefined && !/^community-en\/(?:[1-9]|1[012])$/.test(profile))) throw new NativeError('unsupported');
   try {
-    if((profile==='community-en/10'||profile==='community-en/11')){
+    if((profile==='community-en/10'||profile==='community-en/11'||profile==='community-en/12')){
       if(!Array.isArray(raw.figures)||raw.figures.length>12)throw new NativeError('unsupported');
       for(const figure of raw.figures){
         const image=figure.image;
@@ -68,8 +68,8 @@ export function indexOf(sha256: string, doc: NativeDocument): NativeIndex {
     const sections = new Map<string, string | null>();
     for (const section of raw.sections) {
       for (const item of section.items) {
-        if (!STEPS.has(item.type) && !['sizes', 'meta'].includes(item.type) && !(['community-en/8','community-en/9','community-en/10','community-en/11'].includes(profile) && item.type === 'reference')) throw new NativeError('unsupported');
-        if (!STEPS.has(item.type) || (['community-en/9','community-en/10','community-en/11'].includes(profile) && item.status==='excluded')) continue;
+        if (!STEPS.has(item.type) && !['sizes', 'meta'].includes(item.type) && !(['community-en/8','community-en/9','community-en/10','community-en/11','community-en/12'].includes(profile) && item.type === 'reference')) throw new NativeError('unsupported');
+        if (!STEPS.has(item.type) || (['community-en/9','community-en/10','community-en/11','community-en/12'].includes(profile) && item.status==='excluded')) continue;
         steps.push(item);
         sections.set(item.id, section.title ?? null);
       }
@@ -322,7 +322,7 @@ function knitOp(op: Node): string | null {
  * 'in next 2 sts', 'in each st' and 'in each ch' are one reading each), so they are not said again: null, and the
  * corrected words above say it.
  */
-function crochetOp(op: Node): string | null {
+function crochetOp(op: Node, foundations = false): string | null {
   const name = String(op.name), n = op.n;
   if (op.loop !== undefined) {
     if (!['front', 'back'].includes(op.loop) || ['ch', 'sk', 'turn'].includes(name)
@@ -361,7 +361,15 @@ function crochetOp(op: Node): string | null {
   if (op.skip !== undefined) {
     const from = FROM_HOOK[op.skip as number];
     if (!from || (n !== 'to_end' && !isOne(n))) return null;
+    if (op.into !== undefined) {
+      const amount = quantityText(op.into);
+      return foundations && isOne(n) && amount !== null ? `${amount} ${name} in ${from} ch from hook` : null;
+    }
     return `${name} in ${from} ch from hook${n === 'to_end' ? ' and in each ch across' : ''}`;
+  }
+  if (foundations && op.into !== undefined && n === 'to_end' && op.ring === undefined && op.turning === undefined) {
+    const amount = quantityText(op.into);
+    return amount === null ? null : `${amount} ${name} in each st`;
   }
   if (op.ring && op.into === undefined) { const count = quantityText(n); return count === null ? null : `${count} ${name} in ring`; }
   return null;
@@ -382,7 +390,7 @@ export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): stri
     const profile = index.received ? (index.doc as unknown as { grammar?: { profile?: string } }).grammar?.profile : index.doc.review?.profile;
     // A group's destination is written on its parent. Show it on the working
     // stitch too, so stepping into a repeat does not lose that context.
-    if (['community-en/4', 'community-en/5', 'community-en/6', 'community-en/7', 'community-en/8', 'community-en/9','community-en/10','community-en/11'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
+    if (['community-en/4', 'community-en/5', 'community-en/6', 'community-en/7', 'community-en/8', 'community-en/9','community-en/10','community-en/11','community-en/12'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
     if (written) return written;
     if (clause.type === 'repeat') {
       const body = (Array.isArray(clause.body) ? clause.body : []).map((item: Node) => clauseText(index, item, unit));
@@ -394,7 +402,7 @@ export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): stri
     }
     if (clause.type !== 'op' || typeof clause.name !== 'string' || !clause.name) return null;
     if (clause.name === 'turn') return 'turn';
-    return index.doc.settings?.craft === 'crochet' ? crochetOp(clause) : knitOp(clause);
+    return index.doc.settings?.craft === 'crochet' ? crochetOp(clause,profile==='community-en/12') : knitOp(clause);
   } catch {
     return null;
   }

@@ -68,7 +68,7 @@ def run(document: dict, applied: set[str]) -> list[dict]:
         decided_pages.setdefault(item["page"], set()).add(item["decision"])
     for page in source["pages"]:
         decisions = decided_pages.get(page["number"], set())
-        schematic=(review.get('profile') in ('community-en/10','community-en/11') and 'graphics_schematic' in decisions
+        schematic=(review.get('profile') in ('community-en/10','community-en/11','community-en/12') and 'graphics_schematic' in decisions
                    and any(f['page']==page['number'] for f in document['figures']))
         if page["status"] == "needs_ocr" and "not_instructions" not in decisions:
             out.add("page_needs_ocr", page=page["number"])
@@ -99,7 +99,7 @@ def run(document: dict, applied: set[str]) -> list[dict]:
                     out.add("sizes_conflict", node=item["id"])
                 labels = labels if labels is not None else item["labels"]
 
-    if review.get('profile') in ('community-en/8','community-en/9','community-en/10','community-en/11') and not any(
+    if review.get('profile') in ('community-en/8','community-en/9','community-en/10','community-en/11','community-en/12') and not any(
             item['type'] in ('setup', 'row', 'ref', 'work') or (item['type'] == 'prose' and item['status'] == 'reviewed' and item['class'] in ('finishing','assembly'))
             for section in document['sections'] for item in section['items']):
         out.add('instructions_missing')

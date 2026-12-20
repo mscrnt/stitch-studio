@@ -102,6 +102,9 @@ def prepare(payload, version=1):
     if payload.get('images'):
         from app.ai_import import vision_plan
         return vision_plan.prepare(payload)
+    if version == 8:
+        from app.ai_import import placement_plan
+        return placement_plan.prepare(payload)
     if version == 6:
         from app.ai_import import role_plan
         return role_plan.prepare(payload)
@@ -124,9 +127,12 @@ def prepare(payload, version=1):
 
 
 def tool(payload):
-    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/7':
+    if payload['input'].get('library',{}).get('schema') in ('stitch-import-library/7','stitch-import-library/9'):
         from app.ai_import import vision_plan
         return vision_plan.tool(payload)
+    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/8':
+        from app.ai_import import placement_plan
+        return placement_plan.tool(payload)
     if payload['input'].get('library',{}).get('schema')=='stitch-import-library/6':
         from app.ai_import import role_plan
         return role_plan.tool(payload)
@@ -251,9 +257,12 @@ def _arguments(raw):
 
 
 def proposal(raw, payload):
-    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/7':
+    if payload['input'].get('library',{}).get('schema') in ('stitch-import-library/7','stitch-import-library/9'):
         from app.ai_import import vision_plan
         return vision_plan.proposal(raw,payload)
+    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/8':
+        from app.ai_import import placement_plan
+        return placement_plan.proposal(raw,payload)
     if payload['input'].get('library',{}).get('schema')=='stitch-import-library/6':
         from app.ai_import import role_plan
         return role_plan.proposal(raw,payload)

@@ -202,7 +202,7 @@ function statementOf(doc, nodeId) {
 }
 
 /** An invented pattern imported, read, corrected as a person corrects it and approved: its recipe and approved version. */
-async function approveWritten(page, { text, title, craft, terms, corrections, asWritten = false }) {
+async function approveWritten(page, { text, title, craft, terms, corrections, asWritten = false, profile }) {
   const waiting = await api(page, 'POST', '/api/import/text', { text, title, format: 'markdown' });
   const recipe = (await api(page, 'POST', `/api/import/confirm/${waiting.recipe_id}`, { title })).recipe_id;
   await api(page, 'POST', `/api/recipes/${recipe}/revisions`);
@@ -210,7 +210,7 @@ async function approveWritten(page, { text, title, craft, terms, corrections, as
   const made = await api(page, 'POST', `/api/recipes/${recipe}/extractions`,
     { operation_id: id(), revision_id: revision.id, asset_id: revision.files.find(file => file.kind === 'text').asset_id });
   await poll(async () => (await api(page, 'GET', `/api/extractions/${made.id}`)).status === 'complete', 'the extraction', 60);
-  const draft = await api(page, 'POST', `/api/recipes/${recipe}/native-drafts`, { operation_id: id(), extraction_id: made.id, craft, language: 'en', terminology: terms, ...(asWritten ? { profile: 'community-en/7' } : {}) });
+  const draft = await api(page, 'POST', `/api/recipes/${recipe}/native-drafts`, { operation_id: id(), extraction_id: made.id, craft, language: 'en', terminology: terms, ...(profile ? {profile} : asWritten ? { profile: 'community-en/7' } : {}) });
   await poll(async () => (await api(page, 'GET', `/api/native-drafts/${draft.id}`)).status === 'open', 'the draft', 60);
   const read = await api(page, 'GET', `/api/native-drafts/${draft.id}/document`);
   const items = read.document.sections.flatMap(section => section.items);
@@ -650,6 +650,31 @@ async function before(browser) {
     await page.context().close();
   });
 
+  await step('multiple stitches stay in the starting chain and each stitch through approval and native reading',async()=>{
+    const page=await open(browser,ana);
+    const first='Round 1: make six (eight) single crochet stitches in the second chain from the hook (6 (8) sts).';
+    const second='Round 2: double the stitches by working two single crochets in every stitch (12 (16) sts).';
+    const source=await approveWritten(page,{title:'Invented Foundation Swatch',craft:'crochet',terms:'us',profile:'community-en/12',
+      text:'Sizes: S (M)\nUS terms.\nCh 2.\n'+first+'\n'+second+'\n',corrections:[
+        {row:1,wrong:first,right:'Round 1: 6 (8) sc in second ch from hook (6 (8) sts).',reason:'Keep all stitches in the starting chain'},
+        {row:2,wrong:second,right:'Round 2: [2 sc in each st around] (12 (16) sts).',reason:'Keep two stitches in each stitch'}]});
+    const project=await api(page,'POST','/api/projects',{recipe_id:source.recipe,revision_id:source.approved,name:'Foundation work',creation_key:id()});
+    facts.foundation={revision:source.approved,sha:database('SELECT native_sha256 FROM pattern_revision_native WHERE revision_id=?',source.approved)[0][0]};
+    const counters=database('SELECT key,value FROM project_counters WHERE project_id=? ORDER BY key',project.id);
+    await page.reload();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.locator('.projects-page .project-card',{hasText:'Foundation work'}).click();
+    await readWritten(page);await go(page,1);
+    await page.locator('[data-native-size-pick]').selectOption({label:'M'});
+    assert.deepEqual(await page.locator('[data-native-depth="0"] > li').allInnerTexts(),['6 (8) sc in 2nd ch from hook']);
+    assert.match(await page.locator('[data-native-counts]').innerText(),/counted 8/);
+    await go(page,1);
+    assert.deepEqual(await page.locator('[data-native-depth="0"] > li').allInnerTexts(),['2 sc in each st']);
+    assert.match(await page.locator('[data-native-counts]').innerText(),/counted 16/);
+    assert.deepEqual(database('SELECT key,value FROM project_counters WHERE project_id=? ORDER BY key',project.id),counters);
+    await page.setViewportSize(SIZES.narrow);await measured(page,'foundation work at 320 pixels');await shot(page,'foundations-320');
+    await page.context().close();
+  });
+
   await step('six languages on a phone, light and dark, 320 pixels wide and a tablet', async () => {
     for (const [index, language] of LANGUAGES.entries()) {
       const colour = index % 2 ? 'dark' : 'light';
@@ -685,6 +710,7 @@ async function before(browser) {
 // ── After the container was recreated, and again after a restore ───────────
 
 async function same(page) {
+  if(facts.foundation)assert.equal(database('SELECT native_sha256 FROM pattern_revision_native WHERE revision_id=?',facts.foundation.revision)[0][0],facts.foundation.sha);
   await step('the place, the step and the bookmarks in the written pattern are as they were', async () => {
     assert.deepEqual((await position(page)).native, facts.place);
     const now = await records(page);

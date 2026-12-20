@@ -31,7 +31,7 @@ test('as-written work is a navigable sized step, with exact wording and no inven
   assert.equal(expand(index,last,1).pieces.at(-1).unknown,true);
   assert.equal(index.doc.version,2);
   assert.throws(()=>indexOf(SHA,{...read('as-written'),version:1}),{code:'unsupported'});
-  const future=structuredClone(read('as-written'));future.review.profile='community-en/12';
+  const future=structuredClone(read('as-written'));future.review.profile='community-en/13';
   assert.throws(()=>indexOf(SHA,future),{code:'unsupported'});
   const unknown=structuredClone(read('knit'));unknown.sections[0].items.push({id:'new',type:'future-work'});
   assert.throws(()=>indexOf(SHA,unknown),{code:'unsupported'});
@@ -105,6 +105,19 @@ test('corrected loop instructions say their placement, including sizes and recei
   const copy=indexOf(SHA,received);
   assert.equal(clauseText(copy,row(copy,2).clauses[0]),'sc(dc) blo to end');
   assert.equal(clauseText(copy,{...row(copy,2).clauses[0],loop:'both'}),null);
+});
+
+test('corrected starting-chain and each-stitch work retains multiplicity in the reader and a received copy',()=>{
+  const doc=read('foundations'),index=indexOf(SHA,doc),steps=rows(index);
+  assert.equal(clauseText(index,steps[0].clauses[0]),'6 (8) sc in 2nd ch from hook');
+  assert.equal(clauseText(index,steps[1].clauses[0]),'2 sc in each st');
+  assert.equal(countsOf(steps[0],1).computed,8);
+  assert.equal(countsOf(steps[1],1).computed,16);
+  assert.equal(move(index,at(index,steps[0]),1).node,steps[1].id);
+  const copy=structuredClone(doc);copy.schema='stitch-native-transfer';copy.grammar={profile:'community-en/12'};copy.decisions=copy.review;delete copy.review;
+  const received=indexOf(SHA,copy);
+  assert.equal(clauseText(received,rows(received)[0].clauses[0]),'6 (8) sc in 2nd ch from hook');
+  assert.equal(clauseText(received,rows(received)[1].clauses[0]),'2 sc in each st');
 });
 
 test('each-space groups keep ordered working destinations and an unknown repeat count', () => {

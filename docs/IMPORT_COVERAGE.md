@@ -40,6 +40,16 @@ Earlier image trials with wrong roles or incomplete tool arguments remain
 rejected. The complete pattern still has unread text, graphics/order review and
 a gap before the first converted row.
 
+Profile 12 follow-up adds native support for multiple stitches in one starting
+chain and in each stitch. Invented two-size fixtures pass counts, corrected
+reader wording, transfers, approval, recreation and restore. A new local Qwen4
+trial on the same two Gecko crops (thinking off, 53.07 s, 11,244 input / 797
+output tokens) nevertheless failed quality: it omitted the printed stitch totals
+and misread an increase symbol as half-double crochet. All six proposed rewrites
+were kept unchanged. This is a failed model trial, not an improvement over the
+earlier four valid rows. It motivates stronger legend/source grounding and
+host-built source labels/totals; no further call was made just to try again.
+
 Local image-input coverage now includes two ordered, invented screenshot pages
 through real CPU OCR, native rows and counts, review/approval, project reading,
 sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF

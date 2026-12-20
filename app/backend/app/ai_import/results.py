@@ -115,8 +115,8 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
         if item['action']=='keep':continue
         if item['action'] in ('keep_work','keep_reference','keep_heading'):
             choice={'keep_work':'work','keep_reference':'reference','keep_heading':'heading'}[item['action']]
-            if review.get('profile') not in (('community-en/7','community-en/8','community-en/9','community-en/10','community-en/11') if choice=='work' else
-                    ('community-en/8','community-en/9','community-en/10','community-en/11') if choice=='reference' else ('community-en/9','community-en/10','community-en/11')):
+            if review.get('profile') not in (('community-en/7','community-en/8','community-en/9','community-en/10','community-en/11','community-en/12') if choice=='work' else
+                    ('community-en/8','community-en/9','community-en/10','community-en/11','community-en/12') if choice=='reference' else ('community-en/9','community-en/10','community-en/11','community-en/12')):
                 fail(409,'ai_result_target','This draft does not support that source placement')
             if choice in ('reference','heading') and 'fragment' in source:fail(409,'ai_result_target','Keep an instruction fragment inside its working instruction')
             if 'fragment' in source:

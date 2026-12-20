@@ -129,6 +129,14 @@ class Places(unittest.TestCase):
         self.assertEqual(doc.turns(group,1),(2,True))
         self.assertTrue(places.check(doc,place(doc,rows[-1]['id'],size=1,repeats=[{'node':group['id'],'turn':1}]),'position'))
 
+    def test_corrected_foundation_fixture_keeps_starting_chain_and_each_stitch_places(self):
+        built=reading_examples.foundations()
+        self.assertEqual(json.loads((EXAMPLES/'foundations.stitch-native.json').read_text(encoding='utf-8')),built)
+        doc=example('foundations');first,second=steps(doc,'row')
+        self.assertEqual([first['computed'],second['computed']],[[6,8],[12,16]])
+        self.assertTrue(places.check(doc,place(doc,first['id'],size=1),'bookmark'))
+        self.assertTrue(places.check(doc,place(doc,second['id'],size=1),'position'))
+
     def test_each_space_group_is_source_linked_and_its_turn_count_stays_unknown(self):
         built=reading_examples.each_space()
         self.assertEqual(json.loads((EXAMPLES/'each-space.stitch-native.json').read_text(encoding='utf-8')),built)

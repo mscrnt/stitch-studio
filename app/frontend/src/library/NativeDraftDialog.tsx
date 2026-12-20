@@ -80,7 +80,7 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
     }
   };
   const start = (settings: { craft: Craft; terminology: Terms }, key = `create:${settings.craft}:${settings.terminology}`) =>
-    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/11', ...settings }));
+    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/12', ...settings }));
   const loadMore = () => more && act('more', async () => {
     const listed = await listDrafts(recipe.id, more);
     setItems(current => [...(current ?? []), ...listed.items]);
@@ -562,15 +562,15 @@ function Decide({ doc, review, selected, t, onChange,draftId }: {
             <input value={note} maxLength={500} onChange={event => setNote(event.target.value)} />
           </label>
           <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('prose')}>{t('nativeKeepProse')}</button>
-          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11')) && <>
+          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12')) && <>
             <p className="project-note">{t('nativeWorkHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('work')}>{t('nativeKeepWork')}</button>
           </>}
-          {(review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11')) && (passage.type === 'prose' || passage.type === 'reference') && <>
+          {(review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12')) && (passage.type === 'prose' || passage.type === 'reference') && <>
             <p className="project-note">{t('nativeReferenceHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('reference')} data-native-keep-reference>{t('nativeKeepReference')}</button>
           </>}
-          {(review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11')) && passage.heading_candidate === true && <>
+          {(review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12')) && passage.heading_candidate === true && <>
             <p className="project-note">{t('nativeHeadingHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('heading')} data-native-keep-heading>{t('nativeKeepHeading')}</button>
           </>}
@@ -590,7 +590,7 @@ function Decide({ doc, review, selected, t, onChange,draftId }: {
             <span>{fill(t('nativePageDecision'), { n: pageInfo.number })}</span>
             <select value={decision} onChange={event => setDecision(event.target.value)}>
               <option value="">{t('nativeChoose')}</option>
-              {[...PAGE_DECISIONS,...((review.profile==='community-en/10'||review.profile==='community-en/11')?( ['graphics_schematic'] as const):[])].map(value => <option key={value} value={value}
+              {[...PAGE_DECISIONS,...((review.profile==='community-en/10'||review.profile==='community-en/11'||review.profile==='community-en/12')?( ['graphics_schematic'] as const):[])].map(value => <option key={value} value={value}
                 disabled={value==='graphics_schematic'&&!(review.figures??[]).some(f=>f.page===pageInfo.number)}>{t(`nativePage_${value}`)}</option>)}
             </select>
           </label>
@@ -601,7 +601,7 @@ function Decide({ doc, review, selected, t, onChange,draftId }: {
           <button type="button" className="project-button" disabled={!decision || !note.trim()} onClick={decidePage}>{t('nativeDecidePage')}</button>
         </div>
       )}
-      {pageInfo&&(review.profile==='community-en/10'||review.profile==='community-en/11')&&doc.source.kind==='pdf'&&<NativeFigurePicker key={pageInfo.number} draft={draftId} page={pageInfo.number}
+      {pageInfo&&(review.profile==='community-en/10'||review.profile==='community-en/11'||review.profile==='community-en/12')&&doc.source.kind==='pdf'&&<NativeFigurePicker key={pageInfo.number} draft={draftId} page={pageInfo.number}
         fileSha={doc.source.file_sha256} review={review} t={t} onChange={onChange}/>}
       {!statement && !passage && !pageInfo && <p className="project-hint">{t('nativeNothingToDecide')}</p>}
     </section>

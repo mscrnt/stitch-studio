@@ -147,9 +147,9 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     craft, language, terminology = data.get("craft"), data.get("language", "en"), data.get("terminology", "unknown")
     if craft not in document.CRAFTS or language not in document.LANGUAGES or terminology not in document.TERMS:
         fail(400, "invalid_request", "Choose knitting or crochet, the language and the terms")
-    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references, sections, illustrations, roles
+    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references, sections, illustrations, roles, crochet_foundations
     profile = data.get('profile')
-    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE, references.PROFILE, sections.PROFILE, illustrations.PROFILE, roles.PROFILE):
+    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE, references.PROFILE, sections.PROFILE, illustrations.PROFILE, roles.PROFILE, crochet_foundations.PROFILE):
         fail(400, 'invalid_request', 'This parser profile is not supported')
     asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
@@ -322,7 +322,7 @@ def _request(row, mode: str, review: dict | None = None, stored=None) -> dict:
                           "manifest_size": row["manifest_size"], "file_sha256": row["file_sha256"], "file_size": row["file_size"],
                           "recipe_id": row["recipe_id"], "revision_id": row["revision_id"],
                           "asset_id": snapshot['identity']['source']['asset_id']}}
-    if snapshot.get('profile') in ('community-en/10','community-en/11'):
+    if snapshot.get('profile') in ('community-en/10','community-en/11','community-en/12'):
         request['figure_source']={'path':str(revisions.blob_path(row['file_sha256'])),'sha256':row['file_sha256'],
                                   'size':row['file_size'],'media_type':row['media_type']}
         if mode=='native_parse' and row['document_sha256']:

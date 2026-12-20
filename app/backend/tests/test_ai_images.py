@@ -62,6 +62,19 @@ class Images(unittest.TestCase):
         reading['entries'][0].update(target=unit['target'],target_sha256=unit['target_sha256'],text='Round 8: 5 sc (= 5 sts)')
         normalized=vision_plan.normalize(reading,scoped)['entries'][0]
         self.assertEqual((normalized['action'],normalized['text']),('rewrite','Round 8: 5 sc (5 sts)'))
+        # A new pinned profile can now keep multiplicity at an ordinal chain;
+        # the original profile-11 refusal above must remain covered as well.
+        value['input']['parser_profile']='community-en/12'
+        value['input']['units']=proposals.units([{'id':'p2r1','page':2,'text':'7. rd:\n5\u2605 in the third chain from the hook (= 5 sts)'}],craft='crochet',profile='community-en/12')
+        scoped=vision_plan.prepare(value,json_mode=True);unit=scoped['input']['units'][0]
+        reading['version']=6
+        reading['entries'][0].update(target=unit['target'],target_sha256=unit['target_sha256'],text='Round 7: 5 sc in third ch from hook (5 sts)')
+        self.assertEqual(vision_plan.normalize(reading,scoped)['entries'][0]['action'],'rewrite')
+        self.assertEqual(scoped['input']['library']['schema'],'stitch-import-library/9')
+        image_tool=vision_plan.prepare(value)
+        raw['choices'][0]['message']['tool_calls'][0]['function']['arguments']=json.dumps({'format':'stitch-native-plan/9','entries':{
+            unit['target']:{'operation':'rewrite','text':reading['entries'][0]['text'],'explanation':'Keep the starting chain and all five stitches.','uncertainty':None}}})
+        self.assertEqual(native_tools.proposal(raw,image_tool)['entries'][0]['action'],'rewrite')
 
     def test_views_are_bounded_areas_of_declared_pages_not_uploaded_images_or_urls(self):
         good={'page':2,'crop':[.1,.2,.7,.9]}
