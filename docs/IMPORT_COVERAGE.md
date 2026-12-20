@@ -132,6 +132,16 @@ and explain the next input it needs. It must not label a description as a conver
 pattern. Authorized file uploads and permitted downloads use the same native import
 pipeline once the instructions are available.
 
+Gecko follow-up: one local Qwen4 vision feasibility call used only a cropped
+legend and the first six printed rounds (thinking off, 26.4 s, 1,107 input /
+400 output tokens). The response reads their symbols, repeats and printed
+6/12/16/16/20/24 totals consistently with the inspected source crops. Its
+first-round placement remains awkward literal wording. This establishes a
+useful image-reading direction, not native conversion of the PDF. The app's
+assistance path is still text-only; image consent, source binding, accounting
+and reviewed reconstruction would need product integration before use.
+
+
 ## A practical hybrid pipeline
 
 1. Identify the available source: actual instructions, stitch tutorial, catalog
