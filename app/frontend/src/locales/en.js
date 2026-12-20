@@ -3473,6 +3473,8 @@ const en = {
     nativeConflictDropped: "{n} of your choices overlapped with decisions already saved there, so they weren't applied.",
     nativeSize: "Size",
     nativeOneSize: "One size",
+    nativeNextCheck: "Go to next check",
+    nativeAllChecks: "See all checks",
     nativeBlocking: "To resolve before approval ({n})",
     nativeNoBlocking: "No unresolved issues are blocking approval.",
     nativeAdvisory: "Notes that stay with the pattern ({n})",

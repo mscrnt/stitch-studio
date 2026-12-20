@@ -3483,6 +3483,8 @@ const hu = {
     nativeConflictDropped: "{n} döntésed olyasmiről szólt, amiről ott már döntöttek, ezért kimaradt.",
     nativeSize: "Méret",
     nativeOneSize: "Egy méret",
+    nativeNextCheck: "Következő ellenőrzés",
+    nativeAllChecks: "Az összes ellenőrzés",
     nativeBlocking: "Jóváhagyás előtt megoldandó ({n})",
     nativeNoBlocking: "Semmi sem akadályozza a jóváhagyást.",
     nativeAdvisory: "A mintával maradó megjegyzések ({n})",

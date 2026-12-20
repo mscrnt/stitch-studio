@@ -3472,6 +3472,8 @@ const no = {
     nativeConflictDropped: "{n} av avgjørelsene dine gjaldt noe som allerede var avgjort der, og ble utelatt.",
     nativeSize: "Størrelse",
     nativeOneSize: "Én størrelse",
+    nativeNextCheck: "Gå til neste sjekk",
+    nativeAllChecks: "Se alle sjekker",
     nativeBlocking: "Må løses før godkjenning ({n})",
     nativeNoBlocking: "Ingenting hindrer godkjenning.",
     nativeAdvisory: "Merknader som blir med oppskriften ({n})",

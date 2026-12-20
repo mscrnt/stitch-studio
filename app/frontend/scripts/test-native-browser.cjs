@@ -216,7 +216,7 @@ async function before(browser) {
   await step('its problems jump to the source; XL is counted 101 where the pattern says 100', async () => {
     await draftRow(page).first().getByRole('button', { name: 'Review' }).click();
     const box = dialog(page);
-    await box.locator('.extract-label', { hasText: 'not approved' }).waitFor();
+    await box.locator('.extract-label', { hasText: 'This is your draft' }).waitFor();
     const problem = box.locator('.native-problems li[data-code=count_mismatch] button');
     assert.equal(await problem.innerText(), 'The pattern says 100 stitches; counting gives 101. (XL)');
     await problem.click();
@@ -432,7 +432,50 @@ async function before(browser) {
   await sectionHeading(browser);
   await referenceFigures(browser);
   await sourceRoles(browser);
+  await longReview(browser);
   await sourceCards(browser);
+}
+
+
+async function longReview(browser){
+  await step('a long review keeps its editor reachable and every unresolved check available',async()=>{
+    const page=await open(browser,ana,'phone');
+    const text=Array.from({length:12},(_,i)=>`Fold fabric panel ${i+1} to the marked edge.`).join('\n\n');
+    const staged=await api(page,'POST','/api/import/text',{title:'Long review',format:'plain',text});
+    const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Long review',native_import:true})).recipe_id;
+    await pattern(page,await myId(page),recipe);
+    const importPanel=page.locator('[data-native-import]');await importPanel.waitFor();
+    await poll(async()=>['choices','review'].includes(await importPanel.getAttribute('data-native-import')),'source is ready to read',60);
+    if(await importPanel.getAttribute('data-native-import')==='choices'){
+      await importPanel.getByLabel('Knitting',{exact:true}).check();await importPanel.getByRole('button',{name:'Carry on',exact:true}).click();
+    }
+    const run=await poll(async()=>{const value=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;return value?.state==='review'&&value},'long review draft',60);
+    const original=await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    const expected=original.document.diagnostics.filter(d=>d.severity==='blocking');assert(expected.length>=12);
+    await page.locator('[data-review-import]').click();const box=dialog(page);
+    await box.locator('.native-outline').waitFor();
+    const body=box.locator('.project-dialog-body');
+    const top=await box.locator('.native-compare-tabs').boundingBox();
+    assert(top&&top.y+top.height<750,'the editor controls must not sit below a wall of warnings');
+    const checks=box.locator('[data-native-review-checks]');assert.equal(await checks.getAttribute('open'),null);
+    assert.equal(await checks.locator('.native-problems li').count(),expected.length,'all diagnostics remain available');
+    assert.equal(await box.getByRole('button',{name:'Approve…',exact:true}).isDisabled(),true);
+    await box.getByRole('button',{name:'Go to next check',exact:true}).click();
+    const decide=box.locator('.native-decide');await poll(async()=>decide.evaluate(el=>document.activeElement===el),'check receives keyboard focus');
+    let area=await decide.boundingBox();assert(area&&area.y>=0&&area.y<500,'the selected editor scrolls into view');
+    const field=box.getByLabel('Corrected text',{exact:true});await field.fill('My unfinished wording');
+    assert.equal(await field.inputValue(),'My unfinished wording','focusing the field does not redirect focus or erase typing');
+    await checks.locator('summary').click();await checks.locator('.native-problems button').last().click();
+    await poll(async()=>box.locator('.native-item[aria-pressed=true]').innerText().then(text=>text.includes('panel 12')),'last unresolved passage is selected');
+    area=await decide.boundingBox();assert(area&&area.y<500,'a check chosen from the expanded list reaches the editor');
+    assert.match(await field.inputValue(),/panel 12/);
+    await box.getByRole('button',{name:'Back to my edit',exact:true}).click();assert.equal(await field.inputValue(),'My unfinished wording');
+    assert.equal(await box.getByRole('button',{name:'Approve…',exact:true}).isDisabled(),true,'navigation does not resolve checks');
+    assert.equal((await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`)).document_sha256,original.document_sha256);
+    await box.getByRole('button',{name:'Undo these changes',exact:true}).click();
+    await measured(page,'long review at 390 pixels');await shot(page,'long-review-390');
+    await page.context().close();
+  });
 }
 
 async function sourceCards(browser){

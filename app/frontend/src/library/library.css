@@ -119,6 +119,9 @@ button.iw-queue-item:not(.active) { background: none; }
 .native-item > .project-badge { justify-self: start; }
 .native-decide { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .native-decide h3 { margin: 0; }
+.native-decide { scroll-margin-top: 64px; }
+.native-decide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.native-review-checks > summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
 .native-form { display: grid; gap: 10px; }
 .native-form > .project-button { justify-self: start; min-height: 44px; }
 .native-form textarea { width: 100%; font: inherit; }

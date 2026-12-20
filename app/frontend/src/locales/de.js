@@ -3438,6 +3438,8 @@ const de = {
     nativeConflictDropped: "{n} deiner Entscheidungen betrafen bereits dort Entschiedenes und wurden weggelassen.",
     nativeSize: "Größe",
     nativeOneSize: "Einheitsgröße",
+    nativeNextCheck: "Zur nächsten Prüfung",
+    nativeAllChecks: "Alle Prüfungen ansehen",
     nativeBlocking: "Vor der Freigabe zu lösen ({n})",
     nativeNoBlocking: "Nichts verhindert die Freigabe.",
     nativeAdvisory: "Hinweise, die bei der Anleitung bleiben ({n})",

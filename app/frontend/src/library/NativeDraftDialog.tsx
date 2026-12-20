@@ -176,6 +176,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const [sourceTools,setSourceTools]=useState(false);
   const [fieldDrafts,setFieldDrafts]=useState<NativeFieldDrafts>({});
   const [compareView,setCompareView]=useState<'edit'|'source'>('edit');
+  const editor=useRef<HTMLDivElement>(null);
   const editFocus=useRef<{element:HTMLInputElement|HTMLTextAreaElement;start:number|null;end:number|null}|null>(null);
   const rememberField=(target:EventTarget)=>{
     if(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)editFocus.current={element:target,start:target.selectionStart,end:target.selectionEnd};
@@ -225,7 +226,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const everyPageSeen = pages.every(item => seen.has(item.number));
   const goPage = (to: number) => { setPage(to); setSeen(known => new Set(known).add(to)); };
 
-  const choose = (target: Selected) => {
+  const choose = (target: Selected, focusEditor=true) => {
     setCompareView('edit');
     setSelected({ node: target.node, page: target.page });
     if (target.size !== undefined) setSize(target.size);
@@ -233,6 +234,12 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
     const region = found ? [...spansOf(found.top).keys()][0] : undefined;
     const onPage = region ? doc?.source.regions.find(item => item.id === region)?.page : target.page;
     if (onPage) goPage(onPage);
+    if(focusEditor)requestAnimationFrame(()=>{
+      const decision=editor.current?.querySelector<HTMLElement>('.native-decide');
+      if(!decision)return;
+      decision.scrollIntoView({block:'start'});
+      decision.focus({preventScroll:true});
+    });
   };
 
   const save = async (nextReview=review,pick?:string,organize=false) => {
@@ -324,6 +331,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const sizeName = (at: number) => sizes[at]?.label ?? t('nativeOneSize');
   const blocking = doc.diagnostics.filter(item => item.severity === 'blocking');
   const advisory = doc.diagnostics.filter(item => item.severity === 'advisory');
+  const nextCheck=blocking.find(item=>item.node)??blocking.find(item=>item.page);
   const isOpen = draft.status === 'open';
   const approvable = isOpen && !dirty && doc.summary.approvable && answer.version === draft.version;
   const why = !isOpen ? t(`nativeStatus_${draft.status}`) : dirty ? t('nativeWhySave') : !doc.summary.approvable ? t('nativeWhyBlocking')
@@ -396,7 +404,14 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       <section aria-labelledby="native-problems">
         <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
         {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p>
-          : <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose} />}
+          : blocking.length>5 ? <>
+            {nextCheck&&<button type="button" className="project-button" data-native-review-next
+              onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
+            <details className="iw-details native-review-checks" data-native-review-checks>
+              <summary>{t('nativeAllChecks')}</summary>
+              <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose}/>
+            </details>
+          </> : <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose} />}
         {advisory.length > 0 && <details className="iw-details">
           <summary>{fill(t('nativeAdvisory'), { n: advisory.length })}</summary>
           <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={choose} />
@@ -409,12 +424,12 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       <div className="extract-compare native-compare" data-view={compareView} onKeyDownCapture={compareKey}>
         <SourcePane draftId={id} doc={doc} page={shownPage?.number ?? 1} regions={regions} highlight={highlight} t={t} onPage={goPage}
           kind={draft.kind} seen={seen} active={compareView==='source'} />
-        <div className="native-edit-column" onFocusCapture={event=>rememberField(event.target)} onBlurCapture={event=>rememberField(event.target)}>
+        <div className="native-edit-column" ref={editor} onFocusCapture={event=>rememberField(event.target)} onBlurCapture={event=>rememberField(event.target)}>
           {isOpen && (selected.node || selected.page) && (
             <Decide key={fieldKey} doc={doc} review={review} selected={selected} t={t} draftId={id}
               fields={fieldDrafts[fieldKey]} onFields={(fields,base)=>setFieldDrafts(known=>putNativeFields(known,fieldKey,fields,base))}
               onApplied={(fields,base,used)=>setFieldDrafts(known=>appliedNativeFields(known,fieldKey,fields,base,used))}
-              onFocusSource={()=>choose(selected)} onShape={work=>void reshape(work)} shapeDisabled={hasFieldDrafts}
+              onFocusSource={()=>choose(selected,false)} onShape={work=>void reshape(work)} shapeDisabled={hasFieldDrafts}
               onReset={()=>setFieldDrafts(known=>{const next={...known};delete next[fieldKey];return next})} onChange={setReview}/>
           )}
           {hasFieldDrafts&&<div className="project-note" role="status"><p>{t('nativeWhyApply')}</p>
@@ -630,7 +645,7 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
   };
 
   return (
-    <section className="native-decide" aria-labelledby="native-decide" onFocusCapture={onFocusSource}>
+    <section className="native-decide" tabIndex={-1} aria-labelledby="native-decide" onFocusCapture={onFocusSource}>
       <h3 id="native-decide">{t('nativeDecide')}</h3>
       {fields&&<button type="button" className="project-button" onClick={onReset}>{t('nativeUndoTyping')}</button>}
       {(review.profile==='source-cards/1'||review.profile==='community-en/12')&&statement&&top?.type&&!['sizes','meta'].includes(top.type)&&<div className="native-form" data-native-card-tools>

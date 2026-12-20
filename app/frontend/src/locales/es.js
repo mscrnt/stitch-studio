@@ -3438,6 +3438,8 @@ const es = {
     nativeConflictDropped: "{n} de tus decisiones trataban algo ya decidido allí y se omitieron.",
     nativeSize: "Talla",
     nativeOneSize: "Talla única",
+    nativeNextCheck: "Ir a la siguiente revisión",
+    nativeAllChecks: "Ver todas las revisiones",
     nativeBlocking: "Por resolver antes de aprobar ({n})",
     nativeNoBlocking: "Nada impide la aprobación.",
     nativeAdvisory: "Notas que se quedan con el patrón ({n})",

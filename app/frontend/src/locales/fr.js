@@ -3438,6 +3438,8 @@ const fr = {
     nativeConflictDropped: "{n} de tes décisions portaient sur un point déjà décidé là-bas et ont été écartées.",
     nativeSize: "Taille",
     nativeOneSize: "Taille unique",
+    nativeNextCheck: "Passer au point suivant",
+    nativeAllChecks: "Voir tous les points à vérifier",
     nativeBlocking: "À résoudre avant l'approbation ({n})",
     nativeNoBlocking: "Rien n'empêche l'approbation.",
     nativeAdvisory: "Remarques qui restent avec le modèle ({n})",
