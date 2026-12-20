@@ -19,6 +19,16 @@ New crochet AI requests also carry self-contained, paraphrased interpretation
 rules in the provider's system instructions. The AI request contains the rules
 themselves, with no link to the guide or request to read a remote page.
 
+The owner's supplied **Craft Yarn Council Standards & Guidelines for Knitting
+and Crochet** (2018-11-06), printed pages 1–2, 4–5, 22 and 26–28, and supplied
+crochet abbreviation table inform version-2 guidance. It includes common crochet,
+Tunisian and knitting terms, US/UK equivalences and measurement cautions. These
+are factual terms and paraphrased import advice; the book, tables and graphic
+symbols are not bundled. Pattern-specific definitions override the glossary.
+An undefined special stitch, missing measurement or uncertain chart symbol stays
+for review rather than being filled from a standard. Provider-wire tests prove
+the reference text is supplied; they do not establish whole-pattern import quality.
+
 ## Owner examples checked on 2026-12-18
 
 Source-only conditional-work follow-up (2026-12-20): the source-legend preview

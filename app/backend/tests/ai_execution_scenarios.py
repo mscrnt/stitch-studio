@@ -329,11 +329,11 @@ class Execution(Household):
         connection=self.local('source-slots',response_mode='json_schema')
         shown=self.ok(self.preview(connection,craft='crochet',image_views=[{'page':1,'crop':[.03,.03,.98,.4]}])[0])
         self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/14')
-        self.assertEqual(shown['payload']['input']['reading_guidance']['schema'],'stitch-reading-guidance/1')
+        self.assertEqual(shown['payload']['input']['reading_guidance']['schema'],'stitch-reading-guidance/2')
         calls=len(Provider.seen);attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
         result=self.wait(lambda:(lambda v:v if v and v['draft']['status']=='open' else None)(
             self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))['result']))
-        self.assertEqual(len(Provider.seen)-calls,1);self.assertEqual(Provider.seen[-1]['reading_guidance'],'stitch-reading-guidance/1')
+        self.assertEqual(len(Provider.seen)-calls,1);self.assertEqual(Provider.seen[-1]['reading_guidance'],'stitch-reading-guidance/2')
         draft=result['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         selected=[e for e in result['entries'] if e['action'] in ('rewrite','rewrite_work')]
         self.assertEqual([e['text'] for e in selected],[

@@ -246,7 +246,7 @@ class SourceSlots(unittest.TestCase):
         self.assertNotIn('slip stitch',[e['text'] for e in slot_plan.reference(clipped)['source_techniques']])
 
     def test_full_compound_definitions_and_old_wire_contracts_remain_distinct(self):
-        from app.ai_import import native_tools,operator_slots,proposals,sequence_plan,slot_plan
+        from app.ai_import import native_tools,operator_slots,proposals,reading_guidance,sequence_plan,slot_plan
         source='8. rd: 3X \u00b7 \ue1014\ue101 \u00b7 2X \u00b7 turn'
         value=self.payload(source,('rd round','X single crochet',
             '\ue1014\ue101 1 chain \u00b7 4-double-crochet-popcorn \u00b7 1 chain'))
@@ -260,6 +260,13 @@ class SourceSlots(unittest.TestCase):
             'function':{'name':native_tools.NAME,'arguments':json.dumps(raw)}}]}}]}
         self.assertEqual(slot_plan.proposal(wire,json.loads(json.dumps(payload))),made)
         self.assertEqual(slot_plan.tool(payload)['function']['parameters'],slot_plan.schema(payload))
+        # Saved plan14 requests keep v1; pre-glossary knitting had no guidance.
+        legacy=__import__('copy').deepcopy(payload)
+        legacy['input']['reading_guidance']={'schema':'stitch-reading-guidance/1','terminology':'us','rules':list(reading_guidance.RULES)}
+        self.assertEqual(slot_plan.normalize(raw,legacy),made)
+        knitting=slot_plan.prepare(self.payload('Row 1: k4.',craft='knitting'))
+        self.assertEqual(knitting['input']['reading_guidance']['schema'],'stitch-reading-guidance/2')
+        knitting['input'].pop('reading_guidance');slot_plan.check(knitting)
         old=sequence_plan.prepare(self.payload('8. sr: 4X, turn',('rd round','sr shortened row','X single crochet')))
         target=old['input']['units'][0]['target']
         reply={'format':'stitch-native-plan/13','entries':{target:{'operation':'body','text':'4 sc, turn','explanation':'Keep the source.','uncertainty':None}}}

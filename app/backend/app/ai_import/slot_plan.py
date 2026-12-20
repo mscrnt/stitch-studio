@@ -65,8 +65,8 @@ def schema(payload):
     return found
 
 
-def prepare(payload,json_mode=False):
-    payload=reading_guidance.attach(payload)
+def prepare(payload,json_mode=False,*,guidance_version=2):
+    payload=reading_guidance.attach(payload,version=guidance_version)
     result={**payload,'system':SYSTEM,'input':{**payload['input'],'vision_mode':MODE,'library':reference(payload)}}
     if json_mode:
         result.pop('tool_schema',None);result['input']['proposal_version']=11
@@ -78,7 +78,9 @@ def prepare(payload,json_mode=False):
 
 
 def check(payload):
-    plain=payload['input'].get('proposal_version')==11;expected=prepare(payload,plain)
+    plain=payload['input'].get('proposal_version')==11
+    # V1 crochet was guided; saved knitting snapshots had no guidance field.
+    expected=prepare(payload,plain,guidance_version=1 if 'reading_guidance' not in payload['input'] else 2)
     if (payload['system']!=expected['system'] or payload['input'].get('vision_mode')!=MODE
         or payload['input'].get('reading_guidance')!=expected['input'].get('reading_guidance')
         or payload['input'].get('library')!=expected['input']['library']

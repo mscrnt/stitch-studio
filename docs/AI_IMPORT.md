@@ -291,3 +291,10 @@ model trial also converted a small three-size knitting example into native
 instructions with the expected counts. Real-pattern quality, scanned-pattern OCR
 and the common-pattern acceptance examples remain release work; saving a
 connection alone does not establish any of those.
+
+New requests include a small knitting or crochet reference in the AI's actual
+instructions: abbreviations, US/UK crochet names, Tunisian forward/return passes
+and reminders to preserve the pattern's own definitions and measurements. It
+doesn't ask the model to visit a reference website. A special-stitch name alone
+isn't enough to invent its method or count. Saved requests keep the reference
+version they used, and its text is included in the usage reservation.

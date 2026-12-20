@@ -1,5 +1,9 @@
 # Changelog
 
+AI import assistance now has a knitting and crochet glossary in its instructions,
+including US/UK stitch names and Tunisian terms. Your pattern's own definitions
+come first. Saved requests keep the reference version they originally used.
+
 Imported-pattern review keeps the original beside your edits on larger screens.
 Phones and tablets have sliding Original and Edit panels that return you to the
 same field and cursor. You can zoom the page or jump to the matching source text.

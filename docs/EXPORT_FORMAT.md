@@ -526,11 +526,16 @@ private consent sidecar and removed with that request. Chosen image-assisted
 wording enters the ordinary native correction/review contract with its original
 source text and file identity. An image-assisted draft is not an approved pattern.
 
-New crochet consent snapshots include `reading_guidance` with schema
-`stitch-reading-guidance/1`, the selected terminology and actual interpretation
-rules. All provider adapters place those rules in system instructions. No URL
-or remote page reading is used for this guidance. It is part of the consented
-request; older snapshots without the field keep their earlier instructions.
+New crochet and knitting consent snapshots include `reading_guidance` with schema
+`stitch-reading-guidance/2`, craft, selected terminology, interpretation rules and
+a craft-specific glossary. Its groups are `common`, `measurements` and either
+`crochet_us` plus `tunisian`, or `knitting`. US crochet names are labelled as such;
+the rules preserve the pattern's dialect and its own definitions. All provider
+adapters place the actual rules and glossary in system instructions. No URL or
+remote page reading is used. The extra system text is included in request-size
+and usage reservations. Version-1 crochet snapshots retain their exact rules and
+system wording; earlier snapshots without guidance retain their original
+instructions. A saved request is never upgraded to a newer glossary on replay.
 
 Source-image plan/library 14 (`source-images/7`, normalized proposal 11) offers
 ordered `operator_templates`. Known source runs, conditions and complete compound

@@ -25,8 +25,9 @@ class Provider(BaseHTTPRequestHandler):
         else:supplied=json.loads(content)
         if supplied.get('reading_guidance'):
             system=body.get('instructions',body.get('system',body.get('messages',[{}])[0].get('content','')))
-            assert 'stitch-reading-guidance/1' in system and 'Do not duplicate them' in system
-            self.seen[-1]['reading_guidance']='stitch-reading-guidance/1'
+            assert supplied['reading_guidance']['schema'] in system
+            assert all(rule in system for rule in supplied['reading_guidance']['rules'])
+            self.seen[-1]['reading_guidance']=supplied['reading_guidance']['schema']
         if supplied.get('source_images'):
             self.seen[-1]['context_hashes']=[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
                 if 'context' in r else None for r in supplied['source_images']]

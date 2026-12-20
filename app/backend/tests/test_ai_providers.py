@@ -232,9 +232,13 @@ class Protocol(unittest.TestCase):
                     'settings':{'craft':'crochet','terminology':'uk'},'units':[]}})
                 _,_,wire=providers.request({'provider':name,'base_url':'https://example.test/v1','model':'invented-model','output_limit':512},guided,None)
                 actual=wire['instructions'] if name=='openai' else wire['system'] if name=='anthropic' else wire['messages'][0]['content']
-                self.assertIn('stitch-reading-guidance/1',actual)
+                self.assertIn('stitch-reading-guidance/2',actual)
                 self.assertIn('Do not duplicate them',actual)
                 self.assertTrue(all(rule in actual for rule in reading_guidance.RULES))
+                self.assertIn('tss: Tunisian simple stitch',actual)
+                self.assertIn('BPdc: back post double crochet',actual)
+                self.assertIn('US sc corresponds to UK dc',actual)
+                self.assertIn('Do not invent a missing technique',actual)
                 self.assertNotIn('http',actual)
                 self.assertNotIn('reference',guided['input']['reading_guidance'])
                 if name=='openai_compatible':
@@ -280,6 +284,33 @@ class Protocol(unittest.TestCase):
                     {'system':'policy','input':{'units':source},'output_schema':schema},None)
                 sent=body['text']['format']['schema'] if name=='openai' else body['format'] if name=='ollama' else body['response_format']['json_schema']['schema']
                 self.assertEqual(sent,schema)
+
+    def test_saved_guidance_keeps_its_version_and_new_glossaries_are_craft_specific(self):
+        from copy import deepcopy
+        from app.ai_import import reading_guidance
+        settings={'craft':'crochet','terminology':'uk'}
+        old={'system':'saved instructions','input':{'settings':settings,'reading_guidance':{
+            'schema':'stitch-reading-guidance/1','terminology':'uk','rules':list(reading_guidance.RULES)}}}
+        before=deepcopy(old)
+        self.assertEqual(reading_guidance.attach(old),before)
+        self.assertEqual(reading_guidance.system(old),'saved instructions\nCrochet pattern interpretation rules (stitch-reading-guidance/1):\n'+'\n'.join(reading_guidance.RULES))
+        # Pinned from the released v1 wording, not rebuilt from today's rules.
+        self.assertEqual(__import__('hashlib').sha256(reading_guidance.system(old).encode()).hexdigest(),
+            '1bbc359f243f31f72ad96bc010442f65b0aeafffd77c99d22fb3ba5bdeb934bc')
+        self.assertEqual(old,before)
+        knit=reading_guidance.attach({'system':'knit policy','input':{'settings':{'craft':'knitting','terminology':'not_applicable'}}})
+        actual=reading_guidance.system(knit)
+        self.assertIn('BO: bind off',actual);self.assertNotIn('bo: bobble',actual)
+        self.assertIn('Do not substitute standard body measurements',actual)
+        self.assertNotIn('turning chains normally',actual)
+        crochet=reading_guidance.attach({'system':'crochet policy','input':{'settings':settings}})
+        self.assertIn('bo: bobble',reading_guidance.system(crochet));self.assertNotIn('BO: bind off',reading_guidance.system(crochet))
+        for guide in (None,[],{'schema':[]},{'schema':'stitch-reading-guidance/999'},
+                {**deepcopy(crochet['input']['reading_guidance']),'glossary':{'crochet_us':{'CL':'always three stitches'}}}):
+            forged={**crochet,'input':{**crochet['input'],'reading_guidance':guide}}
+            with self.subTest(guide=guide),self.assertRaises(proposals.Invalid):reading_guidance.system(forged)
+        crochet['input']['reading_guidance']['glossary']['crochet_us']['bo']='not a bobble'
+        self.assertIn('bo: bobble',reading_guidance.system(reading_guidance.attach({'system':'policy','input':{'settings':settings}})))
 
     def test_completed_text_usage_and_uncertain_units_stay_distinct(self):
         fixtures=[('openai',{'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':'{}'}]}],
