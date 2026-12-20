@@ -6,7 +6,10 @@ in pursuit of perfection. Optional AI may make a background first pass after the
 person chooses it, producing editable suggestions rather than claiming a correct
 pattern. Keep a comfortable manual path. Close that journey, check the app's
 main flows, complete the English pass, then prepare the production candidate.
-The current work list is [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+Local preparation is complete: the manual-native import journey, final English
+pass, operator settings and source-identified candidate have recorded checks.
+The current finish list is [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md). Real-device
+and home-environment checks, owner acceptance and publication remain pending.
 
 Current owner priority (2026-12-20): **the import experience comes first; AI is
 optional help afterwards.** People must be able to bring in a pattern, arrange
@@ -112,17 +115,14 @@ universal recognition. Prefer text-layer extraction and deterministic recognitio
 use OCR or an optional provider where supported-case evidence shows a benefit.
 Consent, usage estimates and budget controls still apply to paid import attempts.
 
-The owner's PDF, Tunisian stitch tutorial and Ravelry listing are recorded in
-[IMPORT_COVERAGE.md](IMPORT_COVERAGE.md). They remain acceptance gaps, not successful
-conversion examples. Continue the hybrid import path with consented local/hosted
-assistance and practical OCR where useful, rather than relying only on further
-hand-written parser rules. A listing without the actual instructions needs the
-pattern document; Tunisian instructions need distinct forward/return phases in
-the native model.
-
-The owner subsequently supplied the Gecko Frecko PDF and explicitly prioritized
-AI implementation before further import/parser expansion. Pause that expansion,
-deliver ST-102A/B, then revisit the acceptance examples with assisted interpretation.
+The owner's examples are recorded in [IMPORT_COVERAGE.md](IMPORT_COVERAGE.md).
+The cardigan PDF now completes the manual-native import and pinned-project
+journey, with original wording and unchecked counts. Earlier automatic and
+assisted trials keep their recorded limits; they do not establish full acceptance
+of the Tunisian tutorial or Gecko PDF. A Ravelry listing still needs the actual
+pattern document. Tunisian work retains distinct forward/return phases. Optional
+provider help and practical OCR are implemented; further model or parser tuning
+is deferred under the finish-line clarification above.
 
 Native-first import is the product goal: uploading a PDF/image/text file or
 importing a permitted website starts reading and conversion automatically.
@@ -134,15 +134,18 @@ into this import flow after D2/D3. Unresolved content stays visible and source-l
 for review; no guessed instructions or automatic approval. Optional OCR/AI improves
 coverage inside this same flow, rather than becoming a separate general AI tool.
 
-The joined written flow is the first ST-101E slice, not import acceptance. A local
-owner-supplied community PDF trial exposed missing size-table handling, ordinal
+Earlier recognition evidence: the first joined ST-101E slice did not establish
+import acceptance. A local owner-supplied community PDF trial exposed missing
+size-table handling, ordinal
 row/round labels and combined US/UK stitch notation. The pinned community parser
 now recognizes ordinal labels, repeat references and known paired stitch names;
 it rejects ambiguous size prose instead of inventing labels. A separately pinned
 source-layout profile now keeps table rows beside prose and continued instructions
 above diagram labels together, retaining the original order and uncertainty warnings.
-The local trial keeps all six printed size labels, but measurement semantics and
-construction wording still need work before common-pattern acceptance.
+That trial kept all six printed size labels but did not establish automatic
+measurement or construction interpretation. The completed manual-native path
+keeps this wording editable with unchecked counts; it does not claim those
+automatic-recognition gaps have been solved.
 Keep the private input out of source, images and fixtures. Grammar
 expansion must preserve validation of existing approvals and transfers; do not
 silently reinterpret their stored instructions with a changed parser.

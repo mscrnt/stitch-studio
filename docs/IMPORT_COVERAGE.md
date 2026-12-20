@@ -7,11 +7,19 @@ reviewed manual import is distinct from fully automatic recognition; report
 which path was used. Optional AI suggestions may reduce effort, but exhaustive
 automatic interpretation is not the release gate.
 
-The editable-step flow is implemented locally in `348f459`: save a passage as
-a step, name it, split/join its source ranges, edit wording and approve separately.
-Invented-source API and browser checks cover these actions, source comparison,
-restart and backup/restore. This does not turn the owner examples below into
-successful whole-pattern acceptance results; they still need hands-on review.
+The completed manual-native journey was verified in `2777833`: upload the
+owner-supplied cardigan PDF, keep its remaining wording as editable native steps
+in one action, save a version, start a project with that exact version and reopen
+the same step. Source wording, all size alternatives and two reference pictures
+stay available. No AI request was made. As-written stitch counts remain unchecked.
+API and browser checks also cover naming, splitting/joining, editing, source
+comparison, optional assistance, restart, offline use and backup/restore.
+
+This establishes a usable manual import path, with suggestions available when
+chosen. It does not establish perfect automatic recognition or correctness by
+making the garment. The earlier recognition trials below keep their original
+results; other real examples have not gained whole-pattern acceptance merely
+because this workflow is complete. Physical owner acceptance remains pending.
 
 
 Native import means usable, source-linked crafting instructions, with originals
@@ -43,7 +51,11 @@ An undefined special stitch, missing measurement or uncertain chart symbol stays
 for review rather than being filled from a standard. Provider-wire tests prove
 the reference text is supplied; they do not establish whole-pattern import quality.
 
-## Owner examples checked on 2026-12-18
+## Earlier recognition trials and owner examples
+
+The following trials started on 2026-12-18. The cardigan table row includes the
+later manual-native journey; individual model/extraction trials remain historical
+recognition evidence, with their limitations preserved.
 
 Source-only conditional-work follow-up (2026-12-20): the source-legend preview
 can now offer fully source-built custom instructions together with validated
@@ -373,7 +385,7 @@ source text, photos or pattern files from these examples belong in test fixtures
 
 | Input | Expected import | Observed result | Remaining work |
 |---|---|---|---|
-| Owner-supplied cardigan PDF | Native sizes, sections, construction instructions and repeats, retaining source references | Text layer reads; six size labels retained; substantial content unresolved; not approved | Measurement semantics, grouped space placement, construction/joining/finishing and reviewable interpretation |
+| Owner-supplied cardigan PDF | Editable native work with sizes, construction wording and source references | Complete manual-native upload/save/pinned-project/reopen journey passes; six size labels, original wording and two reference pictures retained; no AI request | Automatic measurement/construction interpretation and stitch arithmetic are not verified; making the garment and owner acceptance remain separate |
 | [BHooked Tunisian simple stitch tutorial](https://bhookedcrochet.com/2016/09/16/tunisian-simple-stitch/) | A stitch tutorial with supplies, terminology, forward/return passes within a row, repetition and bind-off; not a complete garment invented from a tutorial | Selected tutorial text has an unapproved local-assisted native draft with six exact work passages, separate phases/glossary/supplies and no unread text | Explicit review/approval still required; Tunisian loop arithmetic remains unchecked and website pictures are not fetched |
 | [Ammonit on Ravelry](https://www.ravelry.com/patterns/library/ammonit) | A catalog entry with designer, source, yarn/hook/language/technique facts; conversion from the actual pattern file when supplied | Public listing retrieval succeeds. Its description is currently sent to conversion and remains unresolved; not approved | Listing versus instruction-source distinction, useful metadata import, and attaching the actual pattern document without conflating its description with instructions |
 | [Gecko Frecko PDF](https://blumenbunt.de/anleitungen/Gecko%20Frecko%20ENGLISH%20M.pdf) | Source-linked native instructions using the document's symbol legend, rounds, short rows and technique explanations | Fetched through the app fetcher; six-page text-layer preflight preserves symbol glyphs but currently yields 287 unread prose passages, six graphics warnings and three uncertain-order pages | Evaluate the source symbol legend and bounded local assistance; do not infer missing symbols, clear graphics gates or add a document-specific parser |
