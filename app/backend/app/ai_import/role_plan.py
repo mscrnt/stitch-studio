@@ -40,7 +40,7 @@ def offered(unit,payload,kind):
         return kind=='work'
     text=unit['text'];section=unit.get('section_title')
     if kind=='heading':return roles.heading_candidate(text)
-    if kind=='reference':return roles.reference(text,section)
+    if kind=='reference':return not proposals.working_label(text) and roles.reference(text,section)
     return (roles.classify(text,'body',None)['type']=='prose' and not roles.reference(text,section)
             and roles.work_hint(roles.heading_title(text)))
 

@@ -49,7 +49,8 @@ def _base(payload):
 
 def eligible(unit, payload):
     return (payload['input']['settings']['language'] == 'en' and 'fragment' not in unit
-            and len(unit['text']) <= 2000 and references.eligible(unit['text'],unit.get('section_title')))
+            and len(unit['text']) <= 2000 and not proposals.working_label(unit['text'])
+            and references.eligible(unit['text'],unit.get('section_title')))
 
 
 def work_offered(unit,payload):

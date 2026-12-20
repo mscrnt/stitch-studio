@@ -76,16 +76,17 @@ class DocumentPlan(unittest.TestCase):
                               '3rd to 6th (8th) rounds Ch 1, sc to end.',
                               'EXTENDING STRIP\nWorking from the top corner, join yarn at the marker.',
                               'This is made in two pieces. Make two pieces before joining.',
-                              '\u2022 \uFFFDWork the unlabelled sequence until the edge fits.'],version=4)
+                              '\u2022 \uFFFDWork the unlabelled sequence until the edge fits.',
+                              '7. rd:\n3\u2605 (= 3 sts)'],version=4)
         before=copy.deepcopy(payload)
         raw=self.reply(payload,[(0,'reference',None),(1,'as_written',None),
             (2,'reference',None),(3,'reference',None),(4,'rewrite',None),(5,'reference',None),
-            (6,'reference',None),(7,'reference',None),(8,'reference',None),(9,'reference',None)],version=4)
+            (6,'reference',None),(7,'reference',None),(8,'reference',None),(9,'reference',None),(10,'reference',None)],version=4)
         arguments=json.loads(raw['choices'][0]['message']['tool_calls'][0]['function']['arguments'])
         arguments['entries'][payload['input']['units'][4]['target']]['text']='Ch 4.'
         raw['choices'][0]['message']['tool_calls'][0]['function']['arguments']=json.dumps(arguments)
         result=native_tools.proposal(raw,payload)
-        self.assertEqual([e['action'] for e in result['entries']],['keep_reference','keep_work','keep','keep_reference','keep','keep','keep','keep','keep','keep'])
+        self.assertEqual([e['action'] for e in result['entries']],['keep_reference','keep_work','keep','keep_reference','keep','keep','keep','keep','keep','keep','keep'])
         self.assertEqual([e['text'] for e in result['entries']],[u['text'] for u in payload['input']['units']])
         self.assertEqual(proposals.for_payload(result,payload),result)
         self.assertEqual(payload,before)

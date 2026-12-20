@@ -1,5 +1,8 @@
 # Changelog
 
+AI help now leaves symbol-heavy numbered rows in review when it cannot read
+them, instead of suggesting that they belong in the pattern notes.
+
 PDF imports now keep unequal instruction and photo-caption columns separate,
 and keep a row's label with its wording. Ambiguous tables still ask for a source
 check. Earlier saved extractions and approved patterns stay unchanged; the new

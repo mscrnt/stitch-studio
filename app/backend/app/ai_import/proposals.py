@@ -1,6 +1,7 @@
 """Source-bound suggestions. Models supply wording, never trusted native structure."""
 import hashlib
 import json
+import re
 
 from app.native import crochet_spaces,document,grammar
 from app.ai_import.fragments import Fragment
@@ -9,6 +10,21 @@ MOST_REPLY=256*1024
 MOST_ENTRIES=400
 DEFAULT_PASSAGES=12
 MOST_PASSAGES=32
+_ROW_NUMBER = r'\d{1,5}(?:st|nd|rd|th)?\.?(?:[ \t]*(?:[-\u2013\u2014+,&]|to|and)[ \t]*\d{1,5}(?:st|nd|rd|th)?\.?)*'
+_ROW_NAME = r'(?:rows?|rounds?|rnds?|rds?|srs?|r)(?![A-Za-z])\.?'
+_NUMBERED_WORK = re.compile(r'^[ \t]*(?:(?:#{1,6}|[-+*\u2022])[ \t]+)*(?:'
+    + _ROW_NAME + r'[ \t]*' + _ROW_NUMBER + '|' + _ROW_NUMBER + r'[ \t]*' + _ROW_NAME + r')(?![A-Za-z0-9])', re.I | re.M)
+
+
+def working_label(text):
+    """Live AI guard, not a parser: an unread numbered row cannot become a note.
+
+Symbols and abbreviated row labels may be unread by the pinned grammar. That
+does not make them reference material. Saved native interpretations are untouched.
+"""
+    return bool(_NUMBERED_WORK.search(text))
+
+
 NORMALIZED_EXAMPLE='Row 1: k8 (12, 16) (8 (12, 16) sts).'
 NATIVE_EXAMPLES=(
     ('Round 1: [2 dc(tr), ch 1] 4 times in ring.',

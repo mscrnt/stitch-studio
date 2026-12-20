@@ -63,6 +63,7 @@ class Roles(unittest.TestCase):
         import json
         from app.ai_import import native_tools,proposals,role_plan
         regions=[{'page':1,'id':'r1','text':'## Stitch Abbreviations\n\n• Ch Chain\n\n• Rep Repeat\n\n## Supplies\n\nUsing a larger hook is intentional. It helps reduce curling.\n\n## Row 1 Forward Pass:\n\nInsert the hook and draw up a loop.\n\n### Bind Off','kind':'body'}]
+        regions[0]['text'] += '\n\n7. rd:\n3\u2605 (= 3 sts)\n\n8-10. sr:\n3\u2605'
         manifest=nf.manifest_of(regions[0]['text'])
         regions=[{'page':p['number'],**r} for p in manifest['pages'] for r in p['regions']]
         units=proposals.units(regions,craft='crochet',profile=roles.PROFILE)
@@ -75,6 +76,8 @@ class Roles(unittest.TestCase):
             if 'Ch Chain' in u['text'] or 'Rep Repeat' in u['text'] or u['text'].startswith('Using'):
                 self.assertTrue(flags['reference'],repr(u));self.assertFalse(flags['as_written']);operation='reference'
             elif u['text']=='### Bind Off':self.assertTrue(flags['heading']);operation='heading'
+            elif u['text'].startswith(('7. rd:', '8-10. sr:')):
+                self.assertFalse(flags['reference']);operation='reference'  # a model's wrong role must stay unchanged
             elif u['text'].startswith('Insert'):self.assertFalse(flags['reference']);self.assertTrue(flags['as_written']);operation='as_written'
             else:values[u['target']]=None;continue
             values[u['target']]={'operation':operation,'source_quote':None,'chains':None,'text':None,'field':None,'explanation':'Check this role against the exact source.','uncertainty':None}
@@ -83,7 +86,12 @@ class Roles(unittest.TestCase):
         self.assertEqual(sum(e['action']=='keep_reference' for e in proposal['entries']),3)
         self.assertEqual(sum(e['action']=='keep_work' for e in proposal['entries']),1)
         self.assertEqual(sum(e['action']=='keep_heading' for e in proposal['entries']),1)
+        self.assertEqual(sum(e['action']=='keep' for e in proposal['entries']),2)
         json_payload=role_plan.prepare_json(base);proposals.for_payload(proposal,json_payload)
+        blocked=next(e for e in proposal['entries'] if e['text'].startswith('7. rd:'))
+        forged={**proposal,'entries':[{**e,'action':'keep_reference'} if e is blocked else e for e in proposal['entries']]}
+        for request in (payload,json_payload):
+            with self.assertRaises(ValueError):proposals.for_payload(forged,request)
         self.assertEqual(proposals.schema_for_payload(json_payload)['properties']['version']['enum'],[5])
 
 

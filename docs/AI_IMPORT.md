@@ -34,6 +34,12 @@ make an instruction disappear. Numbered rows and known setup instructions keep
 their arithmetic. Bulleted glossary definitions can stay in Pattern notes, and
 explanations about supplies need not become extra working steps.
 
+Numbered rows and rounds stay out of AI reference-note suggestions even when
+their abbreviations or symbols are unreadable. This includes labels such as
+`7. rd:` and shortened-row ranges. Unsupported work stays available to check;
+calling it a note would lose its place in the pattern. Earlier saved native
+documents keep their original interpretation.
+
 
 For a garment outline or assembly sketch in a PDF, choose **Add a diagram** in
 native review. Drag around the useful area or adjust its percentage boundaries,

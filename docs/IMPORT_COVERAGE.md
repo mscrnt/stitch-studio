@@ -22,6 +22,11 @@ two-crop image trial read the six printed totals and basic operations correctly,
 but its first-round placement wording still needed review. These results support
 testing an explicit image-assisted import path, not claiming this PDF is converted.
 
+The live suggestion guard now refuses those abbreviated numbered rounds as
+reference notes. Replaying the retained reply against a fresh preview keeps the
+five wrong note choices unchanged; the previous tutorial proposal still validates.
+This used no further model call and does not decode the unread symbols.
+
 Local image-input coverage now includes two ordered, invented screenshot pages
 through real CPU OCR, native rows and counts, review/approval, project reading,
 sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF
