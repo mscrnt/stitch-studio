@@ -185,6 +185,60 @@ class SourceOperations(unittest.TestCase):
         value['input']['source_images']=images.describe(value['images'])
         return value
 
+    def test_source_only_ranges_keep_both_boundaries_operands_and_wrong_printed_totals(self):
+        from app.native import document,source_readings
+        import native_fixtures as nf
+        source='7. \u2014 9. rd: 4X (= 5 sts)'
+        payload=self.payload(source);manifest=nf.manifest_of(source);info=nf.info_of(manifest)
+        before=document.derive(manifest,info,document.empty_review('crochet','en','us',profile='community-en/12'))
+        found,blocked=source_readings.corrections(before,payload['input']['units'],payload)
+        self.assertEqual(blocked,0);self.assertEqual(len(found),1)
+        self.assertEqual(found[0]['original'],source)
+        self.assertEqual(found[0]['text'],'Rounds 7-9: 4 sc (5 sts)')
+        review=copy.deepcopy(before['review']);review['corrections']=[found[0]['correction']]
+        after=document.derive(manifest,info,review);document.validate(after,manifest,info)
+        row,=[n for s in after['sections'] for n in s['items'] if n['type']=='row']
+        self.assertEqual((row['from'],row['to'],row['computed']),(7,9,[4]))
+        self.assertIn('count_mismatch',[d['code'] for d in after['diagnostics']])
+        self.assertEqual(after['source'],before['source'])
+        # A pair names exactly two rows. Only adjacent pairs are a continuous range.
+        for text,expected in (('10.+11 rd: 4X','Rounds 10-11: 4 sc'),
+                              ('12 to 14. r: 4X','Rows 12-14: 4 sc'),
+                              ('Rows 15-17: 4X','Rows 15-17: 4 sc'),
+                              ('18-20. rd: 4 sc (= 4 sts)','Rounds 18-20: 4 sc (4 sts)')):
+            with self.subTest(source=text):
+                value=self.payload(text,('rd round','r row','X single crochet'))
+                m=nf.manifest_of(text);d=document.derive(m,nf.info_of(m),before['review'])
+                made,_=source_readings.corrections(d,value['input']['units'],value)
+                self.assertEqual([r['text'] for r in made],[expected])
+
+    def test_source_only_ranges_refuse_nonadjacent_pairs_qualifiers_and_incomplete_aliases(self):
+        from app.native import document,source_readings
+        import native_fixtures as nf
+        for text,legend in (
+            ('7.+9 rd: 4X',('rd round','X single crochet')),
+            ('9-7. rd: 4X',('rd round','X single crochet')),
+            ('7-9. sr: 4X',('sr shortened row','X single crochet')),
+            ('7-9. rd*: 4X',('rd round','X single crochet')),
+            ('7-9. rd: 4X',('rd round','rd shortened row','X single crochet')),
+            ('7-9. rd: 4X',('X single crochet',)),
+        ):
+            with self.subTest(source=text,legend=legend):
+                value=self.payload(text,legend);m=nf.manifest_of(text)
+                d=document.derive(m,nf.info_of(m),document.empty_review('crochet','en','us',profile='community-en/12'))
+                found,_=source_readings.corrections(d,value['input']['units'],value)
+                self.assertEqual(found,[])
+        for incomplete in ('partial','truncated'):
+            value=self.payload('7-9. rd: 4X')
+            for record in value['images']:
+                if incomplete=='truncated':record['context']['truncated']=True
+                else:record['context']['lines'][0]['partial']=True
+            value['input']['source_images']=images.describe(value['images'])
+            m=nf.manifest_of('7-9. rd: 4X')
+            d=document.derive(m,nf.info_of(m),document.empty_review('crochet','en','us',profile='community-en/12'))
+            with self.subTest(incomplete=incomplete):
+                self.assertEqual(source_readings.corrections(d,value['input']['units'],value)[0],[])
+
     def test_source_built_operations_keep_counts_nested_repeats_sizes_and_english_words(self):
         from app.ai_import import symbol_plan
         from app.native import document

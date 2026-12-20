@@ -3,19 +3,19 @@ import hashlib
 import json
 from pathlib import Path
 
-from app.ai_import import fragments,grounded_plan,images,page_furniture,proposals,source_operations
-from app.native import document,run
+from app.ai_import import fragments,images,page_furniture,proposals,source_operations
+from app.native import document,run,source_sequence
 
 SCHEMA='stitch-source-readings/1'
 MOST_RESULT=images.MOST_WIRE+2*proposals.MOST_REPLY
 
 
 def corrections(doc,units,payload):
-    legend=source_operations.options(payload);aliases=grounded_plan.aliases(payload)
+    legend=source_operations.options(payload);aliases=source_sequence.aliases(payload)
     previous={entry['target']:entry for entry in doc['review']['corrections']}
     groups={};blocked=0
     for unit in units:
-        made=source_operations.construct(unit,payload,grounded_plan.frame(unit,payload,aliases),legend)
+        made=source_sequence.construct(unit,payload,legend,aliases)
         if not made:continue
         part=fragments.Fragment.model_validate(unit['fragment']).bind(unit) if 'fragment' in unit else None
         target=part.statement_target if part else unit['target']

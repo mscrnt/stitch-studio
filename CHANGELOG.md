@@ -1,5 +1,10 @@
 # Changelog
 
+**Read a source legend** now keeps supported row and round ranges together as
+native instructions, including adjacent pairs such as rounds 87 and 88. The
+selected legend must define an abbreviated label. Shortened rows and marked
+rounds stay in review until their extra instructions can be carried through.
+
 Image-assisted imports can now suggest readable native instructions for custom
 stitches and techniques. The preview marks their stitch counts as unchecked.
 Choose the wording you have compared with the source; other unread parts and

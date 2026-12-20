@@ -19,6 +19,27 @@ identical originals and no approval. The other readings have not established
 whole-pattern acceptance. Shaping, shortened rows, custom stitches and source
 roles still need work.
 
+Range follow-up (2026-12-20): the source-only reader now builds native ranges
+from complete, unambiguous selected row/round definitions. Adjacent pairs may
+form a range; nonadjacent pairs, reversed ranges, shortened labels and marked
+rounds do not. Existing model plans and saved native profiles are unchanged.
+An offline audit of the retained Gecko source offers 33 readings, with the
+earlier 28 byte-identical and five additional ranges: 7–9, 87–88, 117–118,
+157–158 and 175–176. Their literal single-crochet quantities and printed totals
+are kept. The audit is unapproved and still has 168 unread passages, 17 row-gap
+diagnostics, six graphics gates and four uncertain-order pages. More visible
+gaps after recognizing later ranges are not a regression in source coverage;
+they expose missing instructions between those ranges. This is progress on
+the sequence, not complete Gecko acceptance.
+
+Combining those 33 source-built readings with the two previously checked actual
+local-model readings, offline, produces 35 native row items. The retained source
+regions and each correction's target hash are checked before combining them;
+the original remains identical and custom counts remain unknown. There are still
+62 unresolved numbered-work passages and 166 unread passages overall, plus the
+graphics, ordering and sequence gates. This audit sends nothing to a provider
+and does not save or approve the combined pattern.
+
 Custom-work follow-up (2026-12-20): source-image assistance can now propose
 readable native work for a technique outside the arithmetic subset. Selected
 compound keys can retain their complete printed definitions; other source

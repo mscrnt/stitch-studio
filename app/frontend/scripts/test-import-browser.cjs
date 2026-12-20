@@ -161,7 +161,7 @@ async function before(browser) {
   await step('ordinary member reads a source legend without AI, then chooses native changes',async()=>{
     const aiCalls=[];const watched=request=>{if(request.url().includes('/api/import-ai/'))aiCalls.push(request.url());};page.on('request',watched);
     const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
-      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')]:c.drawString(60,y,t)\nc.showPage();c.setFont('Helvetica',12)\nfor y,t in [(750,'Ch 8.'),(728,'1. rd: (3X, V) 2 times (= 10 sts)'),(706,'2. rd: 10X (= 10 sts)'),(684,'3. rd: in every stitch of the round before 2X (= 20 sts)')]:c.drawString(60,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')]:c.drawString(60,y,t)\nc.showPage();c.setFont('Helvetica',12)\nfor y,t in [(750,'Ch 8.'),(728,'1. rd: (3X, V) 2 times (= 10 sts)'),(706,'2. rd: 10X (= 10 sts)'),(684,'3. rd: in every stitch of the round before 2X (= 20 sts)'),(662,'4. - 6. rd: 20X (= 20 sts)'),(640,'7. sr: 20X, turn'),(618,'8. rd*: 20X')]:c.drawString(60,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
     const upload=await page.request.post(target+'/api/recipes',{headers:await token(page.context()),multipart:{title:'Source legend study',files:{name:'legend.pdf',mimeType:'application/pdf',buffer:pdf}}});
     assert(upload.ok(),await upload.text());facts.sourceRecipe=(await upload.json()).id;
     await api(page,'POST',`/api/recipes/${facts.sourceRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
@@ -183,7 +183,7 @@ async function before(browser) {
       await page.setViewportSize({width:320,height:844});await page.reload();const dialog=await openSource();
       for(const [field,value] of Object.entries({left:'5',top:'5',right:'65',bottom:'25'}))await dialog.locator(`[name=ai-image-0-${field}]`).fill(value);
       await dialog.locator('[name=ai-image-0-bottom]').press('Enter');await dialog.locator('[data-source-reading]').first().waitFor();
-      assert.equal(await dialog.locator('[data-source-reading]').count(),3);
+      assert.equal(await dialog.locator('[data-source-reading]').count(),4);
       assert(!(await dialog.innerText()).includes('sourceReadings'));
       assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
       assert.equal(database('SELECT version FROM native_drafts WHERE id=?',facts.sourceDraft)[0][0],1);
@@ -198,7 +198,11 @@ async function before(browser) {
     await dialog.locator('footer button[type=submit]').click();await page.locator('[data-source-readings]').waitFor({state:'detached'});
     const saved=await api(page,'GET',`/api/native-drafts/${facts.sourceDraft}/document`);
     assert.equal(saved.version,2);assert.deepEqual(saved.document.source,original.document.source);assert.equal(saved.draft.approved_revision_id,null);
-    assert.deepEqual(saved.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').map(n=>n.computed),[[10],[10],[20]]);
+    assert.deepEqual(saved.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').map(n=>n.computed),[[10],[10],[20],[20]]);
+    const range=saved.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').at(-1);
+    assert.deepEqual([range.from,range.to],[4,6]);
+    const unread=saved.document.sections.flatMap(s=>s.items).filter(n=>n.type==='prose'&&n.status==='unresolved');
+    assert(unread.some(n=>n.text.includes('7. sr:')));assert(unread.some(n=>n.text.includes('8. rd*:')));
     assert.equal(database('SELECT COUNT(*) FROM ai_import_attempts')[0][0],0);assert.equal(aiCalls.length,0);
     page.off('request',watched);await form().locator('header button').click();await page.setViewportSize({width:1280,height:860});
   });
@@ -247,7 +251,9 @@ async function same(browser) {
     assert.equal((await api(page, 'GET', `/api/recipes/${facts.old}/native-import`)).run, null, 'older patterns were not silently enrolled');
     const source = await api(page, 'GET', `/api/native-drafts/${facts.sourceDraft}/document`);
     assert.equal(source.version, 2); assert.equal(source.draft.approved_revision_id, null);
-    assert.deepEqual(source.document.sections.flatMap(s => s.items).filter(n => n.type === 'row').map(n => n.computed), [[10], [10], [20]]);
+    const sourceRows=source.document.sections.flatMap(s => s.items).filter(n => n.type === 'row');
+    assert.deepEqual(sourceRows.map(n => n.computed), [[10], [10], [20], [20]]);
+    assert.deepEqual([sourceRows.at(-1).from,sourceRows.at(-1).to],[4,6]);
     const old = await page.request.get(target + `/api/recipes/${facts.old}/revisions/${facts.classicRevision}/native`);
     assert(old.ok()); assert.equal(crypto.createHash('sha256').update(await old.body()).digest('hex'), facts.classicSha);
     await pattern(page, facts.recipe); await page.locator('[data-native-result] .native-step').waitFor();

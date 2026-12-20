@@ -112,7 +112,7 @@ class Native(Household):
         self.assertEqual(saved['blocking'],0,self.document(draft['id'])['document']['diagnostics'])
         return recipe,revision['id'],extraction_id,saved
 
-    def legend_draft(self,fragments=False):
+    def legend_draft(self,fragments=False,sequence=False):
         from reportlab.pdfgen import canvas
         pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1);page.setFont('Helvetica',12)
         for y,text in ((750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')):page.drawString(60,y,text)
@@ -120,6 +120,7 @@ class Native(Household):
         lines=['Ch 8.','1. rd: (3X, V) 2 times (= 10 sts)','2. rd: 10X (= 10 sts)',
                '3. rd: in every stitch of the round before 2X (= 20 sts)']
         if fragments:lines.append('Row 4: sc 2, 1X, 2X, sc 15 (20 sts)')
+        if sequence:lines+=['4. - 6. rd: 20X (= 20 sts)','7. sr: 20X, turn','8. rd*: 20X']
         for i,text in enumerate(lines):page.drawString(60,750-i*22,text)
         page.showPage();page.save()
         recipe=self.pattern(('legend.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
@@ -142,12 +143,12 @@ class Native(Household):
     def test_source_legend_readings_need_no_ai_or_live_extraction_and_save_only_chosen_work(self):
         from app.core import features
         self.assertFalse(features.ai_enabled())
-        _recipe,extraction_id,draft=self.legend_draft()
+        _recipe,extraction_id,draft=self.legend_draft(sequence=True)
         self.ok(self.ana.post('/api/extractions/'+extraction_id+'/delete',json={'operation_id':new_id()}))
         before=self.document(draft['id'])
         preview=self.ok(self.source_preview(draft))
         self.assertEqual(preview['document_sha256'],before['document_sha256'])
-        self.assertEqual(len(preview['readings']),3)
+        self.assertEqual(len(preview['readings']),4)
         self.assertEqual(self.document(draft['id'])['document_sha256'],before['document_sha256'])
         with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_attempts').fetchone()[0],0)
@@ -159,7 +160,12 @@ class Native(Household):
         after=self.document(draft['id']);self.assertEqual(after['document']['source'],before['document']['source'])
         self.assertIsNone(after['draft']['approved_revision_id'])
         rows=[node for section in after['document']['sections'] for node in section['items'] if node['type']=='row']
-        self.assertEqual([node['computed'] for node in rows],[[10],[10],[20]])
+        self.assertEqual([node['computed'] for node in rows],[[10],[10],[20],[20]])
+        self.assertEqual((rows[-1]['from'],rows[-1]['to']),(4,6))
+        unresolved=[node['text'] for section in after['document']['sections'] for node in section['items']
+                    if node['type']=='prose' and node['status']=='unresolved']
+        self.assertTrue(any('7. sr:' in text for text in unresolved))
+        self.assertTrue(any('8. rd*:' in text for text in unresolved))
         self.refused(self.source_preview(draft),409,'stale_draft')
 
     def test_source_readings_preserve_manual_wording_and_merge_two_distinct_fragments(self):
