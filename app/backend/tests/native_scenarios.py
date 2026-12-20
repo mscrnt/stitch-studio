@@ -116,13 +116,17 @@ class Native(Household):
         from reportlab.pdfgen import canvas
         pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1);page.setFont('Helvetica',12)
         for y,text in ((750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')):page.drawString(60,y,text)
+        if work:
+            page.drawString(60,684,'+ decrease (Skip a stitch,')
+            page.drawString(60,662,'pull the yarn through both loops.)')
         page.showPage();page.setFont('Helvetica',12)
         lines=['Ch 8.','1. rd: (3X, V) 2 times (= 10 sts)','2. rd: 10X (= 10 sts)',
                '3. rd: in every stitch of the round before 2X (= 20 sts)']
         if fragments:lines.append('Row 4: sc 2, 1X, 2X, sc 15 (20 sts)')
         if sequence:lines+=['4. - 6. rd: 20X (= 20 sts)','7. sr: 20X, turn','8. rd*: 20X']
         if work:lines+=['4. rd: 4X \u00b7 (continue into the stitches below) 2X (= 10 sts)',
-                         '5. rd: 3X \u00b7 (continue into the stitches above) 3X (= 6 sts)']
+                         '5. rd: 3X \u00b7 (continue into the stitches above) 3X (= 6 sts)',
+                         '6. rd: 2X \u00b7 + \u00b7 2X (= 5 sts)','7. rd: 3X \u00b7 + \u00b7 3X (= 7 sts)']
         for i,text in enumerate(lines):page.drawString(60,750-i*22,text)
         page.showPage();page.save()
         recipe=self.pattern(('legend.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
@@ -203,22 +207,26 @@ class Native(Household):
         draft=self.ok(self.save(draft,review));before=self.document(draft['id'])
         old=self.ok(self.source_preview(draft));self.assertEqual(len(old['readings']),3)
         self.refused(self.source_preview(draft,include_work=1),400,'invalid_request')
-        preview=self.ok(self.source_preview(draft,include_work=True));self.assertEqual(len(preview['readings']),5)
+        preview=self.ok(self.source_preview(draft,include_work=True));self.assertEqual(len(preview['readings']),7)
         self.assertEqual(self.document(draft['id']),before,'preview is read-only')
-        work=[r for r in preview['readings'] if r.get('unchecked')];self.assertEqual(len(work),2)
+        work=[r for r in preview['readings'] if r.get('unchecked')];self.assertEqual(len(work),4)
         selected=next(r for r in work if r['text'].startswith('Round 4:'))
         self.assertEqual(selected['text'],'Round 4: 4 sc, (continue into the stitches below) 2 sc (10 sts)')
         self.assertTrue(selected['classifications']);self.assertTrue(all(c['as']=='work' and c['id'].startswith('source-work-') for c in selected['classifications']))
+        special=next(r for r in work if r['text'].startswith('Round 6:'))
+        self.assertEqual(special['text'],'Round 6: 2 sc, decrease (Skip a stitch, pull the yarn through both loops.), 2 sc (5 sts)')
         structured=next(r for r in preview['readings'] if r['text'].startswith('Round 2:'))
-        review=before['document']['review'];review['corrections']+=[selected['correction'],structured['correction']]
-        review['classifications']+=selected['classifications']
+        review=before['document']['review'];review['corrections']+=[selected['correction'],structured['correction'],special['correction']]
+        review['classifications']+=selected['classifications']+special['classifications']
         op=new_id();self.ok(self.save(draft,review,op));self.ok(self.save(draft,review,op))
         after=self.document(draft['id']);self.assertEqual(after['document']['source'],before['document']['source'])
         self.assertEqual(after['document']['figures'],before['document']['figures']);self.assertIsNone(after['draft']['approved_revision_id'])
         rows=[n for s in after['document']['sections'] for n in s['items'] if n['type']=='row']
-        self.assertEqual([(n['from'],n['computed']) for n in rows],[(2,[10]),(4,[None])])
-        self.assertTrue(any(n['type']=='work' and 'below' in n['text'] for n in rows[-1]['clauses']))
+        self.assertEqual([(n['from'],n['computed']) for n in rows],[(2,[10]),(4,[None]),(6,[None])])
+        self.assertTrue(any(n['type']=='work' and 'below' in n['text'] for n in rows[1]['clauses']))
+        self.assertTrue(any(n['type']=='work' and 'pull the yarn through both loops' in n['text'] for n in rows[-1]['clauses']))
         self.assertTrue(any(n['type']=='prose' and '5. rd:' in n['text'] for s in after['document']['sections'] for n in s['items']))
+        self.assertTrue(any(n['type']=='prose' and '7. rd:' in n['text'] for s in after['document']['sections'] for n in s['items']))
         with database() as conn:self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_attempts').fetchone()[0],0)
 
     def test_source_preview_checks_owner_current_version_and_membership_after_reading(self):

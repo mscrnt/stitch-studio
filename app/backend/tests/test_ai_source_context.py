@@ -274,6 +274,49 @@ class SourceSlots(unittest.TestCase):
 
 class SourceOperations(_SourcePayload):
 
+    def test_single_mark_special_work_keeps_the_whole_method_and_never_invents_decrease_math(self):
+        import hashlib
+        from app.native import document,source_readings
+        import native_fixtures as nf
+        def sha(text):return hashlib.sha256(text.encode()).hexdigest()
+        source='3. rd: 2X \u00b7 \uf0b4 \u00b7 2X (= 5 sts)'
+        legend=('rd round','X single crochet','\uf0b4 decrease (Skip a stitch,','pull the yarn through both loops.)')
+        value=self.payload(source,legend);manifest=nf.manifest_of(source);info=nf.info_of(manifest)
+        before=document.derive(manifest,info,document.empty_review('crochet','en','us',profile='community-en/12'))
+        self.assertEqual(source_readings.corrections(before,value['input']['units'],value)[0],[])
+        found,_=source_readings.corrections(before,value['input']['units'],value,include_work=True,manifest=manifest,info=info)
+        reading,=found
+        self.assertEqual(reading['text'],'Round 3: 2 sc, decrease (Skip a stitch, pull the yarn through both loops.), 2 sc (5 sts)')
+        self.assertTrue(reading['unchecked']);self.assertTrue(reading['classifications'])
+        self.assertTrue(any('t3+t4' in e for e in reading['evidence']))
+        review=copy.deepcopy(before['review']);review['corrections']=[reading['correction']];review['classifications']=reading['classifications']
+        after=document.derive(manifest,info,review);document.validate(after,manifest,info)
+        row,=[n for s in after['sections'] for n in s['items'] if n['type']=='row']
+        self.assertEqual(row['computed'],[None]);self.assertEqual(after['source'],before['source'])
+        self.assertTrue(any(n['type']=='work' and 'Skip a stitch' in n['text'] for n in row['clauses']))
+        self.assertNotIn('sc2tog',reading['text'])
+        for change in ('partial','unclosed','conflict','incomplete_conflict','shifted','gap','multiplicity'):
+            bad=copy.deepcopy(value)
+            for record in bad['images']:
+                lines=record['context']['lines']
+                if change=='partial':lines[-1]['partial']=True
+                elif change=='unclosed':
+                    lines[-1]['text']=lines[-1]['text'].replace(')','');lines[-1]['sha256']=sha(lines[-1]['text'])
+                elif change=='conflict':
+                    extra=copy.deepcopy(lines[2]);extra.update(id='t5',text='\uf0b4 decrease (Make a chain with the hook.)',box=[.1,.85,.9,.95]);extra['sha256']=sha(extra['text']);lines.append(extra)
+                elif change=='incomplete_conflict':
+                    extra=copy.deepcopy(lines[2]);extra.update(id='t5',text='\uf0b4 decrease (Skip two stitches,',box=[.1,.85,.9,.95]);extra['sha256']=sha(extra['text']);lines.append(extra)
+                elif change=='shifted':lines[-1]['box']=[.4,.64,.9,.74]
+                elif change=='gap':lines[-1]['box']=[.1,.85,.9,.95]
+            bad['input']['source_images']=images.describe(bad['images'])
+            if change=='multiplicity':
+                from app.ai_import import proposals
+                changed=source.replace('\uf0b4','2\uf0b4');m=nf.manifest_of(changed);i=nf.info_of(m)
+                d=document.derive(m,i,before['review']);bad['input']['units']=proposals.units(d['source']['regions'],craft='crochet',profile='community-en/12')
+            else:m,i,d=manifest,info,before
+            with self.subTest(change=change):
+                self.assertEqual(source_readings.corrections(d,bad['input']['units'],bad,include_work=True,manifest=m,info=i)[0],[])
+
     def test_source_only_ranges_keep_both_boundaries_operands_and_wrong_printed_totals(self):
         from app.native import document,source_readings
         import native_fixtures as nf

@@ -1,19 +1,20 @@
 """Source-only custom work; reuse pinned source builders, never model choices."""
 from copy import deepcopy
 
-from app.ai_import import grounded_plan,native_tools,operator_slots,sequence_plan,source_definitions
-from app.native import document,figures,interpreted
+from app.ai_import import grounded_plan,native_tools,operator_slots,sequence_plan
+from app.native import document,figures,interpreted,source_techniques
 
 
 def context(payload):
     return {'aliases':sequence_plan._aliases(payload),'ordinary':grounded_plan.aliases(payload),
-            'definitions':source_definitions.bindings(payload)}
+            'definitions':source_techniques.bindings(payload)}
 
 
 def construct(unit,payload,legend,context):
     restricted,frame=sequence_plan._frame(unit,payload,context['aliases'])
     if not restricted:frame=grounded_plan.frame(unit,payload,context['ordinary'])
     template=operator_slots.template(unit,payload,frame,legend,context['definitions'],[])
+    if not template:template=source_techniques.template(unit,payload,frame,legend,context['definitions'])
     if not template:return None
     text=operator_slots.construct(template,{},[])
     if not text:return None

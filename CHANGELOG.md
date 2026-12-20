@@ -1,5 +1,9 @@
 # Changelog
 
+Source-legend readings can now keep a supported special stitch's complete
+multi-line definition in the native instructions. Choose the whole definition
+and check the preview; its stitch count stays marked as unchecked.
+
 **Read a source legend** can now keep supported source conditions and custom
 work in native instructions without an AI request. Check the suggested wording
 before choosing it; these parts show that their stitch counts are unchecked.
