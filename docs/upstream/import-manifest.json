@@ -618,7 +618,7 @@
    "blob": "79103b87760e9a1c399ba6f49b32258b825d131d",
    "destination": "app/backend/requirements.lock",
    "source_sha256": "90e4598768a7e27c8d045174d09439cb381b73764b8ebadb30896dd61bd0902b",
-   "local_sha256": "7589ef299c05ba84cedab86aa832a5769ecdda2658dcb5fe5d32b4cf8a99ce44",
+   "local_sha256": "780c8659e070e6f8cfd6d58e01eea44f8caf1d1643d26e0aae52be60131ddc8a",
    "status": "modified"
   },
   {
@@ -738,7 +738,7 @@
    "blob": "1ea5dcf79d53190c72d4626a28ebc2f7d5c0e427",
    "destination": "app/frontend/package-lock.json",
    "source_sha256": "a61b247dba7f7135a60b3829b7d54ed67b40ed6ab3d4dd716e0234752bd4802f",
-   "local_sha256": "9028ed7c6cee3908a4df3fd7c72abbf15177903b5a1c3c75336dae176941fa78",
+   "local_sha256": "b652c6289b540a1cf5c73f012420aa660aeb925513d5205f6264331f70d44b73",
    "status": "modified"
   },
   {
@@ -746,7 +746,7 @@
    "blob": "a84157eea226ce448ebf2cfd77933caaea885e90",
    "destination": "app/frontend/package.json",
    "source_sha256": "5f11629ef67300c8f7cf2f752aef2525b88a6b7f59141c808eb104cb7964ee52",
-   "local_sha256": "da923924e73aaf42b95864cec6b040344002309456126d7e3a3f1e098e0af2f6",
+   "local_sha256": "7d2d29b6fccf2ba3233d2af45a0738207c6b9dd5739024b33261edfc4fdb1ac3",
    "status": "modified"
   },
   {

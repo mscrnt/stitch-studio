@@ -5,6 +5,9 @@
 The first release is being checked locally. Publication, production installation
 and the owner’s device walkthrough are still pending.
 
+Release preparation includes maintenance fixes for the build tools and the
+HTML selector library used when reading web pages.
+
 - Keep your own pattern library, stash, tools, shopping list and projects.
   Share selected things on purpose; opt in to profiles and the photo timeline.
 - Bring in PDF, picture, text, Markdown and supported web-page patterns. Make
