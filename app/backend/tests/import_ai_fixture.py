@@ -23,7 +23,15 @@ class Provider(BaseHTTPRequestHandler):
             self.seen[-1]['image_hashes']=[hashlib.sha256(base64.b64decode(p,validate=True)).hexdigest() for p in encoded]
             supplied=json.loads(text)
         else:supplied=json.loads(content)
-        if body['model']=='structured':
+        if supplied.get('source_images'):
+            self.seen[-1]['context_hashes']=[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
+                if 'context' in r else None for r in supplied['source_images']]
+        grounded=supplied.get('library',{}).get('schema')=='stitch-import-library/10'
+        if grounded and 'response_format' in body:
+            expected=body['response_format']['json_schema']['schema']['properties']['entries']
+            assert expected['required']==[u['target'] for u in supplied['units']]
+            assert set(expected['properties'])==set(expected['required'])
+        elif body['model']=='structured':
             expected=body['response_format']['json_schema']['schema']['properties']['entries']['items']['anyOf']
             assert [(v['properties']['target']['enum'][0],v['properties']['target_sha256']['enum'][0]) for v in expected]==[(u['target'],u['target_sha256']) for u in supplied['units']]
         entries=[{'target':u['target'],'target_sha256':u['target_sha256'],'action':'rewrite',
@@ -37,6 +45,16 @@ class Provider(BaseHTTPRequestHandler):
         if body['model']=='joins':
             entries=[{**entry,'text':'join with slst in top of beginning 2 ch'} for entry in entries if entry['text'].startswith('Close this round')]
         proposal=json.dumps({'schema':'stitch-ai-proposal','version':supplied.get('proposal_version',1),'entries':entries})
+        if grounded:
+            selected={}
+            for unit in supplied['units']:
+                framed=supplied['library']['source_frames'][unit['target']]
+                text=unit['text'].replace('Knit four stitches','k4')
+                if framed:
+                    text='5 sc in third ch from hook' if body['model']=='source-frame' else 'k4'
+                selected[unit['target']]={'operation':'body' if framed else 'rewrite','text':text,
+                    'explanation':'Keep the working instruction; source framing is retained by the app.','uncertainty':None}
+            proposal=json.dumps({'format':'stitch-native-plan/10','entries':selected})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],
                     'usage':{'input_tokens':20,'output_tokens':6}}
@@ -47,7 +65,12 @@ class Provider(BaseHTTPRequestHandler):
         else:
             answer={'choices':[{'finish_reason':'stop','message':{'role':'assistant','content':proposal}}],
                     'usage':{'prompt_tokens':20,'completion_tokens':6}}
-        if body['model']=='native-tools':
+        if body['model']=='native-tools' and grounded:
+            tool,=body['tools'];assert tool['function']['strict'] is True
+            assert body['tool_choice']['function']['name']=='plan_native_import'
+            answer['choices']=[{'finish_reason':'tool_calls','message':{'content':None,'tool_calls':[{'type':'function',
+                'function':{'name':'plan_native_import','arguments':proposal}}]}}]
+        if body['model']=='native-tools' and not grounded:
             tool,=body['tools'];assert tool['function']['strict'] is True
             assert body['tool_choice']['function']['name']=='plan_native_import'
             assert body['chat_template_kwargs']=={'enable_thinking':False}

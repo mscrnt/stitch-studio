@@ -69,9 +69,13 @@ def validate(records):
         raise Invalid('ai_image_choices')
     pixels, total = 0, 0
     for record in records:
-        if (set(record) != {'page', 'crop', 'source_sha256', 'image'}
+        if (set(record) not in ({'page', 'crop', 'source_sha256', 'image'},{'page', 'crop', 'source_sha256', 'image','context'})
                 or not isinstance(record['source_sha256'], str) or not _SHA.fullmatch(record['source_sha256'])):
             raise Invalid('ai_image_choices')
+        if 'context' in record:
+            from app.ai_import import source_context
+            try:source_context.validate(record['context'])
+            except source_context.Invalid:raise Invalid('ai_image_choices') from None
         try:
             figures.checked_png(record['image'])
         except (ValueError, TypeError, KeyError, document.Invalid):
@@ -89,7 +93,8 @@ def validate(records):
 
 def describe(records):
     return [{'page': r['page'], 'crop': r['crop'], 'source_sha256': r['source_sha256'],
-             **{key: r['image'][key] for key in ('sha256', 'size', 'width', 'height')}} for r in records]
+             **{key: r['image'][key] for key in ('sha256', 'size', 'width', 'height')},
+             **({'context':r['context']} if 'context' in r else {})} for r in records]
 
 
 def for_payload(payload):
@@ -139,6 +144,9 @@ def main(task, say):
             image = detect.render(path, view['page'], dpi, box, lambda: False, deadline)
             record = {'page': view['page'], 'crop': view['crop'], 'source_sha256': source['sha256'],
                       'image': figures.png_record(detect.png(image))}
+            if task.get('with_context'):
+                from app.ai_import import source_context
+                record['context']=source_context.read(path,view['page'],frame,view['crop'],deadline)
             records.append(record)
         validate(records)
         data = json.dumps(records, separators=(',', ':')).encode()

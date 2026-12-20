@@ -66,6 +66,14 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
           <img src={`data:image/png;base64,${view.image.base64}`} alt={fill(t('importAiImageNumber'),{n:i+1})}/>
           <figcaption>{fill(t('readerSourcePage'),{n:view.page})}</figcaption>
           <a className="project-button" href={`data:image/png;base64,${view.image.base64}`} download={`source-page-${view.page}-${i+1}.png`}>{t('download')}</a>
+          {view.context&&<details className="import-ai-image-text" data-ai-image-text>
+            <summary>{t('importAiImageText')}</summary>
+            {view.context.status==='text'?<>
+              <p>{t('importAiImageTextHint')}</p>
+              <ul>{view.context.lines.map(line=><li key={line.id}>{line.text}</li>)}</ul>
+            </>:<p>{t(view.context.status==='no_text'?'importAiImageNoText':'importAiImageTextUnavailable')}</p>}
+            {view.context.truncated&&<p>{t('importAiImageTextTruncated')}</p>}
+          </details>}
         </figure>)}
       </div>}
       {value.source.needs_ocr_pages>0&&<p>{t('importAiOcrMissing')}</p>}

@@ -304,6 +304,12 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const preview={...JSON.parse(saved[0]),images:JSON.parse(saved[1])};
     assert.equal(preview.input.scope.text_only,false);assert.deepEqual(preview.images[0].crop,[.05,.05,.65,.25]);
     assert.equal(await form.locator('[data-ai-request-images] img').getAttribute('src'),'data:image/png;base64,'+preview.images[0].image.base64);
+    assert.equal(preview.input.library.schema,'stitch-import-library/10');
+    assert.equal(preview.images[0].context.status,'text');
+    const textEvidence=form.locator('[data-ai-image-text]');
+    await textEvidence.locator('summary').click();
+    assert.deepEqual(await textEvidence.locator('li').allTextContents(),preview.images[0].context.lines.map(line=>line.text));
+    assert((await textEvidence.innerText()).includes('Knit four stitches'));
     await admin.setViewportSize({width:320,height:844});assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
     await admin.screenshot({path:path.join(output,'source-image-consent-320.png')});
     assert(await form.getByRole('button',{name:'Send this request',exact:true}).isDisabled());

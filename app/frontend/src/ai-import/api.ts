@@ -40,7 +40,9 @@ export const recordCost=(item:Attempt,amount:string,operation_id:string)=>reques
 
 export interface Passages {first:number;last:number;total:number}
 export interface ImageView {page:number;crop:[number,number,number,number]}
-export interface SourceImage extends ImageView {source_sha256:string;image:{sha256:string;size:number;width:number;height:number;base64:string}}
+export interface ImageText {schema:'stitch-image-text/1';status:'text'|'no_text'|'unaligned'|'unavailable';frame:{width:number;height:number;rotate:number};
+  lines:{id:string;text:string;box:[number,number,number,number];partial:boolean;sha256:string}[];truncated:boolean}
+export interface SourceImage extends ImageView {source_sha256:string;image:{sha256:string;size:number;width:number;height:number;base64:string};context?:ImageText}
 export interface ConsentPreview {
   id:string;consent_sha256:string;expires_at:string;funding:'personal'|'server';quoted_cost:string|null;stale:boolean;execution_ready:boolean;attempt:Attempt|null;
   source:{recipe_id:string;extraction_id:string;revision:number;filename:string;pages:number[];total_pages:number;needs_ocr_pages:number;passages:Passages;omitted_page_furniture:number};

@@ -50,6 +50,23 @@ were kept unchanged. This is a failed model trial, not an improvement over the
 earlier four valid rows. It motivates stronger legend/source grounding and
 host-built source labels/totals; no further call was made just to try again.
 
+Positioned-source follow-up: new image requests include bounded text-layer
+lines with positions inside the chosen crop. A selected legend can explicitly
+define a row abbreviation; the app retains the source row label and printed
+total while the model proposes only the working body. Invented checks preserve
+a deliberately wrong printed total and report its count mismatch. CropBox and
+rotation alignment are checked against rendered ink.
+
+One local Qwen4 trial on the same Gecko crops (thinking off, 45.41 s, 15,735
+input / 671 output tokens) correctly retains the first round's second-chain
+destination and uses generic increases in rounds 5 and 6. A retained-response
+replay after stricter operand checks leaves those three suggestions available.
+It keeps rounds 2, 3 and 4 unchanged: the model changed a stitch destination to
+a chain, dropped a repeated quantity, and replaced a fixed quantity with
+"each stitch", respectively. The source is identical and nothing is approved.
+Source totals and calculated counts alone do not prove instruction fidelity.
+This remains partial conversion, not complete Gecko acceptance.
+
 Local image-input coverage now includes two ordered, invented screenshot pages
 through real CPU OCR, native rows and counts, review/approval, project reading,
 sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF

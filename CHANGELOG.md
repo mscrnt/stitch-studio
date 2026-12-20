@@ -1,5 +1,13 @@
 # Changelog
 
+AI image requests now include positioned words from the selected PDF area when
+its text layer is available. You can read those words in the request preview.
+For clearly identified rows and rounds, the app keeps the source label and
+printed stitch total while AI suggests the working wording. Incorrect printed
+counts stay visible for review, and lost working quantities or changed
+stitch/chain destinations are checked separately. Whole-pattern import quality
+is still being tested.
+
 Native crochet imports now keep several stitches in one starting chain or in
 each stitch, including quantities for different sizes and corrected wording in
 the reader. Earlier saved patterns keep their original interpretation.

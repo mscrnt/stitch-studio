@@ -226,6 +226,12 @@ class Protocol(unittest.TestCase):
                 else:self.assertEqual(body['max_tokens'],512)
                 self.assertEqual(headers.get('x-api-key') if name=='anthropic' else headers.get('Authorization'),'invented-key' if name=='anthropic' else 'Bearer invented-key')
                 pictured=image_payload()
+                from app.ai_import import images,source_context
+                pictured['images'][1]['context']=source_context.project(
+                    b'<html xmlns="http://www.w3.org/1999/xhtml"><page width="100" height="100"><line>'
+                    b'<word xMin="10" yMin="10" xMax="60" yMax="20">rd round</word></line></page></html>',
+                    {'width':100,'height':100,'rotate':0},[0,0,1,1])
+                pictured['input']['source_images']=images.describe(pictured['images'])
                 _,_,wire=providers.request({'provider':name,'base_url':'https://example.test/v1','model':'invented-vision','output_limit':512},pictured,None)
                 if name=='openai':
                     parts=wire['input'][0]['content'];text=parts[0]['text'];sent=[p['image_url'].split(',',1)[1] for p in parts[1:]]

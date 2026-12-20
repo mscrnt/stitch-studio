@@ -2,13 +2,14 @@
 
 New native drafts can keep several stitches in one starting chain and several
 stitches in each stitch, including quantities for different sizes. Earlier
-drafts keep their saved interpretation. The model still needs to retain the
+drafts keep their saved interpretation. Suggestions still need to retain the
 destination, quantities and printed totals; unsupported wording stays for
 review. Nothing is replaced with a ring or an unrelated stitch operation.
 
 For integrations: parser profile 12 uses tool plan/library 8, or focused image
-plan/library 9, with JSON proposal version 6. Existing request contracts remain
-supported.
+plan/library 9, with JSON proposal version 6. New image requests with positioned
+text evidence use plan/library 10 and normalized proposal version 7. Existing
+request contracts remain supported.
 
 Import a PDF, text file or supported pattern page, then open **Native pattern**.
 The original stays available for comparison. AI assistance is optional; ordinary
@@ -76,6 +77,21 @@ including a legend on another page of the same file. The request preview shows
 the exact cropped images, text, destination and usage reservation before you
 agree to send them. Images include everything within the crop, even when page
 labels were left out of the extracted text. Choose a model that can read images.
+
+When the PDF has a text layer, the preview also lets you open **Words read from
+this area**. These are words inside your selected area, with positions that
+help the model match symbols to the right legend. Cut-off words are left out;
+the preview says when text is unavailable or shortened. This does not add OCR
+or send text from elsewhere on the page.
+
+For a clearly identified row or round, Stitch Studio keeps its source label
+and printed total while the model suggests the working wording. A row
+abbreviation needs an explicit definition in your selected legend. Shortened
+rows are not treated as full rounds. A printed count is kept even when it is
+wrong, so native review can show the mismatch. Checks also compare quantities
+in the working body separately from labels and totals. These checks catch some
+lost quantities and changed destinations; you still need to compare the
+suggestion with the source.
 
 Image requests use a focused instruction-reading plan: suggestions can rewrite
 working instructions or keep their original wording, without classifying unread

@@ -100,8 +100,8 @@ def reference(payload):
 
 def prepare(payload, version=1):
     if payload.get('images'):
-        from app.ai_import import vision_plan
-        return vision_plan.prepare(payload)
+        from app.ai_import import grounded_plan,vision_plan
+        return grounded_plan.prepare(payload) if grounded_plan.available(payload) else vision_plan.prepare(payload)
     if version == 8:
         from app.ai_import import placement_plan
         return placement_plan.prepare(payload)
@@ -127,6 +127,9 @@ def prepare(payload, version=1):
 
 
 def tool(payload):
+    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/10':
+        from app.ai_import import grounded_plan
+        return grounded_plan.tool(payload)
     if payload['input'].get('library',{}).get('schema') in ('stitch-import-library/7','stitch-import-library/9'):
         from app.ai_import import vision_plan
         return vision_plan.tool(payload)
@@ -257,6 +260,9 @@ def _arguments(raw):
 
 
 def proposal(raw, payload):
+    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/10':
+        from app.ai_import import grounded_plan
+        return grounded_plan.proposal(raw,payload)
     if payload['input'].get('library',{}).get('schema') in ('stitch-import-library/7','stitch-import-library/9'):
         from app.ai_import import vision_plan
         return vision_plan.proposal(raw,payload)

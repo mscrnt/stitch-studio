@@ -174,7 +174,10 @@ def main(task,say):
         else:
             text=output(task['config']['provider'],raw)
             if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
-            if task['payload']['input'].get('vision_mode') in ('source-images/1','source-images/2'):
+            if task['payload']['input'].get('vision_mode')=='source-images/3':
+                from app.ai_import import grounded_plan
+                result['proposal']=grounded_plan.normalize(json.loads(text),task['payload'])
+            elif task['payload']['input'].get('vision_mode') in ('source-images/1','source-images/2'):
                 from app.ai_import import vision_plan
                 result['proposal']=vision_plan.normalize(json.loads(text),task['payload'])
             else:

@@ -101,6 +101,9 @@ class Execution(Household):
                 self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         self.assertEqual(len(Provider.seen)-before_calls,1)
         self.assertEqual(Provider.seen[-1]['image_hashes'],expected)
+        import hashlib
+        self.assertEqual(Provider.seen[-1]['context_hashes'],[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
+            for r in shown['payload']['images']])
         self.assertEqual(result['attempt']['state'],'succeeded')
         self.assertEqual(result['attempt']['usage']['input_tokens'],20)
         self.refused(self.ana.get('/api/import-ai/consents/'+shown['id']),404,'ai_consent_gone')
@@ -114,6 +117,46 @@ class Execution(Household):
         row=next(n for s in after['document']['sections'] for n in s['items'] if n['type']=='row')
         self.assertEqual(row['computed'],[4])
         self.assertEqual(after['document']['source'],before['document']['source'])
+
+    def test_image_legend_frames_a_source_round_and_keeps_its_incorrect_printed_total(self):
+        import io
+        from reportlab.pdfgen import canvas
+        pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1)
+        page.setFont('Helvetica',12);page.drawString(60,750,'rd round')
+        page.drawString(60,150,'Ch 3.');page.showPage()
+        page.setFont('Helvetica',12)
+        page.drawString(60,750,'1. rd: 5 single crochets in third ch from hook (= 4 sts)')
+        page.showPage();page.save()
+        self.pattern_id=self.pattern(('source-frame.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
+        self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/revisions'))
+        source=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(f for f in source['files'] if f['kind']=='pdf')
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={
+            'operation_id':new_id(),'revision_id':source['id'],'asset_id':asset['asset_id']}))['id']
+        self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
+        connection=self.local('source-frame',response_mode='json_schema');before_calls=len(Provider.seen)
+        shown=self.ok(self.preview(connection,pages=[2],craft='crochet',image_views=[{'page':1,'crop':[.05,.05,.65,.25]},
+             {'page':2,'crop':[.05,.05,.65,.25]}])[0])
+        legend=' '.join(line['text'] for line in shown['payload']['images'][0]['context']['lines'])
+        self.assertIn('rd round',legend);self.assertNotIn('Ch 3',legend)
+        attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+        settled=self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))
+        self.assertEqual(settled['attempt']['state'],'succeeded',settled)
+        result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(
+            self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        self.assertEqual(len(Provider.seen)-before_calls,1)
+        entry,=result['result']['entries']
+        self.assertEqual(entry['text'],'Round 1: 5 sc in third ch from hook (4 sts)')
+        draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={'operation_id':new_id(),
+            'base_version':before['version'],'base_sha256':before['document_sha256'],'selected':[entry['target']],'confirm':True}))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(after['document']['source'],before['document']['source'])
+        self.assertIsNone(after['draft']['approved_revision_id'])
+        self.assertFalse(after['document']['summary']['approvable'])
+        row=next(n for s in after['document']['sections'] for n in s['items'] if n['type']=='row')
+        self.assertEqual((row['computed'],row['corrected_stated']),([5],{'n':4}))
+        self.assertIn('count_mismatch',[d['code'] for d in after['document']['diagnostics']])
 
     def test_two_unread_fragments_keep_manual_surroundings_across_choices_and_replay(self):
         source='Cast on 8 sts.\nRow 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'

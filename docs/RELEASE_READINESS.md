@@ -43,6 +43,14 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Image plan/library 10 adds positioned text from selected PDF crops and
+source-owned row labels and printed totals, using normalized proposal version
+7. CropBox/rotation fixtures check alignment against the rendered source.
+Working quantities are checked independently of labels/totals, and an explicit
+each-stitch destination cannot become each-chain. Strict validation and review
+still apply; the latest real-pattern trial remains a partial, unapproved
+conversion. Earlier request contracts and approved native documents stay valid.
+
 Native profile 12 adds explicit crochet multiplicity at a starting chain and
 in each stitch. Tool plan/library 8 and image plan/library 9 use that parser;
 JSON proposals are version 6. Earlier native profiles and consented tool plans

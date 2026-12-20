@@ -142,7 +142,7 @@ def output_schema(source,work_targets=None,reference_targets=None,heading_target
 
 
 def validate(value,source,allow_work=False,allow_reference=False,allow_heading=False,allow_roles=False):
-    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
+    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6,7) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
         raise Invalid()
     if not isinstance(value['entries'],list) or not 0<=len(value['entries'])<=MOST_ENTRIES:
         raise Invalid()
@@ -175,6 +175,9 @@ def validate(value,source,allow_work=False,allow_reference=False,allow_heading=F
 
 def for_payload(value,payload):
     """Validate a returned proposal against the exact consented request, including its versioned builders."""
+    if payload['input'].get('vision_mode')=='source-images/3':
+        from app.ai_import import grounded_plan
+        return grounded_plan.for_payload(value,payload)
     if payload['input'].get('vision_mode') in ('source-images/1','source-images/2'):
         from app.ai_import import vision_plan
         return vision_plan.for_payload(value,payload)
@@ -245,6 +248,10 @@ def for_payload(value,payload):
 
 
 def schema_for_payload(payload):
+    if payload['input'].get('vision_mode')=='source-images/3':
+        from app.ai_import import grounded_plan
+        grounded_plan.check(payload)
+        return grounded_plan.schema(payload)
     if payload['input'].get('vision_mode') in ('source-images/1','source-images/2'):
         from app.ai_import import vision_plan
         return vision_plan.json_schema(payload)

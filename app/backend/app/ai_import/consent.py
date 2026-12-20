@@ -82,7 +82,7 @@ def _view(conn,user,row,source,snapshot):
             'attempt':usage._row_view(conn,ledger._attempt(conn,user['id'],row['attempt_id']),own=True) if row['attempt_id'] else None}
 
 
-def _source_images(user, original, selected):
+def _source_images(user, original, selected, with_context=False):
     if not selected:
         return []
     if original['kind'] != 'pdf' or original['media_type'] != 'application/pdf':
@@ -101,7 +101,7 @@ def _source_images(user, original, selected):
     folder=None
     try:
         with extraction._CHECKS:
-            said,folder=extraction._child({'mode':'ai_images','seconds':images.SECONDS,'views':selected,
+            said,folder=extraction._child({'mode':'ai_images','seconds':images.SECONDS,'views':selected,'with_context':with_context,
                 'source':{'path':str(revisions.blob_path(original['source_sha256'])),
                           'sha256':original['source_sha256'],'size':original['source_size']}},stopped,images.SECONDS)
         if folder is None:
@@ -191,7 +191,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
              'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages,'omitted_page_furniture':omitted},'regions':regions,
              'units':units}}
     if image_views:
-        records=_source_images(user,dict(original),image_views)
+        records=_source_images(user,dict(original),image_views,with_context=profile==crochet_foundations.PROFILE)
         payload['images']=records
         payload['input']['source_images']=images.describe(records)
         payload['input']['scope']['text_only']=False
@@ -208,8 +208,8 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
             if image_views and cfg.get('response_mode')!='native_tools':
-                from app.ai_import import vision_plan
-                payload=vision_plan.prepare(payload,json_mode=True)
+                from app.ai_import import grounded_plan,vision_plan
+                payload=(grounded_plan if grounded_plan.available(payload) else vision_plan).prepare(payload,json_mode=True)
             elif profile==crochet_foundations.PROFILE and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import placement_plan
                 payload=placement_plan.prepare_json(payload)
