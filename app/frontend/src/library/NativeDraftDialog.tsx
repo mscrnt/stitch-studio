@@ -6,6 +6,7 @@ import { fill, formatDate, type Translate } from '../projects/text.ts';
 import NewProjectDialog from '../projects/NewProjectDialog.tsx';
 import NativeFigurePicker from './NativeFigurePicker.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
+import SourceReadingsDialog from './SourceReadingsDialog.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import { extractionOcrLanguage, type Extraction } from './extraction.ts';
@@ -168,6 +169,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const [previewing, setPreviewing] = useState(false);
   const [approved, setApproved] = useState<Approved | null>(null);
   const [starting, setStarting] = useState(false);
+  const [sourceTools,setSourceTools]=useState(false);
   const alive = useRef(true);
   const ops = useRef(new Map<string, string>());
   const opFor = (key: string) => ops.current.get(key) ?? ops.current.set(key, newId()).get(key)!;
@@ -317,7 +319,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const regions = doc.source.regions.filter(item => item.page === shownPage?.number);
   const decisions = review.corrections.length + review.classifications.length + review.pages.length+(review.figures?.length??0);
 
-  return (
+  return (<>
     <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} error={error} onClose={onClose}
       disabled={!dirty || !isOpen} why={!isOpen ? t(`nativeStatus_${draft.status}`) : t('nativeWhyNothing')} onSubmit={() => void save()}
       footer={<>
@@ -343,6 +345,10 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
         </div>
       )}
       {note && <p className="project-note" role="status">{note}</p>}
+      {isOpen&&draft.kind==='pdf'&&review.profile==='community-en/12'&&doc.settings.language==='en'&&<div>
+        <button type="button" className="project-button" data-native-source-tools disabled={dirty||busy} onClick={()=>setSourceTools(true)}>{t('sourceReadingsTitle')}</button>
+        {dirty&&<p className="project-hint">{t('sourceReadingsSaveFirst')}</p>}
+      </div>}
       {sizes.length > 1 && (
         <label className="project-field native-size">
           <span>{t('nativeSize')}</span>
@@ -398,7 +404,10 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       )}
       <NativeFigures figures={doc.figures??[]} t={t}/>
     </FormDialog>
-  );
+    {sourceTools&&<SourceReadingsDialog key={answer.document_sha256} base={answer}
+      onClose={()=>{setSourceTools(false);void load().catch(reason=>setError(say(reason,t)));}}
+      onSaved={()=>{setSourceTools(false);void load().catch(reason=>setError(say(reason,t)));}}/>}
+  </>);
 }
 
 function Problems({ items, doc, t, sizeName, onPick }: {

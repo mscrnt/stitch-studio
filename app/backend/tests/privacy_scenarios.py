@@ -237,6 +237,8 @@ class Privacy(Household):
             ("POST", "/api/native-drafts/{native_draft_id}/approve"): {"json": {"operation_id": new_id(), "version": 1, "document_sha256": "0" * 64,
                                                                                "source_revision_id": "x", "manifest_sha256": "0" * 64, "source_reviewed": True}},
             ("POST", "/api/native-drafts/{native_draft_id}/cancel"): {"json": {"operation_id": new_id()}},
+            ("POST", "/api/native-drafts/{native_draft_id}/source-readings"): {"json": {"base_version":1,"base_sha256":"0"*64,
+                "pages":[1],"image_views":[{"page":1,"crop":[0,0,1,1]}]}},
             ("POST", "/api/native-drafts/{native_draft_id}/delete"): {"json": {"operation_id": new_id()}},
             ("POST", f"{recipe}/chart-drafts"): {"json": {"operation_id": new_id(), "revision_id": self.has[name]["revision_id"], "asset_id": new_id(),
                                                           "selection": {"page": None, "region": [0, 0, 10, 10], "legend_region": None, "kind": "auto"}}},

@@ -70,6 +70,24 @@ not interpret stitch symbols, resolve unread text or confirm reading order.
 Use chart review for supported stitch charts. Website images must first be
 added as an appropriate source; they are not fetched automatically.
 
+### Read a source legend without AI
+
+For a new English PDF draft, **Read a source legend** in native review can help
+with instructions that use symbols or abbreviations. Choose up to four areas
+containing their definitions and the instruction pages to read, then **Preview
+readings**. Stitch Studio builds supported wording from the source quantities
+and the selected legend on your server. No AI connection or request is needed.
+
+Compare each reading with its original and choose the ones you want to use.
+**Use chosen readings** saves ordinary review decisions; approval is still a
+separate step. Save any edits before opening the tool. Compatible manual edits
+are kept, and conflicting decisions are left for you to review. The saved draft
+keeps its source even if its earlier extraction has been deleted.
+
+This tool currently needs a PDF text layer and clear English definitions.
+Conflicting, cut-off or unsupported meanings stay unresolved. It does not read
+every chart or finish a whole pattern automatically.
+
 ### Let AI see the source
 
 For a PDF or a saved reading copy of pictures, **Let AI see the source** adds

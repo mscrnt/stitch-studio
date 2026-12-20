@@ -1,7 +1,7 @@
 """Routes of written-pattern drafts. The id in an address is `native_draft_id`, which no older route uses."""
 from fastapi import APIRouter
 
-from app.native import service
+from app.native import service,source_routes
 
 router = APIRouter()
 
@@ -15,6 +15,7 @@ router.add_api_route("/api/native-drafts/{native_draft_id}/document", service.re
 router.add_api_route("/api/native-drafts/{native_draft_id}/download", service.download, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/pages/{number}/picture", service.picture, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/figures/pages/{number}/picture", service.figure_picture, methods=["GET"])
+router.add_api_route("/api/native-drafts/{native_draft_id}/source-readings", source_routes.preview, methods=["POST"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/save", service.save, methods=["POST"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/approve", service.approve, methods=["POST"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/cancel", service.cancel, methods=["POST"])

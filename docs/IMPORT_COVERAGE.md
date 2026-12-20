@@ -7,6 +7,18 @@ of general pattern support or final release acceptance.
 
 ## Owner examples checked on 2026-12-18
 
+Source-only follow-up (2026-12-20): native review now offers selected-legend
+readings without an AI feature flag, connection or provider call. Invented
+ordinary-member scenarios cover a deleted extraction, readonly previews,
+chosen correction save/replay, manual-edit preservation and stale/access
+checks. The import browser flow covers explicit choices, keyboard submission,
+six languages at phone width, recreation and managed restore. In a networkless
+disposable library, the whole Gecko source offers 28 readings; choosing just
+its checked first six rounds preserves counts 6, 12, 16, 16, 20 and 24, with
+identical originals and no approval. The other readings have not established
+whole-pattern acceptance. Shaping, shortened rows, custom stitches and source
+roles still need work.
+
 Source-layout follow-up on 2026-12-20: a new, separately pinned layout profile
 keeps unequal instruction/caption columns separate and groups visual label/value
 rows. On the retained Gecko PDF, its first six rounds now each contain their own

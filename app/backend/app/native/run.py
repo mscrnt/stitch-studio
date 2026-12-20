@@ -87,8 +87,8 @@ def parse(request: dict, say) -> None:
     _say_document(say, doc, data)
 
 
-def check(request: dict, say) -> None:
-    """A stored document: the recorded bytes, and exactly the valid document of its source and review."""
+def checked_document(request: dict) -> tuple[dict,bytes]:
+    """Recorded bytes, validated in full against this draft's retained source."""
     found = source(request)
     stored = request["document"]
     data = _read(stored["path"], stored["sha256"], stored["size"], document.MOST_DOCUMENT, "source_missing", "source_changed")
@@ -103,6 +103,12 @@ def check(request: dict, say) -> None:
         raise Failed("document_invalid")
     except document.Invalid as exc:
         raise Failed("document_invalid", exc.path)
+    return doc,data
+
+
+def check(request: dict, say) -> None:
+    """A stored document: exactly the valid document of its source and review."""
+    doc,data=checked_document(request)
     _say_document(say, doc, data)
 
 
@@ -146,7 +152,11 @@ def transfer_of(request: dict, say) -> None:
 
 def main(request: dict, say) -> int:
     try:
-        {"native_parse": parse, "native_transfer": transfer_of}.get(request["mode"], check)(request, say)
+        if request['mode']=='native_source_readings':
+            from app.native.source_readings import build
+            build(request,say)
+        else:
+            {"native_parse": parse, "native_transfer": transfer_of}.get(request["mode"], check)(request, say)
     except Failed as exc:
         say(failure=exc.code, **({"path": exc.path[:200]} if exc.path else {}))
     except MemoryError:

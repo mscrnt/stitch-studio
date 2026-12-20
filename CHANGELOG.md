@@ -1,5 +1,10 @@
 # Changelog
 
+Native PDF review now has **Read a source legend**. Preview supported readings
+from your source, choose the ones you checked, and save them into the native
+draft without an AI connection. Earlier edits and the original stay available;
+approval is still your separate choice.
+
 AI-assisted imports can now offer readings built directly from supported source
 legends, keeping quantities and repeated groups intact. They're labelled as
 built by Stitch Studio, separately from model wording, and stay available for

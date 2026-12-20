@@ -112,6 +112,113 @@ class Native(Household):
         self.assertEqual(saved['blocking'],0,self.document(draft['id'])['document']['diagnostics'])
         return recipe,revision['id'],extraction_id,saved
 
+    def legend_draft(self,fragments=False):
+        from reportlab.pdfgen import canvas
+        pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1);page.setFont('Helvetica',12)
+        for y,text in ((750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')):page.drawString(60,y,text)
+        page.showPage();page.setFont('Helvetica',12)
+        lines=['Ch 8.','1. rd: (3X, V) 2 times (= 10 sts)','2. rd: 10X (= 10 sts)',
+               '3. rd: in every stitch of the round before 2X (= 20 sts)']
+        if fragments:lines.append('Row 4: sc 2, 1X, 2X, sc 15 (20 sts)')
+        for i,text in enumerate(lines):page.drawString(60,750-i*22,text)
+        page.showPage();page.save()
+        recipe=self.pattern(('legend.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
+        source=self.ok(self.ana.get(f'/api/recipes/{recipe}/extraction-sources'))['revisions'][0]
+        asset=next(a for a in source['files'] if a['kind']=='pdf')
+        extraction_id=self.ok(self.ana.post(f'/api/recipes/{recipe}/extractions',json={'operation_id':new_id(),
+            'revision_id':source['id'],'asset_id':asset['asset_id']}))['id']
+        for _ in range(400):
+            if self.ok(self.ana.get('/api/extractions/'+extraction_id))['status']=='complete':break
+            time.sleep(.025)
+        else:self.fail('Invented source extraction did not finish')
+        draft=self.wait(self.ok(self.create(recipe,extraction_id,craft='crochet',terminology='us',profile='community-en/12'))['id'])
+        return recipe,extraction_id,draft
+
+    def source_preview(self,draft,client=None,**changes):
+        return (client or self.ana).post(f"/api/native-drafts/{draft['id']}/source-readings",json={
+            'base_version':draft['version'],'base_sha256':draft['document_sha256'],'pages':[2],
+            'image_views':[{'page':1,'crop':[.05,.05,.65,.25]}],**changes})
+
+    def test_source_legend_readings_need_no_ai_or_live_extraction_and_save_only_chosen_work(self):
+        from app.core import features
+        self.assertFalse(features.ai_enabled())
+        _recipe,extraction_id,draft=self.legend_draft()
+        self.ok(self.ana.post('/api/extractions/'+extraction_id+'/delete',json={'operation_id':new_id()}))
+        before=self.document(draft['id'])
+        preview=self.ok(self.source_preview(draft))
+        self.assertEqual(preview['document_sha256'],before['document_sha256'])
+        self.assertEqual(len(preview['readings']),3)
+        self.assertEqual(self.document(draft['id'])['document_sha256'],before['document_sha256'])
+        with database() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_attempts').fetchone()[0],0)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_connections').fetchone()[0],0)
+        review=before['document']['review'];review['corrections']+=[item['correction'] for item in preview['readings']]
+        operation=new_id();saved=self.ok(self.save(draft,review,operation))
+        repeated=self.ok(self.save(draft,review,operation))
+        self.assertEqual((saved['saved_version'],repeated['saved_version']),(2,2))
+        after=self.document(draft['id']);self.assertEqual(after['document']['source'],before['document']['source'])
+        self.assertIsNone(after['draft']['approved_revision_id'])
+        rows=[node for section in after['document']['sections'] for node in section['items'] if node['type']=='row']
+        self.assertEqual([node['computed'] for node in rows],[[10],[10],[20]])
+        self.refused(self.source_preview(draft),409,'stale_draft')
+
+    def test_source_readings_preserve_manual_wording_and_merge_two_distinct_fragments(self):
+        from app.ai_import import proposals
+        _recipe,_extraction,draft=self.legend_draft(fragments=True)
+        before=self.document(draft['id']);review=before['document']['review']
+        units=proposals.units(before['document']['source']['regions'],craft='crochet',profile='community-en/12')
+        whole=next(u for u in units if u['text'].startswith('2. rd:'))
+        part=next(u['fragment'] for u in units if 'fragment' in u and u['fragment']['statement_text'].startswith('Row 4:'))
+        mine={'id':'my-row-two','target':whole['target'],'target_sha256':whole['target_sha256'],
+              'text':'Round 2: sc in each st (10 sts)','reason':'Keep my own wording for this round.'}
+        review['corrections']=[mine,{'id':'my-row-start','target':part['statement_target'],'target_sha256':part['statement_sha256'],
+            'text':part['statement_text'].replace('sc 2','sc in next 2 sts',1),'reason':'My checked first two stitches.'}]
+        saved=self.ok(self.save(draft,review));base=self.document(draft['id'])
+        preview=self.ok(self.source_preview(saved))
+        self.assertEqual(preview['edited_kept'],1)
+        merged=next(r for r in preview['readings'] if r['correction']['target']==part['statement_target'])
+        self.assertIn('sc in next 2 sts',merged['text']);self.assertNotIn('X',merged['text'])
+        self.assertIn('My checked first two stitches.',merged['correction']['reason'])
+        selected={r['correction']['target']:r['correction'] for r in preview['readings']}
+        review=base['document']['review'];review['corrections']=[c for c in review['corrections'] if c['target'] not in selected]+list(selected.values())
+        self.ok(self.save(saved,review));after=self.document(draft['id'])
+        self.assertIn(mine,after['document']['review']['corrections'])
+        self.assertEqual(after['document']['source'],before['document']['source'])
+        rows=[n for s in after['document']['sections'] for n in s['items'] if n['type']=='row']
+        self.assertEqual([n['computed'] for n in rows],[[10],[10],[20],[20]])
+
+    def test_source_preview_checks_owner_current_version_and_membership_after_reading(self):
+        from app.native import source_routes
+        from fastapi.responses import Response
+        _recipe,_extraction,draft=self.legend_draft()
+        for client in (self.ben,self.admin):
+            self.refused(self.source_preview(draft,client),404,'native_draft_not_found')
+        self.assertIn(self.source_preview(draft,self.guest).status_code,(401,403))
+        self.refused(self.source_preview(draft,image_views=[{'page':1,'crop':[.5,.2,.2,.6]}]),400,'source_readings_choices')
+        self.refused(self.source_preview(draft,pages=[500]),400,'source_readings_choices')
+        original=source_routes.extraction._child;folders=[]
+        def changed(request,*args,**kwargs):
+            answer=original(request,*args,**kwargs)
+            if request['mode']=='native_source_readings':
+                self.assertIsNotNone(answer[1],answer[0])
+                folders.append(answer[1])
+                review=self.document(draft['id'])['document']['review'];review['settings']['terminology']='unknown'
+                self.ok(self.save(draft,review))
+            return answer
+        with mock.patch.object(source_routes.extraction,'_child',changed):
+            self.refused(self.source_preview(draft),409,'stale_draft')
+        self.assertEqual(len(folders),1)
+        self.assertTrue(all(not folder.exists() for folder in folders if folder))
+        def disabled(*args,**kwargs):
+            with database(write=True) as conn:conn.execute("UPDATE users SET disabled_at='2026-12-20' WHERE id=?",(self.ana_user['id'],))
+            return Response(b'invented picture',media_type='image/png')
+        try:
+            with mock.patch('app.charts.service._picture',side_effect=disabled):
+                response=self.ana.get(f"/api/native-drafts/{draft['id']}/figures/pages/1/picture")
+            self.assertEqual(response.status_code,403,response.text)
+        finally:
+            with database(write=True) as conn:conn.execute('UPDATE users SET disabled_at=NULL WHERE id=?',(self.ana_user['id'],))
+
     def test_source_schematic_is_cropped_checked_and_kept_inside_the_native_revision(self):
         from app.native import figures
         recipe,revision,extraction_id,draft=self.figure_draft()

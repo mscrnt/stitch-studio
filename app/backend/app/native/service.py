@@ -273,7 +273,12 @@ def figure_picture(native_draft_id: str, number: int, current_user: dict = Depen
             fail(404,'page_picture_unavailable','There is no picture of this page')
         asset={'sha256':row['file_sha256'],'size':row['file_size'],'media_type':row['media_type']}
     from app.charts.service import _picture
-    return _picture(asset,number)
+    answer=_picture(asset,number)
+    with database() as conn:
+        access.member_now(conn,current_user)
+        current=_draft(conn,current_user,native_draft_id)
+        if current['file_sha256']!=asset['sha256']:_unavailable()
+    return answer
 
 
 def cancel(native_draft_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):

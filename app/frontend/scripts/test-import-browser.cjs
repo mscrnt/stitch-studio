@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const {execFileSync}=require('node:child_process');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
@@ -100,7 +101,7 @@ async function before(browser) {
     assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);
     facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
     const native = await api(page, 'GET', `/api/native-drafts/${facts.run.draft_id}/document`);
-    assert.equal(native.document.review.profile, 'community-en/11');
+    assert.equal(native.document.review.profile, 'community-en/12');
     assert.equal(native.document.source.extractor_version, '1.3');
     const fifth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 5);
     assert.equal(fifth.clauses[0].stitch, 'dc'); assert.deepEqual(fifth.computed, [24]);
@@ -157,6 +158,50 @@ async function before(browser) {
     assert.equal(database('SELECT COUNT(*) FROM project_sessions WHERE recipe_id=?', facts.recipe)[0][0], 1);
     assert.equal(database('SELECT COUNT(*) FROM project_counter_events WHERE project_id=?', facts.project)[0][0], 0);
   });
+  await step('ordinary member reads a source legend without AI, then chooses native changes',async()=>{
+    const aiCalls=[];const watched=request=>{if(request.url().includes('/api/import-ai/'))aiCalls.push(request.url());};page.on('request',watched);
+    const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')]:c.drawString(60,y,t)\nc.showPage();c.setFont('Helvetica',12)\nfor y,t in [(750,'Ch 8.'),(728,'1. rd: (3X, V) 2 times (= 10 sts)'),(706,'2. rd: 10X (= 10 sts)'),(684,'3. rd: in every stitch of the round before 2X (= 20 sts)')]:c.drawString(60,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+    const upload=await page.request.post(target+'/api/recipes',{headers:await token(page.context()),multipart:{title:'Source legend study',files:{name:'legend.pdf',mimeType:'application/pdf',buffer:pdf}}});
+    assert(upload.ok(),await upload.text());facts.sourceRecipe=(await upload.json()).id;
+    await api(page,'POST',`/api/recipes/${facts.sourceRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const v=(await api(page,'GET',`/api/recipes/${facts.sourceRecipe}/native-import`)).run;return v?.state==='review'&&v;});
+    facts.sourceDraft=run.draft_id;const original=await api(page,'GET',`/api/native-drafts/${facts.sourceDraft}/document`);
+    assert.equal((await api(page,'GET','/api/auth/me')).is_admin,false);
+    assert.equal((await page.request.get(target+'/api/import-ai/settings')).status(),404);
+    const form=()=>page.locator('.project-dialog[role=dialog]:not([inert])').last();
+    const openSource=async()=>{
+      await pattern(page,facts.sourceRecipe);await page.locator('[data-review-import]').click();
+      await form().locator('[data-native-source-tools]').click();await form().locator('[data-ai-image-choice] img').waitFor();
+      return form();
+    };
+    await openSource();await page.keyboard.press('Escape');await page.locator('[data-source-readings]').waitFor({state:'detached'});
+    await poll(()=>page.evaluate(()=>document.activeElement?.hasAttribute('data-native-source-tools')));
+    await form().locator('header button').click();
+    for(const [index,language] of ['en','de','fr','es','hu','no'].entries()){
+      await api(page,'PUT','/api/auth/settings',{language,theme:index%2?'dark':'light',currency:'USD',colour_theme:'studio'});
+      await page.setViewportSize({width:320,height:844});await page.reload();const dialog=await openSource();
+      for(const [field,value] of Object.entries({left:'5',top:'5',right:'65',bottom:'25'}))await dialog.locator(`[name=ai-image-0-${field}]`).fill(value);
+      await dialog.locator('[name=ai-image-0-bottom]').press('Enter');await dialog.locator('[data-source-reading]').first().waitFor();
+      assert.equal(await dialog.locator('[data-source-reading]').count(),3);
+      assert(!(await dialog.innerText()).includes('sourceReadings'));
+      assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+      assert.equal(database('SELECT version FROM native_drafts WHERE id=?',facts.sourceDraft)[0][0],1);
+      await page.screenshot({path:path.join(output,`source-readings-${language}-320.png`)});
+      await dialog.locator('header button').click();await form().locator('header button').click();
+    }
+    await api(page,'PUT','/api/auth/settings',{language:'en',theme:'light',currency:'USD',colour_theme:'studio'});
+    await page.setViewportSize({width:390,height:844});await page.reload();const dialog=await openSource();
+    for(const [field,value] of Object.entries({left:'5',top:'5',right:'65',bottom:'25'}))await dialog.locator(`[name=ai-image-0-${field}]`).fill(value);
+    await dialog.locator('footer button[type=submit]').click();await dialog.locator('[data-source-reading]').first().waitFor();
+    for(const input of await dialog.locator('[data-source-reading] input[type=checkbox]').all())await input.check();
+    await dialog.locator('footer button[type=submit]').click();await page.locator('[data-source-readings]').waitFor({state:'detached'});
+    const saved=await api(page,'GET',`/api/native-drafts/${facts.sourceDraft}/document`);
+    assert.equal(saved.version,2);assert.deepEqual(saved.document.source,original.document.source);assert.equal(saved.draft.approved_revision_id,null);
+    assert.deepEqual(saved.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').map(n=>n.computed),[[10],[10],[20]]);
+    assert.equal(database('SELECT COUNT(*) FROM ai_import_attempts')[0][0],0);assert.equal(aiCalls.length,0);
+    page.off('request',watched);await form().locator('header button').click();await page.setViewportSize({width:1280,height:860});
+  });
   await step('a delayed import answer cannot open the previous person’s pattern', async () => {
     await pattern(page, facts.recipe);
     let release; const hold = new Promise(resolve => { release = resolve; });
@@ -200,6 +245,9 @@ async function same(browser) {
     assert.equal(run.state, 'approved'); assert.equal(run.approved_revision_id, facts.used.approved_revision_id);
     const project = await api(page, 'GET', `/api/projects/${facts.project}`); assert.equal(project.revision.native.sha256, facts.native);
     assert.equal((await api(page, 'GET', `/api/recipes/${facts.old}/native-import`)).run, null, 'older patterns were not silently enrolled');
+    const source = await api(page, 'GET', `/api/native-drafts/${facts.sourceDraft}/document`);
+    assert.equal(source.version, 2); assert.equal(source.draft.approved_revision_id, null);
+    assert.deepEqual(source.document.sections.flatMap(s => s.items).filter(n => n.type === 'row').map(n => n.computed), [[10], [10], [20]]);
     const old = await page.request.get(target + `/api/recipes/${facts.old}/revisions/${facts.classicRevision}/native`);
     assert(old.ok()); assert.equal(crypto.createHash('sha256').update(await old.body()).digest('hex'), facts.classicSha);
     await pattern(page, facts.recipe); await page.locator('[data-native-result] .native-step').waitFor();
@@ -208,6 +256,9 @@ async function same(browser) {
 async function after(browser) {
   await same(browser);
   await step('managed backup of the import, native instructions and project', async () => {
+    // Finish the viewing phase before capturing the backup; an open reader can
+    // otherwise save its reading place after the snapshot was taken.
+    for (const page of pages) if (!page.isClosed()) await page.close();
     const admin = await open(browser, owner); const count = (await api(admin, 'GET', '/api/admin/backups')).runs.length;
     await api(admin, 'POST', '/api/admin/backups', {});
     const run = await poll(async () => { const { runs } = await api(admin, 'GET', '/api/admin/backups'); return runs.length > count && runs[0].status === 'succeeded' && runs[0]; });

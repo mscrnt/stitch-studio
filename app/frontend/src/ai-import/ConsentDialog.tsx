@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from 'react';
+import { useCallback,useEffect,useRef,useState } from 'react';
 import { useApp } from '../projects/app.ts';
 import { isCurrent } from '../offline/visit.ts';
 import { newId } from '../projects/api.ts';
@@ -8,7 +8,7 @@ import { errorText } from './errors.ts';
 import { money } from './UsagePanel.tsx';
 import {fill} from '../projects/text.ts';
 import SuggestionDialog from './SuggestionDialog.tsx';
-import SourceImagePicker from './SourceImagePicker.tsx';
+import SourceAreaPicker from '../library/SourceAreaPicker.tsx';
 import type {Approved} from '../library/native.ts';
 import * as api from './api.ts';
 import './import-ai.css';
@@ -24,6 +24,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const [value,setValue]=useState<api.ConsentPreview|null>(null),[accepted,setAccepted]=useState(false),[receipt,setReceipt]=useState<api.Attempt|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const operation=useRef(newId()),approval=useRef(newId());
   const body=useRef<string|null>(null),sent=useRef(false);
+  const loadSourcePage=useCallback((page:number)=>api.sourceImage(extraction,page),[extraction]);
   useEffect(()=>{let alive=true;void Promise.all([api.read(),loadExtraction(extraction)]).then(([next,source])=>{
     if(!alive||!isCurrent(visit))return;setSettings(next);setPages(source.page_count??0);setLast(String(source.page_count??1));setCanImages(source.kind==='pdf');
     const offered=[...next.personal,...next.server].filter(c=>!c.needs);
@@ -109,7 +110,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
         }}/>{t('importAiIncludeImages')}</label>
         {includeImages&&<>
           <p>{t('importAiImagesHelp')}</p>
-          {imageViews.map((view,i)=><SourceImagePicker key={i} extraction={extraction} value={view} pages={pages} index={i} t={t}
+          {imageViews.map((view,i)=><SourceAreaPicker key={i} sourceKey={extraction} loadPage={loadSourcePage} value={view} pages={pages} index={i} t={t}
             onChange={v=>{setImageViews(now=>now.map((old,n)=>n===i?v:old));change();}}
             onRemove={()=>{if(imageViews.length===1)setIncludeImages(false);setImageViews(now=>now.filter((_,n)=>n!==i));change();}}/>)}
           <button type="button" className="project-button" disabled={imageViews.length>=4} onClick={()=>{
