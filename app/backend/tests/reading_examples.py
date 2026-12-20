@@ -201,6 +201,25 @@ def section_headings() -> dict:
     return built
 
 
+def reference_figures() -> dict:
+    from app.extraction import manifest
+    from app.native import figures
+    from test_native_figures import image_bytes
+    source=nf.manifest_of('Cast on 4 sts.\nRow 1: k4 (4 sts).')
+    source['kind']='pdf';source['pages'][0]['diagnostics'].append({'code':'graphics_not_interpreted'})
+    source['extractor']['settings_sha256']=manifest.settings_sha256('pdf',source['extractor']['version'])
+    info=nf.info_of(source);info['media_type']='application/pdf';info['figures']={}
+    review=document.empty_review('knitting','en','unknown',profile='community-en/10')
+    for index,colour in enumerate(('red','blue')):
+        entry={'id':f'drawing-{index+1}','page':1,'crop':[.1,.2,.9,.8],'caption':f'Invented assembly drawing {index+1}',
+               'file_sha256':info['file_sha256'],'note':'Private source check.'}
+        review['figures'].append(entry);info['figures'][entry['id']]=figures.record(entry,figures.png_record(image_bytes(colour)))
+    review['pages'].append({'id':'graphics','page':1,'decision':'graphics_schematic','note':'Checked the supporting diagrams.'})
+    built=document.derive(source,info,review);document.validate(built,source,info)
+    assert built['summary']['approvable'],built['diagnostics']
+    return built
+
+
 def as_written() -> dict:
     text = ('# Invented Alder Vest\nSizes: S (M)\nCast on 8 (10) sts.\n'
             'Row 1: k8 (10) (8 (10) sts).\n'
@@ -228,6 +247,7 @@ def write() -> None:
     (EXAMPLES/'as-written.stitch-native.json').write_text(json.dumps(as_written(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'reference-notes.stitch-native.json').write_text(json.dumps(reference_notes(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'section-headings.stitch-native.json').write_text(json.dumps(section_headings(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+    (EXAMPLES/'reference-figures.stitch-native.json').write_text(json.dumps(reference_figures(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ CLEARED = ("blocks", "share_endings", "publish_requests", "submission_media", "s
 class Transfer(sharing_scenarios.Sharing):
     maxDiff = None
     # The helpers of the written-draft scenarios, without their tests.
-    for _name in ("text_pattern", "extracted", "create", "wait", "drafted", "document", "save", "approve", "resolved"):
+    for _name in ("text_pattern", "extracted", "create", "wait", "drafted", "document", "save", "approve", "resolved", "figure_draft"):
         locals()[_name] = getattr(native_scenarios.Native, _name)
 
     @classmethod
@@ -132,6 +132,21 @@ class Transfer(sharing_scenarios.Sharing):
         # The private original is untouched and still the owner's.
         own = self.ana.get(f"/api/recipes/{recipe}/revisions/{revision}/native")
         self.assertEqual(hashlib.sha256(own.content).hexdigest(), approved_sha)
+        # Unlike text-only transfers, this runs the child projection over retained
+        # pixels, then creates a recipient revision without the private figure note.
+        illustrated, _source, _extraction, draft = self.figure_draft()
+        native = self.document(draft['id'])['document']
+        version = self.ok(self.approve(draft))['revision']['id']
+        preview, offered = self.native_offer(illustrated, version, rights={'copy': True})
+        portable = preview['shown']['native']['document']
+        self.assertEqual(portable['figures'], native['figures'])
+        self.assertNotIn('My private schematic check.', json.dumps(portable))
+        copied = self.ok(self.ben.post(f"/api/shared/{offered['id']}/copy", json={'operation_id': new_id()}))
+        project = self.ok(self.ben.post('/api/projects', json={'recipe_id': copied['recipe_id'],
+            'revision_id': copied['native_revision_id'], 'creation_key': new_id()}))
+        received = self.ok(self.ben.get(f"/api/projects/{project['id']}/native"))
+        self.assertEqual(received, portable)
+        transfer.validate(received)
 
     def test_the_choice_binds_the_version_its_files_the_explanations_and_the_person(self):
         recipe, source, revision, _doc = self.approved()

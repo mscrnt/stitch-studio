@@ -1,0 +1,302 @@
+{
+ "schema": "stitch-native",
+ "version": 2,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "pdf",
+  "file_sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052",
+  "file_size": 33,
+  "media_type": "application/pdf",
+  "manifest_sha256": "908ac4742143dbefeaaa8ad3d2165aeceaccf3622e5b53170fcad337468ad874",
+  "extractor_version": "1.0",
+  "settings_sha256": "85393d32bf94a8c144373203eec77138546bf5b2ec08801664f8e57c7421879a",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": true,
+    "regions": [
+     "p1r1"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "body",
+    "text": "Cast on 4 sts.\nRow 1: k4 (4 sts).",
+    "length": 33,
+    "sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "knitting",
+  "language": "en",
+  "terminology": "unknown",
+  "terminology_from": "none",
+  "terminology_declared": []
+ },
+ "sizes": {
+  "declared": false,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ],
+  "item": null
+ },
+ "sections": [
+  {
+   "id": "section:0",
+   "title": null,
+   "source": [],
+   "items": [
+    {
+     "type": "setup",
+     "id": "setup:p1r1:0",
+     "method": "cast_on",
+     "count": {
+      "n": 4
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       0,
+       13
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r1:15",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r1:22",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 4
+       },
+       "source": [
+        [
+         22,
+         24
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "source": [
+      [
+       15,
+       21
+      ],
+      [
+       25,
+       33
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 13,
+   "disposition": "represented",
+   "node": "setup:p1r1:0"
+  },
+  {
+   "region": "p1r1",
+   "start": 13,
+   "end": 15,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r1",
+   "start": 15,
+   "end": 21,
+   "disposition": "represented",
+   "node": "row:p1r1:15"
+  },
+  {
+   "region": "p1r1",
+   "start": 21,
+   "end": 22,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 22,
+   "end": 24,
+   "disposition": "represented",
+   "node": "op:p1r1:22"
+  },
+  {
+   "region": "p1r1",
+   "start": 24,
+   "end": 25,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 25,
+   "end": 33,
+   "disposition": "represented",
+   "node": "row:p1r1:15"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "knitting",
+   "language": "en",
+   "terminology": "unknown"
+  },
+  "corrections": [],
+  "classifications": [],
+  "pages": [
+   {
+    "id": "graphics",
+    "page": 1,
+    "decision": "graphics_schematic",
+    "note": "Checked the supporting diagrams."
+   }
+  ],
+  "profile": "community-en/10",
+  "figures": [
+   {
+    "id": "drawing-1",
+    "page": 1,
+    "crop": [
+     0.1,
+     0.2,
+     0.9,
+     0.8
+    ],
+    "caption": "Invented assembly drawing 1",
+    "file_sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052",
+    "note": "Private source check."
+   },
+   {
+    "id": "drawing-2",
+    "page": 1,
+    "crop": [
+     0.1,
+     0.2,
+     0.9,
+     0.8
+    ],
+    "caption": "Invented assembly drawing 2",
+    "file_sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052",
+    "note": "Private source check."
+   }
+  ]
+ },
+ "figures": [
+  {
+   "id": "figure:drawing-1",
+   "decision": "drawing-1",
+   "page": 1,
+   "crop": [
+    0.1,
+    0.2,
+    0.9,
+    0.8
+   ],
+   "caption": "Invented assembly drawing 1",
+   "file_sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052",
+   "render": {
+    "name": "native-reference-figure",
+    "version": 1,
+    "coordinates": "normalized_displayed_cropbox_top_left"
+   },
+   "image": {
+    "sha256": "3214642d90b8ed63fb36f6915238b12ea6f62cdadc639777e027d3995c995916",
+    "size": 317,
+    "width": 120,
+    "height": 80,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAABBElEQVR4nO3csQrCMBRA0UT8/1+uQx0rjUiviOfMHcLldQmPzG3bBte7ffsA/0LoiNARoSNCR4SOCB0ROiJ0ROiI0JH7ykdzzqvP8etOr4xMdGRponfu+Q4t/u4mOiJ0ROiI0BGhI0JHhI4IHRE6InRE6IjQEaEjQkeEjggdEToidEToiNARoSNCR4SOCB0ROrK0qfTcULKBd2RxfctER9a2SccYdu9e2HfvTtOY6IjQEaEjQkeEjggdEToidEToiNARoSNCR4SOCB0ROiJ0ROiI0BGhI0JHhI4IHRE6InTkjcerPMr2CRMdmRa9GiY6InRE6IjQEaEjQkeEjggdEToidOQBgyESppHmXLQAAAAASUVORK5CYII="
+   }
+  },
+  {
+   "id": "figure:drawing-2",
+   "decision": "drawing-2",
+   "page": 1,
+   "crop": [
+    0.1,
+    0.2,
+    0.9,
+    0.8
+   ],
+   "caption": "Invented assembly drawing 2",
+   "file_sha256": "e63a10d4999c8958699839539e2faa9cd25302f05b797b4c1e2a32cb6a517052",
+   "render": {
+    "name": "native-reference-figure",
+    "version": 1,
+    "coordinates": "normalized_displayed_cropbox_top_left"
+   },
+   "image": {
+    "sha256": "2b57cb631c89274d6927d910ac3a20198e3756e3a56db56258eefd7ec7833751",
+    "size": 315,
+    "width": 120,
+    "height": 80,
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAABAklEQVR4nO3cMQoCMRQA0US8/5VjIXYuRsRR8b16izD8bcInc601eL/Tpw/wL4SOCB0ROiJ0ROiI0BGhI0JHhI4IHTnvfDTnfPc5ft3DKyMTHdma6Cv3fHdt/u4mOiJ0ROiI0BGhI0JHhI4IHRE6InRE6IjQEaEjQkeEjggdEToidEToiNARoSNCR4SOCB0ROrK5qbTGGBbwDmwtcJnoyOZEz2H37sBt98426XcQOiJ0ROiI0BGhI0JHhI4IHRE6InRE6IjQEaEjQkeEjggdEToidEToiNARoSNCR4SOPPF4lUfZXmGiI9OiV8NER4SOCB0ROiJ0ROiI0BGhI0JHhI5cAH0nEqaoLu0VAAAAAElFTkSuQmCC"
+   }
+  }
+ ],
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "schematic_kept",
+   "severity": "advisory",
+   "page": 1
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 29,
+   "excluded": 4,
+   "unresolved": 0,
+   "total": 33
+  },
+  "blocking": 0,
+  "advisory": 1,
+  "approvable": true
+ }
+}

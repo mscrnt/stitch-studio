@@ -147,9 +147,9 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     craft, language, terminology = data.get("craft"), data.get("language", "en"), data.get("terminology", "unknown")
     if craft not in document.CRAFTS or language not in document.LANGUAGES or terminology not in document.TERMS:
         fail(400, "invalid_request", "Choose knitting or crochet, the language and the terms")
-    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references, sections
+    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references, sections, illustrations
     profile = data.get('profile')
-    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE, references.PROFILE, sections.PROFILE):
+    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE, references.PROFILE, sections.PROFILE, illustrations.PROFILE):
         fail(400, 'invalid_request', 'This parser profile is not supported')
     asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
@@ -264,6 +264,18 @@ def picture(native_draft_id: str, number: int, current_user: dict = Depends(get_
     return Response(revisions.read_asset(dict(asset)), media_type=asset["media_type"], headers={"Cache-Control": "private, no-store"})
 
 
+def figure_picture(native_draft_id: str, number: int, current_user: dict = Depends(get_current_user)):
+    """Render this exact source page with the cropper's displayed CropBox geometry."""
+    with database() as conn:
+        access.member_now(conn,current_user)
+        row=_draft(conn,current_user,native_draft_id)
+        if row['kind']!='pdf' or not 1<=number<=500:
+            fail(404,'page_picture_unavailable','There is no picture of this page')
+        asset={'sha256':row['file_sha256'],'size':row['file_size'],'media_type':row['media_type']}
+    from app.charts.service import _picture
+    return _picture(asset,number)
+
+
 def cancel(native_draft_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """{"operation_id"}. A waiting draft ends at once; one being read is stopped by its worker. Anything else stays."""
     _fields(data, {"operation_id"})
@@ -310,6 +322,11 @@ def _request(row, mode: str, review: dict | None = None, stored=None) -> dict:
                           "manifest_size": row["manifest_size"], "file_sha256": row["file_sha256"], "file_size": row["file_size"],
                           "recipe_id": row["recipe_id"], "revision_id": row["revision_id"],
                           "asset_id": snapshot['identity']['source']['asset_id']}}
+    if snapshot.get('profile')=='community-en/10':
+        request['figure_source']={'path':str(revisions.blob_path(row['file_sha256'])),'sha256':row['file_sha256'],
+                                  'size':row['file_size'],'media_type':row['media_type']}
+        if mode=='native_parse' and row['document_sha256']:
+            request['previous']={'path':str(revisions.blob_path(row['document_sha256'])),'sha256':row['document_sha256'],'size':row['document_size']}
     if review is not None:
         if review.get('profile') != snapshot.get('profile'):
             fail(400, 'invalid_review', 'Keep the parser profile this draft was read with')

@@ -2106,3 +2106,36 @@ diagram interpretation. It does not establish general import correctness.
 Profile-9 readers omit explicitly excluded prose from working steps and places;
 the original source and exclusion still travel in the approved document.
 Earlier profiles keep their existing places and interpretation.
+
+
+## ADR-055 — Retained source schematics beside native written instructions
+
+Profile `community-en/10` adds reference figures to profile 9 without changing
+written grammar, counts or earlier profile bytes. A figure is an explicitly
+chosen PDF page crop, with a public caption and private review note. It is not
+a stitch chart and never enters navigation, bookmarks or arithmetic. The owner
+must separately confirm that page graphics are supporting schematics; at least
+one retained crop on that page is required. Removing it restores the blocking
+graphics warning. OCR, text and reading-order failures remain independent.
+
+The supervised native child renders the source-hashed crop using the same
+displayed CropBox/Rotate coordinates as chart previews. PNGs are bounded by
+count, dimensions and encoded/decoded size and validated with Pillow and hashes.
+They are embedded in the existing native/2 content-addressed JSON blob. Stored
+pixels are never silently regenerated on reads, checks, approval or transfer.
+Caption/note edits reuse an identical crop. This preserves copies, project
+pins, offline files, exports and backup references without new database tables,
+IndexedDB versions, dependencies or separate sidecar image lifecycles.
+
+The strict portable projection retains PNGs, source identity, crop and caption,
+and removes private figure and page notes. Public captions are clearly labelled
+in review. Readers for earlier profiles refuse profile 10 rather than dropping
+figures. Current readers continue to accept profiles 1–9. New drafts use 10;
+retained drafts keep their bound interpretation. Plan/library 5 and JSON 4
+retain the same text operations and respect the actual profile; the model is
+not sent figure images or private review notes.
+
+This enables useful original schematics alongside native instructions. It does
+not establish that every figure is included, interpret diagram symbols, or
+prove whole-pattern conversion or physical making. Website images are not
+fetched automatically. Supported stitch charts use their existing review path.

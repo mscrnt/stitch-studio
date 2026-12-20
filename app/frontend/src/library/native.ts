@@ -13,7 +13,7 @@ const at = (id: string) => encodeURIComponent(id);
 
 export const listDrafts = (recipe: string, before = '') =>
   request<{ items: Draft[]; days: number; next: string | null }>('GET', `/recipes/${at(recipe)}/native-drafts${before ? `?${new URLSearchParams({ before })}` : ''}`);
-export const startDraft = (recipe: string, body: { operation_id: string; extraction_id: string; craft: Craft; language: string; terminology: Terms; profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' }) =>
+export const startDraft = (recipe: string, body: { operation_id: string; extraction_id: string; craft: Craft; language: string; terminology: Terms; profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10' }) =>
   request<Draft>('POST', `/recipes/${at(recipe)}/native-drafts`, body);
 export const loadDraft = (id: string) => request<Draft>('GET', `/native-drafts/${at(id)}`);
 export const draftVersions = (id: string) => request<{ items: DraftVersion[] }>('GET', `/native-drafts/${at(id)}/versions`);
@@ -27,6 +27,7 @@ export const approveDraft = (id: string, body: {
 export const cancelDraft = (id: string, operation_id: string) => request<Draft>('POST', `/native-drafts/${at(id)}/cancel`, { operation_id });
 export const deleteDraft = (id: string, operation_id: string) => request<{ deleted: boolean }>('POST', `/native-drafts/${at(id)}/delete`, { operation_id });
 export const draftPicture = (id: string, page: number) => fetchFile(`/native-drafts/${at(id)}/pages/${page}/picture`);
+export const figurePicture = (id:string,page:number) => fetchFile(`/native-drafts/${at(id)}/figures/pages/${page}/picture`);
 
 async function hand(path: string) {
   const { data, name } = await fetchFile(path);

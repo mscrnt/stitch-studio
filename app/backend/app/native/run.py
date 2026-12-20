@@ -5,6 +5,7 @@ the web process gives it paths, hashes and the review, and keeps whatever it dec
 Messages: exactly one last line, {"result": sha256, "size", "blocking", "advisory", "review"} or {"failure": code}."""
 import hashlib
 import json
+import time
 from pathlib import Path
 
 from app.extraction import manifest
@@ -59,11 +60,26 @@ def _say_document(say, doc: dict, data: bytes) -> None:
 def parse(request: dict, say) -> None:
     found = source(request)
     try:
-        doc = document.derive(found, request["info"], request["review"])
+        document.check_review(request['review'])
+        info=dict(request['info'])
+        if request['review'].get('profile')=='community-en/10':
+            from app.native import figures
+            from app.charts import detect
+            old=[]
+            if request.get('previous'):
+                saved=request['previous']
+                prior=json.loads(_read(saved['path'],saved['sha256'],saved['size'],document.MOST_DOCUMENT,'source_missing','source_changed'))
+                if prior['source']['file_sha256']!=info['file_sha256']:raise Failed('source_changed')
+                old=prior.get('figures',[])
+            try:
+                info['figures']=figures.render(request['figure_source'],request['review']['figures'],old,lambda:False,time.monotonic()+request['seconds'])
+            except detect.Refused as exc:
+                raise Failed({'asset_missing':'source_missing','asset_changed':'source_changed','too_large':'too_large'}.get(exc.code,'review_invalid'),'figures')
+        doc = document.derive(found, info, request["review"])
     except document.Invalid as exc:
         raise Failed("too_large" if exc.code in ("too_large", "too_many_nodes") else "review_invalid", exc.path)
     try:
-        document.validate(doc, found, request["info"])   # the grammar must keep the contract, or nothing is stored
+        document.validate(doc, found, info)   # the grammar must keep the contract, or nothing is stored
         data = document.encode(doc)
     except document.Invalid as exc:
         raise Failed("too_large" if exc.code == "too_large" else "document_invalid", exc.path)
@@ -78,7 +94,11 @@ def check(request: dict, say) -> None:
     data = _read(stored["path"], stored["sha256"], stored["size"], document.MOST_DOCUMENT, "source_missing", "source_changed")
     try:
         doc = json.loads(data)
-        document.validate(doc, found, request["info"])
+        info=dict(request['info'])
+        if doc.get('review',{}).get('profile')=='community-en/10':
+            from app.native import figures
+            info['figures']=figures.retained(doc['figures'])
+        document.validate(doc, found, info)
     except (ValueError, RecursionError):
         raise Failed("document_invalid")
     except document.Invalid as exc:
@@ -98,6 +118,9 @@ def transfer_of(request: dict, say) -> None:
             approved = json.loads(data)
             said = approved["source"]
             info = {key: said[key] for key in ("file_sha256", "file_size", "media_type", "manifest_sha256", "other_files")}
+            if approved.get('review',{}).get('profile')=='community-en/10':
+                from app.native import figures
+                info['figures']=figures.retained(approved['figures'])
             info["origin"] = said["provenance"]["origin"]
             snapshot = request["source"]
             if (info["file_sha256"], info["manifest_sha256"]) != (snapshot["file_sha256"], snapshot["manifest_sha256"]):

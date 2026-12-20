@@ -329,7 +329,7 @@ not turn it into instructions. Profiles 1–7 and their canonical bytes are unch
 
 Profile `community-en/9` also uses native/2 and transfer/2. It separates short
 uppercase source labels from wrapped prose, without accepting them as headings.
-They are prose items with optional `heading_candidate: true` (profile 9 only).
+They are prose items with optional `heading_candidate: true` (profiles 9 and 10).
 The source text and offsets are unchanged. A classification `as: "heading"`,
 `reason: null`, with a private note and exact target hash, can make an eligible
 label a section title. It is retained in the review/transfer decisions; the
@@ -340,6 +340,41 @@ to restart at 1; it never changes counts or ignores known arithmetic errors.
 There is no automatic upgrade of an earlier draft or approved document.
 Profile-9 reading also keeps explicitly excluded prose out of working navigation
 and bookmarks. The original words and exclusion decisions remain in the document.
+
+Profile `community-en/10` retains profile 9's written interpretation and adds
+source-bound reference figures. It uses native/2 and transfer/2. Its review has
+`figures: [{id, page, crop, caption, file_sha256, note}]`; every id is unique
+across all review decisions. `crop` is `[left, top, right, bottom]`, normalized
+to the displayed PDF CropBox with page rotation applied, origin at top left.
+Each side is finite and in 0..1; width and height must be at least 0.02.
+The page must be in the selected source and its hash must match that file.
+Caption is nonempty, at most 200 code points; private note is nonempty, at most
+500. Figures are supported only for PDF sources in this profile.
+
+The document's top-level `figures` list records `id: "figure:" + decision`,
+`decision`, `page`, `crop`, `caption`, `file_sha256`, `render` and `image`.
+`render` is `{name: "native-reference-figure", version: 1, coordinates:
+"normalized_displayed_cropbox_top_left"}`. `image` has `sha256`, `size`, `width`,
+`height` and canonical `base64` for the exact RGB PNG. The limited child renders
+the chosen source crop once; subsequent checks, downloads and transfers retain
+the pixels rather than regenerating them with another renderer version. Caps:
+12 figures, 1,800 pixels per side, 1.5 MiB per PNG, 12 MiB aggregate PNG bytes.
+Strict PNG decoding, dimensions, byte size and hash are checked. The existing
+whole-document cap also applies.
+
+The explicit page decision `graphics_schematic` requires at least one retained
+figure on that page; it makes the graphics warning advisory `schematic_kept`.
+Removing the last figure makes that decision stale and the graphics warning
+blocking again. It cannot clear unread text, OCR or reading-order problems.
+Source words and accounting remain exact. Figures are not working steps,
+bookmarks or stitch-count operations. They do not satisfy instructions_missing.
+
+Transfers retain these exact figures and captions and add `decisions.figures`
+with the review shape above minus `note`. Private figure/page notes do not
+travel. The ordinary native JSON file in revision/project exports and ZIPs
+contains the images; original files and generated text-only exports are not
+rewritten to add diagrams. Earlier profiles cannot accept figure fields.
+Profile 10 is selected for new drafts; retained drafts keep their own profile.
 
 The first community profile adds ordinal row/round labels and repeat references,
 known paired US/UK crochet names and conservative size-header recognition. It does

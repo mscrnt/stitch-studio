@@ -92,6 +92,50 @@ class Native(Household):
             "operation_id": op or new_id(), "version": draft["version"], "document_sha256": draft["document_sha256"], "source_revision_id": draft["revision_id"],
             "manifest_sha256": draft["manifest_sha256"], "source_reviewed": True, **more})
 
+    def figure_draft(self):
+        from test_native_figures import diagram_pdf
+        recipe=self.pattern(('assembly.pdf',diagram_pdf(),'application/pdf'),title='Invented assembly schematic')
+        revision=self.ok(self.ana.get(f'/api/recipes/{recipe}/extraction-sources'))['revisions'][0]
+        asset=next(a for a in revision['files'] if a['kind']=='pdf')
+        extraction_id=self.ok(self.ana.post(f'/api/recipes/{recipe}/extractions',json={'operation_id':new_id(),
+            'revision_id':revision['id'],'asset_id':asset['asset_id']}))['id']
+        for _ in range(400):
+            if self.ok(self.ana.get(f'/api/extractions/{extraction_id}'))['status']=='complete':break
+            time.sleep(.025)
+        draft=self.wait(self.ok(self.create(recipe,extraction_id,profile='community-en/10'))['id'])
+        self.assertEqual(draft['status'],'open',draft)
+        original=self.document(draft['id']);review=original['document']['review']
+        review['figures'].append({'id':'join-diagram','page':1,'crop':[.2,160/300,.6,.8],'caption':'How the pieces meet',
+            'file_sha256':draft['file_sha256'],'note':'My private schematic check.'})
+        review['pages'].append({'id':'graphics-checked','page':1,'decision':'graphics_schematic','note':'These are reference schematics, not stitch charts.'})
+        saved=self.ok(self.save(draft,review))
+        self.assertEqual(saved['blocking'],0,self.document(draft['id'])['document']['diagnostics'])
+        return recipe,revision['id'],extraction_id,saved
+
+    def test_source_schematic_is_cropped_checked_and_kept_inside_the_native_revision(self):
+        from app.native import figures
+        recipe,revision,extraction_id,draft=self.figure_draft()
+        path=f"/api/native-drafts/{draft['id']}/figures/pages/1/picture"
+        preview=self.ana.get(path);self.assertEqual(preview.status_code,200,preview.text[:200] if preview.status_code!=200 else '')
+        self.assertEqual(preview.headers['cache-control'],'private, no-store')
+        for client in (self.ben,self.admin):self.refused(client.get(path),404,'native_draft_not_found')
+        self.assertIn(self.guest.get(path).status_code,(401,403))
+        before=self.document(draft['id']);png=figures.checked_png(before['document']['figures'][0]['image'])
+        self.assertLess(len(png),100000)
+        review=before['document']['review'];review['figures'][0]['caption']='The same diagram, with a clearer caption'
+        changed=self.ok(self.save(draft,review));after=self.document(draft['id'])
+        self.assertEqual(after['document']['figures'][0]['image'],before['document']['figures'][0]['image'])
+        approved=self.ok(self.approve(changed))['revision']
+        project=self.project(recipe,revision_id=approved['id'])
+        native=self.ok(self.ana.get(f"/api/projects/{project['id']}/native"))
+        self.assertEqual(figures.checked_png(native['figures'][0]['image']),png)
+        self.assertEqual([n['type'] for s in native['sections'] for n in s['items']],['setup','row'])
+        removed=__import__('copy').deepcopy(review);removed['figures']=[]
+        # The decision cannot hide graphics when its stored image has been removed.
+        fresh=self.wait(self.ok(self.create(recipe,extraction_id,profile='community-en/10'))['id'])
+        gone=self.ok(self.save(fresh,removed))
+        self.assertIn('graphics_not_interpreted',[d['code'] for d in self.document(gone['id'])['document']['diagnostics']])
+
     def resolved(self, draft):
         """The review that resolves what the KNIT pattern leaves open: the XL count, and its finishing kept as prose."""
         doc = self.document(draft["id"])["document"]
@@ -398,6 +442,9 @@ class Native(Household):
 
     # ── backups ──
     def test_a_backup_keeps_drafts_and_approved_content_and_a_restored_copy_starts_nothing(self):
+        _figure_recipe,_figure_revision,_figure_extraction,figure_draft=self.figure_draft()
+        figure_approved=self.ok(self.approve(figure_draft))['revision']
+        figure_bytes=self.ana.get(f"/api/recipes/{_figure_recipe}/revisions/{figure_approved['id']}/native").content
         recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
         approved = self.ok(self.approve(draft))["revision"]
         kept = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
@@ -419,6 +466,8 @@ class Native(Household):
             self.assertTrue((target / "revisions" / "blobs" / native[:2] / native).exists())
             for digest in (kept["document_sha256"], kept["manifest_sha256"]):
                 self.assertTrue((target / "revisions" / "blobs" / digest[:2] / digest).exists())
+            digest=hashlib.sha256(figure_bytes).hexdigest()
+            self.assertEqual((target/'revisions'/'blobs'/digest[:2]/digest).read_bytes(),figure_bytes)
         self.ok(self.ana.post(f"/api/native-drafts/{waiting['id']}/cancel", json={"operation_id": new_id()}))
         service._paused.clear()
 

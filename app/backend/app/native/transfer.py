@@ -54,13 +54,16 @@ def project(derived: dict, explanations: dict) -> dict:
         "schema": SCHEMA, "version": derived['version'], "grammar": {**GRAMMAR, 'version': derived['version'], **({'profile': review['profile']} if 'profile' in review else {})}, "conventions": derived["conventions"],
         "source": {key: source[key] for key in _SOURCE},
         **{key: derived[key] for key in ("settings", "sizes", "sections", "accounting", "diagnostics", "summary")},
+        **({'figures':derived['figures']} if review.get('profile')=='community-en/10' else {}),
         "decisions": {
             "settings": dict(review["settings"]),
             "corrections": [{"id": c["id"], "target": c["target"], "target_sha256": c["target_sha256"], "text": c["text"],
                              "explanation": explanations.get(c["id"])} for c in review["corrections"]],
             "classifications": [{"id": c["id"], "target": c["target"], "target_sha256": c["target_sha256"], "as": c["as"], "reason": c["reason"]}
                                 for c in review["classifications"]],
-            "pages": [{"id": p["id"], "page": p["page"], "decision": p["decision"]} for p in review["pages"]]},
+            "pages": [{"id": p["id"], "page": p["page"], "decision": p["decision"]} for p in review["pages"]],
+            **({'figures':[{key:f[key] for key in ('id','page','crop','caption','file_sha256')} for f in review['figures']]}
+               if review.get('profile')=='community-en/10' else {})},
         "provenance": dict(PROVENANCE),
     }
 
@@ -110,7 +113,11 @@ def check_source(source) -> None:
 
 def check_decisions(decisions, profile=None) -> None:
     """The decisions, as the review entries they stand for (document.check_review), with each sender's explanation."""
-    _keys(decisions, {"settings", "corrections", "classifications", "pages"}, set(), "decisions")
+    _keys(decisions, {"settings", "corrections", "classifications", "pages"}|({'figures'} if profile=='community-en/10' else set()), set(), "decisions")
+    if profile=='community-en/10':
+        from app.native import figures
+        _need(isinstance(decisions['figures'],list),'schema_invalid','decisions.figures')
+        for figure in decisions['figures']:_keys(figure,figures.PORTABLE_ENTRY,set(),'decisions.figures')
     for name, keys in (("corrections", {"id", "target", "target_sha256", "text", "explanation"}),
                        ("classifications", {"id", "target", "target_sha256", "as", "reason"}), ("pages", {"id", "page", "decision"})):
         _need(isinstance(decisions[name], list), "schema_invalid", f"decisions.{name}")
@@ -147,13 +154,17 @@ def _review(decisions: dict, profile=None) -> dict:
             "corrections": [{**{k: c[k] for k in ("id", "target", "target_sha256", "text")}, "reason": _PLACEHOLDER} for c in decisions["corrections"]],
             "classifications": [{**{k: c[k] for k in ("id", "target", "target_sha256", "as", "reason")}, "note": _PLACEHOLDER}
                                 for c in decisions["classifications"]],
-            "pages": [{**{k: p[k] for k in ("id", "page", "decision")}, "note": _PLACEHOLDER} for p in decisions["pages"]]}
+            "pages": [{**{k: p[k] for k in ("id", "page", "decision")}, "note": _PLACEHOLDER} for p in decisions["pages"]],
+            **({'figures':[{**f,'note':_PLACEHOLDER} for f in decisions['figures']]} if profile=='community-en/10' else {})}
 
 
-def _derive(source: dict, decisions: dict, profile=None) -> dict:
+def _derive(source: dict, decisions: dict, profile=None, kept_figures=None) -> dict:
     check_source(source)
     check_decisions(decisions, profile)
     manifest, info, review = _manifest(source), _info(source), _review(decisions, profile)
+    if profile=='community-en/10':
+        from app.native import figures
+        info['figures']=figures.retained(kept_figures)
     derived = document.derive(manifest, info, review)
     document.validate(derived, manifest, info)   # the grammar keeps its contract, or nothing goes out
     return derived
@@ -166,8 +177,8 @@ def from_approved(approved: dict, explanations: dict) -> dict:
     explanations = explanations_of(explanations)
     source = {key: approved["source"][key] for key in _SOURCE}
     decisions = project({**approved, "source": approved["source"]}, {})["decisions"]
-    derived = _derive(source, decisions, approved['review'].get('profile'))
-    for key in ("conventions", "settings", "sizes", "sections", "accounting"):
+    derived = _derive(source, decisions, approved['review'].get('profile'),approved.get('figures'))
+    for key in ("conventions", "settings", "sizes", "sections", "accounting")+(('figures',) if approved['review'].get('profile')=='community-en/10' else ()):
         _need(derived[key] == approved[key], "instructions_changed", key)
     made = project(derived, explanations)
     validate(made)
@@ -196,7 +207,8 @@ def validate(transfer) -> None:
 
 
 def _validate(transfer) -> None:
-    _need(isinstance(transfer, dict) and set(transfer) == _TOP, "schema_invalid", "transfer")
+    illustrated=isinstance(transfer,dict) and isinstance(transfer.get('grammar'),dict) and transfer['grammar'].get('profile')=='community-en/10'
+    _need(isinstance(transfer, dict) and set(transfer) == _TOP|({'figures'} if illustrated else set()), "schema_invalid", "transfer")
     _need(transfer["schema"] == SCHEMA and type(transfer["version"]) is int, "schema_invalid", "schema")
     descriptor = transfer['grammar']
     _keys(descriptor, {'schema', 'version'}, {'profile'}, 'grammar')
@@ -211,7 +223,7 @@ def _validate(transfer) -> None:
     check_source(source)        # every portable field strictly, before anything is made from them;
     check_decisions(decisions, descriptor.get('profile'))
     explanations = {item["id"]: item["explanation"] for item in decisions["corrections"] if item["explanation"] is not None}
-    derived = _derive(source, decisions, descriptor.get('profile'))   # then what they mean, by deriving it again
+    derived = _derive(source, decisions, descriptor.get('profile'),transfer.get('figures'))   # then what they mean, by deriving it again
     _need(derived["summary"]["approvable"] and derived["summary"]["blocking"] == 0, "not_approved", "summary")   # reviewed: approvable
     expected = project(derived, explanations)
     _need(document.encode(expected) == document.encode(transfer), "derived_mismatch", "transfer")

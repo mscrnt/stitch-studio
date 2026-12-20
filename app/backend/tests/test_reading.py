@@ -103,6 +103,11 @@ class Places(unittest.TestCase):
         self.assertEqual(len(excluded),2)
         self.assertEqual(len(doc.steps),3)
         for item in excluded:self.refused(doc,place(doc,item['id']),kind='bookmark')
+        figures=reading_examples.reference_figures()
+        self.assertEqual(json.loads((EXAMPLES/'reference-figures.stitch-native.json').read_text(encoding='utf-8')),figures)
+        doc=example('reference-figures')
+        self.assertEqual([n['type'] for n in doc.steps],['setup','row'])
+        for image in figures['figures']:self.refused(doc,place(doc,image['id']),kind='bookmark')
 
     def refused(self, doc, value, code="anchor_unknown", kind="position"):
         with self.assertRaises(places.Invalid) as raised:

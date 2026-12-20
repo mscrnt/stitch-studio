@@ -31,8 +31,14 @@ class Plan(BaseModel):
 
 
 def _input(payload):
-    if payload['input']['parser_profile']!=sections.PROFILE:raise proposals.Invalid()
+    if payload['input']['parser_profile'] not in (sections.PROFILE,'community-en/10'):raise proposals.Invalid()
     return {**payload,'input':{**payload['input'],'parser_profile':'community-en/8'}}
+
+
+def _system(payload,json_mode=False):
+    text=JSON_SYSTEM if json_mode else SYSTEM
+    return (text.replace('community-en/9','community-en/10')+' Reference-figure images and private figure notes are not part of this text request.'
+            if payload['input']['parser_profile']=='community-en/10' else text)
 
 
 def eligible(unit,payload):
@@ -41,7 +47,7 @@ def eligible(unit,payload):
 
 def reference(payload):
     found=deepcopy(previous.prepare(_input(payload))['input']['library'])
-    found.update(schema='stitch-import-library/5',parser_profile=sections.PROFILE)
+    found.update(schema='stitch-import-library/5',parser_profile=payload['input']['parser_profile'])
     for unit in payload['input']['units']:found['placement_options'][unit['target']]['heading']=eligible(unit,payload)
     return found
 
@@ -54,18 +60,18 @@ def schema(units):
 
 
 def prepare(payload):
-    return {**payload,'system':SYSTEM,'input':{**payload['input'],'library':reference(payload)},'tool_schema':schema(payload['input']['units'])}
+    return {**payload,'system':_system(payload),'input':{**payload['input'],'library':reference(payload)},'tool_schema':schema(payload['input']['units'])}
 
 
 def prepare_json(payload):
     found=previous.prepare_json(_input(payload))
-    return {**found,'system':JSON_SYSTEM,'input':{**found['input'],'parser_profile':sections.PROFILE,'proposal_version':4,
+    return {**found,'system':_system(payload,True),'input':{**found['input'],'parser_profile':payload['input']['parser_profile'],'proposal_version':4,
         'heading_options':{u['target']:eligible(u,payload) for u in payload['input']['units']}}}
 
 
 def check_json(payload):
     expected=prepare_json(payload)
-    if (payload['system']!=JSON_SYSTEM or type(payload['input'].get('proposal_version')) is not int or payload['input']['proposal_version']!=4
+    if (payload['system']!=_system(payload,True) or type(payload['input'].get('proposal_version')) is not int or payload['input']['proposal_version']!=4
             or any(not work_plan._subset(payload['input'].get(key),expected['input'][key])
                    for key in ('work_options','reference_options','heading_options'))):raise proposals.Invalid()
 
@@ -85,7 +91,7 @@ def tool(payload):
             flags={t:o.get(key) for t,o in actual['placement_options'].items() if isinstance(o,dict)}
             if work_plan._subset(flags,{t:o[key] for t,o in expected['placement_options'].items()}):
                 for target,flag in flags.items():expected['placement_options'][target][key]=flag
-    if payload['system']!=SYSTEM or payload.get('tool_schema')!=schema(payload['input']['units']) or actual!=expected:raise proposals.Invalid()
+    if payload['system']!=_system(payload) or payload.get('tool_schema')!=schema(payload['input']['units']) or actual!=expected:raise proposals.Invalid()
     return {'type':'function','function':{'name':legacy.NAME,'description':'Organize source-bound work, notes and genuine section labels for review.',
         'strict':True,'parameters':payload['tool_schema']}}
 

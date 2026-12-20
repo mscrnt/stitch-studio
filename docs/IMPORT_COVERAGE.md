@@ -61,6 +61,18 @@ the following paragraph as work. Host validation kept the source identical and
 the false overlap disappeared. This is evidence for that source-role choice,
 not for the complete pattern, diagram interpretation or physical making.
 
+Profile `community-en/10` can retain cropped PDF schematics as supporting
+figures beside the native work. Source hash, page, crop, caption and exact PNG
+are kept in the native file, including portable copies and offline reading.
+Private review notes are omitted from transfers. This is not symbol-chart
+interpretation: unread words, OCR and reading-order gates remain. The focused
+invented-PDF checks establish crop preservation. A separate private check keeps
+the cardigan's measurement outline and full assembly/key crops (pages 2 and 4),
+with identical source wording. These vector pages were not flagged by the
+bitmap-only graphics detector; the cover/advertisement graphics and all unread
+text/order warnings remain. No model call, library write or approval occurred.
+This does not establish complete cardigan or Gecko conversion.
+
 Profile `community-en/7` now represents explicitly chosen, source-bound work
 whose stitch arithmetic is unsupported: measurement conditions, shaping and
 technique wording can be navigable native steps, including unknown clauses in

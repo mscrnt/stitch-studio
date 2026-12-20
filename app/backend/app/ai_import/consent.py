@@ -11,7 +11,7 @@ from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import service as extraction
-from app.native import as_written,references,sections,service as native
+from app.native import as_written,references,sections,illustrations,service as native
 from app.projects.service import _fields, _identifier
 from app.sharing import access
 
@@ -94,7 +94,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     original,manifest=extraction._result(extraction_id,user)
     if original['recipe_id']!=recipe_id:
         fail(404,'extraction_not_found','This extraction is not available')
-    profile=sections.PROFILE
+    profile=illustrations.PROFILE
     if data.get('draft_id') is not None:
         with database() as conn:
             target=native._draft(conn,user,_identifier(data['draft_id'],'draft_id'))
@@ -135,7 +135,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
             fail(429,'ai_attempts_busy','Close an earlier request before making another')
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
-            if profile==sections.PROFILE and cfg.get('response_mode')!='native_tools':
+            if profile in (sections.PROFILE,illustrations.PROFILE) and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import section_plan
                 payload=section_plan.prepare_json(payload)
             elif profile==references.PROFILE and cfg.get('response_mode')!='native_tools':
@@ -145,7 +145,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
                 from app.ai_import import work_plan
                 payload=work_plan.prepare_json(payload)
             if cfg.get('response_mode','prompt')=='json_schema':payload['output_schema']=proposals.schema_for_payload(payload)
-            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload,version=5 if profile==sections.PROFILE else 4 if profile==references.PROFILE else 3 if profile==as_written.PROFILE else 2)
+            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload,version=5 if profile in (sections.PROFILE,illustrations.PROFILE) else 4 if profile==references.PROFILE else 3 if profile==as_written.PROFILE else 2)
             encoded=ledger.encode(payload)
             if len(encoded.encode())>65536:fail(413,'ai_consent_large','Choose fewer pages for this request')
             payload_sha=ledger.digest(payload)

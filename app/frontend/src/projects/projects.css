@@ -301,3 +301,7 @@
 .native-reference-list dt { font-weight: 600; }
 .native-reference-list dd { margin: 4px 0 0; min-width: 0; overflow-wrap: anywhere; }
 .native-reader-outline { max-height: 50vh; overflow: auto; }
+.native-reference-figure { margin: 12px 0; min-width: 0; }
+.native-reference-figure figcaption { display: grid; gap: 4px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.native-figure-pan { max-width: 100%; max-height: 70vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.native-figure-pan img { display: block; max-width: 100%; height: auto; }

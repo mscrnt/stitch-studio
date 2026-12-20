@@ -176,6 +176,13 @@ button.iw-queue-item:not(.active) { background: none; }
 .chart-view { display: grid; gap: 12px; min-width: 0; }
 .chart-view h3, .chart-view h4 { margin: 0; overflow-wrap: anywhere; }
 .chart-crop { display: block; max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.native-figure-picker { display: grid; gap: 12px; min-width: 0; max-width: 100%; margin: 16px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; }
+.native-figure-crop { position: relative; overflow: hidden; width: 100%; touch-action: none; background: #fff; }
+.native-figure-crop img { display: block; width: 100%; height: auto; }
+.native-figure-crop span { position: absolute; box-sizing: border-box; pointer-events: none; border: 2px solid var(--accent, #49664c); background: rgb(73 102 76 / 12%); }
+.native-figure-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.native-figure-picker .check-row { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.native-figure-picker input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; }
 
 @media (max-width: 420px) {
   .chart-cells { height: min(55vh, 380px); }

@@ -53,6 +53,19 @@ test('nested nodes are found with the top-level node they belong to', () => {
   assert.equal(countFor(null, 0), null);
 });
 
+test('figure review keeps a distinct added diagram when another window changes the same crop', () => {
+  const figure={id:'diagram-a',page:1,crop:[0,0,1,1],caption:'First drawing',file_sha256:'a'.repeat(64),note:'Checked'};
+  const base={profile:'community-en/10',settings:rounds.review.settings,corrections:[],classifications:[],pages:[],figures:[figure]};
+  const mine=withEntry(withEntry(base,{kind:'figures',entry:{...figure,caption:'My caption'}}),{kind:'figures',entry:{...figure,id:'diagram-b',caption:'Second drawing'}});
+  const theirs=withEntry(base,{kind:'figures',entry:{...figure,crop:[.1,.1,.9,.9]}});
+  const {review,dropped}=rebase(theirs,base,mine);
+  assert.equal(dropped,1);
+  assert.deepEqual(review.figures,[theirs.figures[0],mine.figures[1]]);
+  assert.equal(withoutEntry(review,'figures','diagram-b').figures.length,1);
+  assert.notEqual(fresh(review,'diagram-b'),'diagram-b');
+  assert.deepEqual(base.figures,[figure]);
+});
+
 test('decisions replace earlier ones about the same thing, and survive a conflict where nobody else decided', () => {
   const base = { settings: rounds.review.settings, corrections: [], classifications: [], pages: [] };
   const mine = withEntry(withEntry(base, { kind: 'pages', entry: { id: 'e1', page: 1, decision: 'order_reviewed', note: 'a' } }),

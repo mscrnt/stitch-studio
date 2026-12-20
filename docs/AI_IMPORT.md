@@ -27,6 +27,23 @@ The paragraph below stays in the work; a label is never accepted silently.
 AI help can suggest this choice too. Keep commands and diagram labels in their
 proper roles rather than using a heading to remove a warning.
 
+For a garment outline or assembly sketch in a PDF, choose **Add a diagram** in
+native review. Drag around the useful area or adjust its percentage boundaries,
+add a caption and your private review note, and confirm that it is a supporting
+diagram rather than a stitch chart. Then mark that page's graphics as retained
+schematics only after checking all its graphics. The diagram appears beside
+the native steps and can be enlarged or downloaded. The caption is included
+when you share the pattern; your review note is not.
+
+Up to twelve diagrams can be kept, each at most 1,800 pixels per side and
+1.5 MiB, with 12 MiB of images in total. Exact saved PNGs travel inside the
+native document, so offline reading, copies and backups need no separate image
+download. AI assistance receives text, not these images. Keeping a diagram does
+not interpret stitch symbols, resolve unread text or confirm reading order.
+Use chart review for supported stitch charts. Website images must first be
+added as an appropriate source; they are not fetched automatically.
+
+
 New native imports can read round-ending slip-stitch joins, including the top of
 a specified beginning chain. Their count effect stays unknown. AI suggestions
 can clarify unfamiliar wording into these supported forms for you to check.

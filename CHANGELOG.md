@@ -1,5 +1,12 @@
 # Changelog
 
+Native patterns can now keep a cropped schematic beside the working steps.
+Choose the part of the source page you need, give it a caption, and check that
+it is a supporting diagram rather than a stitch chart. Its exact image stays
+with the approved pattern, including offline copies, sharing and exports.
+Private review notes stay private; the caption travels with the diagram.
+
+
 Native review can now separate a printed section heading from the paragraph
 below it. Check the label, add a note, and mark it as a new section; its rows can
 then begin at 1 again. AI help can propose this choice, but instructions and

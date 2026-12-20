@@ -29,7 +29,7 @@ CODES = {
     "evaluation_limit": BLOCKING, "too_many_diagnostics": BLOCKING,
     # honest limits that may stay in approved content
     "count_unknown": ADVISORY, "prose_not_interpreted": ADVISORY, "turning_chain_unstated": ADVISORY, "other_files_not_covered": ADVISORY,
-    "excluded_by_review": ADVISORY, "work_as_written": ADVISORY, "reference_not_interpreted": ADVISORY,
+    "excluded_by_review": ADVISORY, "work_as_written": ADVISORY, "reference_not_interpreted": ADVISORY, "schematic_kept": ADVISORY,
 }
 
 
@@ -68,15 +68,18 @@ def run(document: dict, applied: set[str]) -> list[dict]:
         decided_pages.setdefault(item["page"], set()).add(item["decision"])
     for page in source["pages"]:
         decisions = decided_pages.get(page["number"], set())
+        schematic=(review.get('profile')=='community-en/10' and 'graphics_schematic' in decisions
+                   and any(f['page']==page['number'] for f in document['figures']))
         if page["status"] == "needs_ocr" and "not_instructions" not in decisions:
             out.add("page_needs_ocr", page=page["number"])
         if page["status"] == "uncertain" and not decisions & {"order_reviewed", "not_instructions"}:
             out.add("reading_order_uncertain", page=page["number"])
-        if page["graphics"] and not decisions & {"graphics_decorative", "graphics_photo", "not_instructions"}:
+        if schematic:out.add('schematic_kept',page=page['number'])
+        if page["graphics"] and not schematic and not decisions & {"graphics_decorative", "graphics_photo", "not_instructions"}:
             out.add("graphics_not_interpreted", page=page["number"])
     pages = {page["number"] for page in source["pages"]}
     for item in review["pages"]:
-        if item["page"] in pages:
+        if item["page"] in pages and (item['decision']!='graphics_schematic' or any(f['page']==item['page'] for f in document.get('figures',[]))):
             applied.add(item["id"])
     for item in review["corrections"] + review["classifications"] + review["pages"]:
         if item["id"] not in applied:
@@ -96,7 +99,7 @@ def run(document: dict, applied: set[str]) -> list[dict]:
                     out.add("sizes_conflict", node=item["id"])
                 labels = labels if labels is not None else item["labels"]
 
-    if review.get('profile') in ('community-en/8','community-en/9') and not any(
+    if review.get('profile') in ('community-en/8','community-en/9','community-en/10') and not any(
             item['type'] in ('setup', 'row', 'ref', 'work') or (item['type'] == 'prose' and item['status'] == 'reviewed' and item['class'] in ('finishing','assembly'))
             for section in document['sections'] for item in section['items']):
         out.add('instructions_missing')

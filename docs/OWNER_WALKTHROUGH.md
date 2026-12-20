@@ -284,6 +284,24 @@ You can also choose charts in a Community submission: check the review snapshot,
 then the published chart and a new adoption. Nothing should become shared just
 because a conversion was approved.
 
+### 16. A supporting diagram beside native steps
+
+In native review of a PDF, open the page with a garment outline or assembly
+sketch and choose **Add a diagram**. Drag around the drawing or adjust the four
+percentage boundaries. Keep its labels and key in the crop. Add a caption,
+your private review note, and confirm that this is a supporting diagram rather
+than a stitch chart. Keep the diagram, check the page's other graphics, and
+choose the retained-schematic page decision when appropriate. Save the review.
+Unread instructions and reading-order questions should still need attention.
+
+After approval, start a project on that native version and open **Diagrams**.
+The drawing should fit on your phone; enlarge it to read its small labels and
+pan within the image. Moving around it must not advance steps or counters.
+Keep the project offline and reopen it. If you deliberately share this version,
+check that the caption and exact image travel and the private note does not.
+Use chart review for supported stitch charts; this choice does not turn symbols
+or assembly drawings into calculated stitches.
+
 ## Only you can check these
 
 Before physical checks, try an approved chart in a project started on that version.

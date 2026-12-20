@@ -31,7 +31,7 @@ test('as-written work is a navigable sized step, with exact wording and no inven
   assert.equal(expand(index,last,1).pieces.at(-1).unknown,true);
   assert.equal(index.doc.version,2);
   assert.throws(()=>indexOf(SHA,{...read('as-written'),version:1}),{code:'unsupported'});
-  const future=structuredClone(read('as-written'));future.review.profile='community-en/10';
+  const future=structuredClone(read('as-written'));future.review.profile='community-en/11';
   assert.throws(()=>indexOf(SHA,future),{code:'unsupported'});
   const unknown=structuredClone(read('knit'));unknown.sections[0].items.push({id:'new',type:'future-work'});
   assert.throws(()=>indexOf(SHA,unknown),{code:'unsupported'});
@@ -66,6 +66,21 @@ test('reviewed source headings separate parts without becoming extra working ste
   for(const notice of excluded)assert.equal(check(index,at(index,notice),'bookmark'),null);
   const copy=structuredClone(doc);copy.schema='stitch-native-transfer';copy.grammar={profile:'community-en/9'};copy.decisions=copy.review;delete copy.review;
   assert.equal(indexOf(SHA,copy).sections.get(steps[1].id),'SHOULDER STRIP');
+});
+
+test('two retained schematics stay outside working places and survive the received format', () => {
+  const doc=read('reference-figures'),index=indexOf(SHA,doc);
+  assert.equal(index.steps.length,2);assert.equal(index.doc.figures.length,2);
+  assert.notEqual(index.doc.figures[0].image.sha256,index.doc.figures[1].image.sha256);
+  for(const figure of doc.figures)assert.equal(check(index,at(index,figure),'bookmark'),null);
+  const copy=structuredClone(doc);copy.schema='stitch-native-transfer';copy.grammar={profile:'community-en/10'};copy.decisions=copy.review;delete copy.review;
+  assert.deepEqual(indexOf(SHA,copy).doc.figures,doc.figures);
+  const captioned=structuredClone(doc);captioned.figures[0].caption='\u{1f9f6}'.repeat(200);
+  assert.equal(indexOf(SHA,captioned).doc.figures[0].caption,captioned.figures[0].caption);
+  captioned.figures[0].caption+='!';
+  assert.throws(()=>indexOf(SHA,captioned),{code:'unsupported'});
+  const old=structuredClone(doc);old.review.profile='community-en/9';
+  assert.throws(()=>indexOf(SHA,old),{code:'unsupported'});
 });
 
 test('corrected loop instructions say their placement, including sizes and received copies', () => {

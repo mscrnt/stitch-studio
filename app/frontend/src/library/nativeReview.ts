@@ -22,8 +22,12 @@ export interface DraftVersion { version: number; document_sha256: string; docume
 export type Quantity = { n: number } | { per_size: (number | null)[] } | null;
 export interface Correction { id: string; target: string; target_sha256: string; text: string; reason: string }
 export interface Classification { id: string; target: string; target_sha256: string; as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading'; reason: typeof EXCLUSION_REASONS[number] | null; note: string }
-export interface PageDecision { id: string; page: number; decision: typeof PAGE_DECISIONS[number]; note: string }
-export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[] }
+export interface PageDecision { id: string; page: number; decision: typeof PAGE_DECISIONS[number] | 'graphics_schematic'; note: string }
+export interface FigureReview { id:string;page:number;crop:[number,number,number,number];caption:string;file_sha256:string;note:string }
+export interface NativeFigure { id:string;decision:string;page:number;crop:FigureReview['crop'];caption:string;file_sha256:string;
+  render:{name:'native-reference-figure';version:1;coordinates:'normalized_displayed_cropbox_top_left'};
+  image:{sha256:string;size:number;width:number;height:number;base64:string} }
+export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[];figures?:FigureReview[] }
 /** size: the index of the size label it is about, when the pattern has several sizes. */
 export interface Diagnostic { id: string; code: string; severity: 'blocking' | 'advisory'; node?: string; size?: number; page?: number; values?: Record<string, unknown> }
 export interface Region { id: string; kind: string; page: number; text: string; sha256: string; length: number }
@@ -34,10 +38,11 @@ export interface Section { id: string; title?: string; items: Node[]; source?: [
 export interface NativeDocument {
   schema: 'stitch-native'; version: 1 | 2; settings: DraftSettings & { terminology_declared: string[]; terminology_from: string };
   sizes: { declared: boolean; item: string | null; labels: { id: string; label: string | null }[] };
-  source: { kind: 'pdf' | 'text'; extractor_version: string; regions: Region[]; pages: SourcePageInfo[]; other_files: unknown[] };
+  source: { kind: 'pdf' | 'text'; file_sha256:string;media_type:string;extractor_version: string; regions: Region[]; pages: SourcePageInfo[]; other_files: unknown[] };
   sections: Section[]; diagnostics: Diagnostic[]; review: Review;
   accounting: { region: string; start: number; end: number; disposition: string; node?: string; reason?: string }[];
   summary: { approvable: boolean; blocking: number; advisory: number; characters: Record<string, number> };
+  figures?:NativeFigure[];
 }
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 
@@ -113,30 +118,31 @@ export function spansOf(node: Node | Section): Map<string, [number, number][]> {
   return out;
 }
 
-type Entry = { kind: 'corrections'; entry: Correction } | { kind: 'classifications'; entry: Classification } | { kind: 'pages'; entry: PageDecision };
-const keyOf = (item: Entry) => item.kind === 'pages' ? `pages:${item.entry.page}:${item.entry.decision}` : `${item.kind}:${item.entry.target}`;
+type Entry = { kind: 'corrections'; entry: Correction } | { kind: 'classifications'; entry: Classification } | { kind: 'pages'; entry: PageDecision } | {kind:'figures';entry:FigureReview};
+const keyOf = (item: Entry) => item.kind === 'pages' ? `pages:${item.entry.page}:${item.entry.decision}` : item.kind==='figures' ? `figures:${item.entry.id}` : `${item.kind}:${item.entry.target}`;
 
 /** The review with one decision added, replacing an earlier one about the same thing. */
 export function withEntry(review: Review, item: Entry): Review {
-  const list = review[item.kind] as Entry['entry'][];
+  const list = (review[item.kind] ?? []) as Entry['entry'][];
   const kept = list.filter(entry => keyOf({ kind: item.kind, entry } as Entry) !== keyOf(item));
   return { ...review, [item.kind]: [...kept, item.entry] };
 }
 
 export function withoutEntry(review: Review, kind: Entry['kind'], id: string): Review {
-  return { ...review, [kind]: (review[kind] as { id: string }[]).filter(entry => entry.id !== id) };
+  return { ...review, [kind]: ((review[kind] ?? []) as { id: string }[]).filter(entry => entry.id !== id) };
 }
 
 /** After a conflict: the newer review, with this window's own decisions put back where the newer one has none of its own. */
 export function rebase(newer: Review, base: Review, mine: Review): { review: Review; dropped: number } {
   let review = newer, dropped = 0;
-  for (const kind of ['corrections', 'classifications', 'pages'] as const) {
-    const before = new Set((base[kind] as { id: string }[]).map(entry => JSON.stringify(entry)));
-    for (const entry of mine[kind] as Entry['entry'][]) {
+  for (const kind of ['corrections', 'classifications', 'pages','figures'] as const) {
+    if(kind==='figures' && newer.profile!=='community-en/10')continue;
+    const before = new Set(((base[kind] ?? []) as { id: string }[]).map(entry => JSON.stringify(entry)));
+    for (const entry of (mine[kind] ?? []) as Entry['entry'][]) {
       if (before.has(JSON.stringify(entry))) continue;   // not this window's change
       const item = { kind, entry } as Entry;
-      const taken = (newer[kind] as Entry['entry'][]).some(other => keyOf({ kind, entry: other } as Entry) === keyOf(item)
-        && !(base[kind] as Entry['entry'][]).some(old => JSON.stringify(old) === JSON.stringify(other)));
+      const taken = ((newer[kind] ?? []) as Entry['entry'][]).some(other => keyOf({ kind, entry: other } as Entry) === keyOf(item)
+        && !((base[kind] ?? []) as Entry['entry'][]).some(old => JSON.stringify(old) === JSON.stringify(other)));
       if (taken) dropped++;
       else review = withEntry(review, { kind, entry: { ...entry, id: fresh(review, entry.id) } } as Entry);
     }
@@ -146,7 +152,7 @@ export function rebase(newer: Review, base: Review, mine: Review): { review: Rev
 
 /** An id not used by any decision of the review. */
 export function fresh(review: Review, wanted = ''): string {
-  const used = new Set([...review.corrections, ...review.classifications, ...review.pages].map(entry => entry.id));
+  const used = new Set([...review.corrections, ...review.classifications, ...review.pages,...review.figures??[]].map(entry => entry.id));
   if (wanted && !used.has(wanted)) return wanted;
   let number = used.size + 1;
   while (used.has(`e${number}`)) number++;

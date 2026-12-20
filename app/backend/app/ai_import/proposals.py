@@ -72,12 +72,12 @@ def units(regions,craft=None,profile=crochet_spaces.PROFILE):
         for start,end in parser.statements(region['text'],region.get('kind','body')):
             text=region['text'][start:end]
             if text.strip():
-                if profile in ('community-en/8','community-en/9'):
+                if profile in ('community-en/8','community-en/9','community-en/10'):
                     title=parser.classify(text,region.get('kind','body'),None)
                     if title['type']=='heading':section=title['title']
                 unit={'target':f"{region['id']}:{start}",'target_sha256':hashlib.sha256(text.encode()).hexdigest(),
                       'region':region['id'],'start':start,'page':region['page'],'text':text}
-                if profile in ('community-en/8','community-en/9'):unit['section_title']=section
+                if profile in ('community-en/8','community-en/9','community-en/10'):unit['section_title']=section
                 unknown=[]
                 if craft in ('knitting','crochet') and len(text)<=2000:
                     kind=parser.classify(text,'body',None)

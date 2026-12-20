@@ -43,6 +43,15 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Native profile 10 keeps source-bound cropped PDF schematics beside native work.
+The exact PNGs, captions, source hashes and displayed-page crop coordinates are
+inside the approved document and portable copy; private review notes are not
+passed on. A schematic decision requires a retained image and cannot dismiss
+unread text, OCR or reading-order problems. These are supporting illustrations,
+not interpreted stitch charts or a claim of whole-pattern acceptance. Existing
+profiles and saved file bytes are unchanged; no database upgrade is needed.
+
+
 Native profile 9 adds explicitly reviewed section labels separated from wrapped
 prose. Optional plan/library 5 and JSON proposal 4 offer the same exact-source
 choice. A genuine new part may restart row numbering; instructions and known
@@ -219,7 +228,7 @@ None of this is in the candidate. The [release plan](RELEASE_PLAN.md) says what 
 | ST-009B | The current row or step shown large and highlighted, bookmarks, full screen inside a project, looking up US and UK stitch abbreviations, counting with the keyboard or a paired remote, keeping the screen on, the shopping list on Home, choosing what the menu shows | Built, see [above](#since-that-candidate). Not in the candidate |
 | ST-108 | A list of yarn by barcode that the signed-in people of a server share, with suggestions that an administrator looks at. No such list is in a file, image or test | Built, see [above](#since-that-candidate). Not in the candidate. The catalog starts empty |
 | ST-105 | Checking the email address before open registration lets somebody in, and a forgotten password by email, as an option | Built, see [above](#since-that-candidate). Not in the candidate |
-| ST-101, ST-102 | Native pattern importing, review and crafting, with optional import assistance | Written/chart foundations, controls and the four text-provider adapters are implemented locally. Source-bound AI suggestions are explicitly chosen into native review, preserving originals, other edits and project pins. Controlled wire/API/browser evidence; no live model quality claim. Practical OCR, common-pattern acceptance, measurement/construction gaps and mixed written/chart work remain. Owner examples still need retesting with an explicitly chosen model. Not ready for the release candidate |
+| ST-101, ST-102 | Native pattern importing, review and crafting, with optional import assistance | Native written/chart reading, optional text providers, conventional local OCR, image sources and source-bound AI suggestions are implemented locally. Local Qwen4 trials show useful work/reference/heading choices, with originals and prior review preserved. Profile 10 adds retained schematic crops. Whole-pattern acceptance of the owner examples, remaining unread construction/measurement wording and final candidate verification are still open. Partial model trials are not complete-pattern quality evidence |
 
 After that come a new candidate, the tests that they touch, an updated walkthrough, and then the owner's final acceptance.
 

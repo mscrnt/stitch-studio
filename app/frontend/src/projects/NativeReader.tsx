@@ -10,6 +10,7 @@ import '../library/library.css';
 import { currentUser } from '../offline/session.ts';
 import { deviceStore } from '../offline/store.ts';
 import { usePinnedFile } from '../offline/keep.ts';
+import NativeFigures from './NativeFigures.tsx';
 import { fetchAsset } from './api.ts';
 import {
   NativeError, check, clauseText, correctionOf, countsOf, countsScope, enter, expand, fitted, inSize, lengthOf, metaOf, move, notesOf, originalOf,
@@ -194,6 +195,7 @@ export default function NativeReader({ index, place, onPlace, native, project, p
           {referencesOf(index).map(({node,title}) => <ReferenceNote key={node.id} index={index} node={node} title={title} native={native} project={project} pages={pages} t={t} />)}
         </dl>
       </details>}
+      <NativeFigures figures={index.doc.figures??[]} t={t}/>
     </section>
   );
 }

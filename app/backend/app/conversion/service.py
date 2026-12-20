@@ -18,7 +18,7 @@ from app.extraction import manifest, service as extraction
 from app.ocr import models as ocr_models
 from app.ocr import readings
 from app.native import document, service as native
-from app.native.sections import PROFILE
+from app.native.illustrations import PROFILE
 from app.projects import revisions
 from app.projects.service import _fields, _identifier, _integer
 from app.sharing import access

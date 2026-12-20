@@ -41,7 +41,7 @@ class Provider(BaseHTTPRequestHandler):
             tool,=body['tools'];assert tool['function']['strict'] is True
             assert body['tool_choice']['function']['name']=='plan_native_import'
             assert body['chat_template_kwargs']=={'enable_thinking':False}
-            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6','community-en/7','community-en/8','community-en/9')
+            assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6','community-en/7','community-en/8','community-en/9','community-en/10')
             steps={u['target']:None for u in supplied['units']}
             section_plan=supplied['library']['schema']=='stitch-import-library/5'
             reference_plan=supplied['library']['schema'] in ('stitch-import-library/4','stitch-import-library/5')

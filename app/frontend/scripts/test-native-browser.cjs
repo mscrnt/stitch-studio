@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const {execFileSync}=require('node:child_process');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
@@ -429,6 +430,7 @@ async function before(browser) {
     await notePage.context().close();
   });
   await sectionHeading(browser);
+  await referenceFigures(browser);
 }
 
 // ── After the container was recreated, and again after a restore ───────────
@@ -479,6 +481,58 @@ async function sectionHeading(browser) {
   });
 }
 
+async function referenceFigures(browser) {
+  await step('a cropped source schematic stays in native reading and does not move work or counters',async()=>{
+    const page=await open(browser,ana);
+    const pdf=execFileSync('docker',['exec',container,'python','-c',[
+      'import io,sys','from PIL import Image,ImageDraw','from reportlab.pdfgen import canvas','from reportlab.lib.utils import ImageReader',
+      "im=Image.new('RGB',(120,80),'white');d=ImageDraw.Draw(im);d.rectangle((12,12,108,68),outline='black',width=2);d.line((12,40,108,40),fill='red',width=2)",
+      "p=io.BytesIO();im.save(p,'PNG');out=io.BytesIO();c=canvas.Canvas(out,pagesize=(300,300),invariant=1)",
+      "c.drawString(20,278,'Cast on 4 sts.');c.drawString(20,260,'Row 1: k4 (4 sts).');c.drawImage(ImageReader(io.BytesIO(p.getvalue())),60,60,width=120,height=80);c.save();sys.stdout.buffer.write(out.getvalue())",
+    ].join('\n')]);
+    const recipe=(await api(page,'POST','/api/recipes',undefined,{multipart:{title:'Diagram swatch',files:{name:'assembly.pdf',mimeType:'application/pdf',buffer:pdf}}})).id;
+    const revision=(await api(page,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
+    const extraction=await api(page,'POST',`/api/recipes/${recipe}/extractions`,{operation_id:id(),revision_id:revision.id,asset_id:revision.files.find(f=>f.kind==='pdf').asset_id});
+    await poll(async()=>(await api(page,'GET',`/api/extractions/${extraction.id}`)).status==='complete','diagram extraction',60);
+    const draft=await api(page,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/10'});
+    await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).status==='open','diagram draft',60);
+    await pattern(page,facts.users.ana,recipe);await drafts(page);await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();
+    const box=dialog(page);await box.locator('.native-problems li[data-code=graphics_not_interpreted] button').click();
+    const picker=box.locator('[data-native-figure-picker]'),source=picker.locator('.native-figure-crop img');
+    await source.waitFor();await poll(async()=>source.evaluate(im=>im.complete&&im.naturalWidth>0),'source picture ready');await source.scrollIntoViewIfNeeded();
+    assert.equal(await picker.locator('[data-native-figure-add]').isDisabled(),true);
+    const bounds=await source.boundingBox();
+    await page.mouse.move(bounds.x+bounds.width*.2,bounds.y+bounds.height*(160/300));await page.mouse.down();
+    await page.mouse.move(bounds.x+bounds.width*.6,bounds.y+bounds.height*.8,{steps:5});await page.mouse.up();
+    assert(Math.abs(Number(await picker.getByLabel('Left (%)',{exact:true}).inputValue())-20)<.2);
+    await picker.getByLabel('Top (%)',{exact:true}).fill('53.3');
+    await picker.getByLabel('What does this show?',{exact:true}).fill('Joining the swatch');
+    await picker.getByLabel('Note',{exact:true}).fill('My private drawing check.');
+    await picker.getByRole('checkbox').check();await picker.locator('[data-native-figure-add]').click();
+    const form=box.locator('.native-decide > .native-form');await form.locator('select').selectOption('graphics_schematic');
+    await form.getByLabel('Note',{exact:true}).fill('Supporting drawings, not stitch charts.');await form.getByRole('button').click();
+    await submit(page).click();await poll(async()=>box.getByRole('button',{name:'Approve…',exact:true}).isEnabled(),'diagram can be reviewed for approval');
+    await box.getByRole('button',{name:'Approve…',exact:true}).click();await submit(page).click();
+    const approved=await poll(async()=>{const d=await api(page,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'diagram approval',60);
+    const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Diagram swatch work',creation_key:id()});
+    const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body(),doc=JSON.parse(bytes);
+    assert.equal(doc.figures.length,1);assert(doc.figures[0].image.width/doc.figures[0].image.height>1.4,'the native picture is the crop, not the square PDF page');
+    facts.figures={project:project.id,sha:sha(bytes),png:doc.figures[0].image.sha256};
+    const before=await api(page,'GET',`/api/projects/${project.id}`);
+    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.locator('.project-card',{hasText:'Diagram swatch work'}).click();const toggle=page.locator('[data-native-toggle]');
+    await poll(async()=>toggle.isEnabled(),'diagram native view');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
+    const node=await page.locator('[data-native-reader]').getAttribute('data-native-node');
+    const panel=page.locator('[data-native-figures]');await panel.locator('summary').click();await panel.locator('img').scrollIntoViewIfNeeded();
+    await poll(async()=>panel.locator('img').evaluate(im=>im.complete&&im.naturalWidth>0),'saved diagram decoded');
+    await panel.getByRole('button',{name:'Show full size',exact:true}).click();
+    assert.equal(await page.locator('[data-native-reader]').getAttribute('data-native-node'),node);
+    assert.deepEqual((await api(page,'GET',`/api/projects/${project.id}`)).counters,before.counters);
+    await page.setViewportSize(SIZES.narrow);await panel.scrollIntoViewIfNeeded();await measured(page,'diagrams at 320 pixels');await shot(page,'diagram-320');
+    await panel.getByRole('button',{name:'Fit to screen',exact:true}).click();await page.context().close();
+  });
+}
+
 async function same(page) {
   await step('the draft and the approved version are as they were, and nothing runs by itself', async () => {
     const seen = await api(page, 'GET', `/api/native-drafts/${facts.draft}`);
@@ -492,6 +546,9 @@ async function same(page) {
     assert.equal(sha(await reference.body()),facts.reference.sha,'reference bytes survive recreation and restore');
     const headings=await send(page,'GET',`/api/projects/${facts.headings.project}/native`);
     assert.equal(sha(await headings.body()),facts.headings.sha,'reviewed sections survive recreation and restore');
+    const figures=await send(page,'GET',`/api/projects/${facts.figures.project}/native`);const bytes=await figures.body();
+    assert.equal(sha(bytes),facts.figures.sha,'source diagrams survive recreation and restore');
+    assert.equal(JSON.parse(bytes).figures[0].image.sha256,facts.figures.png);
   });
 }
 

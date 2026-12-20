@@ -1370,7 +1370,7 @@
    "blob": "7cc9f6409ffe3cd98f8b132a82e54f75a969ae8b",
    "destination": "app/frontend/src/locales/de.js",
    "source_sha256": "3559010b78fd70f64c98541aefd16a67509ce3ceb850afd0cf927b3d8acaa786",
-   "local_sha256": "a7748f47c215beb93e7b742bdb0358a0d1323745b9d43ae6ab45803710d95fd3",
+   "local_sha256": "422668efe4225b9053d5a7d61cb93d6f5852b61cb72d9b4bfe07e7503abae800",
    "status": "modified"
   },
   {
@@ -1378,7 +1378,7 @@
    "blob": "35ea1ba3da04d35e96888943798113a767966fed",
    "destination": "app/frontend/src/locales/en.js",
    "source_sha256": "db23860e0182c7252c1114a5f78f42353a401ea10b805b069198d1fd38bda1e4",
-   "local_sha256": "0352a5682583f1cb26049296eb605878ee71f659aa79ee5ebcf0758fd9b8b791",
+   "local_sha256": "a1442fcff85e71134eed42f779e772a993d5f8dae7b27fec4647d5794cb500f4",
    "status": "modified"
   },
   {
@@ -1386,7 +1386,7 @@
    "blob": "91b2b66397127834ed6873e25a1517e6b34c815b",
    "destination": "app/frontend/src/locales/es.js",
    "source_sha256": "aa59a086c9957095de75548ec80560d7b5c46c54b8cf5b4d3c2173f172222e8d",
-   "local_sha256": "288ada252a1fdb88b7e9c54cf9570f40243a82c404500cd17b8ee186e7f3dbc5",
+   "local_sha256": "7daaccbc60c733628ba339cdfcc5fa6d3c97392d9f303db9353617d7402a656e",
    "status": "modified"
   },
   {
@@ -1394,7 +1394,7 @@
    "blob": "3a97f694dc136b49a7fe8ae715bf9a7604b1b1be",
    "destination": "app/frontend/src/locales/fr.js",
    "source_sha256": "e7d45348fd832a34bdd6029e68b66c63ebf595c72b528ad2a7d2ff681d2a98c2",
-   "local_sha256": "f39cc51e97cd38498565f3fcde96a7e08fc2bb5e930787a060cec6d3f7d79932",
+   "local_sha256": "53a480773e17a1d3c85e21c5d06faf595e309063dea788df5182eb898d78b820",
    "status": "modified"
   },
   {
@@ -1402,7 +1402,7 @@
    "blob": "42f2b58357b50414fffb492f0fb686de12d06125",
    "destination": "app/frontend/src/locales/hu.js",
    "source_sha256": "90a75bad794db725cb5320801a420507cae81a2580a985c51d8b81862db16328",
-   "local_sha256": "5b4871144250628f8659668da7a8d4dd822897a6bc530f0073ea0bafdb9f9e03",
+   "local_sha256": "0e28924ec14ef613728991460e09599f3b40c8f7c48d34916daae46c593dffb8",
    "status": "modified"
   },
   {
@@ -1410,7 +1410,7 @@
    "blob": "02787a3a74088ab42310b92f4c4e703cfcdf8ab6",
    "destination": "app/frontend/src/locales/no.js",
    "source_sha256": "7a02c5647a0c0a61342884559f7abd69243ce4d656c2080cb30cf5f9d6e60884",
-   "local_sha256": "13f5fd0d916d5db0af4ccbdee209ff46f81e46eeb512af3ff133fbd12bfac89d",
+   "local_sha256": "557667585173391c54d45a90be06b9c2df429ed8fba810a6ef4f31dba6f963cb",
    "status": "modified"
   },
   {

@@ -4,6 +4,8 @@ import { ApiError, isOver, newId } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import NewProjectDialog from '../projects/NewProjectDialog.tsx';
+import NativeFigurePicker from './NativeFigurePicker.tsx';
+import NativeFigures from '../projects/NativeFigures.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import type { Extraction } from './extraction.ts';
@@ -78,7 +80,7 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
     }
   };
   const start = (settings: { craft: Craft; terminology: Terms }, key = `create:${settings.craft}:${settings.terminology}`) =>
-    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/9', ...settings }));
+    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/10', ...settings }));
   const loadMore = () => more && act('more', async () => {
     const listed = await listDrafts(recipe.id, more);
     setItems(current => [...(current ?? []), ...listed.items]);
@@ -313,7 +315,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const highlight = found ? spansOf(found.top as Node) : new Map<string, [number, number][]>();
   const shownPage = pages.find(item => item.number === page) ?? pages[0];
   const regions = doc.source.regions.filter(item => item.page === shownPage?.number);
-  const decisions = review.corrections.length + review.classifications.length + review.pages.length;
+  const decisions = review.corrections.length + review.classifications.length + review.pages.length+(review.figures?.length??0);
 
   return (
     <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} error={error} onClose={onClose}
@@ -368,7 +370,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       </div>
       {isOpen && (selected.node || selected.page) && (
         <Decide key={`${selected.node ?? ''}:${selected.page ?? ''}`} doc={doc} review={review} selected={selected} t={t}
-          onChange={setReview} />
+          draftId={id} onChange={setReview} />
       )}
       {decisions > 0 && (
         <section aria-labelledby="native-decisions">
@@ -387,9 +389,14 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
               <strong>{fill(t('nativePageDecided'), { n: entry.page, decision: t(`nativePage_${entry.decision}`) })}</strong><span>{entry.note}</span>
               {isOpen && <div><button type="button" className="project-button" onClick={() => setReview(withoutEntry(review, 'pages', entry.id))}>{t('nativeRemove')}</button></div>}
             </li>)}
+            {(review.figures??[]).map(entry=><li key={entry.id}>
+              <strong>{entry.caption}</strong><span>{entry.note}</span>
+              {isOpen&&<div><button type="button" className="project-button" onClick={()=>setReview(withoutEntry(review,'figures',entry.id))}>{t('nativeRemove')}</button></div>}
+            </li>)}
           </ul>
         </section>
       )}
+      <NativeFigures figures={doc.figures??[]} t={t}/>
     </FormDialog>
   );
 }
@@ -499,8 +506,8 @@ function Outline({ sections, selected, size, t, onPick }: { sections: Section[];
 }
 
 /** The decisions about what is selected: a corrected statement, a passage kept as written or left out, a page decision. Each with its reason. */
-function Decide({ doc, review, selected, t, onChange }: {
-  doc: NonNullable<DocumentAnswer['document']>; review: Review; selected: Selected; t: Translate; onChange: (review: Review) => void;
+function Decide({ doc, review, selected, t, onChange,draftId }: {
+  doc: NonNullable<DocumentAnswer['document']>; review: Review; selected: Selected; t: Translate; onChange: (review: Review) => void;draftId:string;
 }) {
   const index = useMemo(() => nodes(doc), [doc]);
   const found = selected.node ? index.get(selected.node) : null;
@@ -555,15 +562,15 @@ function Decide({ doc, review, selected, t, onChange }: {
             <input value={note} maxLength={500} onChange={event => setNote(event.target.value)} />
           </label>
           <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('prose')}>{t('nativeKeepProse')}</button>
-          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9') && <>
+          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9' || review.profile === 'community-en/10') && <>
             <p className="project-note">{t('nativeWorkHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('work')}>{t('nativeKeepWork')}</button>
           </>}
-          {(review.profile === 'community-en/8' || review.profile === 'community-en/9') && (passage.type === 'prose' || passage.type === 'reference') && <>
+          {(review.profile === 'community-en/8' || review.profile === 'community-en/9' || review.profile === 'community-en/10') && (passage.type === 'prose' || passage.type === 'reference') && <>
             <p className="project-note">{t('nativeReferenceHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('reference')} data-native-keep-reference>{t('nativeKeepReference')}</button>
           </>}
-          {review.profile === 'community-en/9' && passage.heading_candidate === true && <>
+          {(review.profile === 'community-en/9' || review.profile === 'community-en/10') && passage.heading_candidate === true && <>
             <p className="project-note">{t('nativeHeadingHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('heading')} data-native-keep-heading>{t('nativeKeepHeading')}</button>
           </>}
@@ -583,7 +590,8 @@ function Decide({ doc, review, selected, t, onChange }: {
             <span>{fill(t('nativePageDecision'), { n: pageInfo.number })}</span>
             <select value={decision} onChange={event => setDecision(event.target.value)}>
               <option value="">{t('nativeChoose')}</option>
-              {PAGE_DECISIONS.map(value => <option key={value} value={value}>{t(`nativePage_${value}`)}</option>)}
+              {[...PAGE_DECISIONS,...(review.profile==='community-en/10'?( ['graphics_schematic'] as const):[])].map(value => <option key={value} value={value}
+                disabled={value==='graphics_schematic'&&!(review.figures??[]).some(f=>f.page===pageInfo.number)}>{t(`nativePage_${value}`)}</option>)}
             </select>
           </label>
           <label className="project-field">
@@ -593,6 +601,8 @@ function Decide({ doc, review, selected, t, onChange }: {
           <button type="button" className="project-button" disabled={!decision || !note.trim()} onClick={decidePage}>{t('nativeDecidePage')}</button>
         </div>
       )}
+      {pageInfo&&review.profile==='community-en/10'&&doc.source.kind==='pdf'&&<NativeFigurePicker key={pageInfo.number} draft={draftId} page={pageInfo.number}
+        fileSha={doc.source.file_sha256} review={review} t={t} onChange={onChange}/>}
       {!statement && !passage && !pageInfo && <p className="project-hint">{t('nativeNothingToDecide')}</p>}
     </section>
   );
