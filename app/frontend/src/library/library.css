@@ -127,6 +127,32 @@ button.iw-queue-item:not(.active) { background: none; }
 .native-conflict .project-button, .native-decisions .project-button { min-height: 44px; }
 .native-size select { min-height: 44px; }
 .native-outline { max-height: 75vh; overflow: auto; }
+.native-compare { align-items: start; }
+.native-edit-column { display: grid; gap: 14px; min-width: 0; }
+.native-edit-column .native-outline { max-height: 30vh; }
+.native-compare .native-source { max-height: 55vh; overflow: auto; overscroll-behavior: contain; }
+.native-source figcaption { position: sticky; top: 0; z-index: 1; padding: 6px; background: var(--card-bg); }
+.native-compare-tabs { display: flex; gap: 8px; position: sticky; top: 0; z-index: 2; padding-block: 8px; background: var(--card-bg); }
+.native-compare-tabs [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.native-source-image { display: block; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.native-source-image[aria-pressed="true"] { cursor: zoom-out; }
+.native-source-image:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+@media (min-width: 1100px) {
+  .native-compare .native-source { position: sticky; top: 0; max-height: 68vh; }
+  .native-compare-tabs { display: none; }
+}
+@media (max-width: 1099px) {
+  .native-compare { grid-template-columns: minmax(0, 1fr); overflow: clip; }
+  .native-compare[data-view="edit"] > .native-source,
+  .native-compare[data-view="source"] > .native-edit-column { display: none; }
+  .native-compare[data-view="source"] > .native-source { animation: native-source-slide .2s ease-out; }
+  .native-compare[data-view="edit"] > .native-edit-column { animation: native-edit-slide .2s ease-out; }
+}
+@keyframes native-source-slide { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes native-edit-slide { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .native-compare > .native-source, .native-compare > .native-edit-column { animation: none !important; }
+}
 
 /* A written pattern passed on (ST-101C2): chosen with explanations, read where it was passed on */
 .pass-choice textarea { width: 100%; }

@@ -5,10 +5,28 @@ import { countFor, fresh, marked, nodes, outline, rebase, sha256, spansOf, state
 import { sliceCodePoints } from './sourceText.ts';
 import { acceptsConversion } from './conversionState.ts';
 import { withSourceReadings } from './sourceReadings.ts';
+import { appliedNativeFields, putNativeFields } from './nativeFields.ts';
 
 const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
 const rounds = read('rounds.stitch-native.json');
+
+test('unfinished edits survive switching steps and applying one field keeps other and newer typing',()=>{
+  const base={text:'Original row',reason:'',note:'',leaveOut:'',decision:''};
+  const first={...base,text:'My row',reason:'Checked the source',note:'Keep this note too'};
+  let drafts=putNativeFields({},'first',first,base);
+  const second={...base,text:'Another row'};drafts=putNativeFields(drafts,'second',second,base);
+  assert.equal(drafts.first.text,'My row');assert.equal(drafts.second.text,'Another row');
+  const appliedBase={...base,text:first.text,reason:first.reason};
+  drafts=appliedNativeFields(drafts,'first',first,appliedBase,['text','reason']);
+  assert.equal(drafts.first.note,'Keep this note too');assert.equal(drafts.second.text,'Another row');
+  const old=drafts.first,newer={...old,note:'A newer note'};drafts=putNativeFields(drafts,'first',newer,appliedBase);
+  drafts=appliedNativeFields(drafts,'first',old,appliedBase,['note','leaveOut']);
+  assert.equal(drafts.first.note,'A newer note');
+  drafts=appliedNativeFields(drafts,'first',newer,appliedBase,['note','leaveOut']);
+  assert.equal(drafts.first,undefined);assert.deepEqual(drafts.second,second);
+  drafts=putNativeFields(drafts,'second',base,base);assert.deepEqual(drafts,{});
+});
 
 test('a chosen source reading saves its work bindings and preserves other review decisions',()=>{
   const base={settings:{craft:'crochet',language:'en',terminology:'us'},corrections:[{id:'mine',target:'r1:0',text:'my words'}],

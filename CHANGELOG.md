@@ -1,5 +1,10 @@
 # Changelog
 
+Imported-pattern review keeps the original beside your edits on larger screens.
+Phones and tablets have sliding Original and Edit panels that return you to the
+same field and cursor. You can zoom the page or jump to the matching source text.
+Unfinished edits stay with their step while you compare other instructions.
+
 Source-legend readings can now keep a supported special stitch's complete
 multi-line definition in the native instructions. Choose the whole definition
 and check the preview; its stitch count stays marked as unchecked.

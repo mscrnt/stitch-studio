@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import './library.css';
 import { ApiError, isOver, newId } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
@@ -7,6 +7,7 @@ import NewProjectDialog from '../projects/NewProjectDialog.tsx';
 import NativeFigurePicker from './NativeFigurePicker.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
 import SourceReadingsDialog from './SourceReadingsDialog.tsx';
+import { appliedNativeFields, putNativeFields, type NativeFields, type NativeFieldDrafts } from './nativeFields.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import { extractionOcrLanguage, type Extraction } from './extraction.ts';
@@ -170,6 +171,23 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const [approved, setApproved] = useState<Approved | null>(null);
   const [starting, setStarting] = useState(false);
   const [sourceTools,setSourceTools]=useState(false);
+  const [fieldDrafts,setFieldDrafts]=useState<NativeFieldDrafts>({});
+  const [compareView,setCompareView]=useState<'edit'|'source'>('edit');
+  const editFocus=useRef<{element:HTMLInputElement|HTMLTextAreaElement;start:number|null;end:number|null}|null>(null);
+  const rememberField=(target:EventTarget)=>{
+    if(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)editFocus.current={element:target,start:target.selectionStart,end:target.selectionEnd};
+  };
+  const showEditor=()=>{
+    setCompareView('edit');
+    requestAnimationFrame(()=>{const at=editFocus.current;if(!at?.element.isConnected)return;at.element.focus({preventScroll:true});
+      if(at.start!==null&&at.end!==null)at.element.setSelectionRange(at.start,at.end);at.element.scrollIntoView({block:'nearest',inline:'nearest'});});
+  };
+  const compareKey=(event:ReactKeyboardEvent<HTMLElement>)=>{
+    if(event.key==='Escape'&&compareView==='source'&&matchMedia('(max-width:1099px)').matches&&event.target instanceof Element
+      &&event.target.closest('.project-dialog')===event.currentTarget.closest('.project-dialog')){
+      event.preventDefault();event.stopPropagation();showEditor();
+    }
+  };
   const alive = useRef(true);
   const ops = useRef(new Map<string, string>());
   const opFor = (key: string) => ops.current.get(key) ?? ops.current.set(key, newId()).get(key)!;
@@ -196,12 +214,16 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const doc = answer?.document;
   const draft = answer?.draft;
   const index = useMemo(() => doc ? nodes(doc) : new Map(), [doc]);
-  const dirty = !!doc && !!review && !sameReview(review, doc.review);
+  const hasFieldDrafts=Object.keys(fieldDrafts).length>0;
+  const dirty = hasFieldDrafts || !!doc && !!review && !sameReview(review, doc.review);
+  const fieldKey=selected.node??`page:${selected.page??''}`;
+  const pendingNodes=new Set(Object.keys(fieldDrafts).filter(key=>!key.startsWith('page:')).map(key=>index.get(key)?.top.id??key));
   const pages = doc?.source.pages ?? [];
   const everyPageSeen = pages.every(item => seen.has(item.number));
   const goPage = (to: number) => { setPage(to); setSeen(known => new Set(known).add(to)); };
 
   const choose = (target: Selected) => {
+    setCompareView('edit');
     setSelected({ node: target.node, page: target.page });
     if (target.size !== undefined) setSize(target.size);
     const found = target.node ? index.get(target.node) : null;
@@ -211,7 +233,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   };
 
   const save = async () => {
-    if (!draft || !review || !answer) return;
+    if (!draft || !review || !answer || hasFieldDrafts) return;
     setBusy(true);
     setError('');
     setNote('');
@@ -261,7 +283,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
     }
   };
 
-  const back = <button type="button" className="project-button" onClick={onBack} disabled={busy}>{t('back')}</button>;
+  const back = <button type="button" className="project-button" onClick={onBack} disabled={busy||dirty}>{t('back')}</button>;
 
   if (approved) {
     return <>
@@ -321,7 +343,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
 
   return (<>
     <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} error={error} onClose={onClose}
-      disabled={!dirty || !isOpen} why={!isOpen ? t(`nativeStatus_${draft.status}`) : t('nativeWhyNothing')} onSubmit={() => void save()}
+      disabled={!dirty || !isOpen || hasFieldDrafts} why={!isOpen ? t(`nativeStatus_${draft.status}`) : hasFieldDrafts ? t('nativeWhyApply') : t('nativeWhyNothing')} onSubmit={() => void save()}
       footer={<>
         {back}
         <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>
@@ -366,18 +388,29 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={choose} />
         </details>}
       </section>
-      <div className="extract-compare native-compare">
+      <div className="native-compare-tabs" role="group" aria-label={t('nativeCompareViews')} onKeyDownCapture={compareKey}>
+        <button type="button" className="project-button" aria-pressed={compareView==='edit'} onClick={showEditor}>{t(isOpen?'nativeEditView':'nativeOutline')}</button>
+        <button type="button" className="project-button" aria-pressed={compareView==='source'} onClick={()=>setCompareView('source')}>{t('extractOriginal')}</button>
+      </div>
+      <div className="extract-compare native-compare" data-view={compareView} onKeyDownCapture={compareKey}>
         <SourcePane draftId={id} doc={doc} page={shownPage?.number ?? 1} regions={regions} highlight={highlight} t={t} onPage={goPage}
-          kind={draft.kind} seen={seen} />
-        <div className="extract-text native-outline">
-          <h4>{t('nativeOutline')}</h4>
-          <Outline sections={doc.sections} selected={selected.node} size={size} t={t} onPick={node => choose({ node })} />
+          kind={draft.kind} seen={seen} active={compareView==='source'} />
+        <div className="native-edit-column" onFocusCapture={event=>rememberField(event.target)} onBlurCapture={event=>rememberField(event.target)}>
+          {isOpen && (selected.node || selected.page) && (
+            <Decide key={fieldKey} doc={doc} review={review} selected={selected} t={t} draftId={id}
+              fields={fieldDrafts[fieldKey]} onFields={(fields,base)=>setFieldDrafts(known=>putNativeFields(known,fieldKey,fields,base))}
+              onApplied={(fields,base,used)=>setFieldDrafts(known=>appliedNativeFields(known,fieldKey,fields,base,used))}
+              onFocusSource={()=>choose(selected)}
+              onReset={()=>setFieldDrafts(known=>{const next={...known};delete next[fieldKey];return next})} onChange={setReview}/>
+          )}
+          {hasFieldDrafts&&<div className="project-note" role="status"><p>{t('nativeWhyApply')}</p>
+            <button type="button" className="project-button" onClick={()=>{const key=Object.keys(fieldDrafts)[0];if(key)choose(key.startsWith('page:')?{page:Number(key.slice(5))}:{node:key})}}>{t('nativeFinishEdit')}</button></div>}
+          <div className="extract-text native-outline">
+            <h4>{t('nativeOutline')}</h4>
+            <Outline sections={doc.sections} selected={selected.node} pending={pendingNodes} size={size} t={t} onPick={node => choose({ node })} />
+          </div>
         </div>
       </div>
-      {isOpen && (selected.node || selected.page) && (
-        <Decide key={`${selected.node ?? ''}:${selected.page ?? ''}`} doc={doc} review={review} selected={selected} t={t}
-          draftId={id} onChange={setReview} />
-      )}
       {decisions > 0 && (
         <section aria-labelledby="native-decisions">
           <h3 id="native-decisions">{fill(t('nativeDecisions'), { n: decisions })}</h3>
@@ -430,11 +463,20 @@ function Problems({ items, doc, t, sizeName, onPick }: {
   );
 }
 
-function SourcePane({ draftId, doc, page, regions, highlight, kind, seen, t, onPage }: {
+function SourcePane({ draftId, doc, page, regions, highlight, kind, seen, t, onPage,active }: {
   draftId: string; doc: NonNullable<DocumentAnswer['document']>; page: number; regions: NonNullable<DocumentAnswer['document']>['source']['regions'];
   highlight: Map<string, [number, number][]>; kind: 'pdf' | 'text'; seen: Set<number>; t: Translate; onPage: (page: number) => void;
+  active:boolean;
 }) {
   const [picture, setPicture] = useState<string | null | 'none'>(null);
+  const pane=useRef<HTMLElement>(null);
+  const pageView=useRef(false);
+  const [zoom,setZoom]=useState(false);
+  const selection=JSON.stringify([...highlight]);
+  const showSelection=()=>{
+    const container=pane.current,mark=container?.querySelector('mark');
+    if(container&&mark){const caption=container.querySelector('figcaption');container.scrollTop+=mark.getBoundingClientRect().top-container.getBoundingClientRect().top-(caption?.getBoundingClientRect().height??0)-12;}
+  };
   const total = doc.source.pages.length;
   useEffect(() => {
     if (kind !== 'pdf') return;
@@ -447,18 +489,22 @@ function SourcePane({ draftId, doc, page, regions, highlight, kind, seen, t, onP
     return () => { current = false; if (address) URL.revokeObjectURL(address); };
   }, [draftId, kind, page]);
   useEffect(() => {
-    document.querySelector('.native-source mark')?.scrollIntoView?.({ block: 'nearest' });
-  }, [highlight]);
+    pageView.current=false;setZoom(false);if(pane.current)pane.current.scrollTop=0;showSelection();
+  }, [selection,page]);
+  useEffect(()=>{if(!pageView.current)showSelection()},[picture]);
+  useEffect(()=>{if(active){pageView.current=false;showSelection()}},[active]);
   return (
-    <figure className="extract-original native-source">
+    <figure ref={pane} className="extract-original native-source">
       <figcaption>
         {t('extractOriginal')}
         {total > 1 && <select value={page} onChange={event => onPage(Number(event.target.value))} aria-label={t('extractGoTo')}>
           {doc.source.pages.map(item => <option key={item.number} value={item.number}>
             {fill(t('extractPage'), { n: item.number, total })}{seen.has(item.number) ? '' : ` · ${t('nativeNotSeen')}`}</option>)}
         </select>}
+        {picture&&picture!=='none'&&<button type="button" className="project-button" data-native-original-page onClick={()=>{pageView.current=true;pane.current?.scrollTo({top:0})}}>{t('nativeSourcePage')}</button>}
+        {highlight.size>0&&<button type="button" className="project-button" data-native-original-text onClick={()=>{pageView.current=false;showSelection()}}>{t('nativeSourceText')}</button>}
       </figcaption>
-      {kind === 'pdf' && (picture && picture !== 'none' ? <img src={picture} alt={fill(t('extractPage'), { n: page, total })} />
+      {kind === 'pdf' && (picture && picture !== 'none' ? <button type="button" className="native-source-image" aria-label={t('nativeSourceZoom')} aria-pressed={zoom} style={{width:zoom?'180%':'100%'}} onClick={()=>{pageView.current=true;setZoom(value=>!value)}}><img src={picture} alt={fill(t('extractPage'), { n: page, total })} /></button>
         : picture === 'none' ? <p className="project-hint">{t('extractNoPicture')}</p> : <p role="status">{t('loading')}</p>)}
       <ol className="extract-regions">
         {regions.map(region => (
@@ -477,7 +523,7 @@ function rowName(node: Node, t: Translate): string {
   return `${unit} ${range}${node.side ? ` (${node.side.toUpperCase()})` : ''}`;
 }
 
-function Outline({ sections, selected, size, t, onPick }: { sections: Section[]; selected?: string; size: number; t: Translate; onPick: (id: string) => void }) {
+function Outline({ sections, selected, pending, size, t, onPick }: { sections: Section[]; selected?: string; pending:Set<string>; size: number; t: Translate; onPick: (id: string) => void }) {
   return (
     <ol className="native-sections">
       {sections.filter(section => section.items.length || section.title).map(section => (
@@ -503,6 +549,7 @@ function Outline({ sections, selected, size, t, onPick }: { sections: Section[];
                       </span>
                     )}
                     {node.type === 'prose' && <span className="project-badge">{t(`nativeProse_${node.status}`)}</span>}
+                    {pending.has(node.id)&&<span className="project-badge" data-native-field-pending>{t('nativePendingEdit')}</span>}
                   </button>
                 </li>
               );
@@ -515,47 +562,61 @@ function Outline({ sections, selected, size, t, onPick }: { sections: Section[];
 }
 
 /** The decisions about what is selected: a corrected statement, a passage kept as written or left out, a page decision. Each with its reason. */
-function Decide({ doc, review, selected, t, onChange,draftId }: {
+function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onApplied,onReset,onFocusSource }: {
   doc: NonNullable<DocumentAnswer['document']>; review: Review; selected: Selected; t: Translate; onChange: (review: Review) => void;draftId:string;
+  fields?:NativeFields;onFields:(fields:NativeFields,base:NativeFields)=>void;
+  onApplied:(fields:NativeFields,base:NativeFields,used:(keyof NativeFields)[])=>void;onReset:()=>void;
+  onFocusSource:()=>void;
 }) {
+  const fieldId=useId();
   const index = useMemo(() => nodes(doc), [doc]);
   const found = selected.node ? index.get(selected.node) : null;
   const top = found?.top as Node | undefined;
   const statement = top && top.id.split(':').length === 3 ? statementOf(doc, top.id) : null;
   const existing = statement ? review.corrections.find(entry => entry.target === statement.target) : undefined;
-  const [text, setText] = useState(existing?.text ?? statement?.text ?? '');
-  const [reason, setReason] = useState(existing?.reason ?? '');
-  const [note, setNote] = useState('');
-  const [leaveOut, setLeaveOut] = useState<string>('');
+  const annotation=selected.node?review.classifications.find(entry=>entry.target===selected.node):undefined;
+  const pageEntry=selected.page?review.pages.filter(entry=>entry.page===selected.page).at(-1):undefined;
+  const base:NativeFields={text:existing?.text??statement?.text??'',reason:existing?.reason??'',note:annotation?.note??pageEntry?.note??'',
+    leaveOut:annotation?.as==='excluded'?annotation.reason??'':'',decision:pageEntry?.decision??''};
+  const value=fields??base;
+  const {text,reason,note,leaveOut,decision}=value;
+  const setText=(text:string)=>onFields({...value,text},base);
+  const setReason=(reason:string)=>onFields({...value,reason},base);
+  const setNote=(note:string)=>onFields({...value,note},base);
+  const setLeaveOut=(leaveOut:string)=>onFields({...value,leaveOut},base);
+  const setDecision=(decision:string)=>onFields({...value,decision},base);
   const passage = found && (found.node.type === 'prose' || found.node.type === 'unknown' || found.node.type === 'work' || found.node.type === 'reference') ? found.node : null;
   const pageInfo = selected.page ? doc.source.pages.find(item => item.number === selected.page) : null;
-  const [decision, setDecision] = useState<string>('');
 
   const correct = async () => {
     if (!statement) return;
     onChange(withEntry(review, { kind: 'corrections', entry: { id: existing?.id ?? fresh(review), target: statement.target,
       target_sha256: await sha256(statement.text), text: text.trim(), reason: reason.trim() } }));
+    onApplied(value,{...base,text:text.trim(),reason:reason.trim()},['text','reason']);
   };
   const classify = async (as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading') => {
     if (!passage) return;
     onChange(withEntry(review, { kind: 'classifications', entry: { id: fresh(review), target: passage.id, target_sha256: await sha256(passage.text ?? ''),
       as, reason: as === 'excluded' ? leaveOut as typeof EXCLUSION_REASONS[number] : null, note: note.trim() } }));
+    onApplied(value,{...base,note:note.trim(),leaveOut:as==='excluded'?leaveOut:''},['note','leaveOut']);
   };
   const decidePage = () => {
     if (!pageInfo || !decision) return;
     onChange(withEntry(review, { kind: 'pages', entry: { id: fresh(review), page: pageInfo.number, decision: decision as typeof PAGE_DECISIONS[number], note: note.trim() } }));
+    onApplied(value,{...base,note:note.trim(),decision},['note','decision']);
   };
 
   return (
-    <section className="native-decide" aria-labelledby="native-decide">
+    <section className="native-decide" aria-labelledby="native-decide" onFocusCapture={onFocusSource}>
       <h3 id="native-decide">{t('nativeDecide')}</h3>
+      {fields&&<button type="button" className="project-button" onClick={onReset}>{t('nativeUndoTyping')}</button>}
       {statement && (
         <div className="native-form">
-          <label className="project-field">
-            <span>{t('nativeCorrectText')}</span>
-            <textarea value={text} maxLength={2000} rows={3} onChange={event => setText(event.target.value)} />
-            <small>{fill(t('nativeOriginal'), { text: statement.text })}</small>
-          </label>
+          <div className="project-field">
+            <label htmlFor={`${fieldId}-text`}>{t('nativeCorrectText')}</label>
+            <textarea id={`${fieldId}-text`} aria-describedby={`${fieldId}-original`} value={text} maxLength={2000} rows={3} onChange={event => setText(event.target.value)} />
+            <small id={`${fieldId}-original`}>{fill(t('nativeOriginal'), { text: statement.text })}</small>
+          </div>
           <label className="project-field">
             <span>{t('nativeReasonWhy')}</span>
             <input value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />
