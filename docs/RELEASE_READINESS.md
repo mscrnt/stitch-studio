@@ -55,8 +55,13 @@ operator/member separation, real language choice, source numbers and warnings,
 mobile layout, recreate and restore. Stored results survive without model packs,
 and backups leave the packs out. Image-only inputs, sparse-text-layer scans and
 varied degraded-scan quality are still gaps; this is not full ST-102 acceptance.
-The additional runtime packages' source/notice collection is in progress and
-must be verified before release promotion. See [OCR.md](OCR.md).
+The additional runtime packages' notices and corresponding sources are collected
+and checked against the OCR image inventory: 1,061 source files in two archives,
+172 recipes, no missing or mismatched files. The collector preserves Leptonica's
+full notice and uses a checksum-specific 700 MB limit for Alpine's Tesseract
+training-data source; the ordinary 300 MB and overall limits remain. Publication
+checks pass locally (15 run; five Bash/jq cases require the Linux runner). The
+final candidate must include these notices. See [OCR.md](OCR.md).
 
 
 ST-113's initial English screen and Help pass is implemented locally. It updates

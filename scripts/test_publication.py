@@ -242,6 +242,31 @@ class Sources(unittest.TestCase):
             with self.subTest(url), self.assertRaises(third_party.Refused):
                 REAL_READ(net, url)
 
+    def test_one_large_distributor_source_still_needs_its_checksum(self):
+        net = third_party.Net(self.folder)
+        payload, url = b'a source larger than the ordinary cap', 'https://distfiles.alpinelinux.org/distfiles/v3.24/tessdata-4.1.0.tar.gz'
+        expected = hashlib.sha512(payload).hexdigest()
+
+        def bounded(_url, limit=4):
+            if len(payload) > limit:
+                raise third_party.Refused('larger than the cap')
+            return payload
+
+        with mock.patch.object(third_party, 'FILE_LIMIT', 4), mock.patch.object(third_party, 'VERIFIED_LIMITS', {('sha512', expected): 100}, create=True), mock.patch.object(net, 'read', bounded):
+            path, origin = net.verified([url], 'sha512', expected)
+            self.assertEqual((path.read_bytes(), origin), (payload, url))
+            with self.assertRaises(third_party.Refused):
+                net.verified([url], 'sha512', 'f' * 128)
+            path.unlink()
+            with mock.patch.object(net, 'read', lambda _url, limit: payload + b'changed'), self.assertRaisesRegex(third_party.Refused, 'wrong sha512'):
+                net.verified([url], 'sha512', expected)
+            self.assertFalse(path.exists())
+
+    def test_the_leptonica_notice_keeps_its_full_text(self):
+        source = self.folder / 'leptonica.tar.gz'
+        source.write_bytes(packed(**{'leptonica-license.txt': LICENSE, 'src/main.c': b'code'}))
+        self.assertEqual(third_party.notices(source, 'leptonica'), {'leptonica-license.txt': LICENSE})
+
 
 REAL_READ = third_party.Net.read
 

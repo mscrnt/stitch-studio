@@ -51,6 +51,10 @@ COLUMNS = ("item", "name", "size", "checksum", "address", "mode", "link", "part"
 INPUT_COLUMNS = ("recipe", "input", "item")
 STATED_COLUMNS = ("item", "license", "stated_in", "checksum", "people")   # of everything that has no notice of its own
 FILE_LIMIT, TOTAL_LIMIT, TIME_LIMIT, NOTICE_LIMIT = 300_000_000, 4_000_000_000, 7200, 1_000_000
+# Alpine's Tesseract recipe also names its 668,504,362-byte training-data source.
+# Only that exact distributor checksum gets the larger cap; it is still verified
+# before caching, and remains inside the overall download/time limits.
+VERIFIED_LIMITS = {('sha512', 'c0b55fb5542d25ebd4b56d25155cc8254027c9503af298641686388886403ee26ebf9ef47d21d530d372deeba6a01f6eb17705e1ab46bb02f9f7bf4f63805cd0'): 700_000_000}
 ARCHIVE_LIMIT = 1_900_000_000   # a file of a GitHub release has to be below 2 GiB
 SAFE = re.compile(r"\.?[A-Za-z0-9_][A-Za-z0-9._+@-]*")
 NOTICE = re.compile(r"(?i)(un)?(licen[cs]e|copying|copyright|notice|authors)\d*([-_.].*)?")
@@ -59,6 +63,7 @@ ELSEWHERE = {
     "freetype": r"docs/(FTL|GPLv2)\.TXT", "libjpeg-turbo": r"README\.ijg", "nss": r"nss/(COPYING|trademarks\.txt)", "nspr": r"nspr/LICENSE",
     "util-linux": r"(Documentation/licenses/[^/]+|lib[a-z0-9]+/COPYING)", "e2fsprogs": r"lib/(et|uuid)/(COPYING|copyright|NOTICE)[^/]*",
     "krb5": r"(src/)?NOTICE|doc/notice\.rst", "libpng": r"LICENSES/[^/]+", "gettext": r"gettext-runtime/(intl/)?COPYING[^/]*", "busybox": r"archival/libarchive/bz/LICENSE",
+    "leptonica": r"leptonica-license\.txt",
 }
 # A source without a file for its terms. These of its files begin with a notice.
 HEADERS = {"ca-certificates": ("c_rehash.c", "certdata.txt")}
@@ -120,12 +125,13 @@ class Net:
             raise Refused(f"no usable checksum for {urls[0]}")
         target = self.cache / f"{algorithm}-{expected}"
         origin = self.cache / f"{algorithm}-{expected}.url"
-        if target.is_file() and origin.is_file() and digest(algorithm, target.read_bytes()) == expected:
+        limit = VERIFIED_LIMITS.get((algorithm, expected), FILE_LIMIT)
+        if target.is_file() and target.stat().st_size <= limit and origin.is_file() and digest(algorithm, target.read_bytes()) == expected:
             return target, origin.read_text("utf-8")
         problems = []
         for url in urls:
             try:
-                data = self.read(url)
+                data = self.read(url, limit)
             except Refused as error:
                 problems.append(str(error))
                 continue
