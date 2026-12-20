@@ -442,7 +442,7 @@
    "blob": "b3941ad6c4a4e667786cdd282e24a10605577fe9",
    "destination": "app/backend/app/recipes/files.py",
    "source_sha256": "d2b695778553356f351d6ad4172fdb7e0062c0ed7f2688aa1c645ea4f460b604",
-   "local_sha256": "f79d2f00d9a28444adca66680d1120be2e4b671b059bf2d17fe8f06eacd68abe",
+   "local_sha256": "22dee509b0abe3de9dfccfa8eeda82ed56599c9664e2807224b09d47db9cac6f",
    "status": "modified"
   },
   {
@@ -722,7 +722,7 @@
    "blob": "d24e4c68a6aa63bf64c89f04f65aecc144c33619",
    "destination": "app/backend/tests/test_text_version_visibility.py",
    "source_sha256": "f128be337603dccf73b2e4f2e3f89515f80b1ccb702de7e5d37db0d9d8bab7dd",
-   "local_sha256": "8b02649f43e4e1220081b4a4c007099338bc414771eff51ce961a9841efd50db",
+   "local_sha256": "39ba1ba9ec213dd126d3677eb49f9ac8054296610886486ccf78cdc9f917a4c0",
    "status": "modified"
   },
   {

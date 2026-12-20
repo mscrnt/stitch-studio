@@ -490,7 +490,7 @@ class Mail(Household):
         note = lambda: (self.ok(self.admin.post("/api/admin/announcements", json={"title": "New\r\nBcc: x@example.com", "body": "Wool!"})), post._waiting.join())
         note()
         self.assertEqual(sorted(message["to"][0] for message in self.server.messages), sorted(f"{name}@example.com" for name in ("admin", "ana", "ben", "n2", "n3", "n4", "n5")))
-        self.assertEqual({message["subject"] for message in self.server.messages}, {"Stitch Studio — New Bcc: x@example.com"})
+        self.assertEqual({message["subject"] for message in self.server.messages}, {"Stitch Studio: New Bcc: x@example.com"})
         self.server.behave("bad_login")
         self.server.logins.clear()
         note()

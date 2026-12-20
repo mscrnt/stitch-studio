@@ -43,6 +43,13 @@ class TextVersionVisibilityTests(unittest.TestCase):
                          patch.object(files, "_text_version_dict", repository._text_version_dict, create=True), \
                          patch.object(files, "_audit_dict", repository._audit_dict, create=True):
                         result = files.get_recipe_text_version("recipe", {"id": "ordinary-user"})
+                        if enabled == "true" and content:
+                            conn.execute("INSERT INTO app_settings VALUES ('server_ai_enabled', 'false')")
+                            without_ai = files.get_recipe_text_version("recipe", {"id": "ordinary-user"})
+                            self.assertFalse(without_ai["ai_enabled"])
+                            self.assertEqual(without_ai["content_markdown"], content)
+                            self.assertTrue(without_ai["exists"])
+                            self.assertNotIn("never-return-this", str(without_ai))
                     self.assertEqual(result["ai_enabled"], enabled == "true")
                     self.assertEqual(result["content_markdown"], content)
                     self.assertEqual(result["exists"], bool(content))

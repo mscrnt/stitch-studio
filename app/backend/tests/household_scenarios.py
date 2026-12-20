@@ -323,10 +323,15 @@ class HouseholdScenarios(Household):
             def __init__(self, client, **headers):
                 self.client, self.headers = type("Client", (), {"host": client}), {key.replace("_", "-"): value for key, value in headers.items()}
 
-        with mock.patch.object(foundation, "_TRUSTED_PROXY_NETS", [ipaddress.ip_network("10.0.0.0/8")]):
+        before = self.ok(self.admin.get('/api/admin/server-settings'))
+        self.ok(self.admin.put('/api/admin/server-settings', json={'revision': before['revision'], 'trusted_proxies': '10.0.0.0/8'}))
+        try:
             for client, sent, expected in (("10.0.0.1", "203.0.113.9", "203.0.113.9"), ("10.0.0.1", "6.6.6.6, 203.0.113.9", "203.0.113.9"), ("10.0.0.1", "6.6.6.6, 203.0.113.9, 10.0.0.7", "203.0.113.9"),
                                            ("10.0.0.1", "nonsense", "10.0.0.1"), ("198.51.100.4", "203.0.113.9", "198.51.100.4"), ("10.0.0.1", "", "10.0.0.1")):
                 self.assertEqual(foundation._get_client_ip(Asked(client, **{"X_Forwarded_For": sent})), expected, sent)
+        finally:
+            current = self.ok(self.admin.get('/api/admin/server-settings'))
+            self.ok(self.admin.put('/api/admin/server-settings', json={'revision': current['revision'], 'trusted_proxies': before['trusted_proxies']}))
 
     def test_the_cookies(self):
         answer = self.login("ana", PASSWORD)

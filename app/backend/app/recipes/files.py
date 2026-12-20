@@ -1092,12 +1092,13 @@ def get_recipe_text_version(recipe_id: str, current_user: dict = Depends(get_cur
 
     text = texts.current(conn, recipe_id) or {}
     text_state = texts.state(conn, recipe_id)
+    assistance_enabled = features.ai_enabled(conn)
     conn.close()
     data = _text_version_dict(row, fingerprint)
     if not data["exists"] and text:   # what the PDF itself contains, told apart from saved text
         data.update(content_markdown=text["content"], format_version="plain")
     data.update(text_state=text_state, unreadable=text.get("unreadable", 0))
-    data["ai_enabled"] = bool(features.ai_enabled() and ai_setting and ai_setting["value"].lower() == "true")
+    data["ai_enabled"] = bool(assistance_enabled and ai_setting and ai_setting["value"].lower() == "true")
     data["requires_owner_approval"] = bool(provider_setting and provider_setting["value"] == "chatgpt_subscription"
                                            and cg_connection.status().get("owner_id") != current_user.get("id"))
     data["generation_audit"] = _audit_dict(audit)

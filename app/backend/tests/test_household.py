@@ -21,7 +21,7 @@ conn.close()""")
 
 class HouseholdTests(StorageCase):
     def test_household_scenarios(self):
-        result = self.python(str(BACKEND / "tests" / "household_scenarios.py"))
+        result = self.python(str(BACKEND / "tests" / "household_scenarios.py"), STITCH_AI_ENABLED='true')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Ran 0 tests", result.stderr)
 

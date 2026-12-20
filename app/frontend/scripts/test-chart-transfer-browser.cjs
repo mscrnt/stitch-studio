@@ -157,7 +157,18 @@ async function before(browser) {
     const url=`/api/shared/${facts.share}/charts/0`; const response=await other.request.get(target+url); assert.equal(response.status(),200);
     const tag=response.headers().etag; await api(page,'POST',`/api/shares/${facts.share}/end`);
     assert.equal((await other.request.get(target+url,{headers:{'If-None-Match':tag}})).status(),404);
-    facts.placeProject=facts.project; facts.project=facts.copyProject; await project(other); await other.locator('[data-project-chart="0"]').click(); await other.locator('[data-chart-reader]').waitFor();
+    facts.placeProject=facts.project; facts.project=facts.copyProject;
+    const chartPath=`/api/projects/${facts.copyProject}/assets/${encodeURIComponent(facts.copyChart.file.id)}`;
+    let releaseChart;
+    const chartHeld=new Promise(resolve=>{releaseChart=resolve;});
+    const chartRequested=other.waitForRequest(request=>new URL(request.url()).pathname===chartPath);
+    await other.route('**'+chartPath,async route=>{await chartHeld;await route.continue();});
+    try {
+      await project(other); await chartRequested;
+      assert(await other.locator('[data-project-chart="0"]').isDisabled(),'wait for the chart before choosing its saved place');
+    } finally {releaseChart();}
+    await other.locator('[data-project-chart="0"]').click(); await other.locator('[data-chart-reader]').waitFor();
+    await other.unroute('**'+chartPath);
     await poll(async()=>Boolean(db('SELECT chart FROM project_positions WHERE project_id=?',facts.copyProject)[0][0]),'saved native chart choice');
     await keep(other); await other.setViewportSize({width:390,height:844}); await other.context().setOffline(true); await other.reload(); await other.locator('[data-chart-reader]').waitFor();
     await other.context().setOffline(false); facts.project=facts.placeProject;

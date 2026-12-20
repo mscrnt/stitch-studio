@@ -176,7 +176,7 @@ async function before(browser) {
     for (const entry of Object.keys(STARTERS)) {
       await look(page, entry);
       const text = await box(page).innerText();
-      for (const words of ['Not physically tested', 'depends on your yarn, hook and gauge', 'Stitch Studio starter collection', 'US terms', 'English', 'Crochet', 'Terms of use: MIT License']) assert(text.includes(words), `${entry}: ${words}`);
+      for (const words of ['Not physically tested', 'Your yarn, hook and gauge will affect the finished size.', 'Stitch Studio starter collection', 'US terms', 'English', 'Crochet', 'Terms of use: MIT License']) assert(text.includes(words), `${entry}: ${words}`);
       assert(await box(page).locator('.community-text').evaluate(item => item.textContent.length) > 900, entry);
       await shot(page, `desktop-04-${entry.split('/')[1]}`);
       if (entry === RUG) {

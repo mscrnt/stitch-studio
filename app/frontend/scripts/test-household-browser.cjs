@@ -359,7 +359,7 @@ async function before(browser) {
 
   await step('a first backup by hand, and its preview', async () => {
     await settings(admin, 'Backups');
-    await admin.getByText('There is no complete backup yet.').waitFor();
+    await admin.getByText('Your first complete backup will appear here.').waitFor();
     await backUp(admin);
     const row = runs(admin).first();
     await row.getByText('Good', { exact: true }).waitFor();
@@ -513,7 +513,7 @@ async function after(browser) {
     assert.deepEqual(await lot(), ['7', '3', '4'], 'is not counted twice');
     assert.equal(await status(admin, `/api/projects/${ids.project}`), 404, 'and her project is still private');
     await settings(admin, 'Backups');
-    await admin.getByText('There is no complete backup yet.').waitFor();   // the other ones are in the old installation
+    await admin.getByText('Your first complete backup will appear here.').waitFor();   // the other ones are in the old installation
     const now = await backups(admin);
     assert.deepEqual([now.schedule, now.keep_days], ['daily', 14]);
     await shot(admin, 'desktop-09-restored-backups');

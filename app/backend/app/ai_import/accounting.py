@@ -203,7 +203,7 @@ def begin(conn, user_id, attempt_id, verify_source):
     saved = json.loads(row['snapshot_json'])
     try:
         _, expected = plan(conn,user_id,saved['connection_id'],saved['job_id'],saved['source_sha256'],saved['payload_sha256'],saved['input_bound'])
-        valid = features.ai_enabled() and expected==row['consent_sha256'] and verify_source(conn,saved)
+        valid = features.ai_enabled(conn) and expected==row['consent_sha256'] and verify_source(conn,saved)
     except Refused:
         valid = False
     if not valid:

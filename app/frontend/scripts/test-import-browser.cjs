@@ -124,7 +124,7 @@ async function before(browser) {
     await reader.locator('details:has(.native-reader-outline) > summary').click();
     await reader.locator('.native-reader-outline li[data-type=row] button').nth(5).click();
     assert.match(await reader.locator('.native-step').innerText(), /3 dc\(tr\) in next ch-2 space/);
-    assert.match(await reader.locator('[data-native-counts]').innerText(), /—/);
+    assert.match(await reader.locator('[data-native-counts]').innerText(), /counted \?/);
     await reader.locator('[data-native-notes] [data-code=count_unknown]').waitFor();
     await reader.locator('.native-reader-outline li[data-type=row] button').nth(6).click();
     assert.match(await reader.locator('.native-step').innerText(),/in each 2chsp around/);

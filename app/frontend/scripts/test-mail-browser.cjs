@@ -217,7 +217,7 @@ async function before() {
     assert.deepEqual(await answer(visitor, 'POST', '/api/access/enroll', { email: address('early'), language: 'en' }), [409, 'mail_unavailable']);
     assert.deepEqual(await answer(visitor, 'POST', '/api/access/register', person('early')), [409, 'email_proof_needed']);
     await button(visitor, 'Forgot your password?').click();
-    await visitor.getByText('Ask an administrator of this Stitch Studio for a temporary password.').waitFor();
+    await visitor.getByText('Ask your server administrator for a temporary password.', { exact: false }).waitFor();
     assert.equal(await visitor.locator('#mail-address').count(), 0);
     // An invitation and an approval need no mail server.
     const { invitation } = await api(admin, 'POST', '/api/admin/invitations', { days: 7 });

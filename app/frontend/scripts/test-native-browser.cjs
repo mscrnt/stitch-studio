@@ -216,7 +216,7 @@ async function before(browser) {
   await step('its problems jump to the source; XL is counted 101 where the pattern says 100', async () => {
     await draftRow(page).first().getByRole('button', { name: 'Review' }).click();
     const box = dialog(page);
-    await box.locator('.extract-label', { hasText: 'Your pattern draft' }).waitFor();
+    await box.locator('.extract-label', { hasText: 'Make this draft your own' }).waitFor();
     const problem = box.locator('.native-problems li[data-code=count_mismatch] button');
     assert.equal(await problem.innerText(), 'The pattern says 100 stitches; counting gives 101. (XL)');
     await problem.click();

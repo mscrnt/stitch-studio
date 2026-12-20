@@ -185,7 +185,7 @@ async function newProduct() {
     await form.locator('[data-page="found"]').waitFor();
     assert.equal(await form.getByLabel('Item name').inputValue(), '', 'two variants, and nobody has said which');
     await shot(page, 'phone-03-variants');
-    await form.getByLabel('Which one is it?').selectOption({ label: 'Blue — 4.50 USD' });
+    await form.getByLabel('Which one is it?').selectOption({ label: 'Blue · 4.50 USD' });
     await form.locator('.lot-photo img').waitFor();
     const value = label => form.getByLabel(label).inputValue();
     assert.deepEqual([await value(/^Item name/), await value(/^Colour/), await value(/^Grams per skein/), await value(/^Metres per skein/), await value(/^Fibre/)],
@@ -196,16 +196,16 @@ async function newProduct() {
     await form.getByText('The page says: 0036000291452').waitFor();
     // Another choice replaces the suggestions and nothing else.
     await form.getByLabel(/^Item name/).fill('Harbour Cotton, corrected');
-    await form.getByLabel('Which one is it?').selectOption({ label: 'Red — 5.25 USD' });
+    await form.getByLabel('Which one is it?').selectOption({ label: 'Red · 5.25 USD' });
     assert.deepEqual([await value(/^Item name/), await value(/^Colour/), await value(/^Brand/)], ['Harbour Cotton, corrected', 'Red', 'My own brand']);
     await form.locator('.lot-photo', { hasText: 'From the page' }).locator('img').waitFor();
     // The scanned number equals this variant's. It stays the person's own, also when the choice changes again.
     const own = form.locator('.stash-scan');
     await own.getByText('EAN-13').waitFor();
-    await form.getByLabel('Which one is it?').selectOption({ label: 'Blue — 4.50 USD' });
+    await form.getByLabel('Which one is it?').selectOption({ label: 'Blue · 4.50 USD' });
     await own.getByText('The page says: 0036000291452').waitFor();
     assert.equal(await value(/^Barcode/), '4006381333931');
-    await form.getByLabel('Which one is it?').selectOption({ label: 'Red — 5.25 USD' });
+    await form.getByLabel('Which one is it?').selectOption({ label: 'Red · 5.25 USD' });
     await form.locator('.lot-photo', { hasText: 'From the page' }).locator('img').waitFor();
     assert.deepEqual([await value(/^Price per skein/), await value(/^Dye lot/), await value(/^How much is there now/)], ['', '', '']);
     await form.getByText('Price on the page: 5.25 USD').waitFor();

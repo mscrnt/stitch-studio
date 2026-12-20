@@ -24,6 +24,7 @@ class Accounting(unittest.TestCase):
         self.path = Path(temp.name)/'ledger.db'
         with self.db() as conn:
             conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY,disabled_at TEXT,admission TEXT DEFAULT 'active',temporary_until TEXT,is_admin INTEGER DEFAULT 0)")
+            conn.execute('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT)')
             conn.executemany('INSERT INTO users(id) VALUES (?)',[('ana',),('ben',)])
             for version in ('v0025_ai_import_controls','v0026_ai_import_accounting'):
                 conn.executescript((VERSIONS/(version+'.sql')).read_text())
@@ -225,6 +226,10 @@ class Accounting(unittest.TestCase):
         with mock.patch.dict(os.environ,{'STITCH_AI_ENABLED':'0'}):
             self.assertFalse(ledger.begin(conn,'ana',third['id'],lambda *a:True))
         self.assertEqual(self.row(conn,third['id'])['exposure_micro'],0)
+        fourth=self.reserve(conn,'saved-off')
+        conn.execute("INSERT INTO app_settings VALUES ('server_ai_enabled','false')")
+        self.assertFalse(ledger.begin(conn,'ana',fourth['id'],lambda *a:True))
+        self.assertEqual(self.row(conn,fourth['id'])['exposure_micro'],0)
         conn.commit()
 
 

@@ -188,7 +188,7 @@ async function before(browser) {
     for (const id of ['', `/entries/${RUG}`, '/entries/nothing-like-this']) assert.deepEqual(await answer(visitor, 'GET', `/api/public/community${id}`), [403, 'community_not_public']);
     await visitor.goto(`${base}/#community`);
     await visitor.reload();
-    await visitor.getByText('Guests cannot look at the Community patterns here.').waitFor();
+    await visitor.getByText('Guests need to sign in to see patterns.').waitFor();
     assert.equal(await visitor.locator('.community-card').count(), 0);
     await button(visitor, 'Sign in').click();
     await visitor.locator('#username').waitFor();
@@ -287,7 +287,7 @@ async function before(browser) {
 
     await allow(admin, { guests: false });
     await visitor.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await visitor.getByText('Guests cannot look at the Community patterns here.').waitFor();
+    await visitor.getByText('Guests need to sign in to see patterns.').waitFor();
     assert.equal(await visitor.locator('.community-card').count(), 0);
     await shot(visitor, '07-guest-closed');
     await allow(admin, { guests: true });
@@ -306,7 +306,7 @@ async function before(browser) {
     return async () => { release(); await page.waitForTimeout(600); return held().status; };
   };
   const back = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // as when the tab is shown again
-  const isClosed = page => page.getByText('Guests cannot look at the Community patterns here.').waitFor();
+  const isClosed = page => page.getByText('Guests need to sign in to see patterns.').waitFor();
   const guests = async on => {
     const { effective: _, ...policy } = await api(admin, 'GET', '/api/admin/access');
     await api(admin, 'PUT', '/api/admin/access', { ...policy, allow_guest_browsing: on, community_visible_to_guests: true });

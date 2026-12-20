@@ -102,6 +102,15 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await panel.getByRole('button',{name:'Save Changes',exact:true}).click();
     await panel.getByRole('status').waitFor();
     assert.equal((await api(admin,'GET','/api/branding')).features.ai,true);
+    for(const width of [390,320]){
+      await admin.setViewportSize({width,height:844});
+      const entry=admin.locator('.settings-mobile-row[data-settings-section="server"]');
+      if(await entry.isVisible())await entry.click();
+      await panel.locator('[name=server_timezone]').waitFor();
+      assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1),'server controls fit a phone');
+      await admin.screenshot({path:path.join(output,`server-settings-en-${width}.png`)});
+    }
+    await admin.setViewportSize({width:1280,height:900});
     await page.reload();await page.locator('.app-shell').waitFor();
   });
   await step('create one private connection through a lost answer, then set an exact budget',async()=>{

@@ -582,6 +582,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />
           <div className="crafting-tools" role="group" aria-label={t('craftingTools')}>
             {chartFiles.map(file => <button type="button" key={file.sha256} className="project-button" data-project-chart={file.position}
+              disabled={!place.value || chartIndexes.get(file.sha256) === undefined}
               aria-pressed={chartReading && chartId === file.sha256} onClick={() => openChart(file.sha256)}>{file.title || fill(t('chartNumbered'), { n: file.position + 1 })}</button>)}
             {chartReading && <button type="button" className="project-button" data-chart-close onClick={closeChart}>{t('readerShowPages')}</button>}
             {/* Kept while the focus view is open, so that the focus can come back to it. */}

@@ -2,10 +2,10 @@
 _AI_PATHS = ("/api/admin/ai", "/text-version/generate", "/text-version/jobs", "/charts/extract")
 
 
-def ai_enabled() -> bool:
+def ai_enabled(conn=None) -> bool:
     """The operator can choose import assistance in Settings, Server settings."""
     from app.core.runtime import values
-    return values()['ai_enabled']
+    return values(conn)['ai_enabled']
 
 
 def is_ai_path(path: str) -> bool:

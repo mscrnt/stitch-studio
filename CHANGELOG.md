@@ -7,6 +7,8 @@
   saved in the app take precedence over deployment defaults.
 - Refined screen text and default messages using everyday wording and simpler
   punctuation. Imported instructions keep their author's original wording.
+- Keep a chart's reading choice when it first opens, including on a slower
+  connection. Saved AI choices are read consistently with the pattern text.
 
 The first release is being checked locally. Publication, production installation
 and the owner’s device walkthrough are still pending.
