@@ -1,5 +1,16 @@
 # Release plan: 0.1.0
 
+Current owner priority (2026-12-20): **the import experience comes first; AI is
+optional help afterwards.** People must be able to bring in a pattern, arrange
+and edit its native steps, compare with the original, and choose when it is ready
+to use without setting up a model. Automatic recognition need not understand
+every instruction before this manual path is useful. Preserve all wording, sizes
+and references, keep unchecked counts honest, and make corrections comfortable.
+Judge representative imports on this complete experience; record automatic and
+assisted recognition separately. Earlier implementation sequencing below does
+not make further model tuning a prerequisite for using or releasing that path.
+
+
 The first named product release is **0.1.0**. The owner expanded its scope to
 include personal ownership, explicit sharing and social features, server access
 policies, attributed remixes and user Community submissions, a shared moderated

@@ -1,5 +1,19 @@
 # Native import acceptance cases
 
+Current acceptance priority (2026-12-20): importing and editing should be easy
+without AI. Test whether a person can keep the source, arrange and correct
+native steps beside it, save the result and use it in a project. A successful
+reviewed manual import is distinct from fully automatic recognition; report
+which path was used. Optional AI suggestions may reduce effort, but exhaustive
+automatic interpretation is not the release gate.
+
+The editable-step flow is implemented locally in `348f459`: save a passage as
+a step, name it, split/join its source ranges, edit wording and approve separately.
+Invented-source API and browser checks cover these actions, source comparison,
+restart and backup/restore. This does not turn the owner examples below into
+successful whole-pattern acceptance results; they still need hands-on review.
+
+
 Native import means usable, source-linked crafting instructions, with originals
 available for comparison. Fetching a page or extracting text does not establish
 that its instructions were converted. This is a development matrix, not a claim
