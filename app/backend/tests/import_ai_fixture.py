@@ -43,14 +43,19 @@ class Provider(BaseHTTPRequestHandler):
             assert body['chat_template_kwargs']=={'enable_thinking':False}
             assert supplied['library']['parser_profile']==supplied['parser_profile'] and supplied['parser_profile'] in ('community-en/3','community-en/4','community-en/5','community-en/6')
             steps={u['target']:None for u in supplied['units']}
+            document_plan=supplied['library']['schema']=='stitch-import-library/2'
             for unit in supplied['units']:
+                field=None
                 if unit['text'].startswith('Close this round'):
                     operation='join';quote='the top of the initial ch-2';chains=2
                 elif unit['text'].startswith('['):operation='shared_space';quote=None;chains=None
+                elif document_plan and unit['text'].startswith('2 balls'):operation='details';field='materials';quote=None;chains=None
+                elif document_plan and unit['text'].startswith('13 sts'):operation='details';field='gauge';quote=None;chains=None
+                elif document_plan and unit['text'].startswith('Sew '):operation='manual_step';quote=None;chains=None
                 else:continue
                 steps[unit['target']]={'operation':operation,'source_quote':quote,'chains':chains,'text':None,
-                                      'explanation':'Keep the exact work and its destination.','uncertainty':None}
-            arguments=json.dumps({'format':'stitch-native-plan/1','entries':steps})
+                                      'explanation':'Keep the exact work and its destination.','uncertainty':None,**({'field':field} if document_plan else {})}
+            arguments=json.dumps({'format':'stitch-native-plan/2' if document_plan else 'stitch-native-plan/1','entries':steps})
             answer['choices']=[{'finish_reason':'tool_calls','message':{'role':'assistant','content':None,'tool_calls':[
                 {'type':'function','function':{'name':'plan_native_import','arguments':arguments}}]}}]
         data=json.dumps(answer).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers()

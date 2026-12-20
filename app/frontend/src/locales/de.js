@@ -4004,6 +4004,8 @@ const de = {
     importAiNoSuggestions: "Diese Anfrage hat keine nutzbaren Vorschläge geliefert. Prüfen Sie vor einem neuen Versuch die Nutzung.",
     importAiPartialSuggestions: "Vorschläge / Quellpassagen:",
     importAiOpenReview: "Native Prüfung öffnen",
+    importAiSuggestedDetails: "Vorgeschlagene Angaben zum Muster",
+    importAiManualStep: "Zusammenfügen oder Fertigstellen",
     importAiSuggestedWording: "Vorgeschlagene Formulierung",
     importAiKeepAsWritten: "Originalwortlaut behalten",
     importAiInstructionContext: "Ursprüngliche vollständige Anweisung",

@@ -98,12 +98,20 @@ def reference(payload):
             'scope': 'Only the supplied passages. Join counts and unknown space arrangements stay unknown.'}
 
 
-def prepare(payload):
+def prepare(payload, version=1):
+    if version == 2:
+        from app.ai_import import document_plan
+        return document_plan.prepare(payload)
+    if version != 1:
+        raise proposals.Invalid()
     return {**payload, 'system': SYSTEM, 'input': {**payload['input'], 'library': reference(payload)},
             'tool_schema': schema(payload['input']['units'])}
 
 
 def tool(payload):
+    if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/2':
+        from app.ai_import import document_plan
+        return document_plan.tool(payload)
     expected = schema(payload['input']['units'])
     if payload.get('tool_schema') != expected or payload['input'].get('library') != reference(payload) or payload['system'] != SYSTEM:
         raise proposals.Invalid()
@@ -191,7 +199,7 @@ def _recognized(text, unit, payload):
     return True
 
 
-def proposal(raw, payload):
+def _arguments(raw):
     choices = raw.get('choices')
     if not isinstance(choices, list) or len(choices) != 1 or choices[0].get('finish_reason') not in ('stop', 'tool_calls'):
         raise proposals.Invalid()
@@ -209,7 +217,14 @@ def proposal(raw, payload):
                 raise proposals.Invalid()
             value[key] = item
         return value
-    plan = Plan.model_validate(json.loads(call['function']['arguments'], object_pairs_hook=unique))
+    return json.loads(call['function']['arguments'], object_pairs_hook=unique)
+
+
+def proposal(raw, payload):
+    if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/2':
+        from app.ai_import import document_plan
+        return document_plan.proposal(raw, payload)
+    plan = Plan.model_validate(_arguments(raw))
     known = {u['target']: u for u in payload['input']['units']}
     if set(plan.entries) != set(known):
         raise proposals.Invalid()

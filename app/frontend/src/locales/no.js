@@ -4038,6 +4038,8 @@ const no = {
     importAiNoSuggestions: "Denne forespørselen ga ingen brukbare forslag. Se gjennom bruken før du prøver igjen.",
     importAiPartialSuggestions: "Forslag / kildeavsnitt:",
     importAiOpenReview: "Åpne nativ gjennomgang",
+    importAiSuggestedDetails: "Foreslåtte mønsteropplysninger",
+    importAiManualStep: "Montering eller avslutning",
     importAiSuggestedWording: "Foreslått ordlyd",
     importAiKeepAsWritten: "Behold original ordlyd",
     importAiInstructionContext: "Hele den opprinnelige instruksjonen",

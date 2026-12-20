@@ -4004,6 +4004,8 @@ const es = {
     importAiNoSuggestions: "Esta solicitud no dio sugerencias utilizables. Revisa su uso antes de intentarlo de nuevo.",
     importAiPartialSuggestions: "Sugerencias / pasajes de origen:",
     importAiOpenReview: "Abrir la revisión nativa",
+    importAiSuggestedDetails: "Detalles sugeridos del patrón",
+    importAiManualStep: "Paso de montaje o acabado",
     importAiSuggestedWording: "Redacción sugerida",
     importAiKeepAsWritten: "Conservar la redacción original",
     importAiInstructionContext: "Instrucción original completa",

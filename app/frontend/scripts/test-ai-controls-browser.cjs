@@ -247,6 +247,34 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],1);
     await form.locator('header button').click();
   });
+  await step('source facts and assembly become native content only after explicit choices',async()=>{
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,
+      config:{...connection.config,enabled:true,model:'native-tools',response_mode:'native_tools',thinking:'off'}});
+    const text='2 balls of Invented Cotton in Moss.\n13 sts and 8 rows to 10 cm square.\nUS terms.\nMagic ring.\nRound 1: 4 sc in ring (4 sts).\nSew the side seams and weave in the ends.';
+    const staged=await api(admin,'POST','/api/import/text',{title:'Invented document plan',text,format:'plain'});
+    const recipe=(await api(admin,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Invented document plan'})).recipe_id;
+    await api(admin,'POST',`/api/recipes/${recipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const r=(await api(admin,'GET',`/api/recipes/${recipe}/native-import`)).run;return r?.state==='review'&&r;});
+    const before=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    await pattern(admin,recipe);await admin.locator('[data-ai-assist]').click();let form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);
+    await form.locator('[name=ai-craft]').selectOption('crochet');await form.locator('[name=ai-terms]').selectOption('us');
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[name=send-confirm]').check();
+    await form.getByRole('button',{name:'Send this request',exact:true}).click();form=box(admin);
+    await form.locator('[data-ai-suggestion]').first().waitFor();assert.equal(await form.locator('[data-ai-suggestion]').count(),3);
+    assert.equal(await form.getByRole('heading',{name:'Suggested pattern details',exact:true}).count(),2);
+    assert.equal(await form.getByRole('heading',{name:'Assembly or finishing step',exact:true}).count(),1);
+    assert.equal((await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`)).document_sha256,before.document_sha256);
+    for(const input of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await input.check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`),items=after.document.sections.flatMap(s=>s.items);
+    assert.deepEqual(after.document.source,before.document.source);assert.equal(after.document.summary.blocking,0);
+    assert.equal(after.draft.approved_revision_id,null);assert.deepEqual(items.find(n=>n.type==='row').computed,[4]);
+    assert(items.some(n=>n.field==='materials'&&n.text==='Materials: 2 balls of Invented Cotton in Moss.'));
+    assert(items.some(n=>n.type==='prose'&&n.status==='reviewed'&&n.text==='Sew the side seams and weave in the ends.'));
+    await admin.screenshot({path:path.join(output,'native-document-details.png')});await form.locator('header button').click();
+  });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);

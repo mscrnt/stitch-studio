@@ -1,5 +1,10 @@
 # Changelog
 
+Import assistance can now organize original supplies and gauge facts into native
+pattern details and keep assembly instructions as steps to follow. Every choice
+stays linked to the original words and needs your review. Older suggestions also
+respect facts you have edited by hand.
+
 Crochet imports now understand simple front- and back-loop instructions and more
 starting-chain wording. Loop placement stays visible in corrected steps and
 shared patterns, with each size's stitch counts preserved.

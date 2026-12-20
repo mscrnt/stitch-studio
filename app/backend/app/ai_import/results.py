@@ -63,12 +63,18 @@ def one(attempt_id:str,user:dict=Depends(get_current_user)):
             target=conn.execute('SELECT native_draft_id FROM ai_import_result_targets WHERE attempt_id=?',(attempt_id,)).fetchone()
             draft=native._draft(conn,user,target[0] if target else row['native_draft_id'])
             originals={u['target']:u for u in json.loads(row['units_json'])}
+            parser=document.grammar_of(json.loads(draft['settings_json']))
+            def placement(item):
+                if item['action']=='keep_prose':return {'placement':'manual'}
+                if item['action']=='rewrite' and 'fragment' not in originals[item['target']] and parser.classify(item['text'],'body',None)['type']=='meta':
+                    return {'placement':'details'}
+                return {}
             recipe=conn.execute('SELECT id,title FROM recipes WHERE id=?',(row['recipe_id'],)).fetchone()
             answer['result']={'draft':native._view(draft),'recipe':dict(recipe),'source_units':len(originals),
                               'passages':{'first':min(u.get('passage',1) for u in originals.values()),
                                           'last':max(u.get('passage',len(originals)) for u in originals.values()),
                                           'total':max(u.get('total_passages',len(originals)) for u in originals.values())},
-                              'entries':[{**item,'original':originals[item['target']]['text'],'page':originals[item['target']]['page'],
+                              'entries':[{**item,**placement(item),'original':originals[item['target']]['text'],'page':originals[item['target']]['page'],
                                           **({'context':originals[item['target']]['fragment']['statement_text']} if 'fragment' in originals[item['target']] else {})}
                                          for item in json.loads(row['proposal_json'])['entries']]}
         return answer
@@ -108,6 +114,12 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
             pending.setdefault(bound.statement_target,[]).append((bound,item['text'],ident,note))
             continue
         if item['action']=='rewrite':
+            previous=next((x for x in review['corrections'] if x['target']==unit_target),None)
+            if previous:
+                if previous['text']==item['text']:continue
+                fail(409,'ai_result_target','This passage has been edited. Keep its current wording or review the draft before applying another suggestion')
+            if any(x['target']=='prose:'+unit_target for x in review['classifications']):
+                fail(409,'ai_result_target','This passage already has a review choice. Review the draft before replacing it')
             review['classifications']=[x for x in review['classifications'] if x['target']!='prose:'+unit_target]
             review['corrections']=[x for x in review['corrections'] if x['target']!=unit_target]
             review['corrections'].append({'id':ident,'target':unit_target,'target_sha256':item['target_sha256'],'text':item['text'],
@@ -118,6 +130,10 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
             if node not in prose:continue
             if prose[node]['text']!=source['text']:
                 fail(409,'ai_result_target','This passage has been edited. Review its current wording first')
+            previous=next((x for x in review['classifications'] if x['target']==node),None)
+            if previous:
+                if previous['as']=='prose':continue
+                fail(409,'ai_result_target','This passage already has a review choice. Review the draft before replacing it')
             review['classifications']=[x for x in review['classifications'] if x['target']!=node]
             review['classifications'].append({'id':ident,'target':node,'target_sha256':item['target_sha256'],'as':'prose','reason':None,'note':note})
     for parent,changes in sorted(pending.items()):

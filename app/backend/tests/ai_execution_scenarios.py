@@ -151,11 +151,13 @@ class Execution(Household):
         self.assertEqual(row['computed'],[None]);self.assertEqual(after['draft']['status'],'open')
 
     def test_one_native_tool_request_keeps_work_while_chosen_builders_improve_the_reader(self):
-        self.source('US terms.\nMagic ring.\nRound 1: ch 2 (counts as a st), 5 hdc in ring, Close this round with a slip stitch into the top of the initial ch-2 (6 sts).\n'
-                    'Round 2: [2 dc(tr), ch 2, 3 dc(tr)] in next 2chsp.\nRound 3: do a mysterious stitch.')
+        self.source('2 balls of Invented Cotton in Moss.\n13 sts and 8 rows to 10 cm square.\nUS terms.\nMagic ring.\n'
+                    'Round 1: ch 2 (counts as a st), 5 hdc in ring, Close this round with a slip stitch into the top of the initial ch-2 (6 sts).\n'
+                    'Round 2: [2 dc(tr), ch 2, 3 dc(tr)] in next 2chsp.\nRound 3: do a mysterious stitch.\nSew the side seams and weave in the ends.')
         connection=self.local('native-tools',response_mode='native_tools',thinking='off')
         shown=self.ok(self.preview(connection,craft='crochet')[0])
         self.assertIn('library',shown['payload']['input']);self.assertIn('tool_schema',shown['payload'])
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/2')
         self.assertEqual(shown['destination']['thinking'],'off')
         before_calls=sum(x['model']=='native-tools' for x in Provider.seen)
         attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
@@ -163,13 +165,34 @@ class Execution(Household):
         self.assertEqual(sum(x['model']=='native-tools' for x in Provider.seen)-before_calls,1)
         self.assertEqual(result['attempt']['usage']['output_tokens'],6)
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
-        self.assertEqual(len(result['result']['entries']),2)
+        self.assertEqual(len(result['result']['entries']),5)
+        self.assertEqual([e.get('placement') for e in result['result']['entries']].count('details'),2)
+        self.assertEqual([e.get('placement') for e in result['result']['entries']].count('manual'),1)
+        facts=next(e for e in result['result']['entries'] if e.get('placement')=='details' and e['text'].startswith('Materials:'))
+        edited=__import__('copy').deepcopy(before['document']['review'])
+        edited['corrections'].append({'id':'my-materials','target':facts['target'],'target_sha256':facts['target_sha256'],
+            'text':'Materials: 3 balls of Invented Cotton in Moss.','reason':'My own quantity correction.'})
+        self.ok(self.ana.post('/api/native-drafts/'+draft['id']+'/save',json={'operation_id':new_id(),'base_version':before['version'],
+            'base_sha256':before['document_sha256'],'review':edited}))
+        current=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.refused(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={'operation_id':new_id(),
+            'base_version':current['version'],'base_sha256':current['document_sha256'],'selected':[facts['target']],'confirm':True}),409,'ai_result_target')
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))['document_sha256'],current['document_sha256'])
+        self.ok(self.ana.post('/api/native-drafts/'+draft['id']+'/save',json={'operation_id':new_id(),'base_version':current['version'],
+            'base_sha256':current['document_sha256'],'review':before['document']['review']}))
+        restored=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         body={'operation_id':new_id(),'base_version':before['version'],'base_sha256':before['document_sha256'],
               'selected':[e['target'] for e in result['result']['entries']],'confirm':True}
+        body.update(base_version=restored['version'],base_sha256=restored['document_sha256'])
         for _ in range(2):self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=body))
         after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         self.assertEqual(after['document']['source'],before['document']['source'])
-        self.assertEqual(after['document']['summary']['blocking'],before['document']['summary']['blocking']-2)
+        self.assertEqual(after['document']['summary']['blocking'],before['document']['summary']['blocking']-5)
+        metadata=[n for s in after['document']['sections'] for n in s['items'] if n['type']=='meta']
+        self.assertTrue(any(n['field']=='materials' and n['text']=='Materials: 2 balls of Invented Cotton in Moss.' for n in metadata))
+        self.assertTrue(any(n['field']=='gauge' and n['text']=='Gauge: 13 sts and 8 rows to 10 cm square.' for n in metadata))
+        manual=[n for s in after['document']['sections'] for n in s['items'] if n['type']=='prose' and n['status']=='reviewed']
+        self.assertEqual([n['text'] for n in manual],['Sew the side seams and weave in the ends.'])
         rows=[n for s in after['document']['sections'] for n in s['items'] if n['type']=='row']
         self.assertEqual(rows[0]['clauses'][1]['n'],{'n':5})
         self.assertEqual(rows[0]['clauses'][-1]['target'],{'kind':'join','where':'beginning_chain','chains':2})

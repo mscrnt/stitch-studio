@@ -136,7 +136,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
             if cfg.get('response_mode','prompt')=='json_schema':payload['output_schema']=proposals.output_schema(payload['input']['units'])
-            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload)
+            elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload,version=2)
             encoded=ledger.encode(payload)
             if len(encoded.encode())>65536:fail(413,'ai_consent_large','Choose fewer pages for this request')
             payload_sha=ledger.digest(payload)

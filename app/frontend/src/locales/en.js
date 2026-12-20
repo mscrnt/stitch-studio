@@ -4039,6 +4039,8 @@ const en = {
     importAiNoSuggestions: "There are no usable suggestions from this request. Check its usage before trying again.",
     importAiPartialSuggestions: "Suggestions / source passages:",
     importAiOpenReview: "Open native review",
+    importAiSuggestedDetails: "Suggested pattern details",
+    importAiManualStep: "Assembly or finishing step",
     importAiSuggestedWording: "Suggested wording",
     importAiKeepAsWritten: "Keep the original wording",
     importAiInstructionContext: "Original full instruction",

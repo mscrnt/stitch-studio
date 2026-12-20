@@ -4049,6 +4049,8 @@ const hu = {
     importAiNoSuggestions: "Ebből a kérésből nem érkezett használható javaslat. Újabb próbálkozás előtt nézd meg a használatát.",
     importAiPartialSuggestions: "Javaslatok / forrásrészletek:",
     importAiOpenReview: "Natív ellenőrzés megnyitása",
+    importAiSuggestedDetails: "Javasolt mintaadatok",
+    importAiManualStep: "Összeállítási vagy befejezési lépés",
     importAiSuggestedWording: "Javasolt megfogalmazás",
     importAiKeepAsWritten: "Eredeti megfogalmazás megtartása",
     importAiInstructionContext: "Teljes eredeti utasítás",

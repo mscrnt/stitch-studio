@@ -7,6 +7,16 @@ of general pattern support or final release acceptance.
 
 ## Owner examples checked on 2026-12-18
 
+Local follow-up on 2026-12-19: Qwen4 has been exercised with source-bound tools
+and thinking off. The cardigan experiment now retains explicit loop placement
+and starting-chain instructions. A bounded 24-passage document-plan request
+proposed 15 verbatim fact labels and eight manual assembly steps, leaving one
+passage unchanged; the experimental draft moved from 136 to 113 blocking items.
+Source words and prior choices were retained. This is useful partial conversion,
+not a complete native cardigan or physical making test. Unknown measurements,
+other stitch destinations, construction context and diagrams still need work.
+No owner pattern, extracted source or model output is committed as a fixture.
+
 Trials used disposable data with candidate `stitch-studio:st101e4-rc1`.
 Full retrieved content and the owner's PDF remain outside the repository; no
 source text, photos or pattern files from these examples belong in test fixtures.

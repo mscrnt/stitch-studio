@@ -36,7 +36,7 @@ export default function SuggestionDialog({attempt,onClose,onApproved,targetDraft
         {result.entries.length?<p>{t('importAiPartialSuggestions')} {result.entries.length} / {result.source_units}</p>:<p role="status" data-ai-no-changes>{t('importAiNoChanges')}</p>}
         {base&&(base.draft.version>1||!result.entries.length)&&<button type="button" className="project-button" onClick={()=>setReview(true)}>{t('importAiOpenReview')}</button>}
         {result.entries.map(item=><article key={item.target} className="import-ai-card" data-ai-suggestion={item.target}>
-          <h4>{t(item.action==='rewrite'?'importAiSuggestedWording':'importAiKeepAsWritten')}</h4>
+          <h4>{t(item.placement==='details'?'importAiSuggestedDetails':item.placement==='manual'?'importAiManualStep':item.action==='rewrite'?'importAiSuggestedWording':'importAiKeepAsWritten')}</h4>
           <p>{t('importAiOriginalWording')} · {item.page}</p><p className="import-ai-source">{item.original}</p>
           {item.context&&<details><summary>{t('importAiInstructionContext')}</summary><p className="import-ai-source">{item.context}</p></details>}
           {item.action==='rewrite'&&<p className="import-ai-source">{item.text}</p>}

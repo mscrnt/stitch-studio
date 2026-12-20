@@ -4004,6 +4004,8 @@ const fr = {
     importAiNoSuggestions: "Cette demande n’a donné aucune suggestion utilisable. Vérifiez son utilisation avant de réessayer.",
     importAiPartialSuggestions: "Suggestions / passages sources :",
     importAiOpenReview: "Ouvrir la vérification native",
+    importAiSuggestedDetails: "Informations suggérées pour le modèle",
+    importAiManualStep: "Étape d’assemblage ou de finition",
     importAiSuggestedWording: "Formulation suggérée",
     importAiKeepAsWritten: "Garder le texte original",
     importAiInstructionContext: "Instruction complète d’origine",

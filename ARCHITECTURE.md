@@ -1889,3 +1889,29 @@ New starts select profile 6; old drafts and approved revisions keep their pinned
 profile and bytes. No database migration, device-store change or dependency is
 needed. AI guidance and examples come from the same pinned parser. Suggestions
 still require selection and review; no import becomes approved automatically.
+
+## ADR-048 — Version whole-document import tools and preserve review choices
+
+Status: adopted for new assisted-import previews (2026-12-19).
+
+Stitch-only tools leave supplies, gauge and genuine assembly passages outside
+native review. New compatible-tool previews use `stitch-import-library/2` and
+`stitch-native-plan/2`. Version 1 remains executable for retained requests with
+its original schema and system instructions. Both use one metered, consented
+request, exact source targets and the same pinned native grammar.
+
+Version 2 adds a `details` builder with a bounded native field choice. The host
+adds the field label to the exact source facts; the model cannot replace their
+numbers, units or names. Materials/tool/gauge evidence is required. Known
+rows, setups, references, instruction fragments and detected crafting work cannot
+be reclassified as details. A `manual_step` may keep genuine assembly text as an
+existing reviewed prose step, but numbered rows, stitch work and repeats of rows
+stay unresolved. Long unchanged passages remain in source review rather than
+being truncated. These are suggestions to select and review, never approvals.
+
+The proposal/result storage contract remains version 1. The UI distinguishes
+pattern details from manual assembly steps. Source snapshots, counts, rights,
+project pins and approval rules are unchanged. No migration is required.
+Applying a suggestion refuses to overwrite a different whole-passage correction
+or classification already made by the person. Identical choices are no-ops;
+fragment changes keep the existing source-bound merge and conflict rules.
