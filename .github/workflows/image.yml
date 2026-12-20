@@ -110,8 +110,13 @@ jobs:
 
       - name: Backend tests inside the image
         run: |
-          docker run --rm --entrypoint sh -v "$PWD/app/backend:/src:ro" --tmpfs /work:mode=1777 stitch-studio:candidate \
-            -c "cp -r /src/. /work && cd /work && python -m unittest discover -s tests"
+          # Explicit, pinned test data in disposable memory, never in the image,
+          # release artifacts or an operator's library. Real OCR cases must run.
+          docker run --rm --entrypoint sh -v "$PWD/app/backend:/src:ro" --tmpfs /work:mode=1777 \
+            -e STITCH_TEST_OCR_MODELS=/work/ocr-fixture stitch-studio:candidate \
+            -c 'cp -r /src/. /work && cd /work &&
+              python -c "from pathlib import Path; from app.ocr import models; models.ROOT=Path(\"/work/ocr-fixture\"); models.install(\"en\", download=True)" &&
+              python -m unittest discover -s tests'
 
       - name: The image as a package, with updates from two older versions
         run: |

@@ -16,6 +16,7 @@ from app.core.database import database
 from app.core.errors import fail
 from app.extraction import manifest, service as extraction
 from app.ocr import models as ocr_models
+from app.ocr import readings
 from app.native import document, service as native
 from app.native.crochet_loops import PROFILE
 from app.projects import revisions
@@ -84,7 +85,8 @@ def enqueue(conn, user, recipe_id, revision_id, chosen=None):
     assets.sort(key=lambda item: (0 if item['role'] == 'pdf' else 1 if item['role'] == 'text' else 2, item['position']))
     asset = assets[0] if assets else None
     busy = conn.execute("SELECT COUNT(*) FROM native_import_runs WHERE state IN ('queued','extracting','reading')").fetchone()[0] >= 16
-    state, reason = ('needs_source', 'image_source') if asset is None else ('failed', 'conversion_busy') if busy else ('queued', None)
+    pictures = any(item['role'] == 'image' for item in revisions.assets_of(conn, revision_id))
+    state, reason = ('needs_source', 'image_source') if asset is None and not pictures else ('failed', 'conversion_busy') if busy else ('queued', None)
     run_id, stamp = str(uuid.uuid4()), stored.stamp()
     conn.execute('INSERT INTO native_import_runs (id,owner_id,recipe_id,revision_id,asset_id,state,settings_json,failure_code,created_at,updated_at,expires_at) '
                  'VALUES (?,?,?,?,?,?,?,?,?,?,?)', (run_id, user['id'], recipe_id, revision_id, asset['id'] if asset else None, state,
@@ -261,6 +263,12 @@ def step(run_id):
         _stop_jobs(row, user)
         return
     if row['state'] == 'queued':
+        if row['asset_id'] is None:
+            def stopped():
+                with database() as conn:
+                    return conn.execute("SELECT 1 FROM native_import_runs WHERE id=? AND state='queued'", (run_id,)).fetchone() is None
+            reading = readings.prepare(row['recipe_id'], row['revision_id'], user, stopped)
+            row['asset_id'], row['media_type'] = reading['id'], reading['media_type']
         made = extraction.create(row['recipe_id'], {'operation_id': str(uuid.uuid5(uuid.UUID(run_id), 'extract')),
                                   'revision_id': row['revision_id'], 'asset_id': row['asset_id'],
                                   'profile': ocr_models.profile(json.loads(row['settings_json'])['language'])

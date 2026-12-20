@@ -6,6 +6,13 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 29 adds immutable `image_readings` sidecars for frozen picture
+versions. Their reading PDFs are referenced blobs, included even while waiting
+for native review; ordered input hashes and renderer versions stay in the
+database. No existing revision or asset row is changed. Approved carriers keep
+their reading file and source previews directly. Restore starts no conversion
+and does not need OCR language data to read retained results.
+
 Optional OCR language packs under `DATA_ROOT/models/ocr` are not in a backup.
 Reinstall them explicitly after a restore. Retained extraction manifests, their
 original source files, native drafts and approvals are included through their

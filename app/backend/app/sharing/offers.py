@@ -113,6 +113,9 @@ def _prepare(conn, body: dict, user: dict, kind: str, resource: str, recipient_i
         given["public_reference"] = rights.public_reference(conn, revision, given.pop("public_conditions", ""))
     share.update(recipe_id=resource, revision_id=picked["revision_id"] if picked and not chart_picked else revision, basis=basis, statement=statement,
                  rights_json=json.dumps(given, sort_keys=True), inherited_json=json.dumps(came, ensure_ascii=False, sort_keys=True))
+    from app.ocr import readings
+    if chart_picked and readings.companion(conn, picked):
+        share['revision_id'] = picked['revision_id']
     return {"share": share, "expected": revision, "picked": picked, 'chart_picked': chart_picked}
 
 

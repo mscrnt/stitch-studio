@@ -383,6 +383,20 @@ def terms_of(expression):
     return [term for term in re.split(r" (?:AND|OR|WITH) |[()]", expression) if term]
 
 
+def has_license_text(files, row, term):
+    """A named standard text, or the exact known custom notice for its origin.
+
+    image() already compares every repository notice byte-for-byte. Alpine calls
+    Leptonica's own redistribution terms `custom`; no SPDX text has that name.
+    This exception does not accept unknown custom licenses or unrelated notices.
+    """
+    if files.get(f'licenses/spdx/{term}.txt') or term in ('Public Domain', 'Public-Domain'):
+        return True
+    return (term == 'custom' and row['kind'] == 'alpine' and row['source'].endswith(' (leptonica)')
+            and row['notices'] == 'alpine/leptonica/'
+            and bool(files.get('licenses/alpine/leptonica/leptonica-license.txt')))
+
+
 # ── The parts ────────────────────────────────────────────────────────────────
 
 def identity_of(image):
@@ -427,6 +441,7 @@ def check_image(image, options, port):
     tools = ("gcc", "cc", "g++", "pip", "pip3", "npm", "node")
     equal([name for name in files if name.rsplit("/", 1)[-1] in tools and not name.startswith("licenses/") or "/ensurepip/" in name or "/reportlab/fonts/" in name], [], "things the app does not need")
     equal([name for name in files if name.startswith("app/backend/tests") or name.endswith((".env", ".db"))], [], "tests or data")
+    equal([name for name in files if name.endswith('.traineddata')], [], 'OCR language weights must be installed explicitly, outside the image')
     identity = check_identity(image, options, files)
     compared = 0
     originals = {path.relative_to(ROOT).as_posix(): path for path in (*(ROOT / "app/backend").rglob("*"), ROOT / "entrypoint.sh")}
@@ -453,7 +468,7 @@ def check_image(image, options, port):
             equal(row["kind"], "alpine", f"{row['name']} has no notice, and its kind")
         if row["kind"] == "alpine":
             for term in terms_of(row["license"]):
-                true(files.get(f"licenses/spdx/{term}.txt") or term in ("Public Domain", "Public-Domain"), f"the text of {term} is missing, for {row['name']}")
+                true(has_license_text(files, row, term), f"the text of {term} is missing, for {row['name']}")
     collected = check_sources(files, rows)
     true({"poppler", "cairo", "busybox"} <= set(listed["alpine"]) and {"zxing-wasm", "react", "lucide-react", "@fontsource/dm-sans"} <= set(listed["npm"]), "the list is not complete")
     true("usr/share/fonts/foxit/LICENSE_FOXIT" in files, "the notice of the symbol fonts")

@@ -61,17 +61,19 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [addingImages, setAddingImages] = useState(false);
   const [viewMode, setViewMode] = useState(initialState.viewMode);
+  const [sourceShown, setSourceShown] = useState(false);
+  const readerSurface = (recipe?.native_import && !sourceShown) || viewMode !== 'original' ? 'text' : 'document';
   // The page canvas owns the safe areas too, so Safari never samples wallpaper
   // above or below a document. Restore the chosen wallpaper when leaving it.
   useLayoutEffect(() => {
     const root = document.documentElement;
     const previous = root.getAttribute('data-recipe-surface');
-    root.setAttribute('data-recipe-surface', viewMode === 'original' ? 'document' : 'text');
+    root.setAttribute('data-recipe-surface', readerSurface);
     return () => {
       if (previous == null) root.removeAttribute('data-recipe-surface');
       else root.setAttribute('data-recipe-surface', previous);
     };
-  }, [viewMode]);
+  }, [readerSurface]);
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return undefined;
@@ -85,7 +87,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       if (previous == null) meta.removeAttribute('content');
       else meta.setAttribute('content', previous);
     };
-  }, [viewMode, theme]);
+  }, [readerSurface, theme]);
   const [textVersion, setTextVersion] = useState(null);
   const [aiAllowed, setAiEnabled] = useState(false);
   const [writing, setWriting] = useState(false);      // typing the text of a scan
@@ -95,7 +97,6 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [offering, setOffering] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [extractOpen, setExtractOpen] = useState(false);
-  const [sourceShown, setSourceShown] = useState(false);
   const nativeRunChanged = useCallback(run => setRecipe(current => current?.id === run.recipe_id
     && (current.native_import?.id !== run.id || current.native_import?.version !== run.version) ? { ...current, native_import: run } : current), []);
   const convertNative = async () => {

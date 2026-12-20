@@ -3829,6 +3829,7 @@ const es = {
     nativeImportReady: "Tu borrador está listo para revisarlo.",
     nativeImportChoose: "Una pregunta rápida antes de seguir.",
     nativeImportNeedsSource: "Este archivo necesita otro paso antes de que podamos leer sus instrucciones.",
+    nativeImportNeedsOcr: "Estas páginas necesitan reconocimiento de texto. Pide a quien gestiona tu Stitch Studio que añada un idioma de OCR y vuelve a intentarlo. Tus imágenes siguen aquí.",
     nativeImportStopped: "La conversión se ha detenido. Tus archivos originales están a salvo.",
     nativeImportHow: "Conservaremos el original junto a la conversión para que puedas comprobar las instrucciones antes de usarlas. No aprobamos nada por ti.",
     nativeImportCraft: "¿Es punto o ganchillo?",

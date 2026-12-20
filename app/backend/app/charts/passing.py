@@ -47,7 +47,9 @@ def compatible(conn, recipe_id, selected, current):
         fail(404, 'chart_not_found', 'This version is not in your pattern')
     def assets(revision):
         keys = ('role', 'position', 'filename', 'media_type', 'sha256', 'size')
-        return sorted(tuple(item[key] for key in keys) for item in revisions.assets_of(conn, revision))
+        from app.ocr import readings
+        added = readings.extras(conn, revision)
+        return sorted(value for item in revisions.assets_of(conn, revision) if (value := tuple(item[key] for key in keys)) not in added)
     if any(rows[0][key] != rows[1][key] for key in ('title', 'description', 'file_type')) \
             or json.loads(rows[0]['facts_json']) != json.loads(rows[1]['facts_json']) or assets(selected) != assets(current):
         fail(409, 'chart_source_changed', 'These charts belong to an earlier source. Choose the version of the files you want to pass on')

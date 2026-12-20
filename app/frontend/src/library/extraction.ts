@@ -10,7 +10,7 @@ export const OPEN: ExtractionStatus[] = ['queued', 'running'];
 export const FINISHED: ExtractionStatus[] = ['complete', 'partial', 'needs_ocr'];
 
 export interface SourceFile {
-  asset_id: string; role: 'pdf' | 'source' | 'text'; position: number; filename: string; media_type: string; sha256: string; size: number;
+  asset_id: string; role: 'pdf' | 'source' | 'text' | 'reading'; position: number; filename: string; media_type: string; sha256: string; size: number;
   kind: 'pdf' | 'text'; present: boolean;
 }
 export interface SourceRevision { id: string; number: number; origin: string; captured_at: string; files: SourceFile[] }

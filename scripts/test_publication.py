@@ -21,6 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 import third_party
+import check_package
 import unraid_template
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -266,6 +267,13 @@ class Sources(unittest.TestCase):
         source = self.folder / 'leptonica.tar.gz'
         source.write_bytes(packed(**{'leptonica-license.txt': LICENSE, 'src/main.c': b'code'}))
         self.assertEqual(third_party.notices(source, 'leptonica'), {'leptonica-license.txt': LICENSE})
+        row = {'kind': 'alpine', 'source': 'https://example.test/tree/commit (leptonica)', 'notices': 'alpine/leptonica/'}
+        files = {'licenses/alpine/leptonica/leptonica-license.txt': LICENSE}
+        self.assertTrue(check_package.has_license_text(files, row, 'custom'))
+        self.assertFalse(check_package.has_license_text({}, row, 'custom'))
+        self.assertFalse(check_package.has_license_text(files, {**row, 'source': 'https://example.test/tree/commit (unknown)'}, 'custom'))
+        self.assertFalse(check_package.has_license_text(files, row, 'MIT'))
+        self.assertTrue(check_package.has_license_text({**files, 'licenses/spdx/MIT.txt': LICENSE}, row, 'MIT'))
 
 
 REAL_READ = third_party.Net.read

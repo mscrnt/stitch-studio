@@ -164,7 +164,8 @@ def identity(job: dict) -> dict:
     """What a manifest must say about its extraction and source: the job's row with its file and version."""
     return {"extraction_id": job["id"], "created_at": job["created_at"], "kind": job["kind"],
             "source": {"recipe_id": job["recipe_id"], "revision_id": job["revision_id"], "revision_number": job["revision_number"],
-                       "asset_id": job["asset_id"], "role": job["role"], "filename": job["filename"], "media_type": job["media_type"],
+                       "asset_id": 'reading-' + job['reading_id'] if job.get('reading_id') else job["asset_id"],
+                       "role": job["role"], "filename": job["filename"], "media_type": job["media_type"],
                        "sha256": job["source_sha256"], "size": job["source_size"]},
             "extractor_version": job.get("extractor_version", EXTRACTOR_VERSION),
             "settings_sha256": job.get("settings_sha256") or settings_sha256(job["kind"], job.get("extractor_version", EXTRACTOR_VERSION))}

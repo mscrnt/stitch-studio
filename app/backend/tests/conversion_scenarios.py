@@ -1,5 +1,11 @@
 """Invented text/site/PDF imports, before native approval. No network or provider traffic."""
 import time
+import copy
+import hashlib
+import io
+import zipfile
+import threading
+from unittest import mock
 import os
 from pathlib import Path
 import unittest
@@ -138,6 +144,42 @@ class Conversion(Household):
         finally:
             service._paused.clear()
 
+    def test_stopping_picture_preparation_remains_responsive_and_starts_no_extraction(self):
+        from PIL import Image
+        from app.extraction import service as extraction
+        ready, release, ended = threading.Event(), threading.Event(), threading.Event()
+        original_child = extraction._child
+
+        def child(request, stop, seconds, *args):
+            if request['mode'] == 'image_pages':
+                ready.set()
+                if not release.wait(5):
+                    raise AssertionError('Picture preparation did not remain responsive')
+            try:
+                return original_child(request, stop, seconds, *args)
+            finally:
+                if request['mode'] == 'image_pages':
+                    ended.set()
+
+        data = io.BytesIO()
+        Image.new('RGB', (100, 100), 'white').save(data, format='PNG')
+        staged = self.ok(self.ana.post('/api/import/upload-group', data={'group_name': 'Cancelled picture'},
+                                      files=[('files', ('one.png', data.getvalue(), 'image/png'))]))
+        recipe = self.ok(self.ana.post(f"/api/import/confirm/{staged['recipe_id']}", json={'title': 'Cancelled picture'}))['recipe_id']
+        with mock.patch.object(extraction, '_child', child):
+            run = self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/start', json={'operation_id': new_id()}))['run']
+            try:
+                self.assertTrue(ready.wait(5), 'picture preparation started')
+                stopped = self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/cancel', json={'operation_id': new_id(), 'run': run['id']}))['run']
+                self.assertEqual(stopped['state'], 'cancelled')
+            finally:
+                release.set()
+            self.assertTrue(ended.wait(5), 'the stopped preparation returned')
+        with database() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM image_readings WHERE revision_id=?', (run['revision_id'],)).fetchone()[0], 0)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM extraction_jobs WHERE recipe_id=?', (recipe,)).fetchone()[0], 0)
+        self.assertEqual(self.ok(self.ana.get(f'/api/recipes/{recipe}/native-import'))['run']['state'], 'cancelled')
+
     def test_pdf_and_permitted_page_imports_bind_the_native_draft_to_the_chosen_source(self):
         # OCR belongs to local imports, even when provider assistance is disabled.
         self.assertEqual(len(self.ok(self.admin.get('/api/admin/ocr'))['languages']), 6)
@@ -192,6 +234,124 @@ class Conversion(Household):
             models.checked('en').unlink()
             self.assertEqual(self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))['document_sha256'],
                              loaded['document_sha256'], 'stored OCR/native bytes stay readable without the installed model')
+
+    @unittest.skipUnless(os.environ.get('STITCH_TEST_OCR_MODELS'), 'Prepare pinned language data explicitly')
+    def test_ordered_pictures_convert_without_changing_old_projects_or_originals(self):
+        from app.ocr import models
+        from app.projects import revisions
+        from extraction_fixtures import picture_pattern
+        models.install('en', source=Path(os.environ['STITCH_TEST_OCR_MODELS']) / 'eng.traineddata')
+        pictures, _lines = picture_pattern()
+        staged = self.ok(self.ana.post('/api/import/upload-group', data={'group_name': 'Invented pictures'},
+                                      files=[('files', (name, data, 'image/png')) for name, data in pictures]))
+        recipe = self.ok(self.ana.post(f"/api/import/confirm/{staged['recipe_id']}", json={'title': 'Two source pictures'}))['recipe_id']
+        old = self.ok(self.ana.post('/api/projects', json={'creation_key': new_id(), 'recipe_id': recipe}))
+        with database() as conn:
+            source = revisions.read_source(conn, recipe)
+            before = [dict(item) for item in revisions.assets_of(conn, old['revision_id'])]
+        made = self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/start', json={
+            'operation_id': new_id(), 'settings': {'craft': 'crochet', 'language': 'en', 'terminology': 'us'}}))
+        run = self.wait(recipe)
+        self.assertEqual(run['state'], 'review', run)
+        extracted = self.ok(self.ana.get(f"/api/extractions/{run['extraction_id']}/manifest"))
+        self.assertEqual((extracted['counts']['pages'], extracted['source']['role']), (2, 'reading'))
+        self.assertTrue(extracted['source']['asset_id'].startswith('reading-'))
+        for number, (_name, data) in enumerate(pictures, 1):
+            response = self.ana.get(f"/api/extractions/{run['extraction_id']}/pages/{number}/picture")
+            self.assertEqual(response.content, data)
+        loaded = self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))
+        self.assertFalse(loaded['document']['summary']['approvable'])
+        rows = [node for section in loaded['document']['sections'] for node in section['items'] if node['type'] == 'row']
+        self.assertEqual([node['from'] for node in rows], [1, 2])
+        self.assertEqual([node['computed'] for node in rows], [[6], [6]])
+        review = copy.deepcopy(loaded['document']['review'])
+        review['pages'] = [{'id': f'page-{n}-{decision}', 'page': n, 'decision': decision,
+                            'note': 'Compared every written instruction with its source picture; no chart on this page'}
+                           for n in (1, 2) for decision in ('order_reviewed', 'graphics_photo')]
+        saved = self.ok(self.ana.post(f"/api/native-drafts/{run['draft_id']}/save", json={
+            'operation_id': new_id(), 'base_version': loaded['version'], 'base_sha256': loaded['document_sha256'], 'review': review}))
+        self.assertEqual(saved['blocking'], 0, saved)
+        approved = self.ok(self.ana.post(f"/api/native-drafts/{run['draft_id']}/approve", json={
+            'operation_id': new_id(), 'version': saved['version'], 'document_sha256': saved['document_sha256'],
+            'source_revision_id': saved['revision_id'], 'manifest_sha256': saved['manifest_sha256'], 'source_reviewed': True}))['revision']
+        finished = self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/finish', json={
+            'operation_id': new_id(), 'run': run['id'], 'version': run['version'], 'revision_id': approved['id']}))['run']
+        self.assertEqual(finished['state'], 'approved')
+        current = self.ok(self.ana.post('/api/projects', json={'creation_key': new_id(), 'recipe_id': recipe, 'revision_id': approved['id']}))
+        self.assertTrue(current['revision']['native']['source']['previews'])
+        self.assertEqual(current['revision']['file_type'], 'images')
+        old_after = self.ok(self.ana.get(f"/api/projects/{old['id']}"))['revision']
+        self.assertEqual({key: value for key, value in old_after.items() if key != 'latest_number'},
+                         {key: value for key, value in old['revision'].items() if key != 'latest_number'})
+        with database() as conn:
+            self.assertEqual(revisions.read_source(conn, recipe), source)
+            self.assertEqual([dict(item) for item in revisions.assets_of(conn, old['revision_id'])], before)
+            reading = dict(conn.execute('SELECT * FROM image_readings WHERE revision_id=?', (run['revision_id'],)).fetchone())
+        pdf = current['revision']['native']['source']['file']
+        received = self.ana.get(f"/api/projects/{current['id']}/assets/{pdf['id']}")
+        self.assertEqual(hashlib.sha256(received.content).hexdigest(), reading['pdf_sha256'])
+        self.assertEqual(self.ben.get(f"/api/projects/{current['id']}/assets/{pdf['id']}").status_code, 404)
+        sources = self.ok(self.ana.get(f'/api/recipes/{recipe}/extraction-sources'))
+        self.assertEqual(sources['current_revision_id'], run['revision_id'])
+        self.assertTrue(any(f['role'] == 'reading' for r in sources['revisions'] if r['id'] == run['revision_id'] for f in r['files']))
+        package = self.ana.get(f"/api/projects/{current['id']}/export?format=zip")
+        self.assertEqual(package.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(package.content)) as exported:
+            self.assertEqual(hashlib.sha256(exported.read('native/source.pdf')).hexdigest(), reading['pdf_sha256'])
+            for _name, data in pictures:
+                self.assertTrue(any(exported.read(name) == data for name in exported.namelist()))
+        # Explicit native selection passes its reading source; a plain share has
+        # exactly the original image files, even after conversion/approval.
+        self.ok(self.ana.put('/api/sharing/name', json={'name': 'pictures-ana'}))
+        self.ok(self.ben.put('/api/sharing/name', json={'name': 'pictures-ben'}))
+        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'pictures-ben', 'basis': 'own_work', 'rights': {'copy': True}}
+        plain = self.ok(self.ana.post('/api/sharing/preview', json=body))
+        self.assertFalse(any(f['role'] == 'pdf' for f in plain['shown']['pattern']['files']))
+        body.update(native={'revision': approved['id']}, charts=[])
+        preview = self.ok(self.ana.post('/api/sharing/preview', json=body))
+        share = self.ok(self.ana.post('/api/shares', json={**body, 'operation_id': new_id(), 'expect': preview['expect']}))['share']
+        shared = self.ok(self.ben.get(f"/api/shared/{share['id']}"))
+        shared_pdf = next(f for f in shared['pattern']['files'] if f['role'] == 'pdf')
+        response = self.ben.get(f"/api/shared/{share['id']}/files/{shared_pdf['id']}")
+        self.assertEqual(response.status_code, 200, response.text[:200])
+        self.assertEqual(hashlib.sha256(response.content).hexdigest(), reading['pdf_sha256'])
+        copied = self.ok(self.ben.post(f"/api/shared/{share['id']}/copy", json={'operation_id': new_id()}))
+        copy_project = self.ok(self.ben.post('/api/projects', json={'recipe_id': copied['recipe_id'],
+            'revision_id': copied['native_revision_id'], 'creation_key': new_id()}))
+        self.assertEqual(copy_project['revision']['native']['source']['sha256'], reading['pdf_sha256'])
+        crossed = self.ben.post(f"/api/recipes/{copied['recipe_id']}/extractions", json={
+            'operation_id': new_id(), 'revision_id': run['revision_id'], 'asset_id': extracted['source']['asset_id'], 'profile': 'community-ocr/1/en'})
+        self.assertEqual(crossed.status_code, 404, 'an owned copy cannot address the other owner\'s private reading sidecar')
+        self.ok(self.ana.post(f"/api/shares/{share['id']}/end"))
+        self.assertEqual(self.ben.get(f"/api/shared/{share['id']}/files/{shared_pdf['id']}", headers={'If-None-Match': response.headers['etag']}).status_code, 404)
+        self.assertEqual(self.ben.get(f"/api/projects/{copy_project['id']}/native").status_code, 200)
+        # Community retains images as its instructions, with the explicitly
+        # chosen native source beside them; adoption must remain self-contained.
+        publish = {'recipe': recipe, 'credit': 'Invented Picture Maker', 'summary': 'Invented two-picture instructions',
+                   'craft': 'crochet', 'language': 'en', 'terms_name': 'Invented terms', 'terms': 'Keep this invented credit.',
+                   'others_may': {'remix': True, 'publish': True}, 'basis': 'own_work', 'native': {'revision': approved['id']}, 'charts': []}
+        looked = self.ok(self.ana.post('/api/publishing/preview', json=publish))
+        proposal = self.ok(self.ana.post('/api/publishing/submissions', json={**publish, 'op_id': new_id(),
+                            'expect': looked['expect'], 'confirm': True}))['submission']
+        queued = self.ok(self.admin.get(f"/api/admin/submissions/{proposal['id']}"))
+        self.ok(self.admin.post(f"/api/admin/submissions/{proposal['id']}/decision", json={
+            'version': queued['version'], 'round': 1, 'action': 'approve', 'feedback': ''}))
+        entry = self.ok(self.ana.get(f"/api/publishing/submissions/{proposal['id']}"))['entry_id']
+        catalog = self.ok(self.ben.get(f'/api/community/entries/{entry}'))
+        self.assertEqual(catalog['instructions'], 'images')
+        adopted = self.ok(self.ben.post('/api/community/adoptions', json={'operation_id': new_id(), 'entry_id': entry, 'version': 1}))
+        adopted_project = self.ok(self.ben.post('/api/projects', json={'recipe_id': adopted['recipe_id'],
+            'revision_id': adopted['native_revision_id'], 'creation_key': new_id()}))
+        self.assertEqual(adopted_project['revision']['native']['source']['sha256'], reading['pdf_sha256'])
+        self.ok(self.ana.delete(f"/api/projects/{old['id']}"))
+        self.ok(self.ana.delete(f"/api/projects/{current['id']}"))
+        self.ok(self.ana.delete(f'/api/recipes/{recipe}'))
+        with database() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM image_readings WHERE revision_id=?', (run['revision_id'],)).fetchone()[0], 0)
+        self.assertEqual(self.ben.get(f"/api/projects/{copy_project['id']}/native").status_code, 200)
+        kept_file = copy_project['revision']['native']['source']['file']
+        kept_source = self.ben.get(f"/api/projects/{copy_project['id']}/assets/{kept_file['id']}")
+        self.assertEqual(hashlib.sha256(kept_source.content).hexdigest(), reading['pdf_sha256'])
 
 
 if __name__ == '__main__':

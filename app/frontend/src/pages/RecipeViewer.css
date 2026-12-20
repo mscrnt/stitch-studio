@@ -1130,6 +1130,11 @@ a.viewer-action-btn { text-decoration: none; }
   overflow: visible;
 }
 
+.viewer-content > .native-reader {
+  box-sizing: border-box;
+  padding: 16px;
+}
+
 @media (min-width: 900px) {
   .viewer-content {
     min-height: 0;

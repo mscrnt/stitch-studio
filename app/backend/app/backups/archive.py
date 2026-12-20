@@ -113,6 +113,9 @@ def references(conn) -> dict[str, str]:
         needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
     for sha in sorted(charts_stored.references(conn)):   # since version 21: chart drafts and the charts of revisions
         needed[f"revisions/blobs/{sha[:2]}/{sha}"] = sha
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='image_readings'").fetchone():
+        for [sha] in conn.execute('SELECT DISTINCT pdf_sha256 FROM image_readings'):
+            needed[f'revisions/blobs/{sha[:2]}/{sha}'] = sha
     for [name] in conn.execute("SELECT DISTINCT picture FROM inventory_items WHERE picture <> ''"):
         needed[f"stock/{name}"] = name[:64]
     for recipe, kind, order in conn.execute("SELECT id, file_type, image_order FROM recipes"):

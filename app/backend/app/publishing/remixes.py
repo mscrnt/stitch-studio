@@ -187,6 +187,10 @@ def _create(current_user: dict, op_id: str, kind: str, source: dict, title: str,
                     chart_hashes = kept.charts.register(conn)
                     fingerprint = charts.fingerprint(chart_picked[0]['source_fingerprint'], passed, chart_hashes)
                 made = _materials(conn, kind, source, found)
+                if choice:
+                    from app.ocr import readings
+                    if companion := readings.companion(conn, picked):
+                        made['assets'] = [*made['assets'], companion]
                 making.make(conn, recipe_id, current_user, title=title, description=made["description"], file_type=made["file_type"],
                             assets=made["assets"], text=made["text"], stated=made["stated"], origin="remix")
                 if passed or chart_hashes:

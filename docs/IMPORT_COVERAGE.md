@@ -7,6 +7,14 @@ of general pattern support or final release acceptance.
 
 ## Owner examples checked on 2026-12-18
 
+Local image-input coverage now includes two ordered, invented screenshot pages
+through real CPU OCR, native rows and counts, review/approval, project reading,
+sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF
+orientation, transparent backgrounds and unchanged original bytes are checked.
+The retained source/draft is checked after recreation and managed restore.
+This establishes the image-input path for clear fixtures, not general scan or
+community-pattern quality. Distorted photos and sparse text layers remain gaps.
+
 Local follow-up on 2026-12-19: Qwen4 has been exercised with source-bound tools
 and thinking off. The cardigan experiment now retains explicit loop placement
 and starting-chain instructions. A bounded 24-passage document-plan request

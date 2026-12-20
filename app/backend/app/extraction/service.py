@@ -37,6 +37,7 @@ from app.core.database import database
 from app.core.errors import fail
 from app.extraction import manifest
 from app.ocr import models as ocr_models
+from app.ocr import readings
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier
@@ -90,14 +91,23 @@ def _job(conn, user: dict, extraction_id: str):
     row = conn.execute(_JOB + f"WHERE j.id=? AND j.owner_id=? AND {KEPT}", (extraction_id, user["id"], now())).fetchone()
     if not row or not visibility.has_pattern(conn, row["recipe_id"], user):
         _unavailable()
-    return row
+    return bind(conn, row)
+
+
+def bind(conn, row):
+    """The foreign key anchors the first frozen image; the manifest names the reading PDF."""
+    item = dict(row)
+    reading = readings.of(conn, item['revision_id'], item['source_sha256'])
+    return {**item, 'reading_id': reading['id'] if reading else None,
+            'filename': readings.FILENAME if reading else item['filename'], 'role': 'reading' if reading else item['role']}
 
 
 def _view(row) -> dict:
     keys = ("id", "recipe_id", "revision_id", "revision_number", "asset_id", "filename", "role", "media_type", "source_sha256",
             "source_size", "kind", "status", "failure_code", "page_count", "word_count", "uncertain_pages", "needs_ocr_pages",
             "created_at", "started_at", "finished_at", "expires_at", "extractor_version")
-    return {**{key: row[key] for key in keys}, "cancel_requested": bool(row["cancel_requested"]),
+    return {**{key: row[key] for key in keys},
+            'asset_id': readings.PREFIX + row['reading_id'] if row['reading_id'] else row['asset_id'], "cancel_requested": bool(row["cancel_requested"]),
             "progress": {"done": row["progress_done"], "total": row["progress_total"]}, "has_result": row["result_sha256"] is not None}
 
 
@@ -118,7 +128,7 @@ def _again(conn, user: dict, prior) -> dict:
     row = conn.execute(_JOB + f"WHERE j.id=? AND j.owner_id=? AND {KEPT}", (prior["extraction_id"], user["id"], now())).fetchone()
     if not row or not visibility.has_pattern(conn, row["recipe_id"], user):
         fail(410, "extraction_gone", "This extraction was deleted")
-    return _view(row)
+    return _view(bind(conn, row))
 
 
 def _readable(assets: list[dict]) -> list[dict]:
@@ -144,7 +154,10 @@ def sources(recipe_id: str, current_user: dict = Depends(get_current_user)):
         current = revisions.current_revision(conn, revisions.read_source(conn, recipe_id))
         rows = conn.execute("SELECT id, number, origin, captured_at FROM pattern_revisions WHERE recipe_id=? ORDER BY number DESC", (recipe_id,)).fetchall()
         return {"current_revision_id": current, 'ocr_languages': [item['language'] for item in ocr_models.describe()['languages'] if item['ready']],
-                "revisions": [{**dict(row), "files": _readable(revisions.assets_of(conn, row["id"]))} for row in rows]}
+                "revisions": [{**dict(row), "files": _readable(revisions.assets_of(conn, row["id"])) +
+                               ([{**readings.file(reading), 'asset_id': readings.PREFIX + reading['id'], 'kind': 'pdf',
+                                  'present': revisions.is_present(readings.file(reading))}] if (reading := readings.of(conn, row['id'])) else [])}
+                              for row in rows]}
 
 
 def listed(recipe_id: str, current_user: dict = Depends(get_current_user)):
@@ -153,7 +166,7 @@ def listed(recipe_id: str, current_user: dict = Depends(get_current_user)):
         visibility.require_confirmed(conn, [recipe_id], current_user)
         rows = conn.execute(_JOB + f"WHERE j.owner_id=? AND j.recipe_id=? AND {KEPT} ORDER BY j.created_at DESC LIMIT ?",
                             (current_user["id"], recipe_id, now(), MOST_LISTED)).fetchall()
-        return {"items": [_view(row) for row in rows], "days": DAYS}
+        return {"items": [_view(bind(conn, row)) for row in rows], "days": DAYS}
 
 
 def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -174,7 +187,9 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
         visibility.require_confirmed(conn, [recipe_id], current_user)
         asset = conn.execute("SELECT a.* FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id "
                              "WHERE a.id=? AND a.revision_id=? AND r.recipe_id=?", (asset_id, revision_id, recipe_id)).fetchone()
-        kind = asset and READABLE.get((asset["role"], asset["media_type"]))
+        if not asset and conn.execute('SELECT 1 FROM pattern_revisions WHERE id=? AND recipe_id=?', (revision_id, recipe_id)).fetchone():
+            asset = readings.selected(conn, revision_id, asset_id)
+        kind = asset and ('pdf' if asset['role'] == 'reading' else READABLE.get((asset["role"], asset["media_type"])))
         if not kind:
             fail(404, "source_not_found", "This file cannot be read here")
         if ocr_language and kind != 'pdf':
@@ -188,10 +203,11 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
         extraction_id = str(uuid.uuid4())
         conn.execute("INSERT INTO extraction_jobs (id, owner_id, recipe_id, revision_id, asset_id, source_sha256, source_size, media_type, kind, "
                      "extractor_version, settings_sha256, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'queued',?)",
-                     (extraction_id, current_user["id"], recipe_id, revision_id, asset_id, asset["sha256"], asset["size"], asset["media_type"],
+                     (extraction_id, current_user["id"], recipe_id, revision_id,
+                      asset['anchor_asset_id'] if asset['role'] == 'reading' else asset_id, asset["sha256"], asset["size"], asset["media_type"],
                       kind, version, manifest.settings_sha256(kind, version), now()))
         _record(conn, current_user, op_id, "create", asked, extraction_id)
-        answer = _view(conn.execute(_JOB + "WHERE j.id=?", (extraction_id,)).fetchone())
+        answer = _view(bind(conn, conn.execute(_JOB + "WHERE j.id=?", (extraction_id,)).fetchone()))
     _log.info("extraction %s queued", extraction_id)
     wake()
     return answer
@@ -260,6 +276,8 @@ def picture(extraction_id: str, number: int, current_user: dict = Depends(get_cu
         row = _job(conn, current_user, extraction_id)
         asset = conn.execute("SELECT * FROM pattern_revision_assets WHERE revision_id=? AND role='page' AND position=?",
                              (row["revision_id"], number - 1)).fetchone() if row["kind"] == "pdf" else None
+        if row['reading_id']:
+            asset = readings.picture(conn, row['revision_id'], row['source_sha256'], number)
     if not asset:
         fail(404, "page_picture_unavailable", "There is no picture of this page")
     return Response(revisions.read_asset(dict(asset)), media_type=asset["media_type"], headers={"Cache-Control": "private, no-store"})
@@ -373,7 +391,7 @@ def _next():
         row = conn.execute(_JOB + "WHERE j.status='queued' ORDER BY j.created_at, j.id LIMIT 1").fetchone()
         if row:
             conn.execute("UPDATE extraction_jobs SET status='running', started_at=? WHERE id=? AND status='queued'", (now(), row["id"]))
-        return dict(row) if row else None
+        return bind(conn, row) if row else None
 
 
 def _still_wanted(extraction_id: str) -> bool:
@@ -384,7 +402,7 @@ def _still_wanted(extraction_id: str) -> bool:
 
 _ROOT = Path(__file__).resolve().parents[2]   # the folder with the app package
 _CHECKS = threading.BoundedSemaphore(2)          # checks of stored results at the same time
-KEEPS_FOLDER = ("extract", "native_parse", "native_transfer", "chart_transfer", "chart_page", "chart_extract", "chart_derive", "ai_provider")   # results in the folder
+KEEPS_FOLDER = ("extract", "image_pages", "native_parse", "native_transfer", "chart_transfer", "chart_page", "chart_extract", "chart_derive", "ai_provider")   # results in the folder
 running_child: dict[str, int] = {}               # extraction id -> process id of the one that extracts it (for tests)
 
 

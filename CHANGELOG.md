@@ -1,5 +1,12 @@
 # Changelog
 
+Photos and screenshots can now become native pattern drafts too. Add the pages
+in order and, with a local OCR language installed, review the recognised work
+beside your pictures. Original files and older projects stay as they were.
+Approved native versions can carry their reading source through sharing,
+Community, exports and backups. If a language pack is missing, the app explains
+how to ask the person running your studio for help.
+
 Scanned PDF pages can now be read with optional local OCR and brought into native
 review. Operators choose and verify small language packs; pattern pages stay on
 the server, and the originals are kept. Every recognised page asks for a careful

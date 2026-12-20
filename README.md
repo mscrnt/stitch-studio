@@ -520,7 +520,7 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
   member can configure a hosted provider and explicitly consent to each text
   request. Local LLMs are operator-only. Suggestions go through native review;
   they never approve a pattern automatically. See [AI import assistance](docs/AI_IMPORT.md).
-- Optional local OCR reads scanned PDF pages without a provider or GPU. The
+- Optional local OCR reads scanned PDF pages and ordered pictures without a provider or GPU. The
   operator explicitly installs verified language data; weights are not included
   in images or backups. This works independently of the AI feature switch.
   See [reading scanned pages](docs/OCR.md).

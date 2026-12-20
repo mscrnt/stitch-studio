@@ -1916,7 +1916,7 @@ Applying a suggestion refuses to overwrite a different whole-passage correction
 or classification already made by the person. Identical choices are no-ops;
 fragment changes keep the existing source-bound merge and conflict rules.
 
-## ADR-049 ? Optional operator-installed local OCR for scanned sources
+## ADR-049 — Optional operator-installed local OCR for scanned sources
 
 Status: implemented locally for image-only PDFs (2026-12-19).
 
@@ -1944,3 +1944,39 @@ approve stitch instructions. Native instructions, transfer and reading continue
 to use their existing immutable, source-bound contracts. No database or device
 migration is needed. Standalone image inputs and sparse text-layer scans remain
 separate coverage work; heavier AI OCR is not added without demonstrated benefit.
+
+## ADR-050 — Native reading from frozen picture sources
+
+Status: implemented and checked on the local candidate (2026-12-19); broader import acceptance remains.
+
+Additive v0029 stores one immutable `image_readings` sidecar per frozen picture
+revision: ordered source asset identities/hashes, their digest, the reading PDF,
+renderer profile `image-pages/1` and tool versions. It changes no existing rows,
+assets, fingerprints, project pins, source/transfer grammar or device schema.
+
+The supervised `image_pages` child verifies static PNG/JPEG/WebP inputs before
+decoding. One orientation-corrected whole picture becomes one PDF page, without
+cropping or added text. Header pixel limits, total input limits, the 120-second
+deadline and inherited process/memory/output limits bound rendering. Cancellation
+and ownership are checked again before landing. No provider or download is used.
+
+Extraction/native foreign keys still anchor the frozen first image. Their public
+source identity explicitly names `reading-<id>`, role `reading`, PDF media type
+and the actual derived PDF's hash/size. It never claims the PDF was an upload.
+Original pictures supply page comparison. Existing PDF/OCR manifests and native
+review remain the validation path, including every uncertain-page blocker.
+
+Only explicit approval creates a new carrier revision with the reading PDF and
+its page previews beside unchanged pictures. A source-equivalence check ignores
+only the sidecar-verified additions to that approved carrier. Source-only shares
+gain nothing. Explicit native sharing/remix/publication carries the needed PDF;
+Community keeps `images` as the instruction kind. Portable native content and
+permission ceilings remain unchanged. A ZIP includes an otherwise missing native
+source under `native/source.pdf`, labeled `native_source`, never as an original.
+
+Reading blobs are included in reference accounting and managed backups. Deleting
+their source revision drops its sidecar; an approved/project-pinned carrier still
+holds its own file references. Restore needs no OCR pack to read stored content
+and restarts no work. Missing language data for a new request explains how to ask
+the operator for it. Sparse-text-layer scans and distorted photographs remain
+quality work; this does not establish general pattern-import acceptance.

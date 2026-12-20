@@ -31,6 +31,7 @@ from app.extraction import manifest
 from app.extraction import service as extraction
 from app.native import document
 from app.native import stored as keeping
+from app.ocr import readings
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier
@@ -79,7 +80,9 @@ def _view(row) -> dict:
             "failure_code", "version", "document_sha256", "blocking", "advisory", "approved_revision_id", "approved_number", "created_at",
             "started_at", "finished_at", "updated_at", "expires_at")
     snapshot = json.loads(row["settings_json"])
-    return {**{key: row[key] for key in keys}, "cancel_requested": bool(row["cancel_requested"]), "settings": snapshot["settings"],
+    return {**{key: row[key] for key in keys},
+            'asset_id': snapshot['identity']['source']['asset_id'], 'filename': snapshot['identity']['source']['filename'],
+            "cancel_requested": bool(row["cancel_requested"]), "settings": snapshot["settings"],
             "manifest_sha256": row["manifest_sha256"]}
 
 
@@ -158,6 +161,7 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
                            (extraction_id, current_user["id"], recipe_id, now())).fetchone()
         if not job or job["status"] not in extraction.FINISHED or job["result_sha256"] is None:
             fail(404, "source_not_found", "This source text cannot be read into a draft")
+        job = extraction.bind(conn, job)
         if conn.execute(f"SELECT COUNT(*) FROM native_drafts WHERE owner_id=? AND status IN {OPEN}", (current_user["id"],)).fetchone()[0] >= MOST_OPEN_EACH \
                 or conn.execute(f"SELECT COUNT(*) FROM native_drafts WHERE status='queued'").fetchone()[0] >= MOST_WAITING:
             fail(429, "native_busy", "Other drafts are still being read. Try again when they are done")
@@ -183,8 +187,10 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
 def _info(conn, job) -> dict:
     """What the document says about where its source came from: hashes and kinds only, and the recorded origin."""
     assets = revisions.assets_of(conn, job["revision_id"])
+    covered = readings.covered(conn, job['revision_id'], job['source_sha256'])
     others = {(item["role"], item["media_type"], item["sha256"]) for item in assets
-              if item["role"] in ("pdf", "image", "text", "source") and item["sha256"] != job["source_sha256"]}
+              if item["role"] in ("pdf", "image", "text", "source") and item["sha256"] != job["source_sha256"]
+              and item['sha256'] not in covered}
     known = next((item["origin"] for item in conn.execute("SELECT origin FROM pattern_originals WHERE recipe_id=? AND sha256=?",
                                                           (job["recipe_id"], job["source_sha256"]))), None)
     return {"file_sha256": job["source_sha256"], "file_size": job["source_size"], "media_type": job["media_type"],
@@ -251,6 +257,8 @@ def picture(native_draft_id: str, number: int, current_user: dict = Depends(get_
         row = _draft(conn, current_user, native_draft_id)
         asset = conn.execute("SELECT * FROM pattern_revision_assets WHERE revision_id=? AND role='page' AND position=?",
                              (row["revision_id"], number - 1)).fetchone() if row["kind"] == "pdf" else None
+        if json.loads(row['settings_json'])['identity']['source']['role'] == 'reading':
+            asset = readings.picture(conn, row['revision_id'], row['file_sha256'], number)
     if not asset:
         fail(404, "page_picture_unavailable", "There is no picture of this page")
     return Response(revisions.read_asset(dict(asset)), media_type=asset["media_type"], headers={"Cache-Control": "private, no-store"})
@@ -300,7 +308,8 @@ def _request(row, mode: str, review: dict | None = None, stored=None) -> dict:
     request = {"mode": mode, "seconds": PARSE_SECONDS if mode == "native_parse" else CHECK_SECONDS, "info": snapshot["info"],
                "source": {"manifest": str(revisions.blob_path(row["manifest_sha256"])), "manifest_sha256": row["manifest_sha256"],
                           "manifest_size": row["manifest_size"], "file_sha256": row["file_sha256"], "file_size": row["file_size"],
-                          "recipe_id": row["recipe_id"], "revision_id": row["revision_id"], "asset_id": row["asset_id"]}}
+                          "recipe_id": row["recipe_id"], "revision_id": row["revision_id"],
+                          "asset_id": snapshot['identity']['source']['asset_id']}}
     if review is not None:
         if review.get('profile') != snapshot.get('profile'):
             fail(400, 'invalid_review', 'Keep the parser profile this draft was read with')
@@ -464,6 +473,7 @@ def _approve(conn, row, stored, user: dict) -> dict:
     conn.execute("INSERT INTO pattern_revision_assets (id, revision_id, role, position, filename, media_type, sha256, size) "
                  "SELECT lower(hex(randomblob(16))), ?, role, position, filename, media_type, sha256, size FROM pattern_revision_assets WHERE revision_id=?",
                  (revision_id, source["id"]))
+    readings.attach(conn, source['id'], revision_id, row['file_sha256'])
     conn.execute("INSERT INTO pattern_revision_native (revision_id, source_revision_id, source_number, native_sha256, native_size, manifest_sha256, "
                  "manifest_size, file_sha256, blocking, advisory, approved_by, approved_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?)",
                  (revision_id, source["id"], source["number"], native_sha, stored["document_size"], row["manifest_sha256"], row["manifest_size"],

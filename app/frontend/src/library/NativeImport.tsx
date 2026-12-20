@@ -78,7 +78,8 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   return <section className="native-reader" data-native-import={run.state}>
     <h2>{t('nativeImportTitle')}</h2>
     <p role="status">{t(working ? 'nativeImportReading' : run.state === 'review' ? 'nativeImportReady'
-      : run.state === 'choices' ? 'nativeImportChoose' : run.state === 'needs_source' ? 'nativeImportNeedsSource' : 'nativeImportStopped')}</p>
+      : run.state === 'choices' ? 'nativeImportChoose' : run.state === 'needs_source'
+        ? run.failure_code === 'needs_ocr' ? 'nativeImportNeedsOcr' : 'nativeImportNeedsSource' : 'nativeImportStopped')}</p>
     <p className="project-hint">{t('nativeImportHow')}</p>
     {run.state === 'choices' && <fieldset className="shared-choices"><legend>{t('nativeImportCraft')}</legend>
       {(['knitting','crochet'] as const).map(value => <label key={value} className="project-check"><input type="radio" name="import-craft" checked={craft===value} onChange={() => setCraft(value)} />{t(`nativeCraft_${value}`)}</label>)}

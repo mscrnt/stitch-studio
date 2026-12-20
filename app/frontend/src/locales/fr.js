@@ -3829,6 +3829,7 @@ const fr = {
     nativeImportReady: "Votre brouillon est prêt à être vérifié.",
     nativeImportChoose: "Une petite question avant de continuer.",
     nativeImportNeedsSource: "Cette source demande une étape supplémentaire avant la lecture de ses instructions.",
+    nativeImportNeedsOcr: "Ces pages ont besoin de reconnaissance de texte. Demandez à la personne qui gère votre Stitch Studio d’ajouter une langue OCR, puis réessayez. Vos images sont toujours là.",
     nativeImportStopped: "La conversion est arrêtée. Vos fichiers d’origine sont conservés.",
     nativeImportHow: "L’original reste à côté de la conversion pour vous permettre de vérifier les instructions avant de les utiliser. Rien n’est approuvé à votre place.",
     nativeImportCraft: "S’agit-il de tricot ou de crochet ?",

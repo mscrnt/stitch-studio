@@ -110,8 +110,11 @@ def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
         text = texts.extracted(conn, pdf["sha256"])
         if not text and revisions.is_present(pdf) and (found := texts.read_pdf(pdf["path"]))["state"] == "text":
             text = {"content": found["content"], "format": "plain", "origin": "extracted", "language": "", "unreadable": found["unreadable"]}
+    native = _native(conn, revision_id)
+    native_source = next((item for item in assets if native and item['sha256'] == native['source_file_sha256']
+                          and item['role'] in ('pdf', 'image', 'text', 'source')), None)
     return {"id": recipe_id, "title": row["title"], "description": row["description"], "kind": row["file_type"],
-            "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")}, "native": _native(conn, revision_id),
+            "revision": {key: row[key] for key in ("id", "number", "origin", "captured_at")}, "native": native, 'native_source': native_source,
             "charts": _charts(conn, revision_id),
             "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **(_labels(conn, recipe_id) if own else {"categories": [], "tags": []}),
             "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
@@ -423,6 +426,10 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
         name = "pattern.stitch-native.json" if native["schema"] == "stitch-native" else "pattern.stitch-native-transfer.json"
         add("native", f"native/{name}", {"filename": name, "media_type": "application/json",
             "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
+        if source := subject.get('native_source'):
+            if not any(item['sha256'] == source['sha256'] for item in files):
+                suffix = '.pdf' if source['media_type'] == 'application/pdf' else Path(source['filename']).suffix
+                add('native_source', f'native/source{suffix}', source)
     for chart in subject.get("charts") or []:   # each reviewed chart, exactly as it was approved
         kind = 'stitch-chart-transfer' if chart['schema'] == 'stitch-chart-transfer' else 'stitch-chart'
         name = f"chart-{chart['position'] + 1}.{kind}.json"

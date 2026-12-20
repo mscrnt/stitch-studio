@@ -24,7 +24,7 @@ except ImportError:   # not on Windows, where the app does not run in production
     resource = None
 
 MOST_REQUEST = 6 * 1024 * 1024   # a draft's review entries come along (at most 4 MiB)
-MODES = ("extract", "check", "native_parse", "native_check", "native_transfer", "chart_page", "chart_extract", "chart_derive", "chart_check", "chart_transfer", "ai_provider")
+MODES = ("extract", "check", "image_pages", "native_parse", "native_check", "native_transfer", "chart_page", "chart_extract", "chart_derive", "chart_check", "chart_transfer", "ai_provider")
 
 
 def _limit(seconds: int) -> None:
@@ -71,6 +71,16 @@ def _check(request: dict) -> None:
     _say(result=request["sha256"], size=size, status=document["status"], counts=document["counts"])
 
 
+def _image_pages(request: dict) -> None:
+    from app.ocr.pages import render
+
+    target = Path(request['folder']) / 'reading.pdf'
+    described = render(request['inputs'], target, time.monotonic() + request['seconds'],
+                       lambda done, total: _say(done=done, total=total))
+    data = target.read_bytes()
+    _say(result=hashlib.sha256(data).hexdigest(), size=len(data), **described)
+
+
 def main() -> int:
     raw = sys.stdin.buffer.read(MOST_REQUEST + 1)
     try:
@@ -93,7 +103,7 @@ def main() -> int:
 
         return charts.main(request, _say)
     try:
-        (_extract if request["mode"] == "extract" else _check)(request)
+        {'extract': _extract, 'check': _check, 'image_pages': _image_pages}[request['mode']](request)
     except Stopped as exc:
         _say(failure=exc.code)
     except manifest.Invalid as exc:

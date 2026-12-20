@@ -215,6 +215,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "
         "UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
         "UNION SELECT pdf_sha256 FROM pattern_search WHERE recipe_id=? AND pdf_sha256<>''", (recipe_id,) * 3)}
+    from app.ocr import readings
+    if readings.ready(conn):
+        hashes.update(row[0] for row in conn.execute('SELECT x.pdf_sha256 FROM image_readings x JOIN pattern_revisions r ON r.id=x.revision_id WHERE r.recipe_id=?', (recipe_id,)))
     from app.extraction import service as extraction
 
     hashes.update(extraction.pattern_gone(conn, recipe_id))   # its source extractions go now, and a running one stops
@@ -272,6 +275,7 @@ def discard_unused(conn, hashes: list[str]) -> None:
     """Delete files that nothing uses any more, and what was read from them. Hold SOURCE_LOCK, after commit."""
     from app.charts import stored as charts   # chart drafts and the charts of revisions (since v0021)
     from app.native import stored as native   # drafts and approved written patterns (since v0018)
+    from app.ocr import readings
 
     for sha256 in hashes:
         if not conn.execute("SELECT 1 FROM pattern_revision_assets WHERE sha256=? UNION SELECT 1 FROM pattern_originals "
@@ -286,6 +290,7 @@ def discard_unused(conn, hashes: list[str]) -> None:
                          and conn.execute("SELECT 1 FROM catalog_imports WHERE upload_sha256=?", (sha256,)).fetchone()) \
                 and not (conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extraction_jobs'").fetchone()
                          and conn.execute("SELECT 1 FROM extraction_jobs WHERE result_sha256=?", (sha256,)).fetchone()) \
+                and not (readings.ready(conn) and conn.execute('SELECT 1 FROM image_readings WHERE pdf_sha256=?', (sha256,)).fetchone()) \
                 and not native.in_use(conn, sha256) and not charts.in_use(conn, sha256):
             blob_path(sha256).unlink(missing_ok=True)
             conn.execute("DELETE FROM pdf_facts WHERE sha256=?", (sha256,))

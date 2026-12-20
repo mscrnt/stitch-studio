@@ -157,6 +157,11 @@ def build(conn, user: dict, chosen: dict, native: dict | None = None, chart_docu
              for item in media_]
     choose_native = charts.native_selection if 'charts' in chosen else transfers.select
     picked = choose_native(conn, chosen["recipe"], revision["id"], chosen["native"]) if chosen.get("native") else None
+    from app.ocr import readings
+    if companion := readings.companion(conn, picked):
+        if sum(item['size'] for item in files) + companion['size'] > MOST_BYTES:
+            fail(413, 'publication_too_large', 'The pictures and their native reading source are too large to publish together')
+        files.append({key: companion[key] for key in ('role', 'sha256', 'size', 'media_type', 'filename')})
     chart_picked = charts.select(conn, chosen['recipe'], revision['id'], chosen.get('charts', []))
     sent_files = {(item['sha256'], item['size'], item['media_type']) for item in files}
     if instructions == 'text' and text:

@@ -1,8 +1,8 @@
 # Reading scanned pattern pages
 
-Stitch Studio can read image-only PDF pages with local Tesseract OCR. This is
+Stitch Studio can read image-only PDF pages and ordered pictures with local Tesseract OCR. This is
 optional and uses the server's CPU, without sending pattern pages to a provider.
-The original PDF stays unchanged. Native import still needs your review and
+The original files stay unchanged. Native import still needs your review and
 explicit approval; OCR can misread stitch names, punctuation and numbers.
 
 The image includes the OCR engine, but **no language weights**. The operator
@@ -55,6 +55,30 @@ a readable text layer keep that text; pages without one try the installed
 language. Without a ready pack they stay visibly unread and need a source or
 operator attention. Nothing downloads automatically, and nothing is approved.
 
+For photos or screenshots, put the pages in reading order and choose native
+conversion. Stitch Studio makes a private reading copy from the pictures of
+that saved version, then reads it with the same local OCR profile. Static PNG,
+JPEG and WebP files are supported. Orientation metadata is applied; transparent
+areas use white. No picture is cropped and no headers or words are added.
+Your uploaded files, their order and existing projects stay as they were.
+Review the recognised text beside each picture before approving it.
+
+The reading copy is limited to 50 pictures, 64 MiB per file, 128 MiB combined,
+40 million pixels per picture and 100 million pixels combined. Recognition's
+20-million-pixel page cap still applies: a large picture is placed proportionally
+on a smaller page without cropping its content. Animated images are refused.
+Rendering uses the supervised child, with a 120-second deadline and the existing
+memory/output bounds. A refused set never becomes a partial reading copy.
+
+Only approval creates a new native-bearing version with the reading PDF and
+source previews beside its unchanged pictures. Earlier versions gain no files.
+A plain share still passes only the original image version. Explicitly choosing
+the native conversion for a share, remix or Community submission also passes
+the reading source it needs. Community still describes the instructions as
+pictures. Exports label an additional source as `native_source`, separately from
+the originals. Stored reading copies and results survive a restore without the
+language pack; new recognition asks for the operator to reinstall it.
+
 For an explicit **Extract source text** request, choose an installed language
 under **Language for scanned pages**. Leaving it on **Read the existing text
 layer only** keeps the earlier extraction behaviour. English native instruction
@@ -74,9 +98,9 @@ allowance remains unread with a diagnostic; it is never silently treated as a
 successful empty page. Cancellation ends the process group, including Tesseract,
 and its private files are removed by the supervisor.
 
-This first path handles image-only PDFs. A partly scanned page with a small
-text layer, rotated photographs, handwriting, mixed diagram/text layouts and
-standalone picture imports need further coverage. OCR is not used to solve
+This path handles image-only PDFs and clear ordered pictures. A partly scanned
+page with a small text layer, skewed or perspective-distorted photographs,
+handwriting and mixed diagram/text layouts need further coverage. OCR is not used to solve
 semantic problems in already-readable instructions.
 
 ## Verification
@@ -88,6 +112,18 @@ verified data. It recognises an invented image-only crochet PDF, preserves its
 numbers and produces source-linked native rows with a review blocker. The same
 prepared data extends the existing conversion API case; ordinary tests never
 download language packs.
+The image workflow explicitly prepares the pinned English pack in disposable
+test storage and sets that flag, so the real-engine cases run in CI. The pack is
+not copied into the candidate or release artifacts. Local offline runs can use
+the same exact pack that was prepared beforehand.
+
+`test_image_pages` checks deterministic page order, EXIF orientation, transparent
+backgrounds, unchanged originals, refused inputs and a real two-picture native
+conversion. The conversion API case checks explicit review and approval, old
+project pins, native source exports, sharing/copy/revocation and Community
+adoption. The v28 upgrade case proves old rows and files survive success, failure
+and a crash. This coverage catches image pages being lost or changed on the way
+to native work; earlier PDF-only tests never entered picture preparation.
 
 The extraction browser suite keeps its existing text-layer cases and adds the
 real OCR choice and warning when given a pack:

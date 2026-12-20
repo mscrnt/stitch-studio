@@ -177,5 +177,23 @@ def ocr_pattern():
     return pdf(scan_page), lines
 
 
+def picture_pattern():
+    """Two invented ordered screenshots with instructions spanning the pages."""
+    from PIL import ImageDraw, ImageFont
+    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 42)
+    pages = [['Ch 7.', 'Row 1: sc in second ch from hook and in each ch to end (6 sts).'],
+             ['Row 2: sc in next 6 sts. (6 sts)']]
+    pictures = []
+    for number, lines in enumerate(pages, 1):
+        picture = Image.new('RGB', (2000, 800), 'white')
+        draw = ImageDraw.Draw(picture)
+        for at, text in enumerate(lines):
+            draw.text((100, 100 + at * 180), text, font=font, fill='black')
+        data = io.BytesIO()
+        picture.save(data, format='PNG')
+        pictures.append((f'page-{number}.png', data.getvalue()))
+    return pictures, pages
+
+
 TEXT = ("# Sea shawl\r\n\r\nCast on 5 stitches.\nRow 1: knit.\n\n\n"
         "Emoji 🧶 and 👩🏽‍🦰, combining é and ö, CJK 編み物.\n\fSecond page\rlast line without ending")

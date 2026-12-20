@@ -3829,6 +3829,7 @@ const de = {
     nativeImportReady: "Ihr Entwurf ist bereit zum Durchsehen.",
     nativeImportChoose: "Eine kurze Frage, bevor es weitergeht.",
     nativeImportNeedsSource: "Diese Quelle braucht einen weiteren Schritt, bevor wir ihre Anweisungen lesen können.",
+    nativeImportNeedsOcr: "Diese Seiten brauchen Texterkennung. Bitten Sie die Person, die Ihr Stitch Studio betreibt, eine OCR-Sprache hinzuzufügen. Versuchen Sie es danach noch einmal. Ihre Bilder sind weiterhin da.",
     nativeImportStopped: "Die Umwandlung wurde angehalten. Ihre Originaldateien sind sicher.",
     nativeImportHow: "Das Original bleibt neben der Umwandlung, damit Sie die Anweisungen vor dem Verwenden prüfen können. Es wird nichts für Sie freigegeben.",
     nativeImportCraft: "Geht es um Stricken oder Häkeln?",

@@ -3874,6 +3874,7 @@ const hu = {
     nativeImportReady: "A vázlatod készen áll az átnézésre.",
     nativeImportChoose: "Egy gyors kérdés, mielőtt folytatjuk.",
     nativeImportNeedsSource: "Ennél a forrásnál még egy lépés kell az utasítások olvasásához.",
+    nativeImportNeedsOcr: "Ezekhez az oldalakhoz szövegfelismerés kell. Kérd meg a Stitch Studio üzemeltetőjét, hogy adjon hozzá egy OCR-nyelvet, majd próbáld újra. A képeid továbbra is megvannak.",
     nativeImportStopped: "Az átalakítás leállt. Az eredeti fájljaid biztonságban vannak.",
     nativeImportHow: "Az eredetit a változat mellett tartjuk, hogy használat előtt ellenőrizhesd az utasításokat. Semmit sem hagyunk jóvá helyetted.",
     nativeImportCraft: "Ez kötés vagy horgolás?",

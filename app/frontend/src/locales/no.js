@@ -3863,6 +3863,7 @@ const no = {
     nativeImportReady: "Utkastet er klart til å ses over.",
     nativeImportChoose: "Et lite spørsmål før vi fortsetter.",
     nativeImportNeedsSource: "Denne kilden trenger et trinn til før vi kan lese instruksjonene.",
+    nativeImportNeedsOcr: "Disse sidene trenger tekstgjenkjenning. Be den som driver Stitch Studio om å legge til et OCR-språk, og prøv igjen. Bildene dine er fortsatt her.",
     nativeImportStopped: "Konverteringen er stoppet. Originalfilene er trygge.",
     nativeImportHow: "Originalen blir liggende ved siden av konverteringen, slik at du kan sjekke instruksjonene før du bruker dem. Ingenting godkjennes for deg.",
     nativeImportCraft: "Er dette strikking eller hekling?",

@@ -43,6 +43,28 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Ordered PNG/JPEG/WebP pictures now enter the same native-review workflow through
+an immutable reading copy (schema 29). Original bytes, earlier revision files and
+project pins stay unchanged. The exact `stitch-studio:st102-pictures-rc2` image
+(`sha256:987b8f9908f7b0a628ac76a9edcc94e69398336a0dde5f93807958eb0a956173`)
+passes the maintained extraction browser: v28→v29 upgrade (145 unchanged tables,
+18 unchanged files), real two-picture OCR/native work, source comparison at
+320 px, recreate and managed restore. The restored library explains a missing
+language pack. This found and fixed native-import text inheriting a dark document
+canvas in a light theme. Source/builder/output hashes match (299/332/65 files).
+Focused backend checks cover review/approval, cancellation before extraction,
+old projects, source-inclusive exports, plain versus native sharing, copying,
+revocation, cross-owner source refusal, Community adoption and source deletion.
+The existing native/reading/backup batch and the 40-test affected regression batch
+were reused where unchanged; the earlier migration assertion was updated only
+for the new additive table and passes. Typecheck, locale and library checks pass.
+The image package check verifies 825 source/notice files, package inventory and
+no installed OCR language weights. Publication tools pass 20 tests with GNU
+tools on Linux; release tools pass 34. The CI preparation statement downloads
+the pinned English test pack explicitly into disposable storage and passes the
+real-engine checks. No GitHub workflow has been run or published by this work.
+Common-pattern semantics and real-device acceptance remain open.
+
 Optional local OCR for image-only PDFs is implemented and checked on invented
 scans. The operator installs a pinned language pack explicitly; new PDF imports
 can then bring recognised text into native review, with the original unchanged.
@@ -53,14 +75,14 @@ backup batch passes, with earlier 79-test native/AI regression evidence reused.
 The extraction browser passes an upgrade from the English-copy candidate,
 operator/member separation, real language choice, source numbers and warnings,
 mobile layout, recreate and restore. Stored results survive without model packs,
-and backups leave the packs out. Image-only inputs, sparse-text-layer scans and
+and backups leave the packs out. Sparse-text-layer scans and
 varied degraded-scan quality are still gaps; this is not full ST-102 acceptance.
 The additional runtime packages' notices and corresponding sources are collected
 and checked against the OCR image inventory: 1,061 source files in two archives,
 172 recipes, no missing or mismatched files. The collector preserves Leptonica's
 full notice and uses a checksum-specific 700 MB limit for Alpine's Tesseract
 training-data source; the ordinary 300 MB and overall limits remain. Publication
-checks pass locally (15 run; five Bash/jq cases require the Linux runner). The
+checks now also pass on a Linux/GNU fixture (20 run). The
 final candidate must include these notices. See [OCR.md](OCR.md).
 
 

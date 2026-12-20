@@ -2,11 +2,37 @@
 import hashlib
 import os
 import unittest
-from test_projects import BACKEND, StorageCase
+from test_projects import BACKEND, PRELUDE, StorageCase
 from test_admission import BACK_UP
 
 
 class Conversion(StorageCase):
+    def test_v28_upgrade_keeps_originals_and_existing_project_pins(self):
+        previous = BACKEND / 'app/db/versions/v0028_ai_import_results'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         'dd95f6f708e56dc1d064d754e173b5c703458788302f62b900c60911ebc30c66')
+        seeded = self.python('-c', 'from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:28]\n' + PRELUDE + """
+owner=setup()
+from app.core.database import database
+from test_stitch_foundation import tiny_pdf
+recipe=owner.post('/api/recipes',data={'title':'Unchanged older pattern'},files=[('files',('old.pdf',tiny_pdf('Cast on 4 sts.'),'application/pdf'))]).json()['id']
+assert owner.post('/api/projects',json={'recipe_id':recipe,'creation_key':'old-project'}).status_code==200
+with database(write=True) as conn: conn.execute('DELETE FROM sessions')
+""")
+        self.assertEqual(seeded.returncode, 0, seeded.stdout + seeded.stderr)
+        before, files = self.everything(), self.library_files()
+        for failure in ('migration', 'crash'):
+            self.fail_to_start(failure, 'v0029_image_readings')
+            self.assertEqual(self.everything(), before)
+        self.start()
+        after = self.dump()
+        for table, rows in before[1].items():
+            if table != 'schema_migrations':
+                self.assertEqual(after[table], rows, table)
+        self.assertEqual(after['schema_migrations'][:28], before[1]['schema_migrations'])
+        self.assertEqual(after['image_readings'], [])
+        self.assertEqual(self.library_files(), files)
+
     def test_local_import_scenarios(self):
         previous = BACKEND / 'app/db/versions/v0023_chart_transfer'
         self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),

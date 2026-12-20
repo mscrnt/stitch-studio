@@ -3864,6 +3864,7 @@ const en = {
     nativeImportReady: "Your native draft is ready to look over.",
     nativeImportChoose: "A quick question before we carry on.",
     nativeImportNeedsSource: "This source needs another step before we can read its instructions.",
+    nativeImportNeedsOcr: "These pages need text recognition. Ask the person who runs your Stitch Studio to add an OCR language, then try again. Your pictures are still here.",
     nativeImportStopped: "The conversion has stopped. Your original files are safe.",
     nativeImportHow: "We’ll keep the original beside the conversion so you can check the instructions before using them. Nothing is approved for you.",
     nativeImportCraft: "Is this knitting or crochet?",

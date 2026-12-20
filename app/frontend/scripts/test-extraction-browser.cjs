@@ -412,6 +412,41 @@ async function before(browser) {
       await shot(page, 'ocr-320');
       await page.setViewportSize(SIZES.desktop);
     });
+    await step('ordered pictures open as native work with both originals available for review', async () => {
+      const page = ocrReader;
+      const form = new FormData();
+      form.append('group_name', 'Invented picture instructions');
+      for (let n = 0; n < 2; n++) form.append('files', new Blob([fixture(`picture_pattern()[0][${n}][1]`)], {type:'image/png'}), `page-${n + 1}.png`);
+      const staged = await page.request.post(`${target}/api/import/upload-group`, { headers: await token(page.context()), multipart: form });
+      assert(staged.ok(), await staged.text());
+      const pending = (await staged.json()).recipe_id;
+      const recipe = (await api(page, 'POST', `/api/import/confirm/${pending}`, {title:'Invented picture instructions',
+        native_import:{craft:'crochet',language:'en',terminology:'us'}})).recipe_id;
+      const run = await poll(async () => { const item = (await api(page, 'GET', `/api/recipes/${recipe}/native-import`)).run; return item.state === 'review' && item; }, 'pictures reach native review', 60);
+      facts.pictureRun = run;
+      facts.pictureManifest = JSON.stringify(await api(page, 'GET', `/api/extractions/${run.extraction_id}/manifest`));
+      const loaded = await api(page, 'GET', `/api/native-drafts/${run.draft_id}/document`);
+      facts.pictureDraft = loaded.document_sha256;
+      const rows = loaded.document.sections.flatMap(section => section.items).filter(item => item.type === 'row');
+      assert.deepEqual(rows.map(row => row.from), [1, 2]);
+      assert.deepEqual(rows.map(row => row.computed), [[6], [6]]);
+      assert.equal(loaded.document.summary.approvable, false);
+      await pattern(page, facts.users.ana, recipe);
+      await page.locator('[data-review-import]').click();
+      const box = dialog(page);
+      await box.locator('.native-outline').waitFor();
+      await box.locator('.native-source img').waitFor();
+      assert(await box.getByRole('button', {name:'Approve…', exact:true}).isDisabled());
+      const shown = page.waitForResponse(answer => answer.url().includes(`/api/native-drafts/${run.draft_id}/pages/2/picture`));
+      await box.locator('.native-source select').selectOption('2');
+      assert.equal((await shown).status(), 200);
+      await poll(async () => (await box.locator('.native-source .extract-regions').innerText()).includes('Row 2'), 'second source picture');
+      await page.setViewportSize(SIZES.narrow);
+      await box.locator('[data-ocr-notice]').scrollIntoViewIfNeeded();
+      await measured(page, 'picture-to-native review at 320 pixels');
+      await shot(page, 'pictures-native-320');
+      await page.setViewportSize(SIZES.desktop);
+    });
   }
   await ocrReader.context().close();
 }
@@ -429,6 +464,11 @@ async function same(page) {
     if (facts.ocrExtraction) {
       assert.equal(JSON.stringify(await api(page, 'GET', `/api/extractions/${facts.ocrExtraction}/manifest`)), facts.ocrManifest,
         'OCR observations and source remain exact across recreate and restore');
+    }
+    if (facts.pictureRun) {
+      assert.equal(JSON.stringify(await api(page, 'GET', `/api/extractions/${facts.pictureRun.extraction_id}/manifest`)), facts.pictureManifest);
+      assert.equal((await api(page, 'GET', `/api/native-drafts/${facts.pictureRun.draft_id}/document`)).document_sha256, facts.pictureDraft);
+      assert.equal((await api(page, 'GET', `/api/recipes/${facts.pictureRun.recipe_id}/native-import`)).run.state, 'review', 'restore never approves or reruns the conversion');
     }
   });
 }
@@ -468,6 +508,17 @@ async function restored(browser) {
   await same(page);
   if (facts.ocrRecipe) assert.deepEqual((await api(page, 'GET', `/api/recipes/${facts.ocrRecipe}/extraction-sources`)).ocr_languages, [],
     'language packs are deliberately outside managed backups');
+  if (facts.pictureRun) await step('new picture reading without a restored language pack explains the next step', async () => {
+    const run = facts.pictureRun;
+    await api(page, 'POST', `/api/recipes/${run.recipe_id}/native-import/cancel`, {operation_id:id(), run:run.id});
+    await api(page, 'POST', `/api/recipes/${run.recipe_id}/native-import/start`, {operation_id:id(), settings:{craft:'crochet',language:'en',terminology:'us'}});
+    await poll(async () => (await api(page, 'GET', `/api/recipes/${run.recipe_id}/native-import`)).run.state === 'needs_source', 'missing pack stays explicit');
+    await pattern(page, await myId(page), run.recipe_id);
+    const message = page.locator('[data-native-import=needs_source]');
+    await message.waitFor();
+    assert.match(await message.innerText(), /Ask the person who runs your Stitch Studio to add an OCR language/);
+    await measured(page, 'OCR next step on a restored phone');
+  });
   await step('the restored library starts nothing by itself, keeps its results and answers old requests the same', async () => {
     const states = database(`SELECT status FROM extraction_jobs WHERE id IN (${facts.open.map(() => '?').join(',') || "''"})`, ...facts.open).map(row => row[0]);
     assert(states.every(state => ['interrupted', 'complete', 'partial', 'needs_ocr'].includes(state)), states.join());
