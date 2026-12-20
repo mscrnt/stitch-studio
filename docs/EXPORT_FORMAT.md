@@ -526,6 +526,22 @@ private consent sidecar and removed with that request. Chosen image-assisted
 wording enters the ordinary native correction/review contract with its original
 source text and file identity. An image-assisted draft is not an approved pattern.
 
+New crochet consent snapshots include `reading_guidance` with schema
+`stitch-reading-guidance/1`, the selected terminology and actual interpretation
+rules. All provider adapters place those rules in system instructions. No URL
+or remote page reading is used for this guidance. It is part of the consented
+request; older snapshots without the field keep their earlier instructions.
+
+Source-image plan/library 14 (`source-images/7`, normalized proposal 11) offers
+ordered `operator_templates`. Known source runs, conditions and complete compound
+definitions are app-owned; a model can choose only supplied definition ids for
+opaque symbol slots. Each normalized entry adds `source_slots`: the exact chosen
+bindings, or null for a retained/delegated target. Validation rebuilds the text
+in source order and requires equality, so a returned row cannot add or move an
+operation. Visual identification still needs source review. Unsupported custom
+work uses the existing native-work representation with unknown counts; no
+arithmetic is invented. Earlier request contracts and native files are unchanged.
+
 ## Your product suggestions
 
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the

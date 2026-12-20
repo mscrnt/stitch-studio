@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Body, Depends, HTTPException
 
-from app.ai_import import accounting as ledger, execution, images, native_tools, page_furniture, policy, proposals, requests, settings, usage
+from app.ai_import import accounting as ledger, execution, images, native_tools, page_furniture, policy, proposals, reading_guidance, requests, settings, usage
 from app.auth.service import get_current_user
 from app.core import visibility
 from app.core import features
@@ -190,6 +190,7 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,'parser_profile':profile,
              'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages,'omitted_page_furniture':omitted},'regions':regions,
              'units':units}}
+    payload=reading_guidance.attach(payload)
     if image_views:
         records=_source_images(user,dict(original),image_views,with_context=profile==crochet_foundations.PROFILE)
         payload['images']=records
@@ -210,8 +211,8 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
             if image_views and cfg.get('response_mode')!='native_tools':
-                from app.ai_import import grounded_plan,interpret_plan,sequence_plan,symbol_plan,vision_plan
-                plan=sequence_plan if sequence_plan.available(payload) else interpret_plan if interpret_plan.available(payload) else symbol_plan if symbol_plan.available(payload) else grounded_plan if grounded_plan.available(payload) else vision_plan
+                from app.ai_import import grounded_plan,interpret_plan,sequence_plan,slot_plan,symbol_plan,vision_plan
+                plan=slot_plan if slot_plan.available(payload) else sequence_plan if sequence_plan.available(payload) else interpret_plan if interpret_plan.available(payload) else symbol_plan if symbol_plan.available(payload) else grounded_plan if grounded_plan.available(payload) else vision_plan
                 payload=plan.prepare(payload,json_mode=True)
             elif profile==crochet_foundations.PROFILE and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import placement_plan

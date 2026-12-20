@@ -114,6 +114,11 @@ def input_bound(payload, encode):
     records = for_payload(payload)
     plain = {**payload, 'images': [{**r, 'image': {k: v for k, v in r['image'].items() if k != 'base64'}} for r in records]} if records else payload
     size = len(encode(plain).encode())
+    if 'reading_guidance' in payload['input']:
+        from app.ai_import import reading_guidance
+        # The wire adapter also places these consented rules in the system
+        # instructions. Reserve for that second occurrence, not just metadata.
+        size+=len(reading_guidance.system(payload).encode())-len(payload['system'].encode())
     if size > 65536:
         raise Invalid('ai_consent_large')
     # A deliberately conservative allowance, separate from PNG wire bytes.

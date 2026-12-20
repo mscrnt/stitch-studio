@@ -100,8 +100,8 @@ def reference(payload):
 
 def prepare(payload, version=1):
     if payload.get('images'):
-        from app.ai_import import grounded_plan,interpret_plan,sequence_plan,symbol_plan,vision_plan
-        plan=sequence_plan if sequence_plan.available(payload) else interpret_plan if interpret_plan.available(payload) else symbol_plan if symbol_plan.available(payload) else grounded_plan if grounded_plan.available(payload) else vision_plan
+        from app.ai_import import grounded_plan,interpret_plan,sequence_plan,slot_plan,symbol_plan,vision_plan
+        plan=slot_plan if slot_plan.available(payload) else sequence_plan if sequence_plan.available(payload) else interpret_plan if interpret_plan.available(payload) else symbol_plan if symbol_plan.available(payload) else grounded_plan if grounded_plan.available(payload) else vision_plan
         return plan.prepare(payload)
     if version == 8:
         from app.ai_import import placement_plan
@@ -128,6 +128,9 @@ def prepare(payload, version=1):
 
 
 def tool(payload):
+    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/14':
+        from app.ai_import import slot_plan
+        return slot_plan.tool(payload)
     if payload['input'].get('library',{}).get('schema')=='stitch-import-library/13':
         from app.ai_import import sequence_plan
         return sequence_plan.tool(payload)
@@ -270,6 +273,9 @@ def _arguments(raw):
 
 
 def proposal(raw, payload):
+    if payload['input'].get('library',{}).get('schema')=='stitch-import-library/14':
+        from app.ai_import import slot_plan
+        return slot_plan.proposal(raw,payload)
     if payload['input'].get('library',{}).get('schema')=='stitch-import-library/13':
         from app.ai_import import sequence_plan
         return sequence_plan.proposal(raw,payload)

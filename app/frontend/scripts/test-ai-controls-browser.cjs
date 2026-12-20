@@ -416,6 +416,39 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     facts.qualifiedSource=after.document.source;
     await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
   });
+  await step('ordered source work keeps conditions and compound symbol choices through native selection',async()=>{
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,
+      config:{...connection.config,enabled:true,model:'source-slots',response_mode:'json_schema'}});
+    const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(800,'rd round'),(780,'sr shortened row'),(760,'X single crochet'),(740,'O chain'),(720,'slip stitch'),(700,'crochet 1 slip stitch into the previous slip stitch'),(640,'Chain 9.'),(615,'6. rd: 7X \\u00b7 (continue into the stitches below) 2X (= 9 sts)'),(590,'7. sr: \\u00b7 7X \\u00b7 1 \\u00b7 1O \\u00b7 turn (= 9 sts)'),(565,'8. rd: 5X (= 4 sts)')]:c.drawString(40,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+    const upload=await admin.request.post(base+'/api/recipes',{headers:await token(admin.context()),multipart:{title:'Invented ordered source',files:{name:'ordered.pdf',mimeType:'application/pdf',buffer:pdf}}});
+    assert(upload.ok(),await upload.text());facts.orderedRecipe=(await upload.json()).id;
+    await api(admin,'POST',`/api/recipes/${facts.orderedRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const v=(await api(admin,'GET',`/api/recipes/${facts.orderedRecipe}/native-import`)).run;return v?.state==='review'&&v;});
+    facts.orderedDraft=run.draft_id;const original=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    await pattern(admin,facts.orderedRecipe);await admin.locator('[data-ai-assist]').click();const form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);await form.locator('[name=ai-include-images]').check();
+    await form.locator('[data-ai-image-choice] img').waitFor();
+    for(const [field,value] of Object.entries({left:'3',top:'3',right:'98',bottom:'40'}))await form.locator(`[name=ai-image-0-${field}]`).fill(value);
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-images] img').waitFor();
+    await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    await form.locator('[data-ai-interpreted-work]').first().waitFor();
+    const card=form.locator('[data-ai-suggestion]').filter({hasText:'Shortened row 7: crochet 1 slip stitch into the previous slip stitch'});
+    assert.equal(await card.count(),1);assert((await card.innerText()).includes('7 sc, 1 slip stitch, ch 1, turn (9 sts)'));
+    await admin.setViewportSize({width:320,height:844});await card.scrollIntoViewIfNeeded();
+    assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await admin.screenshot({path:path.join(output,'ordered-source-work-320.png')});
+    for(const label of ['Round 6:','Shortened row 7:','Round 8:'])await form.locator('[data-ai-suggestion]').filter({hasText:label}).locator('input[type=checkbox]').check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
+    const nodes=after.document.sections.flatMap(s=>s.items);
+    assert.equal(nodes.find(n=>n.type==='work').text,'Shortened row 7: crochet 1 slip stitch into the previous slip stitch, 7 sc, 1 slip stitch, ch 1, turn (9 sts)');
+    assert.deepEqual(nodes.filter(n=>n.type==='row').map(n=>n.computed),[[null],[5]]);
+    assert(nodes.find(n=>n.type==='row').clauses.some(n=>n.type==='work'&&n.text.includes('continue into the stitches below')));
+    assert(after.document.diagnostics.some(d=>d.code==='count_mismatch'));facts.orderedSource=after.document.source;
+    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+  });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);
@@ -471,6 +504,9 @@ async function restored(browser){await step('restore keeps config and budgets, r
   await interpretedSurvives(await open(browser,owner));
 });}
 async function interpretedSurvives(page){
+  const ordered=await api(page,'GET',`/api/native-drafts/${facts.orderedDraft}/document`);
+  assert.deepEqual(ordered.document.source,facts.orderedSource);assert.equal(ordered.draft.approved_revision_id,null);
+  assert(ordered.document.sections.flatMap(s=>s.items).some(n=>n.type==='work'&&n.text.includes('into the previous slip stitch, 7 sc, 1 slip stitch, ch 1, turn')));
   const kept=await api(page,'GET',`/api/native-drafts/${facts.interpretedDraft}/document`);
   assert.deepEqual(kept.document.source,facts.interpretedSource);assert.equal(kept.draft.approved_revision_id,null);
   const row=kept.document.sections.flatMap(s=>s.items).find(n=>n.type==='row');assert.deepEqual(row.computed,[null]);

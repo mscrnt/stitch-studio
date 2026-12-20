@@ -168,7 +168,7 @@ class GroundedInstructions(unittest.TestCase):
                 self.assertEqual(grounded_plan.normalize(choice(right),prepared)['entries'][0]['action'],'rewrite')
 
 
-class SourceOperations(unittest.TestCase):
+class _SourcePayload(unittest.TestCase):
     def payload(self,text,legend=('rd round','X single crochet','V 2 stitches into 1 stitch'),craft='crochet'):
         from app.ai_import import proposals
         from test_ai_providers import image_payload
@@ -184,6 +184,95 @@ class SourceOperations(unittest.TestCase):
                 for i,line in enumerate(legend)]),FRAME,[0,0,1,1])
         value['input']['source_images']=images.describe(value['images'])
         return value
+
+
+class SourceSlots(unittest.TestCase):
+    payload=_SourcePayload.payload
+
+    def test_ordered_source_work_keeps_conditions_and_refuses_added_or_moved_operations(self):
+        from app.ai_import import slot_plan,proposals
+        from app.native import document,interpreted
+        import native_fixtures as nf
+        source='6. rd: 7X \u00b7 (continue into the stitches below) 2X (= 9 sts)'
+        payload=slot_plan.prepare(self.payload(source))
+        target=payload['input']['units'][0]['target']
+        raw={'format':'stitch-native-plan/14','entries':{target:None}}
+        made=slot_plan.normalize(raw,payload);entry=made['entries'][0]
+        self.assertEqual(entry['text'],'Round 6: 7 sc, (continue into the stitches below) 2 sc (9 sts)')
+        self.assertEqual((entry['action'],entry['source_slots'],entry['origin']),('rewrite_work',{},'source_legend'))
+        self.assertIn('AI did not review',entry['uncertainty'])
+        for wrong in (entry['text']+', slip stitch',entry['text'].replace('7 sc','8 sc'),
+                      entry['text'].replace('7 sc, (continue into the stitches below) 2 sc','(continue into the stitches below) 7 sc, 2 sc')):
+            forged=copy.deepcopy(made);forged['entries'][0]['text']=wrong
+            with self.subTest(text=wrong),self.assertRaises(proposals.Invalid):slot_plan.for_payload(forged,payload)
+        manifest=nf.manifest_of(source);info=nf.info_of(manifest)
+        review=document.empty_review('crochet','en','us',profile='community-en/12')
+        review['corrections']=[{'id':'ordered-source','target':target,'target_sha256':entry['target_sha256'],
+            'text':entry['text'],'reason':'Keep source order and conditions.'}]
+        after=document.derive(manifest,info,review)
+        review=interpreted.review_of(after,[{'correction':'ordered-source','ranges':[[0,len(entry['text'])]],'note':'Check the source; counts are unknown.'}])
+        after=document.derive(manifest,info,review);document.validate(after,manifest,info)
+        row=next(n for s in after['sections'] for n in s['items'] if n['type']=='row')
+        self.assertEqual(row['computed'],[None]);self.assertTrue(any(n['type']=='work' and 'below' in n['text'] for n in row['clauses']))
+        self.assertEqual(after['source']['regions'][0]['text'],source)
+
+    def test_only_opaque_slots_accept_source_definition_ids_without_reordering_known_work(self):
+        from app.ai_import import slot_plan,proposals
+        source='7. rd: \u00b7 7X \u00b7 1 \u00b7 1O \u00b7 turn (= 9 sts)'
+        payload=slot_plan.prepare(self.payload(source,('rd round','X single crochet','O chain',
+            'slip stitch','crochet 1 slip stitch into the previous slip stitch')))
+        target=payload['input']['units'][0]['target'];lib=payload['input']['library']
+        definitions={e['text']:e['id'] for e in lib['source_techniques']}
+        bindings={'s1':definitions['crochet 1 slip stitch into the previous slip stitch'],'s3':definitions['slip stitch']}
+        raw={'format':'stitch-native-plan/14','entries':{target:{'operation':'source_slots','bindings':bindings,
+            'explanation':'The leading compound mark and later single mark have different source definitions.','uncertainty':None}}}
+        made=slot_plan.normalize(raw,payload);entry=made['entries'][0]
+        self.assertEqual(entry['text'],'Round 7: crochet 1 slip stitch into the previous slip stitch, 7 sc, 1 slip stitch, ch 1, turn (9 sts)')
+        self.assertEqual((entry['source_slots'],entry['origin']),(bindings,'model'))
+        for change in ({'s1':bindings['s1']},{**bindings,'s2':bindings['s3']},
+                       {**bindings,'s3':bindings['s1']},{**bindings,'s1':'not-a-source-definition'}):
+            forged=copy.deepcopy(raw);forged['entries'][target]['bindings']=change
+            with self.subTest(bindings=change),self.assertRaises(proposals.Invalid):slot_plan.normalize(forged,payload)
+        wrong=copy.deepcopy(raw);wrong['entries'][target]={'operation':'body','text':'slip stitch, 7 sc, slip stitch, slip stitch, ch 1, turn',
+            'explanation':'Guess the whole row.','uncertainty':None}
+        with self.assertRaises(proposals.Invalid):slot_plan.normalize(wrong,payload)
+        # A missing mark is not an absent operation and cannot use null.
+        with self.assertRaises(proposals.Invalid):slot_plan.normalize({'format':'stitch-native-plan/14','entries':{target:None}},payload)
+        clipped=copy.deepcopy(payload)
+        for record in clipped['images']:
+            for line in record['context']['lines']:
+                if line['text']=='slip stitch':line['partial']=True
+        clipped['input']['source_images']=images.describe(clipped['images'])
+        self.assertNotIn('slip stitch',[e['text'] for e in slot_plan.reference(clipped)['source_techniques']])
+
+    def test_full_compound_definitions_and_old_wire_contracts_remain_distinct(self):
+        from app.ai_import import native_tools,operator_slots,proposals,sequence_plan,slot_plan
+        source='8. rd: 3X \u00b7 \ue1014\ue101 \u00b7 2X \u00b7 turn'
+        value=self.payload(source,('rd round','X single crochet',
+            '\ue1014\ue101 1 chain \u00b7 4-double-crochet-popcorn \u00b7 1 chain'))
+        payload=slot_plan.prepare(value);target=payload['input']['units'][0]['target']
+        raw={'format':'stitch-native-plan/14','entries':{target:{'operation':'source_slots','bindings':{},'explanation':'Retain the whole source technique.','uncertainty':None}}}
+        made=slot_plan.normalize(raw,payload)
+        self.assertEqual(made['entries'][0]['text'],'Round 8: 3 sc, 1 chain \u00b7 4-double-crochet-popcorn \u00b7 1 chain, 2 sc, turn')
+        plain=slot_plan.prepare(value,json_mode=True)
+        self.assertEqual(slot_plan.normalize(raw,json.loads(json.dumps(plain))),made)
+        wire={'choices':[{'finish_reason':'tool_calls','message':{'tool_calls':[{'type':'function',
+            'function':{'name':native_tools.NAME,'arguments':json.dumps(raw)}}]}}]}
+        self.assertEqual(slot_plan.proposal(wire,json.loads(json.dumps(payload))),made)
+        self.assertEqual(slot_plan.tool(payload)['function']['parameters'],slot_plan.schema(payload))
+        old=sequence_plan.prepare(self.payload('8. sr: 4X, turn',('rd round','sr shortened row','X single crochet')))
+        target=old['input']['units'][0]['target']
+        reply={'format':'stitch-native-plan/13','entries':{target:{'operation':'body','text':'4 sc, turn','explanation':'Keep the source.','uncertainty':None}}}
+        self.assertEqual(sequence_plan.normalize(reply,old)['version'],10)
+        wrapped=self.payload(source,('rd round','X single crochet','slip stitch (keep loops','loose)'))
+        names=operator_slots.techniques(wrapped)
+        self.assertTrue(any(e['text']=='slip stitch (keep loops loose)' and len(e['lines'])==2 for e in names))
+        for record in wrapped['images']:record['context']['lines'][-1]['partial']=True
+        wrapped['input']['source_images']=images.describe(wrapped['images'])
+        self.assertFalse(any(e['text'].startswith('slip stitch') for e in operator_slots.techniques(wrapped)))
+
+
+class SourceOperations(_SourcePayload):
 
     def test_source_only_ranges_keep_both_boundaries_operands_and_wrong_printed_totals(self):
         from app.native import document,source_readings

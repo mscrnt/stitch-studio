@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.ai_import import images, native_tools, proposals, values
+from app.ai_import import images, native_tools, proposals, reading_guidance, values
 from app.core.outbound import is_public,resolve
 
 MOST_RESPONSE=512*1024
@@ -20,14 +20,16 @@ class Refused(ValueError):pass
 def request(config,payload,key):
     provider=config['provider'];base=config['base_url'].rstrip('/')
     views=images.for_payload(payload)
+    try:system=reading_guidance.system(payload)
+    except proposals.Invalid:raise Refused('provider_invalid') from None
     text=json.dumps(payload['input'],ensure_ascii=False,separators=(',',':'))
     headers={'Content-Type':'application/json','Accept':'application/json','Accept-Encoding':'identity','User-Agent':'StitchStudio/import-assistance'}
-    messages=[{'role':'system','content':payload['system']},{'role':'user','content':text}]
+    messages=[{'role':'system','content':system},{'role':'user','content':text}]
     if provider=='openai':
-        suffix='/responses';body={'model':config['model'],'instructions':payload['system'],'input':text,'max_output_tokens':config['output_limit'],
+        suffix='/responses';body={'model':config['model'],'instructions':system,'input':text,'max_output_tokens':config['output_limit'],
                                  'stream':False,'store':False,'text':{'format':{'type':'json_object'}}}
     elif provider=='anthropic':
-        suffix='/messages';body={'model':config['model'],'system':payload['system'],'messages':messages[1:],'max_tokens':config['output_limit'],'stream':False}
+        suffix='/messages';body={'model':config['model'],'system':system,'messages':messages[1:],'max_tokens':config['output_limit'],'stream':False}
         headers.update({'anthropic-version':'2023-06-01','x-api-key':key or ''})
     elif provider=='ollama':
         suffix='/chat' if base.endswith('/api') else '/api/chat'
@@ -174,7 +176,10 @@ def main(task,say):
         else:
             text=output(task['config']['provider'],raw)
             if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
-            if task['payload']['input'].get('vision_mode')=='source-images/6':
+            if task['payload']['input'].get('vision_mode')=='source-images/7':
+                from app.ai_import import slot_plan
+                result['proposal']=slot_plan.normalize(json.loads(text),task['payload'])
+            elif task['payload']['input'].get('vision_mode')=='source-images/6':
                 from app.ai_import import sequence_plan
                 result['proposal']=sequence_plan.normalize(json.loads(text),task['payload'])
             elif task['payload']['input'].get('vision_mode')=='source-images/5':

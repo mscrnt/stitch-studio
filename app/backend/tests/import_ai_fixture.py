@@ -23,13 +23,18 @@ class Provider(BaseHTTPRequestHandler):
             self.seen[-1]['image_hashes']=[hashlib.sha256(base64.b64decode(p,validate=True)).hexdigest() for p in encoded]
             supplied=json.loads(text)
         else:supplied=json.loads(content)
+        if supplied.get('reading_guidance'):
+            system=body.get('instructions',body.get('system',body.get('messages',[{}])[0].get('content','')))
+            assert 'stitch-reading-guidance/1' in system and 'Do not duplicate them' in system
+            self.seen[-1]['reading_guidance']='stitch-reading-guidance/1'
         if supplied.get('source_images'):
             self.seen[-1]['context_hashes']=[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
                 if 'context' in r else None for r in supplied['source_images']]
-        sequence=supplied.get('library',{}).get('schema')=='stitch-import-library/13'
-        interpreted=supplied.get('library',{}).get('schema') in ('stitch-import-library/12','stitch-import-library/13')
-        symbols=supplied.get('library',{}).get('schema') in ('stitch-import-library/11','stitch-import-library/12','stitch-import-library/13')
-        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11','stitch-import-library/12','stitch-import-library/13')
+        slots=supplied.get('library',{}).get('schema')=='stitch-import-library/14'
+        sequence=supplied.get('library',{}).get('schema') in ('stitch-import-library/13','stitch-import-library/14')
+        interpreted=supplied.get('library',{}).get('schema') in ('stitch-import-library/12','stitch-import-library/13','stitch-import-library/14')
+        symbols=supplied.get('library',{}).get('schema') in ('stitch-import-library/11','stitch-import-library/12','stitch-import-library/13','stitch-import-library/14')
+        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11','stitch-import-library/12','stitch-import-library/13','stitch-import-library/14')
         if grounded and 'response_format' in body:
             expected=body['response_format']['json_schema']['schema']['properties']['entries']
             assert expected['required']==[u['target'] for u in supplied['units']]
@@ -66,7 +71,18 @@ class Provider(BaseHTTPRequestHandler):
                         selected[unit['target']].update(operation='manual_rewrite',text=unit['text'].replace('add 1','make 1'))
                 if sequence and body['model']=='qualified-sequence' and framed:
                     selected[unit['target']].update(operation='body',text=framed['body'].replace('4X','4 sc'))
-            form='stitch-native-plan/13' if sequence else 'stitch-native-plan/12' if interpreted else 'stitch-native-plan/11' if symbols else 'stitch-native-plan/10'
+            form='stitch-native-plan/14' if slots else 'stitch-native-plan/13' if sequence else 'stitch-native-plan/12' if interpreted else 'stitch-native-plan/11' if symbols else 'stitch-native-plan/10'
+            if slots and body['model']=='source-slots':
+                definitions={e['text']:e['id'] for e in supplied['library']['source_techniques']}
+                for unit in supplied['units']:
+                    template=supplied['library']['operator_templates'][unit['target']]
+                    if template:
+                        bindings={s['id']:definitions['slip stitch' if s['quantity'] else 'crochet 1 slip stitch into the previous slip stitch']
+                            for s in template['slots'] if s['text'] is None}
+                        selected[unit['target']]={'operation':'source_slots','bindings':bindings,
+                            'explanation':'Keep known source work in order; bind distinct source definitions only.','uncertainty':None}
+                    elif not supplied['library']['source_constructions'][unit['target']]:
+                        selected[unit['target']]={'operation':'keep','text':None,'explanation':'Keep the remaining source for review.','uncertainty':None}
             proposal=json.dumps({'format':form,'entries':selected})
             if symbols and body['model']=='no-source-wording':
                 entries=dict.fromkeys(selected)

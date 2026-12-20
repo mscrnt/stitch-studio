@@ -1,5 +1,10 @@
 # Changelog
 
+Crochet AI assistance now receives practical pattern-reading instructions in
+its system prompt, including turning chains, repeat endings and stitch
+destinations. For supported symbol rows, the app keeps known work in source
+order while AI identifies only the unclear marks for your review.
+
 PDF imports now keep continued instructions with their row when smaller side
 captions sit alongside them. New reading copies use this grouping, including
 optional OCR; earlier extractions and approved patterns stay as they were.

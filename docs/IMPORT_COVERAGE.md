@@ -15,8 +15,29 @@ chain spaces from stitches. Check simultaneous shaping and mirrored pieces
 without flattening their meaning. These are acceptance criteria, not a claim
 that every form is implemented. A pattern's explicit technique definitions and
 turning-chain instructions remain authoritative for that pattern.
+New crochet AI requests also carry self-contained, paraphrased interpretation
+rules in the provider's system instructions. The AI request contains the rules
+themselves, with no link to the guide or request to read a remote page.
 
 ## Owner examples checked on 2026-12-18
+
+Ordered-operation follow-up (2026-12-20): new image plan 14 retains known source
+operations, conditions and compound definitions in printed order. AI fills only
+opaque slots by choosing offered definition ids; it cannot author the row or
+add another slip stitch. Wrapped definition details must be complete and stay
+with their wording. An expanded, tightly bounded Gecko legend crop now contains
+the entire slip-stitch explanation; all four crops total 959,012 pixels.
+
+One fresh local Qwen4 request used the new contract and the self-contained
+crochet system guidance (thinking off, 41.71 s, 22,831 input / 606 output tokens).
+Independent source comparison confirms the selected meanings for rows 37–39,
+including the leading compound slip stitch in 38 and 39. Offline derivation
+validates three native items with the original source unchanged and custom
+counts unchecked. No suggestion is saved or approved. The model explicitly
+kept row 40; a separate offline app-built candidate exists, but is not counted
+as model conversion or applied over its keep decision. The prompt, source crop
+and contract changed together, so this does not isolate the effect of guidance
+alone. Whole-pattern source roles, sequence, graphics and ordering remain open.
 
 Continuation-layout follow-up (2026-12-20): extractor `1.5` and optional OCR
 `1.6-<language>` use a new pinned layout profile. Geometry groups continuation

@@ -311,6 +311,47 @@ class Execution(Household):
         self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=ask))
         self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document')),after)
 
+    def test_source_slots_keep_order_conditions_and_guidance_through_native_apply(self):
+        import io
+        from reportlab.pdfgen import canvas
+        pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1);page.setFont('Helvetica',12)
+        for y,text in ((800,'rd round'),(780,'sr shortened row'),(760,'X single crochet'),(740,'O chain'),(720,'slip stitch'),
+            (700,'crochet 1 slip stitch into the previous slip stitch'),(640,'Chain 9.'),
+            (615,'6. rd: 7X \u00b7 (continue into the stitches below) 2X (= 9 sts)'),
+            (590,'7. sr: \u00b7 7X \u00b7 1 \u00b7 1O \u00b7 turn (= 9 sts)'),(565,'8. rd: 5X (= 4 sts)')):page.drawString(40,y,text)
+        page.showPage();page.save()
+        self.pattern_id=self.pattern(('ordered-source.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
+        revision=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(a for a in revision['files'] if a['kind']=='pdf')
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={
+            'operation_id':new_id(),'revision_id':revision['id'],'asset_id':asset['asset_id']}))['id']
+        self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
+        connection=self.local('source-slots',response_mode='json_schema')
+        shown=self.ok(self.preview(connection,craft='crochet',image_views=[{'page':1,'crop':[.03,.03,.98,.4]}])[0])
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/14')
+        self.assertEqual(shown['payload']['input']['reading_guidance']['schema'],'stitch-reading-guidance/1')
+        calls=len(Provider.seen);attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda v:v if v and v['draft']['status']=='open' else None)(
+            self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))['result']))
+        self.assertEqual(len(Provider.seen)-calls,1);self.assertEqual(Provider.seen[-1]['reading_guidance'],'stitch-reading-guidance/1')
+        draft=result['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        selected=[e for e in result['entries'] if e['action'] in ('rewrite','rewrite_work')]
+        self.assertEqual([e['text'] for e in selected],[
+            'Round 6: 7 sc, (continue into the stitches below) 2 sc (9 sts)',
+            'Shortened row 7: crochet 1 slip stitch into the previous slip stitch, 7 sc, 1 slip stitch, ch 1, turn (9 sts)',
+            'Round 8: 5 sc (4 sts)'])
+        ask={'operation_id':new_id(),'base_version':before['version'],'base_sha256':before['document_sha256'],
+            'selected':[e['target'] for e in selected],'confirm':True}
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=ask))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(after['document']['source'],before['document']['source']);self.assertIsNone(after['draft']['approved_revision_id'])
+        nodes=[n for s in after['document']['sections'] for n in s['items']]
+        self.assertEqual(next(n for n in nodes if n['type']=='work')['text'],selected[1]['text'])
+        rows=[n for n in nodes if n['type']=='row'];self.assertEqual([n['computed'] for n in rows],[[None],[5]])
+        self.assertIn('count_mismatch',[d['code'] for d in after['document']['diagnostics']])
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=ask))
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document')),after)
+
     def test_two_unread_fragments_keep_manual_surroundings_across_choices_and_replay(self):
         source='Cast on 8 sts.\nRow 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'
         self.source(source);attempt=self.start(self.local('fragments'));worker.run(attempt['id'])
