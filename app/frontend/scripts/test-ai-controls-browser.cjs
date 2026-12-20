@@ -85,6 +85,25 @@ async function earlier(browser){await step('previous image: private source, proj
   }
 });}
 async function before(browser){const page=await open(browser,ana),admin=await open(browser,owner);
+  await step('the operator changes assistance and timezone in the app without a restart',async()=>{
+    await admin.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
+    await admin.locator('[data-settings-section="server"]:visible').click();
+    const panel=admin.locator('[data-server-settings]');
+    await panel.locator('[name=server_ai_enabled]').uncheck();
+    await panel.locator('[name=server_timezone]').fill('Asia/Tokyo');
+    await panel.getByRole('button',{name:'Save Changes',exact:true}).click();
+    await panel.getByRole('status').waitFor();
+    assert.equal((await api(admin,'GET','/api/branding')).features.ai,false);
+    assert.equal((await page.request.get(target+'/api/import-ai/settings',{headers:await token(page.context())})).status(),404);
+    await admin.reload();await admin.locator('.app-shell').waitFor();
+    await admin.locator('[data-settings-section="server"]:visible').click();
+    assert.equal(await panel.locator('[name=server_timezone]').inputValue(),'Asia/Tokyo');
+    await panel.locator('[name=server_ai_enabled]').check();
+    await panel.getByRole('button',{name:'Save Changes',exact:true}).click();
+    await panel.getByRole('status').waitFor();
+    assert.equal((await api(admin,'GET','/api/branding')).features.ai,true);
+    await page.reload();await page.locator('.app-shell').waitFor();
+  });
   await step('create one private connection through a lost answer, then set an exact budget',async()=>{
     if(facts.previousConnection){
       const previous=(await state(page)).personal;assert.deepEqual(previous,[facts.previousConnection]);

@@ -432,24 +432,25 @@ class Mail(Household):
         self.refused(self.put(mail_host="mail.test", mail_password=""), 400, "mail_password_again")   # also while it is off
         self.assertEqual(self.ok(self.put(mail_host="mail.test", mail_password=None))["mail_password_set"], False)
 
-    def test_the_environment_comes_first(self):
+    def test_saved_choices_override_environment_defaults_without_sending_a_kept_password_elsewhere(self):
         with mock.patch.dict(os.environ, {"KNITTING_MAIL_PASSWORD": smtp_fixture.PASSWORD, "KNITTING_MAIL_ORIGIN": "https://other.example.com"}):
             shown = self.ok(self.admin.get("/api/admin/mail"))
-            self.assertEqual((shown["environment_managed"], shown["mail_origin"]), (["mail_origin", "mail_password"], "https://other.example.com"))
-            self.refused(self.put(mail_origin=ORIGIN), 409, "mail_managed")
-            self.refused(self.put(mail_password="x"), 409, "mail_managed")
-            self.refused(self.put(mail_host="mail.test"), 409, "mail_password_managed")
-            self.refused(self.put(mail_security="none"), 409, "mail_password_managed")
-            for password in ("", settings.MASK, None, "x"):
-                self.refused(self.put(mail_host="mail.test", mail_password=password), 409, "mail_managed")
+            self.assertEqual((shown["environment_managed"], shown["mail_origin"]), ([], ORIGIN))
+            self.ok(self.put(mail_origin='https://chosen.example.com'))
+            self.assertEqual(self.ok(self.admin.get('/api/admin/mail'))['mail_origin'], 'https://chosen.example.com')
+            for password in ('', settings.MASK):
+                self.refused(self.put(mail_host='mail.test', mail_password=password), 400, 'mail_password_again')
+            self.ok(self.put(mail_host='mail.test', mail_password='a-new-password'))
+            self.ok(self.put(mail_host='localhost', mail_password=smtp_fixture.PASSWORD))
             self.assertEqual(self.ok(self.put(mail_enabled="false"))["problem"], "off")
             self.ok(self.put(mail_enabled="true"))
             self.mode("open")
             self.enroll()
-            self.assertIn("https://other.example.com/#mail_link=join.", self.server.messages[0]["text"])
+            self.assertIn("https://chosen.example.com/#mail_link=join.", self.server.messages[0]["text"])
         with mock.patch.dict(os.environ, {"KNITTING_MAIL_ENABLED": "false"}):
+            self.assertEqual(self.ok(TestClient(app).get("/api/access"))["open_signup"], True)
+            self.ok(self.put(mail_enabled="false"))
             self.assertEqual(self.ok(TestClient(app).get("/api/access"))["open_signup"], False)
-            self.refused(self.put(mail_enabled="false"), 409, "mail_managed")
 
     def test_looking_sends_nothing(self):
         self.mode("open")

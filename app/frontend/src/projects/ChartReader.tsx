@@ -113,7 +113,7 @@ export function ChartReading({ file, index, saved, onPlace, t, preview, source }
     })}
     <details className="iw-details"><summary>{t('chartLegend')}</summary><ul>{doc.review.legend.map(entry => <li key={entry.id}>
       <strong>{entry.key}</strong> {entry.label ? words.get(entry.label) : t(`chartKind_${entry.kind}`)}
-      {entry.kind === 'symbol' && ` · ${operationName(entry[row?.side ?? 'rs'] ?? '—', doc.review.terminology)}`}
+      {entry.kind === 'symbol' && ` · ${operationName(entry[row?.side ?? 'rs'] ?? '?', doc.review.terminology)}`}
     </li>)}</ul></details>
     <details className="iw-details"><summary>{t('chartSourceCrop')}</summary>{preview ? <img className="chart-crop" src={preview} alt={t('chartSourceCrop')} /> : <p>{t('projectChartUnavailable')}</p>}
       {source && file.source && <a href={source} download={file.source.filename} data-chart-source-file>{t('readerSourceFile')}</a>}</details>

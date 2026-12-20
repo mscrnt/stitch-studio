@@ -1,5 +1,6 @@
-# Compose setup. See README.md and docs/DEPLOYMENT.md. Settings come from your own .env file,
-# or from an explicit file: docker compose --env-file path/to/file up -d --build
+# Deployment defaults. Manage app settings under Settings, Server settings.
+# See README.md and docs/DEPLOYMENT.md. Host options come from your own .env file,
+# or an explicit file: docker compose --env-file path/to/file up -d --build
 services:
   app:
     build: .

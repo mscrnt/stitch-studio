@@ -148,7 +148,7 @@ export function ChartRows({ doc, t }: { doc: ChartDocument; t: Translate }) {
             <strong>{entry && entry.printed !== null ? fill(t('chartRowPrinted'), { n: entry.printed }) : fill(t('chartRowDrawn'), { n: row })}
               {entry && ` (${entry.side.toUpperCase()}, ${t(`chartDirection_${entry.direction}`)})`}</strong>
             <span>{runs.map(run => `${run.count} × ${run.key}${run.label ? ` ${run.label}` : ''}`).join(', ')}</span>
-            {counted && counted.consumed !== null && <span>{fill(t('chartRowCount'), { consumed: counted.consumed, produced: counted.produced ?? '—' })}</span>}
+            {counted && counted.consumed !== null && <span>{fill(t('chartRowCount'), { consumed: counted.consumed, produced: counted.produced ?? '?' })}</span>}
           </li>
         );
       })}

@@ -1,11 +1,13 @@
 """Route registrations for the admin backend area."""
 from fastapi import APIRouter
 
-from app.admin import accounts, service as services
+from app.admin import accounts, server_settings, service as services
 from app.backups import service as backups
 from app.core import branding
 
 router = APIRouter()
+router.add_api_route('/api/admin/server-settings', server_settings.read, methods=['GET'])
+router.add_api_route('/api/admin/server-settings', server_settings.change, methods=['PUT'])
 
 router.add_api_route('/api/admin/users', accounts.list_users, methods=['GET'])  # legacy line 1666
 router.add_api_route('/api/admin/users', accounts.create_user, methods=['POST'])  # legacy line 1676

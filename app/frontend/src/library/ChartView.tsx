@@ -56,7 +56,7 @@ export default function ChartView({ recipe, revision, t, language }: { recipe: s
                 <span className="chart-swatch" style={{ background: swatch(first) ?? 'transparent' }} aria-hidden="true">{first?.kind === 'glyph' ? first.text : ''}</span>
                 <strong>{entry.key}</strong>
                 <span>{entry.label ? words.get(entry.label) : t(`chartKind_${entry.kind}`)}{doc.review.typed.some(item => item.id === entry.label) && ` (${t('chartTyped')})`}</span>
-                {entry.kind === 'symbol' && <span>{fill(t('chartMeans'), { rs: entry.rs ? operationName(entry.rs, doc.review.terminology) : '—', ws: entry.ws ? operationName(entry.ws, doc.review.terminology) : '—' })}</span>}
+                {entry.kind === 'symbol' && <span>{fill(t('chartMeans'), { rs: entry.rs ? operationName(entry.rs, doc.review.terminology) : '?', ws: entry.ws ? operationName(entry.ws, doc.review.terminology) : '?' })}</span>}
               </li>
             );
           })}

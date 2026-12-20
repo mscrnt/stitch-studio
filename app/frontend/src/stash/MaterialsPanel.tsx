@@ -20,7 +20,7 @@ function LotSelect({ value, onChange, lots, none }: { value: string; onChange: (
   return (
     <select value={value} onChange={event => onChange(event.target.value)}>
       <option value="">{none}</option>
-      {lots.map(lot => <option key={lot.id} value={lot.id}>{describe(lot, t)} — {amount(lot.available, lot.unit, t, language)} {t('stockAvailableShort')}</option>)}
+      {lots.map(lot => <option key={lot.id} value={lot.id}>{describe(lot, t)} · {amount(lot.available, lot.unit, t, language)} {t('stockAvailableShort')}</option>)}
     </select>
   );
 }

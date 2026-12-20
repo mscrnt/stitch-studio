@@ -149,7 +149,7 @@ def get_logs(request: Request, lines: int = 200, source: str = "all", admin: dic
             continue
         path = log_files.get(src)
         if not path or not path.exists():
-            collected.append(f"[{src}] no log file yet — check the service log destination")
+            collected.append(f"[{src}] No log file yet. Check where this service saves its logs.")
             continue
         try:
             collected += [f"[{src}] {line}" for line in log_view.read(path, request.app.routes)]

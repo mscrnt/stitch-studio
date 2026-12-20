@@ -217,7 +217,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     try { sessionStorage.removeItem(libraryReturnKey(user)); } catch (_) {}
     // Wait one animation frame so the rebuilt grid is fully painted.
     requestAnimationFrame(() => window.scrollTo(0, saved.scrollY));
-  }, [loading]); // intentionally omits recipes.length — only run after load completes
+  }, [loading]); // intentionally omits recipes.length · only run after load completes
 
   // ── Selection state ───────────────────────────────────────────────────────
   // selectedIds is a Set of recipe IDs the user has ticked
@@ -733,7 +733,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           {bulkModal && (
             <div className="bulk-tag-panel">
               <p className="bulk-tag-hint">
-                {t('bulkAddTags')} &amp; {t('bulkAddCategories')} — {t('bulkSelected')}: {selectedIds.size}
+                {t('bulkAddTags')} &amp; {t('bulkAddCategories')} · {t('bulkSelected')}: {selectedIds.size}
               </p>
               <TaxonomyField
                 type="tag"

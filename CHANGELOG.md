@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0 — candidate preparation
+## 0.1.0 candidate preparation
+
+- Added in-app server controls for optional AI help, timezone and network
+  settings. Admin choices take effect on save and survive restarts. Mail settings
+  saved in the app take precedence over deployment defaults.
+- Refined screen text and default messages using everyday wording and simpler
+  punctuation. Imported instructions keep their author's original wording.
 
 The first release is being checked locally. Publication, production installation
 and the owner’s device walkthrough are still pending.
@@ -491,7 +497,7 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 
 - A project of a version with an approved written pattern has **Read the written pattern**. It shows one step at a time, as the author wrote
   it and in their terms: set-up, rows and rounds with RS or WS, the row a reference works again, a correction beside the original and its
-  reason, what the pattern says and what was counted for your size (a number it does not give shows as —, never as 0; for a range or a
+  reason, what the pattern says and what was counted for your size (a number it does not give shows as ?, never as 0; for a range or a
   reference they are labelled as the counts after all of it, except on its last row), and the notes that
   stay with it. A corrected step is said in full from what was approved, in the pattern's own names: 'to last 2 sts', rings,
   chains from the hook, turning chains and every kind of repeat. Where what was read does not keep where a crochet stitch goes ('next' or

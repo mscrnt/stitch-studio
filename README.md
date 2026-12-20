@@ -425,8 +425,8 @@ Your **Stash** has your yarn, hooks and tools, and
 supplies such as stuffing or safety eyes. Each dye lot is its own entry, with its
 amount in skeins, grams, metres or pieces.
 
-- **Holding is not using.** A project can hold yarn. It is then still in the house, but
-  not available to your other projects. Recording use takes it out of the stash, and you can give back
+- **Keep yarn for a project.** Held yarn stays in your stash and is reserved for
+  that project. Recording use takes it out of the stash, and you can give back
   what is left over. Finishing or deleting a project releases what it still holds.
 - **Nothing disappears quietly.** Every change is a new line in the history and can be
   undone with another line. More than there is, or than your other projects left free, is refused.
@@ -520,10 +520,15 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 - A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
   other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
-- AI assistance is off and hidden by default. With `STITCH_AI_ENABLED=true`, a
-  member can configure a hosted provider and explicitly consent to each text
+- Turn on optional AI help under **Settings, Server settings**. It starts off.
+  A member can then configure a hosted provider and explicitly consent to each text
   request. Local LLMs are operator-only. Suggestions go through native review;
   they never approve a pattern automatically. See [AI import assistance](docs/AI_IMPORT.md).
+- Administrators can choose the server timezone and network options in the same
+  screen. Mail, OCR languages, backup schedules, connections and spending limits
+  also have controls in Settings. Environment variables supply initial defaults;
+  choices saved in the app take precedence. Docker ports, mounted storage and
+  container permissions remain host settings.
 - Optional local OCR reads scanned PDF pages and ordered pictures without a provider or GPU. The
   operator explicitly installs verified language data; weights are not included
   in images or backups. This works independently of the AI feature switch.

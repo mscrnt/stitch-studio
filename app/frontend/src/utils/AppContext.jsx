@@ -30,11 +30,11 @@ const DEFAULT_BRANDING = {
 // Map currency code → symbol
 export const CURRENCY_SYMBOLS = { NOK: 'kr', USD: '$', GBP: '£', HUF: 'Ft', EUR: '€' };
 export const CURRENCIES = [
-  { code: 'NOK', label: 'kr — Norwegian Krone' },
-  { code: 'USD', label: '$ — US Dollar' },
-  { code: 'GBP', label: '£ — British Pound' },
-  { code: 'HUF', label: 'Ft — Hungarian Forint' },
-  { code: 'EUR', label: '€ — Euro' },
+  { code: 'NOK', label: 'kr · Norwegian Krone' },
+  { code: 'USD', label: '$ · US Dollar' },
+  { code: 'GBP', label: '£ · British Pound' },
+  { code: 'HUF', label: 'Ft · Hungarian Forint' },
+  { code: 'EUR', label: '€ · Euro' },
 ];
 
 function normalizeBackground(background) {

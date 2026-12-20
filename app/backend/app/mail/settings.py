@@ -29,7 +29,7 @@ WELCOME = ("Welcome to Stitch Studio!", (
     "Your administrator gives you a temporary password in person. When you sign in with it, "
     "you choose a password of your own.\n\n"
     "Stitch Studio lets you store and organise your patterns, track your projects, "
-    "and keep an inventory of your yarn stash — all in one place.\n\n"
+    "and keep your yarn stash close by.\n\n"
     "Happy crocheting,\n"
     "Stitch Studio"))
 
@@ -44,7 +44,7 @@ def _shown(conn) -> dict:
         except ValueError:
             shown[key] = "false"   # nothing is sent with it, and problem says so
     problem = post.problem(settings, links=False)
-    return {**shown, "mail_password_set": bool(settings["mail_password"]), "environment_managed": sorted(managed), "revision": int(stored.get("mail_revision", 0)),
+    return {**shown, "mail_password_set": bool(settings["mail_password"]), "environment_managed": [], "environment_defaults": sorted(managed), "revision": int(stored.get("mail_revision", 0)),
             # The first is why nothing can be sent at all, the second why nothing with a link in it.
             "problem": problem, "links_problem": problem or post.problem(settings), "last": post.last()}
 
@@ -95,13 +95,8 @@ def _elsewhere(before: dict, now: dict) -> bool:
 
 def _allowed(body: dict, stored: dict, wanted: dict) -> None:
     before, managed = mail.resolve_mail_settings(stored)
-    locked = sorted(managed & body.keys())
-    if locked:
-        fail(409, "mail_managed", "These mail settings are managed by environment variables: " + ", ".join(locked))
     now = mail.resolve_mail_settings(wanted)[0]
     if _password(body) == "keep" and before["mail_password"] and before["mail_host"] and _elsewhere(before, now):
-        if "mail_password" in managed:
-            fail(409, "mail_password_managed", "The password comes from an environment variable. Change the server there as well")
         fail(400, "mail_password_again", "Enter the password again for another mail server, or for one without encryption")
     if now["mail_enabled"] == "false" or not any(key in TRANSPORT for key in body):
         return   # switching it off always works, and a text has nothing to do with the server
@@ -212,7 +207,7 @@ def announce(conn, title: str, text: str) -> None:
     if not wanted or post.problem(settings, links=False):
         return
     people = [row["email"] for row in conn.execute("SELECT email FROM users WHERE email<>'' AND admission='active' AND disabled_at IS NULL")]
-    letter = " ".join(f"Stitch Studio — {title}".split()), f"{text or title}\n\n— Stitch Studio"
+    letter = " ".join(f"Stitch Studio: {title}".split()), f"{text or title}\n\nStitch Studio"
 
     def job():
         failures = 0

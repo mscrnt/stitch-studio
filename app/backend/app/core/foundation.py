@@ -143,9 +143,11 @@ def _ip_in_networks(ip_text: str, networks: list[ipaddress._BaseNetwork]) -> boo
     return any(ip in net for net in networks)
 
 def _is_trusted_proxy(request: Request) -> bool:
-    if not _TRUSTED_PROXY_NETS or not request.client:
+    from app.core.runtime import networks
+    trusted = networks()
+    if not trusted or not request.client:
         return False
-    return _ip_in_networks(request.client.host, _TRUSTED_PROXY_NETS)
+    return _ip_in_networks(request.client.host, trusted)
 
 def _get_forwarded_proto(request: Request) -> str:
     if not _is_trusted_proxy(request):
@@ -168,7 +170,8 @@ def _get_client_ip(request: Request) -> str:
                     address = str(ipaddress.ip_address(hop))
                 except ValueError:
                     break
-                if not _ip_in_networks(address, _TRUSTED_PROXY_NETS):
+                from app.core.runtime import networks
+                if not _ip_in_networks(address, networks()):
                     return address
     return request.client.host if request.client else "unknown"
 

@@ -340,8 +340,26 @@ async function before(browser) {
       await reviewer.setViewportSize(SIZES.narrow);
       await reviewer.reload();
       await reviewer.locator('.app-shell').waitFor();
+      let releaseOpen, openStarted, openFinished;
+      if (index === 0) {
+        const held = new Promise(resolve => { releaseOpen = resolve; });
+        openStarted = new Promise(resolve => {
+          reviewer.route('**/api/admin/reports?state=open', async route => {
+            const response = await route.fetch(); resolve(); await held;
+            await route.fulfill({ response });
+          });
+        });
+        openFinished = reviewer.waitForResponse(response => response.url().endsWith('/api/admin/reports?state=open'));
+      }
       await reports(reviewer);
+      if (openStarted) await openStarted;
       await reviewer.locator('[data-review-tab=closed]').click();
+      if (releaseOpen) {
+        await reviewer.locator(`[data-report-row="${facts.reportPost}"]`).waitFor();
+        releaseOpen(); await (await openFinished).finished();
+        await reviewer.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await reviewer.unroute('**/api/admin/reports?state=open');
+      }
       await reviewer.locator(`[data-report-row="${facts.reportPost}"]`).click();
       await dialog(reviewer).locator('[data-outcome]').waitFor();
       await measured(reviewer, `${value} ${theme} review at 320`);

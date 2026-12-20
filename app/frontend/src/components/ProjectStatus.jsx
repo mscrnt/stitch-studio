@@ -37,7 +37,7 @@ function formatDuration(seconds, t) {
 }
 
 function formatDateTime(iso, lang) {
-  if (!iso) return '—';
+  if (!iso) return '?';
   // Compact format: "9 Mar, 06:29" — saves significant horizontal space
   return new Date(iso).toLocaleString(getLanguageLocale(lang), {
     day: 'numeric', month: 'short',

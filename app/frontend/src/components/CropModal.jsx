@@ -90,7 +90,7 @@ export default function CropModal({ t, recipeId, filename, imageVersion, onClose
     // wrapPad must match the CSS padding on .crop-canvas-wrap so the image
     // never fills right to the edge and corner handles stay reachable by thumb.
     const isMobile = window.innerWidth < 641;
-    const wrapPad  = isMobile ? 44 : 24;  // px — same value as CSS below
+    const wrapPad  = isMobile ? 44 : 24;  // px · same value as CSS below
     const maxW  = Math.min(window.innerWidth  * 0.95, 900) - wrapPad * 2;
     const maxH  = Math.min(window.innerHeight * 0.85, 700) - wrapPad * 2;
     const scale = Math.min(maxW / natW, maxH / natH, 1);

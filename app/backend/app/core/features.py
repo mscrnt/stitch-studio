@@ -1,13 +1,11 @@
-"""Deployment-level feature switches. Optional modules are off unless enabled."""
-import os
-
-_TRUE = {"1", "true", "yes", "on"}
+"""Optional assistance, as the operator chooses it in the app."""
 _AI_PATHS = ("/api/admin/ai", "/text-version/generate", "/text-version/jobs", "/charts/extract")
 
 
 def ai_enabled() -> bool:
-    """AI text recognition needs both this switch and the in-app admin setting."""
-    return os.environ.get("STITCH_AI_ENABLED", "").strip().lower() in _TRUE
+    """The operator can choose import assistance in Settings, Server settings."""
+    from app.core.runtime import values
+    return values()['ai_enabled']
 
 
 def is_ai_path(path: str) -> bool:

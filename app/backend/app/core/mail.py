@@ -1,8 +1,7 @@
 """Mail configuration resolution and SMTP delivery.
 
-Deployment environment variables override the matching database-backed admin
-settings. Blank environment values are treated as unset so the variables can be
-listed in example Compose files without disabling the existing admin settings.
+Deployment environment variables provide initial defaults. Choices saved by an
+administrator take precedence, including an explicitly cleared password.
 
 Nothing of what a mail server or the network answers leaves this module: a failure
 is one of the codes in PROBLEMS. Who may be written to, and when, is in app/mail.
@@ -98,7 +97,7 @@ def resolve_mail_settings(
     stored: Mapping[str, object],
     environ: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, str], set[str]]:
-    """Return effective settings and the fields managed by the environment."""
+    """Return effective settings and the fields using deployment defaults."""
     environment = os.environ if environ is None else environ
     settings = {**MAIL_DEFAULTS, **{key: str(value) for key, value in stored.items()}}
 
@@ -110,6 +109,8 @@ def resolve_mail_settings(
 
     managed: set[str] = set()
     for setting_key, environment_key in MAIL_ENVIRONMENT_KEYS.items():
+        if setting_key in stored:
+            continue
         raw_value = environment.get(environment_key)
         if raw_value is None or not str(raw_value).strip():
             continue

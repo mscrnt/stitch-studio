@@ -1,6 +1,6 @@
 /** For administrators: reports, what each one kept, and a decision about it; and what is hidden now. Who reported is not shown.
  * Every answer and every file is checked by the server again; nothing of it is kept in this browser. */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
@@ -15,9 +15,9 @@ import './moderation.css';
 /** The evidence as it was kept: names of fields where they are known, the words as they were. */
 function Evidence({ value }: { value: unknown }): ReactNode {
   const { t, language } = useApp();
-  if (value === null || value === undefined || value === '') return <span className="project-hint">—</span>;
+  if (value === null || value === undefined || value === '') return <span className="project-hint">?</span>;
   if (typeof value === 'boolean') return t(value ? 'reportYes' : 'reportNo');
-  if (Array.isArray(value)) return value.length ? <ol className="report-evidence-list">{value.map((item, index) => <li key={index}><Evidence value={item} /></li>)}</ol> : <span className="project-hint">—</span>;
+  if (Array.isArray(value)) return value.length ? <ol className="report-evidence-list">{value.map((item, index) => <li key={index}><Evidence value={item} /></li>)}</ol> : <span className="project-hint">?</span>;
   if (typeof value === 'object') {
     return (
       <dl className="report-evidence">
@@ -147,11 +147,15 @@ export default function ReportsSection() {
   const [failed, setFailed] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [lifting, setLifting] = useState<Hold | null>(null);
+  const request = useRef(0);
   const load = useCallback(() => {
-    Promise.all([queue(state), listHolds()]).then(([found, held]) => { setListed(found.reports); setDays(found.days); setHidden(held.holds); setFailed(''); },
-      problem => setFailed(explain(problem, t, 'socialLoadFailed')));
+    const ticket = ++request.current;
+    Promise.all([queue(state), listHolds()]).then(([found, held]) => {
+      if (ticket !== request.current) return;
+      setListed(found.reports); setDays(found.days); setHidden(held.holds); setFailed('');
+    }, problem => { if (ticket === request.current) setFailed(explain(problem, t, 'socialLoadFailed')); });
   }, [state, language]);
-  useEffect(() => { if (online) load(); }, [online, load]);
+  useEffect(() => { if (online) load(); return () => { request.current++; }; }, [online, load]);
   return (
     <div className="settings-section" data-reports-section>
       <h3 className="section-heading">{t('reviewSection')}</h3>

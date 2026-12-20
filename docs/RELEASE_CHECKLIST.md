@@ -14,7 +14,7 @@ import result, not a claim that automatic recognition understands every pattern.
 
 ## Preparation milestones
 
-1. **Import journey — implemented and checked locally.** Bring in a file, pasted instructions or a
+1. **Import journey: implemented and checked locally.** Bring in a file, pasted instructions or a
    supported web page; reach an editable native draft without hunting through
    the library; compare with the original; save a version and start a project.
    Keep the manual path usable. Offer OCR and optional AI help without making
@@ -22,7 +22,7 @@ import result, not a claim that automatic recognition understands every pattern.
    in the background after the person chooses it; it must not present its result
    as a correct or finished pattern. Let people keep and edit a suggested draft
    without answering a separate question about every unrecognised sentence.
-2. **Screen joins — checked locally.** Walk through adding a pattern, editing,
+2. **Screen joins: checked locally.** Walk through adding a pattern, editing,
    starting and reopening a project, using the stash/shopping list and returning
    to saved work. Fix unfinished navigation, lost edits, confusing dead ends and
    errors that prevent those journeys. Use the existing checks for the parts
@@ -55,7 +55,7 @@ actual pattern; the app must not invent missing content.
   account switching, retained sources, project pins, recreation and managed
   backup/restore. These are slice checks, not the final release regression.
 
-## English pass — reviewed locally
+## English pass
 
 The initial sweep and final review of added/changed text follow
 [Voice and tone](VOICE_AND_TONE.md): Home/navigation, imports and help, pattern
@@ -75,6 +75,13 @@ screens keep notes expandable and use ordinary save language. Current browser
 walkthroughs cover importing, editing, native/chart saving, projects, stash and
 shopping; earlier copy-review coverage includes the remaining app sections.
 Repeat the appropriate functional and layout checks on the final release image.
+
+The owner added two finish requirements during candidate checks: natural wording
+throughout the app, including messages and documentation, with no em dashes or
+contrast slogans; and operator-friendly settings in the app. Server settings now
+include AI availability, timezone and network options. Saved mail choices can
+override environment defaults. These changes require a fresh candidate and
+browser verification before the release is ready.
 
 ## Prepare the production candidate
 

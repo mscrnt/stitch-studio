@@ -1,7 +1,6 @@
 """FastAPI application assembly for Stitch Studio."""
 
 from fastapi import Depends, FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 from app.service_registry import wire_services
 from app.access.routes import router as access_router
@@ -31,7 +30,7 @@ from app.projects.routes import router as projects_router
 from app.stats.routes import router as stats_router
 from app.yarns.routes import router as yarns_router
 from app import ownership
-from app.core import config, features, foundation, identity, limits, security, static, visibility
+from app.core import config, features, foundation, identity, limits, runtime, security, static, visibility
 from app.core.database import database
 from app.ai import service as ai_service
 from app.backups import service as backups
@@ -49,6 +48,7 @@ from app.moderation import retention
 
 wire_services()
 upgrade.start(foundation.init_db)
+runtime.apply_clock()
 with database(write=True) as conn:
     accounting_store.interrupt(conn)
 ownership.remind()
@@ -80,13 +80,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(limits.LimitRequests)   # the innermost one: the others do not read what was sent
     app.middleware("http")(security.security_headers)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=config._ALLOWED_ORIGINS,   # empty = same-origin only
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Session-Token", "X-CSRF-Token", "X-Stitch-User", "X-Stitch-Library"],
-    )
+    app.add_middleware(runtime.ConfiguredCORS)
     app.middleware("http")(security.csrf_cookie_guard)
 
     app.include_router(auth_router)
@@ -114,10 +108,12 @@ def create_app() -> FastAPI:
     app.include_router(inventory_router)
     app.include_router(catalog_router)
     app.include_router(stats_router)
-    if not features.ai_enabled():
-        app.router.routes[:] = [
-            route for route in app.router.routes if not features.is_ai_path(getattr(route, "path", ""))
-        ]
+    @app.middleware('http')
+    async def optional_assistance(request, call_next):
+        if features.is_ai_path(request.url.path) and not features.ai_enabled():
+            from starlette.responses import JSONResponse
+            return JSONResponse({'detail': 'Not found'}, status_code=404, headers={'Cache-Control': 'no-store'})
+        return await call_next(request)
 
     app.on_event("startup")(ai_service._resume_ai_queue_on_startup)
     app.on_event("startup")(search.start_reading)

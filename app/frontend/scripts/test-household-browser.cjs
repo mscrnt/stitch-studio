@@ -202,7 +202,7 @@ async function before(browser) {
   const phone = await open(browser, { mobile: true });
   await step('the sign-in page is honest about a forgotten password', async () => {
     await button(phone, 'Forgot your password?').click();
-    await said(phone, 'Ask an administrator');
+    await said(phone, 'Ask your server administrator');
     assert.equal(await phone.locator('.login-card input').count(), 0, 'nothing here promises a mail');
     await fits(phone, 'forgotten password');
     await shot(phone, 'phone-01-forgotten');

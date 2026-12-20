@@ -7,7 +7,7 @@ import { Field, describe, money } from './parts.tsx';
 
 /** "Red / 100 g — 5.25 USD" */
 const title = (choice: Choice, language: string) =>
-  [choice.variant || choice.name, choice.price && money(choice.price, choice.currency!, language)].filter(Boolean).join(' — ');
+  [choice.variant || choice.name, choice.price && money(choice.price, choice.currency!, language)].filter(Boolean).join(' · ');
 
 /**
  * The link to a shop's page and, when asked, what that page says. It only suggests:

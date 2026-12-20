@@ -67,7 +67,7 @@ function ReceiveForm({ entry, onClose, onSaved }: { entry: Entry; onClose: () =>
       <FormDialog title={t('shoppingReceive')} action={t('shoppingReceiveSave')} t={t} busy={busy} unsure={unsure} error={error}
         dirty={Boolean(price.trim() || (quantity.trim() && quantity !== entry.quantity))}
         disabled={!lot || !isAmount(quantity, lot.unit) || (Boolean(price.trim()) && !currency)} onSubmit={() => void submit()} onClose={onClose}>
-        <p>{entry.name}{entry.quantity && ` — ${amount(entry.quantity, entry.unit, t, language)}`}</p>
+        <p>{entry.name}{entry.quantity && ` · ${amount(entry.quantity, entry.unit, t, language)}`}</p>
         <Field label={t('shoppingInto')} hint={t('shoppingIntoHint')}>
           <select value={lotId} onChange={event => { setLotId(event.target.value); setQuantity(''); }}>
             <option value="">{t('shoppingChooseLot')}</option>

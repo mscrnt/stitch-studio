@@ -307,14 +307,18 @@ not have to be public: a proxy at home is enough. The app asks for four things:
 page first becomes the administrator. Nothing else is open to visitors at first. Before you change that under **Settings → Guests and registration**,
 [read what each setting does](../README.md#guests-and-new-members): **Open to everybody** lets in whoever has an email address. Limits for guests and registration are counted per visitor only if **Trusted proxies** is right.
 
-### Mail from the environment
+### Initial mail defaults
 
-Mail is usually set up in the app, under [Settings → Mail Server](../README.md#mail). Each of these variables replaces one field there, which is then shown and locked.
-Give them to the container, with Compose under `environment:` in a `docker-compose.override.yml` of your own. An empty one counts as not set.
+Set up mail in the app under [Settings, Mail server](../README.md#mail).
+For a first installation, the variables below can supply initial defaults.
+Choices saved in the app take precedence and remain editable. To provide a
+default through Compose, use `environment:` in your own override file. Empty
+variables have no effect; an empty value deliberately saved in the app clears
+that setting.
 
 | Variable | Value |
 |---|---|
-| `KNITTING_MAIL_ENABLED` | `true` or `false`. If you set it, only you can switch mail on and off |
+| `KNITTING_MAIL_ENABLED` | Initial `true` or `false`; administrators can change it in the app |
 | `KNITTING_MAIL_HOST`, `KNITTING_MAIL_PORT` | The mail server, and its port (587) |
 | `KNITTING_MAIL_SECURITY` | `starttls`, `ssl` (encrypted from the start, usually port 465) or `none` (only a server in the local network) |
 | `KNITTING_MAIL_USERNAME`, `KNITTING_MAIL_PASSWORD` | Both or neither |
@@ -350,7 +354,8 @@ Whoever may look at the container's settings in Docker can read a password there
 
    A line begins with the sender's address and port, for example `172.17.0.1:51234 - "GET / HTTP/1.1" 200`.
 
-3. Put exactly this address into **Trusted proxies** (`TRUSTED_PROXIES=172.17.0.1`), and apply. The app then believes the
+3. Open **Settings, Server settings, Network options**. Put exactly this address
+   into **Trusted proxy addresses**, for example `172.17.0.1`, and save. The app then believes the
    visitor's address and `https` from this sender, and from nobody else. Container addresses can change. Give
    `cloudflared` a fixed one in its own network (`--ip`), or make a small network only for these two
    and trust its range, for example `172.30.5.0/29`. Never enter `0.0.0.0/0` or your whole home network: then anybody in it
@@ -365,7 +370,26 @@ Whoever may look at the container's settings in Docker can read a password there
    It has to show the public address of your phone or connection, not the proxy's. Without this setting the app still works, but
    its cookies are not marked as `https` only, and wrong passwords of one visitor pause sign-in for everybody.
 
-`ALLOWED_ORIGINS` stays empty. It is only for a web page at another address that should use this server.
+Leave **Other website addresses** empty for a proxy or tunnel. It is for a separate
+website that uses this server. The environment defaults `TRUSTED_PROXIES` and
+`ALLOWED_ORIGINS` are still supported; settings saved in the app take precedence.
+
+### Everyday server settings
+
+An administrator can change the server timezone and turn optional AI assistance
+on or off under **Settings, Server settings**. Changes take effect when saved,
+including after a restart. The timezone controls server logs; stored timestamps
+stay in UTC and dates on each person's screen follow their device.
+
+Use **Mail server** for outgoing mail, **Patterns** for local OCR language packs,
+**Backups** for scheduling, and **Import assistance** for AI connections, shared
+defaults and spending limits. Local AI remains available to operators only.
+Saving a connection or enabling assistance sends no pattern to a provider.
+
+Environment variables provide deployment defaults. Administrators can replace
+those choices in the app, including mail settings. Changing a mail destination
+still asks for its password again. Ports, mounted folders, container identity
+and temporary storage size are host deployment choices.
 
 ### Settings at Cloudflare
 

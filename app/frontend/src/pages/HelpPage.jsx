@@ -223,7 +223,7 @@ export default function HelpPage({ onBack }) {
     );
     Object.entries(sectionRefs.current).forEach(([, el]) => { if (el) observer.observe(el); });
     return () => observer.disconnect();
-  }, []); // intentional — refs are populated synchronously
+  }, []); // intentional · refs are populated synchronously
 
   return (
     <div className="help-page">

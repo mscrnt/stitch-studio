@@ -117,6 +117,9 @@ class Community(Household):
         method, address, and the same address for something that never existed."""
         ids = {"recipe_id": made["recipe"], "session_id": made["session"], "page_id": made["page"], "chart_id": made["chart"], "job_id": made["job"],
                "filename": "a.png", "page_key": "p1", "asset_path": "a/b.png", "revision_id": self.rows("SELECT id FROM pattern_revisions WHERE recipe_id=?", made["recipe"])[0][0]}
+        ids['asset_id'] = self.rows('SELECT id FROM pattern_revision_assets WHERE revision_id=? LIMIT 1', ids['revision_id'])[0][0]
+        ids['chart_position'] = '0'
+        ids['position'] = '0'
         found = []
         for route in app.routes:
             if not isinstance(route, APIRoute) or not {"recipe_id", "session_id", "job_id"} & set(route.param_convertors) or route.path.startswith("/api/import/"):
@@ -133,9 +136,22 @@ class Community(Household):
         told = []
         for name, client in clients.items():
             for method, address, nowhere in self.routes(made):
-                hidden, missing = client.request(method, address, json={}), client.request(method, nowhere, json={})
-                refusal = hidden.status_code == 404 or "owner_required" in hidden.text   # the latter for everybody without the AI account
-                if not refusal or (hidden.status_code, hidden.text) != (missing.status_code, missing.text):
+                body = {'operation_id': new_id(), 'extraction_id': new_id(), 'connection_id': new_id(), 'craft': 'crochet', 'language': 'en', 'terminology': 'us'} if address.endswith('/import-ai/preview') else {}
+                hidden, missing = client.request(method, address, json=body), client.request(method, nowhere, json=body)
+                refusal = hidden.status_code == 404 or "owner_required" in hidden.text or (address.startswith('/api/admin/') and hidden.status_code == 403)
+                compared = []
+                for answer, asked in ((hidden, address), (missing, nowhere)):
+                    try:
+                        value = answer.json()
+                    except ValueError:
+                        value = answer.text
+                    # This refusal echoes the identifier from the request. It
+                    # must echo exactly that identifier and reveal nothing else.
+                    detail = value.get('detail') if isinstance(value, dict) else None
+                    if address.endswith('/import-ai/preview') and isinstance(detail, dict) and detail.get('recipe_ids') == [str(asked).split('/')[3]]:
+                        detail['recipe_ids'] = ['the-requested-pattern']
+                    compared.append((answer.status_code, value))
+                if not refusal or compared[0] != compared[1]:
                     told.append(f"{name}: {method} {address} -> {hidden.status_code} {hidden.text[:80]} instead of {missing.status_code} {missing.text[:80]}")
             token = client.cookies["knitting_session"]
             for path in ("thumbnail", "pdf", "download", "images/a.png", "pdf-pages/a.png", "review-assets/a/b.png"):

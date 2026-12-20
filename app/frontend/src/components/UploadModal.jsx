@@ -22,7 +22,7 @@ function PillInput({ label, hint, values, allOptions, onChange, placeholder }) {
   return (
     <div className="form-field" style={{ position: 'relative' }}>
       <label className="form-label">
-        {label}{hint && <span className="form-hint"> — {hint}</span>}
+        {label}{hint && <span className="form-hint"> · {hint}</span>}
       </label>
       <div className="pill-input-wrap" onClick={e => e.currentTarget.querySelector('input')?.focus()}>
         {values.map(v => (
@@ -460,7 +460,7 @@ export default function UploadModal({ onClose, onSuccess }) {
 
               <div className="form-field">
                 <label className="form-label">
-                  {t('notesLabel')} <span className="form-hint">— {t('notesOptional')}</span>
+                  {t('notesLabel')} <span className="form-hint">({t('notesOptional')})</span>
                 </label>
                 <textarea className="form-input form-textarea" value={description}
                   onChange={e => setDesc(e.target.value)} placeholder={t('notesPlaceholder')} rows={2} />

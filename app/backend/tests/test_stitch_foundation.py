@@ -209,14 +209,63 @@ class FoundationTests(unittest.TestCase):
             assert owner.put('/api/admin/ai', json={'ai_enabled': 'true'}).status_code == 404
             assert owner.post('/api/recipes/x/text-version/generate', json={}).status_code == 404
             assert owner.get('/api/releases').status_code == 404
+            opened = owner.get('/api/admin/server-settings')
+            assert opened.status_code == 200, opened.text
+            settings = opened.json()
+            assert settings['ai_enabled'] is False
+            saved = owner.put('/api/admin/server-settings', json={'revision': settings['revision'], 'ai_enabled': True})
+            assert saved.status_code == 200, saved.text
+            assert owner.get('/api/branding').json()['features'] == {'ai': True}
+            assert owner.get('/api/admin/ai').status_code == 200
+            assert attempts == [], attempts  # enabling assistance never contacts a provider
         """)
 
-    def test_ai_settings_return_only_with_the_deployment_switch(self):
+    def test_saved_ai_availability_overrides_the_deployment_default(self):
         self.step("""
             owner = setup()
             assert owner.get('/api/branding').json()['features'] == {'ai': True}
             assert owner.get('/api/admin/ai').json()['ai_enabled'] == 'false'
+            saved = owner.put('/api/admin/server-settings', json={'revision': 0, 'ai_enabled': False})
+            assert saved.status_code == 200, saved.text
+            assert owner.get('/api/admin/ai').status_code == 404
+        """, STITCH_AI_ENABLED=" true ")
+        self.step("""
+            owner = sign_in(TestClient(app))
+            assert owner.get('/api/branding').json()['features'] == {'ai': False}
+            assert owner.get('/api/admin/ai').status_code == 404
         """, STITCH_AI_ENABLED="true")
+
+    def test_server_choices_are_atomic_private_and_kept_after_restart(self):
+        self.step("""
+            import time
+            owner = setup()
+            owner.post('/api/admin/users', json={'username': 'member', 'password': PASSWORD})
+            member = sign_in(TestClient(app), 'member')
+            assert member.get('/api/admin/server-settings').status_code == 403
+            assert member.put('/api/admin/server-settings', json={'revision': 0, 'timezone': 'UTC'}).status_code == 403
+            value = {'revision': 0, 'timezone': 'Asia/Tokyo', 'allowed_origins': 'https://craft.example.test', 'trusted_proxies': '192.0.2.1'}
+            result = owner.put('/api/admin/server-settings', json=value)
+            assert result.status_code == 200, result.text
+            from app.core import runtime
+            assert time.strftime('%z') == '+0900'
+            assert str(runtime.networks()[0]) == '192.0.2.1/32'
+            assert owner.get('/api/health', headers={'Origin': 'https://craft.example.test'}).headers['Access-Control-Allow-Origin'] == 'https://craft.example.test'
+            assert 'Access-Control-Allow-Origin' not in owner.get('/api/health', headers={'Origin': 'https://another.example.test'}).headers
+            current = result.json()
+            assert owner.put('/api/admin/server-settings', json={'revision': 0, 'timezone': 'UTC'}).status_code == 409
+            for change in ({'timezone': 'Not/AZone', 'ai_enabled': True}, {'trusted_proxies': '*'}, {'allowed_origins': '*'}, {'ai_enabled': 'yes'}):
+                bad = owner.put('/api/admin/server-settings', json={'revision': current['revision'], **change})
+                assert bad.status_code == 400, bad.text
+            kept = owner.get('/api/admin/server-settings').json()
+            assert all(kept[key] == current[key] for key in ('revision', 'timezone', 'ai_enabled', 'allowed_origins', 'trusted_proxies'))
+        """)
+        self.step("""
+            import time
+            owner = sign_in(TestClient(app))
+            value = owner.get('/api/admin/server-settings').json()
+            assert value['timezone'] == 'Asia/Tokyo' and time.strftime('%z') == '+0900'
+            assert value['allowed_origins'] == 'https://craft.example.test'
+        """)
 
     def test_health_reports_an_unusable_database(self):
         self.step("""
@@ -242,8 +291,9 @@ class FoundationTests(unittest.TestCase):
             assert answer.status_code == 200 and answer.headers['cache-control'] == 'no-store'
             assert set(said) == {'product', 'version', 'revision', 'source', 'api'} and said == {'product': 'stitch-studio', **identity.IDENTITY, 'api': 1}, said
             assert app.version == said['version']
-            # Nobody vouches for the files of a test run.
-            assert said['revision'] is None and said['source'] in ('unknown', 'modified'), said
+            # The package identity can name a verified commit; environment
+            # variables cannot replace the identity baked into that package.
+            assert said['version'] != '9.9.9' and said['revision'] != 'b' * 40, said
 
             folder = Path(os.environ['KNITTING_DATA_DIR'])
             commit, nothing = 'a' * 40, {'version': 'unknown', 'revision': None, 'source': 'unknown'}

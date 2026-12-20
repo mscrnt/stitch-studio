@@ -372,7 +372,7 @@ def verify_2fa_setup(data: dict, current_user: dict = Depends(get_current_user))
         if not secret:
             raise HTTPException(status_code=400, detail="No 2FA setup in progress")
         if not pyotp.TOTP(secret).verify(code, valid_window=1):
-            fail(400, "wrong_code", "Incorrect code — check your authenticator app")
+            fail(400, "wrong_code", "Please check the current code in your authenticator app.")
         conn.execute("UPDATE users SET totp_secret=?, totp_enabled=1, totp_pending=NULL WHERE id=?", (secret, current_user["id"]))
         _log_user_action(conn, current_user, "two_factor_enabled", metadata={})
     return {"message": "2FA enabled successfully"}
@@ -418,7 +418,7 @@ def verify_2fa_login(data: dict, request: Request):
         _auth_fail(request, reason=problem, username=user["username"] if user else "")
         if problem == "bad_2fa_code":
             fail(401, "wrong_code", "Incorrect 2FA code")
-        fail(401, "challenge_expired", "Challenge expired — please log in again")
+        fail(401, "challenge_expired", "That sign-in attempt has expired. Please sign in again.")
     attempts.succeeded(_get_client_ip(request), user["username"])
     return _signed_in(request, token, dict(user))
 

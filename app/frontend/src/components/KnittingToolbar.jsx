@@ -138,7 +138,7 @@ function CounterRow({ counter, onIncrement, onDecrement, onOpen, onDelete, t }) 
       >
         <Minus size={22} />
       </button>
-      <button className="kt-counter-row-main" onClick={() => onOpen(counter)} aria-label={`${label} — ${t('edit')}`}>
+      <button className="kt-counter-row-main" onClick={() => onOpen(counter)} aria-label={`${label} · ${t('edit')}`}>
         <span className="kt-counter-row-value">{counter.value}</span>
         <span className="kt-counter-row-label">{label}</span>
       </button>
@@ -148,7 +148,7 @@ function CounterRow({ counter, onIncrement, onDecrement, onOpen, onDelete, t }) 
       <button
         className="kt-counter-row-delete"
         onClick={() => onDelete(counter)}
-        aria-label={`${t('delete')} — ${label}`}
+        aria-label={`${t('delete')} · ${label}`}
         title={t('delete')}
       >
         <Trash2 size={15} />

@@ -585,7 +585,7 @@ function Outline({ sections, selected, pending, size, t, onPick }: { sections: S
                     {node.type === 'sizes' && <span className="native-item-text">{(node.labels as string[]).join(' · ')}</span>}
                     {(node.type === 'row' || node.type === 'setup') && (
                       <span className="native-counts">
-                        {fill(t('nativeStated'), { n: stated ?? '—' })} · {fill(t('nativeComputed'), { n: computed ?? '—' })}
+                        {fill(t('nativeStated'), { n: stated ?? '?' })} · {fill(t('nativeComputed'), { n: computed ?? '?' })}
                         {node.correction && ` · ${t('nativeCorrected')}`}
                       </span>
                     )}

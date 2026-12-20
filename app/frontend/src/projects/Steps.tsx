@@ -225,8 +225,8 @@ export function LookupDialog({ onClose }: { onClose: () => void }) {
             <thead><tr><th scope="col">{t('lookupUs')}</th><th scope="col">{t('lookupUk')}</th><th scope="col">{t('lookupMeaning')}</th></tr></thead>
             <tbody>{found.map(term => (
               <tr key={`${term.us}/${term.uk}`} data-term={term.us}>
-                <td><strong>{term.us || '—'}</strong><br /><small>{term.name.us}</small></td>
-                <td><strong>{term.uk || '—'}</strong><br /><small>{term.name.uk}</small></td>
+                <td><strong>{term.us || '?'}</strong><br /><small>{term.name.us}</small></td>
+                <td><strong>{term.uk || '?'}</strong><br /><small>{term.name.uk}</small></td>
                 <td>{term.meaning[words]}{(AMBIGUOUS.has(term.us) || AMBIGUOUS.has(term.uk)) && <small className="lookup-warning"> {t('lookupAmbiguous')}</small>}</td>
               </tr>
             ))}</tbody>

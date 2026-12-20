@@ -48,7 +48,7 @@ export default function UsagePanel({administrator}:{administrator:boolean}){
     <h5>{value.source_title||t('importAiEarlierImport')}</h5><p>{value.model} · {new Date(value.created_at).toLocaleString(language)}</p>
     <p>{t(`importAiAttempt_${value.state}`)} · {t(`importAiCost_${value.cost_state}`)}</p>
     {value.billing==='hosted'&&<p>{t('importAiCounted')}: {money(value.currency,value.exposure)}</p>}
-    {value.usage&&<p>{t('importAiTokens')}: {value.usage.input_tokens??'—'} / {value.usage.output_tokens??'—'}</p>}
+    {value.usage&&<p>{t('importAiTokens')}: {value.usage.input_tokens??'?'} / {value.usage.output_tokens??'?'}</p>}
     {(value.result_available||['reserved','sending'].includes(value.state))&&value.job_id&&<button type="button" className="project-button" onClick={()=>setSuggestions(value.id)}>{t('importAiViewSuggestions')}</button>}
     {canRecord&&value.billing==='hosted'&&value.cost_state==='unknown'&&!['reserved','sending'].includes(value.state)&&<button type="button" className="project-button" onClick={()=>setRecord(value)}>{t('importAiRecordCost')}</button>}
   </article>;

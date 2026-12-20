@@ -37,7 +37,7 @@ CATALOG = ("community_entries", "community_versions")
 
 class CommunityTests(StorageCase):
     def test_community_scenarios(self):
-        result = self.python(str(BACKEND / "tests" / "community_scenarios.py"))
+        result = self.python(str(BACKEND / "tests" / "community_scenarios.py"), STITCH_AI_ENABLED='true')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Ran 0 tests", result.stderr)
 

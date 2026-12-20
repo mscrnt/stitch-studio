@@ -247,8 +247,8 @@ function StepCard({ index, item, shown, place, length, known, worked, onWorked, 
       {(item.type === 'row' || item.type === 'setup' || item.type === 'ref') && (
         <p className="native-counts" data-native-counts data-native-counts-scope={scope}>
           {scope === 'block' && <small data-native-counts-after>{fill(t('readerCountsAfter'), { block: blockName(item, t) })}: </small>}
-          {fill(t('nativeStated'), { n: counts.corrected ?? counts.stated ?? '—' })} · {fill(t('nativeComputed'), { n: counts.computed ?? '—' })}
-          {counts.corrected !== null && ` · ${fill(t('readerStatedOriginal'), { n: counts.stated ?? '—' })}`}
+          {fill(t('nativeStated'), { n: counts.corrected ?? counts.stated ?? '?' })} · {fill(t('nativeComputed'), { n: counts.computed ?? '?' })}
+          {counts.corrected !== null && ` · ${fill(t('readerStatedOriginal'), { n: counts.stated ?? '?' })}`}
         </p>
       )}
       {notes.length > 0 && (

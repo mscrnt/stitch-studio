@@ -26,7 +26,8 @@ from test_stitch_foundation import PUBLIC
 
 MODES = ("invite_only", "approval_required", "open")
 RUG, BALL, UNKNOWN = "stitch-studio/sc-mug-rug", "stitch-studio/amigurumi-ball", "stitch-studio/never-was"
-FACTS = {"id", "title", "summary", "craft", "language", "attribution", "terms_name", "tested", "difficulty", "terminology"}
+FACTS = {"id", "title", "summary", "craft", "language", "attribution", "terms_name", "tested", "difficulty", "terminology",
+         "instructions", "remix_of"}
 DETAILS = {"source_name", "source_url", "designer", "difficulty", "materials", "gauge", "hook_sizes", "dimensions", "terminology"}
 OFTEN = {"If-None-Match": "*", "If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"}
 
@@ -222,7 +223,7 @@ class Admission(Household):
         self.assertEqual(listed["entries"], [{name: value for name, value in item.items() if name in FACTS} for item in members])
         self.assertNotIn("Hidden draft", json.dumps(listed))
         full = self.ok(guest.get(f"/api/public/community/entries/{RUG}"))
-        self.assertEqual((set(full), set(full["details"])), (FACTS | {"content", "format", "permission", "terms", "details"}, DETAILS))
+        self.assertEqual((set(full), set(full["details"])), (FACTS | {"content", "format", "permission", "terms", "details", "lineage", "files", "allows", "native"}, DETAILS))
 
         missing = guest.get(f"/api/public/community/entries/{UNKNOWN}")
         self.assertEqual((missing.status_code, missing.json()["detail"]["code"]), (404, "community_not_found"))

@@ -31,7 +31,7 @@ export function StockDialog({ lot, kind, onClose, onSaved }: { lot: Lot; kind: '
   return (
     <FormDialog title={t(purchase ? 'stockBought' : 'stockCorrect')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error}
       disabled={!isAmount(quantity, lot.unit) || (!purchase && !reason.trim()) || (purchase && Boolean(price.trim()) && !currency)} onSubmit={() => void submit()} onClose={onClose}>
-      <p className="project-hint">{describe(lot, t)} — {t('stockOnHand')}: {amount(lot.on_hand, lot.unit, t, language)}</p>
+      <p className="project-hint">{describe(lot, t)} · {t('stockOnHand')}: {amount(lot.on_hand, lot.unit, t, language)}</p>
       {!purchase && (
         <div className="projects-filter stash-types" role="group" aria-label={t('stockCorrect')}>
           <button type="button" aria-pressed={less} onClick={() => setLess(true)}>{t('stockLess')}</button>
@@ -63,10 +63,10 @@ function Entry({ entry, lot, onUndo, t, language }: { entry: Movement; lot: Lot;
       <span>
         {t(entry.reason === 'migration' ? 'move_migration' : `move_${entry.kind}`)}
         {entry.project && `: ${entry.project.name}`}
-        {entry.reason && entry.reason !== 'migration' && entry.kind !== 'legacy' && ` — ${entry.reason}`}
-        {entry.note && ` — ${entry.note}`}
-        {entry.earlier && ` — ${t('moveEarlier')}`}
-        {entry.price && ` — ${money(entry.price, entry.currency ?? '', language)}`}
+        {entry.reason && entry.reason !== 'migration' && entry.kind !== 'legacy' && ` · ${entry.reason}`}
+        {entry.note && ` · ${entry.note}`}
+        {entry.earlier && ` · ${t('moveEarlier')}`}
+        {entry.price && ` · ${money(entry.price, entry.currency ?? '', language)}`}
         <small>{formatDate(entry.created_at, language)}{entry.actor && ` · ${entry.actor}`}{entry.reversed && ` · ${t('moveUndone')}`}</small>
       </span>
       {entry.can_reverse && <button type="button" className="project-button" onClick={onUndo}><Undo2 size={16} /> {t('moveUndo')}</button>}
@@ -126,7 +126,7 @@ function ProductPage({ product: { url, read_at, page }, t, language }: { product
       {/^https?:/i.test(url) && (
         <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><ExternalLink size={16} /> {fill(t('pageOpen'), { site: page.site || new URL(url).hostname })}</a>
       )}
-      {read_at ? <p>{fill(t('pageSaid'), { date: formatDate(read_at, language) })} {said}{page.price && ` — ${money(page.price, page.currency ?? '', language)}`}</p>
+      {read_at ? <p>{fill(t('pageSaid'), { date: formatDate(read_at, language) })} {said}{page.price && ` · ${money(page.price, page.currency ?? '', language)}`}</p>
         : <p className="project-hint">{t('pageNeverRead')}</p>}
       {page.price && <p className="project-hint">{t('pagePriceNote')}</p>}
     </section>

@@ -30,7 +30,7 @@ class MailConfigurationTests(unittest.TestCase):
         self.assertEqual(settings["mail_security"], "starttls")
         self.assertEqual(managed, set())
 
-    def test_environment_overrides_only_non_blank_fields(self):
+    def test_environment_defaults_remain_editable_in_saved_settings(self):
         settings, managed = resolve_mail_settings(
             self.stored,
             {
@@ -41,11 +41,13 @@ class MailConfigurationTests(unittest.TestCase):
             },
         )
 
-        self.assertEqual(settings["mail_host"], "127.0.0.1")
-        self.assertEqual(settings["mail_port"], "25")
+        self.assertEqual(settings["mail_host"], self.stored['mail_host'])
+        self.assertEqual(settings["mail_port"], self.stored['mail_port'])
         self.assertEqual(settings["mail_username"], "db-user")
         self.assertEqual(settings["mail_security"], "none")
-        self.assertEqual(managed, {"mail_host", "mail_port", "mail_security"})
+        self.assertEqual(managed, {"mail_security"})
+        bootstrap, defaults = resolve_mail_settings({}, {"KNITTING_MAIL_HOST": "127.0.0.1", "KNITTING_MAIL_PORT": "25"})
+        self.assertEqual((bootstrap['mail_host'], bootstrap['mail_port'], defaults), ('127.0.0.1', '25', {'mail_host', 'mail_port'}))
 
     def test_legacy_false_tls_value_means_implicit_ssl(self):
         settings, _managed = resolve_mail_settings({**self.stored, "mail_tls": "false"}, {})

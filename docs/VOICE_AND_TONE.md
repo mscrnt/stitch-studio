@@ -9,6 +9,18 @@ as “you”. Prefer “your pattern”, “your make” and “your stash” to
 workflow terminology. Keep knitting and crochet equally welcome. Let short
 labels stay short; a button does not need a greeting.
 
+Use full stops, commas or parentheses instead of em dashes. State what happens
+directly. Avoid contrast slogans and sentences that introduce an unwanted
+alternative before explaining the useful choice. Read longer messages aloud;
+they should sound comfortable in a conversation with a fellow maker.
+
+These choices follow the practical advice on everyday words, active voice,
+natural contractions and clear next steps in the
+[Microsoft writing guide](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)
+and [Mailchimp's writing principles](https://styleguide.mailchimp.com/writing-principles/).
+Keep sentences straightforward for translation too, following
+[Mailchimp's translation guidance](https://styleguide.mailchimp.com/writing-for-translation/).
+
 An empty space can invite a next step: “Your finished makes will appear here.”
 For a problem, say what happened and what the person can do:
 “We couldn't load your projects. Please check your connection and try again.”
@@ -24,12 +36,13 @@ unless the app knows that it is true.
 Pattern wording belongs to its author. Do not soften or rewrite imported stitch
 instructions, source quotes, chosen explanations, model prompts, legal terms or
 permission statements during a voice pass. Recognition and conversion warnings
-must stay honest: reviewed is not the same as tested by making the pattern.
+must stay honest: explain when a conversion has been reviewed and whether
+anyone has tested it by making the pattern.
 
 Keep technical detail in operator settings and diagnostics when it helps someone
 make a choice. Explain a problem in ordinary words before giving a code. Keep
 interpolation tokens, numbers, units and accessible names meaningful when editing
-copy. Translation keys and machine-readable error codes are contracts, not prose.
+copy. Preserve translation keys and machine-readable error codes as contracts.
 
 Importing should feel like making something. Put the useful editing tools first,
 with invitations such as “Your wording”, “Save my edits” and “Use this pattern”.

@@ -200,8 +200,8 @@ a specified beginning chain. Their count effect stays unknown. AI suggestions
 can clarify unfamiliar wording into these supported forms for you to check.
 Continuing an older draft uses its original parser and keeps your review edits.
 
-When the installation enables `STITCH_AI_ENABLED=true`, **Settings → Import
-assistance** lets you save a private hosted connection, its dated token prices
+After an administrator turns on AI help under **Settings, Server settings**,
+**Settings, Import assistance** lets you save a private hosted connection, its dated token prices
 and spending limits. An operator can also offer a shared hosted connection and
 choose it as the default. Shared credentials remain private to the server.
 Local LLMs, including shared Ollama connections, are available only to operators
