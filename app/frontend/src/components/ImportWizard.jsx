@@ -87,10 +87,11 @@ const firstDraft = item => ({
 
 // ── Phase 2: Wizard ───────────────────────────────────────────────────────────
 // `drafts` belongs to the window around it, so that nothing typed is lost by looking at another item or adding files.
-function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdded, onOpenRecipe, t }) {
+function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdded, onOpenRecipe, onImportedRecipe, t }) {
   const { visit } = useApp();
   const { ask } = useQuestions();
   const [cursor, setCursor]         = useState(0);
+  const singleImport=useRef(items.length===1&&Boolean(onImportedRecipe)).current;
   const [saving, setSaving]         = useState(false);
   const [skipConfirm, setSkipConfirm] = useState(false);
   const [dupWarning, setDupWarning] = useState(null);
@@ -237,13 +238,15 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
     setSaving(true); setDupWarning(null); setError('');
     const item = items[cursor];
     try {
-      await confirmImport(item.recipe_id, {
+      const saved=await confirmImport(item.recipe_id, {
         title: draft.title.trim(), categories: draft.categories.join(','), tags: draft.tags.join(','),
         description: draft.description, details: draft.details,
         ...(item.text && draft.text !== item.text.content ? { text: draft.text } : {}),
       });
+      if(!isCurrent(visit))return;
       onRecipeAdded && onRecipeAdded();
       advance();
+      if(singleImport)onImportedRecipe(saved.recipe_id);
     } catch (reason) { failed(reason); setSaving(false); }
   };
 
@@ -544,7 +547,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
               <button className="iw-btn-ghost" onClick={onClose}><StopCircle size={15}/> {t('importStopForNow')}</button>
             </div>
             <button className="iw-btn-primary" onClick={handleSave} disabled={!draft.title.trim() || saving || (Boolean(currentItem.text) && !draft.text.trim())}>
-              {saving ? '…' : <>{t('importSaveNext')} <ChevronRight size={15}/></>}
+              {saving ? '…' : <>{t(singleImport?'importSaveOpen':'importSaveNext')} <ChevronRight size={15}/></>}
             </button>
           </div>
         </>
@@ -605,7 +608,7 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
         {phase === 'wizard' && (
           <WizardErrorBoundary t={t}>
             <WizardPhase items={queueItems} setItems={setQueueItems} drafts={drafts} setDrafts={setDrafts}
-              onClose={close} onRecipeAdded={onRecipeAdded} onOpenRecipe={openKnown} t={t} />
+              onClose={close} onRecipeAdded={onRecipeAdded} onOpenRecipe={openKnown} onImportedRecipe={onOpenRecipe} t={t} />
           </WizardErrorBoundary>
         )}
       </>}

@@ -1,5 +1,12 @@
 # Changelog
 
+Single-pattern imports now save and open directly. Optional AI/OCR help stays
+close by, and AI suggestions can be revisited after closing the window or
+reloading. Try suggestions together, or keep the remaining original wording as
+editable steps in one action, with unchecked counts and original pictures nearby.
+Photo-heavy reference previews fit within the existing image limits while the
+original file stays unchanged.
+
 Imported instructions can now become editable steps directly in review, without
 AI. Give a step a name, split it at the cursor or join it to the next one while
 keeping the original close by. These steps keep their wording and show that

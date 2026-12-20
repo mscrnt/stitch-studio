@@ -13,11 +13,13 @@ import type {Approved} from '../library/native.ts';
 import * as api from './api.ts';
 import './import-ai.css';
 
-export default function ConsentDialog({recipe,extraction,craft='',terms='unknown',onClose,onApproved,targetDraft}:{recipe:string;extraction:string;craft?:string;terms?:string;onClose:()=>void;onApproved?:(approved:Approved)=>void;targetDraft?:string|null}){
+export default function ConsentDialog({recipe,extraction,craft='',terms='unknown',onClose,onApproved,targetDraft,onStarted,firstPassage:initialFirst=1}:{recipe:string;extraction:string;craft?:string;terms?:string;onClose:()=>void;onApproved?:(approved:Approved)=>void;targetDraft?:string|null;onStarted?:(attempt:api.Attempt,draft?:string|null)=>void;firstPassage?:number}){
   const {t,visit,language:uiLanguage}=useApp();const [settings,setSettings]=useState<api.Settings|null>(null),[connection,setConnection]=useState('');
   const [chosenCraft,setCraft]=useState(craft==='auto'?'':craft),[language,setLanguage]=useState('en'),[terminology,setTerms]=useState(terms);
   const [first,setFirst]=useState('1'),[last,setLast]=useState('1'),[pages,setPages]=useState(0);
-  const [firstPassage,setFirstPassage]=useState('1'),[passageCount,setPassageCount]=useState('12');
+  const [firstPassage,setFirstPassage]=useState(String(initialFirst)),[passageCount,setPassageCount]=useState('32');
+  const [workingDraft,setWorkingDraft]=useState(targetDraft);
+  const [optionsOpen,setOptionsOpen]=useState(!craft||craft==='auto');
   const [includeLabels,setIncludeLabels]=useState(false);
   const [canImages,setCanImages]=useState(false),[includeImages,setIncludeImages]=useState(false),[imageViews,setImageViews]=useState<api.ImageView[]>([]);
   const [requestOpen,setRequestOpen]=useState(false);
@@ -35,18 +37,19 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const change=()=>{operation.current=newId();setError('');};
   const start=async()=>{setBusy(true);setError('');try{
     const scope=Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
-    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels,draft_id:targetDraft,
+    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels,draft_id:workingDraft,
       image_views:includeImages?imageViews:undefined},operation.current);
     if(isCurrent(visit)){setValue(result);body.current=result.id;setAccepted(false);approval.current=newId();}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const submit=async()=>{if(!value||!accepted||!value.execution_ready)return;setBusy(true);setError('');try{
-    const result=await api.confirm(value,approval.current);if(isCurrent(visit)){sent.current=true;setReceipt(result);}
+    const result=await api.confirm(value,approval.current);if(isCurrent(visit)){sent.current=true;setReceipt(result);onStarted?.(result,workingDraft);}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const valid=Boolean(connection&&chosenCraft&&Number.isInteger(Number(first))&&Number.isInteger(Number(last))&&Number(first)>=1&&Number(last)>=Number(first)&&Number(last)<=pages
     &&Number.isInteger(Number(firstPassage))&&Number(firstPassage)>=1&&Number(firstPassage)<=2000&&Number.isInteger(Number(passageCount))&&Number(passageCount)>=1&&Number(passageCount)<=32
     &&(!includeImages||(imageViews.length>0&&imageViews.length<=4&&imageViews.every(v=>Number.isInteger(v.page)&&v.page>=1&&v.page<=pages&&v.crop.every(n=>Number.isFinite(n)&&n>=0&&n<=1)&&v.crop[2]-v.crop[0]>=.02&&v.crop[3]-v.crop[1]>=.02))));
   const offered=settings?[...settings.personal,...settings.server]:[];
-  if(receipt)return <SuggestionDialog attempt={receipt.id} onClose={onClose} onApproved={onApproved} targetDraft={targetDraft} onNext={next=>{
+  if(receipt)return <SuggestionDialog attempt={receipt.id} onClose={onClose} onApproved={onApproved} targetDraft={workingDraft} onApplied={setWorkingDraft} onNext={(next,draft)=>{
+    if(draft)setWorkingDraft(draft);
     setReceipt(null);setValue(null);setAccepted(false);setFirstPassage(String(next));body.current=null;sent.current=false;operation.current=newId();approval.current=newId();
   }}/>;
   return <FormDialog t={t} title={t('importAiReviewRequest')} action={receipt?undefined:t(value?'importAiSend':'importAiPreview')} busy={busy} error={error} wide onClose={onClose}
@@ -93,6 +96,8 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
       <Field label={t('importAiConnection')}><select name="ai-connection" value={connection} onChange={e=>{setConnection(e.target.value);change();}}><option value="">{t('importAiChooseConnection')}</option>
         {offered.map(c=><option key={c.id} value={c.id} disabled={Boolean(c.needs)}>{c.config.name} · {c.config.model}{c.needs?` · ${t(`importAiNeeds_${c.needs}`)}`:''}</option>)}</select></Field>
       {!offered.some(c=>!c.needs)&&<p>{t('importAiSetupFirst')}</p>}
+      <details className="iw-details" data-ai-more-options open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}>
+      <summary>{t('importAiMoreOptions')}</summary>
       <div className="import-ai-grid">
         <Field label={t('nativeImportCraft')}><select name="ai-craft" value={chosenCraft} onChange={e=>{setCraft(e.target.value);change();}}><option value="">{t('importAiChooseCraft')}</option>{['knitting','crochet'].map(c=><option key={c} value={c}>{t(`nativeCraft_${c}`)}</option>)}</select></Field>
         <Field label={t('language')}><select name="ai-language" value={language} onChange={e=>{setLanguage(e.target.value);change();}}>{['en','de','fr','es','hu','no'].map(c=><option value={c} key={c}>{new Intl.DisplayNames([uiLanguage],{type:'language'}).of(c)}</option>)}</select></Field>
@@ -101,7 +106,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
         <Field label={t('importAiLastPage')}><input name="ai-last-page" type="number" min={1} max={pages} value={last} onChange={e=>{setLast(e.target.value);setFirstPassage('1');change();}}/></Field>
         <Field label={t('importAiFirstPassage')}><input name="ai-first-passage" type="number" min={1} max={2000} value={firstPassage} onChange={e=>{setFirstPassage(e.target.value);change();}}/></Field>
         <Field label={t('importAiPassageCount')}><input name="ai-passage-count" type="number" min={1} max={32} value={passageCount} onChange={e=>{setPassageCount(e.target.value);change();}}/></Field>
-      </div>{!includeImages&&<p>{t('importAiTextOnly')}</p>}
+      </div></details>{!includeImages&&<p>{t('importAiTextOnly')}</p>}
       <p>{t('importAiBatchHint')}</p>
       <label className="import-ai-check"><input name="ai-page-labels" type="checkbox" checked={includeLabels} onChange={e=>{setIncludeLabels(e.target.checked);setFirstPassage('1');change();}}/>{t('importAiIncludePageLabels')}</label>
       {canImages&&<>

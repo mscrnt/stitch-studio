@@ -4,6 +4,14 @@ This is the current finish list, as of 2026-12-20. The older candidate and test
 counts in [Release readiness](RELEASE_READINESS.md) are historical evidence.
 They do not establish that the current app is ready for production.
 
+The joined written-import milestone is now implemented and verified locally:
+single imports open directly, remaining wording can become editable steps in
+one action, optional suggestions can be tried together and resumed, and a saved
+native version opens in a project. The owner-supplied multi-page cardigan PDF
+completed this path without AI, preserving its source and reference pictures.
+Stitch counts for as-written work remain unchecked. This is a usable manual
+import result, not a claim that automatic recognition understands every pattern.
+
 ## Finish before the full text pass
 
 1. **Close the import journey.** Bring in a file, pasted instructions or a
@@ -36,8 +44,10 @@ actual pattern; the app must not invent missing content.
   panels on smaller screens. Unfinished edits survive panel changes.
 - Optional AI connections, provider adapters, shared defaults, source consent,
   usage/budget accounting and individually chosen suggestions exist. Local LLM
-  use remains restricted to operators. The simpler whole-pattern suggestion
-  workflow is still to be finished; the private grouping trial is not shipped.
+   use remains restricted to operators. Suggestions can now be tried together
+   and resumed after closing or reloading, in a separate working draft. Large
+   sources can need further, explicitly previewed requests. The private grouping
+   trial is not shipped.
 - Long reviews no longer put the editor below hundreds of expanded messages.
   Choosing a passage brings its editor into view. A targeted English review
   removes formal approval language from the written-import flow.

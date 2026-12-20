@@ -131,5 +131,13 @@ def render(source,entries,old,stop,deadline):
         if max(image.size)>MOST_SIDE:
             factor=MOST_SIDE/max(image.size)
             image=image.resize((max(1,int(image.width*factor)),max(1,int(image.height*factor))))
-        made[entry['id']]=record(entry,png_record(detect.png(image)))
+        data=detect.png(image)
+        # A photo-heavy page can exceed the byte cap even within MOST_SIDE.
+        # Keep the whole crop, reducing only its preview resolution. The
+        # original file remains unchanged and available beside the preview.
+        while len(data)>MOST_PNG:
+            factor=min(.9,math.sqrt(MOST_PNG/len(data))*.95)
+            image=image.resize((max(1,int(image.width*factor)),max(1,int(image.height*factor))),Image.Resampling.LANCZOS)
+            data=detect.png(image)
+        made[entry['id']]=record(entry,png_record(data))
     return made

@@ -1,5 +1,5 @@
 /** Source-bound card edits. These change grouping, never generate a working body. */
-import { fresh, sha256, statementOf, withEntry, type Classification, type NativeDocument, type Review } from './nativeReview.ts';
+import { fresh, nodes, sha256, statementOf, withEntry, type Classification, type NativeDocument, type Review } from './nativeReview.ts';
 import { sliceCodePoints } from './sourceText.ts';
 
 export class CardError extends Error { code:'original'|'boundary'|'large'|'changed';constructor(code:CardError['code']){super(code);this.code=code;} }
@@ -68,4 +68,60 @@ export async function joinSourceCards(doc:NativeDocument,review:Review,node:stri
   const entry:Classification={...first.entry,span:[first.a,second.b],target_sha256:await sha256(body),as:first.entry.as==='work'&&other.as==='work'?'work':'card',note,label};
   const kept={...review,classifications:review.classifications.filter(row=>row.target!==node&&row.target!==other.target)};
   return {review:withEntry(kept,{kind:'classifications',entry}),node};
+}
+
+/** Keep unhandled source in batches, without replacing somebody's saved wording. */
+export async function keepOriginalWording(doc:NativeDocument,review:Review,note:string,pictures=false,caption:(page:number)=>string=String):Promise<CardChange>{
+  if(!['community-en/12','source-cards/1'].includes(review.profile??''))throw new CardError('changed');
+  const index=nodes(doc),wanted=new Set<string>();
+  for(const diagnostic of doc.diagnostics){
+    if(diagnostic.severity!=='blocking'||!diagnostic.node)continue;
+    const node=index.get(diagnostic.node)?.top;
+    if(node&&'type' in node&&typeof node.type==='string'&&!['meta','sizes'].includes(node.type))wanted.add(node.id);
+  }
+  // Keeping a numbered instruction as words also removes its computed row
+  // definition. Keep the remaining unedited numbered sequence together, so a
+  // later reference cannot be left pointing at a definition we just replaced.
+  if([...wanted].some(id=>['setup','row','ref'].includes(String(index.get(id)?.node.type)))){
+    for(const section of doc.sections)for(const node of section.items){
+      if(['setup','row','ref'].includes(String(node.type))&&!review.classifications.some(entry=>entry.target===node.id))wanted.add(node.id);
+    }
+  }
+  const spans=[...wanted].map(id=>statementOf(doc,id)).filter((span):span is NonNullable<typeof span>=>Boolean(span))
+    .filter(span=>!review.corrections.some(entry=>entry.target.split(':')[0]===span.region.id&&Number(entry.target.split(':')[1])>=span.start&&Number(entry.target.split(':')[1])<span.end))
+    .sort((a,b)=>doc.source.regions.indexOf(a.region)-doc.source.regions.indexOf(b.region)||a.start-b.start);
+  const groups:typeof spans=[];
+  for(const span of spans){
+    const last=groups.at(-1);
+    if(last&&last.region.id===span.region.id&&last.end<=span.start&&span.end-last.start<=MAX
+      &&!sliceCodePoints(span.region.text,last.end,span.start).trim()){
+      last.end=span.end;last.text=sliceCodePoints(span.region.text,last.start,last.end);
+    }else groups.push({...span});
+  }
+  let next={...review,profile:'source-cards/1' as const};let first='';
+  for(const span of groups){
+    const text=original(doc,span.region.id,span.start,span.end),target=`prose:${span.region.id}:${span.start}`;
+    const allowed=new Set([...wanted].filter(id=>id.split(':')[1]===span.region.id));
+    unchanged(next,span.region.id,span.start,span.end,allowed);
+    const entries=next.classifications.filter(entry=>{const [,rid,at]=entry.target.split(':');return !(rid===span.region.id&&Number(at)>=span.start&&Number(at)<span.end);});
+    next={...next,classifications:entries};
+    next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(text),as:'work',reason:null,note,span:[span.start,span.end],label:null}}) as typeof next;
+    first||=target;
+  }
+  if(pictures){
+    const missing=doc.source.pages.filter(page=>page.graphics&&!(next.figures??[]).some(figure=>figure.page===page.number));
+    if((next.figures?.length??0)+missing.length>12)throw new CardError('large');
+    for(const page of missing){
+      next=withEntry(next,{kind:'figures',entry:{id:fresh(next),page:page.number,crop:[0,0,1,1],caption:caption(page.number),file_sha256:doc.source.file_sha256,note}}) as typeof next;
+    }
+    for(const page of doc.source.pages.filter(page=>page.graphics)){
+      if(!next.pages.some(entry=>entry.page===page.number&&['graphics_schematic','graphics_photo','graphics_decorative','not_instructions'].includes(entry.decision)))
+        next=withEntry(next,{kind:'pages',entry:{id:fresh(next),page:page.number,decision:'graphics_schematic',note}}) as typeof next;
+    }
+  }
+  for(const page of doc.source.pages.filter(page=>page.status==='uncertain')){
+    if(!next.pages.some(entry=>entry.page===page.number&&['order_reviewed','not_instructions'].includes(entry.decision)))
+      next=withEntry(next,{kind:'pages',entry:{id:fresh(next),page:page.number,decision:'order_reviewed',note}}) as typeof next;
+  }
+  return {review:next,node:first};
 }

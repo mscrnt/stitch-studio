@@ -1,8 +1,8 @@
 # Release readiness
 
 **Current finish list:** [Getting 0.1.0 ready to try](RELEASE_CHECKLIST.md).
-Finish the usable import journey and its optional help, settle the screen flows,
-then do the full English pass and build the final candidate. The candidate and
+The joined import journey and optional help are implemented locally. Finish
+checking the screen flows, then do the full English pass and build the final candidate. The candidate and
 test counts below are historical; they are not proof of current production
 readiness. Import perfection is not the release gate, and disconnected import
 features are not a finished journey.

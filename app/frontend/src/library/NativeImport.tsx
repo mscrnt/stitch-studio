@@ -14,6 +14,9 @@ import { chooseConversion, finishConversion, getConversion, startConversion, sto
 import ChartView from './ChartView.tsx';
 import { acceptsConversion } from './conversionState.ts';
 import ConsentDialog from '../ai-import/ConsentDialog.tsx';
+import SuggestionDialog from '../ai-import/SuggestionDialog.tsx';
+import {receiptKey,storedReceipt,rememberReceipt} from '../ai-import/receipt.ts';
+import ExtractionDialog from './ExtractionDialog.tsx';
 
 export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
   recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
@@ -23,6 +26,13 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const [run, setRun] = useState(initial);
   const [reviewing, setReviewing] = useState(false);
   const [assisting,setAssisting]=useState(false);
+  const [ocrHelp,setOcrHelp]=useState(false),[showSuggestions,setShowSuggestions]=useState(false);
+  const [nextPart,setNextPart]=useState(1),[aiDraft,setAiDraft]=useState<string|null>(null);
+  const helpKey=receiptKey(visit,recipe.id,run.extraction_id);
+  const readHelp=()=>({key:helpKey,...(storedReceipt(helpKey)??{id:null,draft:null})});
+  const [helpReceipt,setHelpReceipt]=useState(readHelp);
+  useEffect(()=>setHelpReceipt(readHelp()),[helpKey]);
+  const attempt=helpReceipt.key===helpKey?helpReceipt.id:null;
   const [craft, setCraft] = useState<Craft | null>(null);
   const [terms, setTerms] = useState<Terms>('unknown');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -70,11 +80,31 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
       else setReviewing(true);
     } catch { if (current.current && isCurrent(visit)) setError(t('nativeImportFailed')); }
   };
+  const working = ['queued','extracting','reading'].includes(run.state);
+  const help=<>
+    {!working&&<details className="iw-details" data-import-help>
+      <summary>{t('importHelpTitle')}</summary><p className="project-hint">{t('importHelpHint')}</p>
+      {branding.features?.ai&&run.extraction_id&&<>
+        {attempt&&<button type="button" className="project-button" data-ai-resume onClick={()=>setShowSuggestions(true)}>{t('importAiResume')}</button>}
+        <button type="button" className="project-button" data-ai-assist onClick={()=>{setNextPart(1);setAiDraft(null);setAssisting(true);}}>{t('importAiStartHelp')}</button>
+        <p className="project-hint">{t('importAiSeparateDraft')}</p>
+      </>}
+      {['pdf','images'].includes(recipe.file_type)&&<button type="button" className="project-button" data-import-ocr onClick={()=>setOcrHelp(true)}>{t('importOcrHelp')}</button>}
+    </details>}
+    {assisting&&run.extraction_id&&<ConsentDialog recipe={recipe.id} extraction={run.extraction_id} craft={run.settings.craft} terms={run.settings.terminology} targetDraft={aiDraft} firstPassage={nextPart} onClose={()=>setAssisting(false)}
+      onStarted={(receipt,draft)=>{if(isCurrent(visit)){rememberReceipt(helpKey,receipt.id,draft??null);setHelpReceipt({key:helpKey,id:receipt.id,draft:draft??null});}}}
+      onApproved={approved=>{void finish(approved.revision.id);}}/>}
+  </>;
+  if(ocrHelp)return <ExtractionDialog recipe={recipe} onClose={()=>setOcrHelp(false)} onOpenProject={onOpenProject}
+    onApproved={approved=>{setOcrHelp(false);void finish(approved.revision.id);}}/>;
+  if(showSuggestions&&attempt)return <SuggestionDialog attempt={attempt} targetDraft={helpReceipt.key===helpKey?helpReceipt.draft:null} onClose={()=>setShowSuggestions(false)}
+    onNext={(next,draft)=>{setNextPart(next);setAiDraft(draft??null);setShowSuggestions(false);setAssisting(true);}}
+    onApproved={approved=>{void finish(approved.revision.id);}}/>;
   if (reviewing && run.draft_id) return <DraftReview id={run.draft_id} recipe={recipe} t={t}
     onBack={() => setReviewing(false)} onClose={() => setReviewing(false)} onOpenProject={onOpenProject}
     onApproved={(approved: Approved) => { void finish(approved.revision.id); }} />;
-  if (run.state === 'approved' && run.approved_revision_id) return <NativeResult recipe={recipe} revisionId={run.approved_revision_id} onOpenProject={onOpenProject} />;
-  const working = ['queued','extracting','reading'].includes(run.state);
+  if (run.state === 'approved' && run.approved_revision_id) return <><NativeResult recipe={recipe} revisionId={run.approved_revision_id} onOpenProject={onOpenProject} />{help}</>;
+
   return <section className="native-reader" data-native-import={run.state}>
     <h2>{t('nativeImportTitle')}</h2>
     <p role="status">{t(working ? 'nativeImportReading' : run.state === 'review' ? 'nativeImportReady'
@@ -90,8 +120,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
       <button type="button" className="project-button" disabled={busy || !craft} onClick={()=>{ if(craft)void act(()=>chooseConversion(recipe.id,operation(`choose:${run.id}:${run.version}:${craft}:${terms}`),run,{craft,terminology:terms,language:'en'})); }}>{t('nativeImportContinue')}</button>
     </fieldset>}
     {run.state === 'review' && <button type="button" className="project-button project-button--main" disabled={busy} data-review-import onClick={()=>void review()}>{t('nativeImportReview')}</button>}
-    {branding.features?.ai&&run.extraction_id&&!working&&<button type="button" className="project-button" data-ai-assist onClick={()=>setAssisting(true)}>{t('importAiReviewRequest')}</button>}
-    {assisting&&run.extraction_id&&<ConsentDialog recipe={recipe.id} extraction={run.extraction_id} targetDraft={run.draft_id} craft={run.settings.craft} terms={run.settings.terminology} onClose={()=>setAssisting(false)} onApproved={approved=>{void finish(approved.revision.id);}}/>}
+    {help}
     {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}
     {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}
     {['queued','extracting','reading','review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>stopConversion(recipe.id,operation(`stop:${run.id}`),run))}>{t('nativeImportStop')}</button>}

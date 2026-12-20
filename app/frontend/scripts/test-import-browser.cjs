@@ -91,11 +91,11 @@ async function before(browser) {
     await wizard.getByRole('button', { name: 'Look at it first', exact: true }).click();
     await page.locator('#iw-title').waitFor();
     const confirmed = page.waitForResponse(response => response.url().includes('/api/import/confirm/') && response.request().method() === 'POST');
-    await wizard.getByRole('button', { name: /Save & next/ }).click();
+    await wizard.getByRole('button', { name: /Save and open/ }).click();
     const answer = await confirmed; assert.equal(answer.status(), 200); facts.recipe = (await answer.json()).recipe_id;
     assert.equal(answer.request().postDataJSON().native_import, true);
-    await wizard.locator('.iw-btn-primary', { hasText: 'Close' }).click();
-    await pattern(page, facts.recipe);
+    await page.locator('.viewer').waitFor();
+    assert.equal(await wizard.count(),0,'a saved single import opens directly');
     await page.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });
     assert.equal(await page.locator('.viewer-content .text-version-panel, .viewer-content .pdf-viewer').count(), 0);
     assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);

@@ -321,6 +321,21 @@ None of this needs an AI connection.
 
 ## Only you can check these
 
+Before the device checks, try the joined import path with AI off. A single
+pattern should **Save and open** directly. In its draft, **Keep the remaining
+wording** should keep the untouched passages as editable steps in one save,
+without replacing your edits. Compare the original, save a version and start a
+project from it. Pictures kept as references must remain available, and using
+the steps must never add counter events.
+
+Then try **Want a hand?** with an available connection. Nothing goes to AI until
+you choose to send the displayed request. Close the help window while it works,
+reload and return through **Your AI suggestions**. Try the suggestions together.
+The working draft must stay editable and retain suggestions already chosen in
+an earlier part. Your other draft and existing projects must remain unchanged.
+OCR is a separate local choice for picture text and needs an installed language;
+it must not silently send those pages to an AI provider.
+
 Before physical checks, try an approved chart in a project started on that version.
 Choose a size, move between cells/rows and repeat turns, and add a bookmark or your
 own working step. Counts and timers should not change. Keep the project offline,

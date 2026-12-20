@@ -1,5 +1,23 @@
 # Help importing a pattern with AI
 
+A single import now saves and opens directly. **Want a hand?** offers optional
+AI suggestions and local OCR; you can carry on without either. AI starts from the
+original in a separate working draft, keeping your current edits safe. Close its
+window while it works and return through **Your AI suggestions**, including after
+a reload. Returning to a job does not send or pay for another request.
+
+You can try the offered suggestions together, then edit them beside the original.
+They are suggestions, not a finished or verified pattern. Larger patterns may
+need another request for more suggestions; each request still shows its scope,
+destination and any estimated spending before sending.
+
+To carry on with passages that were not recognised, choose **Keep the remaining
+wording**, then **Keep these words as steps**. Adjacent passages are kept together
+as editable native steps; stitch counts for them are unchecked. Existing wording
+edits stay in place. Original page pictures can come along as references, without
+claiming that their charts or symbols were interpreted. Save the pattern version
+when you are ready; there is no separate acceptance question for each sentence.
+
 You can import and edit a pattern without AI. In review, choose a passage and
 **Save as a step** to keep its original words as a native step. Name it, split it
 at the cursor or join it with the next step. The original stays beside your edits,

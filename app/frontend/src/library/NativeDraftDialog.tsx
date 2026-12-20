@@ -8,7 +8,7 @@ import NativeFigurePicker from './NativeFigurePicker.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
 import SourceReadingsDialog from './SourceReadingsDialog.tsx';
 import { appliedNativeFields, putNativeFields, type NativeFields, type NativeFieldDrafts } from './nativeFields.ts';
-import { CardError, makeSourceCard, splitSourceCard, joinSourceCards, type CardChange } from './nativeCards.ts';
+import { CardError, makeSourceCard, splitSourceCard, joinSourceCards, keepOriginalWording, type CardChange } from './nativeCards.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import { extractionOcrLanguage, type Extraction } from './extraction.ts';
@@ -28,8 +28,8 @@ type Pattern = { id: string; title: string };
 
 /** Reads a finished source text into a written-pattern draft (stitch-native/1), then lets its person check it against the
  *  source, correct or classify what it could not read, and approve it into a new version of the pattern. Online only. */
-export default function NativeDraftDialog({ recipe, extraction, onBack, onClose, onOpenProject }: {
-  recipe: Pattern; extraction: Extraction; onBack: () => void; onClose: () => void; onOpenProject?: (id: string) => void;
+export default function NativeDraftDialog({ recipe, extraction, onBack, onClose, onOpenProject, onApproved }: {
+  recipe: Pattern; extraction: Extraction; onBack: () => void; onClose: () => void; onOpenProject?: (id: string) => void; onApproved?: (approved: Approved) => void;
 }) {
   const { t, language } = useApp();
   const [items, setItems] = useState<Draft[] | null>(null);
@@ -93,7 +93,7 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
   });
 
   if (open) {
-    return <DraftReview id={open} recipe={recipe} t={t} onClose={onClose} onOpenProject={onOpenProject}
+    return <DraftReview id={open} recipe={recipe} t={t} onClose={onClose} onOpenProject={onOpenProject} onApproved={onApproved}
       onBack={() => { setOpen(null); void refresh().catch(() => undefined); }} />;
   }
 
@@ -174,6 +174,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const [approved, setApproved] = useState<Approved | null>(null);
   const [starting, setStarting] = useState(false);
   const [sourceTools,setSourceTools]=useState(false);
+  const [keepPictures,setKeepPictures]=useState(true);
   const [fieldDrafts,setFieldDrafts]=useState<NativeFieldDrafts>({});
   const [compareView,setCompareView]=useState<'edit'|'source'>('edit');
   const editor=useRef<HTMLDivElement>(null);
@@ -223,7 +224,6 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const fieldKey=selected.node??`page:${selected.page??''}`;
   const pendingNodes=new Set(Object.keys(fieldDrafts).filter(key=>!key.startsWith('page:')).map(key=>index.get(key)?.top.id??key));
   const pages = doc?.source.pages ?? [];
-  const everyPageSeen = pages.every(item => seen.has(item.number));
   const goPage = (to: number) => { setPage(to); setSeen(known => new Set(known).add(to)); };
 
   const choose = (target: Selected, focusEditor=true) => {
@@ -335,12 +335,12 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const isOpen = draft.status === 'open';
   const approvable = isOpen && !dirty && doc.summary.approvable && answer.version === draft.version;
   const why = !isOpen ? t(`nativeStatus_${draft.status}`) : dirty ? t('nativeWhySave') : !doc.summary.approvable ? t('nativeWhyBlocking')
-    : !everyPageSeen ? t('nativeWhyPages') : '';
+    : '';
 
   if (previewing && approvable) {
     return (
       <FormDialog title={t('nativeApproveTitle')} action={t('nativeApprove')} t={t} wide busy={busy} error={error} onClose={onClose}
-        disabled={!everyPageSeen} why={why} onSubmit={() => void approve()}
+        onSubmit={() => void approve()}
         footer={<button type="button" className="project-button" onClick={() => setPreviewing(false)} disabled={busy}>{t('back')}</button>}>
         <p>{fill(t('nativeApproveWhat'), { version: answer.version, source: draft.revision_number, file: draft.filename })}</p>
         <ul className="native-facts">
@@ -403,6 +403,16 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       )}
       <section aria-labelledby="native-problems">
         <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
+        {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<details className="iw-details" data-native-keep-original>
+          <summary>{t('nativeKeepOriginal')}</summary>
+          <p className="project-hint">{t('nativeKeepOriginalHint')}</p>
+          {draft.kind==='pdf'&&doc.source.pages.some(page=>page.graphics)&&<label className="project-check">
+            <input type="checkbox" checked={keepPictures} onChange={event=>setKeepPictures(event.target.checked)}/>{t('nativeKeepPictures')}
+          </label>}
+          <button type="button" className="project-button" disabled={dirty||busy}
+            onClick={()=>void reshape(()=>keepOriginalWording(doc,review,t('nativeKeepOriginalNote'),draft.kind==='pdf'&&keepPictures,n=>fill(t('readerSourcePage'),{n}))) }>{t('nativeMakeRemainingSteps')}</button>
+          {dirty&&<p className="project-hint">{t('nativeWhyApply')}</p>}
+        </details>}
         {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p>
           : blocking.length>5 ? <>
             {nextCheck&&<button type="button" className="project-button" data-native-review-next

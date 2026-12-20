@@ -6,7 +6,8 @@ import { sliceCodePoints } from './sourceText.ts';
 import { acceptsConversion } from './conversionState.ts';
 import { withSourceReadings } from './sourceReadings.ts';
 import { appliedNativeFields, putNativeFields } from './nativeFields.ts';
-import { makeSourceCard, splitSourceCard, joinSourceCards, CardError } from './nativeCards.ts';
+import { makeSourceCard, splitSourceCard, joinSourceCards, keepOriginalWording, CardError } from './nativeCards.ts';
+import {receiptKey,readReceipt,readReceiptDraft,saveReceipt} from '../ai-import/receipt.ts';
 
 const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
@@ -46,6 +47,60 @@ test('boundary edits do not rebase over a newer review or resurrect removed card
   const newer=structuredClone(base);newer.classifications[0].note='Another window checked this whole seam.';
   const result=rebase(newer,base,split);
   assert.deepEqual(result.review,newer);assert(result.dropped>0);
+});
+
+test('keeping remaining wording groups adjacent passages and preserves edits, facts and picture choices',async()=>{
+  const doc=cardDocument();doc.review.profile='community-en/12';
+  const region=doc.source.regions[0],cut=Array.from(region.text.split('Join')[0]).length;
+  doc.source.kind='pdf';
+  doc.source.regions.push({id:'p1r2',page:1,kind:'body',text:'Yarn: 2 balls.',length:14,sha256:''},
+    {id:'p1r3',page:1,kind:'body',text:'Row 1: k4.\nRow 2: rep row 1.',length:27,sha256:''},
+    {id:'p2r1',page:2,kind:'body',text:'Fold this edge.',length:15,sha256:''});
+  doc.source.pages=[{number:1,status:'ordered',graphics:false,regions:['p1r1','p1r2']},
+    {number:2,status:'uncertain',graphics:true,regions:['p2r1']}];
+  doc.sections[0].items=[
+    {id:'prose:p1r1:0',type:'prose',text:region.text.split('\n')[0],status:'unresolved',source:[[0,cut-1]]},
+    {id:'prose:p1r1:'+cut,type:'prose',text:'Join the side edges.',status:'unresolved',source:[[cut,region.length]]},
+    {id:'meta:p1r2:0',type:'meta',field:'yarn',text:'Yarn: 2 balls.',source:[[0,14]]},
+    {id:'row:p1r3:0',type:'row',text:'Row 1: k4.',source:[[0,10]]},
+    {id:'ref:p1r3:11',type:'ref',text:'Row 2: rep row 1.',source:[[11,27]]},
+    {id:'prose:p2r1:0',type:'prose',text:'Fold this edge.',status:'unresolved',source:[[0,15]]}];
+  doc.diagnostics=doc.sections[0].items.filter(n=>n.type==='prose').map((node,i)=>({id:'d'+i,code:'unresolved_text',severity:'blocking',node:node.id}));
+  doc.diagnostics.push({...doc.diagnostics[0],id:'duplicate-reason'});
+  doc.diagnostics.push({id:'numbered-work',code:'count_mismatch',severity:'blocking',node:'row:p1r3:0'});
+  const review=structuredClone(doc.review);
+  review.corrections=[{id:'mine',target:'p2r1:0',target_sha256:'x',text:'My final seam.',reason:'Checked beside the source.'}];
+  review.figures=[{id:'kept',page:1,crop:[.1,.2,.8,.9],caption:'My cropped drawing',file_sha256:doc.source.file_sha256,note:'My note'}];
+  const before=structuredClone({doc,review});
+  const kept=await keepOriginalWording(doc,review,'Kept in original order.',true,n=>'Page '+n);
+  assert.equal(kept.review.profile,'source-cards/1');
+  assert.equal(kept.review.classifications.length,2,'adjacent passages become steps without leaving a dangling row reference');
+  assert.equal(kept.review.classifications[1].target_sha256,await sha256(doc.source.regions.find(r=>r.id==='p1r3').text));
+  assert.equal(kept.review.classifications[0].target_sha256,await sha256(region.text));
+  assert.deepEqual(kept.review.classifications[0].span,[0,region.length]);assert.equal(kept.review.classifications[0].as,'work');
+  assert.deepEqual(kept.review.corrections,review.corrections,'saved/pending wording is never replaced');
+  assert.deepEqual(kept.review.figures[0],review.figures[0]);
+  assert.equal(kept.review.figures[1].caption,'Page 2');assert.deepEqual(kept.review.figures[1].crop,[0,0,1,1]);
+  assert.deepEqual(kept.review.pages.map(p=>p.decision),['graphics_schematic','order_reviewed']);
+  const wordsOnly=await keepOriginalWording(doc,review,'Keep wording.',false);
+  assert.deepEqual(wordsOnly.review.figures,review.figures);
+  assert(!wordsOnly.review.pages.some(p=>p.decision==='graphics_schematic'),'pictures are an explicit choice');
+  assert.deepEqual({doc,review},before);
+});
+
+test('a background-help receipt is separate for every person, library and source and blocked storage does not stop imports',()=>{
+  const rows=new Map(),store={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k)};
+  const visit={user:'ana',library:'home',person:1},key=receiptKey(visit,'pattern','source');
+  saveReceipt(store,key,'attempt-one',1000,'working-copy');assert.equal(readReceipt(store,key,1001),'attempt-one');
+  assert.equal(readReceiptDraft(store,key,1001),'working-copy','returning to another batch keeps its editable working copy');
+  assert.equal(readReceipt(store,receiptKey({...visit,user:'ben'},'pattern','source'),1001),null);
+  assert.equal(readReceipt(store,receiptKey({...visit,library:'restored'},'pattern','source'),1001),null);
+  assert.equal(readReceipt(store,receiptKey(visit,'pattern','new-source'),1001),null);
+  assert.equal(receiptKey({...visit,user:null},'pattern','source'),null);
+  saveReceipt(store,'another','attempt-two',1000);assert.equal(readReceipt(store,key,8*24*60*60*1000),null);
+  assert.equal(rows.has(key),false);assert.equal(rows.has('another'),true);
+  const blocked={getItem(){throw Error('blocked')},setItem(){throw Error('full')},removeItem(){throw Error('blocked')}};
+  assert.equal(readReceipt(blocked,key),null);assert.doesNotThrow(()=>saveReceipt(blocked,key,'attempt'));
 });
 
 test('unfinished edits survive switching steps and applying one field keeps other and newer typing',()=>{

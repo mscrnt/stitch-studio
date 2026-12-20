@@ -3,6 +3,7 @@ import copy
 import hashlib
 import io
 import json
+import random
 import tempfile
 import time
 import unittest
@@ -73,7 +74,10 @@ class Figures(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'invented.pdf'
             pdf=canvas.Canvas(str(path),pagesize=(240,160))
-            pdf.drawImage(ImageReader(io.BytesIO(image_bytes())),60,40,width=120,height=80);pdf.save()
+            pdf.drawImage(ImageReader(io.BytesIO(image_bytes())),60,40,width=120,height=80)
+            pdf.showPage();pdf.setPageSize((600,900))
+            photo=Image.frombytes('RGB',(1200,1800),random.Random(7).randbytes(1200*1800*3))
+            pdf.drawImage(ImageReader(photo),0,0,width=600,height=900);pdf.save()
             data=path.read_bytes();sha=hashlib.sha256(data).hexdigest()
             source={'path':str(path),'sha256':sha,'size':len(data),'media_type':'application/pdf'}
             entry={'id':'diagram','page':1,'crop':[.25,.25,.75,.75],'caption':'Invented assembly', 'file_sha256':sha,'note':'Checked.'}
@@ -82,6 +86,13 @@ class Figures(unittest.TestCase):
             with Image.open(io.BytesIO(figures.checked_png(first['image']))) as image:
                 self.assertGreater(image.width,image.height)
                 self.assertLess(image.getpixel((image.width//2,image.height//2))[1],100)
+            full={**entry,'id':'whole-page','page':2,'crop':[0,0,1,1]}
+            page=figures.render(source,[full],[],lambda:False,time.monotonic()+20)['whole-page']
+            self.assertEqual(page['crop'],[0,0,1,1])
+            self.assertLessEqual(page['image']['size'],figures.MOST_PNG)
+            self.assertLessEqual(max(page['image']['width'],page['image']['height']),figures.MOST_SIDE)
+            self.assertAlmostEqual(page['image']['width']/page['image']['height'],2/3,places=2)
+            figures.checked_png(page['image'])
             path.unlink()
             changed={**entry,'caption':'A different public caption','note':'A different private note'}
             reused=figures.render(source,[changed],list(made.values()),lambda:False,time.monotonic()+1)

@@ -97,10 +97,13 @@ async function startImport(page) {
 /** Saves the item that is shown, whatever its place in the queue. */
 async function save(page, name) {
   await page.waitForFunction(value => document.querySelector('#iw-title')?.value === value, name);
-  await button(wizard(page), /Save & next/).click();
+  await button(wizard(page), /Save (?:& next|and open)/).click();
   await page.waitForFunction(value => document.querySelector('#iw-title')?.value !== value, name);
 }
-const finish = page => wizard(page).locator('.iw-btn-primary', { hasText: 'Close' }).click();
+const finish = async page => {
+  await page.waitForFunction(()=>!document.querySelector('.iw-modal')||document.querySelector('.iw-modal .iw-centered .iw-btn-primary'));
+  if(await wizard(page).count())await wizard(page).locator('.iw-btn-primary',{hasText:'Close'}).click();
+};
 
 async function openExport(page, mobile) {
   if (mobile) { await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' }))); await page.locator('.mobile-panel--open .mobile-action-row', { hasText: 'Export' }).click(); }
@@ -217,7 +220,7 @@ async function before(browser) {
     await shot(page, 'desktop-04-paste');
     await button(wizard(page), 'Look at it first').click();
     await title(page).waitFor();
-    await button(wizard(page), /Save & next/).click();
+    await button(wizard(page), /Save (?:& next|and open)/).click();
     const question = page.locator('.iw-dup-warning');
     await question.locator('[data-duplicate=content_duplicates]', { hasText: 'Tiny whale' }).waitFor();
     await shot(page, 'desktop-05-duplicate');

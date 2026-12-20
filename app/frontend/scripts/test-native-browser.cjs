@@ -440,7 +440,7 @@ async function before(browser) {
 async function longReview(browser){
   await step('a long review keeps its editor reachable and every unresolved check available',async()=>{
     const page=await open(browser,ana,'phone');
-    const text=Array.from({length:12},(_,i)=>`Fold fabric panel ${i+1} to the marked edge.`).join('\n\n');
+    const text=Array.from({length:12},(_,i)=>`Fold fabric panel ${i+1} to the marked edge.`+(i===0?'\n\nRow 1: make a tassel.\nRow 2: rep row 1.':'')).join('\n\n');
     const staged=await api(page,'POST','/api/import/text',{title:'Long review',format:'plain',text});
     const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Long review',native_import:true})).recipe_id;
     await pattern(page,await myId(page),recipe);
@@ -475,6 +475,16 @@ async function longReview(browser){
     assert.equal((await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`)).document_sha256,original.document_sha256);
     await box.getByRole('button',{name:'Undo these changes',exact:true}).click();
     await measured(page,'long review at 390 pixels');await shot(page,'long-review-390');
+    await box.locator('[data-native-keep-original] > summary').click();
+    await box.getByRole('button',{name:'Keep these words as steps',exact:true}).click();
+    const kept=await poll(async()=>{const value=await api(page,'GET','/api/native-drafts/'+run.draft_id+'/document');return value.document.summary.approvable&&value},'the whole remaining wording becomes editable');
+    assert.deepEqual(kept.document.source,original.document.source);
+    assert.equal(kept.draft.status,'open','keeping words never saves a final pattern automatically');
+    assert.equal(kept.document.review.classifications.length,13);
+    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(page).click();
+    await page.locator('[data-native-result] [data-native-reader]').waitFor();
+    assert.equal((await api(page,'GET','/api/recipes/'+recipe+'/native-import')).run.state,'approved');
+    assert.match(await page.locator('[data-native-result] .native-step').innerText(),/Fold fabric panel 1/);
     await page.context().close();
   });
 }

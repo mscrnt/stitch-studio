@@ -7,6 +7,7 @@ import { fill, formatDate, type Translate } from '../projects/text.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain, fileSize } from './api.ts';
 import NativeDraftDialog from './NativeDraftDialog.tsx';
+import type {Approved} from './native.ts';
 import {
   cancelExtraction, deleteExtraction, extractionOcrLanguage, FINISHED, listExtractions, loadPages, loadSources, OPEN, ordered, pagePicture, PAGES_AT_ONCE,
   saveExtraction, saveVersion, startExtraction, type Extraction, type PageSlice, type SourcePage, type Sources,
@@ -20,8 +21,8 @@ type Choice = { revision: string; asset: string };
 
 /** Reads the text of one saved version of an owned pattern, without AI, and shows it beside the original pages. Online only:
  *  nothing of it is kept in this browser unless the person downloads it. */
-export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
-  recipe: { id: string; title: string }; onClose: () => void; onOpenProject?: (id: string) => void;
+export default function ExtractionDialog({ recipe, onClose, onOpenProject, onApproved }: {
+  recipe: { id: string; title: string }; onClose: () => void; onOpenProject?: (id: string) => void; onApproved?: (approved: Approved) => void;
 }) {
   const { t, language } = useApp();
   const [sources, setSources] = useState<Sources | null>(null);
@@ -91,7 +92,7 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
   const saveNow = () => act('version', async () => { await saveVersion(recipe.id); setChoice(null); });
 
   if (drafting) {
-    return <NativeDraftDialog recipe={recipe} extraction={drafting} onClose={onClose} onOpenProject={onOpenProject}
+    return <NativeDraftDialog recipe={recipe} extraction={drafting} onClose={onClose} onOpenProject={onOpenProject} onApproved={onApproved}
       onBack={() => setDrafting(null)} />;
   }
 
