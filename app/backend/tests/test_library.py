@@ -21,6 +21,7 @@ class WebpageStructure(unittest.TestCase):
           <p><strong>Row 2 Forward Pass:</strong> Insert the hook through the next bar and pull up a loop.</p>
           <p><strong>Row 2 Return Pass:</strong> YO and draw through two loops until one remains.</p>
           <h2>Finishing</h2><p>Weave in all ends.</p>
+          <h3>Bind Off</h3><p>Fasten off, then weave in the yarn tail.</p>
           <h2>Why does it curl?</h2><p>This is background for the practice piece.</p></article>'''
         page=webpage.read(html,'https://patterns.test/tutorial')
         self.assertEqual(page['outcome'],'text')
@@ -31,6 +32,7 @@ class WebpageStructure(unittest.TestCase):
         self.assertNotIn('# Yarn over',content)
         self.assertIn('Row 1: Pick up a loop',content)
         self.assertIn('### Row 2 Forward Pass:\n\nInsert',content)
+        self.assertIn('### Bind Off\n\nFasten off',content)
         forward=next(s for s in page['sections'] if s['title']=='Forward pass')
         chosen=content[forward['start']:forward['end']]
         self.assertTrue(chosen.startswith('## Forward pass\n'))

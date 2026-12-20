@@ -1,5 +1,12 @@
 # Changelog
 
+Website imports now keep short phase headings such as a bind-off heading for
+review. Glossary bullets and explanatory supplies notes stay separate from
+working steps. Known instructions still keep their stitch checks, even when
+the source puts them in a list or heading. Existing saved versions stay as they
+were; optional AI help can suggest these source roles for you to check.
+
+
 Native patterns can now keep a cropped schematic beside the working steps.
 Choose the part of the source page you need, give it a caption, and check that
 it is a supporting diagram rather than a stitch chart. Its exact image stays

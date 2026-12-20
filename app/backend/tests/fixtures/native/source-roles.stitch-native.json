@@ -1,0 +1,592 @@
+{
+  "accounting": [
+    {
+      "disposition": "represented",
+      "end": 23,
+      "node": "section:p1r1:0",
+      "region": "p1r1",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 8,
+      "node": "prose:p1r3:0",
+      "region": "p1r3",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 12,
+      "node": "prose:p1r5:0",
+      "region": "p1r5",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 11,
+      "node": "section:p1r7:0",
+      "region": "p1r7",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 35,
+      "node": "meta:p1r9:0",
+      "region": "p1r9",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 60,
+      "node": "prose:p1r11:0",
+      "region": "p1r11",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 15,
+      "node": "setup:p1r13:0",
+      "region": "p1r13",
+      "start": 0
+    },
+    {
+      "disposition": "excluded",
+      "end": 16,
+      "reason": "punctuation",
+      "region": "p1r13",
+      "start": 15
+    },
+    {
+      "disposition": "represented",
+      "end": 9,
+      "node": "row:p1r15:0",
+      "region": "p1r15",
+      "start": 0
+    },
+    {
+      "disposition": "excluded",
+      "end": 10,
+      "reason": "whitespace",
+      "region": "p1r15",
+      "start": 9
+    },
+    {
+      "disposition": "represented",
+      "end": 12,
+      "node": "op:p1r15:10",
+      "region": "p1r15",
+      "start": 10
+    },
+    {
+      "disposition": "excluded",
+      "end": 13,
+      "reason": "whitespace",
+      "region": "p1r15",
+      "start": 12
+    },
+    {
+      "disposition": "represented",
+      "end": 21,
+      "node": "row:p1r15:0",
+      "region": "p1r15",
+      "start": 13
+    },
+    {
+      "disposition": "represented",
+      "end": 12,
+      "node": "section:p1r17:0",
+      "region": "p1r17",
+      "start": 0
+    },
+    {
+      "disposition": "represented",
+      "end": 15,
+      "node": "prose:p1r19:0",
+      "region": "p1r19",
+      "start": 0
+    }
+  ],
+  "conventions": {
+    "counts": "consumed and produced stitches per size; unknown is null, never zero",
+    "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+    "offsets": "unicode_code_points",
+    "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+    "region_order": "the proposed reading order of the source manifest",
+    "scope": "only the selected source file; other files of the pattern are not converted",
+    "span": "[start, end) within the text of one source region; never before a combining mark",
+    "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so"
+  },
+  "diagnostics": [
+    {
+      "code": "reference_not_interpreted",
+      "id": "d1",
+      "node": "prose:p1r3:0",
+      "severity": "advisory"
+    },
+    {
+      "code": "reference_not_interpreted",
+      "id": "d2",
+      "node": "prose:p1r5:0",
+      "severity": "advisory"
+    },
+    {
+      "code": "reference_not_interpreted",
+      "id": "d3",
+      "node": "prose:p1r11:0",
+      "severity": "advisory"
+    },
+    {
+      "code": "work_as_written",
+      "id": "d4",
+      "node": "prose:p1r19:0",
+      "severity": "advisory"
+    }
+  ],
+  "figures": [],
+  "review": {
+    "classifications": [
+      {
+        "as": "reference",
+        "id": "role-0",
+        "note": "Checked this role against the source.",
+        "reason": null,
+        "target": "prose:p1r3:0",
+        "target_sha256": "1c176d52c9d520f8d194100136740407a172973230ae92d448faaa0828a3a7a1"
+      },
+      {
+        "as": "reference",
+        "id": "role-1",
+        "note": "Checked this role against the source.",
+        "reason": null,
+        "target": "prose:p1r5:0",
+        "target_sha256": "3cf4d900d0ea3470dc6752fa02631e3f531dd6bebb5ef2463c4bd62de2f3b5e0"
+      },
+      {
+        "as": "reference",
+        "id": "role-2",
+        "note": "Checked this role against the source.",
+        "reason": null,
+        "target": "prose:p1r11:0",
+        "target_sha256": "dfac4476d6101dd3903ec30d3c78c818881c940ded63464acd942464eed83246"
+      },
+      {
+        "as": "heading",
+        "id": "role-3",
+        "note": "Checked this role against the source.",
+        "reason": null,
+        "target": "prose:p1r17:0",
+        "target_sha256": "a498d1e9a000af07df9d33ebcae5d51a21bc9a7d47c3146432ff286e59073177"
+      },
+      {
+        "as": "work",
+        "id": "role-4",
+        "note": "Checked this role against the source.",
+        "reason": null,
+        "target": "prose:p1r19:0",
+        "target_sha256": "9c3645be729b1ce965d82a3fc45c0a7611aa409ea96ed5e1239048845c60a6d8"
+      }
+    ],
+    "corrections": [],
+    "figures": [],
+    "pages": [],
+    "profile": "community-en/11",
+    "settings": {
+      "craft": "knitting",
+      "language": "en",
+      "terminology": "unknown"
+    }
+  },
+  "schema": "stitch-native",
+  "sections": [
+    {
+      "id": "section:p1r1:0",
+      "items": [
+        {
+          "class": "other",
+          "decision": "role-0",
+          "id": "prose:p1r3:0",
+          "source": [
+            [
+              0,
+              8
+            ]
+          ],
+          "status": "reviewed",
+          "text": "• K Knit",
+          "type": "reference"
+        },
+        {
+          "class": "other",
+          "decision": "role-1",
+          "id": "prose:p1r5:0",
+          "source": [
+            [
+              0,
+              12
+            ]
+          ],
+          "status": "reviewed",
+          "text": "• Rep Repeat",
+          "type": "reference"
+        }
+      ],
+      "source": [
+        [
+          0,
+          23
+        ]
+      ],
+      "title": "Stitch Abbreviations"
+    },
+    {
+      "id": "section:p1r7:0",
+      "items": [
+        {
+          "field": "yarn",
+          "id": "meta:p1r9:0",
+          "per_size": null,
+          "source": [
+            [
+              0,
+              35
+            ]
+          ],
+          "text": "• Yarn: smooth wool for practising.",
+          "type": "meta"
+        },
+        {
+          "class": "other",
+          "decision": "role-2",
+          "id": "prose:p1r11:0",
+          "source": [
+            [
+              0,
+              60
+            ]
+          ],
+          "status": "reviewed",
+          "text": "Using a larger hook is intentional. It helps reduce curling.",
+          "type": "reference"
+        },
+        {
+          "clauses": [],
+          "computed": [
+            4
+          ],
+          "count": {
+            "n": 4
+          },
+          "id": "setup:p1r13:0",
+          "method": "cast_on",
+          "source": [
+            [
+              0,
+              15
+            ]
+          ],
+          "stated": null,
+          "type": "setup"
+        },
+        {
+          "clauses": [
+            {
+              "id": "op:p1r15:10",
+              "n": {
+                "n": 4
+              },
+              "name": "k",
+              "source": [
+                [
+                  10,
+                  12
+                ]
+              ],
+              "stitch": "k",
+              "type": "op"
+            }
+          ],
+          "computed": [
+            4
+          ],
+          "from": 1,
+          "id": "row:p1r15:0",
+          "side": null,
+          "source": [
+            [
+              0,
+              9
+            ],
+            [
+              13,
+              21
+            ]
+          ],
+          "stated": {
+            "n": 4
+          },
+          "to": 1,
+          "type": "row",
+          "unit": "row"
+        }
+      ],
+      "source": [
+        [
+          0,
+          11
+        ]
+      ],
+      "title": "Supplies"
+    },
+    {
+      "id": "section:p1r17:0",
+      "items": [
+        {
+          "class": "other",
+          "decision": "role-4",
+          "id": "prose:p1r19:0",
+          "source": [
+            [
+              0,
+              15
+            ]
+          ],
+          "status": "reviewed",
+          "text": "Bind off 4 sts.",
+          "type": "work"
+        }
+      ],
+      "source": [
+        [
+          0,
+          12
+        ]
+      ],
+      "title": "Bind Off"
+    }
+  ],
+  "settings": {
+    "craft": "knitting",
+    "language": "en",
+    "terminology": "unknown",
+    "terminology_declared": [],
+    "terminology_from": "none"
+  },
+  "sizes": {
+    "declared": false,
+    "item": null,
+    "labels": [
+      {
+        "id": "s1",
+        "label": null
+      }
+    ]
+  },
+  "source": {
+    "extractor_version": "1.0",
+    "file_sha256": "b23ad247d49040e2a458a561aa3bfb38ea29c9c11a04f3fa9142267206c4b113",
+    "file_size": 239,
+    "kind": "text",
+    "manifest_sha256": "92f71bf821d201ba6d5f99c35863d975269176f7c2bce99b709d7f4da19b5839",
+    "media_type": "text/markdown",
+    "other_files": [],
+    "pages": [
+      {
+        "graphics": false,
+        "number": 1,
+        "regions": [
+          "p1r1",
+          "p1r2",
+          "p1r3",
+          "p1r4",
+          "p1r5",
+          "p1r6",
+          "p1r7",
+          "p1r8",
+          "p1r9",
+          "p1r10",
+          "p1r11",
+          "p1r12",
+          "p1r13",
+          "p1r14",
+          "p1r15",
+          "p1r16",
+          "p1r17",
+          "p1r18",
+          "p1r19"
+        ],
+        "status": "ordered"
+      }
+    ],
+    "provenance": {
+      "origin": "upload"
+    },
+    "regions": [
+      {
+        "id": "p1r1",
+        "kind": "heading",
+        "length": 23,
+        "page": 1,
+        "sha256": "de6cd61aa4fe9045055b653ee451e29f22284e40b52d4f9bc20eb6b58504feb0",
+        "text": "## Stitch Abbreviations"
+      },
+      {
+        "id": "p1r2",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r3",
+        "kind": "body",
+        "length": 8,
+        "page": 1,
+        "sha256": "1c176d52c9d520f8d194100136740407a172973230ae92d448faaa0828a3a7a1",
+        "text": "• K Knit"
+      },
+      {
+        "id": "p1r4",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r5",
+        "kind": "body",
+        "length": 12,
+        "page": 1,
+        "sha256": "3cf4d900d0ea3470dc6752fa02631e3f531dd6bebb5ef2463c4bd62de2f3b5e0",
+        "text": "• Rep Repeat"
+      },
+      {
+        "id": "p1r6",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r7",
+        "kind": "heading",
+        "length": 11,
+        "page": 1,
+        "sha256": "4437ac3bf2659a91019d7c73de2d5f2be05fb9230c7990aff0d55992f19ecf66",
+        "text": "## Supplies"
+      },
+      {
+        "id": "p1r8",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r9",
+        "kind": "body",
+        "length": 35,
+        "page": 1,
+        "sha256": "167163c71cf25af2a43ea196ccbb0ab68340754695eaab427402aeb07ac875bc",
+        "text": "• Yarn: smooth wool for practising."
+      },
+      {
+        "id": "p1r10",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r11",
+        "kind": "body",
+        "length": 60,
+        "page": 1,
+        "sha256": "dfac4476d6101dd3903ec30d3c78c818881c940ded63464acd942464eed83246",
+        "text": "Using a larger hook is intentional. It helps reduce curling."
+      },
+      {
+        "id": "p1r12",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r13",
+        "kind": "body",
+        "length": 16,
+        "page": 1,
+        "sha256": "387b21a91856cd684532b63cebe4b8b2f466762dd8bd08353278d5bbebd04923",
+        "text": "• Cast on 4 sts."
+      },
+      {
+        "id": "p1r14",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r15",
+        "kind": "heading",
+        "length": 21,
+        "page": 1,
+        "sha256": "461b4dc1e0bbdaa0f4951c71471879a2f349ab96baba332f010fa0fd25ea62f7",
+        "text": "## Row 1: k4 (4 sts)."
+      },
+      {
+        "id": "p1r16",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r17",
+        "kind": "heading",
+        "length": 12,
+        "page": 1,
+        "sha256": "a498d1e9a000af07df9d33ebcae5d51a21bc9a7d47c3146432ff286e59073177",
+        "text": "### Bind Off"
+      },
+      {
+        "id": "p1r18",
+        "kind": "blank",
+        "length": 0,
+        "page": 1,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      {
+        "id": "p1r19",
+        "kind": "body",
+        "length": 15,
+        "page": 1,
+        "sha256": "9c3645be729b1ce965d82a3fc45c0a7611aa409ea96ed5e1239048845c60a6d8",
+        "text": "Bind off 4 sts."
+      }
+    ],
+    "scope": "selected_file",
+    "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1"
+  },
+  "summary": {
+    "advisory": 4,
+    "approvable": true,
+    "blocking": 0,
+    "characters": {
+      "excluded": 3,
+      "represented": 210,
+      "total": 213,
+      "unresolved": 0
+    }
+  },
+  "version": 2
+}

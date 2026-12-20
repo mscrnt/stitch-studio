@@ -134,7 +134,7 @@ class Transfer(sharing_scenarios.Sharing):
         self.assertEqual(hashlib.sha256(own.content).hexdigest(), approved_sha)
         # Unlike text-only transfers, this runs the child projection over retained
         # pixels, then creates a recipient revision without the private figure note.
-        illustrated, _source, _extraction, draft = self.figure_draft()
+        illustrated, _source, _extraction, draft = self.figure_draft(profile='community-en/11')
         native = self.document(draft['id'])['document']
         version = self.ok(self.approve(draft))['revision']['id']
         preview, offered = self.native_offer(illustrated, version, rights={'copy': True})

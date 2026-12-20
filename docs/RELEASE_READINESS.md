@@ -43,6 +43,15 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Native profile 11 and plan/library 6 (JSON proposal 5) distinguish list/glossary
+roles and explicit marked phase headings while preserving known row arithmetic.
+A new local Qwen4 trial of the selected BHooked tutorial produced six exact
+working passages with forward/return and bind-off phases, separate supplies and
+glossary, and no unread text. This remains an unapproved private trial. Tunisian
+counts are explicitly unchecked; the source pictures were not fetched and no
+physical-making or general common-pattern acceptance follows from this result.
+
+
 Native profile 10 keeps source-bound cropped PDF schematics beside native work.
 The exact PNGs, captions, source hashes and displayed-page crop coordinates are
 inside the approved document and portable copy; private review notes are not

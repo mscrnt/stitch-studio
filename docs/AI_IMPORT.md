@@ -27,6 +27,14 @@ The paragraph below stays in the work; a label is never accepted silently.
 AI help can suggest this choice too. Keep commands and diagram labels in their
 proper roles rather than using a heading to remove a warning.
 
+New website imports also retain short marked phase labels that name an action,
+such as a bind-off heading. Check whether the label starts a phase or is itself
+something to do. Choose its role deliberately; a heading tag alone does not
+make an instruction disappear. Numbered rows and known setup instructions keep
+their arithmetic. Bulleted glossary definitions can stay in Pattern notes, and
+explanations about supplies need not become extra working steps.
+
+
 For a garment outline or assembly sketch in a PDF, choose **Add a diagram** in
 native review. Drag around the useful area or adjust its percentage boundaries,
 add a caption and your private review note, and confirm that it is a supporting

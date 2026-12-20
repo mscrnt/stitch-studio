@@ -2139,3 +2139,32 @@ This enables useful original schematics alongside native instructions. It does
 not establish that every figure is included, interpret diagram symbols, or
 prove whole-pattern conversion or physical making. Website images are not
 fetched automatically. Supported stitch charts use their existing review path.
+
+
+## ADR-056 — Source-aware glossary lists and reviewed phase headings
+
+Profile community-en/11 extends 10 without reinterpreting earlier approved bytes.
+Known list/marked instructions keep the original source spans, quantities and
+arithmetic; formatting prefixes belong to their labels rather than becoming
+unread clauses. Asterisks are never stripped as list punctuation. Glossary pairs
+in a source glossary can have bullets or ordinal list markers. Explanatory
+supplies prose is distinct from imperative continuations, including a command
+after a comma or semicolon. References remain outside working navigation.
+
+Web preparation retains short ambiguous HTML phase labels as marked source text.
+The current parser requires an explicit, exact-hash heading decision for an
+ambiguous marked action label. Known rows/setups still win over the marker;
+forward/return pass labels keep their existing section meaning. A chosen section
+title omits the marker while source/accounting retain every character. No heading
+tag alone establishes that a command is non-working.
+
+Plan/library6 and JSON5 use these actual role capabilities, with the existing
+structured instruction builders delegated only for syntax-equivalent operations.
+Earlier plan/library1–5 and JSON1–4 stay unchanged. Capability narrowing, exact
+source roles, numeric fidelity, preserved prior edits and explicit approval gates
+remain. No new database, offline-store version or dependency is required; the
+existing native/2 and transfer/2 shapes carry profile11 and retained figures.
+
+This addresses observed glossary/explanatory/phase errors in the owner-requested
+Tunisian tutorial. A draft with zero unread text still needs semantic review;
+unsupported Tunisian counts remain unknown and no physical-making claim follows.

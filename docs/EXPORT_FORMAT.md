@@ -376,6 +376,28 @@ contains the images; original files and generated text-only exports are not
 rewritten to add diagrams. Earlier profiles cannot accept figure fields.
 Profile 10 is selected for new drafts; retained drafts keep their own profile.
 
+Profile `community-en/11` uses the same native/2 and transfer/2 shapes as 10,
+including `figures`. Its list and marked-heading interpretation is frozen
+separately. Leading bullet, dash or numbered-list punctuation can precede a
+known fact/setup/row; source offsets include that punctuation in the label,
+while the known arithmetic remains unchanged. Asterisks are not removed: they
+may begin stitch repeats. Source words are never silently rewritten.
+
+Glossary definitions in their source glossary section can include ordinary list
+markers. They and explanatory supplies prose can be explicitly kept as reference
+notes; imperative continuations and stitch operands remain work. Short marked
+action labels may have `heading_candidate: true` and need the same exact-hash,
+private-note heading classification as profile 9. Their section title omits the
+heading marker, while accounting retains it. Known marked rows and setups remain
+instructions, and existing forward/return pass labels remain sections. A source
+HTML heading is evidence for review, not proof that a command is only a title.
+
+Tool plan/library 6 and JSON proposal 5 offer the actual profile-11 source roles,
+retain conservative capability subsets, preserve numbers and prior review, and
+cannot approve. Older profiles and request builders keep their original rules.
+Private role notes are removed from portable decisions as before. No database or
+IndexedDB change is needed. New imports use 11; retained drafts keep their profile.
+
 The first community profile adds ordinal row/round labels and repeat references,
 known paired US/UK crochet names and conservative size-header recognition. It does
 not infer an ambiguous measurement table or understand every construction phrase.

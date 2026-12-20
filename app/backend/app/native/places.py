@@ -45,7 +45,7 @@ class Document:
         if kind not in (("stitch-native", 1), ("stitch-native-transfer", 1), ("stitch-native", 2), ("stitch-native-transfer", 2)):
             raise Invalid("native_unsupported")
         profile=document.get('review' if kind[0]=='stitch-native' else 'grammar',{}).get('profile')
-        if (kind[1] == 2) != (profile in ('community-en/7', 'community-en/8', 'community-en/9','community-en/10')):
+        if (kind[1] == 2) != (profile in ('community-en/7', 'community-en/8', 'community-en/9','community-en/10','community-en/11')):
             raise Invalid('native_unsupported')
         try:
             self.sha256 = sha256
@@ -54,7 +54,7 @@ class Document:
             entries = document["review" if kind[0] == "stitch-native" else "decisions"]["corrections"]
             corrections = {entry["id"]: entry["text"] for entry in entries}
             self.steps: list[dict] = [item for section in document["sections"] for item in section["items"] if item["type"] in STEPS
-                                     and not (profile in ('community-en/9','community-en/10') and item.get('status')=='excluded')]
+                                     and not (profile in ('community-en/9','community-en/10','community-en/11') and item.get('status')=='excluded')]
             self.at = {item["id"]: index for index, item in enumerate(self.steps)}
             self.words: dict[str, str] = {}
             for item in self.steps:

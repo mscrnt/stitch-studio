@@ -92,7 +92,7 @@ class Native(Household):
             "operation_id": op or new_id(), "version": draft["version"], "document_sha256": draft["document_sha256"], "source_revision_id": draft["revision_id"],
             "manifest_sha256": draft["manifest_sha256"], "source_reviewed": True, **more})
 
-    def figure_draft(self):
+    def figure_draft(self,profile='community-en/10'):
         from test_native_figures import diagram_pdf
         recipe=self.pattern(('assembly.pdf',diagram_pdf(),'application/pdf'),title='Invented assembly schematic')
         revision=self.ok(self.ana.get(f'/api/recipes/{recipe}/extraction-sources'))['revisions'][0]
@@ -102,7 +102,7 @@ class Native(Household):
         for _ in range(400):
             if self.ok(self.ana.get(f'/api/extractions/{extraction_id}'))['status']=='complete':break
             time.sleep(.025)
-        draft=self.wait(self.ok(self.create(recipe,extraction_id,profile='community-en/10'))['id'])
+        draft=self.wait(self.ok(self.create(recipe,extraction_id,profile=profile))['id'])
         self.assertEqual(draft['status'],'open',draft)
         original=self.document(draft['id']);review=original['document']['review']
         review['figures'].append({'id':'join-diagram','page':1,'crop':[.2,160/300,.6,.8],'caption':'How the pieces meet',

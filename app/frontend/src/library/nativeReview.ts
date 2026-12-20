@@ -27,7 +27,7 @@ export interface FigureReview { id:string;page:number;crop:[number,number,number
 export interface NativeFigure { id:string;decision:string;page:number;crop:FigureReview['crop'];caption:string;file_sha256:string;
   render:{name:'native-reference-figure';version:1;coordinates:'normalized_displayed_cropbox_top_left'};
   image:{sha256:string;size:number;width:number;height:number;base64:string} }
-export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[];figures?:FigureReview[] }
+export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10' | 'community-en/11'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[];figures?:FigureReview[] }
 /** size: the index of the size label it is about, when the pattern has several sizes. */
 export interface Diagnostic { id: string; code: string; severity: 'blocking' | 'advisory'; node?: string; size?: number; page?: number; values?: Record<string, unknown> }
 export interface Region { id: string; kind: string; page: number; text: string; sha256: string; length: number }
@@ -136,7 +136,7 @@ export function withoutEntry(review: Review, kind: Entry['kind'], id: string): R
 export function rebase(newer: Review, base: Review, mine: Review): { review: Review; dropped: number } {
   let review = newer, dropped = 0;
   for (const kind of ['corrections', 'classifications', 'pages','figures'] as const) {
-    if(kind==='figures' && newer.profile!=='community-en/10')continue;
+    if(kind==='figures' && !['community-en/10','community-en/11'].includes(newer.profile??''))continue;
     const before = new Set(((base[kind] ?? []) as { id: string }[]).map(entry => JSON.stringify(entry)));
     for (const entry of (mine[kind] ?? []) as Entry['entry'][]) {
       if (before.has(JSON.stringify(entry))) continue;   // not this window's change

@@ -31,7 +31,7 @@ test('as-written work is a navigable sized step, with exact wording and no inven
   assert.equal(expand(index,last,1).pieces.at(-1).unknown,true);
   assert.equal(index.doc.version,2);
   assert.throws(()=>indexOf(SHA,{...read('as-written'),version:1}),{code:'unsupported'});
-  const future=structuredClone(read('as-written'));future.review.profile='community-en/11';
+  const future=structuredClone(read('as-written'));future.review.profile='community-en/12';
   assert.throws(()=>indexOf(SHA,future),{code:'unsupported'});
   const unknown=structuredClone(read('knit'));unknown.sections[0].items.push({id:'new',type:'future-work'});
   assert.throws(()=>indexOf(SHA,unknown),{code:'unsupported'});
@@ -81,6 +81,17 @@ test('two retained schematics stay outside working places and survive the receiv
   assert.throws(()=>indexOf(SHA,captioned),{code:'unsupported'});
   const old=structuredClone(doc);old.review.profile='community-en/9';
   assert.throws(()=>indexOf(SHA,old),{code:'unsupported'});
+});
+
+test('source list roles keep glossary notes outside work and a marked bind-off in its own section', () => {
+  const doc=read('source-roles'),index=indexOf(SHA,doc);
+  assert.deepEqual(index.steps.map(n=>n.type),['setup','row','work']);
+  assert.deepEqual(countsOf(row(index,1),0),{stated:4,corrected:null,computed:4});
+  assert.equal(index.sections.get(index.steps.at(-1).id),'Bind Off');
+  const notes=doc.sections.flatMap(s=>s.items).filter(n=>n.type==='reference');assert.equal(notes.length,3);
+  for(const note of notes)assert.equal(check(index,at(index,note),'bookmark'),null);
+  const copy=structuredClone(doc);copy.schema='stitch-native-transfer';copy.grammar={profile:'community-en/11'};copy.decisions=copy.review;delete copy.review;
+  assert.deepEqual(indexOf(SHA,copy).steps,index.steps);
 });
 
 test('corrected loop instructions say their placement, including sizes and received copies', () => {

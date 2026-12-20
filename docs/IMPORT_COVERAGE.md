@@ -54,6 +54,21 @@ whole-pattern conversion. Source roles must be corrected and the actual working
 sequence checked before counting it as an accepted tutorial import.
 
 
+Profile `community-en/11` follows up on those four semantic failures. Lists no
+longer make glossary definitions look like commands, supplies explanations can
+remain reference material, and a short HTML action/phase heading keeps its
+source marker for explicit review. Numbered instructions remain work. In one
+new local Qwen4 plan6 trial (thinking off, 25 unread passages, 122.4 s, 14,940
+input / 1,860 output tokens), the draft has six exact working passages under the
+four forward/return phases and a separate bind-off phase, with eight glossary
+definitions in notes. Supplies include the source yarn fact and a hook fact
+formed by adding only its field label. Source wording and all numbers are kept;
+there are no unread passages or wrong work roles in this checked text scope.
+The normalized proposal, native document and portable projection validate under
+the final rules without another model call. This is unapproved, text-only
+evidence: loop arithmetic, tutorial pictures and physical making are not checked,
+and the cardigan/Gecko acceptance matrix remains open.
+
 Profile `community-en/9` separates short capitalized section candidates from
 wrapped prose and requires an explicit source-bound heading choice. The cardigan
 has a cuff label merged with its following paragraph. An isolated check on a
@@ -106,9 +121,9 @@ source text, photos or pattern files from these examples belong in test fixtures
 | Input | Expected import | Observed result | Remaining work |
 |---|---|---|---|
 | Owner-supplied cardigan PDF | Native sizes, sections, construction instructions and repeats, retaining source references | Text layer reads; six size labels retained; substantial content unresolved; not approved | Measurement semantics, grouped space placement, construction/joining/finishing and reviewable interpretation |
-| [BHooked Tunisian simple stitch tutorial](https://bhookedcrochet.com/2016/09/16/tunisian-simple-stitch/) | A stitch tutorial with supplies, terminology, forward/return passes within a row, repetition and bind-off; not a complete garment invented from a tutorial | Website retrieval succeeds and preserves pass labels. Current parser produces prose and no native rows; not approved | Tutorial versus project classification, phased Tunisian instructions, repeat stopping conditions and loop-count semantics |
+| [BHooked Tunisian simple stitch tutorial](https://bhookedcrochet.com/2016/09/16/tunisian-simple-stitch/) | A stitch tutorial with supplies, terminology, forward/return passes within a row, repetition and bind-off; not a complete garment invented from a tutorial | Selected tutorial text has an unapproved local-assisted native draft with six exact work passages, separate phases/glossary/supplies and no unread text | Explicit review/approval still required; Tunisian loop arithmetic remains unchecked and website pictures are not fetched |
 | [Ammonit on Ravelry](https://www.ravelry.com/patterns/library/ammonit) | A catalog entry with designer, source, yarn/hook/language/technique facts; conversion from the actual pattern file when supplied | Public listing retrieval succeeds. Its description is currently sent to conversion and remains unresolved; not approved | Listing versus instruction-source distinction, useful metadata import, and attaching the actual pattern document without conflating its description with instructions |
-| [Gecko Frecko PDF](https://blumenbunt.de/anleitungen/Gecko%20Frecko%20ENGLISH%20M.pdf) | Source-linked native instructions using the document's symbol legend, rounds, short rows and technique explanations | Added by owner after the website trials; not run through the app importer | Revisit after the assisted import path is implemented; do not add another document-specific parser |
+| [Gecko Frecko PDF](https://blumenbunt.de/anleitungen/Gecko%20Frecko%20ENGLISH%20M.pdf) | Source-linked native instructions using the document's symbol legend, rounds, short rows and technique explanations | Fetched through the app fetcher; six-page text-layer preflight preserves symbol glyphs but currently yields 287 unread prose passages, six graphics warnings and three uncertain-order pages | Evaluate the source symbol legend and bounded local assistance; do not infer missing symbols, clear graphics gates or add a document-specific parser |
 
 The Ammonit listing advertises a paid download. Public listing text does not
 provide the full pattern. Photos, a description and metadata are not enough to

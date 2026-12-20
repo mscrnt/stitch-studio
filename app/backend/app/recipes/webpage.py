@@ -75,6 +75,17 @@ def _inline_label(node):
     return first
 
 
+def _review_label(node):
+    """Keep a short HTML phase label's evidence, even when it names an action.
+
+    The current native reader requires an explicit decision for an ambiguous
+    marked command. Numbered work and full instruction sentences stay work.
+    """
+    value=_short(node,80)
+    return bool(value and len(value.split())<=8 and re.fullmatch(r'[A-Za-z][A-Za-z &/-]{1,79}',value)
+                and as_written.classify(value,'body',None)['type']=='prose')
+
+
 def sections(content):
     """Optional source scopes, in Unicode code points, including child sections.
 
@@ -119,7 +130,7 @@ def plain(root: Tag) -> str:
                     before, join_next = '', None
                 if name in ('h1','h2','h3','h4','h5','h6','p'):
                     is_label, bare_row = _label(node)
-                    if name != 'p' and is_label:
+                    if name != 'p' and (is_label or _review_label(node)):
                         before += '#' * int(name[1]) + ' '
                     if name == 'p' and (label := _inline_label(node)) is not None:
                         before += '### '

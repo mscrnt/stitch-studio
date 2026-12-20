@@ -431,6 +431,7 @@ async function before(browser) {
   });
   await sectionHeading(browser);
   await referenceFigures(browser);
+  await sourceRoles(browser);
 }
 
 // ── After the container was recreated, and again after a restore ───────────
@@ -478,6 +479,54 @@ async function sectionHeading(browser) {
     assert.deepEqual((await api(page,'GET',`/api/projects/${project.id}`)).counters,before.counters);
     await page.setViewportSize(SIZES.narrow);await measured(page,'section reading at 320 pixels');await shot(page,'section-heading-320');
     await page.context().close();
+  });
+}
+
+async function sourceRoles(browser) {
+  await step('listed glossary notes stay outside work and a marked phase is chosen before approval',async()=>{
+    const page=await open(browser,ana);
+    const fixture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../backend/tests/fixtures/native/source-roles.stitch-native.json'),'utf8'));
+    const text=fixture.source.regions.map(r=>r.text).join('\n\n');
+    const staged=await api(page,'POST','/api/import/text',{text,title:'Source role swatch',format:'plain'});
+    const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Source role swatch'})).recipe_id;
+    const revision=(await api(page,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
+    const extraction=await api(page,'POST',`/api/recipes/${recipe}/extractions`,{operation_id:id(),revision_id:revision.id,asset_id:revision.files.find(f=>f.kind==='text').asset_id});
+    await poll(async()=>(await api(page,'GET',`/api/extractions/${extraction.id}`)).status==='complete','role extraction',60);
+    const draft=await api(page,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/11'});
+    await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).status==='open','role draft',60);
+    const before=await api(page,'GET',`/api/native-drafts/${draft.id}/document`),review=structuredClone(before.document.review);
+    for(const n of before.document.sections.flatMap(s=>s.items).filter(n=>n.type==='prose')){
+      if(n.heading_candidate||n.text.includes('K Knit'))continue;
+      review.classifications.push({id:'review-'+review.classifications.length,target:n.id,target_sha256:sha(Buffer.from(n.text)),
+        as:n.text==='Bind off 4 sts.'?'work':'reference',reason:null,note:'Checked these exact source words.'});
+    }
+    await api(page,'POST',`/api/native-drafts/${draft.id}/save`,{operation_id:id(),base_version:before.version,base_sha256:before.document_sha256,review});
+    await pattern(page,facts.users.ana,recipe);await drafts(page);await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();
+    const box=dialog(page);await box.locator('.native-problems li[data-code=unresolved_text] button').first().click();
+    await box.getByLabel('Note',{exact:true}).fill('This is the source glossary definition, not a stitch to work.');
+    await box.getByRole('button',{name:'Keep as a reference note',exact:true}).click();await submit(page).click();
+    await poll(async()=>box.locator('.native-problems li[data-code=unresolved_text]').count().then(n=>n===1),'only the marked phase needs review');
+    await box.locator('.native-problems li[data-code=unresolved_text] button').click();
+    assert.equal(await box.getByRole('button',{name:'Use as a section heading',exact:true}).isDisabled(),true);
+    await box.getByLabel('Note',{exact:true}).fill('This marked heading starts the final phase.');
+    await box.getByRole('button',{name:'Use as a section heading',exact:true}).click();await submit(page).click();
+    await poll(async()=>box.getByRole('button',{name:'Approve…',exact:true}).isEnabled(),'roles can be reviewed for approval');
+    await box.getByRole('button',{name:'Approve…',exact:true}).click();await submit(page).click();
+    const approved=await poll(async()=>{const d=await api(page,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'role approval',60);
+    const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Source role work',creation_key:id()});
+    const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body(),doc=JSON.parse(bytes);
+    facts.roles={project:project.id,sha:sha(bytes)};
+    assert.equal(doc.sections.find(s=>s.title==='Stitch Abbreviations').items.filter(n=>n.type==='reference').length,2);
+    assert.deepEqual(doc.sections.flatMap(s=>s.items).filter(n=>['setup','row','work'].includes(n.type)).map(n=>n.type),['setup','row','work']);
+    const initial=await api(page,'GET',`/api/projects/${project.id}`);
+    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.locator('.project-card',{hasText:'Source role work'}).click();const toggle=page.locator('[data-native-toggle]');
+    await poll(async()=>toggle.isEnabled(),'role reader');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
+    await page.locator('[data-native-reader] [data-native-go="1"]').click();await page.locator('[data-native-reader] [data-native-go="1"]').click();
+    await page.locator('.native-step-section',{hasText:'Bind Off'}).waitFor();
+    assert.deepEqual((await api(page,'GET',`/api/projects/${project.id}`)).counters,initial.counters);
+    await page.setViewportSize(SIZES.narrow);await page.locator('[data-native-step="work"]').scrollIntoViewIfNeeded();
+    await measured(page,'source roles at 320 pixels');await shot(page,'source-roles-320');await page.context().close();
   });
 }
 
@@ -549,6 +598,8 @@ async function same(page) {
     const figures=await send(page,'GET',`/api/projects/${facts.figures.project}/native`);const bytes=await figures.body();
     assert.equal(sha(bytes),facts.figures.sha,'source diagrams survive recreation and restore');
     assert.equal(JSON.parse(bytes).figures[0].image.sha256,facts.figures.png);
+    const roles=await send(page,'GET',`/api/projects/${facts.roles.project}/native`);
+    assert.equal(sha(await roles.body()),facts.roles.sha,'reviewed source roles survive recreation and restore');
   });
 }
 

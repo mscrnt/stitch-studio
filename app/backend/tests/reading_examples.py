@@ -201,6 +201,23 @@ def section_headings() -> dict:
     return built
 
 
+def source_roles() -> dict:
+    from app.native import roles
+    text=('## Stitch Abbreviations\n\n• K Knit\n\n• Rep Repeat\n\n## Supplies\n\n'
+          '• Yarn: smooth wool for practising.\n\nUsing a larger hook is intentional. It helps reduce curling.\n\n'
+          '• Cast on 4 sts.\n\n## Row 1: k4 (4 sts).\n\n### Bind Off\n\nBind off 4 sts.')
+    source=nf.manifest_of(text);info=nf.info_of(source)
+    review=document.empty_review('knitting','en','unknown',profile=roles.PROFILE)
+    before=document.derive(source,info,review)
+    for item in (n for s in before['sections'] for n in s['items'] if n['type']=='prose'):
+        kind='heading' if roles.heading_candidate(item['text']) else 'reference' if roles.reference(item['text'],'Stitch Abbreviations') else 'work'
+        review['classifications'].append({'id':f'role-{len(review["classifications"])}','target':item['id'],
+            'target_sha256':document._sha(item['text']),'as':kind,'reason':None,'note':'Checked this role against the source.'})
+    after=document.derive(source,info,review);document.validate(after,source,info)
+    assert after['summary']['approvable'],after['diagnostics']
+    return after
+
+
 def reference_figures() -> dict:
     from app.extraction import manifest
     from app.native import figures
@@ -248,6 +265,7 @@ def write() -> None:
     (EXAMPLES/'reference-notes.stitch-native.json').write_text(json.dumps(reference_notes(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'section-headings.stitch-native.json').write_text(json.dumps(section_headings(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'reference-figures.stitch-native.json').write_text(json.dumps(reference_figures(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+    (EXAMPLES/'source-roles.stitch-native.json').write_text(json.dumps(source_roles(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":
