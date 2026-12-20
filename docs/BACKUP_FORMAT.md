@@ -6,6 +6,14 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 31 adds `ai_import_consent_images`, a short-lived sidecar for
+explicitly previewed source images in an AI request. The existing consent table
+and all earlier files stay unchanged. Image bodies and consent bodies are removed
+from the backup copy, including on connections without foreign-key cascading;
+the validator rejects an archive that still contains either. Restore starts no
+provider request. Original pattern files and completed native content retain
+their existing backup behavior.
+
 Schema version 30 adds immutable `native_formats` metadata for newly approved or
 transferred version-2 native documents. Earlier files stay version 1, with no
 sidecar and no changed bytes. Backups keep this metadata; restore upgrades older

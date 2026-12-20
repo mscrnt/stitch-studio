@@ -6,7 +6,9 @@ import { Field,FormDialog } from '../stash/parts.tsx';
 import { loadExtraction } from '../library/extraction.ts';
 import { errorText } from './errors.ts';
 import { money } from './UsagePanel.tsx';
+import {fill} from '../projects/text.ts';
 import SuggestionDialog from './SuggestionDialog.tsx';
+import SourceImagePicker from './SourceImagePicker.tsx';
 import type {Approved} from '../library/native.ts';
 import * as api from './api.ts';
 import './import-ai.css';
@@ -17,11 +19,13 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const [first,setFirst]=useState('1'),[last,setLast]=useState('1'),[pages,setPages]=useState(0);
   const [firstPassage,setFirstPassage]=useState('1'),[passageCount,setPassageCount]=useState('12');
   const [includeLabels,setIncludeLabels]=useState(false);
+  const [canImages,setCanImages]=useState(false),[includeImages,setIncludeImages]=useState(false),[imageViews,setImageViews]=useState<api.ImageView[]>([]);
+  const [requestOpen,setRequestOpen]=useState(false);
   const [value,setValue]=useState<api.ConsentPreview|null>(null),[accepted,setAccepted]=useState(false),[receipt,setReceipt]=useState<api.Attempt|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const operation=useRef(newId()),approval=useRef(newId());
   const body=useRef<string|null>(null),sent=useRef(false);
   useEffect(()=>{let alive=true;void Promise.all([api.read(),loadExtraction(extraction)]).then(([next,source])=>{
-    if(!alive||!isCurrent(visit))return;setSettings(next);setPages(source.page_count??0);setLast(String(source.page_count??1));
+    if(!alive||!isCurrent(visit))return;setSettings(next);setPages(source.page_count??0);setLast(String(source.page_count??1));setCanImages(source.kind==='pdf');
     const offered=[...next.personal,...next.server].filter(c=>!c.needs);
     setConnection(offered.find(c=>c.id===next.default.connection_id)?.id??offered[0]?.id??'');
   }).catch(problem=>{if(alive&&isCurrent(visit))setError(errorText(t,problem));});
@@ -30,14 +34,16 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
   const change=()=>{operation.current=newId();setError('');};
   const start=async()=>{setBusy(true);setError('');try{
     const scope=Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
-    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels,draft_id:targetDraft},operation.current);
+    const result=await api.preview(recipe,extraction,connection,{craft:chosenCraft,language,terminology,pages:scope,first_passage:Number(firstPassage),passage_count:Number(passageCount),include_page_furniture:includeLabels,draft_id:targetDraft,
+      image_views:includeImages?imageViews:undefined},operation.current);
     if(isCurrent(visit)){setValue(result);body.current=result.id;setAccepted(false);approval.current=newId();}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const submit=async()=>{if(!value||!accepted||!value.execution_ready)return;setBusy(true);setError('');try{
     const result=await api.confirm(value,approval.current);if(isCurrent(visit)){sent.current=true;setReceipt(result);}
   }catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}};
   const valid=Boolean(connection&&chosenCraft&&Number.isInteger(Number(first))&&Number.isInteger(Number(last))&&Number(first)>=1&&Number(last)>=Number(first)&&Number(last)<=pages
-    &&Number.isInteger(Number(firstPassage))&&Number(firstPassage)>=1&&Number(firstPassage)<=2000&&Number.isInteger(Number(passageCount))&&Number(passageCount)>=1&&Number(passageCount)<=32);
+    &&Number.isInteger(Number(firstPassage))&&Number(firstPassage)>=1&&Number(firstPassage)<=2000&&Number.isInteger(Number(passageCount))&&Number(passageCount)>=1&&Number(passageCount)<=32
+    &&(!includeImages||(imageViews.length>0&&imageViews.length<=4&&imageViews.every(v=>Number.isInteger(v.page)&&v.page>=1&&v.page<=pages&&v.crop.every(n=>Number.isFinite(n)&&n>=0&&n<=1)&&v.crop[2]-v.crop[0]>=.02&&v.crop[3]-v.crop[1]>=.02))));
   const offered=settings?[...settings.personal,...settings.server]:[];
   if(receipt)return <SuggestionDialog attempt={receipt.id} onClose={onClose} onApproved={onApproved} targetDraft={targetDraft} onNext={next=>{
     setReceipt(null);setValue(null);setAccepted(false);setFirstPassage(String(next));body.current=null;sent.current=false;operation.current=newId();approval.current=newId();
@@ -54,14 +60,22 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
       <p>{t('importAiSource')}: {value.source.filename} · {t('importAiVersion')}: {value.source.revision} · {value.source.pages.join(', ')}</p>
       <p data-ai-passage-range>{t('importAiPassages')}: {value.source.passages.first}–{value.source.passages.last} / {value.source.passages.total}</p><p>{t('importAiBatchHint')}</p>
       {value.source.omitted_page_furniture>0&&<p>{t('importAiPageLabelsOmitted').replace('{count}',String(value.source.omitted_page_furniture))}</p>}
-      <p>{t('importAiTextOnly')}</p>
+      <p>{t(value.payload.input.scope.text_only?'importAiTextOnly':'importAiImagePreviewHint')}</p>
+      {!!value.payload.images?.length&&<div className="import-ai-images" data-ai-request-images>
+        {value.payload.images.map((view,i)=><figure key={i}>
+          <img src={`data:image/png;base64,${view.image.base64}`} alt={fill(t('importAiImageNumber'),{n:i+1})}/>
+          <figcaption>{fill(t('readerSourcePage'),{n:view.page})}</figcaption>
+          <a className="project-button" href={`data:image/png;base64,${view.image.base64}`} download={`source-page-${view.page}-${i+1}.png`}>{t('download')}</a>
+        </figure>)}
+      </div>}
       {value.source.needs_ocr_pages>0&&<p>{t('importAiOcrMissing')}</p>}
       <p>{value.quoted_cost===null?t('importAiLocalCost'):`${t('importAiReserved')}: ${money(value.destination.currency,value.quoted_cost)}`}</p>
       {value.destination.billing==='hosted'&&<p>{t('importAiRateDate')}: {value.destination.rate_date} · {value.rates.input} / {value.rates.output} {t('importAiPerMillion')}</p>}
       <p>{t('importAiQuoteHint')}</p><p>{t('importAiValidUntil')}: {new Date(value.expires_at).toLocaleString()}</p>
+      {!!value.payload.images?.length&&value.destination.billing==='hosted'&&<p>{t('importAiImageCostHint')}</p>}
       <div className="import-ai-source" data-ai-request-text>{value.payload.input.regions.map(r=><p key={`${r.page}:${r.id}`}>{r.text}</p>)}</div>
-      <details><summary>{t('importAiFullRequest')}</summary><pre className="import-ai-source">{JSON.stringify(value.payload,null,2)}</pre></details>
-      <label className="import-ai-check"><input name="send-confirm" type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{t('importAiSendConsent')}</label>
+      <details onToggle={e=>setRequestOpen(e.currentTarget.open)}><summary>{t('importAiFullRequest')}</summary><pre className="import-ai-source">{requestOpen?JSON.stringify(value.payload,null,2):''}</pre></details>
+      <label className="import-ai-check"><input name="send-confirm" type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{t(value.payload.images?.length?'importAiSendImagesConsent':'importAiSendConsent')}</label>
       {(!value.execution_ready||value.stale)&&<p role="status">{t(value.stale?'importAiRefreshPreview':'importAiNotReady')}</p>}
       <button type="button" className="project-button" disabled={busy} onClick={()=>{void api.removePreview(value.id).catch(()=>{});body.current=null;setValue(null);setAccepted(false);operation.current=newId();}}>{t('importAiChangeRequest')}</button>
     </>:settings?<>
@@ -77,9 +91,23 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
         <Field label={t('importAiLastPage')}><input name="ai-last-page" type="number" min={1} max={pages} value={last} onChange={e=>{setLast(e.target.value);setFirstPassage('1');change();}}/></Field>
         <Field label={t('importAiFirstPassage')}><input name="ai-first-passage" type="number" min={1} max={2000} value={firstPassage} onChange={e=>{setFirstPassage(e.target.value);change();}}/></Field>
         <Field label={t('importAiPassageCount')}><input name="ai-passage-count" type="number" min={1} max={32} value={passageCount} onChange={e=>{setPassageCount(e.target.value);change();}}/></Field>
-      </div><p>{t('importAiTextOnly')}</p>
+      </div>{!includeImages&&<p>{t('importAiTextOnly')}</p>}
       <p>{t('importAiBatchHint')}</p>
       <label className="import-ai-check"><input name="ai-page-labels" type="checkbox" checked={includeLabels} onChange={e=>{setIncludeLabels(e.target.checked);setFirstPassage('1');change();}}/>{t('importAiIncludePageLabels')}</label>
+      {canImages&&<>
+        <label className="import-ai-check"><input name="ai-include-images" type="checkbox" checked={includeImages} onChange={e=>{
+          setIncludeImages(e.target.checked);if(e.target.checked&&!imageViews.length)setImageViews([{page:Number(first)||1,crop:[0,0,1,1]}]);change();
+        }}/>{t('importAiIncludeImages')}</label>
+        {includeImages&&<>
+          <p>{t('importAiImagesHelp')}</p>
+          {imageViews.map((view,i)=><SourceImagePicker key={i} extraction={extraction} value={view} pages={pages} index={i} t={t}
+            onChange={v=>{setImageViews(now=>now.map((old,n)=>n===i?v:old));change();}}
+            onRemove={()=>{if(imageViews.length===1)setIncludeImages(false);setImageViews(now=>now.filter((_,n)=>n!==i));change();}}/>)}
+          <button type="button" className="project-button" disabled={imageViews.length>=4} onClick={()=>{
+            setImageViews(now=>[...now,{page:Math.min(pages,(now.at(-1)?.page??0)+1),crop:[0,0,1,1]}]);change();
+          }}>{t('importAiAddImage')}</button>
+        </>}
+      </>}
     </>:<p>{t('loading')}</p>}
     </div>
   </FormDialog>;

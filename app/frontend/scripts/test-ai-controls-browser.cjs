@@ -272,8 +272,48 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(after.document.source,before.document.source);assert.equal(after.document.summary.blocking,0);
     assert.equal(after.draft.approved_revision_id,null);assert.deepEqual(items.find(n=>n.type==='row').computed,[4]);
     assert(items.some(n=>n.field==='materials'&&n.text==='Materials: 2 balls of Invented Cotton in Moss.'));
-    assert(items.some(n=>n.type==='prose'&&n.status==='reviewed'&&n.text==='Sew the side seams and weave in the ends.'));
+    assert(items.some(n=>n.type==='work'&&n.status==='reviewed'&&n.text==='Sew the side seams and weave in the ends.'));
     await admin.screenshot({path:path.join(output,'native-document-details.png')});await form.locator('header button').click();
+  });
+  await step('source image crops are previewed before consent and accompany one chosen native import',async()=>{
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,
+      config:{...connection.config,enabled:true,model:'structured',response_mode:'json_schema'}});
+    const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12);c.drawString(60,750,'Cast on 4 sts.');c.drawString(60,725,'Row 1: Knit four stitches (4 sts).');c.setFillColorRGB(1,0,0);c.rect(80,650,100,40,fill=1);c.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+    const upload=await admin.request.post(base+'/api/recipes',{headers:await token(admin.context()),multipart:{title:'Invented image context',files:{name:'image-context.pdf',mimeType:'application/pdf',buffer:pdf}}});
+    assert(upload.ok(),await upload.text());const recipe=(await upload.json()).id;
+    await api(admin,'POST',`/api/recipes/${recipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const value=(await api(admin,'GET',`/api/recipes/${recipe}/native-import`)).run;return value?.state==='review'&&value;});
+    await pattern(admin,recipe);await admin.locator('[data-ai-assist]').click();let form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);
+    assert.equal(await form.locator('[data-ai-image-choice]').count(),0);
+    const attempts=query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0];
+    await form.locator('[name=ai-include-images]').check();await form.locator('[data-ai-image-choice] img').waitFor();
+    const originalImage=form.locator('[data-ai-image-choice] img');await originalImage.scrollIntoViewIfNeeded();const bounds=await originalImage.boundingBox();
+    await admin.mouse.move(bounds.x+bounds.width*.1,bounds.y+bounds.height*.1);await admin.mouse.down();
+    await admin.mouse.move(bounds.x+bounds.width*.6,bounds.y+bounds.height*.3);await admin.mouse.up();
+    assert(Math.abs(Number(await form.locator('[name=ai-image-0-left]').inputValue())-10)<1);
+    assert(Math.abs(Number(await form.locator('[name=ai-image-0-bottom]').inputValue())-30)<1);
+    await form.locator('[name=ai-image-0-left]').fill('5');await form.locator('[name=ai-image-0-top]').fill('5');
+    await form.locator('[name=ai-image-0-right]').fill('65');await form.locator('[name=ai-image-0-bottom]').fill('25');
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-images] img').waitFor();
+    assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],attempts);
+    assert.equal(await form.locator('[data-ai-request-images] img').count(),1);
+    const saved=query(container,'SELECT c.payload_json,i.images_json FROM ai_import_consents c JOIN ai_import_consent_images i ON i.consent_id=c.id WHERE c.recipe_id=?',recipe)[0];
+    const preview={...JSON.parse(saved[0]),images:JSON.parse(saved[1])};
+    assert.equal(preview.input.scope.text_only,false);assert.deepEqual(preview.images[0].crop,[.05,.05,.65,.25]);
+    assert.equal(await form.locator('[data-ai-request-images] img').getAttribute('src'),'data:image/png;base64,'+preview.images[0].image.base64);
+    await admin.setViewportSize({width:320,height:844});assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+    await admin.screenshot({path:path.join(output,'source-image-consent-320.png')});
+    assert(await form.getByRole('button',{name:'Send this request',exact:true}).isDisabled());
+    await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    await form.locator('[data-ai-suggestion]').first().waitFor();assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],attempts+1);
+    for(const input of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await input.check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    assert.deepEqual(after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row').computed,[4]);assert.equal(after.draft.approved_revision_id,null);
+    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
   });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);

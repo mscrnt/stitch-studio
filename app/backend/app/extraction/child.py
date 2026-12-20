@@ -24,7 +24,7 @@ except ImportError:   # not on Windows, where the app does not run in production
     resource = None
 
 MOST_REQUEST = 6 * 1024 * 1024   # a draft's review entries come along (at most 4 MiB)
-MODES = ("extract", "check", "image_pages", "native_parse", "native_check", "native_transfer", "chart_page", "chart_extract", "chart_derive", "chart_check", "chart_transfer", "ai_provider")
+MODES = ("extract", "check", "image_pages", "native_parse", "native_check", "native_transfer", "chart_page", "chart_extract", "chart_derive", "chart_check", "chart_transfer", "ai_provider", "ai_images")
 
 
 def _limit(seconds: int) -> None:
@@ -94,6 +94,9 @@ def main() -> int:
     if request['mode']=='ai_provider':
         from app.ai_import import providers
         return providers.main(request,_say) or 0
+    if request['mode']=='ai_images':
+        from app.ai_import import images
+        return images.main(request,_say) or 0
     if request["mode"].startswith("native_"):
         from app.native import run
 

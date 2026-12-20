@@ -123,9 +123,10 @@ class DocumentPlan(unittest.TestCase):
         self.assertEqual([e['action'] for e in checked['entries']],['keep_reference','keep','keep','keep'])
 
     def test_known_work_wrong_arguments_and_versions_cannot_be_reclassified(self):
-        payload=self.payload(['Round 1: 4 sc in ring.','15 sc and 18 rows to 10 cm.','2 balls of wool.'])
-        result=native_tools.proposal(self.reply(payload,[(0,'manual_step',None),(1,'details','gauge'),(2,'details','hook')]),payload)
-        self.assertEqual([e['action'] for e in result['entries']],['keep','rewrite','keep'])
+        payload=self.payload(['Round 1: 4 sc in ring.','15 sc and 18 rows to 10 cm.','2 balls of wool.',
+                              '7. rd:\n3\u2605 in the second chain from the hook.'])
+        result=native_tools.proposal(self.reply(payload,[(0,'manual_step',None),(1,'details','gauge'),(2,'details','hook'),(3,'details','hook')]),payload)
+        self.assertEqual([e['action'] for e in result['entries']],['keep','rewrite','keep','keep'])
         self.assertEqual(result['entries'][1]['text'],'Gauge: 15 sc and 18 rows to 10 cm.')
         raw=self.reply(payload,[(2,'details','materials')],version=1)
         with self.assertRaises(ValueError):native_tools.proposal(raw,payload)

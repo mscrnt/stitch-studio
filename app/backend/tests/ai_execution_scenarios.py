@@ -87,6 +87,34 @@ class Execution(Household):
         self.assertNotEqual(approved['revision']['id'],pinned['revision_id'])
         self.assertEqual(self.ok(self.ana.get('/api/projects/'+pinned['id']))['revision_id'],pinned['revision_id'])
 
+    def test_consented_source_images_reach_the_provider_and_choices_still_enter_native_review(self):
+        controls.Consent.pdf_source(self)
+        connection=self.local('structured',response_mode='json_schema')
+        before_calls=len(Provider.seen)
+        shown=self.ok(self.preview(connection,image_views=[{'page':1,'crop':[.05,.05,.65,.25]},
+            {'page':2,'crop':[.05,.05,.65,.25]}])[0])
+        self.assertEqual(len(Provider.seen),before_calls)
+        expected=[r['image']['sha256'] for r in shown['payload']['images']]
+        with mock.patch.object(execution,'handler',worker.Executor()):
+            attempt=self.ok(self.approve(shown)[0])
+            result=self.wait(lambda:(lambda value:value if value['result'] and value['result']['draft']['status']=='open' else None)(
+                self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        self.assertEqual(len(Provider.seen)-before_calls,1)
+        self.assertEqual(Provider.seen[-1]['image_hashes'],expected)
+        self.assertEqual(result['attempt']['state'],'succeeded')
+        self.assertEqual(result['attempt']['usage']['input_tokens'],20)
+        self.refused(self.ana.get('/api/import-ai/consents/'+shown['id']),404,'ai_consent_gone')
+        draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertNotEqual(draft['status'],'approved')
+        selected=[e['target'] for e in result['result']['entries'] if e.get('context') or e['original'].startswith('Row')]
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={'operation_id':new_id(),'draft_id':draft['id'],
+            'base_version':before['version'],'base_sha256':before['document_sha256'],'selected':selected,'confirm':True}))
+        after=self.wait(lambda:(lambda v:v if v['version']>before['version'] else None)(
+            self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))))
+        row=next(n for s in after['document']['sections'] for n in s['items'] if n['type']=='row')
+        self.assertEqual(row['computed'],[4])
+        self.assertEqual(after['document']['source'],before['document']['source'])
+
     def test_two_unread_fragments_keep_manual_surroundings_across_choices_and_replay(self):
         source='Cast on 8 sts.\nRow 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'
         self.source(source);attempt=self.start(self.local('fragments'));worker.run(attempt['id'])

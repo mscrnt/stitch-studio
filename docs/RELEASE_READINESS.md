@@ -43,6 +43,14 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Optional source-image context now has a crop picker, exact-image consent and
+existing usage accounting. Additive schema 31 holds only temporary image bodies;
+completion, expiry, restart and backup copies remove them. Image requests use a
+focused instruction-reading plan rather than metadata/role classification.
+Fixture checks cover source ownership, provider image formats, exact request
+bytes, native review and backup exclusion. Whole-pattern quality and the final
+frozen release candidate remain open.
+
 New source jobs use layout profile 2, preserving visual label/value rows beside
 narrow photo-caption columns. Earlier extraction/OCR profiles remain supported
 unchanged. Invented source fixtures and the retained Gecko PDF establish the

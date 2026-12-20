@@ -1,5 +1,5 @@
 /** Configuration only. Provider requests use the consented import flow. */
-import { request } from '../projects/api.ts';
+import { fetchFile, request } from '../projects/api.ts';
 
 export interface Config {
   name: string; provider: 'openai'|'anthropic'|'openai_compatible'|'ollama'; base_url: string; model: string;
@@ -39,15 +39,18 @@ export const usageExport=(period:string)=>request<unknown>('GET','/import-ai/usa
 export const recordCost=(item:Attempt,amount:string,operation_id:string)=>request<Attempt>('POST',`/import-ai/usage/${encodeURIComponent(item.id)}/reconcile`,{operation_id,expected:item.expected,amount,confirm:true});
 
 export interface Passages {first:number;last:number;total:number}
+export interface ImageView {page:number;crop:[number,number,number,number]}
+export interface SourceImage extends ImageView {source_sha256:string;image:{sha256:string;size:number;width:number;height:number;base64:string}}
 export interface ConsentPreview {
   id:string;consent_sha256:string;expires_at:string;funding:'personal'|'server';quoted_cost:string|null;stale:boolean;execution_ready:boolean;attempt:Attempt|null;
   source:{recipe_id:string;extraction_id:string;revision:number;filename:string;pages:number[];total_pages:number;needs_ocr_pages:number;passages:Passages;omitted_page_furniture:number};
   destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'|'response_mode'|'thinking'>;
   rates:{input:string|null;output:string|null};
-  payload:{system:string;input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
+  payload:{system:string;images?:SourceImage[];input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
 }
-export const preview=(recipe:string,extraction_id:string,connection_id:string,choices:{craft:string;language:string;terminology:string;pages:number[]|null;first_passage?:number;passage_count?:number;include_page_furniture?:boolean;draft_id?:string|null},operation_id:string)=>
-  request<ConsentPreview>('POST',`/recipes/${encodeURIComponent(recipe)}/import-ai/preview`,{operation_id,extraction_id,connection_id,...choices});
+export const preview=(recipe:string,extraction_id:string,connection_id:string,choices:{craft:string;language:string;terminology:string;pages:number[]|null;first_passage?:number;passage_count?:number;include_page_furniture?:boolean;draft_id?:string|null;image_views?:ImageView[]},operation_id:string)=>
+  request<ConsentPreview>('POST',`/recipes/${encodeURIComponent(recipe)}/import-ai/preview`,{operation_id,extraction_id,connection_id,...choices},120_000);
+export const sourceImage=(extraction:string,page:number)=>fetchFile(`/import-ai/sources/${encodeURIComponent(extraction)}/pages/${page}`);
 export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
 export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);
 

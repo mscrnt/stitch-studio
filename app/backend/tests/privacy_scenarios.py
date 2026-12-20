@@ -85,6 +85,16 @@ class Privacy(Household):
             if ok(client.get(f"/api/extractions/{own['extraction_id']}"))["status"] == "complete":
                 break
             time.sleep(0.025)
+        # The source-image picker uses a PDF reading of the SAME owned pictures;
+        # keep the text-only extraction above as a separate coverage input.
+        from app.ocr import readings
+        reading=readings.prepare(own['recipe_id'],own['revision_id'],{'id':ok(client.get('/api/auth/me'))['id']},lambda:False)
+        own['source_extraction_id']=ok(client.post(f'{base}/extractions',json={'operation_id':new_id(),
+            'revision_id':own['revision_id'],'asset_id':reading['id']}))['id']
+        for _ in range(400):
+            if ok(client.get(f"/api/extractions/{own['source_extraction_id']}"))['status']=='needs_ocr':break
+            time.sleep(.025)
+        else:self.fail('Image source extraction did not finish')
         # A written draft read from it: only the pattern's owner ever reaches it either.
         own["native_draft_id"] = ok(client.post(f"{base}/native-drafts", json={"operation_id": new_id(), "extraction_id": own["extraction_id"],
                                                                                 "craft": "knitting", "language": "en", "terminology": "us"}))["id"]

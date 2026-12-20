@@ -1,4 +1,4 @@
-"""One bounded, stateless text request. Runs only in the supervised child process."""
+"""One bounded, stateless consented request. Runs only in the supervised child process."""
 import asyncio
 import hashlib
 import ipaddress
@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.ai_import import native_tools, proposals, values
+from app.ai_import import images, native_tools, proposals, values
 from app.core.outbound import is_public,resolve
 
 MOST_RESPONSE=512*1024
@@ -19,6 +19,7 @@ class Refused(ValueError):pass
 
 def request(config,payload,key):
     provider=config['provider'];base=config['base_url'].rstrip('/')
+    views=images.for_payload(payload)
     text=json.dumps(payload['input'],ensure_ascii=False,separators=(',',':'))
     headers={'Content-Type':'application/json','Accept':'application/json','Accept-Encoding':'identity','User-Agent':'StitchStudio/import-assistance'}
     messages=[{'role':'system','content':payload['system']},{'role':'user','content':text}]
@@ -33,6 +34,18 @@ def request(config,payload,key):
         body={'model':config['model'],'messages':messages,'format':'json','stream':False,'options':{'num_predict':config['output_limit']}}
     else:
         suffix='/chat/completions';body={'model':config['model'],'messages':messages,'max_tokens':config['output_limit'],'stream':False}
+    if views:
+        if provider=='openai':
+            body['input']=[{'role':'user','content':[{'type':'input_text','text':text},
+                *[{'type':'input_image','image_url':'data:image/png;base64,'+r['image']['base64']} for r in views]]}]
+        elif provider=='anthropic':
+            body['messages'][0]['content']=[{'type':'text','text':text},
+                *[{'type':'image','source':{'type':'base64','media_type':'image/png','data':r['image']['base64']}} for r in views]]
+        elif provider=='ollama':
+            body['messages'][1]['images']=[r['image']['base64'] for r in views]
+        else:
+            body['messages'][1]['content']=[{'type':'text','text':text},
+                *[{'type':'image_url','image_url':{'url':'data:image/png;base64,'+r['image']['base64']}} for r in views]]
     if config.get('response_mode','prompt')=='json_schema':
         schema=payload.get('output_schema')
         if provider=='anthropic' or schema!=proposals.schema_for_payload(payload):raise Refused('provider_invalid')
@@ -161,7 +174,11 @@ def main(task,say):
         else:
             text=output(task['config']['provider'],raw)
             if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
-            result['proposal']=proposals.for_payload(json.loads(text),task['payload'])
+            if task['payload']['input'].get('vision_mode')=='source-images/1':
+                from app.ai_import import vision_plan
+                result['proposal']=vision_plan.normalize(json.loads(text),task['payload'])
+            else:
+                result['proposal']=proposals.for_payload(json.loads(text),task['payload'])
     except Refused as error:result['code']=str(error)
     except (ValueError,KeyError,TypeError,AttributeError,RecursionError):result['code']='provider_invalid'
     except (OSError,httpx.HTTPError,TimeoutError):result['code']='provider_unavailable'

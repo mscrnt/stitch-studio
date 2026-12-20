@@ -4,6 +4,7 @@ import time
 import unittest
 from datetime import datetime,timedelta
 from unittest import mock
+from fastapi.testclient import TestClient
 
 from app.main import app
 from app.ai_import import accounting as ledger, consent, execution
@@ -84,6 +85,70 @@ class Consent(Household):
         self.assertIn('Invented Page Header',json.dumps(included['payload']))
         self.assertEqual(self.ana.get('/api/extractions/'+self.extraction+'/manifest').content,original)
         self.refused(self.preview(pages=[3])[0],409,'ai_instruction_text_missing')
+
+    def pdf_source(self):
+        import extraction_fixtures as fx
+        import random
+        from PIL import Image
+        from reportlab.lib.utils import ImageReader
+        def draw(c,number,total):
+            c.setFont('Helvetica',12);c.drawString(60,fx.HEIGHT-70,'Cast on 4 sts.')
+            c.drawString(60,fx.HEIGHT-95,'Row 1: Knit four stitches (4 sts).')
+            c.setFillColorRGB(1 if number==1 else 0,0,0 if number==1 else 1)
+            c.rect(80,fx.HEIGHT-180,100,40,fill=1)
+            noise=Image.frombytes('RGB',(200,80),random.Random(number).randbytes(200*80*3))
+            c.drawImage(ImageReader(noise),80,fx.HEIGHT-180,100,40)
+        self.pattern_id=self.pattern(('invented-images.pdf',fx.pdf(draw,draw),'application/pdf'),client=self.ana)
+        self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/revisions'))
+        revision=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(f for f in revision['files'] if f['kind']=='pdf')
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={
+            'operation_id':new_id(),'revision_id':revision['id'],'asset_id':asset['asset_id']}))['id']
+        for _ in range(300):
+            if self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete':break
+            time.sleep(.025)
+        else:self.fail('Invented source extraction did not finish')
+        return asset
+
+    def test_source_images_are_owned_previewed_bound_and_only_claimed_after_consent(self):
+        import base64,hashlib
+        asset=self.pdf_source()
+        path=f'/api/import-ai/sources/{self.extraction}/pages/1'
+        picture=self.ana.get(path);self.assertEqual(picture.status_code,200,picture.text[:100])
+        self.assertIn('no-store',picture.headers['cache-control'])
+        for client in (self.ben,self.admin,TestClient(app)):
+            self.assertIn(client.get(path).status_code,(401,403,404))
+        plain=self.ok(self.preview()[0]);self.assertTrue(plain['payload']['input']['scope']['text_only'])
+        selected=[{'page':1,'crop':[.05,.05,.65,.25]},{'page':2,'crop':[.05,.05,.65,.25]}]
+        shown,body=self.preview(pages=[1],image_views=selected);shown=self.ok(shown)
+        self.assertFalse(shown['payload']['input']['scope']['text_only'])
+        self.assertEqual(self.fake.queued,[])
+        self.assertEqual(len(shown['payload']['images']),2)
+        self.assertGreater(len(ledger.encode(shown['payload']['images']).encode()),65536,'keep a real image body beyond the old text-only storage cap')
+        import sqlite3
+        from app.ai_import import copies
+        with sqlite3.connect(':memory:') as copied:
+            with database() as conn:conn.backup(copied)
+            self.assertEqual(copied.execute('PRAGMA foreign_keys').fetchone()[0],0)
+            copies.forget(copied)
+            self.assertEqual(copied.execute('SELECT COUNT(*) FROM ai_import_consent_images').fetchone()[0],0)
+            self.assertEqual(copied.execute('SELECT COUNT(*) FROM ai_import_consents').fetchone()[0],0)
+        for record,view in zip(shown['payload']['images'],selected):
+            self.assertEqual(record['page'],view['page']);self.assertEqual(record['crop'],view['crop'])
+            self.assertEqual(record['source_sha256'],asset['sha256'])
+            png=base64.b64decode(record['image']['base64'],validate=True)
+            self.assertEqual(hashlib.sha256(png).hexdigest(),record['image']['sha256'])
+            self.assertEqual(len(png),record['image']['size'])
+        self.assertNotEqual(shown['payload']['images'][0]['image']['sha256'],shown['payload']['images'][1]['image']['sha256'])
+        self.assertGreater(float(shown['quoted_cost']),float(plain['quoted_cost']))
+        self.assertEqual(self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/import-ai/preview',json=body)),shown)
+        self.refused(self.ana.post(f'/api/recipes/{self.pattern_id}/import-ai/preview',json={**body,'image_views':[selected[0]]}),409,'operation_reused')
+        self.refused(self.preview(image_views=[{'page':3,'crop':[0,0,1,1]}])[0],400,'ai_image_choices')
+        attempt=self.ok(self.approve(shown)[0]);self.assertEqual(self.fake.queued,[attempt['id']])
+        claimed=consent.claim(attempt['id']);self.assertEqual(claimed['payload'],shown['payload'])
+        consent.finish(attempt['id'],'succeeded',{'input_tokens':1234,'output_tokens':8,'unpriced_units':{}})
+        with database() as conn:self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_consent_images').fetchone()[0],0)
+        self.refused(self.ana.get('/api/import-ai/consents/'+shown['id']),404,'ai_consent_gone')
 
     def test_exact_preview_single_use_claim_and_private_history(self):
         self.connection=self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),

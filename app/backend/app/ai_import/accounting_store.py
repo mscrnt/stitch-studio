@@ -10,4 +10,7 @@ def interrupt(conn):
     # A sending attempt might have reached the provider. It must not look free.
     conn.execute("UPDATE ai_import_attempts SET state='unknown',cost_state=CASE billing WHEN 'local' THEN 'local' ELSE 'unknown' END,finished_at=? WHERE state='sending'", (now,))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_consents'").fetchone():
+        # Backup copies deliberately use connections without cascading FKs.
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_consent_images'").fetchone():
+            conn.execute('DELETE FROM ai_import_consent_images')
         conn.execute('DELETE FROM ai_import_consents')

@@ -22,7 +22,7 @@ def publish(conn,attempt_id,reply):
     body=conn.execute('SELECT * FROM ai_import_consents WHERE attempt_id=?',(attempt_id,)).fetchone()
     if body is None:return False
     kept,source,snapshot=consent._kept(conn,user,body['id'])
-    payload=json.loads(kept['payload_json']);units=payload['input']['units']
+    payload=consent._payload(conn,kept);units=payload['input']['units']
     proposals.for_payload(reply,payload)
     if conn.execute("SELECT COUNT(*) FROM native_drafts WHERE owner_id=? AND status IN ('queued','running')",(user['id'],)).fetchone()[0]>=native.MOST_OPEN_EACH:
         fail(429,'native_busy','Other drafts are still being read')

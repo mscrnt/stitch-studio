@@ -1,5 +1,10 @@
 # Changelog
 
+AI help can now look at selected areas of a PDF or picture reading copy.
+Choose a legend or instruction, check the exact images in the request preview,
+and then decide whether to send them. Image suggestions stay in native review;
+your originals and earlier saved versions stay as they were.
+
 AI help now leaves symbol-heavy numbered rows in review when it cannot read
 them, instead of suggesting that they belong in the pattern notes.
 

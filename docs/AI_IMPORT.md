@@ -52,10 +52,46 @@ when you share the pattern; your review note is not.
 Up to twelve diagrams can be kept, each at most 1,800 pixels per side and
 1.5 MiB, with 12 MiB of images in total. Exact saved PNGs travel inside the
 native document, so offline reading, copies and backups need no separate image
-download. AI assistance receives text, not these images. Keeping a diagram does
+download. Saved diagrams and private notes are not sent automatically. Keeping a diagram does
 not interpret stitch symbols, resolve unread text or confirm reading order.
 Use chart review for supported stitch charts. Website images must first be
 added as an appropriate source; they are not fetched automatically.
+
+### Let AI see the source
+
+For a PDF or a saved reading copy of pictures, **Let AI see the source** adds
+images to an assisted-import request. Drag around a useful legend or instruction,
+or adjust the crop boundaries with the keyboard. You can choose up to four areas,
+including a legend on another page of the same file. The request preview shows
+the exact cropped images, text, destination and usage reservation before you
+agree to send them. Images include everything within the crop, even when page
+labels were left out of the extracted text. Choose a model that can read images.
+
+Image requests use a focused instruction-reading plan: suggestions can rewrite
+working instructions or keep their original wording, without classifying unread
+symbols as supplies or notes. They use the current native parser; an older draft
+needs a new draft of the same source for image assistance. Original files and
+earlier approvals stay unchanged. Every chosen suggestion still enters normal
+native review. Unsupported instructions and count errors remain for checking.
+
+The four adapters accept source images using their documented formats:
+[OpenAI Responses](https://developers.openai.com/api/docs/guides/images-vision),
+[Claude Messages](https://platform.claude.com/docs/en/build-with-claude/vision),
+OpenAI-compatible Chat Completions, and
+[Ollama chat](https://docs.ollama.com/capabilities/vision). Local destinations
+remain operator-only. There is no model-capability probe or model download.
+
+Rendering runs in a limited child process on the hash-checked source. A request
+allows four PNGs, at most 1,600 pixels per side, 900,000 pixels per image and
+1,000,000 pixels in total, with at most 512 KiB per PNG. Choose smaller areas if
+the request is too large. Hosted reservations include a conservative image-input
+allowance as well as text and output; reported provider usage supplies the actual
+token estimate. Configured rates and these estimates are not an invoice.
+
+Image bytes are kept in a private, short-lived consent sidecar, bound into the
+same request hash as the text. They disappear with the request after completion,
+cancellation, expiry or restart, and are removed from backup copies even when
+SQLite foreign-key cascading is off. Usage exports contain no image bytes.
 
 
 New native imports can read round-ending slip-stitch joins, including the top of

@@ -62,7 +62,8 @@ _MEASURE = re.compile(r'\d\s*(?:cm|mm|in(?:ches)?\b|["″])', re.I)
 
 def options(unit, payload):
     empty = {'details_fields': [], 'manual_step': False}
-    if 'fragment' in unit or len(unit['text']) > 1984 or payload['input']['settings'].get('language') != 'en':
+    if ('fragment' in unit or len(unit['text']) > 1984 or payload['input']['settings'].get('language') != 'en'
+            or proposals.working_label(unit['text'])):
         return empty
     parser = legacy._parser(payload)
     text = unit['text']

@@ -473,8 +473,8 @@ It contains your currently available personal connections and spending limits. A
 member without the operator role does not receive saved local connections. It excludes API keys,
 other people's connections and server-funded configuration. `key_set` only says
 whether a key was present. `tested` is true only after a recent successful,
-validated text request with that connection version; it says nothing about image
-or OCR support. A changed or restored configuration needs a fresh successful
+validated import request with that connection version; it is not a claim about
+reading accuracy or general OCR support. A changed or restored configuration needs a fresh successful
 request. Rates and
 limits are exact decimal strings with six fractional places; a null rate means
 unknown. Dates record when you entered the rates, not a provider price guarantee.
@@ -501,6 +501,12 @@ Chosen AI wording and uncertainty notes enter the ordinary native draft and its
 downloads, with the original words preserved beside corrections. Approved native
 exports use the same review and source-accounting contract as manual changes.
 Unchosen suggestions are private retained results, not approved pattern content.
+
+Source-image request previews are short-lived consent data, not pattern or usage
+exports. Their exact PNGs are bound to the same request hash as text, kept in a
+private consent sidecar and removed with that request. Chosen image-assisted
+wording enters the ordinary native correction/review contract with its original
+source text and file identity. An image-assisted draft is not an approved pattern.
 
 ## Your product suggestions
 

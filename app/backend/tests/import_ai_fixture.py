@@ -1,4 +1,6 @@
 """Invented provider replies only. No external requests, models or stored source bodies."""
+import base64
+import hashlib
 import json
 import time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -12,7 +14,15 @@ class Provider(BaseHTTPRequestHandler):
         self.seen.append({'path':self.path,'model':body['model']})
         if body['model']=='stall':time.sleep(8)
         if body['model']=='reject':self.send_error(429);return
-        supplied=json.loads(body['input'] if 'input' in body else body['messages'][-1]['content'])
+        content=body['input'] if 'input' in body else body['messages'][-1]['content']
+        if isinstance(content,list) and content and 'role' in content[0]:content=content[0]['content']
+        if isinstance(content,list):
+            text=next(p['text'] for p in content if p['type'] in ('text','input_text'))
+            encoded=[p['image_url']['url'].split(',',1)[1] if p['type']=='image_url' else p['image_url'].split(',',1)[1]
+                     if p['type']=='input_image' else p['source']['data'] for p in content if p['type'] in ('image_url','input_image','image')]
+            self.seen[-1]['image_hashes']=[hashlib.sha256(base64.b64decode(p,validate=True)).hexdigest() for p in encoded]
+            supplied=json.loads(text)
+        else:supplied=json.loads(content)
         if body['model']=='structured':
             expected=body['response_format']['json_schema']['schema']['properties']['entries']['items']['anyOf']
             assert [(v['properties']['target']['enum'][0],v['properties']['target_sha256']['enum'][0]) for v in expected]==[(u['target'],u['target_sha256']) for u in supplied['units']]

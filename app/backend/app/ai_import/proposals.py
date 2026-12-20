@@ -175,6 +175,9 @@ def validate(value,source,allow_work=False,allow_reference=False,allow_heading=F
 
 def for_payload(value,payload):
     """Validate a returned proposal against the exact consented request, including its versioned builders."""
+    if payload['input'].get('vision_mode')=='source-images/1':
+        from app.ai_import import vision_plan
+        return vision_plan.for_payload(value,payload)
     tools6=payload['input'].get('library',{}).get('schema')=='stitch-import-library/6'
     if tools6 or payload['input'].get('proposal_version')==5:
         from app.ai_import import role_plan
@@ -227,6 +230,9 @@ def for_payload(value,payload):
 
 
 def schema_for_payload(payload):
+    if payload['input'].get('vision_mode')=='source-images/1':
+        from app.ai_import import vision_plan
+        return vision_plan.json_schema(payload)
     if payload['input'].get('proposal_version')==5:
         from app.ai_import import role_plan
         role_plan.check_json(payload)

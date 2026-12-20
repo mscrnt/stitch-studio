@@ -1,18 +1,22 @@
 """An owned text request, shown before consent. No provider calls in this module."""
+import hashlib
 import json
+import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Body, Depends, HTTPException
 
-from app.ai_import import accounting as ledger, execution, native_tools, page_furniture, policy, proposals, requests, settings, usage
+from app.ai_import import accounting as ledger, execution, images, native_tools, page_furniture, policy, proposals, requests, settings, usage
 from app.auth.service import get_current_user
 from app.core import visibility
+from app.core import features
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import service as extraction
 from app.native import as_written,references,sections,illustrations,roles,service as native
 from app.projects.service import _fields, _identifier
+from app.projects import revisions
 from app.sharing import access
 
 SYSTEM = proposals.SYSTEM
@@ -45,10 +49,20 @@ def _kept(conn,user,consent_id):
     return row,source,snapshot
 
 
-def _view(conn,user,row,source,snapshot):
+def _payload(conn,row):
     payload=json.loads(row['payload_json'])
+    if payload['input'].get('scope',{}).get('text_only') is False:
+        saved=conn.execute('SELECT images_json FROM ai_import_consent_images WHERE consent_id=?',(row['id'],)).fetchone()
+        if saved is None:
+            fail(409,'ai_consent_changed','Please review a fresh request')
+        payload['images']=json.loads(saved['images_json'])
     if ledger.digest(payload)!=row['payload_sha256']:
         fail(409,'ai_consent_changed','Please review a fresh request')
+    return payload
+
+
+def _view(conn,user,row,source,snapshot):
+    payload=_payload(conn,row)
     cfg=snapshot['config'];stale=False
     try:
         _,expected=ledger.plan(conn,user['id'],snapshot['connection_id'],snapshot['job_id'],snapshot['source_sha256'],row['payload_sha256'],snapshot['input_bound'])
@@ -68,8 +82,51 @@ def _view(conn,user,row,source,snapshot):
             'attempt':usage._row_view(conn,ledger._attempt(conn,user['id'],row['attempt_id']),own=True) if row['attempt_id'] else None}
 
 
+def _source_images(user, original, selected):
+    if not selected:
+        return []
+    if original['kind'] != 'pdf' or original['media_type'] != 'application/pdf':
+        fail(400, 'ai_image_source', 'Choose images from a PDF or its saved reading copy')
+
+    def stopped():
+        if not features.ai_enabled():
+            return True
+        with database() as conn:
+            try:
+                access.member_now(conn,user)
+                current=extraction._job(conn,user,original['id'])
+                return any(current[k]!=original[k] for k in ('recipe_id','result_sha256','revision_id','source_sha256'))
+            except HTTPException:
+                return True
+    folder=None
+    try:
+        with extraction._CHECKS:
+            said,folder=extraction._child({'mode':'ai_images','seconds':images.SECONDS,'views':selected,
+                'source':{'path':str(revisions.blob_path(original['source_sha256'])),
+                          'sha256':original['source_sha256'],'size':original['source_size']}},stopped,images.SECONDS)
+        if folder is None:
+            fail(409,said.get('failure') if said.get('failure') in ('ai_image_large','ai_image_source') else 'ai_image_failed',
+                 'The source images could not be prepared. Try a smaller area')
+        path=folder/'result.json'
+        if not 1<=said.get('size',0)<=images.MOST_WIRE or path.stat().st_size!=said['size']:
+            raise images.Invalid('ai_image_failed')
+        raw=path.read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=said['result']:
+            raise images.Invalid('ai_image_failed')
+        records=images.validate(json.loads(raw))
+        if ([{'page':r['page'],'crop':r['crop']} for r in records]!=selected
+                or any(r['source_sha256']!=original['source_sha256'] for r in records)):
+            raise images.Invalid('ai_image_failed')
+        return records
+    except images.Invalid as error:
+        fail(413 if str(error)=='ai_image_large' else 409,str(error),'Choose fewer source images or smaller areas')
+    finally:
+        if folder:
+            shutil.rmtree(folder,ignore_errors=True)
+
+
 def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)):
-    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count','include_page_furniture','draft_id'})
+    _fields(data,{'operation_id','extraction_id','connection_id','pages','craft','language','terminology','first_passage','passage_count','include_page_furniture','draft_id','image_views'})
     operation=_identifier(data.get('operation_id'),'operation_id')
     extraction_id=_identifier(data.get('extraction_id'),'extraction_id');connection_id=_identifier(data.get('connection_id'),'connection_id')
     chosen={'craft':data.get('craft'),'language':data.get('language'),'terminology':data.get('terminology')}
@@ -94,6 +151,14 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     original,manifest=extraction._result(extraction_id,user)
     if original['recipe_id']!=recipe_id:
         fail(404,'extraction_not_found','This extraction is not available')
+    try:
+        image_views=images.choices(data.get('image_views'),{p['number'] for p in manifest['pages']})
+    except images.Invalid as error:
+        fail(400,str(error),'Choose up to four pages or areas from this source')
+    if image_views:
+        with database() as conn:
+            try:ledger._connection(conn,user['id'],connection_id)
+            except ledger.Refused as error:fail(409,error.code,'This connection is not ready for this request')
     profile=roles.PROFILE
     if data.get('draft_id') is not None:
         with database() as conn:
@@ -102,6 +167,8 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
             if any(target[k]!=original[v] for k,v in (('recipe_id','recipe_id'),('revision_id','revision_id'),('manifest_sha256','result_sha256'),('file_sha256','source_sha256'))) or saved['settings']!={'craft':chosen['craft'],'language':'en','terminology':chosen['terminology']}:
                 fail(409,'ai_result_target','Choose a draft of this exact source and settings')
             profile=saved.get('profile')
+    if image_views and profile!=roles.PROFILE:
+        fail(409,'ai_image_profile','Make a new native draft of this source to include images')
     selected=sorted(pages if pages is not None else [p['number'] for p in manifest['pages']])
     by_page={p['number']:p for p in manifest['pages']}
     if any(n not in by_page for n in selected):
@@ -123,6 +190,11 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
     payload={'system':SYSTEM,'input':{'schema':'stitch-import-request/1','settings':chosen,'parser_profile':profile,
              'scope':{'pages':selected,'text_only':True,'other_pages':len(manifest['pages'])-len(selected),'passages':passages,'omitted_page_furniture':omitted},'regions':regions,
              'units':units}}
+    if image_views:
+        records=_source_images(user,dict(original),image_views)
+        payload['images']=records
+        payload['input']['source_images']=images.describe(records)
+        payload['input']['scope']['text_only']=False
     with database(write=True) as conn:
         access.member_now(conn,user);visibility.require_confirmed(conn,[recipe_id],user)
         current=extraction._job(conn,user,extraction_id)
@@ -135,7 +207,10 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
             fail(429,'ai_attempts_busy','Close an earlier request before making another')
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
-            if profile==roles.PROFILE and cfg.get('response_mode')!='native_tools':
+            if image_views and cfg.get('response_mode')!='native_tools':
+                from app.ai_import import vision_plan
+                payload=vision_plan.prepare(payload,json_mode=True)
+            elif profile==roles.PROFILE and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import role_plan
                 payload=role_plan.prepare_json(payload)
             elif profile in (sections.PROFILE,illustrations.PROFILE) and cfg.get('response_mode')!='native_tools':
@@ -150,14 +225,19 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
             if cfg.get('response_mode','prompt')=='json_schema':payload['output_schema']=proposals.schema_for_payload(payload)
             elif cfg.get('response_mode')=='native_tools':payload=native_tools.prepare(payload,version=6 if profile==roles.PROFILE else 5 if profile in (sections.PROFILE,illustrations.PROFILE) else 4 if profile==references.PROFILE else 3 if profile==as_written.PROFILE else 2)
             encoded=ledger.encode(payload)
-            if len(encoded.encode())>65536:fail(413,'ai_consent_large','Choose fewer pages for this request')
+            if len(encoded.encode())>images.MOST_WIRE:fail(413,'ai_image_large','Choose fewer source images or smaller areas')
+            try:input_bound=images.input_bound(payload,ledger.encode)
+            except images.Invalid as error:fail(413,str(error),'Choose fewer pages or smaller areas for this request')
             payload_sha=ledger.digest(payload)
-            snapshot,consent_sha=ledger.plan(conn,user['id'],connection_id,extraction_id,current['source_sha256'],payload_sha,len(encoded.encode())+4096)
+            snapshot,consent_sha=ledger.plan(conn,user['id'],connection_id,extraction_id,current['source_sha256'],payload_sha,input_bound)
         except ledger.Refused as error:
             fail(409,error.code,'This connection is not ready for this request')
         identity=str(uuid.uuid4());now=ledger.stamp();until=(datetime.fromisoformat(now)+timedelta(minutes=15)).isoformat()
         conn.execute('INSERT INTO ai_import_consents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                     (identity,user['id'],recipe_id,current['revision_id'],extraction_id,current['result_sha256'],payload_sha,encoded,ledger.encode(snapshot),consent_sha,None,now,until))
+                     (identity,user['id'],recipe_id,current['revision_id'],extraction_id,current['result_sha256'],payload_sha,
+                      ledger.encode({k:v for k,v in payload.items() if k!='images'}),ledger.encode(snapshot),consent_sha,None,now,until))
+        if payload.get('images'):
+            conn.execute('INSERT INTO ai_import_consent_images VALUES (?,?)',(identity,ledger.encode(payload['images'])))
         requests.remember(conn,user,operation,'preview',sha,identity)
         return _view(conn,user,*_kept(conn,user,identity))
 
@@ -166,6 +246,24 @@ def one(consent_id:str,user:dict=Depends(get_current_user)):
     expire()
     with database() as conn:
         return _view(conn,user,*_kept(conn,user,consent_id))
+
+
+def source_picture(source_extraction_id:str,number:int,user:dict=Depends(get_current_user)):
+    """An owned source page to choose an image area. No model request or cache."""
+    extraction_id=source_extraction_id
+    with database() as conn:
+        access.member_now(conn,user)
+        source=dict(extraction._job(conn,user,extraction_id))
+        if source['kind']!='pdf' or not 1<=number<=(source['page_count'] or 0):
+            fail(404,'page_not_found','Choose a page in this source')
+    from app.charts.service import _picture
+    answer=_picture({'sha256':source['source_sha256'],'size':source['source_size'],'media_type':source['media_type']},number)
+    with database() as conn:
+        access.member_now(conn,user)
+        current=extraction._job(conn,user,extraction_id)
+        if any(current[k]!=source[k] for k in ('source_sha256','result_sha256','revision_id')):
+            fail(404,'source_not_found','This source is no longer available')
+    return answer
 
 
 def remove(consent_id:str,user:dict=Depends(get_current_user)):
@@ -227,14 +325,14 @@ def claim(attempt_id):
         def check(current,saved):
             try:
                 kept,_,snapshot=_kept(current,user,body['id'])
-                return execution.ready(snapshot['config']) and ledger.digest(json.loads(kept['payload_json']))==saved['payload_sha256']
+                return execution.ready(snapshot['config']) and ledger.digest(_payload(current,kept))==saved['payload_sha256']
             except HTTPException:
                 return False
         if not ledger.begin(conn,row['user_id'],attempt_id,check):
             return None
         key=conn.execute('SELECT api_key FROM ai_import_keys WHERE connection_id=?',(row['connection_id'],)).fetchone()
         result={'attempt_id':attempt_id,'user_id':row['user_id'],'recipe_id':body['recipe_id'],'extraction_id':body['extraction_id'],
-                'payload':json.loads(body['payload_json']),'config':json.loads(row['snapshot_json'])['config'],'api_key':key[0] if key else None,
+                'payload':_payload(conn,body),'config':json.loads(row['snapshot_json'])['config'],'api_key':key[0] if key else None,
                 'local_allowed':policy.operator(conn,row['user_id']) and settings.values.origin(json.loads(row['snapshot_json'])['config']['base_url']) in policy.origins(conn)}
     return result
 

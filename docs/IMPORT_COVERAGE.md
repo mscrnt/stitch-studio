@@ -27,6 +27,19 @@ reference notes. Replaying the retained reply against a fresh preview keeps the
 five wrong note choices unchanged; the previous tutorial proposal still validates.
 This used no further model call and does not decode the unread symbols.
 
+Image-assisted follow-up uses two explicitly previewed crops (legend and the
+first six rounds) and a focused instruction-only tool. In the retained final
+local Qwen4 reply, rounds 3–6 become structured native operations with computed
+and source-checked corrected totals 16, 16, 20 and 24. The host normalizes only
+the printed total notation, such as `(= 16 sts)` to `(16 sts)`. It rejects a
+first-round rewrite that dropped the second-chain destination, and keeps the
+second round because the returned per-stitch wording is unsupported. Captions
+are unchanged. The source words and images remain exact; the trial is unapproved.
+This is four verified working rows, not a complete head or whole Gecko conversion.
+Earlier image trials with wrong roles or incomplete tool arguments remain
+rejected. The complete pattern still has unread text, graphics/order review and
+a gap before the first converted row.
+
 Local image-input coverage now includes two ordered, invented screenshot pages
 through real CPU OCR, native rows and counts, review/approval, project reading,
 sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF

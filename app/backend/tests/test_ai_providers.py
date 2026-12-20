@@ -10,6 +10,19 @@ import httpx
 from app.ai_import import proposals,providers
 
 
+def image_payload():
+    import base64,hashlib,io
+    from PIL import Image
+    records=[]
+    for page,colour in ((1,'red'),(2,'blue')):
+        picture=Image.new('RGB',(8,6),colour);out=io.BytesIO();picture.save(out,format='PNG');data=out.getvalue()
+        records.append({'page':page,'crop':[0,0,1,1],'source_sha256':'3'*64,'image':{
+            'width':8,'height':6,'size':len(data),'sha256':hashlib.sha256(data).hexdigest(),'base64':base64.b64encode(data).decode()}})
+    return {'system':'Invented JSON instruction policy','images':records,'input':{'units':[], 'scope':{'text_only':False},
+        'source_images':[{**{k:r[k] for k in ('page','crop','source_sha256')},
+            **{k:r['image'][k] for k in ('sha256','size','width','height')}} for r in records]}}
+
+
 class Protocol(unittest.TestCase):
     def test_native_tool_plan_builds_joins_and_groups_without_losing_source_operands(self):
         from app.ai_import import native_tools
@@ -212,6 +225,21 @@ class Protocol(unittest.TestCase):
                 elif name=='ollama':self.assertEqual(body['options']['num_predict'],512)
                 else:self.assertEqual(body['max_tokens'],512)
                 self.assertEqual(headers.get('x-api-key') if name=='anthropic' else headers.get('Authorization'),'invented-key' if name=='anthropic' else 'Bearer invented-key')
+                pictured=image_payload()
+                _,_,wire=providers.request({'provider':name,'base_url':'https://example.test/v1','model':'invented-vision','output_limit':512},pictured,None)
+                if name=='openai':
+                    parts=wire['input'][0]['content'];text=parts[0]['text'];sent=[p['image_url'].split(',',1)[1] for p in parts[1:]]
+                    self.assertEqual([p['type'] for p in parts],['input_text','input_image','input_image'])
+                elif name=='anthropic':
+                    parts=wire['messages'][0]['content'];text=parts[0]['text'];sent=[p['source']['data'] for p in parts[1:]]
+                    self.assertEqual([p['source']['media_type'] for p in parts[1:]],['image/png','image/png'])
+                elif name=='ollama':
+                    text=wire['messages'][1]['content'];sent=wire['messages'][1]['images']
+                else:
+                    parts=wire['messages'][1]['content'];text=parts[0]['text'];sent=[p['image_url']['url'].split(',',1)[1] for p in parts[1:]]
+                self.assertEqual(sent,[r['image']['base64'] for r in pictured['images']])
+                self.assertEqual(json.loads(text),pictured['input'])
+                self.assertNotIn('base64',text)
         _,headers,_=providers.request({'provider':'openai_compatible','base_url':'https://example.test','model':'invented','output_limit':512},
             {'system':'policy','input':{}},None)
         self.assertNotIn('Authorization',headers)
