@@ -1163,7 +1163,7 @@ const de = {
     keepInterrupted: "Der Download wurde unterbrochen. Bereits geladene Dateien bleiben erhalten; laden Sie erneut, um ihn abzuschließen.",
     keepIncomplete: "Einige Dateien sind nicht mehr auf diesem Gerät, daher lässt sich dieses Projekt nicht offline öffnen. Laden Sie es erneut.",
     keepFail_network: "Die Verbindung brach während des Downloads ab.",
-    keepFail_full: "Auf diesem Gerät ist nicht genug Platz. Die unfertige Kopie wurde entfernt; Ihre Änderungen sind noch da.",
+    keepFail_full: "Auf diesem Gerät ist nicht genug Platz. Geben Sie Speicherplatz frei und versuchen Sie es noch einmal. Noch nicht gesendete Änderungen bleiben erhalten.",
     keepFail_storage: "Dieser Browser konnte die Dateien nicht speichern.",
     keepFail_missing: "Der Server hat nicht mehr alle Dateien dieses Projekts, daher kann es nicht vollständig behalten werden.",
     keepFail_damaged: "Eine Datei kam beschädigt an und wurde nicht behalten.",

@@ -79,14 +79,14 @@ async function state(page, pattern) { await part(page, 'state').getByText(patter
       await part(page, 'server').waitFor();
       await says(page, 'app', labels);
       await says(page, 'server', labels);
-      await state(page, commit ? /same build\.$/ : /does not prove/);
-      assert.equal(await page.getByText('not a finished release').count(), labels.version.includes('-') ? 1 : 0);
+      await state(page, commit ? /same build\.$/ : /no commit reference/);
+      assert.equal(await page.getByText('trying an early version').count(), labels.version.includes('-') ? 1 : 0);
       await shot(page, 'phone');
     });
 
     await step('without a connection it still says what is here, and does not guess the server', async () => {
       await context.setOffline(true);
-      await state(page, 'cannot be reached');
+      await state(page, "We can't reach the server");
       await says(page, 'app', labels);
       assert.equal(await part(page, 'server').count(), 0);
       await shot(page, 'offline');
@@ -99,7 +99,7 @@ async function state(page, pattern) { await part(page, 'state').getByText(patter
         [{ status: 404, contentType: 'application/json', body: '{"detail":"Not Found"}' }, 'does not say which version'],
         [{ status: 200, contentType: 'text/html', body: '<p>Welcome to the hotel</p>' }, 'does not say which version'],
         [{ status: 200, contentType: 'application/json', body: '{"product":"something-else","version":"9.9.9","revision":null,"source":"unknown"}' }, 'does not say which version'],
-        [{ status: 502, body: 'bad gateway' }, 'cannot be reached'],
+        [{ status: 502, body: 'bad gateway' }, "We can't reach the server"],
       ];
       for (const [answer, words] of answers) {
         await page.route('**/api/version', route => route.fulfill(answer));
@@ -160,7 +160,7 @@ async function state(page, pattern) { await part(page, 'state').getByText(patter
       await part(page, 'server').waitFor();
       await says(page, 'app', earlier);
       await says(page, 'server', labels);
-      await state(page, 'another build than this window');
+      await state(page, 'This window and the server have different builds');
       await shot(page, 'after-the-update');
     });
     await step('after "Update now" both are the new one', async () => {

@@ -1198,7 +1198,7 @@ const en = {
     keepInterrupted: "The download was interrupted. Files that already arrived are kept; download again to finish.",
     keepIncomplete: "Some of this project's files are missing from this device. Download it again before taking it offline.",
     keepFail_network: "The connection was lost during the download.",
-    keepFail_full: "There is not enough room on this device. The unfinished copy was removed; your changes are still here.",
+    keepFail_full: "There's not enough room on this device. Free up some space and try again. Your unsent changes are kept.",
     keepFail_storage: "This browser could not store the files.",
     keepFail_missing: "Some project files are missing on the server, so we couldn't keep a complete offline copy.",
     keepFail_damaged: "A file arrived damaged and was not kept.",

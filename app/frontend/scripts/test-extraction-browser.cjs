@@ -426,7 +426,7 @@ async function before(browser) {
       facts.ocrManifest = JSON.stringify(source);
       await job(page).first().getByRole('button', {name:'Open',exact:true}).click();
       await box.locator('[data-ocr-notice]').waitFor();
-      assert.match(await box.locator('[data-ocr-notice]').innerText(), /check stitch names and every number/i);
+      assert.match(await box.locator('[data-ocr-notice]').innerText(), /compare stitch names and numbers with the original/i);
       await page.setViewportSize(SIZES.narrow);
       await box.locator('[data-ocr-notice]').scrollIntoViewIfNeeded();
       await measured(page, 'OCR at 320 pixels');

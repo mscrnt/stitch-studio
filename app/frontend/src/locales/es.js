@@ -1163,7 +1163,7 @@ const es = {
     keepInterrupted: "La descarga se interrumpió. Los archivos que ya llegaron se conservan; descarga de nuevo para terminar.",
     keepIncomplete: "Algunos archivos ya no están en este dispositivo, así que el proyecto no se puede abrir sin conexión. Descárgalo de nuevo.",
     keepFail_network: "Se perdió la conexión durante la descarga.",
-    keepFail_full: "No hay espacio suficiente en este dispositivo. Se eliminó la copia incompleta; tus cambios siguen aquí.",
+    keepFail_full: "No hay espacio suficiente en este dispositivo. Libera algo de espacio e inténtalo otra vez. Se conservan tus cambios pendientes de enviar.",
     keepFail_storage: "Este navegador no pudo guardar los archivos.",
     keepFail_missing: "El servidor ya no tiene todos los archivos de este proyecto, así que no se puede guardar completo.",
     keepFail_damaged: "Un archivo llegó dañado y no se guardó.",

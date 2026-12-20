@@ -1197,7 +1197,7 @@ const no = {
     keepInterrupted: "Nedlastingen ble avbrutt. Filer som er kommet fram, beholdes; last ned på nytt for å fullføre.",
     keepIncomplete: "Noen filer er ikke lenger på enheten, så prosjektet kan ikke åpnes frakoblet. Last det ned på nytt.",
     keepFail_network: "Tilkoblingen ble brutt under nedlastingen.",
-    keepFail_full: "Det er ikke nok plass på enheten. Den uferdige kopien ble fjernet; endringene dine er fortsatt her.",
+    keepFail_full: "Det er ikke nok plass på denne enheten. Frigjør litt plass og prøv igjen. Endringer som ikke er sendt ennå, beholdes.",
     keepFail_storage: "Nettleseren kunne ikke lagre filene.",
     keepFail_missing: "Serveren har ikke lenger alle filene i prosjektet, så det kan ikke beholdes fullstendig.",
     keepFail_damaged: "En fil kom fram skadet og ble ikke beholdt.",

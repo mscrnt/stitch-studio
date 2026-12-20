@@ -188,7 +188,7 @@ async function before(browser) {
     for (const id of ['', `/entries/${RUG}`, '/entries/nothing-like-this']) assert.deepEqual(await answer(visitor, 'GET', `/api/public/community${id}`), [403, 'community_not_public']);
     await visitor.goto(`${base}/#community`);
     await visitor.reload();
-    await visitor.getByText('Guests need to sign in to see patterns.').waitFor();
+    await visitor.getByText('Sign in to explore the Community patterns on this server.').waitFor();
     assert.equal(await visitor.locator('.community-card').count(), 0);
     await button(visitor, 'Sign in').click();
     await visitor.locator('#username').waitFor();
@@ -207,7 +207,7 @@ async function before(browser) {
     await admin.locator('[data-no-effect]').waitFor();
     await shot(admin, '02-no-effect');
     await allow(admin, {});
-    assert.match(await effective(admin), /need an invitation\. Guests see nothing\./);
+    assert.match(await effective(admin), /need an invitation\. Guests need to sign in to see patterns\./);
     const visitor = await open(browser);
     await card(visitor, 'New members need an invitation').waitFor();
     assert.equal(await visitor.locator('[data-guest]').count(), 0, 'one of two settings opens nothing');
@@ -287,7 +287,7 @@ async function before(browser) {
 
     await allow(admin, { guests: false });
     await visitor.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await visitor.getByText('Guests need to sign in to see patterns.').waitFor();
+    await visitor.getByText('Sign in to explore the Community patterns on this server.').waitFor();
     assert.equal(await visitor.locator('.community-card').count(), 0);
     await shot(visitor, '07-guest-closed');
     await allow(admin, { guests: true });
@@ -306,7 +306,7 @@ async function before(browser) {
     return async () => { release(); await page.waitForTimeout(600); return held().status; };
   };
   const back = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // as when the tab is shown again
-  const isClosed = page => page.getByText('Guests need to sign in to see patterns.').waitFor();
+  const isClosed = page => page.getByText('Sign in to explore the Community patterns on this server.').waitFor();
   const guests = async on => {
     const { effective: _, ...policy } = await api(admin, 'GET', '/api/admin/access');
     await api(admin, 'PUT', '/api/admin/access', { ...policy, allow_guest_browsing: on, community_visible_to_guests: true });
@@ -417,7 +417,7 @@ async function before(browser) {
     await allow(admin, { mode: 'approval_required' });
     await second.locator('.access-section input[value="open"]').check();
     await second.locator('.access-section form button[type=submit]').click();
-    await second.getByRole('alert').filter({ hasText: 'Somebody changed this in the meantime' }).waitFor();
+    await second.getByRole('alert').filter({ hasText: 'These settings changed while you were editing' }).waitFor();
     assert.equal(await second.locator('.access-section input[value="approval_required"]').isChecked(), true);
     assert.match(await effective(second), /an administrator decides/);
     await shot(second, '08-changed-meanwhile');
@@ -443,7 +443,7 @@ async function before(browser) {
     await nothingPrivate(page);
     assert.deepEqual(await answer(page, 'GET', `/api/public/community/entries/${RUG}`), [200, null], 'the same as for every guest');
     await button(page, 'Look again').click();
-    await page.getByText('Nobody has decided yet.').waitFor();
+    await page.getByText('Your request is still waiting for review.').waitFor();
     assert(!JSON.stringify(await onDevice(page)).includes(bea.password), 'the password is not stored');
 
     // Later, in another browser: the right password is told how it stands, and a wrong one nothing.

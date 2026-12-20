@@ -221,7 +221,7 @@ async function before(browser) {
     });
     await look(page, SQUARE);
     await submit(page).click();
-    await box(page).getByRole('alert').filter({ hasText: 'it will count only once' }).waitFor();
+    await box(page).getByRole('alert').filter({ hasText: "it won't be added twice" }).waitFor();
     assert.equal((await copies(page)).length, 2, 'the server did it');
     await shot(page, 'desktop-06-no-answer');
     await closeBox(page);

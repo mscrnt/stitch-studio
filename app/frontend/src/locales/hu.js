@@ -1203,7 +1203,7 @@ const hu = {
     keepInterrupted: "A letöltés megszakadt. A már megérkezett fájlok megmaradnak; a befejezéshez töltsd le újra.",
     keepIncomplete: "Néhány fájl már nincs ezen az eszközön, ezért a projekt nem nyitható meg offline. Töltsd le újra.",
     keepFail_network: "A kapcsolat megszakadt letöltés közben.",
-    keepFail_full: "Nincs elég hely ezen az eszközön. A befejezetlen másolat törlődött; a módosításaid megmaradtak.",
+    keepFail_full: "Nincs elég hely ezen az eszközön. Szabadíts fel egy kis tárhelyet, majd próbáld újra. A még el nem küldött módosításaid megmaradnak.",
     keepFail_storage: "Ez a böngésző nem tudta tárolni a fájlokat.",
     keepFail_missing: "A kiszolgálón már nincs meg a projekt minden fájlja, ezért nem őrizhető meg teljesen.",
     keepFail_damaged: "Egy fájl sérülten érkezett, ezért nem lett megőrizve.",

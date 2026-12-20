@@ -27,7 +27,14 @@ function startProxy(target) {
           entry.status = answer.statusCode;
           // The server has finished its work. From here on only the answer can get lost.
           if (rule?.hold) await rule.hold;
-          if (rule?.lose || !proxy.up) { entry.lost = true; request.socket.destroy(); return; }
+          if (rule?.lose || !proxy.up) {
+            if (rule?.loseAfterHeaders) {
+              response.writeHead(answer.statusCode, answer.headers);
+              response.flushHeaders();
+              await rule.loseAfterHeaders;
+            }
+            entry.lost = true; request.socket.destroy(); return;
+          }
           let body = Buffer.concat(parts);
           if (rule?.damage) body[body.length >> 1] ^= 0xff;
           const headers = { ...answer.headers };

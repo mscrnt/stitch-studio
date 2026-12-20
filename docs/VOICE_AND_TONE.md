@@ -33,6 +33,10 @@ removed, sent and who can see it. Distinguish a confirmed failure from a lost
 answer. Do not promise that work was saved, remains private or can be recovered
 unless the app knows that it is true.
 
+For errors, follow [NN/g's message guidance](https://www.nngroup.com/articles/error-message-guidelines/):
+explain the problem in familiar words, offer a useful next step and respect the
+effort someone has already put in. Keep their input when they need to try again.
+
 Pattern wording belongs to its author. Do not soften or rewrite imported stitch
 instructions, source quotes, chosen explanations, model prompts, legal terms or
 permission statements during a voice pass. Recognition and conversion warnings

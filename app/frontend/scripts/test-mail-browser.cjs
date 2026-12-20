@@ -229,7 +229,7 @@ async function before() {
     await visitor.context().close();
     const member = await open(ana);
     await account(member);
-    await own(member).getByText('This server cannot send email right now').waitFor();
+    await own(member).getByText("Email isn't available right now").waitFor();
     assert.equal(await own(member).locator('[data-email=change]').count(), 0);
     await member.context().close();
     assert.deepEqual([post().connections, people().includes('early')], [0, false]);
@@ -338,7 +338,7 @@ async function before() {
     // The other window still shows it as it was.
     await section(second).locator('[name=mail_from]').fill('Somebody else <else@example.com>');
     await section(second).locator('form').first().locator('button[type=submit]').click();
-    await section(second).getByRole('alert').filter({ hasText: 'Somebody changed these settings in the meantime' }).waitFor();
+    await section(second).getByRole('alert').filter({ hasText: 'These settings changed while you were editing' }).waitFor();
     assert.equal(await section(second).locator('[name=mail_from]').inputValue(), MAIL.mail_from);
     assert.equal(await section(second).locator('[name=mail_enabled]').isChecked(), false);
     await second.context().close();
@@ -396,7 +396,7 @@ async function before() {
     assert(!JSON.stringify(await onDevice(page)).includes(secrets.at(-1)), 'the code is not kept on the device');
 
     const again = await open(null, { at: link });
-    await refused(again, 'This link does not work any more.');
+    await refused(again, 'This link is no longer available.');
     await measured(again, 'a used link');
     await shot(again, '08-used-link');
     assert.deepEqual(await answer(again, 'POST', '/api/access/enroll/complete', { link: link.split('=')[1], ...person('twice') }), [403, 'link_invalid']);
@@ -424,7 +424,7 @@ async function before() {
     const first = linkIn(await mail(() => enter(page, 'enroll', to)));
     behave('bad_recipient');
     await page.locator('.login-btn').click();   // Send again
-    await refused(page, 'The message could not be sent, so nothing has changed.');
+    await refused(page, "We couldn't send the message, so nothing changed.");
     await measured(page, 'a message that was not sent');
     behave();
     const look = link => answer(page, 'POST', '/api/access/enroll/check', { link: link.split('=')[1] });
@@ -438,9 +438,19 @@ async function before() {
     await page.goto(base + second);
     await page.locator('#join-username').fill(emil.username);
     await choose(page, emil.password);
-    const lost = proxy.lose(item => item.url === '/api/access/enroll/complete', 9);
-    await page.locator('.login-btn').click();
-    await refused(page, 'No answer came back, so it may have worked.');
+    const completing = item => item.url === '/api/access/enroll/complete';
+    const sentBefore = proxy.log.filter(completing).length;
+    const lost = proxy.lose(completing);
+    let releaseBody;
+    lost.loseAfterHeaders = new Promise(resolve => { releaseBody = resolve; });
+    const headers = page.waitForResponse(response => new URL(response.url()).pathname === '/api/access/enroll/complete');
+    try {
+      await page.locator('.login-btn').click();
+      await headers;
+      releaseBody();
+      await refused(page, 'No answer came back, so it may have worked.');
+    } finally { releaseBody(); }
+    assert.equal(proxy.log.filter(completing).length, sentBefore + 1, 'one completed request with a lost body, without automatic retries exhausting the rate limit');
     lost.times = 0;
     await page.locator('.login-btn').click();
     await page.locator('[data-maybe-done]', { hasText: 'your account may be there already' }).waitFor();
@@ -469,7 +479,7 @@ async function before() {
     database("UPDATE mail_grants SET expires_at='2020-01-01T00:00:00' WHERE address_key=?", address('finn'));
     await page.goto('about:blank');
     await page.goto(base + late);
-    await refused(page, 'This link does not work any more.');
+    await refused(page, 'This link is no longer available.');
     assert.equal(people().includes('finn'), false);
     await page.context().close();
   });
@@ -569,7 +579,7 @@ async function before() {
     await page.keyboard.press('Escape');
     await gone(page);
     await follow(older);
-    await dialog(page).getByRole('alert').filter({ hasText: 'This link does not work any more.' }).waitFor();
+    await dialog(page).getByRole('alert').filter({ hasText: 'This link is no longer available.' }).waitFor();
     assert.equal(await submit(page).count(), 0);
     await measured(page, 'a used link while signed in');
     await page.keyboard.press('Escape');
@@ -718,13 +728,13 @@ async function before() {
     assert(id);
     database("UPDATE users SET disabled_at='2026-01-01T00:00:00' WHERE id=?", id);
     const page = await open(null, { at: link });
-    await refused(page, 'This link does not work any more.');
+    await refused(page, 'This link is no longer available.');
     await button(page, 'Ask for a new link').click();
     await noMail(async () => { await page.locator('#mail-address').fill(address('dora')); await page.locator('.login-btn').click(); await page.locator('[data-sent]').waitFor(); });
     database('UPDATE users SET disabled_at=NULL WHERE id=?', id);
     await page.goto('about:blank');
     await page.goto(base + link);
-    await refused(page, 'This link does not work any more.');
+    await refused(page, 'This link is no longer available.');
     await page.context().close();
   });
 
@@ -847,14 +857,23 @@ async function after() {
 async function managed() {
   facts();
   const admin = await open(owner);
-  await step('what the environment sets is shown and locked, and the switch still works', async () => {
+  await step('deployment defaults leave mail editable, saved choices survive a reload, and the switch still works', async () => {
     await mailSettings(admin);
     const field = name => section(admin).locator(`[name="${name}"]`);
-    assert.deepEqual([await field('mail_host').inputValue(), await field('mail_host').isDisabled(), await field('mail_password').inputValue(), await field('mail_password').isDisabled()], [MAIL.mail_host, true, '', true]);
+    assert.deepEqual([await field('mail_host').inputValue(), await field('mail_host').isDisabled(), await field('mail_password').inputValue(), await field('mail_password').isDisabled()], [MAIL.mail_host, false, '', false]);
     await measured(admin, 'settings from the environment');
     await shot(admin, '18-managed');
-    const { revision } = await api(admin, 'GET', '/api/admin/mail');
-    assert.deepEqual(await answer(admin, 'PUT', '/api/admin/mail', { revision, mail_host: 'elsewhere.test' }), [409, 'mail_managed']);
+    assert.deepEqual((await api(admin, 'GET', '/api/admin/mail')).environment_managed, []);
+    await field('mail_host').fill('operator-choice.test');
+    await field('mail_password').fill(MAIL.mail_password);
+    await section(admin).locator('form').first().locator('button[type=submit]').click();
+    await section(admin).locator('.access-saved').waitFor();
+    await admin.reload(); await inside(admin); await mailSettings(admin);
+    assert.equal(await field('mail_host').inputValue(), 'operator-choice.test', 'the saved choice takes precedence over the deployment default');
+    await field('mail_host').fill(MAIL.mail_host);
+    await field('mail_password').fill(MAIL.mail_password);
+    await section(admin).locator('form').first().locator('button[type=submit]').click();
+    await section(admin).locator('.access-saved').waitFor();
     await change(admin, { mail_origin: base });
     await mail(() => api(admin, 'POST', '/api/admin/mail/test', { to: address('owner') }));
     await mailSettings(admin);

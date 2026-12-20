@@ -172,7 +172,7 @@ async function newProduct() {
   await step('an unknown barcode leads to the form, and a shop page suggests the rest', async () => {
     await scan(page);
     const found = dialog(page, 'Barcode');
-    await found.getByText('Nothing in your stash has this barcode yet.').waitFor();
+    await found.getByText("This barcode isn't in your stash yet.").waitFor();
     await button(found, 'Add to stash').click();
     const form = dialog(page, 'Add to stash');
     assert.equal(await form.getByLabel(/^Barcode/).inputValue(), '4006381333931');
@@ -359,10 +359,10 @@ async function withoutCamera() {
     const photo = name => box.locator('input[type=file]').setInputFiles(path.join(fixtures, name));
     for (const name of ['unreadable.jpg', 'no-barcode.jpg', 'wrong-check-digit.png']) {
       await photo(name);
-      await box.locator('.project-error', { hasText: 'No EAN or UPC barcode' }).waitFor();
+      await box.locator('.project-error', { hasText: "We couldn't find an EAN or UPC barcode" }).waitFor();
     }
     await box.locator('input[type=file]').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no picture') });
-    await box.locator('.project-error', { hasText: 'could not be read' }).waitFor();
+    await box.locator('.project-error', { hasText: "We couldn't read this photo" }).waitFor();
     await photo('two-036000291452-4006381333931.jpg');
     await box.locator('.project-question').waitFor();
     assert.equal(await box.locator('.project-question button').count(), 2);

@@ -60,7 +60,15 @@ function device() {
   const flag = name => { try { return localStorage.getItem(`test-${name}`); } catch { return null; } };
   const now = Date.now.bind(Date), every = window.setInterval.bind(window);
   Date.now = () => now() + Number(flag('wall') ?? 0);
-  window.setInterval = (work, ms, ...rest) => every(work, ms === 15_000 ? 1_000 : ms, ...rest);
+  window.setInterval = (work, ms, ...rest) => ms === 15_000
+    ? every(() => { if (!flag('hold-window-messages')) work(...rest); }, 1_000)
+    : every(work, ms, ...rest);
+  const post = BroadcastChannel.prototype.postMessage, waiting = [];
+  BroadcastChannel.prototype.postMessage = function (message) {
+    if (flag('hold-window-messages')) waiting.push([this, structuredClone(message)]);
+    else post.call(this, message);
+  };
+  window.flushWindowMessages = () => { for (const [channel, message] of waiting.splice(0)) post.call(channel, message); };
   const store = IDBObjectStore.prototype, { put } = store;
   store.put = function broken(...args) {
     if ((flag('fail-puts') ?? '').split(' ').includes(this.name)) throw new DOMException('no room', 'QuotaExceededError');
@@ -323,8 +331,16 @@ async function before(browser) {
     await button(panel(second), 'Go on').click();
     await timer(page, 'running');
     await page.waitForTimeout(1_500);
-    // Both windows at the same time: one stretch, and no window is left with a running timer.
-    await Promise.all([page, second].map(tab => button(panel(tab), 'Stop').click()));
+    // Delay cross-window notices so both people click the still-running view.
+    // Without this delay, the first stop can correctly remove the other button
+    // before Playwright clicks it, which tests actionability instead of replay.
+    await setFlag(page, 'hold-window-messages', 1);
+    try {
+      await Promise.all([page, second].map(tab => button(panel(tab), 'Stop').click()));
+    } finally {
+      await setFlag(page, 'hold-window-messages', null);
+      await Promise.all([page, second].map(tab => tab.evaluate(() => window.flushWindowMessages())));
+    }
     for (const tab of [page, second]) await timer(tab, 'none');
     const { work, worked_seconds } = await poll(async () => { const now = await recordsOf(other, 'Bear'); return now.work_count === 2 && now; }, 'the second stretch');
     await sleep(500);

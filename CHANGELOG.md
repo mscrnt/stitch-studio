@@ -9,6 +9,8 @@
   punctuation. Imported instructions keep their author's original wording.
 - Keep a chart's reading choice when it first opens, including on a slower
   connection. Saved AI choices are read consistently with the pattern text.
+- Explain a full device during an offline download and clear the partial copy
+  even when storage cannot save a failure record. Unsent work stays separate.
 
 The first release is being checked locally. Publication, production installation
 and the owner’s device walkthrough are still pending.

@@ -326,7 +326,7 @@ async function main() {
       proxy.up = false;
       context = await launch({ offline: true });
       page = await visit(context);
-      await bar(page, 'No connection').waitFor();
+      await bar(page, "You're offline.").waitFor();
       await menu(page, 'Home').click();
       await page.locator('.home-continue .project-card').waitFor();
       assert.equal(await page.locator('.home-project-column .project-card').count(), 2);
@@ -504,14 +504,14 @@ async function main() {
         };
       }), [{ ...old[0], user, project: ids.Green }]);
       await page.reload();
-      await bar(page, 'cannot be read').waitFor();
+      await bar(page, "couldn't be read").waitFor();
       const keys = await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_project_v1') || key === 'unrelated').sort());
       // Settings of this device's display live beside them, so that signing out forgets them too; the takeover leaves them alone.
       assert.deepEqual(keys.filter(key => !/:(?:dock|keys|step-size)$|:preferences:/.test(key)), [`${prefix}:count:damaged-00001`, `stitch_project_v1:somebody-else:${ids.Green}:count:foreign-00001`, 'unrelated'].sort());
       const { outbox, drafts } = await stored(page);
       assert.deepEqual(outbox.sort((a, b) => a.order - b.order).map(row => row.id), old.map(item => item.id));
       assert.equal(drafts[0].value, 'Green: from the old version');
-      await bar(page, 'cannot be read').getByRole('button').click();
+      await bar(page, "couldn't be read").getByRole('button').click();
       await dialog(page, 'Unreadable changes').locator('pre', { hasText: 'damaged-00001' }).waitFor();
       await dialog(page, 'Unreadable changes').getByRole('button', { name: 'Remove them' }).click();
       await connect(context);
@@ -1047,7 +1047,7 @@ async function main() {
       await shot(closed, '19-storage-refused');
       await signOut(closed);
       await dialog(closed, 'Sign Out').locator('li', { hasText: '1 unsent' }).waitFor();   // asked about, although stored nowhere
-      await dialog(closed, 'Sign Out').getByText('cannot read what it has stored').waitFor();
+      await dialog(closed, 'Sign Out').getByText("We can't read this browser's saved work right now").waitFor();
       await dialog(closed, 'Sign Out').getByRole('button', { name: 'Cancel' }).click();
       await openProject(closed, 'Green');
       await shows(closed, 'row', start + 2);
@@ -1113,7 +1113,7 @@ async function main() {
       const question = dialog(tab, 'Sign Out');
       await fault(tab, 'fail-unsent', 1);
       await signOut(tab);
-      await question.getByText('cannot read what it has stored').waitFor();
+      await question.getByText("We can't read this browser's saved work right now").waitFor();
       await sleep(1_000);
       await untouched(tab, 'sign-out after one failed look');
       assert.equal(await question.getByRole('button', { name: 'Send first' }).count(), 0);
@@ -1122,7 +1122,7 @@ async function main() {
       await question.locator('li', { hasText: 'Blue: 3 unsent' }).waitFor();
       await fault(tab, 'fail-unsent', 2);
       await question.getByRole('button', { name: 'Send first' }).click();
-      await question.getByText('cannot read what it has stored').waitFor();
+      await question.getByText("We can't read this browser's saved work right now").waitFor();
       await untouched(tab, 'sending first, without knowing what there is');
       await question.getByRole('button', { name: 'Cancel' }).click();
 
@@ -1139,14 +1139,14 @@ async function main() {
       await fault(tab, 'fail-unsent', 1);
       await dialog(tab, 'Keep offline').getByRole('button', { name: 'Remove from this device' }).click();
       const removal = dialog(tab, 'Remove from this device');
-      await removal.getByText('cannot read what it has stored').waitFor();
+      await removal.getByText("We can't read this browser's saved work right now").waitFor();
       await sleep(500);
       await untouched(tab, 'removing a copy after one failed look');
       await removal.getByRole('button', { name: 'Try now' }).click();
       await removal.locator('li', { hasText: 'Blue: 3 unsent' }).waitFor();
       await fault(tab, 'fail-deletes', 1);
       await removal.getByRole('button', { name: 'Discard them and remove' }).click();
-      await removal.getByText('could not remove everything').waitFor();
+      await removal.getByText("We couldn't remove everything").waitFor();
       await untouched(tab, 'a removal that failed');
       await fault(tab, 'fail-deletes', null);
       await removal.getByRole('button', { name: 'Cancel' }).click();
@@ -1258,7 +1258,7 @@ async function main() {
       await sleep(3_000);
       assert.equal(eventsOf(mine).length, 0);
       await signOut(tab);
-      await dialog(tab, 'Sign Out').getByText('cannot read what it has stored').waitFor();
+      await dialog(tab, 'Sign Out').getByText("We can't read this browser's saved work right now").waitFor();
       await dialog(tab, 'Sign Out').getByRole('button', { name: 'Discard them and sign out' }).click();
       await told();
 
@@ -1801,10 +1801,10 @@ async function main() {
       await bar(page, 'Your sign-in has ended').waitFor({ state: 'detached' });
       await poll(async () => { await remove(); return question(page).count(); }, 'it can ask again');
       await disconnect(context);
-      await bar(page, 'No connection').waitFor();
+      await bar(page, "You're offline.").waitFor();
       assert.equal(await question(page).count(), 1, 'losing the connection ends nothing');
       await connect(context);
-      await bar(page, 'No connection').waitFor({ state: 'detached' });
+      await bar(page, "You're offline.").waitFor({ state: 'detached' });
       await question(page).getByRole('button', { name: 'Remove' }).click();
       await counter(page, 'extra-5ec2e75ec2e8').waitFor({ state: 'detached' });
       await other.close();
@@ -1982,10 +1982,10 @@ async function main() {
       await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
       await page.locator('.edit-modal #edit-notes').fill('Typed without a connection');
       await disconnect(context);
-      await page.locator('.notice-bar', { hasText: 'No connection' }).waitFor();
+      await page.locator('.notice-bar', { hasText: "You're offline." }).waitFor();
       assert.equal(await ended(page).count(), 0, 'the sign-in has not ended');
       await connect(context);
-      await page.locator('.notice-bar', { hasText: 'No connection' }).waitFor({ state: 'detached' });
+      await page.locator('.notice-bar', { hasText: "You're offline." }).waitFor({ state: 'detached' });
       await stayed(page);
       await page.locator('.edit-modal').getByRole('button', { name: 'Save Changes' }).click();
       await page.locator('.edit-modal').waitFor({ state: 'detached' });

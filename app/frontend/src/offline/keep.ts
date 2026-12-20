@@ -144,9 +144,10 @@ async function fetchAll(user: string, project: string): Promise<void> {
         if (reason === 'signed_out') return;
         const failed = { state: 'failed', reason } as const;
         // Without room, the unfinished copy makes place for changes.
-        if (reason === 'full') await deviceStore.dropKept(user, project, attempt, { ...failed, done: 0 }).catch(() => undefined);
+        if (reason === 'full') await deviceStore.dropKept(user, project, attempt, { ...failed, done: 0 })
+          .catch(() => deviceStore.dropKept(user, project, attempt)).catch(() => undefined);
         else await deviceStore.keep(user, project, attempt, failed).catch(() => undefined);
-        failures.set(project, reason);
+        failures.set(project, { attempt, reason });
       }
     });
   } finally {
@@ -156,7 +157,7 @@ async function fetchAll(user: string, project: string): Promise<void> {
 }
 
 /** What went wrong, for the case that storage cannot even hold the record of the failure. */
-const failures = new Map<string, KeepReason>();
+const failures = new Map<string, { attempt: string; reason: KeepReason }>();
 const listeners = new Set<() => void>();
 
 export function cancelKeep(project: string): void { running.get(project)?.abort(); }
@@ -274,10 +275,12 @@ export function usePhoto(project: string, photo: Photo, side: 'full' | 'small'):
 }
 
 async function stateOf(project: string, row: Kept | null): Promise<KeepState> {
-  if (!row) return failures.has(project) ? { ...NOTHING, state: 'failed', reason: failures.get(project)! } : NOTHING;
+  const failure = failures.get(project);
+  if (!row) return failure ? { ...NOTHING, state: 'failed', reason: failure.reason } : NOTHING;
   const facts = { reason: row.reason, done: row.done, total: row.total, bytes: row.bytes };
   if (row.state === 'ready') return { ...facts, state: row.missing ? 'incomplete' : 'ready' };
   if (row.state === 'failed') return { ...facts, state: 'failed' };
+  if (failure?.attempt === row.attempt) return { ...facts, state: 'failed', reason: failure.reason };
   const { held = [] } = await navigator.locks?.query() ?? {};
   return { ...facts, state: held.some(lock => lock.name === lockName(row.user, project)) ? 'downloading' : 'interrupted' };
 }

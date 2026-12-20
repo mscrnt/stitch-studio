@@ -1163,7 +1163,7 @@ const fr = {
     keepInterrupted: "Le téléchargement a été interrompu. Les fichiers déjà reçus sont conservés ; relancez-le pour terminer.",
     keepIncomplete: "Certains fichiers ne sont plus sur cet appareil ; ce projet ne peut pas s’ouvrir hors ligne. Téléchargez-le à nouveau.",
     keepFail_network: "La connexion a été perdue pendant le téléchargement.",
-    keepFail_full: "Il n’y a pas assez de place sur cet appareil. La copie inachevée a été supprimée ; vos modifications sont toujours là.",
+    keepFail_full: "Il n’y a pas assez de place sur cet appareil. Libérez de l’espace, puis réessayez. Vos modifications non envoyées sont conservées.",
     keepFail_storage: "Ce navigateur n’a pas pu enregistrer les fichiers.",
     keepFail_missing: "Le serveur n’a plus tous les fichiers de ce projet ; il ne peut pas être conservé en entier.",
     keepFail_damaged: "Un fichier est arrivé endommagé et n’a pas été conservé.",
