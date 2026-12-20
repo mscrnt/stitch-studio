@@ -46,6 +46,13 @@ notes. It kept one yarn passage for review after an unoffered details suggestion
 The experimental draft has one unresolved passage and unchanged source wording.
 It is unapproved; Tunisian loop arithmetic and physical making remain unchecked.
 The raw reply is retained privately for offline validation, with no extra call.
+A subsequent semantic audit found four wrong working-role choices in that
+trial: two glossary entries, a hook explanation and a bind-off section label.
+The current profile-10 builders still offer work for them. The single unread
+passage therefore understates the acceptance gap; this trial is not a usable
+whole-pattern conversion. Source roles must be corrected and the actual working
+sequence checked before counting it as an accepted tutorial import.
+
 
 Profile `community-en/9` separates short capitalized section candidates from
 wrapped prose and requires an explicit source-bound heading choice. The cardigan
