@@ -91,6 +91,16 @@ Rep rows 1-3 2 times.
 SPACES = COMMUNITY + '\n5th round: 3 dc(tr) in next ch-2 space.\n'
 JOINS = SPACES + '\n6th round: ch 2, 3 dc(tr) in same ch-2 space, join with slst in top of beginning 2 ch.\n'
 GROUPS = JOINS + '\n7th round: [2 dc(tr), ch 2, 3 dc(tr)] in each 2chsp around.\n'
+LOOP_WORK = """# Invented Rib Study
+Sizes: S (M)
+US terms.
+Chain 9 (13).
+Row 1: 1 sc(dc) in second ch from hook and in each ch to end (8 (12) sts).
+Row 2: sc(dc) blo to end (8 (12) sts).
+Row 3: 4 (6) sc(dc) flo, 4 (6) sc(dc) blo (8 (12) sts).
+Row 4: [2 (3) sc(dc) blo, 2 (3) sc(dc) flo] 2 times (8 (12) sts).
+"""
+LOOP_TRANSFER = GROUPS + '\n## Loop study\nChain 9.\nRow 1: 1 sc(dc) in second ch from hook and in each ch to end (8 sts).\nRow 2: sc(dc) blo to end (8 sts).\n'
 
 # Non-BMP and combining characters inside instructions and prose: offsets are code points everywhere.
 UNICODE = """# Invented Kelp Hat 🧶

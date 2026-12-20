@@ -275,7 +275,7 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For `stitch-native/1`, optional `review.profile` (`"community-en/1"` through `"community-en/5"`) records which
+For `stitch-native/1`, optional `review.profile` (`"community-en/1"` through `"community-en/6"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
@@ -329,6 +329,17 @@ offset conventions. A clear next numbered row, heading or setup can interrupt
 an unclosed group; the broken instruction remains unread. Source regions are
 never joined. The same boundaries define source-bound AI passages and native
 correction targets. Older drafts keep their pinned boundaries and bytes.
+
+The sixth profile adds optional `loop: "front"|"back"` to simple crochet stitch
+ops. It retains `blo`/`flo` and explicit front/back-loop-only wording, with fixed,
+per-size or `to_end` quantities. This modifier changes placement, not the stitch's
+consume/produce effect. It cannot be combined with a space/join target, `into`,
+ring, skip or turning modifiers, and is not permitted on chain, skip or turn ops.
+Unsupported placements remain unread; earlier profiles refuse this field.
+Corrected working text and received patterns retain the loop placement explicitly.
+This profile also accepts an omitted or stated single stitch in the second,
+third or fourth chain from the hook, including `and in each ch to end`. These
+forms use the existing `skip` and quantity fields; no new hook position is guessed.
 
 ## Your import-assistance settings
 

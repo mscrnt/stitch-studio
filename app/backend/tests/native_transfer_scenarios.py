@@ -325,7 +325,8 @@ class Transfer(sharing_scenarios.Sharing):
                 ('community-layout/1', '1.1', 'community-en/2', nf.SPACES),
                 ('community-layout/1', '1.1', 'community-en/3', nf.JOINS),
                 ('community-layout/1', '1.1', 'community-en/4', nf.GROUPS),
-                ('community-layout/1', '1.1', 'community-en/5', nf.GROUPS.replace('[2 dc(tr), ch 2, 3 dc(tr)] in each', '[2 dc(tr),\nch 2, 3 dc(tr)]\nin each'))):
+                ('community-layout/1', '1.1', 'community-en/5', nf.GROUPS.replace('[2 dc(tr), ch 2, 3 dc(tr)] in each', '[2 dc(tr),\nch 2, 3 dc(tr)]\nin each')),
+                ('community-layout/1', '1.1', 'community-en/6', nf.LOOP_TRANSFER)):
             profiled, _source, _extraction, draft = self.drafted(text, craft='crochet', profile=syntax, extraction_profile=layout_profile)
             approved = self.ok(self.approve(draft))
             _preview, offered = self.native_offer(profiled, approved['revision']['id'], rights={'copy': True})
@@ -336,19 +337,23 @@ class Transfer(sharing_scenarios.Sharing):
             self.assertEqual(passed['grammar']['profile'], syntax)
             self.assertEqual(passed['source']['extractor_version'], version)
             self.assertEqual([size['label'] for size in passed['sizes']['labels']], ['XS', 'S', 'M', 'L', '2XL'])
-            if syntax in ('community-en/2', 'community-en/3', 'community-en/4', 'community-en/5'):
+            if syntax in ('community-en/2', 'community-en/3', 'community-en/4', 'community-en/5', 'community-en/6'):
                 space_row = next(item for section in passed['sections'] for item in section['items'] if item['type']=='row' and item['from']==5)
                 self.assertEqual(space_row['clauses'][0]['target'], {'kind':'space', 'where':'next', 'chains':2})
                 self.assertEqual(space_row['computed'], [None] * 5)
-            if syntax in ('community-en/3', 'community-en/4', 'community-en/5'):
+            if syntax in ('community-en/3', 'community-en/4', 'community-en/5', 'community-en/6'):
                 joined=next(item for section in passed['sections'] for item in section['items'] if item['type']=='row' and item['from']==6)
                 self.assertEqual(joined['clauses'][-1]['target'],{'kind':'join','where':'beginning_chain','chains':2})
                 self.assertEqual(joined['computed'],[None]*5)
-            if syntax in ('community-en/4', 'community-en/5'):
+            if syntax in ('community-en/4', 'community-en/5', 'community-en/6'):
                 grouped=next(item for section in passed['sections'] for item in section['items'] if item['type']=='row' and item['from']==7)
                 self.assertEqual(grouped['clauses'][0]['mode'],'to_end')
                 self.assertEqual([c['name'] for c in grouped['clauses'][0]['body']],['dc(tr)','ch','dc(tr)'])
                 self.assertEqual(grouped['computed'],[None]*5)
+            if syntax == 'community-en/6':
+                looped=[i for s in passed['sections'] for i in s['items'] if i['type']=='row' and any('loop' in c for c in i['clauses'])]
+                self.assertEqual(len(looped),1);self.assertEqual(looped[0]['clauses'][0]['loop'],'back')
+                self.assertEqual(looped[0]['computed'],[8]*5)
 
     def test_a_pinned_copy_keeps_the_version_its_received_pattern_names_when_the_copy_is_deleted(self):
         """ST-101D1: the received row names its source-only version (ON DELETE CASCADE), so a pattern deleted under an

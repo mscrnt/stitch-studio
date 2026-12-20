@@ -157,10 +157,23 @@ def made(name: str) -> dict:
     return built
 
 
+def loop_work() -> dict:
+    from app.native import crochet_loops
+    fixes=[('Row 2: Work this row through the back loops only (8 (12) sts).','Row 2: sc(dc) blo to end (8 (12) sts).'),
+           ('Row 3: Work half in front loops, then half in back loops (8 (12) sts).','Row 3: 4 (6) sc(dc) flo, 4 (6) sc(dc) blo (8 (12) sts).')]
+    text=nf.LOOP_WORK.replace(fixes[0][1],fixes[0][0]).replace(fixes[1][1],fixes[1][0])
+    source=nf.manifest_of(text);info=nf.info_of(source)
+    review=review_of(source,'crochet','us',fixes);review['profile']=crochet_loops.PROFILE
+    built=document.derive(source,info,review);document.validate(built,source,info)
+    assert built['summary']['approvable'],built['diagnostics']
+    return built
+
+
 def write() -> None:
     for name in EXAMPLES_MADE:
         (EXAMPLES / f"{name}.stitch-native.json").write_text(json.dumps(made(name), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     (EXAMPLES/'each-space.stitch-native.json').write_text(json.dumps(each_space(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+    (EXAMPLES/'loop-work.stitch-native.json').write_text(json.dumps(loop_work(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":

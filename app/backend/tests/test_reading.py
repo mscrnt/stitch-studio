@@ -83,6 +83,14 @@ class Places(unittest.TestCase):
             places.check(doc, value, kind)
         self.assertEqual(raised.exception.code, code)
 
+    def test_loop_work_fixture_keeps_placement_counts_and_repeat_places(self):
+        built=reading_examples.loop_work()
+        self.assertEqual(json.loads((EXAMPLES/'loop-work.stitch-native.json').read_text(encoding='utf-8')),built)
+        doc=example('loop-work');rows=steps(doc,'row');group=rows[-1]['clauses'][0]
+        self.assertEqual([r['computed'] for r in rows],[[8,12]]*4)
+        self.assertEqual(doc.turns(group,1),(2,True))
+        self.assertTrue(places.check(doc,place(doc,rows[-1]['id'],size=1,repeats=[{'node':group['id'],'turn':1}]),'position'))
+
     def test_each_space_group_is_source_linked_and_its_turn_count_stays_unknown(self):
         built=reading_examples.each_space()
         self.assertEqual(json.loads((EXAMPLES/'each-space.stitch-native.json').read_text(encoding='utf-8')),built)

@@ -310,6 +310,14 @@ function knitOp(op: Node): string | null {
  */
 function crochetOp(op: Node): string | null {
   const name = String(op.name), n = op.n;
+  if (op.loop !== undefined) {
+    if (!['front', 'back'].includes(op.loop) || ['ch', 'sk', 'turn'].includes(name)
+      || ['target', 'into', 'ring', 'skip', 'turning'].some(key => op[key] !== undefined)) return null;
+    const loop = op.loop === 'back' ? 'blo' : 'flo';
+    if (n === 'to_end') return `${name} ${loop} to end`;
+    const count = quantityText(n);
+    return count === null ? null : `${count} ${name} ${loop}`;
+  }
   if (op.target !== undefined) {
     const target = op.target as Record<string, unknown> | null;
     if (target?.kind === 'join') {
@@ -360,7 +368,7 @@ export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): stri
     const profile = index.received ? (index.doc as unknown as { grammar?: { profile?: string } }).grammar?.profile : index.doc.review?.profile;
     // A group's destination is written on its parent. Show it on the working
     // stitch too, so stepping into a repeat does not lose that context.
-    if (['community-en/4', 'community-en/5'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
+    if (['community-en/4', 'community-en/5', 'community-en/6'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
     if (written) return written;
     if (clause.type === 'repeat') {
       const body = (Array.isArray(clause.body) ? clause.body : []).map((item: Node) => clauseText(index, item, unit));

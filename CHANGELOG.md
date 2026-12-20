@@ -1,5 +1,9 @@
 # Changelog
 
+Crochet imports now understand simple front- and back-loop instructions and more
+starting-chain wording. Loop placement stays visible in corrected steps and
+shared patterns, with each size's stitch counts preserved.
+
 New imports keep bracketed instructions together across PDF line breaks, so the
 native reader and optional AI help receive the complete instruction. Wrapped
 destinations and repeat counts stay with their group. Earlier saved versions

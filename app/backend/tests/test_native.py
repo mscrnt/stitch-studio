@@ -67,6 +67,33 @@ def invalid(case: unittest.TestCase, made: dict, source: dict, known: dict, chan
 
 
 class CommunityProfile(unittest.TestCase):
+    def test_loop_placement_and_hook_position_survive_counts_transfer_and_validation(self):
+        from app.native import crochet_loops,passages,transfer
+        doc,source,info=derived(nf.LOOP_WORK,review=document.empty_review('crochet','en','us',profile=crochet_loops.PROFILE))
+        self.assertTrue(doc['summary']['approvable'],doc['diagnostics'])
+        rows=items(doc,'row');self.assertEqual([r['computed'] for r in rows],[[8,12]]*4)
+        self.assertEqual(rows[0]['clauses'][0]['skip'],1)
+        self.assertEqual(rows[1]['clauses'][0]['loop'],'back')
+        self.assertEqual([c['loop'] for c in rows[2]['clauses']],['front','back'])
+        self.assertEqual([c['n'] for c in rows[2]['clauses']],[{'per_size':[4,6]}]*2)
+        self.assertEqual([c['loop'] for c in rows[3]['clauses'][0]['body']],['back','front'])
+        self.assertEqual(doc['summary']['characters']['unresolved'],0)
+        passed=transfer.from_approved(doc,{});transfer.validate(passed)
+        self.assertEqual(passed['sections'],doc['sections'])
+        for words,loop in (('sc in the back loop only across','back'),('4 sc through front loops only','front'),('sc 4 blo','back')):
+            op,=crochet_loops.clauses(words,0,len(words),'crochet');self.assertEqual(op.get('loop'),loop,words)
+        for words in ('ch 3 blo','sc blo flo','sc blo in next ch-2 space','2 sc in same st blo',
+                      'sc in both loops','[3 sc blo, ch 2] in each ch-2 space','2 sc blo to end',
+                      '2 sc in second ch from hook and in each ch to end'):
+            op,=crochet_loops.clauses(words,0,len(words),'crochet');self.assertEqual(op['type'],'unknown',words)
+        for value in (True,None,'both',{},[]):
+            invalid(self,doc,source,info,lambda d:items(d,'row')[1]['clauses'][0].update(loop=value),'schema_invalid')
+        invalid(self,doc,source,info,lambda d:d['review'].update(profile=passages.PROFILE),'schema_invalid')
+        invalid(self,doc,source,info,lambda d:items(d,'row')[1]['clauses'][0].update(ring=True),'schema_invalid')
+        invalid(self,doc,source,info,lambda d:items(d,'row')[1]['clauses'][0].pop('loop'),'derived_mismatch')
+        older,_,_=derived(nf.LOOP_WORK,review=document.empty_review('crochet','en','us',profile=passages.PROFILE))
+        self.assertGreater(older['summary']['blocking'],0)
+
     def test_wrapped_groups_stay_one_instruction_and_broken_groups_do_not_swallow_the_next_row(self):
         from app.native import passages,crochet_groups,transfer
         crochet='US terms.\nMagic ring.\nRound 1: [2 dc(tr),\nch 2, 3 dc(tr)]\nin each ch-2 space.\nRound 2: 6 sc in ring (6 sts).'

@@ -1860,3 +1860,32 @@ Existing drafts and approved files retain their earlier profile and bytes. The
 AI request and native draft use the same pinned statement boundaries, so a
 chosen fragment still binds the complete parent instruction by source hash.
 Schema, persistence, IDB, accounting and provider request counts are unchanged.
+
+## ADR-047 — Retain crochet loop placement in native instructions
+
+Status: adopted for new native imports (2026-12-19).
+
+Back/front-loop-only work changes placement and cannot be normalized to an
+ordinary stitch. Pinned `community-en/6` inherits the unchanged profile 5 and
+adds an optional closed `loop: front|back` modifier to simple crochet stitch ops,
+including per-size quantities and to-end work. `blo`/`flo` and explicit
+front/back-loop-only forms map to it. Count effects remain those of the stitch;
+unknown available counts stay unknown. Corrected and received working views
+say the loop modifier explicitly and keep paired US/UK names.
+
+Combining loop placement with space/join targets, ring, skip, turning or `into`
+modifiers is outside this slice. Such wording stays unread. Chain, skip and turn
+ops cannot carry a loop modifier. The each-space and AI shared-space builders
+refuse loop-bearing bodies rather than placing a loop stitch into a chain space.
+The document validator permits the field only in profile 6 and verifies it by
+re-deriving the complete source-bound document.
+
+The profile also recognizes common single-stitch chain-from-hook wording with
+an optional leading `1` and `and in each ch to end`. It uses the existing bounded
+`skip` field and quantity semantics, preserving the selected chain position.
+Larger prefix amounts and unsupported positions remain unread.
+
+New starts select profile 6; old drafts and approved revisions keep their pinned
+profile and bytes. No database migration, device-store change or dependency is
+needed. AI guidance and examples come from the same pinned parser. Suggestions
+still require selection and review; no import becomes approved automatically.

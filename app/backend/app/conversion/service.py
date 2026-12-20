@@ -16,7 +16,7 @@ from app.core.database import database
 from app.core.errors import fail
 from app.extraction import manifest, service as extraction
 from app.native import document, service as native
-from app.native.passages import PROFILE
+from app.native.crochet_loops import PROFILE
 from app.projects import revisions
 from app.projects.service import _fields, _identifier, _integer
 from app.sharing import access

@@ -73,6 +73,19 @@ class Protocol(unittest.TestCase):
         converted=document.derive(source,info,document.empty_review('crochet','en','us',profile='community-en/5'))
         document.validate(converted,source,info)
         self.assertTrue(converted['summary']['approvable'],converted['diagnostics'])
+        loop_source='Row 1: Please work Sc(dc) through back loops for this whole row.'
+        for profile,action in (('community-en/5','keep'),('community-en/6','rewrite')):
+            p=payload(loop_source,profile)
+            proposed=native_tools.proposal(reply(p,operation='rewrite',source_quote=None,chains=None,text='sc(dc) blo to end'),p)
+            self.assertEqual(proposed['entries'][0]['action'],action)
+            if action=='rewrite':
+                unit,=p['input']['units'];bound=Fragment.model_validate(unit['fragment']).bind(unit)
+                changed=patch(bound.statement_text,[(bound,proposed['entries'][0]['text'])])
+                source=nf.manifest_of('Chain 8.\n'+changed);info=nf.info_of(source)
+                converted=document.derive(source,info,document.empty_review('crochet','en','us',profile=profile))
+                document.validate(converted,source,info);self.assertTrue(converted['summary']['approvable'])
+                row=next(i for s in converted['sections'] for i in s['items'] if i['type']=='row')
+                self.assertEqual(row['clauses'][0]['loop'],'back');self.assertEqual(row['computed'],[8])
 
     def test_native_tools_are_explicit_strict_single_call_and_thinking_is_optional(self):
         from app.ai_import import native_tools,values

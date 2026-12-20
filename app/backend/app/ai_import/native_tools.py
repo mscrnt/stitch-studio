@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_import import proposals
 from app.ai_import.fragments import Fragment
-from app.native import crochet_groups, crochet_joins, passages, document, grammar
+from app.native import crochet_groups, crochet_joins, passages, crochet_loops, document, grammar
 
 NAME = 'plan_native_import'
 SYSTEM = (
@@ -83,10 +83,12 @@ def reference(payload):
     examples = ['k4 (6, 8)', '[k2, p2] 3 times'] if craft == 'knitting' else [
         '3 dc(tr) in next ch-2 space', '3 dc(tr) in same ch-2 space, ch 2, 3 dc(tr) in same ch-2 space',
         '[2 dc(tr) in ring, ch 1] 4 times']
-    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE):
+    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
         examples.append('join with slst in top of beginning 2 ch')
-    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_groups.PROFILE, passages.PROFILE):
+    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
         examples.append('[2 dc(tr), ch 2, 3 dc(tr)] in each ch-2 space')
+    if craft == 'crochet' and payload['input']['parser_profile'] == crochet_loops.PROFILE:
+        examples.extend(['sc(dc) blo to end', '4 (6) sc(dc) flo', '1 sc(dc) in second ch from hook and in each ch to end'])
     def shape(nodes):
         return [{k: shape(v) if k == 'body' else v for k, v in node.items() if k not in ('id', 'source', 'span')}
                 for node in nodes]
@@ -110,7 +112,7 @@ def tool(payload):
 
 
 def _join(step, unit, payload):
-    if payload['input']['settings']['craft'] != 'crochet' or payload['input']['parser_profile'] not in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE):
+    if payload['input']['settings']['craft'] != 'crochet' or payload['input']['parser_profile'] not in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
         raise proposals.Invalid()
     quote = step.source_quote
     if step.text is not None or step.chains is None or quote is None or quote not in unit['text']:
@@ -146,7 +148,7 @@ def _shared_space(step, unit, payload):
     pieces = []
     placed = False
     for op in inside:
-        if op['type'] != 'op' or {'into', 'ring', 'target', 'skip', 'turning'} & op.keys():
+        if op['type'] != 'op' or {'into', 'ring', 'target', 'skip', 'turning', 'loop'} & op.keys():
             raise proposals.Invalid()
         # Preserve source spelling and every size operand instead of re-serializing it.
         a, b = op['span']

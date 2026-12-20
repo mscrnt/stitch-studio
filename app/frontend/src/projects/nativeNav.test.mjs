@@ -16,6 +16,19 @@ const row = (index, from) => rows(index).find(item => item.from === from);
 const refs = index => index.steps.filter(item => item.type === 'ref');
 const at = (index, node, more = {}) => ({ v: 1, document: index.sha256, size: 0, node: node.id, range: 0, repeats: [], ...more });
 
+test('corrected loop instructions say their placement, including sizes and received copies', () => {
+  const doc=read('loop-work'),index=indexOf(SHA,doc);
+  assert.equal(clauseText(index,row(index,2).clauses[0]),'sc(dc) blo to end');
+  assert.deepEqual(row(index,3).clauses.map(c=>clauseText(index,c)),['4 (6) sc(dc) flo','4 (6) sc(dc) blo']);
+  assert.deepEqual(countsOf(row(index,2),1),{stated:12,corrected:12,computed:12});
+  assert.match(originalOf(index,row(index,2)),/back loops only/);
+  assert.equal(expand(index,row(index,4),1).pieces.length,4);
+  const received=structuredClone(doc);received.schema='stitch-native-transfer';received.grammar={profile:'community-en/6'};received.decisions=received.review;delete received.review;
+  const copy=indexOf(SHA,received);
+  assert.equal(clauseText(copy,row(copy,2).clauses[0]),'sc(dc) blo to end');
+  assert.equal(clauseText(copy,{...row(copy,2).clauses[0],loop:'both'}),null);
+});
+
 test('each-space groups keep ordered working destinations and an unknown repeat count', () => {
   const index=indexOf(SHA,read('each-space')),first=row(index,1),group=first.clauses[0];
   assert.deepEqual(turnsOf(group,0),{turns:MOST_TURNS,known:false});

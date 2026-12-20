@@ -100,8 +100,8 @@ def source_block(manifest: dict, info: dict) -> dict:
 def grammar_of(review):
     if 'profile' not in review:
         return grammar
-    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages
-    profiles = {module.PROFILE: module for module in (community, crochet_spaces, crochet_joins, crochet_groups, passages)}
+    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops
+    profiles = {module.PROFILE: module for module in (community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops)}
     _need(isinstance(review['profile'], str) and review['profile'] in profiles, 'grammar_unsupported', 'review.profile')
     return profiles[review['profile']]
 
@@ -279,7 +279,7 @@ class _Builder:
                 out.append({"type": "repeat", "id": node, "mode": item["mode"], "count": item["count"], "last": item["last"], "body": body, "source": spans})
             elif item["type"] == "op":
                 clause = {"type": "op", "id": node, "name": item["name"], "stitch": item["stitch"], "n": item["n"]}
-                for key in ("into", "ring", "skip", "turning", 'target'):
+                for key in ("into", "ring", "skip", "turning", 'target', 'loop'):
                     if key in item:
                         clause[key] = item[key]
                 if not correction:
@@ -606,8 +606,10 @@ def _validate(document, manifest: dict, info: dict) -> None:
             where = f"{path}[{index}]"
             _need(isinstance(clause, dict) and clause.get("type") in _CLAUSES, "schema_invalid", where)
             required, optional = _CLAUSES[clause["type"]]
-            if clause['type'] == 'op' and document['review'].get('profile') in ('community-en/2', 'community-en/3', 'community-en/4', 'community-en/5'):
+            if clause['type'] == 'op' and document['review'].get('profile') in ('community-en/2', 'community-en/3', 'community-en/4', 'community-en/5', 'community-en/6'):
                 optional = optional | {'target'}
+            if clause['type'] == 'op' and document['review'].get('profile') == 'community-en/6':
+                optional = optional | {'loop'}
             _keys(clause, required, optional, where)
             node(clause, where)
             if clause["type"] == "op":
@@ -623,6 +625,11 @@ def _validate(document, manifest: dict, info: dict) -> None:
                     _quantity(n, count, where + ".n", nullable=False)
                 if "into" in clause:
                     _quantity(clause["into"], count, where + ".into", nullable=False)
+                if 'loop' in clause:
+                    _need(document['settings']['craft'] == 'crochet' and clause['loop'] in ('front', 'back')
+                          and clause['name'] not in ('ch', 'sk', 'turn')
+                          and (n == 'to_end' or isinstance(n, dict) and 'to_last' not in n)
+                          and not {'target', 'into', 'ring', 'skip', 'turning'} & clause.keys(), 'schema_invalid', where + '.loop')
                 if 'target' in clause:
                     target = clause['target']
                     _keys(target, {'kind', 'where', 'chains'}, set(), where + '.target')
@@ -630,7 +637,7 @@ def _validate(document, manifest: dict, info: dict) -> None:
                           and (target['chains'] is None or _integer(target['chains'], 1, grammar.MOST_NUMBER))
                           and not {'ring', 'skip', 'turning'} & clause.keys(), 'schema_invalid', where + '.target')
                     if target['kind'] == 'join':
-                        _need(document['review'].get('profile') in ('community-en/3', 'community-en/4', 'community-en/5') and clause['name'] == clause['stitch'] == 'slst'
+                        _need(document['review'].get('profile') in ('community-en/3', 'community-en/4', 'community-en/5', 'community-en/6') and clause['name'] == clause['stitch'] == 'slst'
                               and n == {'n': 1} and 'into' not in clause
                               and (target['where'] == 'as_written' and target['chains'] is None
                                    or target['where'] == 'beginning_chain' and target['chains'] is not None), 'schema_invalid', where + '.target')
