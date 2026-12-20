@@ -590,6 +590,79 @@ class Grammar(unittest.TestCase):
         self.assertNotIn("reference_unresolved", codes(both))
 
 
+class SourceCards(unittest.TestCase):
+    def card(self,region,a,b,choice='card',ident='c1',label=None):
+        return {'id':ident,'target':f"prose:{region['id']}:{a}",'target_sha256':document._sha(region['text'][a:b]),
+            'as':choice,'reason':None,'note':'My private grouping note','span':[a,b],'label':label}
+
+    def test_source_cards_keep_original_ranges_and_need_review_before_working_as_written(self):
+        text='Fold the left side to the marker.\nJoin it to the right edge.\nLeave the final opening unsewn.'
+        review=document.empty_review('knitting','en','unknown',profile='source-cards/1')
+        source=nf.manifest_of(text);info=nf.info_of(source);region=source['pages'][0]['regions'][0]
+        cut=region['text'].index('Leave')
+        end=cut
+        while region['text'][end-1].isspace():end-=1
+        review['classifications']=[self.card(region,0,end,label='Join the sides')]
+        before=document.derive(source,info,review);document.validate(before,source,info)
+        self.assertIn('unresolved_text',codes(before,'blocking'))
+        self.assertEqual(items(before)[0]['text'],region['text'][:end])
+        self.assertEqual(items(before)[0]['label'],'Join the sides')
+        review['classifications'][0]['as']='work'
+        after=document.derive(source,info,review);document.validate(after,source,info)
+        self.assertEqual(items(after,'work')[0]['text'],region['text'][:end])
+        self.assertIn('work_as_written',codes(after));self.assertIn('unresolved_text',codes(after,'blocking'))
+        self.assertEqual(after['source'],before['source'])
+        self.assertEqual(sum(e['end']-e['start'] for e in after['accounting']),region['length'])
+        # A card correction changes only its body; its original span and tail remain.
+        review['corrections']=[{'id':'fix','target':f"{region['id']}:0",'target_sha256':document._sha(region['text'][:end]),
+            'text':'Join the two side edges, stopping at the marker.','reason':''}]
+        corrected=document.derive(source,info,review);document.validate(corrected,source,info)
+        self.assertEqual(items(corrected,'work')[0]['text'],review['corrections'][0]['text'])
+        self.assertEqual(corrected['source'],after['source'])
+        self.assertTrue(any(n['text'].startswith('Leave') for n in items(corrected,'prose')))
+        checked=copy.deepcopy(review);checked['corrections']=[];checked['classifications']=[]
+        badmath,ms,mi=derived('Cast on 4 sts.\nRow 1: k4 (5 sts).\n\nFold the sides together.',review=checked)
+        tail=badmath['source']['regions'][-1]
+        checked['classifications']=[self.card(tail,0,tail['length'],'work')]
+        self.assertIn('count_mismatch',codes(document.derive(ms,mi,checked),'blocking'),'ungrouped arithmetic is still checked')
+        long_text='Fold '+('x'*7995)
+        long_source=nf.manifest_of(long_text);long_info=nf.info_of(long_source);long_region=long_source['pages'][0]['regions'][0]
+        long_review=document.empty_review('knitting','en','unknown',profile='source-cards/1')
+        long_review['classifications']=[self.card(long_region,0,8000,'work')]
+        long_doc=document.derive(long_source,long_info,long_review);document.validate(long_doc,long_source,long_info)
+        self.assertEqual(items(long_doc,'work')[0]['text'],long_text)
+
+    def test_invalid_card_spans_are_refused_and_legacy_profiles_do_not_gain_grouping(self):
+        source=nf.manifest_of('Join the sides. Keep the e\u0301dge open.');info=nf.info_of(source);region=source['pages'][0]['regions'][0]
+        review=document.empty_review('knitting','en','unknown',profile='source-cards/1')
+        good=self.card(region,0,15)
+        for changes in ({'span':[False,15]},{'span':[0,9999]},{'span':[5,2]},
+                {'span':[0,region['text'].index('\u0301')]},{'target_sha256':'0'*64},{'target':'prose:unknown:0'},
+                {'label':'x'*121}):
+            bad=copy.deepcopy(review);bad['classifications']=[{**good,**changes}]
+            with self.subTest(changes=changes),self.assertRaises(document.Invalid):document.derive(source,info,bad)
+        overlap=copy.deepcopy(review);overlap['classifications']=[good,self.card(region,5,20,ident='c2')]
+        with self.assertRaises(document.Invalid):document.derive(source,info,overlap)
+        old=copy.deepcopy(review);old['profile']='community-en/12';old['classifications']=[{**good,'as':'work'}]
+        with self.assertRaises(document.Invalid):document.check_review(old)
+        large=nf.manifest_of('Fold '+('x'*7996));known=nf.info_of(large);region=large['pages'][0]['regions'][0]
+        review['classifications']=[self.card(region,0,8001,'work')]
+        with self.assertRaises(document.Invalid):document.derive(large,known,review)
+
+    def test_source_card_transfers_keep_bounds_and_labels_and_remove_private_notes(self):
+        from app.native import places,transfer
+        source=nf.manifest_of('Fold the two pieces together.\nSew around the edges.');info=nf.info_of(source);region=source['pages'][0]['regions'][0]
+        review=document.empty_review('knitting','en','unknown',profile='source-cards/1')
+        review['classifications']=[self.card(region,0,region['length'],'work',label='Finish the seam')]
+        made=document.derive(source,info,review);document.validate(made,source,info)
+        self.assertTrue(made['summary']['approvable'],made['diagnostics'])
+        passed=transfer.from_approved(made,{});transfer.validate(passed)
+        self.assertEqual(passed['sections'],made['sections'])
+        self.assertEqual(passed['decisions']['classifications'][0]['span'],[0,region['length']])
+        self.assertNotIn('My private grouping note',json.dumps(passed))
+        self.assertEqual(places.Document('a'*64,passed).steps[0]['text'],region['text'])
+
+
 class Review(unittest.TestCase):
     def test_reviewed_section_headings_split_wrapped_prose_without_hiding_work_or_real_count_errors(self):
         from app.native import sections,transfer

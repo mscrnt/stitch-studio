@@ -8,6 +8,7 @@ import NativeFigurePicker from './NativeFigurePicker.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
 import SourceReadingsDialog from './SourceReadingsDialog.tsx';
 import { appliedNativeFields, putNativeFields, type NativeFields, type NativeFieldDrafts } from './nativeFields.ts';
+import { CardError, makeSourceCard, splitSourceCard, joinSourceCards, type CardChange } from './nativeCards.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import { extractionOcrLanguage, type Extraction } from './extraction.ts';
@@ -81,8 +82,10 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
       if (alive.current) setBusy(false);
     }
   };
-  const start = (settings: { craft: Craft; terminology: Terms }, key = `create:${settings.craft}:${settings.terminology}`) =>
-    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/12', ...settings }));
+  const start = (settings: { craft: Craft; terminology: Terms }, givenKey?:string, profile:Review['profile']|null='community-en/12') => {
+    const key=givenKey??`create:${settings.craft}:${settings.terminology}:${profile}`;
+    return act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', ...(profile?{profile}:{}), ...settings }));
+  };
   const loadMore = () => more && act('more', async () => {
     const listed = await listDrafts(recipe.id, more);
     setItems(current => [...(current ?? []), ...listed.items]);
@@ -133,7 +136,7 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
                   <button type="button" className="project-button" onClick={() => void act(`cancel:${item.id}`, () => cancelDraft(item.id, opFor(`cancel:${item.id}`)))}>
                     {t('nativeCancel')}</button>}
                 {['failed', 'cancelled', 'interrupted'].includes(item.status) &&
-                  <button type="button" className="project-button" onClick={() => void start(item.settings, `retry:${item.id}`)}>{t('extractRetry')}</button>}
+                  <button type="button" className="project-button" onClick={() => void start(item.settings, `retry:${item.id}`,item.profile??null)}>{t('extractRetry')}</button>}
                 {confirming === item.id
                   ? <button type="button" className="project-button extract-danger" onClick={() => void act(`delete:${item.id}`, async () => {
                     await deleteDraft(item.id, opFor(`delete:${item.id}`));
@@ -232,16 +235,19 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
     if (onPage) goPage(onPage);
   };
 
-  const save = async () => {
-    if (!draft || !review || !answer || hasFieldDrafts) return;
+  const save = async (nextReview=review,pick?:string,organize=false) => {
+    if (!draft || !nextReview || !answer || hasFieldDrafts) return;
+    organize=organize||(answer.document.review.profile==='community-en/12'&&nextReview.profile==='source-cards/1');
+    setReview(nextReview);
     setBusy(true);
     setError('');
     setNote('');
-    const key = `save:${answer.version}:${JSON.stringify(review)}`;
+    const key = `save:${answer.version}:${JSON.stringify(nextReview)}:${organize}`;
     try {
-      await saveDraft(id, { operation_id: opFor(key), base_version: answer.version, base_sha256: answer.document_sha256, review });
+      await saveDraft(id, { operation_id: opFor(key), base_version: answer.version, base_sha256: answer.document_sha256, review:nextReview,...(organize?{organize:true}:{}) });
       ops.current.delete(key);
       await load();
+      if(alive.current&&pick){setSelected({node:pick});setCompareView('edit');}
     } catch (reason) {
       if (!alive.current) return;
       if (reason instanceof ApiError && reason.code === 'stale_draft') setConflict((reason.detail.current ?? null) as Draft | null);
@@ -249,6 +255,14 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
     } finally {
       if (alive.current) setBusy(false);
     }
+  };
+
+  const reshape=async(work:()=>Promise<CardChange>)=>{
+    if(hasFieldDrafts)return;
+    setBusy(true);setError('');
+    try{const next=await work();await save(next.review,next.node);}
+    catch(reason){if(alive.current)setError(reason instanceof CardError?t(`nativeCardsError_${reason.code}`):say(reason,t));}
+    finally{if(alive.current)setBusy(false);}
   };
 
   const takeNewer = async (keepMine: boolean) => {
@@ -342,15 +356,15 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const decisions = review.corrections.length + review.classifications.length + review.pages.length+(review.figures?.length??0);
 
   return (<>
-    <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} error={error} onClose={onClose}
+    <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} done={!dirty} error={error} onClose={onClose}
       disabled={!dirty || !isOpen || hasFieldDrafts} why={!isOpen ? t(`nativeStatus_${draft.status}`) : hasFieldDrafts ? t('nativeWhyApply') : t('nativeWhyNothing')} onSubmit={() => void save()}
       footer={<>
-        {back}
-        <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>
-          {t('nativeDownloadDraft')}</button>
         {isOpen && <button type="button" className="project-button" disabled={!approvable} aria-describedby="native-why-approve"
           onClick={() => setPreviewing(true)}>{t('nativeReviewApproval')}</button>}
       </>}>
+      <div className="extract-downloads">{back}
+        <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>{t('nativeDownloadDraft')}</button>
+      </div>
       <p className="extract-label">{t('nativeNotApproved')}</p>
       {extractionOcrLanguage(doc.source.extractor_version) && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
       <p className="project-hint" id="native-why-approve" role="status">
@@ -400,7 +414,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
             <Decide key={fieldKey} doc={doc} review={review} selected={selected} t={t} draftId={id}
               fields={fieldDrafts[fieldKey]} onFields={(fields,base)=>setFieldDrafts(known=>putNativeFields(known,fieldKey,fields,base))}
               onApplied={(fields,base,used)=>setFieldDrafts(known=>appliedNativeFields(known,fieldKey,fields,base,used))}
-              onFocusSource={()=>choose(selected)}
+              onFocusSource={()=>choose(selected)} onShape={work=>void reshape(work)} shapeDisabled={hasFieldDrafts}
               onReset={()=>setFieldDrafts(known=>{const next={...known};delete next[fieldKey];return next})} onChange={setReview}/>
           )}
           {hasFieldDrafts&&<div className="project-note" role="status"><p>{t('nativeWhyApply')}</p>
@@ -420,7 +434,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
               {isOpen && <div><button type="button" className="project-button" onClick={() => setReview(withoutEntry(review, 'corrections', entry.id))}>{t('nativeRemove')}</button></div>}
             </li>)}
             {review.classifications.map(entry => <li key={entry.id}>
-              <strong>{entry.as === 'heading' ? t('nativeKeptAsHeading') : entry.as === 'reference' ? t('nativeKeptAsReference') : entry.as === 'work' ? t('nativeKeptAsWork') : entry.as === 'prose' ? t('nativeKeptAsProse') : fill(t('nativeLeftOut'), { reason: t(`nativeReason_${entry.reason}`) })}</strong>
+              <strong>{entry.as === 'card' ? t('nativeCardsNeedsReview') : entry.as === 'heading' ? t('nativeKeptAsHeading') : entry.as === 'reference' ? t('nativeKeptAsReference') : entry.as === 'work' ? t('nativeKeptAsWork') : entry.as === 'prose' ? t('nativeKeptAsProse') : fill(t('nativeLeftOut'), { reason: t(`nativeReason_${entry.reason}`) })}</strong>
               <span>{entry.note}</span>
               {isOpen && <div><button type="button" className="project-button" onClick={() => setReview(withoutEntry(review, 'classifications', entry.id))}>{t('nativeRemove')}</button></div>}
             </li>)}
@@ -538,7 +552,7 @@ function Outline({ sections, selected, pending, size, t, onPick }: { sections: S
                 <li key={node.id} data-type={node.type} data-selected={selected === node.id || undefined} data-differs={differs || undefined}>
                   <button type="button" className="native-item" onClick={() => onPick(node.id)} aria-pressed={selected === node.id}>
                     <span className="native-item-kind">
-                      {node.type === 'row' ? rowName(node, t) : node.type === 'meta' ? t(`nativeField_${node.field}`) : t(`nativeType_${node.type}`)}
+                      {node.label || (node.type === 'row' ? rowName(node, t) : node.type === 'meta' ? t(`nativeField_${node.field}`) : t(`nativeType_${node.type}`))}
                     </span>
                     {node.text !== undefined && <span className="native-item-text">{node.text}</span>}
                     {node.type === 'sizes' && <span className="native-item-text">{(node.labels as string[]).join(' · ')}</span>}
@@ -562,31 +576,37 @@ function Outline({ sections, selected, pending, size, t, onPick }: { sections: S
 }
 
 /** The decisions about what is selected: a corrected statement, a passage kept as written or left out, a page decision. Each with its reason. */
-function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onApplied,onReset,onFocusSource }: {
+function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onApplied,onReset,onFocusSource,onShape,shapeDisabled }: {
   doc: NonNullable<DocumentAnswer['document']>; review: Review; selected: Selected; t: Translate; onChange: (review: Review) => void;draftId:string;
   fields?:NativeFields;onFields:(fields:NativeFields,base:NativeFields)=>void;
   onApplied:(fields:NativeFields,base:NativeFields,used:(keyof NativeFields)[])=>void;onReset:()=>void;
   onFocusSource:()=>void;
+  onShape:(work:()=>Promise<CardChange>)=>void;shapeDisabled:boolean;
 }) {
   const fieldId=useId();
+  const textField=useRef<HTMLTextAreaElement>(null);
+  const [splitAt,setSplitAt]=useState(0);
   const index = useMemo(() => nodes(doc), [doc]);
   const found = selected.node ? index.get(selected.node) : null;
   const top = found?.top as Node | undefined;
   const statement = top && top.id.split(':').length === 3 ? statementOf(doc, top.id) : null;
   const existing = statement ? review.corrections.find(entry => entry.target === statement.target) : undefined;
-  const annotation=selected.node?review.classifications.find(entry=>entry.target===selected.node):undefined;
+  const annotation=selected.node?review.classifications.find(entry=>entry.target===selected.node||entry.span&&statement&&entry.target===`prose:${statement.region.id}:${statement.start}`):undefined;
   const pageEntry=selected.page?review.pages.filter(entry=>entry.page===selected.page).at(-1):undefined;
   const base:NativeFields={text:existing?.text??statement?.text??'',reason:existing?.reason??'',note:annotation?.note??pageEntry?.note??'',
-    leaveOut:annotation?.as==='excluded'?annotation.reason??'':'',decision:pageEntry?.decision??''};
+    leaveOut:annotation?.as==='excluded'?annotation.reason??'':'',decision:pageEntry?.decision??'',label:annotation?.label??''};
   const value=fields??base;
-  const {text,reason,note,leaveOut,decision}=value;
+  const {text,reason,note,leaveOut,decision,label}=value;
   const setText=(text:string)=>onFields({...value,text},base);
   const setReason=(reason:string)=>onFields({...value,reason},base);
   const setNote=(note:string)=>onFields({...value,note},base);
   const setLeaveOut=(leaveOut:string)=>onFields({...value,leaveOut},base);
   const setDecision=(decision:string)=>onFields({...value,decision},base);
+  const setLabel=(label:string)=>onFields({...value,label},base);
   const passage = found && (found.node.type === 'prose' || found.node.type === 'unknown' || found.node.type === 'work' || found.node.type === 'reference') ? found.node : null;
   const pageInfo = selected.page ? doc.source.pages.find(item => item.number === selected.page) : null;
+  const cardOrder=review.classifications.filter(entry=>entry.span&&annotation?.span&&entry.target.split(':')[1]===annotation.target.split(':')[1]).sort((a,b)=>a.span![0]-b.span![0]);
+  const followingCard=annotation?.span?cardOrder[cardOrder.findIndex(entry=>entry.target===annotation.target)+1]:undefined;
 
   const correct = async () => {
     if (!statement) return;
@@ -596,7 +616,10 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
   };
   const classify = async (as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading') => {
     if (!passage) return;
-    onChange(withEntry(review, { kind: 'classifications', entry: { id: fresh(review), target: passage.id, target_sha256: await sha256(passage.text ?? ''),
+    if(annotation?.span&&!['work','heading'].includes(as))return;
+    onChange(withEntry(review, { kind: 'classifications', entry: { id: annotation?.span?annotation.id:fresh(review), target: passage.id,
+      target_sha256:annotation?.span?annotation.target_sha256:await sha256(passage.text ?? ''),
+      ...(annotation?.span?{span:annotation.span,label:annotation.label}:{}),
       as, reason: as === 'excluded' ? leaveOut as typeof EXCLUSION_REASONS[number] : null, note: note.trim() } }));
     onApplied(value,{...base,note:note.trim(),leaveOut:as==='excluded'?leaveOut:''},['note','leaveOut']);
   };
@@ -610,48 +633,66 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
     <section className="native-decide" aria-labelledby="native-decide" onFocusCapture={onFocusSource}>
       <h3 id="native-decide">{t('nativeDecide')}</h3>
       {fields&&<button type="button" className="project-button" onClick={onReset}>{t('nativeUndoTyping')}</button>}
+      {(review.profile==='source-cards/1'||review.profile==='community-en/12')&&statement&&top?.type&&!['sizes','meta'].includes(top.type)&&<div className="native-form" data-native-card-tools>
+        <h4>{t('nativeCardsMode')}</h4>
+        <p className="project-hint">{t(annotation?.span?'nativeCardsSaveHint':'nativeCardsModeHint')}</p>
+        {annotation?.span?<>
+          <label className="project-field"><span>{t('nativeCardsLabel')}</span><input value={label} maxLength={120} onChange={event=>setLabel(event.target.value)}/></label>
+          <button type="button" className="project-button" disabled={label===(annotation.label??'')} onClick={()=>{
+            onChange(withEntry(review,{kind:'classifications',entry:{...annotation,label:label.trim()||null}}));
+            onApplied(value,{...base,label:label.trim()},['label']);
+          }}>{t('nativeCardsLabelUse')}</button>
+          <button type="button" className="project-button" disabled={shapeDisabled||!!existing||splitAt<=0||splitAt>=Array.from(text).length}
+            onClick={()=>onShape(()=>splitSourceCard(doc,review,annotation.target,splitAt))}>{t('nativeCardsSplit')}</button>
+          <button type="button" className="project-button" disabled={shapeDisabled||!!existing||!followingCard||!['card','work'].includes(followingCard.as)}
+            onClick={()=>onShape(()=>joinSourceCards(doc,review,annotation.target))}>{t('nativeCardsJoin')}</button>
+        </>:<button type="button" className="project-button" disabled={shapeDisabled||!!existing}
+          onClick={()=>onShape(()=>makeSourceCard(doc,review,top.id,t('nativeCardsReviewNote')))}>{t('nativeCardsMake')}</button>}
+        {(shapeDisabled||existing)&&<p className="project-hint">{t('nativeCardsError_original')}</p>}
+      </div>}
       {statement && (
         <div className="native-form">
           <div className="project-field">
             <label htmlFor={`${fieldId}-text`}>{t('nativeCorrectText')}</label>
-            <textarea id={`${fieldId}-text`} aria-describedby={`${fieldId}-original`} value={text} maxLength={2000} rows={3} onChange={event => setText(event.target.value)} />
-            <small id={`${fieldId}-original`}>{fill(t('nativeOriginal'), { text: statement.text })}</small>
+            <textarea ref={textField} id={`${fieldId}-text`} aria-describedby={review.profile==='source-cards/1'?undefined:`${fieldId}-original`} value={text} maxLength={review.profile==='source-cards/1'?8000:2000} rows={3}
+              onSelect={event=>setSplitAt(Array.from(event.currentTarget.value.slice(0,event.currentTarget.selectionStart)).length)} onChange={event => setText(event.target.value)} />
+            {review.profile!=='source-cards/1'&&<small id={`${fieldId}-original`}>{fill(t('nativeOriginal'), { text: statement.text })}</small>}
           </div>
           <label className="project-field">
-            <span>{t('nativeReasonWhy')}</span>
+            <span>{review.profile==='source-cards/1'?`${t('nativeNote')} (${t('notesOptional')})`:t('nativeReasonWhy')}</span>
             <input value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />
           </label>
-          <button type="button" className="project-button" disabled={!text.trim() || !reason.trim() || text.trim() === statement.text}
+          <button type="button" className="project-button" disabled={!text.trim() || review.profile!=='source-cards/1'&&!reason.trim() || text.trim() === statement.text}
             onClick={() => void correct()}>{t('nativeCorrect')}</button>
         </div>
       )}
-      {passage && (
+      {passage && (!annotation?.span||annotation.as==='card') && (
         <div className="native-form">
           <label className="project-field">
             <span>{t('nativeNote')}</span>
             <input value={note} maxLength={500} onChange={event => setNote(event.target.value)} />
           </label>
-          <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('prose')}>{t('nativeKeepProse')}</button>
-          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12')) && <>
+          {!annotation?.span&&<button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('prose')}>{t('nativeKeepProse')}</button>}
+          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12' || review.profile === 'source-cards/1')) && <>
             <p className="project-note">{t('nativeWorkHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('work')}>{t('nativeKeepWork')}</button>
           </>}
-          {(review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12')) && (passage.type === 'prose' || passage.type === 'reference') && <>
+          {!annotation?.span&&(review.profile === 'community-en/8' || review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12' || review.profile === 'source-cards/1')) && (passage.type === 'prose' || passage.type === 'reference') && <>
             <p className="project-note">{t('nativeReferenceHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('reference')} data-native-keep-reference>{t('nativeKeepReference')}</button>
           </>}
-          {(review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12')) && passage.heading_candidate === true && <>
+          {(review.profile === 'community-en/9' || (review.profile === 'community-en/10' || review.profile === 'community-en/11' || review.profile === 'community-en/12' || review.profile === 'source-cards/1')) && passage.heading_candidate === true && <>
             <p className="project-note">{t('nativeHeadingHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('heading')} data-native-keep-heading>{t('nativeKeepHeading')}</button>
           </>}
-          <label className="project-field">
+          {!annotation?.span&&<><label className="project-field">
             <span>{t('nativeLeaveOutWhy')}</span>
             <select value={leaveOut} onChange={event => setLeaveOut(event.target.value)}>
               <option value="">{t('nativeChoose')}</option>
               {EXCLUSION_REASONS.map(value => <option key={value} value={value}>{t(`nativeReason_${value}`)}</option>)}
             </select>
           </label>
-          <button type="button" className="project-button" disabled={!note.trim() || !leaveOut} onClick={() => void classify('excluded')}>{t('nativeLeaveOut')}</button>
+          <button type="button" className="project-button" disabled={!note.trim() || !leaveOut} onClick={() => void classify('excluded')}>{t('nativeLeaveOut')}</button></>}
         </div>
       )}
       {pageInfo && (
@@ -660,7 +701,7 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
             <span>{fill(t('nativePageDecision'), { n: pageInfo.number })}</span>
             <select value={decision} onChange={event => setDecision(event.target.value)}>
               <option value="">{t('nativeChoose')}</option>
-              {[...PAGE_DECISIONS,...((review.profile==='community-en/10'||review.profile==='community-en/11'||review.profile==='community-en/12')?( ['graphics_schematic'] as const):[])].map(value => <option key={value} value={value}
+              {[...PAGE_DECISIONS,...((review.profile==='community-en/10'||review.profile==='community-en/11'||review.profile==='community-en/12'||review.profile==='source-cards/1')?( ['graphics_schematic'] as const):[])].map(value => <option key={value} value={value}
                 disabled={value==='graphics_schematic'&&!(review.figures??[]).some(f=>f.page===pageInfo.number)}>{t(`nativePage_${value}`)}</option>)}
             </select>
           </label>
@@ -671,7 +712,7 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
           <button type="button" className="project-button" disabled={!decision || !note.trim()} onClick={decidePage}>{t('nativeDecidePage')}</button>
         </div>
       )}
-      {pageInfo&&(review.profile==='community-en/10'||review.profile==='community-en/11'||review.profile==='community-en/12')&&doc.source.kind==='pdf'&&<NativeFigurePicker key={pageInfo.number} draft={draftId} page={pageInfo.number}
+      {pageInfo&&(review.profile==='community-en/10'||review.profile==='community-en/11'||review.profile==='community-en/12'||review.profile==='source-cards/1')&&doc.source.kind==='pdf'&&<NativeFigurePicker key={pageInfo.number} draft={draftId} page={pageInfo.number}
         fileSha={doc.source.file_sha256} review={review} t={t} onChange={onChange}/>}
       {!statement && !passage && !pageInfo && <p className="project-hint">{t('nativeNothingToDecide')}</p>}
     </section>

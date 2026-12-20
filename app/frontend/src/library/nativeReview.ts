@@ -15,19 +15,19 @@ export interface Draft {
   media_type: string; file_sha256: string; status: DraftStatus; failure_code: string | null; version: number; document_sha256: string | null;
   blocking: number | null; advisory: number | null; approved_revision_id: string | null; approved_number: number | null; created_at: string;
   started_at: string | null; finished_at: string | null; updated_at: string; expires_at: string | null; cancel_requested: boolean;
-  settings: DraftSettings; manifest_sha256: string; saved_version?: number;
+  settings: DraftSettings; manifest_sha256: string; saved_version?: number; profile?:Review['profile']|null;
 }
 export interface DraftVersion { version: number; document_sha256: string; document_size: number; blocking: number; advisory: number; origin: 'parsed' | 'edited'; created_at: string }
 
 export type Quantity = { n: number } | { per_size: (number | null)[] } | null;
 export interface Correction { id: string; target: string; target_sha256: string; text: string; reason: string }
-export interface Classification { id: string; target: string; target_sha256: string; as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading'; reason: typeof EXCLUSION_REASONS[number] | null; note: string }
+export interface Classification { id: string; target: string; target_sha256: string; as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading' | 'card'; reason: typeof EXCLUSION_REASONS[number] | null; note: string;span?:[number,number];label?:string|null }
 export interface PageDecision { id: string; page: number; decision: typeof PAGE_DECISIONS[number] | 'graphics_schematic'; note: string }
 export interface FigureReview { id:string;page:number;crop:[number,number,number,number];caption:string;file_sha256:string;note:string }
 export interface NativeFigure { id:string;decision:string;page:number;crop:FigureReview['crop'];caption:string;file_sha256:string;
   render:{name:'native-reference-figure';version:1;coordinates:'normalized_displayed_cropbox_top_left'};
   image:{sha256:string;size:number;width:number;height:number;base64:string} }
-export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10' | 'community-en/11' | 'community-en/12'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[];figures?:FigureReview[] }
+export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10' | 'community-en/11' | 'community-en/12' | 'source-cards/1'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[];figures?:FigureReview[] }
 /** size: the index of the size label it is about, when the pattern has several sizes. */
 export interface Diagnostic { id: string; code: string; severity: 'blocking' | 'advisory'; node?: string; size?: number; page?: number; values?: Record<string, unknown> }
 export interface Region { id: string; kind: string; page: number; text: string; sha256: string; length: number }
@@ -77,6 +77,8 @@ export function statementOf(doc: NativeDocument, nodeId: string): { target: stri
   const region = doc.source.regions.find(item => item.id === regionId);
   if (!region || !/^\d+$/.test(startText ?? '')) return null;
   const start = Number(startText);
+  const card=doc.review.profile==='source-cards/1'?doc.review.classifications.find(entry=>entry.target===`prose:${regionId}:${start}`&&entry.span):null;
+  if(card?.span){const [a,b]=card.span;return {target:`${regionId}:${a}`,region,start:a,end:b,text:sliceCodePoints(region.text,a,b)};}
   const starts = [...doc.sections.map(section => section.id), ...outline(doc).map(entry => entry.node.id)]
     .map(id => id.split(':')).filter(([, r]) => r === regionId).map(([, , s]) => Number(s)).filter(s => s > start);
   const next = starts.length ? Math.min(...starts) : Infinity;
@@ -135,8 +137,19 @@ export function withoutEntry(review: Review, kind: Entry['kind'], id: string): R
 /** After a conflict: the newer review, with this window's own decisions put back where the newer one has none of its own. */
 export function rebase(newer: Review, base: Review, mine: Review): { review: Review; dropped: number } {
   let review = newer, dropped = 0;
+  if(mine.profile==='source-cards/1'){
+    const shape=(value:Review)=>JSON.stringify(value.classifications.filter(entry=>entry.span).map(entry=>[entry.target,entry.span]).sort());
+    if(shape(mine)!==shape(base)){
+      if(sameReview(newer,base))return {review:mine,dropped:0};
+      // Boundary changes are one source-layout decision. Recheck it against a
+      // newer review rather than restoring deleted/overlapping cards.
+      dropped=Math.max(1,mine.classifications.filter(entry=>entry.span).length);
+      mine={...mine,classifications:mine.classifications.filter(entry=>!entry.span)};
+      base={...base,classifications:base.classifications.filter(entry=>!entry.span)};
+    }
+  }
   for (const kind of ['corrections', 'classifications', 'pages','figures'] as const) {
-    if(kind==='figures' && !['community-en/10','community-en/11','community-en/12'].includes(newer.profile??''))continue;
+    if(kind==='figures' && !['community-en/10','community-en/11','community-en/12','source-cards/1'].includes(newer.profile??''))continue;
     const before = new Set(((base[kind] ?? []) as { id: string }[]).map(entry => JSON.stringify(entry)));
     for (const entry of (mine[kind] ?? []) as Entry['entry'][]) {
       if (before.has(JSON.stringify(entry))) continue;   // not this window's change

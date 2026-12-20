@@ -6,20 +6,57 @@ import { sliceCodePoints } from './sourceText.ts';
 import { acceptsConversion } from './conversionState.ts';
 import { withSourceReadings } from './sourceReadings.ts';
 import { appliedNativeFields, putNativeFields } from './nativeFields.ts';
+import { makeSourceCard, splitSourceCard, joinSourceCards, CardError } from './nativeCards.ts';
 
 const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
 const rounds = read('rounds.stitch-native.json');
 
+function cardDocument(){
+  const doc=structuredClone(rounds),text='👋 Fold the two pieces.\nJoin the side edges.';
+  doc.review={profile:'source-cards/1',settings:{craft:'knitting',language:'en',terminology:'unknown'},corrections:[],classifications:[],pages:[],figures:[]};
+  doc.source.regions=[{id:'p1r1',page:1,kind:'body',text,length:Array.from(text).length,sha256:''}];
+  doc.sections=[{id:'section:0',title:null,source:[],items:[{id:'prose:p1r1:0',type:'prose',text,status:'unresolved',class:null,source:[[0,Array.from(text).length]]}]}];
+  return doc;
+}
+
+test('source cards split and join original Unicode words without silently discarding edits',async()=>{
+  const doc=cardDocument();doc.review.profile='community-en/12';let made=await makeSourceCard(doc,doc.review,'prose:p1r1:0','Please check these steps.');
+  assert.equal(made.review.profile,'source-cards/1');assert.equal(doc.review.profile,'community-en/12');
+  const original=structuredClone(doc.source),cut=Array.from(doc.source.regions[0].text.split('Join')[0]).length;
+  assert.equal(made.review.classifications[0].as,'work');assert.equal(made.review.classifications[0].target_sha256,await sha256(doc.source.regions[0].text));
+  made=await splitSourceCard(doc,made.review,made.node,cut);
+  assert.equal(made.review.classifications.length,2);
+  const [first,second]=made.review.classifications;
+  assert.equal(first.span[1],cut-1);assert.equal(second.span[0],cut);assert.equal(second.as,'work');
+  assert.equal(second.target,`prose:p1r1:${cut}`);
+  assert.equal(second.target_sha256,await sha256('Join the side edges.'));
+  const edited={...made.review,corrections:[{id:'mine',target:'p1r1:0',target_sha256:first.target_sha256,text:'My checked seam.',reason:'My note'}]};
+  await assert.rejects(()=>joinSourceCards(doc,edited,first.target),error=>error instanceof CardError&&error.code==='original');
+  const joined=await joinSourceCards(doc,made.review,first.target);
+  assert.equal(joined.review.classifications.length,1);assert.equal(joined.review.classifications[0].target_sha256,await sha256(doc.source.regions[0].text));
+  await assert.rejects(()=>splitSourceCard(doc,joined.review,joined.node,4),error=>error instanceof CardError&&error.code==='boundary');
+  assert.deepEqual(doc.source,original);
+});
+
+test('boundary edits do not rebase over a newer review or resurrect removed cards',async()=>{
+  const doc=cardDocument(),base=(await makeSourceCard(doc,doc.review,'prose:p1r1:0','Check the seam.')).review;
+  const split=(await splitSourceCard(doc,base,'prose:p1r1:0',Array.from(doc.source.regions[0].text.split('Join')[0]).length)).review;
+  assert.deepEqual(rebase(base,base,split).review,split);
+  const newer=structuredClone(base);newer.classifications[0].note='Another window checked this whole seam.';
+  const result=rebase(newer,base,split);
+  assert.deepEqual(result.review,newer);assert(result.dropped>0);
+});
+
 test('unfinished edits survive switching steps and applying one field keeps other and newer typing',()=>{
-  const base={text:'Original row',reason:'',note:'',leaveOut:'',decision:''};
+  const base={text:'Original row',reason:'',note:'',leaveOut:'',decision:'',label:''};
   const first={...base,text:'My row',reason:'Checked the source',note:'Keep this note too'};
   let drafts=putNativeFields({},'first',first,base);
-  const second={...base,text:'Another row'};drafts=putNativeFields(drafts,'second',second,base);
+  const second={...base,text:'Another row',label:'My other step'};drafts=putNativeFields(drafts,'second',second,base);
   assert.equal(drafts.first.text,'My row');assert.equal(drafts.second.text,'Another row');
   const appliedBase={...base,text:first.text,reason:first.reason};
   drafts=appliedNativeFields(drafts,'first',first,appliedBase,['text','reason']);
-  assert.equal(drafts.first.note,'Keep this note too');assert.equal(drafts.second.text,'Another row');
+  assert.equal(drafts.first.note,'Keep this note too');assert.equal(drafts.second.text,'Another row');assert.equal(drafts.second.label,'My other step');
   const old=drafts.first,newer={...old,note:'A newer note'};drafts=putNativeFields(drafts,'first',newer,appliedBase);
   drafts=appliedNativeFields(drafts,'first',old,appliedBase,['note','leaveOut']);
   assert.equal(drafts.first.note,'A newer note');

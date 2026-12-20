@@ -82,7 +82,7 @@ def _view(row) -> dict:
     snapshot = json.loads(row["settings_json"])
     return {**{key: row[key] for key in keys},
             'asset_id': snapshot['identity']['source']['asset_id'], 'filename': snapshot['identity']['source']['filename'],
-            "cancel_requested": bool(row["cancel_requested"]), "settings": snapshot["settings"],
+            "cancel_requested": bool(row["cancel_requested"]), "settings": snapshot["settings"], 'profile':snapshot.get('profile'),
             "manifest_sha256": row["manifest_sha256"]}
 
 
@@ -147,9 +147,9 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     craft, language, terminology = data.get("craft"), data.get("language", "en"), data.get("terminology", "unknown")
     if craft not in document.CRAFTS or language not in document.LANGUAGES or terminology not in document.TERMS:
         fail(400, "invalid_request", "Choose knitting or crochet, the language and the terms")
-    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references, sections, illustrations, roles, crochet_foundations
+    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written, references, sections, illustrations, roles, crochet_foundations, cards
     profile = data.get('profile')
-    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE, references.PROFILE, sections.PROFILE, illustrations.PROFILE, roles.PROFILE, crochet_foundations.PROFILE):
+    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE, references.PROFILE, sections.PROFILE, illustrations.PROFILE, roles.PROFILE, crochet_foundations.PROFILE, cards.PROFILE):
         fail(400, 'invalid_request', 'This parser profile is not supported')
     asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
@@ -320,20 +320,21 @@ def delete(native_draft_id: str, data: dict = Body(...), current_user: dict = De
 
 # ── Saving and approving: checked outside, committed only at the version that was checked ──
 
-def _request(row, mode: str, review: dict | None = None, stored=None) -> dict:
+def _request(row, mode: str, review: dict | None = None, stored=None, *, organizing=False) -> dict:
     snapshot = json.loads(row["settings_json"])
     request = {"mode": mode, "seconds": PARSE_SECONDS if mode == "native_parse" else CHECK_SECONDS, "info": snapshot["info"],
                "source": {"manifest": str(revisions.blob_path(row["manifest_sha256"])), "manifest_sha256": row["manifest_sha256"],
                           "manifest_size": row["manifest_size"], "file_sha256": row["file_sha256"], "file_size": row["file_size"],
                           "recipe_id": row["recipe_id"], "revision_id": row["revision_id"],
                           "asset_id": snapshot['identity']['source']['asset_id']}}
-    if snapshot.get('profile') in ('community-en/10','community-en/11','community-en/12'):
+    if snapshot.get('profile') in ('community-en/10','community-en/11','community-en/12','source-cards/1'):
         request['figure_source']={'path':str(revisions.blob_path(row['file_sha256'])),'sha256':row['file_sha256'],
                                   'size':row['file_size'],'media_type':row['media_type']}
         if mode=='native_parse' and row['document_sha256']:
             request['previous']={'path':str(revisions.blob_path(row['document_sha256'])),'sha256':row['document_sha256'],'size':row['document_size']}
     if review is not None:
-        if review.get('profile') != snapshot.get('profile'):
+        if review.get('profile') != snapshot.get('profile') and not (
+                organizing and mode=='native_parse' and snapshot.get('profile')=='community-en/12' and review.get('profile')=='source-cards/1'):
             fail(400, 'invalid_review', 'Keep the parser profile this draft was read with')
         request["review"] = review
     if stored is not None:
@@ -380,7 +381,10 @@ def _current(conn, user: dict, draft_id: str, version: int, sha256: str | None):
 
 def save(native_draft_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """{"operation_id", "base_version", "base_sha256", "review"}: the review entries of the next version."""
-    _fields(data, {"operation_id", "base_version", "base_sha256", "review"})
+    _fields(data, {"operation_id", "base_version", "base_sha256", "review", "organize"})
+    organizing=data.get('organize',False)
+    if type(organizing) is not bool:
+        fail(400,'invalid_request','Choose whether to organize these steps')
     op_id = _identifier(data.get("operation_id"), "operation_id")
     base_version, base_sha = data.get("base_version"), data.get("base_sha256")
     if not isinstance(base_version, int) or isinstance(base_version, bool) or not isinstance(base_sha, str) or len(base_sha) != 64:
@@ -390,15 +394,17 @@ def save(native_draft_id: str, data: dict = Body(...), current_user: dict = Depe
         document.check_review(review)
     except document.Invalid as exc:
         fail(400, "invalid_review", "These review entries are not valid", path=exc.path)
-    asked = _digest(["save", native_draft_id, base_version, base_sha, document.review_sha256(review)])
+    asked = _digest(["save", native_draft_id, base_version, base_sha, document.review_sha256(review)]+(['source-cards/1'] if organizing else []))
     with database() as conn:
         access.member_now(conn, current_user)
         if prior := _requested(conn, current_user, op_id, "save", asked):
             return _again(conn, current_user, prior)
         row = _current(conn, current_user, native_draft_id, base_version, base_sha)
+        if organizing and (json.loads(row['settings_json']).get('profile')!='community-en/12' or review.get('profile')!='source-cards/1'):
+            fail(400,'invalid_review','Keep this draft or choose editable steps from its current version')
         if conn.execute("SELECT COUNT(*) FROM native_draft_versions WHERE draft_id=?", (native_draft_id,)).fetchone()[0] >= MOST_VERSIONS:
             fail(409, "draft_edit_limit", "This draft has as many versions as it can keep. Start a new draft from the source")
-    said, folder = _checked(_request(row, "native_parse", review))
+    said, folder = _checked(_request(row, "native_parse", review,organizing=organizing))
     stored, answer = None, None
     try:
         with SOURCE_LOCK:
@@ -411,6 +417,10 @@ def save(native_draft_id: str, data: dict = Body(...), current_user: dict = Depe
                 if stored[0] != said["result"]:
                     fail(409, "document_invalid", "The checked document changed before it was kept")
                 version, stamp = base_version + 1, now()
+                if organizing:
+                    snapshot=json.loads(row['settings_json']);snapshot['profile']='source-cards/1'
+                    conn.execute('UPDATE native_drafts SET settings_json=? WHERE id=?',
+                        (json.dumps(snapshot,ensure_ascii=False,sort_keys=True),native_draft_id))
                 conn.execute("INSERT INTO native_draft_versions (draft_id, version, document_sha256, document_size, review_sha256, blocking, advisory, "
                              "origin, created_at) VALUES (?,?,?,?,?,?,?,'edited',?)",
                              (native_draft_id, version, stored[0], stored[1], said["review"], said["blocking"], said["advisory"], stamp))

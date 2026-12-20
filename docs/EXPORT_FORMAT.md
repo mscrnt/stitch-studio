@@ -394,6 +394,34 @@ contains the images; original files and generated text-only exports are not
 rewritten to add diagrams. Earlier profiles cannot accept figure fields.
 Profile 10 is selected for new drafts; retained drafts keep their own profile.
 
+Profile `source-cards/1` adds explicit step grouping to native/2 and transfer/2.
+Its classifications may carry `span: [start, end]` (code points in the target's
+source region) and `label: string|null` (up to 120 characters). The target is
+`prose:<region>:<start>` and its hash binds the exact original range. Each card
+has at most 8,000 characters, keeps whole-word/combining-mark boundaries and
+cannot overlap another card. `as: "card"` is an unreviewed grouping and remains
+blocking; `as: "work"` is an explicitly checked as-written step with unchecked
+stitch arithmetic. `as: "heading"` can identify a short source heading. Other
+source content keeps its ordinary interpretation and accounting.
+
+Manual **Save as a step**, split and join actions retain accepted as-written
+work; they do not require a second per-step acknowledgement. An unreviewed
+grouping remains unreviewed when reshaped. Final pattern approval is separate.
+Card-mode corrections may contain up to 8,000 characters and an empty private
+reason; earlier profiles retain their original 2,000-character, nonempty-reason
+contract. A user's wording edit does not alter its original source spans.
+
+Card prose/work nodes may have a public `label`. Their text and source spans
+remain distinct from that label. Transfers keep the bounds and labels and
+remove the classification's private note. Re-derivation checks the same ranges,
+source hashes and complete source accounting. No source body comes from a label.
+
+The existing draft save request accepts optional `organize: true` for the explicit
+transition from a current profile-12 review to source-cards/1. This records a new
+immutable draft version and retains its source, choices and figures. Older draft
+versions and approved/project-pinned files stay unchanged. An ordinary save
+cannot silently change profiles. This needs no database or device-store upgrade.
+
 Profile `community-en/12` retains profile 11's native/2 and transfer/2 shapes.
 An ordinal starting-chain operation can carry both `skip` (the existing chain
 offset) and `into` (stitches made in that one chain), with `n: {n:1}`. For

@@ -83,9 +83,9 @@ class Native(Household):
     def document(self, draft_id, client=None):
         return self.ok((client or self.ana).get(f"/api/native-drafts/{draft_id}/document"))
 
-    def save(self, draft, review, op=None, client=None):
+    def save(self, draft, review, op=None, client=None,organize=False):
         return (client or self.ana).post(f"/api/native-drafts/{draft['id']}/save", json={"operation_id": op or new_id(), "base_version": draft["version"],
-                                                                                          "base_sha256": draft["document_sha256"], "review": review})
+                                                                                          "base_sha256": draft["document_sha256"], "review": review,**({'organize':organize} if organize else {})})
 
     def approve(self, draft, op=None, client=None, **more):
         return (client or self.ana).post(f"/api/native-drafts/{draft['id']}/approve", json={
@@ -228,6 +228,10 @@ class Native(Household):
         self.assertTrue(any(n['type']=='prose' and '5. rd:' in n['text'] for s in after['document']['sections'] for n in s['items']))
         self.assertTrue(any(n['type']=='prose' and '7. rd:' in n['text'] for s in after['document']['sections'] for n in s['items']))
         with database() as conn:self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_attempts').fetchone()[0],0)
+        cards_review=json.loads(json.dumps(after['document']['review']));cards_review['profile']='source-cards/1'
+        self.ok(self.save(after['draft'],cards_review,organize=True));organized=self.document(draft['id'])['document']
+        self.assertEqual(organized['source'],after['document']['source']);self.assertEqual(organized['figures'],after['document']['figures'])
+        self.assertEqual(organized['sections'],after['document']['sections'],'editing step layout keeps existing chosen work and its diagram')
 
     def test_source_preview_checks_owner_current_version_and_membership_after_reading(self):
         from app.native import source_routes
@@ -315,6 +319,47 @@ class Native(Household):
             self.refused((client or self.ana).get(f"/api/native-drafts/{draft_id}{path}"), 404, code)
 
     # ── the owner's draft, from source to approval ──
+    def test_source_cards_keep_source_through_replay_approval_pins_and_export(self):
+        from app.native import document,transfer
+        text='Sizes: S (L)\n\nYarn: 2 (3) skeins.\n\nFold the two pieces together.\nSew around the edges.'
+        recipe,revision,_extraction,draft=self.drafted(text,profile='community-en/12')
+        old=self.ok(self.ana.post('/api/projects',json={'recipe_id':recipe,'revision_id':revision,'creation_key':new_id()}))
+        initial=self.document(draft['id']);notes=initial['document']['review']
+        notes['pages']=[{'id':'my-page-note','page':1,'decision':'order_reviewed','note':'My private source-order check.'}]
+        draft=self.ok(self.save(draft,notes));before=self.document(draft['id']);review=json.loads(json.dumps(before['document']['review']))
+        review['profile']='source-cards/1'
+        self.refused(self.save(draft,review),400,'invalid_review')
+        self.refused(self.save(draft,review,organize=1),400,'invalid_request')
+        organize_op=new_id();draft=self.ok(self.save(draft,review,organize_op,organize=True))
+        repeated=self.ok(self.save(before['draft'],review,organize_op,organize=True));self.assertEqual(repeated['saved_version'],draft['saved_version'])
+        self.assertEqual(draft['profile'],'source-cards/1')
+        self.assertEqual(self.document(draft['id'])['document']['sections'],before['document']['sections'])
+        historical=self.ok(self.ana.get(f"/api/native-drafts/{draft['id']}/document",params={'version':before['version']}))
+        self.assertEqual(historical['document'],before['document'])
+        region=next(r for r in before['document']['source']['regions'] if r['text'].startswith('Fold'))
+        review['classifications']=[{'id':'source-card','target':f"prose:{region['id']}:0",'target_sha256':region['sha256'],
+            'as':'work','reason':None,'note':'My private seam review.','span':[0,region['length']],'label':'Finish the seam'}]
+        operation=new_id();saved=self.ok(self.save(draft,review,operation))
+        self.assertEqual(self.ok(self.save(draft,review,operation))['saved_version'],saved['saved_version'])
+        after=self.document(draft['id']);self.assertEqual(after['document']['source'],before['document']['source'])
+        self.assertEqual(after['document']['sizes'],before['document']['sizes'])
+        self.assertIsNone(after['draft']['approved_revision_id']);self.assertEqual(saved['blocking'],0,after['document']['diagnostics'])
+        invalid=json.loads(json.dumps(review));invalid['classifications'][0]['span'][1]+=1000
+        self.refused(self.save(saved,invalid),400,'invalid_review');self.assertEqual(self.document(draft['id']),after)
+        for person in (self.ben,self.admin):self.refused(self.save(saved,review,client=person),404,'native_draft_not_found')
+        approved=self.ok(self.approve(saved))['revision']
+        fetched=self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions/{approved['id']}/native"))
+        passed=transfer.from_approved(fetched,{});transfer.validate(passed)
+        self.assertNotIn('My private seam review.',json.dumps(passed));self.assertNotIn('My private source-order check.',json.dumps(passed))
+        project=self.ok(self.ana.post('/api/projects',json={'recipe_id':recipe,'revision_id':approved['id'],'creation_key':new_id()}))
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{project['id']}/native")),fetched)
+        self.refused(self.ana.get(f"/api/projects/{old['id']}/native"),404,'native_not_found')
+        exported=self.ana.get(f"/api/projects/{project['id']}/export",params={'format':'zip'})
+        self.assertEqual(exported.status_code,200)
+        with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+            native=json.loads(archive.read('native/pattern.stitch-native.json'))
+        self.assertEqual(native,fetched)
+
     def test_a_draft_is_reviewed_corrected_and_approved_into_a_new_revision(self):
         recipe, revision, extraction_id, draft = self.drafted()
         self.assertEqual((draft["status"], draft["version"], draft["blocking"]), ("open", 1, 2))

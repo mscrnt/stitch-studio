@@ -305,6 +305,20 @@ check that the caption and exact image travel and the private note does not.
 Use chart review for supported stitch charts; this choice does not turn symbols
 or assembly drawings into calculated stitches.
 
+### 17. Make the imported steps your own
+
+Import some instructions, open their review and choose a passage. **Save as a
+step** should keep the exact source words and open its step tools. Give it a name,
+place the cursor between words and choose **Split and save**. Join the pieces
+again. These actions save your review so far; approval remains separate.
+
+On a phone or tablet, switch to **Original** and back. Your unfinished wording,
+step name and cursor should still be there. A wording correction must be resolved
+before changing its source boundaries. Approve when the whole pattern is ready. A project
+started on that version should show your step name and exact wording, with no
+claim of checked stitch arithmetic. Older projects should keep their own version.
+None of this needs an AI connection.
+
 ## Only you can check these
 
 Before physical checks, try an approved chart in a project started on that version.

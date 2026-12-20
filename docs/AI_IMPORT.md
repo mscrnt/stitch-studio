@@ -1,5 +1,15 @@
 # Help importing a pattern with AI
 
+You can import and edit a pattern without AI. In review, choose a passage and
+**Save as a step** to keep its original words as a native step. Name it, split it
+at the cursor or join it with the next step. The original stays beside your edits,
+or in the sliding Original panel on a phone or tablet. Stitch counts for these
+steps stay marked as unchecked. Review and approval remain your choices.
+
+AI is optional help after that: it can suggest wording or organization, but it
+isn't required to make and correct your steps. The automatic importer doesn't
+need to understand every stitch before you can continue working with a pattern.
+
 New native drafts can keep several stitches in one starting chain and several
 stitches in each stitch, including quantities for different sizes. Earlier
 drafts keep their saved interpretation. Suggestions still need to retain the

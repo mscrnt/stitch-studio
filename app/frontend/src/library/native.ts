@@ -13,13 +13,13 @@ const at = (id: string) => encodeURIComponent(id);
 
 export const listDrafts = (recipe: string, before = '') =>
   request<{ items: Draft[]; days: number; next: string | null }>('GET', `/recipes/${at(recipe)}/native-drafts${before ? `?${new URLSearchParams({ before })}` : ''}`);
-export const startDraft = (recipe: string, body: { operation_id: string; extraction_id: string; craft: Craft; language: string; terminology: Terms; profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7' | 'community-en/8' | 'community-en/9' | 'community-en/10' | 'community-en/11' | 'community-en/12' }) =>
+export const startDraft = (recipe: string, body: { operation_id: string; extraction_id: string; craft: Craft; language: string; terminology: Terms; profile?:Review['profile'] }) =>
   request<Draft>('POST', `/recipes/${at(recipe)}/native-drafts`, body);
 export const loadDraft = (id: string) => request<Draft>('GET', `/native-drafts/${at(id)}`);
 export const draftVersions = (id: string) => request<{ items: DraftVersion[] }>('GET', `/native-drafts/${at(id)}/versions`);
 export const readDraft = (id: string, version = 0) =>
   request<DocumentAnswer>('GET', `/native-drafts/${at(id)}/document${version ? `?version=${version}` : ''}`, undefined, 60_000);
-export const saveDraft = (id: string, body: { operation_id: string; base_version: number; base_sha256: string; review: Review }) =>
+export const saveDraft = (id: string, body: { operation_id: string; base_version: number; base_sha256: string; review: Review; organize?:boolean }) =>
   request<Draft>('POST', `/native-drafts/${at(id)}/save`, body, 150_000);
 export const approveDraft = (id: string, body: {
   operation_id: string; version: number; document_sha256: string; source_revision_id: string; manifest_sha256: string; source_reviewed: true;

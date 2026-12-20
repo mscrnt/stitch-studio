@@ -38,6 +38,11 @@ test('as-written work is a navigable sized step, with exact wording and no inven
   const received=structuredClone(read('as-written'));received.schema='stitch-native-transfer';received.grammar={profile:'community-en/7'};received.decisions=received.review;delete received.review;
   const copy=indexOf(SHA,received);
   assert.equal(copy.steps.find(item=>item.type==='work').text,work.text);
+  const cards=structuredClone(read('as-written'));cards.review.profile='source-cards/1';cards.figures=[];
+  const card=cards.sections.flatMap(section=>section.items).find(item=>item.type==='work');card.label='Fit the shoulder';
+  const arranged=indexOf(SHA,cards);
+  assert.equal(arranged.steps.find(item=>item.id===card.id).label,'Fit the shoulder');
+  assert.equal(originalOf(arranged,card),originalOf(index,work));assert.deepEqual(lengthOf(arranged,card,1),{length:1,known:true});
 });
 
 test('reference notes keep their source wording outside work navigation and bookmarks', () => {

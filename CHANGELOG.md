@@ -1,5 +1,10 @@
 # Changelog
 
+Imported instructions can now become editable steps directly in review, without
+AI. Give a step a name, split it at the cursor or join it to the next one while
+keeping the original close by. These steps keep their wording and show that
+their stitch counts are unchecked. Approval remains your choice.
+
 AI import assistance now has a knitting and crochet glossary in its instructions,
 including US/UK stitch names and Tunisian terms. Your pattern's own definitions
 come first. Saved requests keep the reference version they originally used.

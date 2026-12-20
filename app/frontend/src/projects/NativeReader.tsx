@@ -76,6 +76,7 @@ function unitName(unit: string, t: Translate) { return t(unit === 'round' ? 'nat
 
 /** What a step is called at a row of it, such as "Row 4 (as row 2)" or "Rows 7–8 again · 2 of 2". */
 export function stepName(index: NativeIndex, item: Node, range: number, t: Translate): string {
+  if(typeof item.label==='string'&&item.label)return item.label;
   if (item.type === 'setup') return t('nativeType_setup');
   if (item.type === 'prose') return t('nativeType_prose');
   if (item.type === 'work') return t('nativeType_work');
@@ -206,7 +207,7 @@ function ReferenceNote({index,node,title,native,project,pages,t}: {index:NativeI
   return <div><dt>{title || t('nativeType_reference')}</dt><dd>
     <p className="native-item-text" data-native-reference-text>{node.text}</p>
     {correction && <div className="native-step-correction" data-native-correction>
-      <small>{t('nativeCorrected')}{index.received ? '' : ` · ${correction.reason}`}</small>
+      <small>{t('nativeCorrected')}{index.received||!correction.reason ? '' : ` · ${correction.reason}`}</small>
       {index.received && correction.explanation && <p>{fill(t('readerExplained'),{text:correction.explanation})}</p>}
       <p>{fill(t('nativeOriginal'),{text:originalOf(index,node)})}</p>
     </div>}
@@ -237,7 +238,7 @@ function StepCard({ index, item, shown, place, length, known, worked, onWorked, 
       <p className="native-step-text" data-native-words>{correction ? correction.text : words}</p>
       {correction && (
         <div className="native-step-correction" data-native-correction>
-          <small>{t('nativeCorrected')}{index.received ? '' : ` · ${correction.reason}`}</small>
+          <small>{t('nativeCorrected')}{index.received||!correction.reason ? '' : ` · ${correction.reason}`}</small>
           {index.received && correction.explanation && <p data-native-explanation>{fill(t('readerExplained'), { text: correction.explanation })}</p>}
           <p>{fill(t('nativeOriginal'), { text: words })}</p>
         </div>

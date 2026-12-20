@@ -432,6 +432,64 @@ async function before(browser) {
   await sectionHeading(browser);
   await referenceFigures(browser);
   await sourceRoles(browser);
+  await sourceCards(browser);
+}
+
+async function sourceCards(browser){
+  await step('an imported passage becomes editable steps without AI, with split, join and original comparison',async()=>{
+    const page=await open(browser,ana),words='Fold the 🧶 pieces together, then mark the open edge.';
+    const staged=await api(page,'POST','/api/import/text',{title:'Assembly cards',format:'plain',text:`Sizes: S (L)\n\nYarn: 2 (3) skeins.\n\n${words}`});
+    const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Assembly cards'})).recipe_id;
+    const revision=(await api(page,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
+    const extraction=await api(page,'POST',`/api/recipes/${recipe}/extractions`,{operation_id:id(),revision_id:revision.id,asset_id:revision.files.find(file=>file.kind==='text').asset_id});
+    await poll(async()=>(await api(page,'GET',`/api/extractions/${extraction.id}`)).status==='complete','card source',60);
+    await pattern(page,await myId(page),recipe);await drafts(page);await submit(page).click();
+    await poll(async()=>(await draftRow(page).first().getAttribute('data-status'))==='open','ordinary import review',60);
+    const draft=(await api(page,'GET',`/api/recipes/${recipe}/native-drafts`)).items[0];
+    const original=await api(page,'GET',`/api/native-drafts/${draft.id}/document`);
+    await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();const box=dialog(page);
+    await box.locator('.native-item').filter({hasText:'Fold the'}).click();
+    await box.getByRole('button',{name:'Save as a step',exact:true}).click();
+    await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).profile==='source-cards/1','step tools saved');
+    await box.getByLabel('Step name',{exact:true}).waitFor();
+    await page.setViewportSize(SIZES.narrow);await box.getByLabel('Step name',{exact:true}).fill('Join the pieces');
+    assert((await box.locator('footer').boundingBox()).height<160,'the footer leaves room for editing on a phone');
+    await box.getByRole('button',{name:'Original',exact:true}).click();assert.match(await box.locator('.native-source').innerText(),/Fold the 🧶 pieces/);
+    await shot(page,'source-card-original-320');await box.getByRole('button',{name:'Edit step',exact:true}).click();
+    assert.equal(await box.getByLabel('Step name',{exact:true}).inputValue(),'Join the pieces');
+    await box.getByRole('button',{name:'Use this name',exact:true}).click();await submit(page).click();
+    await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}/document`)).document.review.classifications[0].label==='Join the pieces','step name saved');
+    const field=box.getByLabel('Corrected text',{exact:true});await field.focus();
+    await field.evaluate(element=>{const at=element.value.indexOf('then');element.setSelectionRange(at,at)});
+    await field.press('ArrowLeft');await field.press('ArrowRight');
+    await box.getByRole('button',{name:'Split and save',exact:true}).click();
+    await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}/document`)).document.review.classifications.filter(entry=>entry.span).length===2,'two saved steps');
+    await box.locator('.native-item').filter({hasText:'Fold the'}).click();
+    await box.getByRole('button',{name:'Join next step and save',exact:true}).click();
+    const joined=await poll(async()=>{const value=await api(page,'GET',`/api/native-drafts/${draft.id}/document`);return value.document.review.classifications.filter(entry=>entry.span).length===1&&value},'joined source step');
+    assert.deepEqual(joined.document.source,original.document.source);assert.deepEqual(joined.document.sizes,original.document.sizes);
+    assert.equal(joined.document.sections.flatMap(section=>section.items).find(item=>item.decision).text,words);
+    assert.equal(await box.getByRole('button',{name:'Join next step and save',exact:true}).isDisabled(),true);
+    await box.getByLabel('Corrected text',{exact:true}).scrollIntoViewIfNeeded();await measured(page,'card editor at 320 pixels');await shot(page,'source-card-edit-320');
+    await page.setViewportSize(SIZES.desktop);
+    const wording='Fold the pieces together, then mark the open edge.';
+    await box.getByLabel('Corrected text',{exact:true}).fill(wording);
+    assert.equal(await box.getByLabel('Note (optional)',{exact:true}).inputValue(),'');
+    await box.getByRole('button',{name:'Use this correction',exact:true}).click();await submit(page).click();
+    await poll(async()=>box.getByRole('button',{name:'Approve…',exact:true}).isEnabled(),'manual source steps can be reviewed for explicit approval');
+    await box.getByRole('button',{name:'Approve…',exact:true}).click();await submit(page).click();
+    const approved=await poll(async()=>{const value=await api(page,'GET',`/api/native-drafts/${draft.id}`);return value.status==='approved'&&value},'card approval',60);
+    const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Assembly card work',creation_key:id()});
+    const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body();facts.cards={project:project.id,sha:sha(bytes)};
+    const initial=await api(page,'GET',`/api/projects/${project.id}`);
+    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.locator('.project-card',{hasText:'Assembly card work'}).click();const toggle=page.locator('[data-native-toggle]');
+    await poll(async()=>toggle.isEnabled(),'source card reader');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
+    await page.locator('[data-native-reader]').getByText('Join the pieces',{exact:true}).first().waitFor();
+    assert.equal(await page.locator('[data-native-step="work"] [data-native-words]').innerText(),wording);
+    assert.deepEqual((await api(page,'GET',`/api/projects/${project.id}`)).counters,initial.counters);
+    await page.context().close();
+  });
 }
 
 // ── After the container was recreated, and again after a restore ───────────
@@ -600,6 +658,8 @@ async function same(page) {
     assert.equal(JSON.parse(bytes).figures[0].image.sha256,facts.figures.png);
     const roles=await send(page,'GET',`/api/projects/${facts.roles.project}/native`);
     assert.equal(sha(await roles.body()),facts.roles.sha,'reviewed source roles survive recreation and restore');
+    const cards=await send(page,'GET',`/api/projects/${facts.cards.project}/native`);
+    assert.equal(sha(await cards.body()),facts.cards.sha,'source card boundaries and names survive recreation and restore');
   });
 }
 

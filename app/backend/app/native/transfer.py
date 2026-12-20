@@ -54,16 +54,16 @@ def project(derived: dict, explanations: dict) -> dict:
         "schema": SCHEMA, "version": derived['version'], "grammar": {**GRAMMAR, 'version': derived['version'], **({'profile': review['profile']} if 'profile' in review else {})}, "conventions": derived["conventions"],
         "source": {key: source[key] for key in _SOURCE},
         **{key: derived[key] for key in ("settings", "sizes", "sections", "accounting", "diagnostics", "summary")},
-        **({'figures':derived['figures']} if review.get('profile') in ('community-en/10','community-en/11','community-en/12') else {}),
+        **({'figures':derived['figures']} if review.get('profile') in ('community-en/10','community-en/11','community-en/12','source-cards/1') else {}),
         "decisions": {
             "settings": dict(review["settings"]),
             "corrections": [{"id": c["id"], "target": c["target"], "target_sha256": c["target_sha256"], "text": c["text"],
                              "explanation": explanations.get(c["id"])} for c in review["corrections"]],
             "classifications": [{"id": c["id"], "target": c["target"], "target_sha256": c["target_sha256"], "as": c["as"], "reason": c["reason"]}
-                                for c in review["classifications"]],
+                                | {key:c[key] for key in ('span','label') if key in c} for c in review["classifications"]],
             "pages": [{"id": p["id"], "page": p["page"], "decision": p["decision"]} for p in review["pages"]],
             **({'figures':[{key:f[key] for key in ('id','page','crop','caption','file_sha256')} for f in review['figures']]}
-               if review.get('profile') in ('community-en/10','community-en/11','community-en/12') else {})},
+               if review.get('profile') in ('community-en/10','community-en/11','community-en/12','source-cards/1') else {})},
         "provenance": dict(PROVENANCE),
     }
 
@@ -113,8 +113,8 @@ def check_source(source) -> None:
 
 def check_decisions(decisions, profile=None) -> None:
     """The decisions, as the review entries they stand for (document.check_review), with each sender's explanation."""
-    _keys(decisions, {"settings", "corrections", "classifications", "pages"}|({'figures'} if profile in ('community-en/10','community-en/11','community-en/12') else set()), set(), "decisions")
-    if profile in ('community-en/10','community-en/11','community-en/12'):
+    _keys(decisions, {"settings", "corrections", "classifications", "pages"}|({'figures'} if profile in ('community-en/10','community-en/11','community-en/12','source-cards/1') else set()), set(), "decisions")
+    if profile in ('community-en/10','community-en/11','community-en/12','source-cards/1'):
         from app.native import figures
         _need(isinstance(decisions['figures'],list),'schema_invalid','decisions.figures')
         for figure in decisions['figures']:_keys(figure,figures.PORTABLE_ENTRY,set(),'decisions.figures')
@@ -122,7 +122,7 @@ def check_decisions(decisions, profile=None) -> None:
                        ("classifications", {"id", "target", "target_sha256", "as", "reason"}), ("pages", {"id", "page", "decision"})):
         _need(isinstance(decisions[name], list), "schema_invalid", f"decisions.{name}")
         for index, item in enumerate(decisions[name]):
-            _keys(item, keys, set(), f"decisions.{name}[{index}]")
+            _keys(item, keys, {'span','label'} if name=='classifications' and profile=='source-cards/1' else set(), f"decisions.{name}[{index}]")
     for index, item in enumerate(decisions["corrections"]):
         if item["explanation"] is not None:
             _text(item["explanation"], MOST_EXPLANATION, f"decisions.corrections[{index}].explanation")
@@ -152,17 +152,18 @@ def _review(decisions: dict, profile=None) -> dict:
     """Review entries that derive the same document: every private note stands as a placeholder."""
     return {"settings": dict(decisions["settings"]), **({'profile': profile} if profile is not None else {}),
             "corrections": [{**{k: c[k] for k in ("id", "target", "target_sha256", "text")}, "reason": _PLACEHOLDER} for c in decisions["corrections"]],
-            "classifications": [{**{k: c[k] for k in ("id", "target", "target_sha256", "as", "reason")}, "note": _PLACEHOLDER}
+            "classifications": [{**{k: c[k] for k in ("id", "target", "target_sha256", "as", "reason")}, "note": _PLACEHOLDER,
+                                 **{key:c[key] for key in ('span','label') if key in c}}
                                 for c in decisions["classifications"]],
             "pages": [{**{k: p[k] for k in ("id", "page", "decision")}, "note": _PLACEHOLDER} for p in decisions["pages"]],
-            **({'figures':[{**f,'note':_PLACEHOLDER} for f in decisions['figures']]} if profile in ('community-en/10','community-en/11','community-en/12') else {})}
+            **({'figures':[{**f,'note':_PLACEHOLDER} for f in decisions['figures']]} if profile in ('community-en/10','community-en/11','community-en/12','source-cards/1') else {})}
 
 
 def _derive(source: dict, decisions: dict, profile=None, kept_figures=None) -> dict:
     check_source(source)
     check_decisions(decisions, profile)
     manifest, info, review = _manifest(source), _info(source), _review(decisions, profile)
-    if profile in ('community-en/10','community-en/11','community-en/12'):
+    if profile in ('community-en/10','community-en/11','community-en/12','source-cards/1'):
         from app.native import figures
         info['figures']=figures.retained(kept_figures)
     derived = document.derive(manifest, info, review)
@@ -178,7 +179,7 @@ def from_approved(approved: dict, explanations: dict) -> dict:
     source = {key: approved["source"][key] for key in _SOURCE}
     decisions = project({**approved, "source": approved["source"]}, {})["decisions"]
     derived = _derive(source, decisions, approved['review'].get('profile'),approved.get('figures'))
-    for key in ("conventions", "settings", "sizes", "sections", "accounting")+(('figures',) if approved['review'].get('profile') in ('community-en/10','community-en/11','community-en/12') else ()):
+    for key in ("conventions", "settings", "sizes", "sections", "accounting")+(('figures',) if approved['review'].get('profile') in ('community-en/10','community-en/11','community-en/12','source-cards/1') else ()):
         _need(derived[key] == approved[key], "instructions_changed", key)
     made = project(derived, explanations)
     validate(made)
@@ -207,7 +208,7 @@ def validate(transfer) -> None:
 
 
 def _validate(transfer) -> None:
-    illustrated=isinstance(transfer,dict) and isinstance(transfer.get('grammar'),dict) and transfer['grammar'].get('profile') in ('community-en/10','community-en/11','community-en/12')
+    illustrated=isinstance(transfer,dict) and isinstance(transfer.get('grammar'),dict) and transfer['grammar'].get('profile') in ('community-en/10','community-en/11','community-en/12','source-cards/1')
     _need(isinstance(transfer, dict) and set(transfer) == _TOP|({'figures'} if illustrated else set()), "schema_invalid", "transfer")
     _need(transfer["schema"] == SCHEMA and type(transfer["version"]) is int, "schema_invalid", "schema")
     descriptor = transfer['grammar']
