@@ -1,8 +1,9 @@
 # Getting 0.1.0 ready to try
 
-This is the current finish list, as of 2026-12-20. The older candidate and test
-counts in [Release readiness](RELEASE_READINESS.md) are historical evidence.
-They do not establish that the current app is ready for production.
+This is the current finish list, as of 2026-12-20. The older candidate history in
+[Release readiness](RELEASE_READINESS.md) keeps its original evidence. Current
+verification records identify each tested image. Production readiness also needs
+the owner device and home-server walkthrough.
 
 The joined written-import milestone is now implemented and verified locally:
 single imports open directly, remaining wording can become editable steps in
@@ -51,9 +52,10 @@ actual pattern; the app must not invent missing content.
 - Long reviews no longer put the editor below hundreds of expanded messages.
   Choosing a passage brings its editor into view. A targeted English review
   removes formal approval language from the written-import flow.
-- The latest focused import/native browser checks include old-version upgrade,
-  account switching, retained sources, project pins, recreation and managed
-  backup/restore. These are slice checks, not the final release regression.
+- The maintained release regression now includes all 28 browser suites across
+  the recorded implementation candidates, including old-version upgrade, account
+  switching, retained sources, project pins, offline queues and managed restore.
+  The final packaging identity and image checks have their own records.
 
 ## English pass
 
@@ -80,13 +82,16 @@ The owner added two finish requirements during candidate checks: natural wording
 throughout the app, including messages and documentation, with no em dashes or
 contrast slogans; and operator-friendly settings in the app. Server settings now
 include AI availability, timezone and network options. Saved mail choices can
-override environment defaults. These changes require a fresh candidate and
-browser verification before the release is ready.
+override environment defaults. These changes passed the live-save, restart and
+managed-restore checks.
+The maintained browser regression completed on the recorded implementation
+candidates. Final packaging metadata and image checks are recorded separately;
+the owner walkthrough and acceptance remain pending.
 
-## Prepare the production candidate
+## Candidate verification
 
-After the text pass, build one source-identified candidate and keep its digest.
-Run the appropriate maintained regression on that image, including:
+Keep the source-identified candidate and its digest. The maintained verification
+records cover:
 
 - Sign-in/admission, ownership and sharing; source/file access; mail and account
   switching; Community/publishing and moderation.
@@ -98,9 +103,9 @@ Run the appropriate maintained regression on that image, including:
   configuration checks, release source/license completeness and a current
   dependency/image scan. Assess actual findings; an old scan is not current proof.
 
-Fix failures rather than calling an untested area complete. Refresh the owner
-walkthrough, current limitations and release notes around the tested candidate.
-Do not promote a rebuilt, different image as the one that passed.
+Record failures and verification limits with each candidate. Keep the owner
+walkthrough, limitations and release notes current. A rebuilt image needs its
+own identity and image checks; earlier evidence keeps its original digest.
 
 ## Final checks with the owner
 

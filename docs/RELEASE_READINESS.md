@@ -1,19 +1,44 @@
 # Release readiness
 
-**Current finish list:** [Getting 0.1.0 ready to try](RELEASE_CHECKLIST.md).
-The joined import journey, core screen walkthroughs and final English copy pass
-are complete locally. Next, build and verify the final candidate. The candidate and
-test counts below are historical; they are not proof of current production
-readiness. Import perfection is not the release gate, and disconnected import
-features are not a finished journey.
+**Release target: 0.1.0.** The native import journey and English wording pass
+are implemented locally. Admins can change AI availability, server timezone,
+mail, connection defaults, spending limits and network options in the app.
+Docker ports, volumes and process settings remain part of installing the server.
 
-**Current release target: 0.1.0.** The owner expanded the required scope in
-[RELEASE_PLAN.md](RELEASE_PLAN.md), including features this historical evidence
-page previously called "Later". They are required only as currently specified
-there: the owner has deferred 3D and the packaged iPhone app until after 0.1.0.
-No feature is implemented by this scheduling change. Production installation is on hold.
-The candidate, test counts and scan below remain evidence about the earlier
-interim build; they are not validation of the new scope or final release.
+The final offline-storage fix comes from `cc832a8`, following the operator and
+chart fixes in `8924a2b`. Verification is recorded under
+`ST-123-OPERATOR-SETTINGS`, `ST-124-RELEASE-VERIFICATION` and
+`ST-125-FINAL-CANDIDATE` in the local review folder. Each record identifies the
+image used; unchanged checks retain their earlier evidence. The final packaging
+build records its own source and image identity. Its
+identity, package and source checks are separate from these implementation runs.
+
+| Area | Current state |
+|---|---|
+| Native written/chart import, editing and source comparison | Implemented; joined manual and optional-assistance browser journeys checked |
+| Friendly English and readable settings | Implemented; frontend and six-locale checks pass |
+| Live admin configuration | Backend and browser save/reload/restore checks pass |
+| Upgrade, stop, move/restore and proxy package checks | All six package parts pass on the implementation candidate |
+| Dependencies and corresponding source | Fresh image scan has no findings; retained source archives match the image inventory |
+| Broader browser regression | All 28 maintained suites completed across the recorded implementation candidates, including offline work, mail, upgrade and restore |
+| Real devices and home server | Owner walkthrough still needed |
+| Acceptance, release tag, publication and production installation | Pending |
+
+Imported wording stays available for comparison and editing. As-written steps
+keep their source wording with unchecked stitch counts. Optional AI provides
+suggestions, and OCR needs an installed language pack. Supported web pages need
+to contain the actual instructions; a listing alone cannot supply a pattern.
+
+The [finish list](RELEASE_CHECKLIST.md) and [owner walkthrough](OWNER_WALKTHROUGH.md)
+cover the remaining phone, tablet, camera, wake-lock, remote-input and home-server
+checks. A Chromium phone-size check does not establish Safari or real-device
+behavior. 3D, a packaged iPhone app and Ravelry integration remain deferred.
+
+## Historical candidate evidence
+
+Everything below describes earlier candidates and implementation slices. Its
+image identities, counts, limits and earlier permissions do not describe or
+authorize publishing the current candidate.
 
 Candidate `stitch-studio:st009a-rc1` (`sha256:9937f27f9c7d…`), built on 2026-12-16 from the app files of commit
 `622524b`, before that commit existed. All suites, the backend tests, the package checks and the walk below passed on exactly this image.
