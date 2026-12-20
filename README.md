@@ -340,13 +340,17 @@ giving up leaves nothing behind.
 
 - **The file you added is kept exactly as it was.** Cropping, turning, reordering and editing
   text change a copy. Each file has its SHA-256 hash, and **Export** gives it back byte for byte.
-- **Text is found, not guessed.** The text of a PDF is read from the file. A scan has none, and
-  the app says so; you can type it in. Details such as designer, gauge or hook size are empty
-  until you state them.
+- **Text is read before optional AI help.** The app uses a PDF's text layer where it can.
+  Clear scans and ordered pictures can use local OCR when the person running the studio
+  has installed a language pack. You review the result beside the source. Details such as
+  designer, gauge or hook size are suggested only where stated, and you can change them.
 - **The same file twice is noticed.** You can open the pattern that is there, keep both or go back.
 - **A web page is read once, by the server, when you ask.** Its text is suggested and the page
   itself is kept. Pictures, scripts and links are not loaded. If the page refuses programs or
   needs an account or payment, the app does not work around it: save the file, or copy the text.
+- **Choose the part you need.** Website previews can offer sections under **Text to bring in**.
+  Keep the supplies, sizes and notes you’ll need, or leave the whole page selected. The original
+  page stays available. Switching sections asks before replacing text you have edited.
 - **Search** looks in names, details, labels and the whole text. Favorites are your own.
 - **History** lists the versions of a pattern. A project keeps the version it was started with.
 

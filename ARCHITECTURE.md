@@ -2013,3 +2013,30 @@ Fragment work is refused when its row also has wording edits, rather than
 guessing how old spans map to generated clauses. Native review handles that case.
 Model proposals need explicit selection and ordinary source review. A reduced
 diagnostic count alone is not evidence of successful whole-pattern conversion.
+
+## ADR-052 — Website structure and explicitly chosen source sections
+
+The website text serializer preserves short HTML headings and leading bold
+labels ending in a colon. It pins profile 7's classifier for the preparation
+decision: known instructions/facts and imperative wording are not hidden in
+headings. Bare row labels join the next paragraph. Label inspection is bounded;
+crochet asterisks remain literal plain text, not rendered Markdown. Original
+HTML bytes are unchanged, scripts are not run and other resources are not fetched.
+This changes newly prepared sources, not earlier captured/approved content.
+
+Prepared headings offer optional section scopes, at most 200. A scope contains
+its children and ends at the next heading of the same or higher level. Offsets
+are Unicode code points in the prepared text. The staged API offers scopes only
+when that text exactly matches its retained preview. Older or edited staged
+sources therefore keep their text without guessed offsets. The default is all
+text. Choosing a scope uses the existing explicit text-edit/version mechanism;
+full original HTML and prepared text remain in history. Replacing custom edits
+asks first, and a late confirmation checks the current Visit. No database or
+native format changes are needed for scopes.
+
+AI work cues are shared pure helpers. Numbered instructions, shaping and operative
+YO wording are eligible; an abbreviation definition is not an instruction just
+because it contains YO. A retained plan-3/JSON-2 request may have offered a more
+conservative subset of the current cues. Its exact declared choices remain in
+force; fixed library/schema/source fields and any true capability are still
+checked. Updating hints never silently grants an old request a new choice.

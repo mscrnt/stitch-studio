@@ -5,6 +5,59 @@ import unittest
 
 from test_projects import BACKEND, FIXTURE, PRELUDE, StorageCase
 
+
+class WebpageStructure(unittest.TestCase):
+    def test_html_sections_survive_without_turning_heading_instructions_into_labels(self):
+        from app.recipes import webpage
+        from app.native import document
+        import native_fixtures as nf
+
+        html=b'''<article><h1>&#129526; Invented Tunisian crochet practice</h1>
+          <h2>Starting chain</h2><p>Ch 5.</p><h2>Forward pass</h2>
+          <h3>Row 1:</h3><!-- layout --><p>Pick up a loop in each chain, keeping each loop on the hook.</p>
+          <p>Keep all loops on the hook while you finish this pass.</p>
+          <h2>Return pass</h2><h3>Row 1: Yarn over and draw through one loop.</h3>
+          <p>Then yarn over and draw through two loops until one loop remains.</p>
+          <p><strong>Row 2 Forward Pass:</strong> Insert the hook through the next bar and pull up a loop.</p>
+          <p><strong>Row 2 Return Pass:</strong> YO and draw through two loops until one remains.</p>
+          <h2>Finishing</h2><p>Weave in all ends.</p>
+          <h2>Why does it curl?</h2><p>This is background for the practice piece.</p></article>'''
+        page=webpage.read(html,'https://patterns.test/tutorial')
+        self.assertEqual(page['outcome'],'text')
+        content=page['content']
+        self.assertIn('## Forward pass',content)
+        self.assertIn('## Return pass',content)
+        self.assertNotIn('# Row 1:',content)
+        self.assertNotIn('# Yarn over',content)
+        self.assertIn('Row 1: Pick up a loop',content)
+        self.assertIn('### Row 2 Forward Pass:\n\nInsert',content)
+        forward=next(s for s in page['sections'] if s['title']=='Forward pass')
+        chosen=content[forward['start']:forward['end']]
+        self.assertTrue(chosen.startswith('## Forward pass\n'))
+        self.assertIn('keeping each loop on the hook',chosen)
+        self.assertNotIn('Return pass',chosen)
+        self.assertEqual(len(webpage.sections(''.join(f'## Part {i}\nbody\n' for i in range(201)))),0)
+        self.assertEqual(webpage.sections('Body without headings.\n'),[])
+        self.assertEqual(webpage.sections('# Whole page\n\nBody.\n'),[])
+        source=nf.manifest_of(content);info=nf.info_of(source)
+        review=document.empty_review('crochet','en','us',profile='community-en/7')
+        made=document.derive(source,info,review)
+        self.assertTrue({'Forward pass','Return pass','Row 2 Forward Pass:','Row 2 Return Pass:'} <= {s['title'] for s in made['sections']})
+        stack=[i for s in made['sections'] for i in s['items']]
+        self.assertEqual([i['from'] for i in stack if i['type']=='row'],[1,1])
+        while stack:
+            item=stack.pop();stack.extend(item.get('clauses',[])+item.get('body',[]))
+            if item['type'] in ('unknown','prose'):
+                from app.native.wording import work_hint
+                review['classifications'].append({'id':f'w{len(review["classifications"])}','target':item['id'],
+                    'target_sha256':document._sha(item['text']),'as':'work' if item['type']=='unknown' or work_hint(item['text']) else 'prose',
+                    'reason':None,'note':'Keep these exact source words; no stitch calculation.'})
+        native=document.derive(source,info,review);document.validate(native,source,info)
+        self.assertTrue(native['summary']['approvable'],native['diagnostics'])
+        row=next(i for s in native['sections'] for i in s['items'] if i['type']=='row')
+        self.assertEqual(row['computed'],[None])
+        self.assertIn('keeping each loop on the hook',' '.join(c.get('text','') for c in row['clauses']))
+
 # A real database of the version before this one: projects, pages and an import that nobody confirmed yet.
 PREVIOUS = FIXTURE + """
 from app.db import upgrade

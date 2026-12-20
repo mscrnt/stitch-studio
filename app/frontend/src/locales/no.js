@@ -9,6 +9,13 @@ export const language = {
 };
 
 const no = {
+    importPageSection: "Tekst som skal tas med",
+    importPageAllText: "All tekst fra siden",
+    importPageEditedText: "Teksten du har redigert",
+    importPageSectionHelp: "Velg en del hvis siden har mye ekstra tekst. Ta med materialer, størrelser og merknader du trenger. Vi beholder også originalsiden.",
+    importPageReplaceTitle: "Erstatte den redigerte teksten?",
+    importPageReplaceText: "Teksten du har valgt erstatter endringene dine. Avbryt for å beholde teksten.",
+    importPageReplaceConfirm: "Bruk denne teksten",
     nativeType_work: "Arbeid som beskrevet",
     nativeKeepWork: "Lag et trinn med originalteksten",
     nativeKeptAsWork: "Beholdt som trinn med originalteksten",

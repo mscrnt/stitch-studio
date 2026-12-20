@@ -9,6 +9,13 @@ export const language = {
 };
 
 const es = {
+    importPageSection: "Texto para importar",
+    importPageAllText: "Todo el texto de la página",
+    importPageEditedText: "Tu texto editado",
+    importPageSectionHelp: "Si la página tiene mucho texto adicional, elige una sección. Incluye los materiales, tallas y notas que necesites. También conservaremos la página original.",
+    importPageReplaceTitle: "¿Reemplazar tu texto editado?",
+    importPageReplaceText: "El texto elegido reemplazará tus cambios. Cancela para conservar tu texto.",
+    importPageReplaceConfirm: "Usar este texto",
     nativeType_work: "Trabaja según el patrón",
     nativeKeepWork: "Crear un paso con este texto",
     nativeKeptAsWork: "Conservado como paso con el texto original",

@@ -4,6 +4,14 @@ Import a PDF, text file or supported pattern page, then open **Native pattern**.
 The original stays available for comparison. AI assistance is optional; ordinary
 reading and manual native review work without it.
 
+For a website with an introduction or FAQs, **Text to bring in** in the import
+preview can focus on the tutorial or pattern section. A section includes its
+subsections. Check that the supplies, sizes and notes you need are included, or
+keep the whole page. The original page and the full prepared text stay in the
+pattern history; your choice becomes the text used for native conversion and
+assistance. Website pictures are not downloaded automatically. The preview says
+when pictures are present, so you can add the necessary source files yourself.
+
 New native imports can read round-ending slip-stitch joins, including the top of
 a specified beginning chain. Their count effect stays unknown. AI suggestions
 can clarify unfamiliar wording into these supported forms for you to check.

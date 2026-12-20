@@ -15,6 +15,7 @@ import DetailsFields from '../library/DetailsFields.tsx';
 import PatternText from '../library/PatternText.tsx';
 import { confirmImport, discardImport, explain, findDuplicates, waitingImports } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
+import { sectionOf, sectionText } from '../library/webSections.ts';
 import CropModal from './CropModal';
 import { Dialog, useQuestions } from './dialog.tsx';
 import { isCurrent } from '../offline/visit.ts';
@@ -295,6 +296,15 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
     type === 'images' && t('importScan'),
     currentItem.missing_fonts?.length > 0 && fill(t('missingFonts'), { names: currentItem.missing_fonts.join(', ') }),
   ].filter(Boolean);
+  const webSections = currentItem.page?.sections ?? [];
+  const originalText = currentItem.text?.content ?? '';
+  const scope = sectionOf(draft.text, originalText, webSections);
+  const chooseSection = async id => {
+    const next = sectionText(originalText, webSections, id);
+    if (next === null || next === draft.text) return;
+    if (scope === 'edited' && !await ask({title:t('importPageReplaceTitle'),text:t('importPageReplaceText'),confirm:t('importPageReplaceConfirm')})) return;
+    if (isCurrent(visit)) change({text:next});
+  };
 
   return (
     <>
@@ -328,6 +338,15 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
             <div className="iw-viewer">
               {type === 'text' ? (
                 <div className="iw-viewer-scroll iw-text" data-origin={currentItem.text?.origin}>
+                  {webSections.length > 0 && <label className="project-field iw-source-section">
+                    <span id="iw-source-section-label">{t('importPageSection')}</span>
+                    <select value={scope} disabled={saving} aria-labelledby="iw-source-section-label" aria-describedby="iw-source-section-help" onChange={event => void chooseSection(event.target.value)} data-import-section>
+                      <option value="all">{t('importPageAllText')}</option>
+                      {scope === 'edited' && <option value="edited" disabled>{t('importPageEditedText')}</option>}
+                      {webSections.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
+                    </select>
+                    <small id="iw-source-section-help">{t('importPageSectionHelp')}</small>
+                  </label>}
                   <div className="iw-text-actions">
                     <span>{t(`textState_${draft.text === currentItem.text?.content ? currentItem.text_state : 'edited'}`)}</span>
                     <button type="button" className="project-button" aria-pressed={writing} onClick={() => setWriting(on => !on)}><Pencil size={14} /> {t(writing ? 'importReadText' : 'importEditText')}</button>

@@ -154,7 +154,7 @@ def for_payload(value,payload):
         validate(value,payload['input']['units'],allow_work=True)
         units={unit['target']:unit for unit in payload['input']['units']}
         for item in value['entries']:
-            if item['action']=='keep_work' and not work_plan.offered(units[item['target']],payload):raise Invalid()
+            if item['action']=='keep_work' and not work_plan.allowed(units[item['target']],payload):raise Invalid()
         return value
     return validate(value,payload['input']['units'])
 

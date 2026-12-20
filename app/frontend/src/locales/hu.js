@@ -9,6 +9,13 @@ export const language = {
 };
 
 const hu = {
+    importPageSection: "Importálandó szöveg",
+    importPageAllText: "Az oldal teljes szövege",
+    importPageEditedText: "Az általad szerkesztett szöveg",
+    importPageSectionHelp: "Ha sok a kiegészítő szöveg, válassz egy szakaszt. Tartsd meg a szükséges anyagokat, méreteket és megjegyzéseket. Az eredeti oldalt is megőrizzük.",
+    importPageReplaceTitle: "Lecseréled a szerkesztett szöveget?",
+    importPageReplaceText: "A kiválasztott szöveg felülírja a módosításaidat. Ha megtartanád a szövegedet, válaszd a Mégse gombot.",
+    importPageReplaceConfirm: "Ezt a szöveget használom",
     nativeType_work: "Dolgozz a leírás szerint",
     nativeKeepWork: "Legyen belőle változatlan munkalépés",
     nativeKeptAsWork: "Változatlan munkalépésként megtartva",

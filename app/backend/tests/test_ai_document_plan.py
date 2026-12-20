@@ -106,6 +106,12 @@ class DocumentPlan(unittest.TestCase):
         self.assertEqual(kept['entries'][0]['text'],'2 dc(tr) in next ch-2 space, ch 2, 3 dc(tr) in same ch-2 space')
         assembly=self.payload(['Sew the side seams and weave in the ends.'],version=3)
         self.assertEqual(native_tools.proposal(self.reply(assembly,[(0,'manual_step',None)],version=3),assembly)['entries'][0]['action'],'keep_work')
+        cues=self.payload(['1. Insert the hook through the next bar.','YO and pull through two loops.','Shape the neck as for the front.','• YO Yarn Over Hook'],version=3)
+        self.assertEqual([o['as_written'] for o in cues['input']['library']['placement_options'].values()],[True,True,True,False])
+        # Older previews keep exactly their offered choices when a new cue is added.
+        yo=cues['input']['units'][1]['target'];cues['input']['library']['placement_options'][yo]['as_written']=False
+        native_tools.tool(cues)
+        self.assertEqual(native_tools.proposal(self.reply(cues,[(1,'as_written',None)],version=3),cues)['entries'][0]['action'],'keep')
 
     def test_json_providers_get_the_same_source_bound_work_choice_without_tools(self):
         base=self.payload(['Work to 20 cm.','Row 1: 8 sc (8 sts).'],version=3)

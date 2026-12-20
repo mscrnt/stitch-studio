@@ -9,6 +9,13 @@ export const language = {
 };
 
 const de = {
+    importPageSection: "Zu übernehmender Text",
+    importPageAllText: "Gesamter Text der Seite",
+    importPageEditedText: "Ihr bearbeiteter Text",
+    importPageSectionHelp: "Wählen Sie bei viel zusätzlichem Text einen Abschnitt. Behalten Sie benötigte Materialien, Größen und Hinweise. Die Originalseite bleibt ebenfalls erhalten.",
+    importPageReplaceTitle: "Ihren bearbeiteten Text ersetzen?",
+    importPageReplaceText: "Ihre Änderungen werden durch den ausgewählten Text ersetzt. Mit Abbrechen behalten Sie Ihren Text.",
+    importPageReplaceConfirm: "Text übernehmen",
     nativeType_work: "Nach Anleitung arbeiten",
     nativeKeepWork: "Als Arbeitsschritt übernehmen",
     nativeKeptAsWork: "Als unveränderter Arbeitsschritt übernommen",

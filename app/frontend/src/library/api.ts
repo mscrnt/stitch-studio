@@ -19,8 +19,9 @@ interface Pattern { id: string; title: string; file_type: 'pdf' | 'images' | 'te
 /** An import that waits for its person to look through it. */
 export interface Waiting {
   recipe_id: string; group_name: string; recipe: Pattern; pdf_pages: string[]; text: PatternText | null; text_state: TextState;
-  proposed: Details; missing_fonts: string[]; originals: Original[]; page?: { pictures: number; crochet: boolean } | null;
+  proposed: Details; missing_fonts: string[]; originals: Original[]; page?: { pictures: number; crochet: boolean; sections?: WebSection[] } | null;
 }
+export interface WebSection { id: string; title: string; level: number; start: number; end: number }
 export const NO_PAGE = ['blocked', 'login', 'no_text', 'missing', 'unsupported', 'too_large', 'unavailable'] as const;
 export type LinkAnswer = ({ outcome: 'staged' } & Waiting) | { outcome: typeof NO_PAGE[number] };
 

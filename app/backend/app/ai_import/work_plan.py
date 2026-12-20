@@ -4,7 +4,6 @@ Plans 1 and 2 retain their wire contracts. No model-supplied instruction replace
 an as-written step: the app uses the bound source text and the person chooses it.
 """
 import json
-import re
 from copy import deepcopy
 from typing import Literal
 
@@ -12,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_import import document_plan as previous, native_tools as legacy, proposals
 from app.ai_import.fragments import Fragment
+from app.native.wording import work_hint
 
 SYSTEM = previous.SYSTEM + (
     ' This is plan version 3. When as_written is offered for a target, you may choose it for genuine '
@@ -31,13 +31,6 @@ JSON_SYSTEM = proposals.SYSTEM.replace('"version":1', '"version":2') + (
     'Prefer a faithful supported structured rewrite; never classify known rows or facts as work. '
     'Explain the limitation in uncertainty. No source wording, sizes, repeats or conditions may be lost.'
 )
-# Eligibility is a conservative instruction cue, not a parser or a permission to
-# decide meaning. In particular, unparsed titles, credits and measurement tables
-# must not become work simply because the model was offered that operation.
-_ACTION = r'(?:work|continue|repeat|rep|knit|purl|crochet|ch(?:ain)?|cast|bind|pick|slip|sl|decrease|dec|increase|inc|place|put|leave|keep|hold|transfer|move|remove|insert|pull|draw|wrap|yarn\s+over|turn|rotate|join|attach|sew|weave|darn|fold|fasten|cut|break|block|make|finish|start|begin|end|stop)\b'
-_START = re.compile(r'^\s*(?:(?:now|then|next|finally)\s*[,;:]?\s+)?' + _ACTION, re.I)
-_CONTEXT = re.compile(r'^\s*(?:with|using|at|after|before|when|on|for|from|keeping)\b', re.I)
-_INSTRUCTION = re.compile(r'\b' + _ACTION, re.I)
 
 
 class Step(previous.Step):
@@ -58,7 +51,7 @@ def offered(unit, payload):
         return True  # units() only offers unread clauses, not parsed work or its count diagnostics
     text=unit['text']
     return (legacy._parser(payload).classify(text, 'body', None)['type'] == 'prose'
-            and bool(_START.search(text) or _CONTEXT.search(text) and _INSTRUCTION.search(text)))
+            and work_hint(text))
 
 
 def reference(payload):
@@ -67,6 +60,19 @@ def reference(payload):
         unit['target']: {**old['placement_options'][unit['target']], 'as_written': offered(unit, payload)}
         for unit in payload['input']['units']},
         'as_written': 'Exact source-bound work, navigable and marked as not stitch-count checked. Never silently prose.'}
+
+
+def allowed(unit,payload):
+    """A retained request may offer a more conservative subset of today's cues."""
+    library=payload['input'].get('library',{})
+    flags=({target:opts.get('as_written') for target,opts in library.get('placement_options',{}).items()}
+           if library.get('schema')=='stitch-import-library/3' else payload['input'].get('work_options',{}))
+    return offered(unit,payload) and flags.get(unit['target']) is True
+
+
+def _subset(actual,expected):
+    return (isinstance(actual,dict) and actual.keys()==expected.keys()
+            and all(type(flag) is bool and (not flag or expected[key]) for key,flag in actual.items()))
 
 
 def schema(units):
@@ -94,12 +100,17 @@ def prepare_json(payload):
 def check_json(payload):
     if (payload['input'].get('parser_profile') != 'community-en/7' or payload['system'] != JSON_SYSTEM
         or type(payload['input'].get('proposal_version')) is not int or payload['input']['proposal_version'] != 2
-        or payload['input'].get('work_options') != {u['target']: offered(u,payload) for u in payload['input']['units']}):
+        or not _subset(payload['input'].get('work_options'),{u['target']: offered(u,payload) for u in payload['input']['units']})):
         raise proposals.Invalid()
 
 
 def tool(payload):
-    if payload.get('tool_schema') != schema(payload['input']['units']) or payload['input'].get('library') != reference(payload) or payload['system'] != SYSTEM:
+    expected=reference(payload);actual=payload['input'].get('library')
+    if isinstance(actual,dict) and isinstance(actual.get('placement_options'),dict):
+        flags={target:opts.get('as_written') for target,opts in actual['placement_options'].items() if isinstance(opts,dict)}
+        if _subset(flags,{target:opts['as_written'] for target,opts in expected['placement_options'].items()}):
+            for target,flag in flags.items():expected['placement_options'][target]['as_written']=flag
+    if payload.get('tool_schema') != schema(payload['input']['units']) or actual != expected or payload['system'] != SYSTEM:
         raise proposals.Invalid()
     return {'type': 'function', 'function': {'name': legacy.NAME, 'description': 'Organize source-linked native work and document details for review.',
                                           'strict': True, 'parameters': payload['tool_schema']}}
@@ -118,7 +129,7 @@ def proposal(raw, payload):
         if any(value is not None for value in (step.source_quote, step.chains, step.text, step.field)):
             raise proposals.Invalid()
         unit = units[target]
-        work[target] = {'target': target, 'target_sha256': unit['target_sha256'], 'action': 'keep_work' if offered(unit, payload) else 'keep',
+        work[target] = {'target': target, 'target_sha256': unit['target_sha256'], 'action': 'keep_work' if allowed(unit, payload) else 'keep',
                         'text': unit['text'], 'explanation': step.explanation,
                         'uncertainty': step.uncertainty or 'Follow the original wording; stitch counts for this work are not checked.'}
     old_reply = deepcopy(raw)
@@ -136,7 +147,7 @@ def proposal(raw, payload):
         try:
             checked = previous.proposal(old_reply, payload)
             for item in checked['entries']:
-                if item['action'] == 'keep_prose' and offered(units[item['target']],payload):
+                if item['action'] == 'keep_prose' and allowed(units[item['target']],payload):
                     item['action'] = 'keep_work'
                     item['uncertainty'] = item['uncertainty'] or 'Follow the original wording; stitch counts for this work are not checked.'
             entries.update({item['target']: item for item in checked['entries']})

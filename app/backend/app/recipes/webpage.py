@@ -2,6 +2,8 @@
 
 Scripts are never run and no picture, link or file of the page is followed. The result is
 plain text: crochet patterns are full of asterisks that Markdown would take for something else.
+Short HTML section labels use heading markers for native reading, without
+rendering the rest as Markdown. Instructions inside heading tags remain work.
 """
 import re
 import unicodedata
@@ -11,6 +13,8 @@ from bs4 import BeautifulSoup
 from bs4.element import NavigableString, Tag
 
 from app.core.webdata import load_json, stopped, text
+from app.native import as_written
+from app.native.wording import work_hint
 
 NEVER = ["script", "style", "noscript", "template", "iframe", "object", "embed", "form", "nav", "footer", "aside", "button", "select",
          "svg", "canvas", "video", "audio", "dialog"]
@@ -25,8 +29,75 @@ CROCHET = re.compile(r"\b(sc|dc|hdc|tr|sl ?st|ch|rnds?|rounds?|inc|dec|crochet|a
                      r"maille\w*|crochets?|rang|tour|ganchillo|punto\w*|cadeneta|vuelta|horgol\w*|szem\w*|kör)\b", re.I)
 
 
+def _short(node,limit):
+    inline = ('a','span','strong','em','b','i','u','small','code','br','sup','sub')
+    if any(isinstance(child,Tag) and child.name not in inline for child in node.contents):
+        return None
+    words, length = [], 0
+    for part in node.stripped_strings:
+        length += len(part) + 1
+        if length > limit+1:
+            return None
+        words.append(part)
+    return re.sub(r'\s+', ' ', ' '.join(words))
+
+
+def _label(node):
+    """An HTML label is evidence of a section, unless its words are work or facts.
+
+    The source serializer deliberately pins the existing profile-7 classifier;
+    a later parser must not silently change how old web content is prepared.
+    """
+    value = _short(node,200)
+    if not value:
+        return False, False
+    kind = as_written.classify(value, 'body', None)
+    bare_row = kind['type'] == 'row' and kind['rest'] == len(value)
+    is_label = (len(value) <= 200 and kind['type'] not in ('row','setup','ref','meta','sizes')
+                and not work_hint(value) and not re.search(r'\d',value)
+                and not value.endswith(('.', '!')) and not value.startswith('#'))
+    return is_label, bare_row
+
+
+def _inline_label(node):
+    """A short, leading bold label ending in ':' can name a section too.
+
+    Known row/setup/fact labels stay on their instructions. A command such as
+    'Yarn over:' is not promoted to a heading just because it is bold.
+    """
+    first = next((child for child in node.contents if isinstance(child,Tag) or str(child).strip()),None)
+    if not isinstance(first,Tag) or first.name not in ('strong','b'):
+        return None
+    value=_short(first,80)
+    if (not value or not 1<len(value)<=80 or not value.endswith(':') or work_hint(value)
+            or as_written.classify(value,'body',None)['type']!='prose'):
+        return None
+    return first
+
+
+def sections(content):
+    """Optional source scopes, in Unicode code points, including child sections.
+
+    A person chooses a scope; the default remains the whole page. Long pages
+    with more than 200 headings keep their full text without this shortcut.
+    """
+    headings=list(re.finditer(r'(?m)^(#{1,6}) ([^\n]{1,200})$',content))
+    if len(headings)>200:
+        return []
+    found=[]
+    for index,heading in enumerate(headings):
+        level=len(heading[1])
+        end=next((next_.start() for next_ in headings[index+1:] if len(next_[1])<=level),len(content))
+        if heading.start()==0 and end==len(content):
+            continue  # identical to the whole-page choice
+        found.append({'id':f's{index+1}','title':heading[2],'level':level,'start':heading.start(),'end':end})
+    return found
+
+
 def plain(root: Tag) -> str:
     parts, todo, seen = [], [root], 0
+    join_next = None
+    split_after = None
     while todo and seen < MOST_NODES:
         node, seen = todo.pop(), seen + 1
         if type(node) is str:
@@ -42,6 +113,23 @@ def plain(root: Tag) -> str:
             else:
                 around = "\n\n" if name in APART else "\n" if name in LINES else ""
                 before = around
+                if node is split_after:
+                    around, split_after = '\n\n', None
+                if node is join_next:
+                    before, join_next = '', None
+                if name in ('h1','h2','h3','h4','h5','h6','p'):
+                    is_label, bare_row = _label(node)
+                    if name != 'p' and is_label:
+                        before += '#' * int(name[1]) + ' '
+                    if name == 'p' and (label := _inline_label(node)) is not None:
+                        before += '### '
+                        split_after = label
+                    if bare_row:
+                        following = node.next_sibling
+                        while isinstance(following,NavigableString) and (type(following) is not NavigableString or not str(following).strip()):
+                            following = following.next_sibling
+                        if isinstance(following,Tag) and following.name == 'p':
+                            around, join_next = ' ', following
                 if name == "li":
                     parent = node.parent
                     number = sum(1 for item in node.find_previous_siblings("li", limit=300)) + 1 if parent and parent.name == "ol" else 0
@@ -115,5 +203,5 @@ def read(body: bytes, url: str, charset: str | None = None) -> dict:
         return {"outcome": "login"}
     if letters < LEAST:
         return {"outcome": "no_text"}
-    return {"outcome": "text", "title": title, "content": content + "\n", "pictures": pictures, "crochet": len(CROCHET.findall(content)) >= 3,
+    return {"outcome": "text", "title": title, "content": content + "\n", "sections":sections(content+'\n'), "pictures": pictures, "crochet": len(CROCHET.findall(content)) >= 3,
             "details": {"source_name": site, "designer": "" if author.startswith(("http:", "https:")) else author}}

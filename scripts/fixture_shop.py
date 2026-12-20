@@ -11,8 +11,9 @@ from PIL import Image
 ROUNDS = "".join(f"<li>Round {number}: *sc 1, inc* × 6, join with sl st.</li>" for number in range(1, 13))
 SUNBURST = f"""<!doctype html><html><head><title>Sunburst square | Little Hooks</title><meta property="og:title" content="Sunburst square">
 <meta property="og:site_name" content="Little Hooks"><meta name="author" content="Nora Lind"><script>window.stolen = 1</script></head>
-<body><nav>Menu Shop Cart</nav><article><h1>Sunburst square</h1><p>Hook size: 4 mm</p><img src="/one.png"><img src="http://img.shop.test/blue.png">
-<ul>{ROUNDS}</ul><script>window.stolen = 2</script><div style="display:none">hidden words</div></article><aside>Newsletter</aside></body></html>"""
+<body><nav>Menu Shop Cart</nav><article><h1>&#129526; Sunburst square</h1><p>Hook size: 4 mm</p><img src="/one.png"><img src="http://img.shop.test/blue.png">
+<h2>Instructions</h2><ul>{ROUNDS}</ul><h2>About this practice</h2><p>Background outside the instructions.</p>
+<script>window.stolen = 2</script><div style="display:none">hidden words</div></article><aside>Newsletter</aside></body></html>"""
 
 
 def picture(colour):

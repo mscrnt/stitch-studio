@@ -30,7 +30,8 @@ MARKDOWN = "# Strømpe\n\n**Gauge:** 20 m\n\n1. Ch 4\n2. *Turn*\n\n| Rnd | Sts |
 ARTICLE = "".join(f"<p>Rnd {number}: sc in each st around, then *inc, sc* twice. (12)</p>" for number in range(1, 12))
 WEBPAGE = f"""<!doctype html><html><head><title>Whale</title><meta property="og:site_name" content="Little Hooks">
 <meta name="author" content="Ida Berg"><script>window.stolen=1</script></head><body><nav>Menu Shop Cart</nav>
-<article><h1 onclick="steal()">Little whale</h1><p>Hook size: 3 mm</p><img src="http://10.0.0.5/secret.png">{ARTICLE}
+<article><h1 onclick="steal()">Little whale</h1><p>Hook size: 3 mm</p><img src="http://10.0.0.5/secret.png"><h2>Instructions</h2>{ARTICLE}
+<h2>About this practice</h2><p>Background outside the instructions.</p>
 <script>alert('run me')</script><!-- editor remark --><a href="javascript:steal()">Next</a><div style="display:none">hidden words</div></article>
 <aside>Newsletter</aside></body></html>""".encode()
 
@@ -331,12 +332,19 @@ class LibraryScenarios(Household):
 
     def test_a_web_page_becomes_a_pattern_only_after_it_was_looked_through(self):
         answer = self.ok(self.read_link(WEBPAGE))
-        self.assertEqual((answer["outcome"], answer["page"]), ("staged", {"pictures": 1, "crochet": True}))
+        self.assertEqual(answer['outcome'],'staged')
+        self.assertEqual(set(answer['page']),{'pictures','crochet','sections'})
+        self.assertEqual({key:answer['page'][key] for key in ('pictures','crochet')},{'pictures':1,'crochet':True})
         self.assertEqual(self.ok(self.ana.get("/api/import/queue"))["items"][-1]["page"], answer["page"])   # also after an interruption
         self.assertEqual(len(self.shop.asked), 1, "nothing but the page itself may be fetched")
         self.assertNotIn("cookie", {key.lower() for key in self.shop.asked[0].headers})
         content = answer["text"]["content"]
-        self.assertTrue(content.startswith("Little whale\n\nHook size: 3 mm\n\nRnd 1: sc in each st around, then *inc, sc* twice. (12)\n"), content[:200])
+        self.assertTrue(content.startswith("# Little whale\n\nHook size: 3 mm\n\n## Instructions\n\nRnd 1: sc in each st around, then *inc, sc* twice. (12)\n"), content[:200])
+        section=next(s for s in answer['page']['sections'] if s['title']=='Instructions')
+        chosen=content[section['start']:section['end']]
+        self.assertTrue(chosen.startswith('## Instructions\n'))
+        self.assertIn('Rnd 11:',chosen)
+        self.assertNotIn('Background outside',chosen)
         for unwanted in ("alert", "steal", "hidden words", "remark", "Newsletter", "Menu", "<", "stolen"):
             self.assertNotIn(unwanted, content)
         self.assertEqual({key: value for key, value in answer["proposed"].items() if value},

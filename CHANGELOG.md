@@ -1,5 +1,11 @@
 # Changelog
 
+Website imports now keep section and pass labels instead of flattening them into
+ordinary text. In the preview, you can choose just the tutorial or pattern
+section, keep the supplies and notes you need, and edit it before saving. The
+original page stays in your library. If you switch sections after editing, the
+app asks before replacing your text.
+
 Native review can now keep measurement instructions, shaping and unsupported
 techniques as work steps to follow exactly as written. They stay beside their
 source, work in the reader and retain every size and condition. The app clearly

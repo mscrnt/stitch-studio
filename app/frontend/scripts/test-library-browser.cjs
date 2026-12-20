@@ -149,7 +149,7 @@ async function before(browser) {
     await fits(page, 'chosen files');
     await shot(page, 'desktop-01-files');
     await button(wizard(page), 'Start import').click();
-    const failures = wizard(page).getByRole('alert').filter({ hasText: 'could not be added' });
+    const failures = wizard(page).getByRole('alert').filter({ hasText: 'huge.txt' });
     await failures.waitFor({ timeout: 60_000 });
     assert.deepEqual((await failures.locator('li').allInnerTexts()).map(text => text.split(':')[0]).sort(), ['broken.pdf', 'huge.txt']);
     await shot(page, 'desktop-02-failures');
@@ -262,6 +262,30 @@ async function before(browser) {
     await shot(page, 'desktop-07-page-preview');
     await button(wizard(page), 'Edit text').click();
     const field = page.locator('.iw-text textarea');
+    const originalText = await field.inputValue();
+    const scope = wizard(page).getByLabel('Text to bring in', {exact:true});
+    await scope.selectOption({label:'Instructions'});
+    const chosen = await field.inputValue();
+    assert(chosen.startsWith('## Instructions\n'), 'code-point offsets include the emoji before this section');
+    assert(chosen.includes('Round 3:') && !chosen.includes('Background outside'));
+    assert.equal(await page.locator('[data-detail=hook_sizes]').inputValue(), '4 mm', 'other pattern details stay');
+    await field.fill(chosen+'A personal finishing note.\n');
+    const editedText = await field.inputValue();
+    await scope.selectOption('all');
+    const replace = page.getByRole('alertdialog').filter({has:page.getByRole('heading',{name:'Replace your edited text?',exact:true})});
+    await replace.waitFor(); await button(replace, 'Cancel').click();
+    assert.equal(await field.inputValue(),editedText);
+    assert.equal(await scope.inputValue(),'edited');
+    await scope.selectOption('all');
+    await button(replace, 'Use this text').click();
+    assert.equal(await field.inputValue(),originalText);
+    await scope.selectOption({label:'Instructions'});
+    assert.equal(await field.inputValue(),chosen);
+    await page.setViewportSize({width:320,height:780});
+    await fits(page,'website section choice at 320 pixels');
+    assert((await scope.boundingBox()).height>=44);
+    await shot(page,'page-section-320');
+    await page.setViewportSize({width:1280,height:900});
     await field.fill(`${await field.inputValue()}\nFasten off neatly.\n`);
     await save(page, 'Sunburst square');
     await finish(page);
@@ -429,7 +453,7 @@ async function before(browser) {
     await pattern(page, 'Photo shawl');
     await openExport(page);
     for (const format of ['text', 'markdown', 'textpdf']) assert(await page.locator(`[data-format=${format}] input`).isDisabled(), format);
-    await page.locator('[data-format=text]', { hasText: 'this pattern has no text' }).waitFor();
+    await page.locator('[data-format=text]', { hasText: 'no text to export' }).waitFor();
     await close(dialog(page, 'Export'));
   });
 

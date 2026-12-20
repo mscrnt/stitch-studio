@@ -43,6 +43,14 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Website preparation now preserves HTML/bold section and pass labels, keeping
+instructions in headings as work and joining bare row labels to their body.
+An optional section chooser focuses an import without losing its full original;
+custom edits are protected by a confirmation and source scopes use code-point
+offsets. Existing approved/native content is unchanged. The BHooked example's
+forward/return labels are retained, while its Tunisian arithmetic and full
+common-pattern acceptance remain open.
+
 Profile `community-en/7` adds explicitly chosen native as-written work for
 measurement conditions, shaping and unsupported techniques, including clauses
 inside a structured row. Source wording, size alternatives and conditions stay

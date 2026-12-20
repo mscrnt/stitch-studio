@@ -9,6 +9,13 @@ export const language = {
 };
 
 const en = {
+    importPageSection: "Text to bring in",
+    importPageAllText: "All text from the page",
+    importPageEditedText: "Your edited text",
+    importPageSectionHelp: "Choose a section if the page has lots of extra text. Keep the supplies, sizes and notes you’ll need. We’ll keep the original page too.",
+    importPageReplaceTitle: "Replace your edited text?",
+    importPageReplaceText: "This replaces your edits with the text you’ve chosen. You can cancel to keep your text.",
+    importPageReplaceConfirm: "Use this text",
     nativeType_work: "Work as written",
     nativeKeepWork: "Make this an as-written step",
     nativeKeptAsWork: "Kept as an as-written work step",

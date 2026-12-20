@@ -185,13 +185,14 @@ def propose(content: str) -> dict:
     return found
 
 
-def _page_facts(item: dict) -> dict | None:
+def _page_facts(item: dict,content: str | None=None) -> dict | None:
     """What the person should know about a web page besides its text. Read again from the page, so it is there after an interruption too."""
     try:
         page = webpage.read(revisions.blob_path(item["sha256"]).read_bytes(), item["source_url"])
     except OSError:
         return None
-    return {"pictures": page["pictures"], "crochet": page["crochet"]} if page["outcome"] == "text" else None
+    return {"pictures": page["pictures"], "crochet": page["crochet"],
+            'sections':page['sections'] if page['content']==content else []} if page["outcome"] == "text" else None
 
 
 def _waiting(conn, recipe_id: str, user: dict) -> dict:
@@ -204,7 +205,7 @@ def _waiting(conn, recipe_id: str, user: dict) -> dict:
             "pdf_pages": [path.name for path in library._discover_pdf_pages(DATA_DIR / recipe_id)],
             "text": text, "text_state": texts.state(conn, recipe_id), "proposed": {**details.read(conn, recipe_id), **proposed},
             "missing_fonts": texts.missing_fonts(conn, sha256),
-            "page": next((_page_facts(item) for item in arrived if item["kind"] == "page"), None),
+            "page": next((_page_facts(item,text['content'] if text else None) for item in arrived if item["kind"] == "page"), None),
             "originals": [{key: item[key] for key in originals.PUBLIC} for item in arrived]}
 
 

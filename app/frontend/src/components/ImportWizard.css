@@ -349,6 +349,8 @@
   font-family: inherit;
   resize: vertical;
 }
+.iw-source-section { padding: 10px 12px; }
+.iw-source-section select { min-height: 44px; width: 100%; max-width: 100%; font-size: 16px; }
 .iw-input:focus, .iw-textarea:focus {
   outline: none;
   border-color: var(--terracotta);

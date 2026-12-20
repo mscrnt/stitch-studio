@@ -25,6 +25,17 @@ not a complete native cardigan or physical making test. Unknown measurements,
 other stitch destinations, construction context and diagrams still need work.
 No owner pattern, extracted source or model output is committed as a fixture.
 
+Website follow-up: generated plain-text sources now preserve short HTML headings
+and leading bold labels, including the BHooked page's four forward/return pass
+labels. Known row/setup/fact instructions and imperative wording inside heading
+tags remain work, not section titles. Bare row labels stay joined to the next
+paragraph. Literal crochet asterisks are untouched; original HTML remains exact.
+The import preview can select a section (including its children) while keeping
+the full original. All text remains the default; switching after manual edits
+requires confirmation. Optional scopes are bound to the unchanged staged text
+and use Unicode code-point offsets. This improves structure and scope; it does
+not infer Tunisian loop counts or establish full tutorial acceptance.
+
 Profile `community-en/7` now represents explicitly chosen, source-bound work
 whose stitch arithmetic is unsupported: measurement conditions, shaping and
 technique wording can be navigable native steps, including unknown clauses in
