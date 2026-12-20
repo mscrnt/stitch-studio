@@ -1,0 +1,92 @@
+# Getting 0.1.0 ready to try
+
+This is the current finish list, as of 2026-12-20. The older candidate and test
+counts in [Release readiness](RELEASE_READINESS.md) are historical evidence.
+They do not establish that the current app is ready for production.
+
+## Finish before the full text pass
+
+1. **Close the import journey.** Bring in a file, pasted instructions or a
+   supported web page; reach an editable native draft without hunting through
+   the library; compare with the original; save a version and start a project.
+   Keep the manual path usable. Offer OCR and optional AI help without making
+   either a setup requirement. AI may prepare suggested matches and step groups
+   in the background after the person chooses it; it must not present its result
+   as a correct or finished pattern. Let people keep and edit a suggested draft
+   without answering a separate question about every unrecognised sentence.
+2. **Check the joins between screens.** Walk through adding a pattern, editing,
+   starting and reopening a project, using the stash/shopping list and returning
+   to saved work. Fix unfinished navigation, lost edits, confusing dead ends and
+   errors that prevent those journeys. Use the existing checks for the parts
+   touched; avoid another feature expansion or general test-suite rewrite.
+
+Import recognition need not be perfect. Keep unmatched content and original
+files available, retain size alternatives and references, make uncertain results
+easy to edit, and leave stitch arithmetic honestly unchecked where appropriate.
+Further model comparisons, new OCR engines and pattern-specific parser tuning
+are not the next milestones. A listing without instructions still needs the
+actual pattern; the app must not invent missing content.
+
+### What is already available
+
+- File/text/permitted-page import, source extraction, installed-language OCR and
+  the native written/chart readers are implemented locally.
+- Native steps can keep original wording, have names, and be split, joined and
+  edited. Original comparison uses side-by-side views on desktop and sliding
+  panels on smaller screens. Unfinished edits survive panel changes.
+- Optional AI connections, provider adapters, shared defaults, source consent,
+  usage/budget accounting and individually chosen suggestions exist. Local LLM
+  use remains restricted to operators. The simpler whole-pattern suggestion
+  workflow is still to be finished; the private grouping trial is not shipped.
+- Long reviews no longer put the editor below hundreds of expanded messages.
+  Choosing a passage brings its editor into view. A targeted English review
+  removes formal approval language from the written-import flow.
+- The latest focused import/native browser checks include old-version upgrade,
+  account switching, retained sources, project pins, recreation and managed
+  backup/restore. These are slice checks, not the final release regression.
+
+## Then do the full English pass
+
+Once those journeys are settled, review the actual screens against
+[Voice and tone](VOICE_AND_TONE.md): Home/navigation, imports and help, pattern
+library, native/chart editing and reading, projects/offline work, stash/shopping,
+Community/sharing, social/moderation, accounts/mail and operator settings.
+Include empty/loading/error states and confirmation messages.
+
+Keep useful tools prominent and optional help optional. Remove blame and
+bureaucratic phrasing while keeping real consequences clear: what is saved,
+deleted, shared, sent to a provider or charged. Leave imported pattern wording
+and machine-readable contracts unchanged. Check desktop, tablet and phone
+layouts, keyboard access, and translation/interpolation validity.
+
+The initial English pass exists; this final pass must include the new screens
+and the completed workflow. It is not a reason to rewrite every label again.
+
+## Prepare the production candidate
+
+After the text pass, build one source-identified candidate and keep its digest.
+Run the appropriate maintained regression on that image, including:
+
+- Sign-in/admission, ownership and sharing; source/file access; mail and account
+  switching; Community/publishing and moderation.
+- Native/chart import, optional provider/OCR paths, projects, counters, offline
+  queues, reconnect, and the stash/catalog/shopping journeys.
+- Upgrade and restart, failed-upgrade preservation, managed backup and restore
+  into empty storage, and continued work after restoration.
+- Frontend checks, locales, version/package/image identity, package/proxy/Unraid
+  configuration checks, release source/license completeness and a current
+  dependency/image scan. Assess actual findings; an old scan is not current proof.
+
+Fix failures rather than calling an untested area complete. Refresh the owner
+walkthrough, current limitations and release notes around the tested candidate.
+Do not promote a rebuilt, different image as the one that passed.
+
+## Final checks with the owner
+
+Real phone/tablet/PWA use, camera scanning, wake lock/remote input, the home
+server/proxy environment and the owner walkthrough still need actual-device
+evidence. Final acceptance, publication and production deployment retain their
+existing owner gates. Preparing this candidate does not authorize those actions.
+
+3D, a packaged iPhone client, an MCP server and Ravelry integration remain in the
+owner-deferred/later scope described in [Release plan](RELEASE_PLAN.md).

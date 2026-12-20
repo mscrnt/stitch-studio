@@ -1,5 +1,13 @@
 # Release plan: 0.1.0
 
+Finish-line clarification (2026-12-20): finish the usable import process; do not
+leave disconnected or unfinished steps, and do not keep expanding recognition
+in pursuit of perfection. Optional AI may make a background first pass after the
+person chooses it, producing editable suggestions rather than claiming a correct
+pattern. Keep a comfortable manual path. Close that journey, check the app's
+main flows, complete the English pass, then prepare the production candidate.
+The current work list is [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
 Current owner priority (2026-12-20): **the import experience comes first; AI is
 optional help afterwards.** People must be able to bring in a pattern, arrange
 and edit its native steps, compare with the original, and choose when it is ready
