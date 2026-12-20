@@ -158,7 +158,7 @@ still require review. No words, measurements or diagram labels are silently remo
 or interpreted. Text-file decoding is unchanged. The job binds the chosen version
 and exact settings hash; unknown versions or mismatched settings are refused.
 
-New imports and source extractions choose `community-layout/2` (extractor `1.3`).
+The retained `community-layout/2` profile uses extractor `1.3`.
 It finds gutters from all line edges, allowing up to 15% of lines to span a
 gutter and requiring at least three lines and 10% of the text width on each side.
 This keeps unequal instruction/caption columns separate without mistaking a
@@ -166,6 +166,15 @@ short row-label strip for a column. Spanning text still closes a column band.
 Visual rows stay together on ambiguous pages too, with their uncertainty warning;
 the original words, lines and tool order remain exact. Overlapping/sideways text
 keeps the earlier conservative treatment. No stitch meaning is inferred here.
+
+New imports and source extractions choose `community-layout/3` (extractor `1.5`).
+It keeps a value-aligned continuation with its preceding visual row and groups
+smaller side paragraphs separately. A narrow label strip is not treated as a
+separate reading column. Font, alignment and spacing thresholds are recorded in
+the profile's settings. Separate paragraphs after a gap stay separate, and
+earlier table, overlap, rotation and reading-order warnings remain. All original
+words, lines and tool order are unchanged. Versions 1.0 through 1.4 retain their
+settings hashes and their earlier layout behavior.
 
 ## Written patterns
 
@@ -536,10 +545,11 @@ The file never names who reviewed a suggestion, and it has no lots, amounts, pla
 
 Language-specific extractor profiles `1.2-en`, `1.2-de`, `1.2-fr`, `1.2-es`,
 `1.2-hu` and `1.2-no` retain `stitch-source/1` with their own settings hashes.
-New OCR requests use `community-ocr/2/<language>` and extractor `1.4-<language>`:
-the same pinned recognition settings with `community-layout/2`. The earlier
-`community-ocr/1/<language>` still selects the unchanged `1.2-<language>` profile.
-Versions 1.0 through 1.2 keep their earlier shapes and interpretation. The original
+New OCR requests use `community-ocr/3/<language>` and extractor `1.6-<language>`:
+the same pinned recognition settings with `community-layout/3`. The earlier
+`community-ocr/2/<language>` retains `1.4-<language>` with `community-layout/2`,
+and `community-ocr/1/<language>` still selects unchanged `1.2-<language>`.
+Versions 1.0 through 1.4 keep their earlier shapes and interpretation. The original
 source file identity is unchanged. New profiles report both Poppler and Tesseract
 versions in `extractor.tools` and the pinned language/model settings.
 

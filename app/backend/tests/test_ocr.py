@@ -90,7 +90,14 @@ class Engine(unittest.TestCase):
             source.update(extractor_version='1.4-en', settings_sha256=manifest.settings_sha256('pdf', '1.4-en'))
             made = extract.run(manifest.identity(source), path, lambda *args: None, time.monotonic() + 60,
                                os.environ['STITCH_TEST_OCR_MODELS'])
-        manifest.validate(old)
+            previous=made
+            source.update(extractor_version='1.6-en',settings_sha256=manifest.settings_sha256('pdf','1.6-en'))
+            made=extract.run(manifest.identity(source),path,lambda *args:None,time.monotonic()+60,
+                             os.environ['STITCH_TEST_OCR_MODELS'])
+        manifest.validate(old);manifest.validate(previous)
+        self.assertEqual(previous['extractor']['version'],'1.4-en')
+        self.assertEqual(previous['pages'][0]['words'],made['pages'][0]['words'])
+        self.assertEqual(previous['pages'][0]['ocr'],made['pages'][0]['ocr'])
         manifest.validate(made)
         self.assertEqual(old['pages'][0]['words'], made['pages'][0]['words'])
         self.assertEqual(old['pages'][0]['ocr'], made['pages'][0]['ocr'])

@@ -10,7 +10,8 @@ import re
 
 from app.extraction import layout
 from app.extraction.community_layout import BAND_GAP, PROFILE as LAYOUT_PROFILE
-from app.extraction.column_layout import PROFILE as CURRENT_LAYOUT_PROFILE, LEAST_COLUMN_SHARE, MOST_CROSSING_SHARE
+from app.extraction.column_layout import PROFILE as PREVIOUS_LAYOUT_PROFILE, LEAST_COLUMN_SHARE, MOST_CROSSING_SHARE
+from app.extraction.paragraph_layout import PROFILE as CURRENT_LAYOUT_PROFILE,NOTE_START,NOTE_WIDTH,NOTE_HEIGHT,NOTE_LINES,ANCHOR_TOLERANCE,MIN_COLUMN_HEIGHTS,FONT_REFERENCE,CONTINUATION_HEIGHT,ROW_OVERLAP
 from app.ocr import models as ocr_models
 
 SCHEMA, VERSION = "stitch-source", 1
@@ -53,18 +54,29 @@ for _language, _pack in ocr_models.PACKS.items():
                 'most_pages': 50, 'review': 'always_uncertain'}}}
 # New source jobs opt in; none of the earlier settings or saved bytes change.
 KNOWN_VERSIONS['1.3'] = {
-    'pdf': {**KNOWN_VERSIONS['1.1']['pdf'], 'layout_profile': CURRENT_LAYOUT_PROFILE,
+    'pdf': {**KNOWN_VERSIONS['1.1']['pdf'], 'layout_profile': PREVIOUS_LAYOUT_PROFILE,
             'gutters': 'all_line_edges', 'least_column_share': LEAST_COLUMN_SHARE,
             'most_crossing_share': MOST_CROSSING_SHARE, 'uncertain_paragraphs': 'visual_rows'},
-    'text': {**SETTINGS['text'], 'layout_profile': CURRENT_LAYOUT_PROFILE},
+    'text': {**SETTINGS['text'], 'layout_profile': PREVIOUS_LAYOUT_PROFILE},
 }
 for _language in ocr_models.PACKS:
     KNOWN_VERSIONS['1.4-' + _language] = {'pdf': {**KNOWN_VERSIONS['1.3']['pdf'],
         'ocr': KNOWN_VERSIONS['1.2-' + _language]['pdf']['ocr']}}
 
+KNOWN_VERSIONS['1.5'] = {
+    'pdf': {**KNOWN_VERSIONS['1.3']['pdf'], 'layout_profile': CURRENT_LAYOUT_PROFILE,
+            'continued_values': 'aligned_after_visual_row', 'value_anchor_tolerance': ANCHOR_TOLERANCE,
+            'side_notes': [NOTE_START,NOTE_WIDTH,NOTE_HEIGHT,NOTE_LINES], 'minimum_column_heights': MIN_COLUMN_HEIGHTS,
+            'font_reference_strip': FONT_REFERENCE,'continuation_height': CONTINUATION_HEIGHT,'continuation_overlap': ROW_OVERLAP,'ambiguity': 'retained'},
+    'text': {**SETTINGS['text'], 'layout_profile': CURRENT_LAYOUT_PROFILE},
+}
+for _language in ocr_models.PACKS:
+    KNOWN_VERSIONS['1.6-' + _language] = {'pdf': {**KNOWN_VERSIONS['1.5']['pdf'],
+        'ocr': KNOWN_VERSIONS['1.2-' + _language]['pdf']['ocr']}}
+
 
 def ocr_language(version):
-    return version[4:] if version.startswith(('1.2-', '1.4-')) else None
+    return version[4:] if version.startswith(('1.2-', '1.4-', '1.6-')) else None
 
 
 CONVENTIONS = {

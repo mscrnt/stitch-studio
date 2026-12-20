@@ -138,6 +138,35 @@ class Ordering(unittest.TestCase):
             wrong['extractor']['version'] = '1.1'
             manifest.validate(wrong)
 
+    def test_continued_values_stay_with_their_source_row_beside_smaller_captions(self):
+        expected={'1.0':'85393d32bf94a8c144373203eec77138546bf5b2ec08801664f8e57c7421879a',
+            '1.1':'34b2027894fab0790613c3256bd953f0c66a402be16c1e4d5fcef7ab74c46f3f',
+            '1.2-en':'e4c4d5595cb1a633d0de1ab662f62cebe8a4b7cf4c9112b9a2ae99e156703602',
+            '1.3':'1cc65740329e57e961b62041bbe6d16fec35b9deb20b07ce300fdca8bd8285ed',
+            '1.4-en':'9eae1a68c65fea69cdc08ca1038afd4d61954a9ed44cef56eb5c074616a870c5'}
+        self.assertEqual({v:manifest.settings_sha256('pdf',v) for v in expected},expected)
+        data=fx.pdf(fx.continued_rows_beside_captions,
+                    lambda c,n,t:fx.continued_rows_beside_captions(c,n,t,offset=20,caption_lines=2),fx.table,fx.three_columns)
+        old=run(data,version='1.3');made=run(data,version='1.5')
+        self.assert_conserved(old);self.assert_conserved(made)
+        for page,offset in zip(made['pages'][:2],(0,20)):
+            content=texts(page)
+            for row in range(3):
+                instruction=next(t for t in content if t.startswith(f'Row {row+1+offset}:'))
+                self.assertIn(f'{4+offset} sc (continue into the stitches\nbelow) {2+offset} sc',instruction)
+                self.assertNotIn('Picture',instruction)
+            for caption in range(3):
+                match=next(t for t in content if t.startswith(f'Picture {caption+1+offset}:'))
+                self.assertIn('another view of',match)
+                if offset==0:self.assertIn('this invented work.',match)
+                self.assertNotIn('sc',match)
+            self.assertIn('Separate source paragraph.',content)
+        self.assertFalse(any('below)' in t for t in texts(old['pages'][0]) if t.startswith('Row 1:')))
+        for page in made['pages'][2:]:self.assertEqual(page['status'],'uncertain')
+        for a,b in zip(old['pages'],made['pages']):
+            self.assertEqual(a['words'],b['words']);self.assertEqual(a['lines'],b['lines'])
+            self.assertEqual(a['original_order'],b['original_order'])
+
     def test_margins_are_kept_and_a_page_only_in_the_margin_works(self):
         page = run(fx.pdf(fx.margin_only))["pages"][0]
         self.assertEqual([r["kind"] for r in page["regions"]], ["margin"])

@@ -121,6 +121,24 @@ def margin_only(c, number=1, total=1):
         c.drawString(6, HEIGHT / 2 - row * 10, f"m{row}")
 
 
+def continued_rows_beside_captions(c, number=1, total=1, offset=0,caption_lines=3):
+    """Value-aligned continuation lines must not join the smaller side caption."""
+    _header(c, number, total)
+    for row in range(3):
+        y=TOP-30-row*42
+        c.setFont('Helvetica',10)
+        c.drawString(LEFT,y,f'Row {row+1+offset}:')
+        c.drawString(120,y,f'{4+offset} sc (continue into the stitches')
+        c.drawString(120,y-14,f'below) {2+offset} sc '+'.'*32+f' ({6+2*offset} sts).')
+        c.setFont('Helvetica',8)
+        c.drawString(445,y+1,f'Picture {row+1+offset}:')
+        c.drawString(445,y-9,'another view of')
+        if caption_lines==3:c.drawString(445,y-19,'this invented work.')
+    # A separate paragraph below a blank gap is not a continuation.
+    c.setFont('Helvetica',10)
+    c.drawString(120,TOP-220,'Separate source paragraph.')
+
+
 def margin_note(c, number=1, total=1):
     _header(c, number, total)
     _lines(c, LEFT + 20, TOP, 10, seed=300, count=10)

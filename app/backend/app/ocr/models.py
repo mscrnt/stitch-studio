@@ -17,7 +17,8 @@ REGISTRY = json.loads(Path(__file__).with_name('models.json').read_text(encoding
 PACKS = {item['language']: {'code': code, **item} for code, item in REGISTRY['models'].items()}
 ROOT = DATA_ROOT / 'models' / 'ocr' / REGISTRY['commit']
 PROFILE = 'community-ocr/1/'
-CURRENT_PROFILE = 'community-ocr/2/'
+PREVIOUS_PROFILE = 'community-ocr/2/'
+CURRENT_PROFILE = 'community-ocr/3/'
 MOST_SECONDS = 90
 
 
@@ -31,7 +32,7 @@ def profile(language):
 
 def language(selected):
     if isinstance(selected, str):
-        for prefix in (PROFILE, CURRENT_PROFILE):
+        for prefix in (PROFILE, PREVIOUS_PROFILE, CURRENT_PROFILE):
             if selected.startswith(prefix) and selected.removeprefix(prefix) in PACKS:
                 return selected.removeprefix(prefix)
     return None

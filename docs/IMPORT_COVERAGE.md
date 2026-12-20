@@ -5,7 +5,39 @@ available for comparison. Fetching a page or extracting text does not establish
 that its instructions were converted. This is a development matrix, not a claim
 of general pattern support or final release acceptance.
 
+## Crochet interpretation reference
+
+The [Craft Yarn Council reading guide](https://www.craftyarncouncil.com/standards/how-to-read-crochet-pattern)
+is a semantic review reference: distinguish printed totals from working steps;
+keep turning instructions in their stated row; preserve grouped stitch
+destinations, repeat endpoints and the final repeat's exception; distinguish
+chain spaces from stitches. Check simultaneous shaping and mirrored pieces
+without flattening their meaning. These are acceptance criteria, not a claim
+that every form is implemented. A pattern's explicit technique definitions and
+turning-chain instructions remain authoritative for that pattern.
+
 ## Owner examples checked on 2026-12-18
+
+Continuation-layout follow-up (2026-12-20): extractor `1.5` and optional OCR
+`1.6-<language>` use a new pinned layout profile. Geometry groups continuation
+lines with their labelled instruction and keeps smaller side captions separate.
+Earlier extraction profiles and their settings hashes are retained. On the
+actual six-page Gecko PDF, rows 39 and 40 now each include their full condition,
+final stitches and printed total. Every source word, line and original tool order
+is unchanged; four pages still carry uncertain-order warnings. This establishes
+complete source passages, not accepted native conversion.
+
+One fresh local Qwen4 request used those complete passages and the existing
+plan-13 contract (thinking off, 28.54 s, 16,883 input / 409 output tokens).
+The actual reply and request are retained together. It added or misplaced slip
+stitches in rows 37 and 38; row 38 passes numeric checks but is independently
+rejected as quality evidence. Row 39 stays unread. Row 40 preserves the source's
+working wording, including the above-stitches condition and final 20 stitches,
+but its returned operation cannot represent the complete conditional work and
+stays unread. No choices were applied, saved or approved. A networkless source
+operator probe confirms that known stitch runs and compound definitions can
+stay in printed order while missing glyph meanings remain explicit gaps. It
+does not interpret those missing glyphs or establish whole-pattern acceptance.
 
 Qualified-work follow-up (2026-12-20): a new image plan keeps source-owned
 shortened-row labels, range boundaries, stars, printed totals and turns.

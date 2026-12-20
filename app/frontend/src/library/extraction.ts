@@ -8,7 +8,7 @@ export * from './sourceText.ts';
 export type ExtractionStatus = 'queued' | 'running' | 'complete' | 'partial' | 'needs_ocr' | 'failed' | 'cancelled' | 'interrupted';
 export const OPEN: ExtractionStatus[] = ['queued', 'running'];
 export const FINISHED: ExtractionStatus[] = ['complete', 'partial', 'needs_ocr'];
-export const extractionOcrLanguage = (version = '') => /^(?:1\.2|1\.4)-([a-z]{2})$/.exec(version)?.[1] ?? '';
+export const extractionOcrLanguage = (version = '') => /^(?:1\.2|1\.4|1\.6)-([a-z]{2})$/.exec(version)?.[1] ?? '';
 
 export interface SourceFile {
   asset_id: string; role: 'pdf' | 'source' | 'text' | 'reading'; position: number; filename: string; media_type: string; sha256: string; size: number;
@@ -31,7 +31,7 @@ const at = (id: string) => encodeURIComponent(id);
 
 export const loadSources = (recipe: string) => request<Sources>('GET', `/recipes/${at(recipe)}/extraction-sources`, undefined, 60_000);
 export const listExtractions = (recipe: string) => request<{ items: Extraction[]; days: number }>('GET', `/recipes/${at(recipe)}/extractions`);
-export const startExtraction = (recipe: string, body: { operation_id: string; revision_id: string; asset_id: string; profile?: 'community-layout/1' | 'community-layout/2' | `community-ocr/${1 | 2}/${string}` }) =>
+export const startExtraction = (recipe: string, body: { operation_id: string; revision_id: string; asset_id: string; profile?: 'community-layout/1' | 'community-layout/2' | 'community-layout/3' | `community-ocr/${1 | 2 | 3}/${string}` }) =>
   request<Extraction>('POST', `/recipes/${at(recipe)}/extractions`, body);
 /** Saves the pattern as it is now as a version, or finds the identical one. */
 export const saveVersion = (recipe: string) => request<unknown>('POST', `/recipes/${at(recipe)}/revisions`, undefined, 120_000);

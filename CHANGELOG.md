@@ -1,5 +1,9 @@
 # Changelog
 
+PDF imports now keep continued instructions with their row when smaller side
+captions sit alongside them. New reading copies use this grouping, including
+optional OCR; earlier extractions and approved patterns stay as they were.
+
 AI-assisted imports now keep shortened rows distinct from full rounds. For a
 starred instruction, choose an area containing its complete note: the note stays
 with the native working step. These steps clearly show that their stitch counts

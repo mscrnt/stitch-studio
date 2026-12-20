@@ -79,7 +79,7 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
   };
   const start = (picked: Choice, key = `create:${picked.revision}:${picked.asset}`, selected = ocrLanguage) => {
     const file = sources?.revisions.find(item => item.id === picked.revision)?.files.find(item => item.asset_id === picked.asset);
-    const profile = selected && file?.kind === 'pdf' ? `community-ocr/2/${selected}` as const : 'community-layout/2';
+    const profile = selected && file?.kind === 'pdf' ? `community-ocr/3/${selected}` as const : 'community-layout/3';
     const action = `${key}:${profile}`;
     return act(action, () => startExtraction(recipe.id, { operation_id: opFor(action), revision_id: picked.revision, asset_id: picked.asset, profile }));
   };

@@ -384,6 +384,27 @@ async function before(browser) {
     facts.replay = { url: `/api/recipes/${facts.text}/extractions`, body: await saved(reader, facts.text, 'text') };
     await reader.context().close();
   });
+  await step('continued row values stay complete beside smaller side captions',async()=>{
+    const reader=await open(browser,ana);
+    const recipe=await uploadPdf(reader,'Invented continued rows',fixture('pdf(continued_rows_beside_captions)'));
+    await pattern(reader,facts.users.ana,recipe);const box=await extraction(reader);await submit(reader).click();
+    const listed=await poll(async()=>(await api(reader,'GET',`/api/recipes/${recipe}/extractions`)).items[0],'continued extraction');
+    await finished(listed.id,reader,['complete']);const source=await api(reader,'GET',`/api/extractions/${listed.id}/manifest`);
+    assert.equal(source.extractor.version,'1.5');facts.continuedExtraction=listed.id;facts.continuedManifest=JSON.stringify(source);
+    await job(reader).first().getByRole('button',{name:'Open',exact:true}).click();await box.locator('.extract-regions li p').first().waitFor();
+    const shown=await box.locator('.extract-regions li p').allInnerTexts();
+    const row=shown.find(t=>t.startsWith('Row 1:'));assert(row.includes('below) 2 sc'));assert(!row.includes('Picture'));
+    await reader.setViewportSize(SIZES.narrow);await box.locator('.extract-regions').scrollIntoViewIfNeeded();
+    await measured(reader,'complete row at320');await shot(reader,'continued-row-320');
+    // The ordinary native import receives the same complete source grouping.
+    await api(reader,'POST',`/api/recipes/${recipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const v=(await api(reader,'GET',`/api/recipes/${recipe}/native-import`)).run;return v?.state==='review'&&v;},'continued native source',60);
+    const native=await api(reader,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    assert.equal(native.document.source.extractor_version,'1.6-en');
+    const original=native.document.source.regions.find(r=>r.text.startsWith('Row 1:'));
+    assert(original.text.includes('below) 2 sc'));assert(!original.text.includes('Picture'));assert.equal(native.draft.approved_revision_id,null);
+    await reader.context().close();
+  });
   const ocrReader = await open(browser, ana);
   if ((await api(ocrReader, 'GET', `/api/recipes/${facts.sheet}/extraction-sources`)).ocr_languages?.includes('en')) {
     await step('an installed language reads a scan locally, shows its OCR warning and keeps source-linked numbers', async () => {
@@ -398,7 +419,7 @@ async function before(browser) {
       facts.ocrExtraction = listed.id;
       await finished(listed.id, page, ['complete']);
       const source = await api(page, 'GET', `/api/extractions/${listed.id}/manifest`);
-      assert.equal(source.extractor.version, '1.4-en');
+      assert.equal(source.extractor.version, '1.6-en');
       assert.equal(source.pages[0].text_layer, false);
       assert.equal(source.pages[0].status, 'uncertain');
       assert.deepEqual(source.pages[0].lines.map(line => line.text).join(' ').match(/\d+/g), ['7','1','6','6','2','6','6']);
@@ -454,6 +475,8 @@ async function before(browser) {
 // ── After the container was recreated, and again after a restore ───────────
 
 async function same(page) {
+  const continued=await api(page,'GET',`/api/extractions/${facts.continuedExtraction}/manifest`);
+  assert.equal(JSON.stringify(continued),facts.continuedManifest);
   await step('the extractions are as they were, and every page of the result still opens', async () => {
     const seen = await api(page, 'GET', `/api/extractions/${facts.first}`);
     assert.deepEqual([seen.status, seen.has_result, seen.page_count], ['partial', true, 6]);
