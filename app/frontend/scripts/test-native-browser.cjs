@@ -240,6 +240,9 @@ async function before(browser) {
     await box.locator('.native-problems li[data-code=unresolved_text] button').click();
     await box.locator('.native-source mark', { hasText: 'Sew the side seams' }).waitFor();
     await box.getByLabel('Note').fill('finishing as written');
+    await box.getByRole('button', { name: 'Make this an as-written step', exact: true }).click();
+    await box.locator('.native-decisions li', { hasText: 'Kept as an as-written work step' }).waitFor();
+    // The two choices stay distinct; keep the existing prose/rebase scenario too.
     await box.getByRole('button', { name: 'Keep as written text' }).click();
     await box.locator('.native-decisions li').nth(1).waitFor();
     // Another window saves first, at the same version.
@@ -274,7 +277,7 @@ async function before(browser) {
     const data = fs.readFileSync(await file.path());
     assert.equal(sha(data), facts.approved.sha);
     const written = JSON.parse(data.toString('utf8'));
-    assert.deepEqual([written.schema, written.version, written.summary.approvable, written.summary.blocking], ['stitch-native', 1, true, 0]);
+    assert.deepEqual([written.schema, written.version, written.summary.approvable, written.summary.blocking], ['stitch-native', 2, true, 0]);
     assert(!data.toString('utf8').includes(facts.recipe), 'no private id in the portable file');
     for (const who of [other, admin]) await refused(who, 'GET', `/api/recipes/${facts.recipe}/revisions/${row[0]}/native`, 404, 'pattern_not_found');
     await shot(page, 'approved');

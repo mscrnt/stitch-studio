@@ -9,6 +9,11 @@ export const language = {
 };
 
 const en = {
+    nativeType_work: "Work as written",
+    nativeKeepWork: "Make this an as-written step",
+    nativeKeptAsWork: "Kept as an as-written work step",
+    nativeWorkHelp: "Use this for work you’ll follow from the pattern, such as shaping or working to a measurement. We’ll keep every word as a step, but won’t calculate its stitch counts.",
+    nativeCode_work_as_written: "Follow this part as written. Its stitch counts haven’t been checked.",
     readingTextView: "Text",
     // App
     appName: "Stitch Studio",

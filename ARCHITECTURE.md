@@ -1980,3 +1980,36 @@ holds its own file references. Restore needs no OCR pack to read stored content
 and restarts no work. Missing language data for a new request explains how to ask
 the operator for it. Sparse-text-layer scans and distorted photographs remain
 quality work; this does not establish general pattern-import acceptance.
+
+## ADR-051 — Source-bound work that is not stitch-count checked
+
+`community-en/7` preserves profile 6's stitch grammar and adds an explicit review
+classification for as-written work. A person can classify unresolved prose or an
+unknown clause as `work`, with its exact target hash and a private note. The
+document retains the original id, text and spans, accounts for the text as
+represented, and emits `work_as_written`. No calculated stitch effect is implied.
+Top-level work clears known counts; a row containing it has unknown computed
+counts. Known parsed work, arithmetic errors, missing sizes and bad references
+cannot be reclassified through this choice. Profiles 1–6 and all their approved
+bytes retain their semantics.
+
+Work is a native reader step, or a clause in its structured row. It retains sizes,
+source comparison, saved places and offline data through the existing contracts;
+no device schema change. Profile 7 writes native/transfer format version 2, so
+older readers refuse it instead of silently omitting a new node kind. Current
+readers accept both formats with their matching known profiles. Additive schema
+30 records only new version-2 hashes in immutable `native_formats`; absent rows
+mean version 1. Existing content is never read again or relabelled on upgrade.
+Descriptors/export identify the actual version, and orphan metadata is swept.
+Transfers rederive exactly the same work
+without private notes. The reader labels the unchecked count scope explicitly.
+
+Compatible-provider plan/library 3 and JSON proposal 2 may suggest exact work,
+but never supply replacement wording for it or approve a pattern. Eligibility is
+limited to unread clauses and conservative instruction cues, not arbitrary prose
+such as titles, credits or measurement cells. Every validation boundary checks
+the consented request and exact source. A previous review choice is preserved.
+Fragment work is refused when its row also has wording edits, rather than
+guessing how old spans map to generated clauses. Native review handles that case.
+Model proposals need explicit selection and ordinary source review. A reduced
+diagnostic count alone is not evidence of successful whole-pattern conversion.

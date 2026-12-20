@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 30 adds immutable `native_formats` metadata for newly approved or
+transferred version-2 native documents. Earlier files stay version 1, with no
+sidecar and no changed bytes. Backups keep this metadata; restore upgrades older
+archives with an empty table and never reinterprets an existing approval. Orphan
+metadata is removed with its approved file or transfer. No device schema changes.
+
 Schema version 29 adds immutable `image_readings` sidecars for frozen picture
 versions. Their reading PDFs are referenced blobs, included even while waiting
 for native review; ordered input hashes and renderer versions stay in the

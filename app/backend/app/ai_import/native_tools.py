@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai_import import proposals
 from app.ai_import.fragments import Fragment
-from app.native import crochet_groups, crochet_joins, passages, crochet_loops, document, grammar
+from app.native import crochet_groups, crochet_joins, passages, crochet_loops, as_written, document, grammar
 
 NAME = 'plan_native_import'
 SYSTEM = (
@@ -83,11 +83,11 @@ def reference(payload):
     examples = ['k4 (6, 8)', '[k2, p2] 3 times'] if craft == 'knitting' else [
         '3 dc(tr) in next ch-2 space', '3 dc(tr) in same ch-2 space, ch 2, 3 dc(tr) in same ch-2 space',
         '[2 dc(tr) in ring, ch 1] 4 times']
-    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
+    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE):
         examples.append('join with slst in top of beginning 2 ch')
-    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
+    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE):
         examples.append('[2 dc(tr), ch 2, 3 dc(tr)] in each ch-2 space')
-    if craft == 'crochet' and payload['input']['parser_profile'] == crochet_loops.PROFILE:
+    if craft == 'crochet' and payload['input']['parser_profile'] in (crochet_loops.PROFILE, as_written.PROFILE):
         examples.extend(['sc(dc) blo to end', '4 (6) sc(dc) flo', '1 sc(dc) in second ch from hook and in each ch to end'])
     def shape(nodes):
         return [{k: shape(v) if k == 'body' else v for k, v in node.items() if k not in ('id', 'source', 'span')}
@@ -99,6 +99,9 @@ def reference(payload):
 
 
 def prepare(payload, version=1):
+    if version == 3:
+        from app.ai_import import work_plan
+        return work_plan.prepare(payload)
     if version == 2:
         from app.ai_import import document_plan
         return document_plan.prepare(payload)
@@ -109,6 +112,9 @@ def prepare(payload, version=1):
 
 
 def tool(payload):
+    if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/3':
+        from app.ai_import import work_plan
+        return work_plan.tool(payload)
     if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/2':
         from app.ai_import import document_plan
         return document_plan.tool(payload)
@@ -120,7 +126,7 @@ def tool(payload):
 
 
 def _join(step, unit, payload):
-    if payload['input']['settings']['craft'] != 'crochet' or payload['input']['parser_profile'] not in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
+    if payload['input']['settings']['craft'] != 'crochet' or payload['input']['parser_profile'] not in (crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE):
         raise proposals.Invalid()
     quote = step.source_quote
     if step.text is not None or step.chains is None or quote is None or quote not in unit['text']:
@@ -221,6 +227,9 @@ def _arguments(raw):
 
 
 def proposal(raw, payload):
+    if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/3':
+        from app.ai_import import work_plan
+        return work_plan.proposal(raw, payload)
     if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/2':
         from app.ai_import import document_plan
         return document_plan.proposal(raw, payload)

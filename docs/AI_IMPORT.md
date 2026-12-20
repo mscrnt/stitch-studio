@@ -68,6 +68,30 @@ suggestion for that same passage. Unmentioned passages remain in the draft;
 unsupported or incomplete work is still shown for review. AI cannot approve a
 pattern, replace a project pin or establish that someone made the finished item.
 
+New drafts can also keep unsupported work as **Work as written**. This is useful
+for shaping, working to a measurement or moving stitches onto a holder: the
+words become a native step or a clause in its existing row, rather than being
+mislabelled as background text. Every size, repeat and condition stays in the
+original wording. The reader says these stitch counts have not been checked.
+Your source comparison and ordinary approval are still required.
+
+AI receives this choice only for unread instruction-like passages or unread
+clauses. Titles, credits and measurement-table cells are not offered as work.
+Known stitch arithmetic is still checked; a model cannot hide its errors by
+reclassifying the parsed row. JSON providers use source-bound proposal version 2;
+the optional compatible-provider tool mode uses plan/library version 3. Retained
+requests and drafts keep their previous contracts.
+
+In the new tool format, a well-formed suggestion with an unverifiable source
+reference leaves that passage unchanged and explains that it needs review.
+Other valid suggestions from the same request remain available. A malformed
+reply or invented target is still refused. This uses no additional model call.
+
+If a row has wording edits, open its review to choose the as-written clauses in
+the updated row. The app refuses to guess how a suggestion from the original
+row maps onto generated or edited clauses, including mixed rewrite/work choices
+on the same row. Earlier review choices are preserved.
+
 For English rows and setup instructions that the reader partly understands,
 requests focus on unread clauses. **Original full instruction** shows where a
 clause belongs. Choosing a rewrite patches that clause into its original

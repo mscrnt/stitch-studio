@@ -9,6 +9,11 @@ export const language = {
 };
 
 const hu = {
+    nativeType_work: "Dolgozz a leírás szerint",
+    nativeKeepWork: "Legyen belőle változatlan munkalépés",
+    nativeKeptAsWork: "Változatlan munkalépésként megtartva",
+    nativeWorkHelp: "Például formázáshoz vagy egy adott méret eléréséig végzett munkához. Minden szó megmarad a lépésben, de a szemszámot nem számoljuk ki.",
+    nativeCode_work_as_written: "Ezt a részt a leírás szerint kövesd. A szemszámát nem ellenőriztük.",
     readingTextView: "Szöveg",
     // App
     appName: "Stitch Studio",

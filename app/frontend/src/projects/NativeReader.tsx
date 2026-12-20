@@ -77,6 +77,7 @@ function unitName(unit: string, t: Translate) { return t(unit === 'round' ? 'nat
 export function stepName(index: NativeIndex, item: Node, range: number, t: Translate): string {
   if (item.type === 'setup') return t('nativeType_setup');
   if (item.type === 'prose') return t('nativeType_prose');
+  if (item.type === 'work') return t('nativeType_work');
   if (item.type === 'row') {
     const number = rowNumber(item, range);
     return `${unitName(item.unit, t)} ${number}${item.side ? ` (${String(item.side).toUpperCase()})` : ''}`;
@@ -200,7 +201,7 @@ function StepCard({ index, item, shown, place, length, known, worked, onWorked, 
   const notes = notesOf(index, item, place.size);
   const section = index.sections.get(item.id);
   const rowsOf = item.type === 'ref' || (item.type === 'row' && item.to > item.from);
-  const words: string = (item.type === 'prose' ? originalOf(index, item) || item.text : shown ? originalOf(index, shown) : '') ?? '';
+  const words: string = (item.type === 'prose' || item.type === 'work' ? originalOf(index, item) || item.text : shown ? originalOf(index, shown) : '') ?? '';
   const out = worked && shown ? expand(index, shown, place.size) : null;
 
   return (
@@ -236,7 +237,7 @@ function StepCard({ index, item, shown, place, length, known, worked, onWorked, 
           {out && <p data-native-pieces>
             {out.pieces.map((piece, at) => (piece.text === null
               ? <span key={at} className="native-piece native-piece--unknown" data-native-unsaid>{t('readerClauseAbove')}</span>
-              : <span key={at} className={piece.unknown ? 'native-piece native-piece--unknown' : 'native-piece'}>{piece.text}{piece.unknown ? ` (${t('readerUnknownTurns')})` : ''}</span>))}
+              : <span key={at} className={piece.unknown ? 'native-piece native-piece--unknown' : 'native-piece'}>{piece.text}{piece.unknown ? ` (${t(piece.asWritten ? 'nativeType_work' : 'readerUnknownTurns')})` : ''}</span>))}
             {out.more && <span className="native-piece">… {t('readerMore')}</span>}
           </p>}
         </div>
@@ -258,7 +259,8 @@ function Clauses({ index, clauses, unit, place, depth, onPlace, t }: {
     <ol className="native-clauses" data-native-depth={depth}>
       {clauses.map(clause => {
         const unsaid = clauseText(index, clause, unit) === null;
-        if (clause.type !== 'repeat') return <li key={clause.id} className={clause.type === 'unknown' || unsaid ? 'native-clause native-clause--unknown' : 'native-clause'}>{said(clause)}</li>;
+        if (clause.type !== 'repeat') return <li key={clause.id} className={clause.type === 'unknown' || clause.type === 'work' || unsaid ? 'native-clause native-clause--unknown' : 'native-clause'}>{said(clause)}
+          {clause.type === 'work' && <small className="project-note" data-native-work-note>{t('nativeCode_work_as_written')}</small>}</li>;
         const turns = turnsOf(clause, place.size);
         const here = inside?.node === clause.id;
         const none = turns.known && turns.turns === 0;
@@ -334,7 +336,7 @@ function Outline({ index, place, onPick, t }: { index: NativeIndex; place: Nativ
             <button type="button" className="native-item" aria-current={item.id === place.node ? 'step' : undefined} disabled={none} onClick={() => onPick(item.id)}>
               <span className="native-item-kind">{none ? blockName(item, t) : stepName(index, item, 0, t)}</span>
               {none && <span className="native-item-text">{t('readerNotWorked')}</span>}
-              {item.type === 'prose' && <span className="native-item-text">{item.text}</span>}
+              {(item.type === 'prose' || item.type === 'work') && <span className="native-item-text">{item.text}</span>}
             </button>
           </li>
         );

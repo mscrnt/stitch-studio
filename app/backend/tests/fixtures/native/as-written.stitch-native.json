@@ -1,0 +1,453 @@
+{
+ "schema": "stitch-native",
+ "version": 2,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "3f2ae45af1b3f364b74191db6ac9a8c78b7f8ff48ffda4ec9209368410e5de91",
+  "file_size": 225,
+  "media_type": "text/markdown",
+  "manifest_sha256": "5dcc8d462815a214fe6b2f3052bc8c73fc41537c5f5971ad16d06671e340193e",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1",
+     "p1r2"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "heading",
+    "text": "# Invented Alder Vest",
+    "length": 21,
+    "sha256": "666241908001308687925b1e61c788a7c24eef9e97e3150fdb86ab2a776ab526"
+   },
+   {
+    "id": "p1r2",
+    "page": 1,
+    "kind": "body",
+    "text": "Sizes: S (M)\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).\nWork in the established stitch pattern until the piece measures 20 (24) cm.\nRow 2: k2, place the remaining stitches on a holder (6 (8) sts).",
+    "length": 202,
+    "sha256": "40f859d21916ca7504eecfaa7dc99d301ffd7a3cb6a6cc3eadb605d1455f3d20"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "knitting",
+  "language": "en",
+  "terminology": "us",
+  "terminology_from": "owner",
+  "terminology_declared": []
+ },
+ "sizes": {
+  "declared": true,
+  "labels": [
+   {
+    "id": "s1",
+    "label": "S"
+   },
+   {
+    "id": "s2",
+    "label": "M"
+   }
+  ],
+  "item": "sizes:p1r2:0"
+ },
+ "sections": [
+  {
+   "id": "section:p1r1:0",
+   "title": "Invented Alder Vest",
+   "source": [
+    [
+     0,
+     21
+    ]
+   ],
+   "items": [
+    {
+     "type": "sizes",
+     "id": "sizes:p1r2:0",
+     "labels": [
+      "S",
+      "M"
+     ],
+     "source": [
+      [
+       0,
+       12
+      ]
+     ]
+    },
+    {
+     "type": "setup",
+     "id": "setup:p1r2:13",
+     "method": "cast_on",
+     "count": {
+      "per_size": [
+       8,
+       10
+      ]
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       13,
+       31
+      ]
+     ],
+     "computed": [
+      8,
+      10
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r2:33",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r2:40",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "per_size": [
+         8,
+         10
+        ]
+       },
+       "source": [
+        [
+         40,
+         47
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "per_size": [
+       8,
+       10
+      ]
+     },
+     "source": [
+      [
+       33,
+       39
+      ],
+      [
+       48,
+       61
+      ]
+     ],
+     "computed": [
+      8,
+      10
+     ]
+    },
+    {
+     "type": "work",
+     "id": "prose:p1r2:62",
+     "text": "Work in the established stitch pattern until the piece measures 20 (24) cm.",
+     "status": "reviewed",
+     "class": "other",
+     "source": [
+      [
+       62,
+       137
+      ]
+     ],
+     "decision": "w1"
+    },
+    {
+     "type": "row",
+     "id": "row:p1r2:138",
+     "unit": "row",
+     "from": 2,
+     "to": 2,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r2:145",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 2
+       },
+       "source": [
+        [
+         145,
+         147
+        ]
+       ]
+      },
+      {
+       "type": "work",
+       "id": "unknown:p1r2:149",
+       "text": "place the remaining stitches on a holder",
+       "status": "reviewed",
+       "source": [
+        [
+         149,
+         189
+        ]
+       ],
+       "decision": "w0"
+      }
+     ],
+     "stated": {
+      "per_size": [
+       6,
+       8
+      ]
+     },
+     "source": [
+      [
+       138,
+       144
+      ],
+      [
+       190,
+       202
+      ]
+     ],
+     "computed": [
+      null,
+      null
+     ]
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 21,
+   "disposition": "represented",
+   "node": "section:p1r1:0"
+  },
+  {
+   "region": "p1r2",
+   "start": 0,
+   "end": 12,
+   "disposition": "represented",
+   "node": "sizes:p1r2:0"
+  },
+  {
+   "region": "p1r2",
+   "start": 12,
+   "end": 13,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 13,
+   "end": 31,
+   "disposition": "represented",
+   "node": "setup:p1r2:13"
+  },
+  {
+   "region": "p1r2",
+   "start": 31,
+   "end": 33,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r2",
+   "start": 33,
+   "end": 39,
+   "disposition": "represented",
+   "node": "row:p1r2:33"
+  },
+  {
+   "region": "p1r2",
+   "start": 39,
+   "end": 40,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 40,
+   "end": 47,
+   "disposition": "represented",
+   "node": "op:p1r2:40"
+  },
+  {
+   "region": "p1r2",
+   "start": 47,
+   "end": 48,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 48,
+   "end": 61,
+   "disposition": "represented",
+   "node": "row:p1r2:33"
+  },
+  {
+   "region": "p1r2",
+   "start": 61,
+   "end": 62,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 62,
+   "end": 137,
+   "disposition": "represented",
+   "node": "prose:p1r2:62"
+  },
+  {
+   "region": "p1r2",
+   "start": 137,
+   "end": 138,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 138,
+   "end": 144,
+   "disposition": "represented",
+   "node": "row:p1r2:138"
+  },
+  {
+   "region": "p1r2",
+   "start": 144,
+   "end": 145,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 145,
+   "end": 147,
+   "disposition": "represented",
+   "node": "op:p1r2:145"
+  },
+  {
+   "region": "p1r2",
+   "start": 147,
+   "end": 149,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r2",
+   "start": 149,
+   "end": 189,
+   "disposition": "represented",
+   "node": "unknown:p1r2:149"
+  },
+  {
+   "region": "p1r2",
+   "start": 189,
+   "end": 190,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r2",
+   "start": 190,
+   "end": 202,
+   "disposition": "represented",
+   "node": "row:p1r2:138"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "knitting",
+   "language": "en",
+   "terminology": "us"
+  },
+  "corrections": [],
+  "classifications": [
+   {
+    "id": "w0",
+    "target": "unknown:p1r2:149",
+    "target_sha256": "7194f74c76cd40d7e66f23d120b9aab561c115b07b74afba379ec7091b87253a",
+    "as": "work",
+    "reason": null,
+    "note": "Keep the original work; no count calculation."
+   },
+   {
+    "id": "w1",
+    "target": "prose:p1r2:62",
+    "target_sha256": "c8e493ac364ce04ae8307c40ce76f5270d993d5839aa6ff530322c37f66dc748",
+    "as": "work",
+    "reason": null,
+    "note": "Keep the original work; no count calculation."
+   }
+  ],
+  "pages": [],
+  "profile": "community-en/7"
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "work_as_written",
+   "severity": "advisory",
+   "node": "prose:p1r2:62"
+  },
+  {
+   "id": "d2",
+   "code": "work_as_written",
+   "severity": "advisory",
+   "node": "unknown:p1r2:149"
+  },
+  {
+   "id": "d3",
+   "code": "count_unknown",
+   "severity": "advisory",
+   "node": "row:p1r2:138",
+   "values": {
+    "sizes": 2
+   }
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 212,
+   "excluded": 11,
+   "unresolved": 0,
+   "total": 223
+  },
+  "blocking": 0,
+  "advisory": 3,
+  "approvable": true
+ }
+}

@@ -16,7 +16,7 @@ import uuid
 
 from app.core.errors import fail
 from app.extraction import service as extraction
-from app.native import stored, transfer
+from app.native import stored, transfer, formats
 from app.native.document import Invalid
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
@@ -41,9 +41,9 @@ def native_of(conn, revision_id: str):
     if not stored.ready(conn):
         return None
     row = conn.execute(_APPROVED, (revision_id,)).fetchone()
-    if row or not ready(conn):
-        return row
-    return conn.execute(_RECEIVED, (revision_id,)).fetchone()
+    if not row and ready(conn):
+        row=conn.execute(_RECEIVED, (revision_id,)).fetchone()
+    return {**dict(row), 'format_version': formats.version(conn,row['native_sha256'])} if row else None
 
 
 def schema_of(row) -> str:
@@ -176,6 +176,7 @@ class Kept:
         conn.execute("INSERT OR IGNORE INTO native_projections (sha256, size, source_file_sha256, source_file_size, source_media_type, advisory, created_at) "
                      "VALUES (?,?,?,?,?,?,?)", (self.sha256, self.size, self.said["file_sha256"], self.said["file_size"], self.said["media_type"],
                                                 self.said["advisory"], now()))
+        formats.remember(conn,self.sha256,self.said.get('format_version',1))
         return self.sha256
 
     def discard(self) -> None:
@@ -231,7 +232,7 @@ def described(conn, sha256: str) -> dict | None:
     row = conn.execute("SELECT * FROM native_projections WHERE sha256=?", (sha256,)).fetchone() if ready(conn) else None
     if not row:
         return None
-    return {"schema": transfer.SCHEMA, "version": transfer.VERSION, "sha256": row["sha256"], "size": row["size"],
+    return {"schema": transfer.SCHEMA, "version": formats.version(conn,sha256), "sha256": row["sha256"], "size": row["size"],
             "source_file_sha256": row["source_file_sha256"], "advisory": row["advisory"]}
 
 

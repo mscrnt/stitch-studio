@@ -64,7 +64,7 @@ export interface NativePlace {
 /** The approved written pattern of the pinned revision, as one of its files, and the file it was read from. */
 export interface NativeFile {
   /** stitch-native-transfer: passed on to this person, received at `received_at`; approved_at is then empty. */
-  schema: 'stitch-native' | 'stitch-native-transfer'; version: 1; sha256: string; size: number; advisory: number; approved_at: string | null;
+  schema: 'stitch-native' | 'stitch-native-transfer'; version: 1 | 2; sha256: string; size: number; advisory: number; approved_at: string | null;
   received_at?: string | null; source_number: number;
   file: PinnedFile;
   /** `file` null: the file it was read from is not among this version's files. `previews`: the pictured pages are of that file. */

@@ -105,6 +105,7 @@ button.iw-queue-item:not(.active) { background: none; }
 .native-link { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .native-source figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .native-source select { min-height: 44px; max-width: 100%; }
+.native-source [data-native-source-file] { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding-inline: 6px; }
 .native-source mark { border-radius: 3px; background: var(--accent-muted, #fde68a); color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .native-sections, .native-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .native-sections h5 { margin: 6px 0 2px; font-size: 15px; overflow-wrap: anywhere; }

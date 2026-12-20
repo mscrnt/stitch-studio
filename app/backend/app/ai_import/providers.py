@@ -35,7 +35,7 @@ def request(config,payload,key):
         suffix='/chat/completions';body={'model':config['model'],'messages':messages,'max_tokens':config['output_limit'],'stream':False}
     if config.get('response_mode','prompt')=='json_schema':
         schema=payload.get('output_schema')
-        if provider=='anthropic' or schema!=proposals.output_schema(payload['input']['units']):raise Refused('provider_invalid')
+        if provider=='anthropic' or schema!=proposals.schema_for_payload(payload):raise Refused('provider_invalid')
         format={'type':'json_schema','name':'stitch_ai_proposal','strict':True,'schema':schema}
         if provider=='openai':body['text']['format']=format
         elif provider=='ollama':body['format']=schema
@@ -161,7 +161,7 @@ def main(task,say):
         else:
             text=output(task['config']['provider'],raw)
             if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
-            result['proposal']=proposals.validate(json.loads(text),task['payload']['input']['units'])
+            result['proposal']=proposals.for_payload(json.loads(text),task['payload'])
     except Refused as error:result['code']=str(error)
     except (ValueError,KeyError,TypeError,AttributeError,RecursionError):result['code']='provider_invalid'
     except (OSError,httpx.HTTPError,TimeoutError):result['code']='provider_unavailable'

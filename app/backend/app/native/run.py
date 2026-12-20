@@ -118,7 +118,7 @@ def transfer_of(request: dict, say) -> None:
     (Path(request["folder"]) / "result.json").write_bytes(out)
     said = made["source"]
     say(result=hashlib.sha256(out).hexdigest(), size=len(out), file_sha256=said["file_sha256"], file_size=said["file_size"],
-        media_type=said["media_type"], advisory=made["summary"]["advisory"], blocking=made["summary"]["blocking"])
+        media_type=said["media_type"], advisory=made["summary"]["advisory"], blocking=made["summary"]["blocking"], format_version=made['version'])
 
 
 def main(request: dict, say) -> int:

@@ -9,6 +9,11 @@ export const language = {
 };
 
 const de = {
+    nativeType_work: "Nach Anleitung arbeiten",
+    nativeKeepWork: "Als Arbeitsschritt übernehmen",
+    nativeKeptAsWork: "Als unveränderter Arbeitsschritt übernommen",
+    nativeWorkHelp: "Für Schritte wie Formgebung oder Arbeiten bis zu einem bestimmten Maß. Der Wortlaut bleibt als Schritt erhalten; die Maschenzahlen werden dabei nicht berechnet.",
+    nativeCode_work_as_written: "Folgen Sie hier dem Wortlaut der Anleitung. Die Maschenzahlen wurden nicht geprüft.",
     readingTextView: "Text",
     "appName": "Stitch Studio",
     "appLogoMain": "Stitch",

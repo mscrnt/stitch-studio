@@ -9,6 +9,11 @@ export const language = {
 };
 
 const fr = {
+    nativeType_work: "Suivre les explications",
+    nativeKeepWork: "En faire une étape telle quelle",
+    nativeKeptAsWork: "Conservé comme étape à suivre telle quelle",
+    nativeWorkHelp: "Pour une mise en forme ou un travail jusqu’à une mesure donnée, par exemple. Le texte reste intact dans l’étape, sans calcul du nombre de mailles.",
+    nativeCode_work_as_written: "Suivez ici les explications telles quelles. Le nombre de mailles n’a pas été vérifié.",
     readingTextView: "Texte",
     "appName": "Stitch Studio",
     "appLogoMain": "Stitch",

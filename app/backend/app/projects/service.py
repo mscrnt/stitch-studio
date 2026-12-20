@@ -226,7 +226,7 @@ def _native(conn, revision_id: str, assets: list[dict], public) -> dict | None:
     source = found[0] if found else None
     from app.native import transfers
 
-    return {"schema": transfers.schema_of(row), "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+    return {"schema": transfers.schema_of(row), "version": row.get('format_version',1), "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
             "approved_at": row["approved_at"], "received_at": row["received_at"], "source_number": row["source_number"], "file": file,
             "source": {"file": public(source) if source else None, "role": source["role"] if source else None,
                        "sha256": row["file_sha256"], "previews": any(item["role"] == "pdf" for item in found)}}

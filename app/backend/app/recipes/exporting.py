@@ -132,7 +132,7 @@ def _native(conn, revision_id: str) -> dict | None:
     # One approved here is exported as it was approved. One passed on to its owner is exported as it was passed on, with
     # nothing about the document it was made from: somebody reviewed that conversion, not the owner of this copy.
     when = {"approved_at": row["approved_at"]} if row["kind"] == "approved" else {"received_at": row["received_at"], "reviewed_before_transfer": True}
-    return {"schema": transfers.schema_of(row), "version": 1, "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+    return {"schema": transfers.schema_of(row), "version": row.get('format_version',1), "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
             "source_revision_number": row["source_number"], "source_file_sha256": row["file_sha256"], **when}
 
 

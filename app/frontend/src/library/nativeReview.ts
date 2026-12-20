@@ -21,9 +21,9 @@ export interface DraftVersion { version: number; document_sha256: string; docume
 
 export type Quantity = { n: number } | { per_size: (number | null)[] } | null;
 export interface Correction { id: string; target: string; target_sha256: string; text: string; reason: string }
-export interface Classification { id: string; target: string; target_sha256: string; as: 'prose' | 'excluded'; reason: typeof EXCLUSION_REASONS[number] | null; note: string }
+export interface Classification { id: string; target: string; target_sha256: string; as: 'prose' | 'excluded' | 'work'; reason: typeof EXCLUSION_REASONS[number] | null; note: string }
 export interface PageDecision { id: string; page: number; decision: typeof PAGE_DECISIONS[number]; note: string }
-export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[] }
+export interface Review { profile?: 'community-en/1' | 'community-en/2' | 'community-en/3' | 'community-en/4' | 'community-en/5' | 'community-en/6' | 'community-en/7'; settings: DraftSettings; corrections: Correction[]; classifications: Classification[]; pages: PageDecision[] }
 /** size: the index of the size label it is about, when the pattern has several sizes. */
 export interface Diagnostic { id: string; code: string; severity: 'blocking' | 'advisory'; node?: string; size?: number; page?: number; values?: Record<string, unknown> }
 export interface Region { id: string; kind: string; page: number; text: string; sha256: string; length: number }
@@ -32,7 +32,7 @@ export interface SourcePageInfo { number: number; status: string; graphics: bool
 export type Node = { id: string; type?: string; source?: [number, number][]; text?: string; [key: string]: any };
 export interface Section { id: string; title?: string; items: Node[]; source?: [number, number][]; correction?: string }
 export interface NativeDocument {
-  schema: 'stitch-native'; version: 1; settings: DraftSettings & { terminology_declared: string[]; terminology_from: string };
+  schema: 'stitch-native'; version: 1 | 2; settings: DraftSettings & { terminology_declared: string[]; terminology_from: string };
   sizes: { declared: boolean; item: string | null; labels: { id: string; label: string | null }[] };
   source: { kind: 'pdf' | 'text'; extractor_version: string; regions: Region[]; pages: SourcePageInfo[]; other_files: unknown[] };
   sections: Section[]; diagnostics: Diagnostic[]; review: Review;

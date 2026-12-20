@@ -16,7 +16,7 @@ MOST_TURNS = 999    # of a repeat whose number of times this size does not know 
 MOST_DEPTH = 6
 MOST_TEXT = 2000
 MOST_QUOTE = 120
-STEPS = ("setup", "row", "ref", "prose")
+STEPS = ("setup", "row", "ref", "prose", "work")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _NODE = re.compile(r"[a-z]+:p\d{1,5}r\d{1,6}:\d{1,9}(?:~[0-9.]{1,40})?")
 
@@ -42,8 +42,11 @@ class Document:
     def __init__(self, sha256: str, document: dict):
         # An approved document, or one passed on (stitch-native-transfer/1): the same steps, sizes and words.
         kind = (document.get("schema"), document.get("version")) if isinstance(document, dict) else None
-        if kind not in (("stitch-native", 1), ("stitch-native-transfer", 1)):
+        if kind not in (("stitch-native", 1), ("stitch-native-transfer", 1), ("stitch-native", 2), ("stitch-native-transfer", 2)):
             raise Invalid("native_unsupported")
+        profile=document.get('review' if kind[0]=='stitch-native' else 'grammar',{}).get('profile')
+        if (kind[1] == 2) != (profile == 'community-en/7'):
+            raise Invalid('native_unsupported')
         try:
             self.sha256 = sha256
             self.sizes = len(document["sizes"]["labels"])

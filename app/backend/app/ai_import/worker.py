@@ -76,7 +76,7 @@ def run(attempt_id):
                 outcome=json.loads(raw)
                 if set(outcome)!={'code','usage','proposal'}:raise ValueError()
             else:outcome['code']='provider_timeout' if said.get('failure')=='timeout' else 'provider_cancelled' if said.get('failure')=='cancelled' else 'provider_unavailable'
-            if outcome['proposal'] is not None:proposals.validate(outcome['proposal'],claimed['payload']['input']['units'])
+            if outcome['proposal'] is not None:proposals.for_payload(outcome['proposal'],claimed['payload'])
         except Exception:outcome={'code':'provider_invalid','usage':None,'proposal':None}
         finally:
             if folder:shutil.rmtree(folder,ignore_errors=True)

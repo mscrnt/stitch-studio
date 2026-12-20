@@ -202,7 +202,7 @@ function statementOf(doc, nodeId) {
 }
 
 /** An invented pattern imported, read, corrected as a person corrects it and approved: its recipe and approved version. */
-async function approveWritten(page, { text, title, craft, terms, corrections }) {
+async function approveWritten(page, { text, title, craft, terms, corrections, asWritten = false }) {
   const waiting = await api(page, 'POST', '/api/import/text', { text, title, format: 'markdown' });
   const recipe = (await api(page, 'POST', `/api/import/confirm/${waiting.recipe_id}`, { title })).recipe_id;
   await api(page, 'POST', `/api/recipes/${recipe}/revisions`);
@@ -210,7 +210,7 @@ async function approveWritten(page, { text, title, craft, terms, corrections }) 
   const made = await api(page, 'POST', `/api/recipes/${recipe}/extractions`,
     { operation_id: id(), revision_id: revision.id, asset_id: revision.files.find(file => file.kind === 'text').asset_id });
   await poll(async () => (await api(page, 'GET', `/api/extractions/${made.id}`)).status === 'complete', 'the extraction', 60);
-  const draft = await api(page, 'POST', `/api/recipes/${recipe}/native-drafts`, { operation_id: id(), extraction_id: made.id, craft, language: 'en', terminology: terms });
+  const draft = await api(page, 'POST', `/api/recipes/${recipe}/native-drafts`, { operation_id: id(), extraction_id: made.id, craft, language: 'en', terminology: terms, ...(asWritten ? { profile: 'community-en/7' } : {}) });
   await poll(async () => (await api(page, 'GET', `/api/native-drafts/${draft.id}`)).status === 'open', 'the draft', 60);
   const read = await api(page, 'GET', `/api/native-drafts/${draft.id}/document`);
   const items = read.document.sections.flatMap(section => section.items);
@@ -219,8 +219,17 @@ async function approveWritten(page, { text, title, craft, terms, corrections }) 
     assert.equal(statement.text, wrong);
     return { id: `c${at + 1}`, target: statement.target, target_sha256: sha(statement.text), text: right, reason };
   });
+  const classifications = [];
+  if (asWritten) {
+    const stack = [...items];
+    while (stack.length) {
+      const node = stack.pop(); stack.push(...(node.clauses ?? []), ...(node.body ?? []));
+      if (['prose', 'unknown'].includes(node.type)) classifications.push({ id: `w${classifications.length}`, target: node.id,
+        target_sha256: sha(node.text), as: 'work', reason: null, note: 'Follow the original work; counts are not calculated.' });
+    }
+  }
   const edited = await api(page, 'POST', `/api/native-drafts/${draft.id}/save`,
-    { operation_id: id(), base_version: read.version, base_sha256: read.document_sha256, review: { ...read.document.review, corrections: fixes } });
+    { operation_id: id(), base_version: read.version, base_sha256: read.document_sha256, review: { ...read.document.review, corrections: fixes, classifications } });
   assert.equal(edited.blocking, 0);
   const now = await api(page, 'GET', `/api/native-drafts/${draft.id}/document`);
   const approved = await api(page, 'POST', `/api/native-drafts/${draft.id}/approve`, {
@@ -386,7 +395,7 @@ async function before(browser) {
     await question.getByText('This place is not in size S').waitFor();
     assert.equal(await own.locator('[data-native-size-pick]').inputValue(), '1', 'nothing moved by itself');
     await shot(own, 'size-question');
-    await question.getByRole('button', { name: 'Go to the last row there is' }).click();
+    await question.getByRole('button', { name: 'Go to the last available row' }).click();
     await own.locator('[data-native-rows]', { hasText: 'Row 4 of 4 in this step' }).waitFor();
     await placed(own, { size: 0, range: 3 }, 'the last row in S');
   });
@@ -501,7 +510,7 @@ async function before(browser) {
       request.onsuccess = () => { resolve(request.result.version); request.result.close(); };
       request.onerror = () => resolve(0);
     }));
-    assert.equal(kept, 4, 'the device storage of this version');
+    assert.equal(kept, 5, 'the current preserving device schema, including chart places');
     await disconnect(context);
     await own.reload();
     await openProject(own);
@@ -613,6 +622,31 @@ async function before(browser) {
       ['ch 1 (does not count as a st)', 'turn', 'Said in the corrected words above', 'Said in the corrected words above']);
     assert.doesNotMatch((await page.locator('[data-native-depth="0"]').innerText()), /next st/);
     await shot(page, 'deferred-clauses');
+    await page.context().close();
+  });
+
+  await step('as-written measurement and holder work are native steps with source comparison and honest counts', async () => {
+    const page = await open(browser, ana);
+    const vest = await approveWritten(page, { title: 'Invented Alder Vest', craft: 'knitting', terms: 'us', corrections: [], asWritten: true,
+      text: '# Invented Alder Vest\nSizes: S (M)\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).\n'
+        + 'Work in pattern until the piece measures 20 (24) cm.\nRow 2: k2, place the remaining stitches on a holder (6 (8) sts).\n' });
+    const project = await api(page, 'POST', '/api/projects', { recipe_id: vest.recipe, revision_id: vest.approved, name: 'Alder work', status: 'active', creation_key: id() });
+    const counters = database('SELECT key, value FROM project_counters WHERE project_id=? ORDER BY key', project.id);
+    await page.reload();
+    await page.locator('.desktop-nav-item:visible', { hasText: 'Projects' }).first().click();
+    await page.locator('.projects-page .project-card', { hasText: 'Alder work' }).click();
+    await readWritten(page); await go(page, 1); await go(page, 1);
+    await page.locator('[data-native-step="work"]', { hasText: '20 (24) cm' }).waitFor();
+    await page.locator('[data-native-notes] [data-code="work_as_written"]').waitFor();
+    await page.locator('[data-native-size-pick]').selectOption({ label: 'M' });
+    await page.locator('[data-native-compare]').click();
+    await page.locator('[data-native-source] mark', { hasText: '20 (24) cm' }).waitFor();
+    await go(page, 1);
+    await page.locator('[data-native-work-note]', { hasText: 'stitch counts' }).waitFor();
+    assert.match(await page.locator('[data-native-counts]').innerText(), /pattern says 8/);
+    assert.doesNotMatch(await page.locator('[data-native-counts]').innerText(), /counted [0-9]/);
+    assert.deepEqual(database('SELECT key, value FROM project_counters WHERE project_id=? ORDER BY key', project.id), counters);
+    await page.setViewportSize(SIZES.narrow); await measured(page, 'as-written work at 320 pixels'); await shot(page, 'as-written-320');
     await page.context().close();
   });
 

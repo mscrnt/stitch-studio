@@ -50,7 +50,7 @@ class Conversion(Household):
         self.assertEqual(extracted['extractor']['version'], '1.1')
         draft = self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))
         self.assertEqual(draft['document']['schema'], 'stitch-native')
-        self.assertEqual(draft['document']['review']['profile'], 'community-en/6')
+        self.assertEqual(draft['document']['review']['profile'], 'community-en/7')
         self.assertEqual(draft['document']['source']['file_sha256'],
                          self.ok(self.ana.get(f"/api/extractions/{run['extraction_id']}"))['source_sha256'])
         self.assertIsNone(run['approved_revision_id'])
@@ -104,7 +104,7 @@ class Conversion(Household):
         self.assertEqual(later['settings']['terminology'], 'uk')
         result = self.ok(self.ana.get(f"/api/native-drafts/{later['draft_id']}/document"))['document']
         self.assertEqual((result['settings']['craft'], result['settings']['terminology']), ('crochet', 'uk'))
-        self.assertEqual(result['review']['profile'], 'community-en/6')
+        self.assertEqual(result['review']['profile'], 'community-en/7')
         loaded = self.ok(self.ana.get(f"/api/native-drafts/{later['draft_id']}/document"))
         changed_profile = {**result['review']}
         changed_profile.pop('profile')
@@ -114,7 +114,7 @@ class Conversion(Household):
         changed_terms = {**result['review'], 'settings': {**result['review']['settings'], 'terminology': 'us'}}
         self.ok(self.ana.post(url, json={**asked, 'operation_id': new_id(), 'review': changed_terms}))
         saved = self.ok(self.ana.get(f"/api/native-drafts/{later['draft_id']}/document"))['document']
-        self.assertEqual((saved['review']['profile'], saved['settings']['terminology']), ('community-en/6', 'us'))
+        self.assertEqual((saved['review']['profile'], saved['settings']['terminology']), ('community-en/7', 'us'))
         with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM native_drafts WHERE recipe_id=?', (recipe,)).fetchone()[0], 1)
 
@@ -279,6 +279,8 @@ class Conversion(Household):
         self.assertEqual(finished['state'], 'approved')
         current = self.ok(self.ana.post('/api/projects', json={'creation_key': new_id(), 'recipe_id': recipe, 'revision_id': approved['id']}))
         self.assertTrue(current['revision']['native']['source']['previews'])
+        self.assertEqual(current['revision']['native']['version'],2)
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{current['id']}/native"))['version'],2)
         self.assertEqual(current['revision']['file_type'], 'images')
         old_after = self.ok(self.ana.get(f"/api/projects/{old['id']}"))['revision']
         self.assertEqual({key: value for key, value in old_after.items() if key != 'latest_number'},
@@ -319,6 +321,8 @@ class Conversion(Household):
         copy_project = self.ok(self.ben.post('/api/projects', json={'recipe_id': copied['recipe_id'],
             'revision_id': copied['native_revision_id'], 'creation_key': new_id()}))
         self.assertEqual(copy_project['revision']['native']['source']['sha256'], reading['pdf_sha256'])
+        self.assertEqual(copy_project['revision']['native']['version'],2)
+        self.assertEqual(self.ok(self.ben.get(f"/api/projects/{copy_project['id']}/native"))['version'],2)
         crossed = self.ben.post(f"/api/recipes/{copied['recipe_id']}/extractions", json={
             'operation_id': new_id(), 'revision_id': run['revision_id'], 'asset_id': extracted['source']['asset_id'], 'profile': 'community-ocr/1/en'})
         self.assertEqual(crossed.status_code, 404, 'an owned copy cannot address the other owner\'s private reading sidecar')
@@ -348,6 +352,8 @@ class Conversion(Household):
         self.ok(self.ana.delete(f'/api/recipes/{recipe}'))
         with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM image_readings WHERE revision_id=?', (run['revision_id'],)).fetchone()[0], 0)
+            self.assertIsNone(conn.execute('SELECT 1 FROM native_formats WHERE sha256=?',(current['revision']['native']['sha256'],)).fetchone())
+            self.assertEqual(conn.execute('SELECT version FROM native_formats WHERE sha256=?',(copy_project['revision']['native']['sha256'],)).fetchone()[0],2)
         self.assertEqual(self.ben.get(f"/api/projects/{copy_project['id']}/native").status_code, 200)
         kept_file = copy_project['revision']['native']['source']['file']
         kept_source = self.ben.get(f"/api/projects/{copy_project['id']}/assets/{kept_file['id']}")

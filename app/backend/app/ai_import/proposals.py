@@ -100,7 +100,7 @@ def batch(source,first=1,count=DEFAULT_PASSAGES):
             {'first':first,'last':last,'total':len(source)})
 
 
-def output_schema(source):
+def output_schema(source,work_targets=None):
     """Pair exact source references; generation constraints never replace validation."""
     variants=[]
     for unit in source:
@@ -108,14 +108,16 @@ def output_schema(source):
                 'target_sha256':{'type':'string','enum':[unit['target_sha256']]},
                 'action':{'type':'string','enum':['rewrite','keep'] if 'fragment' in unit else ['rewrite','keep','keep_prose']},
                 'text':{'type':'string'},'explanation':{'type':'string'},'uncertainty':{'type':['string','null']}}
+        if work_targets is not None and unit['target'] in work_targets:
+            fields['action']['enum'].append('keep_work')
         variants.append({'type':'object','properties':fields,'required':list(fields),'additionalProperties':False})
     return {'type':'object','properties':{'schema':{'type':'string','enum':['stitch-ai-proposal']},
-            'version':{'type':'integer','enum':[1]},'entries':{'type':'array','items':{'anyOf':variants}}},
+            'version':{'type':'integer','enum':[2 if work_targets is not None else 1]},'entries':{'type':'array','items':{'anyOf':variants}}},
             'required':['schema','version','entries'],'additionalProperties':False}
 
 
-def validate(value,source):
-    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version']!=1:
+def validate(value,source,allow_work=False):
+    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2) if allow_work else (1,)):
         raise Invalid()
     if not isinstance(value['entries'],list) or not 0<=len(value['entries'])<=MOST_ENTRIES:
         raise Invalid()
@@ -127,7 +129,7 @@ def validate(value,source):
         if not isinstance(target,str) or target not in known or target in seen or item['target_sha256']!=known[target]['target_sha256']:
             raise Invalid()
         seen.add(target)
-        if item['action'] not in ('rewrite','keep','keep_prose'):
+        if item['action'] not in (('rewrite','keep','keep_prose','keep_work') if allow_work and value['version']==2 else ('rewrite','keep','keep_prose')):
             raise Invalid()
         if 'fragment' in known[target] and item['action']=='keep_prose':raise Invalid()
         for field,cap in (('text',2000),('explanation',500),('uncertainty',500)):
@@ -135,8 +137,31 @@ def validate(value,source):
             if field=='uncertainty' and text is None:continue
             if not isinstance(text,str) or not text.strip() or len(text)>cap or any(ord(c)<32 and c not in '\n\r\t' for c in text):
                 raise Invalid()
-        if item['action'] in ('keep','keep_prose') and item['text']!=known[target]['text']:
+        if item['action'] in ('keep','keep_prose','keep_work') and item['text']!=known[target]['text']:
             raise Invalid()
     if len(json.dumps(value,ensure_ascii=False).encode())>MOST_REPLY:
         raise Invalid()
     return value
+
+
+def for_payload(value,payload):
+    """Validate a returned proposal against the exact consented request, including its versioned builders."""
+    tools=payload['input'].get('library',{}).get('schema')=='stitch-import-library/3'
+    if tools or payload['input'].get('proposal_version')==2:
+        from app.ai_import import work_plan
+        if tools:work_plan.tool(payload)
+        else:work_plan.check_json(payload)
+        validate(value,payload['input']['units'],allow_work=True)
+        units={unit['target']:unit for unit in payload['input']['units']}
+        for item in value['entries']:
+            if item['action']=='keep_work' and not work_plan.offered(units[item['target']],payload):raise Invalid()
+        return value
+    return validate(value,payload['input']['units'])
+
+
+def schema_for_payload(payload):
+    if payload['input'].get('proposal_version')==2:
+        from app.ai_import import work_plan
+        work_plan.check_json(payload)
+        return output_schema(payload['input']['units'],{target for target,allowed in payload['input']['work_options'].items() if allowed})
+    return output_schema(payload['input']['units'])

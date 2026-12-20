@@ -51,7 +51,7 @@ def project(derived: dict, explanations: dict) -> dict:
     known = {item["id"] for item in review["corrections"]}
     _need(set(explanations) <= known, "explanation_target", "explanations")
     return {
-        "schema": SCHEMA, "version": VERSION, "grammar": {**GRAMMAR, **({'profile': review['profile']} if 'profile' in review else {})}, "conventions": derived["conventions"],
+        "schema": SCHEMA, "version": derived['version'], "grammar": {**GRAMMAR, 'version': derived['version'], **({'profile': review['profile']} if 'profile' in review else {})}, "conventions": derived["conventions"],
         "source": {key: source[key] for key in _SOURCE},
         **{key: derived[key] for key in ("settings", "sizes", "sections", "accounting", "diagnostics", "summary")},
         "decisions": {
@@ -108,7 +108,7 @@ def check_source(source) -> None:
         _need(_sha256(region["sha256"]) and region["sha256"] == document._sha(region["text"]), "region_hash", path + ".sha256")
 
 
-def check_decisions(decisions) -> None:
+def check_decisions(decisions, profile=None) -> None:
     """The decisions, as the review entries they stand for (document.check_review), with each sender's explanation."""
     _keys(decisions, {"settings", "corrections", "classifications", "pages"}, set(), "decisions")
     for name, keys in (("corrections", {"id", "target", "target_sha256", "text", "explanation"}),
@@ -119,7 +119,7 @@ def check_decisions(decisions) -> None:
     for index, item in enumerate(decisions["corrections"]):
         if item["explanation"] is not None:
             _text(item["explanation"], MOST_EXPLANATION, f"decisions.corrections[{index}].explanation")
-    document.check_review(_review(decisions))
+    document.check_review(_review(decisions, profile))
 
 
 def _manifest(source: dict) -> dict:
@@ -152,7 +152,7 @@ def _review(decisions: dict, profile=None) -> dict:
 
 def _derive(source: dict, decisions: dict, profile=None) -> dict:
     check_source(source)
-    check_decisions(decisions)
+    check_decisions(decisions, profile)
     manifest, info, review = _manifest(source), _info(source), _review(decisions, profile)
     derived = document.derive(manifest, info, review)
     document.validate(derived, manifest, info)   # the grammar keeps its contract, or nothing goes out
@@ -197,17 +197,19 @@ def validate(transfer) -> None:
 
 def _validate(transfer) -> None:
     _need(isinstance(transfer, dict) and set(transfer) == _TOP, "schema_invalid", "transfer")
-    _need(transfer["schema"] == SCHEMA and transfer["version"] == VERSION and type(transfer["version"]) is int, "schema_invalid", "schema")
+    _need(transfer["schema"] == SCHEMA and type(transfer["version"]) is int, "schema_invalid", "schema")
     descriptor = transfer['grammar']
     _keys(descriptor, {'schema', 'version'}, {'profile'}, 'grammar')
-    _need({key: descriptor[key] for key in GRAMMAR} == GRAMMAR and type(descriptor['version']) is int, 'grammar_unsupported', 'grammar')
+    expected_version = document.version_of({'profile': descriptor.get('profile')})
+    _need(descriptor['schema'] == document.SCHEMA and type(descriptor['version']) is int
+          and descriptor['version'] == transfer['version'] == expected_version, 'grammar_unsupported', 'grammar')
     if 'profile' in descriptor:
         document.grammar_of({'profile': descriptor['profile']})
     _need(transfer["conventions"] == document.CONVENTIONS, "grammar_unsupported", "conventions")
     _need(transfer["provenance"] == PROVENANCE, "schema_invalid", "provenance")
     source, decisions = transfer["source"], transfer["decisions"]
     check_source(source)        # every portable field strictly, before anything is made from them;
-    check_decisions(decisions)
+    check_decisions(decisions, descriptor.get('profile'))
     explanations = {item["id"]: item["explanation"] for item in decisions["corrections"] if item["explanation"] is not None}
     derived = _derive(source, decisions, descriptor.get('profile'))   # then what they mean, by deriving it again
     _need(derived["summary"]["approvable"] and derived["summary"]["blocking"] == 0, "not_approved", "summary")   # reviewed: approvable

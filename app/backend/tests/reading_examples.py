@@ -169,11 +169,31 @@ def loop_work() -> dict:
     return built
 
 
+def as_written() -> dict:
+    text = ('# Invented Alder Vest\nSizes: S (M)\nCast on 8 (10) sts.\n'
+            'Row 1: k8 (10) (8 (10) sts).\n'
+            'Work in the established stitch pattern until the piece measures 20 (24) cm.\n'
+            'Row 2: k2, place the remaining stitches on a holder (6 (8) sts).\n')
+    source=nf.manifest_of(text);info=nf.info_of(source)
+    review=document.empty_review('knitting','en','us',profile='community-en/7')
+    draft=document.derive(source,info,review)
+    stack=[i for s in draft['sections'] for i in s['items']]
+    while stack:
+        item=stack.pop();stack.extend(item.get('clauses',[])+item.get('body',[]))
+        if item['type'] in ('prose','unknown'):
+            review['classifications'].append({'id':f'w{len(review["classifications"])}','target':item['id'],
+                'target_sha256':document._sha(item['text']),'as':'work','reason':None,'note':'Keep the original work; no count calculation.'})
+    built=document.derive(source,info,review);document.validate(built,source,info)
+    assert built['summary']['approvable'],built['diagnostics']
+    return built
+
+
 def write() -> None:
     for name in EXAMPLES_MADE:
         (EXAMPLES / f"{name}.stitch-native.json").write_text(json.dumps(made(name), indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     (EXAMPLES/'each-space.stitch-native.json').write_text(json.dumps(each_space(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'loop-work.stitch-native.json').write_text(json.dumps(loop_work(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+    (EXAMPLES/'as-written.stitch-native.json').write_text(json.dumps(as_written(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":

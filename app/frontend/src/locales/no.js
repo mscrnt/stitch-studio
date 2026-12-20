@@ -9,6 +9,11 @@ export const language = {
 };
 
 const no = {
+    nativeType_work: "Arbeid som beskrevet",
+    nativeKeepWork: "Lag et trinn med originalteksten",
+    nativeKeptAsWork: "Beholdt som trinn med originalteksten",
+    nativeWorkHelp: "Bruk dette for eksempel til forming eller arbeid frem til et bestemt mål. Vi beholder hvert ord som et trinn, men beregner ikke masketallet.",
+    nativeCode_work_as_written: "Følg denne delen som beskrevet. Masketallet er ikke kontrollert.",
     readingTextView: "Tekst",
     // App
     appName: "Stitch Studio",

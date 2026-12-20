@@ -25,6 +25,25 @@ not a complete native cardigan or physical making test. Unknown measurements,
 other stitch destinations, construction context and diagrams still need work.
 No owner pattern, extracted source or model output is committed as a fixture.
 
+Profile `community-en/7` now represents explicitly chosen, source-bound work
+whose stitch arithmetic is unsupported: measurement conditions, shaping and
+technique wording can be navigable native steps, including unknown clauses in
+an otherwise structured row. Such work is visibly marked as not count-checked.
+This is a representation improvement, not automatic interpretation of its
+measurement, construction or per-size meaning. Parsed arithmetic errors remain
+blocking. Titles, credits and raw measurement tables are not eligible for the
+AI work-step builder. Whole-pattern and physical making acceptance remain open.
+
+A corrected local Qwen4 trial on 24 instruction-like passages produced 21 work
+suggestions, two exact manual/assembly suggestions and one kept passage whose
+join could not be verified. The retained reply was then revalidated offline with
+the final version-2 format: all 23 genuine work/manual suggestions become native
+work, leaving 90 review blockers (85 unresolved passages, two graphic reviews,
+two reading-order reviews and one row overlap). Source and earlier choices stay
+identical; nothing is approved and no extra provider call was needed for the
+format recheck. An earlier overbroad trial that labelled titles and table cells
+as work was rejected as quality evidence and led to the eligibility guard.
+
 Trials used disposable data with candidate `stitch-studio:st101e4-rc1`.
 Full retrieved content and the owner's PDF remain outside the repository; no
 source text, photos or pattern files from these examples belong in test fixtures.

@@ -16,6 +16,30 @@ const row = (index, from) => rows(index).find(item => item.from === from);
 const refs = index => index.steps.filter(item => item.type === 'ref');
 const at = (index, node, more = {}) => ({ v: 1, document: index.sha256, size: 0, node: node.id, range: 0, repeats: [], ...more });
 
+test('as-written work is a navigable sized step, with exact wording and no invented clause counts', () => {
+  const index=indexOf(SHA,read('as-written')),work=index.steps.find(item=>item.type==='work'),last=row(index,2);
+  assert.ok(work);
+  assert.deepEqual(lengthOf(index,work,1),{length:1,known:true});
+  assert.equal(move(index,at(index,row(index,1)),1).node,work.id);
+  assert.equal(move(index,at(index,work),1).node,last.id);
+  assert.match(originalOf(index,work),/20 \(24\) cm/);
+  assert.ok(check(index,at(index,work,{size:1,quote:'20 (24) cm'}),'bookmark'));
+  assert.equal(check(index,at(index,work,{range:1}),'position'),null);
+  const clause=last.clauses.find(item=>item.type==='work');
+  assert.equal(clauseText(index,clause),'place the remaining stitches on a holder');
+  assert.deepEqual(countsOf(last,1),{stated:8,corrected:null,computed:null});
+  assert.equal(expand(index,last,1).pieces.at(-1).unknown,true);
+  assert.equal(index.doc.version,2);
+  assert.throws(()=>indexOf(SHA,{...read('as-written'),version:1}),{code:'unsupported'});
+  const future=structuredClone(read('as-written'));future.review.profile='community-en/8';
+  assert.throws(()=>indexOf(SHA,future),{code:'unsupported'});
+  const unknown=structuredClone(read('knit'));unknown.sections[0].items.push({id:'new',type:'future-work'});
+  assert.throws(()=>indexOf(SHA,unknown),{code:'unsupported'});
+  const received=structuredClone(read('as-written'));received.schema='stitch-native-transfer';received.grammar={profile:'community-en/7'};received.decisions=received.review;delete received.review;
+  const copy=indexOf(SHA,received);
+  assert.equal(copy.steps.find(item=>item.type==='work').text,work.text);
+});
+
 test('corrected loop instructions say their placement, including sizes and received copies', () => {
   const doc=read('loop-work'),index=indexOf(SHA,doc);
   assert.equal(clauseText(index,row(index,2).clauses[0]),'sc(dc) blo to end');

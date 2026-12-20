@@ -147,9 +147,9 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     craft, language, terminology = data.get("craft"), data.get("language", "en"), data.get("terminology", "unknown")
     if craft not in document.CRAFTS or language not in document.LANGUAGES or terminology not in document.TERMS:
         fail(400, "invalid_request", "Choose knitting or crochet, the language and the terms")
-    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops
+    from app.native import community, crochet_spaces, crochet_joins, crochet_groups, passages, crochet_loops, as_written
     profile = data.get('profile')
-    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE):
+    if profile not in (None, community.PROFILE, crochet_spaces.PROFILE, crochet_joins.PROFILE, crochet_groups.PROFILE, passages.PROFILE, crochet_loops.PROFILE, as_written.PROFILE):
         fail(400, 'invalid_request', 'This parser profile is not supported')
     asked = _digest(["create", recipe_id, extraction_id, craft, language, terminology] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
@@ -460,6 +460,8 @@ def _approve(conn, row, stored, user: dict) -> dict:
     if not source:
         fail(409, "source_missing", "The version this draft was read from is gone")
     native_sha = stored["document_sha256"]
+    from app.native import formats
+    formats.remember(conn, native_sha, document.version_of(json.loads(row['settings_json'])))
     marked = fingerprint(source["fingerprint"], native_sha)
     existing = conn.execute("SELECT r.id, r.number FROM pattern_revisions r JOIN pattern_revision_native n ON n.revision_id=r.id "
                             "WHERE r.recipe_id=? AND r.fingerprint=?", (row["recipe_id"], marked)).fetchone()

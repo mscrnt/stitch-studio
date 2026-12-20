@@ -275,13 +275,39 @@ does not imply a counted stitch, a completed repeat or physical pattern testing.
 
 ## Written-parser profiles
 
-For `stitch-native/1`, optional `review.profile` (`"community-en/1"` through `"community-en/6"`) records which
+For native documents, optional `review.profile` (`"community-en/1"` through `"community-en/7"`) records which
 parser read the source. A document without it uses the classic parser. The choice
 is fixed for a draft and preserved in its approved bytes. In a
 `stitch-native-transfer/1` file, the same optional value is `grammar.profile`;
 private review notes are still excluded. Validators refuse unsupported profiles
 rather than reinterpret their instructions. Existing files without a profile keep
 their original interpretation and canonical bytes.
+
+The seventh profile uses `stitch-native/2` and `stitch-native-transfer/2`, with
+`grammar.version: 2` on a transfer. Profiles 1–6 retain their version-1 files and
+canonical bytes. An older reader refuses version 2 as unsupported; it must not
+silently skip work steps. Current readers accept both versions with the matching
+profile, and refuse unknown profiles and step kinds. API/export descriptors give
+the actual version. Schema 30 records only new version-2 hashes in immutable
+`native_formats`; an absent sidecar means the original version 1.
+
+The seventh profile inherits profile 6's parsed stitch forms and adds explicit
+as-written work. A classification may use `as: "work"`, `reason: null` and a
+required private note, bound to the exact text hash of an unresolved prose node
+or unknown clause. It cannot replace an already parsed instruction or bypass a
+count/size/reference error. Stale targets still block approval.
+
+A top-level `work` has the prose shape (`type`, `id`, `text`, `status`, `class`,
+`source`, `decision`, optional `correction`), with `status: "reviewed"`. A work
+clause has the unknown-clause shape (`type`, `id`, `text`, `status`, `source`,
+`decision`). Its id remains the original prose/unknown id. Wording and source
+coverage are exact. A top-level work step resets known stitch counts; a work
+clause makes its row's computed count unknown. Stated counts remain intact.
+`work_as_written` is an advisory saying the work's stitch counts are not checked,
+not that the work was proved correct. Work steps have one navigable place per
+size and use the existing bookmark, source comparison and offline contracts.
+Transfers retain the same work, decisions and diagnostic while dropping private
+notes, as for earlier classifications. Profiles 1–6 cannot accept this choice.
 
 The first community profile adds ordinal row/round labels and repeat references,
 known paired US/UK crochet names and conservative size-header recognition. It does

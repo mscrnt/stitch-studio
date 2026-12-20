@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 
-from app.ai_import import document_plan, native_tools, proposals
+from app.ai_import import document_plan, native_tools, proposals, providers, work_plan
 from app.native import document
 import native_fixtures as nf
 
@@ -11,8 +11,9 @@ import native_fixtures as nf
 class DocumentPlan(unittest.TestCase):
     def payload(self, texts, version=2):
         regions=[{'id':f'p1r{i}','page':1,'text':text} for i,text in enumerate(texts,1)]
-        units=proposals.units(regions,craft='crochet',profile='community-en/6')
-        return native_tools.prepare({'system':'unused','input':{'parser_profile':'community-en/6',
+        profile='community-en/7' if version==3 else 'community-en/6'
+        units=proposals.units(regions,craft='crochet',profile=profile)
+        return native_tools.prepare({'system':'unused','input':{'parser_profile':profile,
             'settings':{'craft':'crochet','language':'en','terminology':'us'},'units':units}},version=version)
 
     def reply(self,payload,choices,version=2):
@@ -68,3 +69,61 @@ class DocumentPlan(unittest.TestCase):
         raw={'choices':[{'finish_reason':'tool_calls','message':{'content':None,'tool_calls':[{'type':'function',
             'function':{'name':native_tools.NAME,'arguments':json.dumps({'format':'stitch-native-plan/1','entries':{unit['target']:step}})}}]}}]}
         self.assertEqual(native_tools.proposal(raw,old)['entries'][0]['text'],'join with slst in top of beginning 2 ch')
+
+    def test_as_written_plan_keeps_exact_work_but_cannot_reclassify_known_rows(self):
+        payload=self.payload(['Work in pattern until the piece measures 20 (24) cm.',
+            'Row 1: sc in next 8 sts, place the remaining stitches on a holder.',
+            'Row 2: sc in next 99 sts (99 sts).'],version=3)
+        native_tools.tool(payload)
+        before=copy.deepcopy(payload)
+        answer=native_tools.proposal(self.reply(payload,[(0,'as_written',None),(1,'as_written',None),(2,'as_written',None)],version=3),payload)
+        self.assertEqual(answer['version'],2)
+        self.assertEqual([e['action'] for e in answer['entries']],['keep_work','keep_work','keep'])
+        self.assertEqual([e['text'] for e in answer['entries']],[u['text'] for u in payload['input']['units']])
+        self.assertEqual(payload,before)
+        self.assertTrue(answer['entries'][0]['uncertainty'])
+        partial=self.reply(payload,[(0,'as_written',None),(1,'as_written',None),(2,'join',None)],version=3)
+        args=json.loads(partial['choices'][0]['message']['tool_calls'][0]['function']['arguments'])
+        args['entries'][payload['input']['units'][2]['target']].update(source_quote='a chain not present in the source',chains=2)
+        partial['choices'][0]['message']['tool_calls'][0]['function']['arguments']=json.dumps(args)
+        checked=native_tools.proposal(partial,payload)
+        self.assertEqual([e['action'] for e in checked['entries']],['keep_work','keep_work','keep'])
+        self.assertIn('could not be checked',checked['entries'][-1]['explanation'])
+        # A model cannot replace the source under an as-written label, or use it with an older request contract.
+        forged=copy.deepcopy(answer);forged['entries'][0]['text']='Work to 99 cm.'
+        with self.assertRaises(ValueError):proposals.validate(forged,payload['input']['units'],allow_work=True)
+        with self.assertRaises(ValueError):proposals.validate(answer,payload['input']['units'])
+        old=self.payload(['Work to 20 cm.'])
+        with self.assertRaises(ValueError):native_tools.proposal(self.reply(old,[(0,'as_written',None)],version=3),old)
+        labels=self.payload(['INVENTED ALDER VEST','DESIGNED BY','FINISHED MEASUREMENT\nChest','105\n115\n125\ncm'],version=3)
+        declined=native_tools.proposal(self.reply(labels,[(i,'as_written',None) for i in range(len(labels['input']['units']))],version=3),labels)
+        self.assertTrue(all(e['action']=='keep' for e in declined['entries']))
+        self.assertTrue(all(not o['as_written'] for o in labels['input']['library']['placement_options'].values()))
+        # The new profile inherits the earlier builders too, including their parser helpers.
+        group=self.payload(['Round 1: [2 dc(tr), ch 2, 3 dc(tr)] in next 2chsp.'],version=3)
+        kept=native_tools.proposal(self.reply(group,[(0,'shared_space',None)],version=3),group)
+        self.assertEqual(kept['entries'][0]['action'],'rewrite')
+        self.assertEqual(kept['entries'][0]['text'],'2 dc(tr) in next ch-2 space, ch 2, 3 dc(tr) in same ch-2 space')
+        assembly=self.payload(['Sew the side seams and weave in the ends.'],version=3)
+        self.assertEqual(native_tools.proposal(self.reply(assembly,[(0,'manual_step',None)],version=3),assembly)['entries'][0]['action'],'keep_work')
+
+    def test_json_providers_get_the_same_source_bound_work_choice_without_tools(self):
+        base=self.payload(['Work to 20 cm.','Row 1: 8 sc (8 sts).'],version=3)
+        base.pop('tool_schema');base['input'].pop('library')
+        payload=work_plan.prepare_json(base)
+        payload['output_schema']=proposals.schema_for_payload(payload)
+        schema=payload['output_schema'];self.assertEqual(schema['properties']['version']['enum'],[2])
+        variants=schema['properties']['entries']['items']['anyOf']
+        self.assertIn('keep_work',variants[0]['properties']['action']['enum'])
+        self.assertNotIn('keep_work',variants[1]['properties']['action']['enum'])
+        unit=payload['input']['units'][0]
+        result={'schema':'stitch-ai-proposal','version':2,'entries':[{'target':unit['target'],'target_sha256':unit['target_sha256'],
+            'action':'keep_work','text':unit['text'],'explanation':'Keep the measurement as a native work step.','uncertainty':'Stitch counts are not checked.'}]}
+        self.assertEqual(proposals.for_payload(result,payload),result)
+        cfg={'provider':'openai','base_url':'https://api.openai.com/v1','model':'invented','response_mode':'json_schema','output_limit':1024}
+        _,_,body=providers.request(cfg,payload,None)
+        self.assertNotIn('tools',body);self.assertEqual(body['text']['format']['schema'],schema)
+        forged=copy.deepcopy(payload);forged['input']['work_options'][payload['input']['units'][1]['target']]=True
+        with self.assertRaises(ValueError):proposals.for_payload(result,forged)
+        result['entries'][0].update(target=payload['input']['units'][1]['target'],target_sha256=payload['input']['units'][1]['target_sha256'],text=payload['input']['units'][1]['text'])
+        with self.assertRaises(ValueError):proposals.for_payload(result,payload)

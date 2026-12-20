@@ -24,6 +24,8 @@ with database(write=True) as conn: conn.execute('DELETE FROM sessions')
         for failure in ('migration', 'crash'):
             self.fail_to_start(failure, 'v0029_image_readings')
             self.assertEqual(self.everything(), before)
+            self.fail_to_start(failure, 'v0030_native_formats')
+            self.assertEqual(self.everything(), before)  # both additive upgrades roll back together
         self.start()
         after = self.dump()
         for table, rows in before[1].items():
@@ -31,6 +33,10 @@ with database(write=True) as conn: conn.execute('DELETE FROM sessions')
                 self.assertEqual(after[table], rows, table)
         self.assertEqual(after['schema_migrations'][:28], before[1]['schema_migrations'])
         self.assertEqual(after['image_readings'], [])
+        self.assertEqual(after['native_formats'], [])
+        previous = BACKEND / 'app/db/versions/v0029_image_readings'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes()+b'\0'+previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         '827300ba29c72bc9a7c8ea5c40f37e01fb1e201c286d9f172229ba65f5c4ea24')
         self.assertEqual(self.library_files(), files)
 
     def test_local_import_scenarios(self):

@@ -83,4 +83,6 @@ def sweep(conn) -> list[str]:
     gone = [row[0] for row in conn.execute(f"SELECT p.sha256 FROM native_projections p WHERE {used} "
                                            "AND NOT EXISTS (SELECT 1 FROM report_media m WHERE m.sha256=p.sha256)")]
     conn.executemany("DELETE FROM native_projections WHERE sha256=?", [(sha,) for sha in gone])
+    from app.native import formats
+    formats.sweep(conn)
     return gone

@@ -22,8 +22,8 @@ def publish(conn,attempt_id,reply):
     body=conn.execute('SELECT * FROM ai_import_consents WHERE attempt_id=?',(attempt_id,)).fetchone()
     if body is None:return False
     kept,source,snapshot=consent._kept(conn,user,body['id'])
-    units=json.loads(kept['payload_json'])['input']['units']
-    proposals.validate(reply,units)
+    payload=json.loads(kept['payload_json']);units=payload['input']['units']
+    proposals.for_payload(reply,payload)
     if conn.execute("SELECT COUNT(*) FROM native_drafts WHERE owner_id=? AND status IN ('queued','running')",(user['id'],)).fetchone()[0]>=native.MOST_OPEN_EACH:
         fail(429,'native_busy','Other drafts are still being read')
     if conn.execute('SELECT COUNT(*) FROM native_drafts d WHERE owner_id=? AND '+native.KEPT,(user['id'],revisions.now())).fetchone()[0]>=native.MOST_KEPT_EACH:
@@ -65,7 +65,7 @@ def one(attempt_id:str,user:dict=Depends(get_current_user)):
             originals={u['target']:u for u in json.loads(row['units_json'])}
             parser=document.grammar_of(json.loads(draft['settings_json']))
             def placement(item):
-                if item['action']=='keep_prose':return {'placement':'manual'}
+                if item['action'] in ('keep_prose','keep_work'):return {'placement':'manual'}
                 if item['action']=='rewrite' and 'fragment' not in originals[item['target']] and parser.classify(item['text'],'body',None)['type']=='meta':
                     return {'placement':'details'}
                 return {}
@@ -101,12 +101,40 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
     old=json.loads(native.read_document(target,version,user).body)
     if old['document_sha256']!=data.get('base_sha256'):fail(409,'draft_changed','This draft changed. Open it again before choosing suggestions')
     review=old['document']['review']
-    prose={item['id']:item for section in old['document']['sections'] for item in section['items'] if item['type']=='prose'}
+    prose={item['id']:item for section in old['document']['sections'] for item in section['items'] if item['type'] in ('prose','work')}
+    # A source classification cannot be attached to a newly rewritten row by guessing
+    # the generated clause id. Let the person review that edited row instead.
+    rewrite_parents={units[key]['fragment']['statement_target'] for key in chosen
+                     if found[key]['action']=='rewrite' and 'fragment' in units[key]}
     pending={}
     for unit_target in chosen:
         item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
         note=('AI suggestion accepted. '+('Uncertainty: '+item['uncertainty']+'. ' if item['uncertainty'] else '')+item['explanation'])[:500]
         if item['action']=='keep':continue
+        if item['action']=='keep_work':
+            if review.get('profile')!='community-en/7':fail(409,'ai_result_target','This draft does not support as-written work')
+            if 'fragment' in source:
+                try:bound=fragments.Fragment.model_validate(source['fragment']).bind(source)
+                except ValueError:fail(409,'ai_result_target','This fragment no longer matches its source')
+                if bound.statement_target in rewrite_parents or any(c['target']==bound.statement_target for c in review['corrections']):
+                    fail(409,'ai_result_target','This row has wording changes. Open its review to choose the as-written work in the updated row')
+                node=f"unknown:{source['region']}:{source['start']+bound.start}"
+                stack=[i for s in old['document']['sections'] for i in s['items']]
+                candidates={}
+                while stack:
+                    child=stack.pop();candidates[child['id']]=child;stack.extend(child.get('clauses',[])+child.get('body',[]))
+                passage=candidates.get(node)
+            else:
+                node=f"prose:{source['region']}:{source['start']}";passage=prose.get(node)
+            if not passage or passage['type'] not in ('prose','unknown','work') or passage['text']!=source['text']:
+                fail(409,'ai_result_target','This passage has changed. Review its current wording first')
+            previous=next((x for x in review['classifications'] if x['target']==node),None)
+            if previous:
+                if previous['as']=='work':continue
+                fail(409,'ai_result_target','This passage already has a review choice. Review the draft before replacing it')
+            review['classifications'].append({'id':ident,'target':node,'target_sha256':item['target_sha256'],
+                                              'as':'work','reason':None,'note':note})
+            continue
         if 'fragment' in source:
             if item['action']!='rewrite':fail(400,'ai_result_selection','Choose a wording change for this instruction fragment')
             try:bound=fragments.Fragment.model_validate(source['fragment']).bind(source)

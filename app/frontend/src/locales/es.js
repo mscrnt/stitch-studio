@@ -9,6 +9,11 @@ export const language = {
 };
 
 const es = {
+    nativeType_work: "Trabaja según el patrón",
+    nativeKeepWork: "Crear un paso con este texto",
+    nativeKeptAsWork: "Conservado como paso con el texto original",
+    nativeWorkHelp: "Úsalo para dar forma o trabajar hasta una medida, por ejemplo. Conservaremos cada palabra como un paso, sin calcular sus puntos.",
+    nativeCode_work_as_written: "Sigue esta parte tal como está escrita. Su número de puntos no se ha comprobado.",
     readingTextView: "Texto",
     "appName": "Stitch Studio",
     "appLogoMain": "Stitch",

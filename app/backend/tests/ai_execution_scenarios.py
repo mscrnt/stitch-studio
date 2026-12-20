@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 from app.ai_import import execution,worker
 from app.core.database import database
-from app.native import crochet_loops,crochet_joins,crochet_spaces
+from app.native import as_written,crochet_loops,crochet_joins,crochet_spaces
 import ai_consent_scenarios as controls
 from import_ai_fixture import Provider
 from project_scenarios import Household,new_id
@@ -60,7 +60,7 @@ class Execution(Household):
         draft=result['result']['draft'];self.assertNotEqual(draft['status'],'approved')
         for client in (self.ben,self.admin):self.refused(client.get('/api/import-ai/attempts/'+attempt['id']),404,'ai_attempt_unknown')
         target=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
-            'craft':'knitting','language':'en','terminology':'us','profile':crochet_loops.PROFILE}))
+            'craft':'knitting','language':'en','terminology':'us','profile':as_written.PROFILE}))
         self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+target['id']))['status']=='open')
         manual=self.ok(self.ana.get('/api/native-drafts/'+target['id']+'/document'))
         setup=next(item for item in result['result']['entries'] if item['original'].startswith('Cast on'))
@@ -121,7 +121,7 @@ class Execution(Household):
         connection=self.local()
         shown=self.ok(self.preview(connection,draft_id=old['id'])[0])
         self.assertEqual(shown['payload']['input']['parser_profile'],crochet_spaces.PROFILE)
-        self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],crochet_loops.PROFILE)
+        self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],as_written.PROFILE)
         self.refused(self.preview(connection,draft_id=old['id'],craft='crochet')[0],409,'ai_result_target')
         self.refused(self.preview(connection,draft_id=new_id())[0],404,'native_draft_not_found')
         attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
@@ -136,7 +136,7 @@ class Execution(Household):
     def test_a_chosen_ai_join_keeps_the_beginning_chain_and_surrounding_stitches(self):
         self.source('# Invented Joining Swatch\n\nUS terms.\nMagic ring.\nRound 1: 4 sc in ring, Close this round using a slip stitch at the top of the starting two chain.')
         shown=self.ok(self.preview(self.local('joins'),craft='crochet')[0]);attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
-        self.assertEqual(shown['payload']['input']['parser_profile'],crochet_loops.PROFILE)
+        self.assertEqual(shown['payload']['input']['parser_profile'],as_written.PROFILE)
         result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         entry,=result['result']['entries'];self.assertIn('4 sc in ring',entry['context'])
@@ -155,7 +155,11 @@ class Execution(Household):
                     'Round 1: ch 2 (counts as a st), 5 hdc in ring, Close this round with a slip stitch into the top of the initial ch-2 (6 sts).\n'
                     'Round 2: [2 dc(tr), ch 2, 3 dc(tr)] in next 2chsp.\nRound 3: do a mysterious stitch.\nSew the side seams and weave in the ends.')
         connection=self.local('native-tools',response_mode='native_tools',thinking='off')
-        shown=self.ok(self.preview(connection,craft='crochet')[0])
+        # A retained profile-6 request must keep its plan-2 contract.
+        old=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),
+            'extraction_id':self.extraction,'craft':'crochet','language':'en','terminology':'us','profile':crochet_loops.PROFILE}))
+        self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+old['id']))['status']=='open')
+        shown=self.ok(self.preview(connection,craft='crochet',draft_id=old['id'])[0])
         self.assertIn('library',shown['payload']['input']);self.assertIn('tool_schema',shown['payload'])
         self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/2')
         self.assertEqual(shown['destination']['thinking'],'off')
@@ -199,6 +203,44 @@ class Execution(Household):
         self.assertEqual([c['name'] for c in rows[1]['clauses']],['dc(tr)','ch','dc(tr)'])
         self.assertEqual(rows[1]['clauses'][-1]['target']['where'],'same')
         self.assertEqual(rows[2]['clauses'][0]['type'],'unknown')
+        self.assertEqual(after['draft']['status'],'open')
+
+    def test_chosen_as_written_work_is_native_but_does_not_hide_a_count_error_or_a_prior_review(self):
+        self.source('Sizes: S (M)\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).\n'
+                    'Work in pattern until the piece measures 20 (24) cm.\n'
+                    'Row 2: k2, place the remaining stitches on a holder (6 (8) sts).\nRow 3: k99 (99 sts).')
+        connection=self.local('native-tools',response_mode='native_tools',thinking='off')
+        shown=self.ok(self.preview(connection)[0])
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/3')
+        attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        entries=result['result']['entries'];self.assertEqual([e['action'] for e in entries],['keep_work','keep_work'])
+        self.assertIn('place the remaining',entries[1]['context'])
+        review=__import__('copy').deepcopy(before['document']['review'])
+        prose=next(i for s in before['document']['sections'] for i in s['items'] if i['type']=='prose')
+        review['classifications'].append({'id':'my-choice','target':prose['id'],'target_sha256':entries[0]['target_sha256'],
+            'as':'prose','reason':None,'note':'A choice I made before seeing this suggestion.'})
+        self.ok(self.ana.post('/api/native-drafts/'+draft['id']+'/save',json={'operation_id':new_id(),'base_version':before['version'],
+            'base_sha256':before['document_sha256'],'review':review}))
+        current=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.refused(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={'operation_id':new_id(),
+            'base_version':current['version'],'base_sha256':current['document_sha256'],'selected':[entries[0]['target']],'confirm':True}),409,'ai_result_target')
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))['document_sha256'],current['document_sha256'])
+        self.ok(self.ana.post('/api/native-drafts/'+draft['id']+'/save',json={'operation_id':new_id(),'base_version':current['version'],
+            'base_sha256':current['document_sha256'],'review':before['document']['review']}))
+        current=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        body={'operation_id':new_id(),'base_version':current['version'],'base_sha256':current['document_sha256'],
+              'selected':[e['target'] for e in entries],'confirm':True}
+        for _ in range(2):self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=body))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(after['document']['source'],before['document']['source'])
+        self.assertEqual([i['text'] for s in after['document']['sections'] for i in s['items'] if i['type']=='work'],[entries[0]['original']])
+        rows=[i for s in after['document']['sections'] for i in s['items'] if i['type']=='row']
+        self.assertEqual(rows[1]['clauses'][-1]['type'],'work')
+        self.assertEqual(rows[1]['computed'],[None,None])
+        self.assertEqual([d['code'] for d in after['document']['diagnostics'] if d['severity']=='blocking'],['consumption_mismatch','consumption_mismatch'])
+        self.assertFalse(after['document']['summary']['approvable'])
         self.assertEqual(after['draft']['status'],'open')
 
     def test_forged_output_keeps_usage_but_publishes_no_source(self):

@@ -569,6 +569,38 @@ class Grammar(unittest.TestCase):
 class Review(unittest.TestCase):
     """A person's corrections and classifications: kept with the evidence, checked again, never an acknowledgement."""
 
+    def test_as_written_work_keeps_sizes_source_and_real_count_errors(self):
+        text = ('Sizes: S (M)\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).\n'
+                'Work in the established stitch pattern until the piece measures 20 (24) cm.\n'
+                'Row 2: k2, place the remaining stitches on a holder (6 (8) sts).\n'
+                'Row 3: k99 (99 sts).\n')
+        review = document.empty_review('knitting', 'en', 'unknown', profile='community-en/7')
+        made, source, known = derived(text, review=review)
+        passage, = items(made, 'prose')
+        row2 = next(i for i in items(made, 'row') if i['from'] == 2)
+        fragment, = [c for c in row2['clauses'] if c['type'] == 'unknown']
+        for target in (passage, fragment):
+            review['classifications'].append({'id': f'w{len(review["classifications"])}', 'target': target['id'],
+                'target_sha256': document._sha(target['text']), 'as': 'work', 'reason': None,
+                'note': 'Follow the original instruction; its stitch effect is not calculated.'})
+        decided = document.derive(source, known, review)
+        document.validate(decided, source, known)
+        work, = items(decided, 'work')
+        self.assertEqual((work['id'], work['text'], work['source']), (passage['id'], passage['text'], passage['source']))
+        self.assertEqual(node(decided, fragment['id'])['type'], 'work')
+        self.assertEqual(next(i for i in items(decided, 'row') if i['from'] == 2)['computed'], [None, None])
+        self.assertEqual([d['node'] for d in decided['diagnostics'] if d['code'] == 'work_as_written'], [passage['id'], fragment['id']])
+        self.assertNotIn('unresolved_text', codes(decided))
+        self.assertIn('consumption_mismatch', codes(decided, 'blocking'))  # the known third row still cannot consume 99
+        self.assertFalse(decided['summary']['approvable'])
+        row3 = next(i for i in items(decided, 'row') if i['from'] == 3)
+        review['classifications'].append({'id': 'hide-math', 'target': row3['id'], 'target_sha256': document._sha('k99'),
+                                         'as': 'work', 'reason': None, 'note': 'Cannot hide a parsed row.'})
+        self.assertIn('decision_stale', codes(document.derive(source, known, review), 'blocking'))
+        review['profile'] = 'community-en/6'
+        with self.assertRaises(document.Invalid):
+            document.derive(source, known, review)
+
     def test_a_correction_keeps_the_author_value_and_resolves_the_problem(self):
         made, source, known = derived(nf.KNIT)
         row7 = next(item for item in items(made, "row") if item["from"] == 7)

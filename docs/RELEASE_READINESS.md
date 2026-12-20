@@ -43,6 +43,19 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Profile `community-en/7` adds explicitly chosen native as-written work for
+measurement conditions, shaping and unsupported techniques, including clauses
+inside a structured row. Source wording, size alternatives and conditions stay
+exact; affected stitch counts are visibly unchecked. Source-bound plan/library 3
+and JSON proposal 2 can suggest the choice, with titles/credits/measurement cells
+refused as work and prior review choices preserved. Earlier parser/request
+contracts remain supported. This establishes a reviewable representation, not
+whole-pattern correctness or completion of the owner example matrix.
+Version-2 files explicitly refuse older readers rather than silently dropping
+work. Additive schema 30 retains their format metadata; old file bytes stay
+version 1. The prior reader was independently checked against both new formats
+and reports them as unsupported.
+
 Ordered PNG/JPEG/WebP pictures now enter the same native-review workflow through
 an immutable reading copy (schema 29). Original bytes, earlier revision files and
 project pins stay unchanged. The exact `stitch-studio:st102-pictures-rc2` image

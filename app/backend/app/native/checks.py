@@ -29,7 +29,7 @@ CODES = {
     "evaluation_limit": BLOCKING, "too_many_diagnostics": BLOCKING,
     # honest limits that may stay in approved content
     "count_unknown": ADVISORY, "prose_not_interpreted": ADVISORY, "turning_chain_unstated": ADVISORY, "other_files_not_covered": ADVISORY,
-    "excluded_by_review": ADVISORY,
+    "excluded_by_review": ADVISORY, "work_as_written": ADVISORY,
 }
 
 
@@ -171,6 +171,9 @@ class _Counts:
                                 out.add("size_value_missing", node=node, size=size)
                 self._unresolved(item)
                 kind = item["type"]
+                if kind == 'work':
+                    counts = [None] * sizes  # a manual instruction may change stitches; no arithmetic is claimed
+                    continue
                 if kind == "prose":
                     if item["status"] != "excluded" and item["class"] not in ("notes", "abbreviations"):
                         counts = [None] * sizes   # it may say anything about the stitches
@@ -336,8 +339,8 @@ class _Counts:
         for clause in clauses:
             self.step()
             kind = clause["type"]
-            if kind == "unknown":
-                if clause["status"] == "excluded":
+            if kind in ("unknown", "work"):
+                if kind == "unknown" and clause["status"] == "excluded":
                     continue
                 raise _Unknown
             if kind == "op":
@@ -403,6 +406,9 @@ class _Counts:
         return following
 
     def _unresolved(self, item: dict) -> None:
+        if item['type'] == 'work':
+            self.out.add('work_as_written', node=item['id'])
+            return
         if item["type"] == "prose":
             if item["status"] == "unresolved":
                 self.out.add("unresolved_text", node=item["id"])
@@ -414,7 +420,9 @@ class _Counts:
         stack = list(item.get("clauses", ()))
         while stack:
             clause = stack.pop(0)
-            if clause["type"] == "unknown":
+            if clause['type'] == 'work':
+                self.out.add('work_as_written', node=clause['id'])
+            elif clause["type"] == "unknown":
                 code = {"unresolved": "unresolved_text", "reviewed": "prose_not_interpreted", "excluded": "excluded_by_review"}[clause["status"]]
                 self.out.add(code, node=clause["id"])
             elif clause["type"] == "repeat":

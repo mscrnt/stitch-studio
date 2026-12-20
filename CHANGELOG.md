@@ -1,5 +1,12 @@
 # Changelog
 
+Native review can now keep measurement instructions, shaping and unsupported
+techniques as work steps to follow exactly as written. They stay beside their
+source, work in the reader and retain every size and condition. The app clearly
+says when their stitch counts are unchecked. Optional AI help can suggest these
+steps, but titles, credits and measurement-table cells are not work instructions,
+and known count errors still need resolving before approval.
+
 Photos and screenshots can now become native pattern drafts too. Add the pages
 in order and, with a local OCR language installed, review the recognised work
 beside your pictures. Original files and older projects stay as they were.

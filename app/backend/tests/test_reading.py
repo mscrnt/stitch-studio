@@ -78,6 +78,15 @@ def place(doc, node, size=0, index=0, repeats=(), **more):
 class Places(unittest.TestCase):
     """What a place may be: only steps of this document, within their rows and repeats for the chosen size."""
 
+    def test_as_written_steps_have_source_bound_places_without_invented_counts(self):
+        built=reading_examples.as_written()
+        self.assertEqual(json.loads((EXAMPLES/'as-written.stitch-native.json').read_text(encoding='utf-8')),built)
+        doc=example('as-written');work,=steps(doc,'work')
+        self.assertEqual(doc.length(work,1),(1,True))
+        self.assertTrue(places.check(doc,place(doc,work['id'],size=1,quote='20 (24) cm'),'bookmark'))
+        self.refused(doc,place(doc,work['id'],index=1))
+        self.assertEqual(steps(doc,'row')[-1]['computed'],[None,None])
+
     def refused(self, doc, value, code="anchor_unknown", kind="position"):
         with self.assertRaises(places.Invalid) as raised:
             places.check(doc, value, kind)

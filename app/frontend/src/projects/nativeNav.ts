@@ -16,7 +16,7 @@ export const MOST_DEPTH = 6;
 export const MOST_SHOWN = 200;
 /** The most clauses one worked-out row visits, whatever its repeats: a row is never worked out beyond this. */
 export const MOST_WORK = 2000;
-const STEPS = new Set(['setup', 'row', 'ref', 'prose']);
+const STEPS = new Set(['setup', 'row', 'ref', 'prose', 'work']);
 const SHA = /^[0-9a-f]{64}$/;
 
 export class NativeError extends Error {
@@ -48,13 +48,17 @@ export const READABLE = new Set(['stitch-native', 'stitch-native-transfer']);
  *  stitch-native-transfer/1 document. */
 export function indexOf(sha256: string, doc: NativeDocument): NativeIndex {
   const raw = doc as unknown as Record<string, any>;
-  if (!raw || !READABLE.has(raw.schema) || raw.version !== 1 || !SHA.test(sha256)) throw new NativeError('unsupported');
+  if (!raw || !READABLE.has(raw.schema) || !SHA.test(sha256)) throw new NativeError('unsupported');
   const received = raw.schema === 'stitch-native-transfer';
+  const profile = (received ? raw.grammar : raw.review)?.profile;
+  if (raw.version !== (profile === 'community-en/7' ? 2 : 1)
+      || (profile !== undefined && !/^community-en\/[1-7]$/.test(profile))) throw new NativeError('unsupported');
   try {
     const steps: Node[] = [];
     const sections = new Map<string, string | null>();
     for (const section of raw.sections) {
       for (const item of section.items) {
+        if (!STEPS.has(item.type) && !['sizes', 'meta'].includes(item.type)) throw new NativeError('unsupported');
         if (!STEPS.has(item.type)) continue;
         steps.push(item);
         sections.set(item.id, section.title ?? null);
@@ -363,12 +367,12 @@ function crochetOp(op: Node): string | null {
  */
 export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): string | null {
   try {
-    if (clause.type === 'unknown') return typeof clause.text === 'string' ? clause.text : null;
+    if (clause.type === 'unknown' || clause.type === 'work') return typeof clause.text === 'string' ? clause.text : null;
     const written = originalOf(index, clause);
     const profile = index.received ? (index.doc as unknown as { grammar?: { profile?: string } }).grammar?.profile : index.doc.review?.profile;
     // A group's destination is written on its parent. Show it on the working
     // stitch too, so stepping into a repeat does not lose that context.
-    if (['community-en/4', 'community-en/5', 'community-en/6'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
+    if (['community-en/4', 'community-en/5', 'community-en/6', 'community-en/7'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
     if (written) return written;
     if (clause.type === 'repeat') {
       const body = (Array.isArray(clause.body) ? clause.body : []).map((item: Node) => clauseText(index, item, unit));
@@ -386,7 +390,7 @@ export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): stri
   }
 }
 
-export interface Piece { text: string | null; unknown?: boolean }
+export interface Piece { text: string | null; unknown?: boolean; asWritten?: boolean }
 
 /**
  * A row worked out for one size: its clauses with each repeat written out as many times as it is worked. At most `limit`
@@ -415,7 +419,7 @@ export function expand(index: NativeIndex, row: Node, size: number, limit = MOST
       if ((work += 1) > budget) { stopped = 'work'; return; }
       if (clause.type === 'repeat' && !making([clause])) continue;
       if (pieces.length >= limit) { stopped = 'pieces'; return; }
-      if (clause.type !== 'repeat') { pieces.push({ text: clauseText(index, clause, unit), unknown: clause.type === 'unknown' }); continue; }
+      if (clause.type !== 'repeat') { pieces.push({ text: clauseText(index, clause, unit), unknown: clause.type === 'unknown' || clause.type === 'work', ...(clause.type === 'work' ? { asWritten: true } : {}) }); continue; }
       const { turns, known } = turnsOf(clause, size);
       if (!known) { pieces.push({ text: clauseText(index, clause, unit), unknown: true }); continue; }
       const body = clause.body ?? [];

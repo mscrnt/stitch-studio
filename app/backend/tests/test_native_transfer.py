@@ -39,6 +39,20 @@ def approved(name="corrected", other_files=True):
 
 class TransferDocument(unittest.TestCase):
 
+    def test_as_written_work_stays_explicit_in_copies_without_private_notes(self):
+        import reading_examples
+        approved_work=reading_examples.as_written()
+        passed=transfer.from_approved(approved_work,{})
+        transfer.validate(passed)
+        self.assertEqual(passed['grammar']['profile'],'community-en/7')
+        self.assertEqual((approved_work['version'],passed['version'],passed['grammar']['version']),(2,2,2))
+        wrong=copy.deepcopy(passed);wrong['version']=1
+        with self.assertRaises(document.Invalid):transfer.validate(wrong)
+        self.assertEqual(passed['sections'],approved_work['sections'])
+        self.assertIn('work_as_written',[d['code'] for d in passed['diagnostics']])
+        self.assertNotIn('no count calculation',transfer.encode(passed).decode())
+        self.assertEqual(transfer.encode(passed),transfer.encode(transfer.from_transfer(passed,{})))
+
     def test_parser_profile_survives_transfer_and_classic_transfer_bytes_stay_the_same(self):
         source = nf.manifest_of(nf.COMMUNITY)
         info = nf.info_of(source)
@@ -235,7 +249,7 @@ class TransferScenarios(StorageCase):
         with closing(sqlite3.connect(self.db)) as conn:
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
         later = ("chart_", "pattern_revision_chart", 'share_charts', 'submission_round_charts', 'community_version_charts',
-                 'received_charts', 'submission_charts', 'community_charts', 'native_import_', 'ai_import_', 'image_readings')   # later additive sidecars
+                 'received_charts', 'submission_charts', 'community_charts', 'native_import_', 'ai_import_', 'image_readings', 'native_formats')   # later additive sidecars
         schema_before, kept = {row[1]: row[3] for row in before[0]}, {name: sql for name, sql in schema_after.items()
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))
@@ -248,6 +262,7 @@ class TransferScenarios(StorageCase):
             self.assertEqual([{key: row[key] for key in old_columns} for row in after[table]], before[1][table], table)
         for table in ADDED:
             self.assertEqual(after[table], [], table)   # nothing was passed on before; nothing is now without being chosen
+        self.assertEqual(after['native_formats'],[])  # the real older approved bytes stay format 1
         self.assertTrue(before[1]["pattern_revision_native"] and before[1]["shares"] and before[1]["community_versions"])
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual(json.loads(after["schema_migrations"][19]["report_json"]),
