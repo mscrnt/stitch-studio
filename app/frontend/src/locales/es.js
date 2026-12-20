@@ -11,6 +11,9 @@ export const language = {
 const es = {
     nativeType_reference: "Nota de referencia",
     nativeKeepReference: "Guardar como nota de referencia",
+    nativeKeepHeading: "Usar como título de sección",
+    nativeKeptAsHeading: "Marcado como título de sección",
+    nativeHeadingHelp: "¿Empieza aquí una parte nueva? Sus filas pueden empezar de nuevo en 1. Mantén las instrucciones como pasos.",
     nativeKeptAsReference: "Guardado como nota de referencia",
     nativeReferenceHelp: "Para tallas, materiales o contexto. Conserva las instrucciones como pasos. Mantendremos el texto de esta nota tal como está escrito.",
     nativeCode_reference_not_interpreted: "Guardado como nota de referencia. No se usa para calcular los puntos.",

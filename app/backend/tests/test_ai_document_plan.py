@@ -11,7 +11,7 @@ import native_fixtures as nf
 class DocumentPlan(unittest.TestCase):
     def payload(self, texts, version=2):
         regions=[{'id':f'p1r{i}','page':1,'text':text} for i,text in enumerate(texts,1)]
-        profile='community-en/8' if version==4 else 'community-en/7' if version==3 else 'community-en/6'
+        profile='community-en/9' if version==5 else 'community-en/8' if version==4 else 'community-en/7' if version==3 else 'community-en/6'
         units=proposals.units(regions,craft='crochet',profile=profile)
         return native_tools.prepare({'system':'unused','input':{'parser_profile':profile,
             'settings':{'craft':'crochet','language':'en','terminology':'us'},'units':units}},version=version)
@@ -41,6 +41,33 @@ class DocumentPlan(unittest.TestCase):
         converted=document.derive(source,nf.info_of(source),review);document.validate(converted,source,nf.info_of(source))
         self.assertTrue(converted['summary']['approvable'])
         self.assertEqual([n['field'] for s in converted['sections'] for n in s['items'] if n['type']=='meta'],['materials','gauge','terminology'])
+
+    def test_section_suggestions_are_exact_reviewed_labels_not_commands_or_count_overrides(self):
+        from app.ai_import import section_plan
+        payload=self.payload(['SHOULDER STRIP\nWork until the edge fits.','Round 1: 4 sc in ring.'],version=5)
+        self.assertEqual([u['text'] for u in payload['input']['units']],['SHOULDER STRIP','Work until the edge fits.','Round 1: 4 sc in ring.'])
+        raw=self.reply(payload,[(0,'heading',None),(1,'as_written',None),(2,'heading',None)],version=5)
+        made=native_tools.proposal(raw,payload)
+        self.assertEqual(made['version'],4)
+        self.assertEqual([e['action'] for e in made['entries']],['keep_heading','keep_work','keep'])
+        self.assertEqual(proposals.for_payload(made,payload),made)
+        base=copy.deepcopy(payload);base.pop('tool_schema');base['input'].pop('library')
+        request=section_plan.prepare_json(base)
+        self.assertEqual(proposals.for_payload(made,request),made)
+        variants=proposals.schema_for_payload(request)['properties']['entries']['items']['anyOf']
+        self.assertIn('keep_heading',variants[0]['properties']['action']['enum'])
+        self.assertNotIn('keep_heading',variants[1]['properties']['action']['enum'])
+        forged=copy.deepcopy(made);forged['entries'][1]['action']='keep_heading'
+        with self.assertRaises(ValueError):proposals.for_payload(forged,request)
+        forged=copy.deepcopy(made);forged['entries'][0]['text']='AN INVENTED PART'
+        with self.assertRaises(ValueError):proposals.for_payload(forged,request)
+        retained=copy.deepcopy(payload);retained['input']['library']['placement_options'][payload['input']['units'][0]['target']]['heading']=False
+        native_tools.tool(retained)
+        self.assertEqual(native_tools.proposal(raw,retained)['entries'][0]['action'],'keep')
+        retained=copy.deepcopy(request);retained['input']['heading_options'][payload['input']['units'][0]['target']]=False
+        section_plan.check_json(retained)
+        with self.assertRaises(ValueError):proposals.for_payload(made,retained)
+        with self.assertRaises(ValueError):proposals.validate(made,payload['input']['units'],allow_reference=True)
 
     def test_reference_suggestions_stay_verbatim_separate_from_work_and_bound_in_tools_and_json(self):
         from app.ai_import import reference_plan

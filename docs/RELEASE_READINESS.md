@@ -43,6 +43,13 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Native profile 9 adds explicitly reviewed section labels separated from wrapped
+prose. Optional plan/library 5 and JSON proposal 4 offer the same exact-source
+choice. A genuine new part may restart row numbering; instructions and known
+count errors remain checked. An isolated owner-PDF check confirms the merged
+cuff heading was the cause of one false overlap. This remains local import
+development, not whole-pattern or final release acceptance.
+
 Native profile 8 adds explicitly reviewed reference notes beside work, with
 source comparison, preserved wording and separate working navigation. Optional
 AI proposals offer the same placement. Reference-only drafts cannot be approved,

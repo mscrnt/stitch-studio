@@ -185,6 +185,22 @@ def reference_notes() -> dict:
     return built
 
 
+def section_headings() -> dict:
+    text='Cast on 4 sts.\nRow 1: k4 (4 sts).\nRepeated source notice.\nSHOULDER STRIP\nRow 1: p4 (4 sts).\nFooter kept only in the source.\n'
+    source=nf.manifest_of(text);info=nf.info_of(source)
+    review=document.empty_review('knitting','en','unknown',profile='community-en/9')
+    draft=document.derive(source,info,review)
+    item=next(i for s in draft['sections'] for i in s['items'] if i.get('heading_candidate'))
+    review['classifications'].append({'id':'phase','target':item['id'],'target_sha256':document._sha(item['text']),
+        'as':'heading','reason':None,'note':'The source begins a separate part here.'})
+    for item in (i for s in draft['sections'] for i in s['items'] if i['type']=='prose' and not i.get('heading_candidate')):
+        review['classifications'].append({'id':f'left-out-{len(review["classifications"])}','target':item['id'],'target_sha256':document._sha(item['text']),
+            'as':'excluded','reason':'page_furniture','note':'This notice belongs only in the original source.'})
+    built=document.derive(source,info,review);document.validate(built,source,info)
+    assert built['summary']['approvable'],built['diagnostics']
+    return built
+
+
 def as_written() -> dict:
     text = ('# Invented Alder Vest\nSizes: S (M)\nCast on 8 (10) sts.\n'
             'Row 1: k8 (10) (8 (10) sts).\n'
@@ -211,6 +227,7 @@ def write() -> None:
     (EXAMPLES/'loop-work.stitch-native.json').write_text(json.dumps(loop_work(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'as-written.stitch-native.json').write_text(json.dumps(as_written(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     (EXAMPLES/'reference-notes.stitch-native.json').write_text(json.dumps(reference_notes(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+    (EXAMPLES/'section-headings.stitch-native.json').write_text(json.dumps(section_headings(),indent=1,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == "__main__":

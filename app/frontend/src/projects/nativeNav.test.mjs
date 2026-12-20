@@ -31,7 +31,7 @@ test('as-written work is a navigable sized step, with exact wording and no inven
   assert.equal(expand(index,last,1).pieces.at(-1).unknown,true);
   assert.equal(index.doc.version,2);
   assert.throws(()=>indexOf(SHA,{...read('as-written'),version:1}),{code:'unsupported'});
-  const future=structuredClone(read('as-written'));future.review.profile='community-en/9';
+  const future=structuredClone(read('as-written'));future.review.profile='community-en/10';
   assert.throws(()=>indexOf(SHA,future),{code:'unsupported'});
   const unknown=structuredClone(read('knit'));unknown.sections[0].items.push({id:'new',type:'future-work'});
   assert.throws(()=>indexOf(SHA,unknown),{code:'unsupported'});
@@ -51,6 +51,21 @@ test('reference notes keep their source wording outside work navigation and book
   assert.equal(countsOf(row(index,2),0).computed,4);
   const old=structuredClone(raw);old.review.profile='community-en/7';
   assert.throws(()=>indexOf(SHA,old),{code:'unsupported'});
+});
+
+test('reviewed source headings separate parts without becoming extra working steps', () => {
+  const doc=read('section-headings'),index=indexOf(SHA,doc),steps=rows(index);
+  assert.deepEqual(steps.map(n=>n.from),[1,1]);
+  assert.equal(index.steps.length,3);
+  assert.equal(index.sections.get(steps[1].id),'SHOULDER STRIP');
+  assert.equal(move(index,at(index,steps[0]),1).node,steps[1].id);
+  assert.equal(check(index,at(index,doc.sections.at(-1)),'bookmark'),null);
+  assert.equal(countsOf(steps[1],0).computed,4);
+  const excluded=doc.sections.flatMap(s=>s.items).filter(n=>n.status==='excluded');
+  assert.equal(excluded.length,2);
+  for(const notice of excluded)assert.equal(check(index,at(index,notice),'bookmark'),null);
+  const copy=structuredClone(doc);copy.schema='stitch-native-transfer';copy.grammar={profile:'community-en/9'};copy.decisions=copy.review;delete copy.review;
+  assert.equal(indexOf(SHA,copy).sections.get(steps[1].id),'SHOULDER STRIP');
 });
 
 test('corrected loop instructions say their placement, including sizes and received copies', () => {

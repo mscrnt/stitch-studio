@@ -96,7 +96,7 @@ def run(document: dict, applied: set[str]) -> list[dict]:
                     out.add("sizes_conflict", node=item["id"])
                 labels = labels if labels is not None else item["labels"]
 
-    if review.get('profile') == 'community-en/8' and not any(
+    if review.get('profile') in ('community-en/8','community-en/9') and not any(
             item['type'] in ('setup', 'row', 'ref', 'work') or (item['type'] == 'prose' and item['status'] == 'reviewed' and item['class'] in ('finishing','assembly'))
             for section in document['sections'] for item in section['items']):
         out.add('instructions_missing')

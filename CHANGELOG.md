@@ -1,5 +1,10 @@
 # Changelog
 
+Native review can now separate a printed section heading from the paragraph
+below it. Check the label, add a note, and mark it as a new section; its rows can
+then begin at 1 again. AI help can propose this choice, but instructions and
+stitch-count errors stay in the work for review.
+
 Native review can now keep sizing, supplies and background as reference notes
 beside the working steps, with the original wording and source comparison.
 Optional AI help can suggest these notes. An information-only draft still needs

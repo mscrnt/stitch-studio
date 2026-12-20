@@ -47,6 +47,20 @@ The experimental draft has one unresolved passage and unchanged source wording.
 It is unapproved; Tunisian loop arithmetic and physical making remain unchecked.
 The raw reply is retained privately for offline validation, with no extra call.
 
+Profile `community-en/9` separates short capitalized section candidates from
+wrapped prose and requires an explicit source-bound heading choice. The cardigan
+has a cuff label merged with its following paragraph. An isolated check on a
+fresh, unapproved draft confirms that reviewing this label as a new part removes
+the false row-overlap warning, retains the following instructions, and leaves
+the source unchanged. This used no model call and does not establish complete
+cardigan conversion; diagrams and unread instructions still need work. Its
+fresh-review diagnostic totals are not comparable with the earlier edited drafts.
+A separate two-passage local Qwen4 check of plan/library 5 (thinking off,
+19.6 s, 6,095 input / 281 output tokens) proposed the exact section label and
+the following paragraph as work. Host validation kept the source identical and
+the false overlap disappeared. This is evidence for that source-role choice,
+not for the complete pattern, diagram interpretation or physical making.
+
 Profile `community-en/7` now represents explicitly chosen, source-bound work
 whose stitch arithmetic is unsupported: measurement conditions, shaping and
 technique wording can be navigable native steps, including unknown clauses in

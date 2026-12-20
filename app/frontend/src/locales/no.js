@@ -11,6 +11,9 @@ export const language = {
 const no = {
     nativeType_reference: "Oppskriftsmerknad",
     nativeKeepReference: "Behold som oppskriftsmerknad",
+    nativeKeepHeading: "Bruk som overskrift for en del",
+    nativeKeptAsHeading: "Merket som overskrift for en del",
+    nativeHeadingHelp: "Starter en ny del her? Radene kan begynne på 1 igjen. Behold arbeidsinstruksjoner som trinn.",
     nativeKeptAsReference: "Beholdt som oppskriftsmerknad",
     nativeReferenceHelp: "For størrelser, materialer eller bakgrunn. Behold arbeidsinstruksjoner som trinn. Vi beholder merknaden akkurat som den er skrevet.",
     nativeCode_reference_not_interpreted: "Beholdt som oppskriftsmerknad. Den brukes ikke i maskeberegninger.",

@@ -51,7 +51,7 @@ export const preview=(recipe:string,extraction_id:string,connection_id:string,ch
 export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
 export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);
 
-export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep'|'keep_prose'|'keep_work'|'keep_reference';text:string;original:string;page:number;explanation:string;uncertainty:string|null;context?:string;placement?:'details'|'manual'|'reference'}
+export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep'|'keep_prose'|'keep_work'|'keep_reference'|'keep_heading';text:string;original:string;page:number;explanation:string;uncertainty:string|null;context?:string;placement?:'details'|'manual'|'reference'|'heading'}
 export interface AttemptResult {attempt:Attempt;result:{draft:import('../library/native.ts').Draft;recipe:{id:string;title:string};source_units:number;passages:Passages;entries:Suggestion[]}|null}
 export const attemptResult=(id:string)=>request<AttemptResult>('GET',`/import-ai/attempts/${encodeURIComponent(id)}`);
 export const cancelAttempt=(id:string)=>request<Attempt>('POST',`/import-ai/attempts/${encodeURIComponent(id)}/cancel`);

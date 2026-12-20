@@ -19,6 +19,14 @@ as work. Reference notes do not move your working place or enter stitch
 calculations. A page with only pattern information still needs the actual
 instructions before it can be approved.
 
+Some PDFs put a section label on the same text block as the paragraph below.
+New imports separate short capitalized labels for review. If one begins a new
+part, **Use as a section heading** keeps its exact words as the section title.
+Add a note after checking the source: a new part can restart row numbering.
+The paragraph below stays in the work; a label is never accepted silently.
+AI help can suggest this choice too. Keep commands and diagram labels in their
+proper roles rather than using a heading to remove a warning.
+
 New native imports can read round-ending slip-stitch joins, including the top of
 a specified beginning chain. Their count effect stays unknown. AI suggestions
 can clarify unfamiliar wording into these supported forms for you to check.
@@ -93,10 +101,10 @@ Your source comparison and ordinary approval are still required.
 AI receives this choice only for unread instruction-like passages or unread
 clauses. Titles, credits and measurement-table cells are not offered as work.
 Known stitch arithmetic is still checked; a model cannot hide its errors by
-reclassifying the parsed row. New drafts use source-bound JSON proposal version 3
-or tool plan/library version 4, including the separate reference-note choice.
-Profile-7 drafts retain proposal 2 and plan/library 3. Earlier requests and drafts
-keep their previous contracts.
+reclassifying the parsed row. New drafts use source-bound JSON proposal version 4
+or tool plan/library version 5, including reference notes and section labels.
+Profile-8 drafts retain proposal 3 and plan/library 4; profile-7 drafts retain
+proposal 2 and plan/library 3. Earlier requests and drafts keep their contracts.
 
 In the new tool format, a well-formed suggestion with an unverifiable source
 reference leaves that passage unchanged and explains that it needs review.

@@ -327,6 +327,20 @@ is advisory. New-profile documents containing only facts, references or generic
 prose have blocking `instructions_missing`; keeping catalog information does
 not turn it into instructions. Profiles 1–7 and their canonical bytes are unchanged.
 
+Profile `community-en/9` also uses native/2 and transfer/2. It separates short
+uppercase source labels from wrapped prose, without accepting them as headings.
+They are prose items with optional `heading_candidate: true` (profile 9 only).
+The source text and offsets are unchanged. A classification `as: "heading"`,
+`reason: null`, with a private note and exact target hash, can make an eligible
+label a section title. It is retained in the review/transfer decisions; the
+section uses the ordinary section shape. The following paragraph keeps its own
+statement and review. Commands, known instructions, raw sizes and instruction
+fragments cannot become headings. A confirmed section permits row numbering
+to restart at 1; it never changes counts or ignores known arithmetic errors.
+There is no automatic upgrade of an earlier draft or approved document.
+Profile-9 reading also keeps explicitly excluded prose out of working navigation
+and bookmarks. The original words and exclusion decisions remain in the document.
+
 The first community profile adds ordinal row/round labels and repeat references,
 known paired US/UK crochet names and conservative size-header recognition. It does
 not infer an ambiguous measurement table or understand every construction phrase.

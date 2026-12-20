@@ -2074,3 +2074,35 @@ numbers. This is a conservative bound, not proof of faithful interpretation.
 Declared conservative capability subsets stay fixed for retained requests.
 Applying suggestions preserves earlier human choices and still requires native
 review and explicit approval. No model chooses or approves a user's pattern.
+
+## ADR-054 — Explicit section boundaries in wrapped source prose
+
+Profile `community-en/9` retains profile 8's stitch and reference semantics. Its
+statement splitter isolates short uppercase label candidates outside bracketed
+groups. A candidate must be a single English label of 3–80 characters and at
+most eight words, with letters/spaces/hyphens/ampersands, a word of at least
+three letters, no recognized instruction and no operative wording cue. Known
+headings retain their previous interpretation. Candidates remain unresolved
+prose until reviewed; capitalization never silently establishes a section.
+
+An eligible prose item may carry `heading_candidate: true`. A source-bound
+classification `as: heading`, with exact target hash and a required private
+note, creates an ordinary section from that label. Its following paragraph is
+still read and reviewed separately. Invalid or stale choices remain unresolved.
+The review screen explains that numbering may restart at 1 in a new part.
+Existing counts, known work and arithmetic failures are never relabelled away.
+
+New automatic imports and manually created drafts use profile 9. Retained drafts
+keep their original profile. Native/2 and transfer/2 retain the exact choice,
+source and section while dropping private notes as usual. Older readers refuse
+the unknown profile. No database or IndexedDB upgrade is required.
+
+Optional tool plan/library 5 and JSON proposal 4 add the exact-source heading
+choice; prior plan 4/proposal 3 contracts remain unchanged. The current builders
+reuse their unchanged instruction/reference builders, retain conservative
+capability subsets and earlier review choices, and still require native review
+and explicit approval. This is a source-role choice, not automatic phase or
+diagram interpretation. It does not establish general import correctness.
+Profile-9 readers omit explicitly excluded prose from working steps and places;
+the original source and exclusion still travel in the approved document.
+Earlier profiles keep their existing places and interpretation.

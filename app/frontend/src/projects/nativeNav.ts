@@ -51,15 +51,15 @@ export function indexOf(sha256: string, doc: NativeDocument): NativeIndex {
   if (!raw || !READABLE.has(raw.schema) || !SHA.test(sha256)) throw new NativeError('unsupported');
   const received = raw.schema === 'stitch-native-transfer';
   const profile = (received ? raw.grammar : raw.review)?.profile;
-  if (raw.version !== (['community-en/7', 'community-en/8'].includes(profile) ? 2 : 1)
-      || (profile !== undefined && !/^community-en\/[1-8]$/.test(profile))) throw new NativeError('unsupported');
+  if (raw.version !== (['community-en/7', 'community-en/8', 'community-en/9'].includes(profile) ? 2 : 1)
+      || (profile !== undefined && !/^community-en\/[1-9]$/.test(profile))) throw new NativeError('unsupported');
   try {
     const steps: Node[] = [];
     const sections = new Map<string, string | null>();
     for (const section of raw.sections) {
       for (const item of section.items) {
-        if (!STEPS.has(item.type) && !['sizes', 'meta'].includes(item.type) && !(profile === 'community-en/8' && item.type === 'reference')) throw new NativeError('unsupported');
-        if (!STEPS.has(item.type)) continue;
+        if (!STEPS.has(item.type) && !['sizes', 'meta'].includes(item.type) && !(['community-en/8','community-en/9'].includes(profile) && item.type === 'reference')) throw new NativeError('unsupported');
+        if (!STEPS.has(item.type) || (profile==='community-en/9' && item.status==='excluded')) continue;
         steps.push(item);
         sections.set(item.id, section.title ?? null);
       }
@@ -372,7 +372,7 @@ export function clauseText(index: NativeIndex, clause: Node, unit = 'row'): stri
     const profile = index.received ? (index.doc as unknown as { grammar?: { profile?: string } }).grammar?.profile : index.doc.review?.profile;
     // A group's destination is written on its parent. Show it on the working
     // stitch too, so stepping into a repeat does not lose that context.
-    if (['community-en/4', 'community-en/5', 'community-en/6', 'community-en/7', 'community-en/8'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
+    if (['community-en/4', 'community-en/5', 'community-en/6', 'community-en/7', 'community-en/8', 'community-en/9'].includes(profile ?? '') && clause.type === 'op' && clause.target?.kind === 'space') return crochetOp(clause);
     if (written) return written;
     if (clause.type === 'repeat') {
       const body = (Array.isArray(clause.body) ? clause.body : []).map((item: Node) => clauseText(index, item, unit));

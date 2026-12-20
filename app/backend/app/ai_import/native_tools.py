@@ -99,6 +99,9 @@ def reference(payload):
 
 
 def prepare(payload, version=1):
+    if version == 5:
+        from app.ai_import import section_plan
+        return section_plan.prepare(payload)
     if version == 4:
         from app.ai_import import reference_plan
         return reference_plan.prepare(payload)
@@ -115,6 +118,9 @@ def prepare(payload, version=1):
 
 
 def tool(payload):
+    if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/5':
+        from app.ai_import import section_plan
+        return section_plan.tool(payload)
     if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/4':
         from app.ai_import import reference_plan
         return reference_plan.tool(payload)
@@ -233,6 +239,9 @@ def _arguments(raw):
 
 
 def proposal(raw, payload):
+    if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/5':
+        from app.ai_import import section_plan
+        return section_plan.proposal(raw, payload)
     if payload['input'].get('library', {}).get('schema') == 'stitch-import-library/4':
         from app.ai_import import reference_plan
         return reference_plan.proposal(raw, payload)

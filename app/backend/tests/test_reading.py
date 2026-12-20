@@ -92,6 +92,17 @@ class Places(unittest.TestCase):
         self.assertEqual([n['type'] for n in doc.steps],['setup','row','row'])
         note=next(i for s in references['sections'] for i in s['items'] if i['type']=='reference')
         self.refused(doc,place(doc,note['id']),kind='bookmark')
+        headings=reading_examples.section_headings()
+        self.assertEqual(json.loads((EXAMPLES/'section-headings.stitch-native.json').read_text(encoding='utf-8')),headings)
+        doc=example('section-headings');rows=steps(doc,'row')
+        self.assertEqual([n['from'] for n in rows],[1,1])
+        self.assertEqual(rows[1]['computed'],[4])
+        self.assertTrue(places.check(doc,place(doc,rows[1]['id']),'bookmark'))
+        self.refused(doc,place(doc,headings['sections'][-1]['id']),kind='bookmark')
+        excluded=[i for s in headings['sections'] for i in s['items'] if i.get('status')=='excluded']
+        self.assertEqual(len(excluded),2)
+        self.assertEqual(len(doc.steps),3)
+        for item in excluded:self.refused(doc,place(doc,item['id']),kind='bookmark')
 
     def refused(self, doc, value, code="anchor_unknown", kind="position"):
         with self.assertRaises(places.Invalid) as raised:

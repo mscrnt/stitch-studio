@@ -11,6 +11,9 @@ export const language = {
 const hu = {
     nativeType_reference: "Tájékoztató megjegyzés",
     nativeKeepReference: "Megtartás tájékoztató megjegyzésként",
+    nativeKeepHeading: "Legyen szakaszcím",
+    nativeKeptAsHeading: "Szakaszcímként megjelölve",
+    nativeHeadingHelp: "Itt új rész kezdődik? A sorai újra 1-től indulhatnak. A munkautasítások maradjanak lépések.",
     nativeKeptAsReference: "Tájékoztató megjegyzésként megtartva",
     nativeReferenceHelp: "Méretekhez, alapanyagokhoz vagy háttérinformációkhoz. A munkautasítások maradjanak lépések. A megjegyzést szó szerint megőrizzük.",
     nativeCode_reference_not_interpreted: "Tájékoztató megjegyzésként megtartva. Nem használjuk a szemszám kiszámításához.",

@@ -11,6 +11,9 @@ export const language = {
 const fr = {
     nativeType_reference: "Note du modèle",
     nativeKeepReference: "Garder comme note de référence",
+    nativeKeepHeading: "Utiliser comme titre de section",
+    nativeKeptAsHeading: "Marqué comme titre de section",
+    nativeHeadingHelp: "Une nouvelle partie commence-t-elle ici ? Ses rangs peuvent repartir de 1. Gardez les instructions dans les étapes.",
     nativeKeptAsReference: "Gardé comme note de référence",
     nativeReferenceHelp: "Pour les tailles, fournitures ou explications. Gardez les consignes de réalisation comme étapes. Le texte de cette note restera inchangé.",
     nativeCode_reference_not_interpreted: "Gardé comme note de référence. Elle ne sert pas au calcul des mailles.",

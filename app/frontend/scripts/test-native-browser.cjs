@@ -428,9 +428,56 @@ async function before(browser) {
     await measured(notePage,'reference notes at 320 pixels');await shot(notePage,'reference-notes-320');
     await notePage.context().close();
   });
+  await sectionHeading(browser);
 }
 
 // ── After the container was recreated, and again after a restore ───────────
+
+async function sectionHeading(browser) {
+  await step('a reviewed source heading starts a separate part and keeps work and counters intact',async()=>{
+    const page=await open(browser,ana);
+    const text='# Invented shoulder swatch\nCast on 4 sts.\nRow 1: k4 (4 sts).\nSHOULDER STRIP\nRow 1: p4 (4 sts).\n';
+    const staged=await api(page,'POST','/api/import/text',{text,title:'Shoulder swatch',format:'plain'});
+    const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Shoulder swatch'})).recipe_id;
+    const revision=(await api(page,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
+    const extraction=await api(page,'POST',`/api/recipes/${recipe}/extractions`,{operation_id:id(),revision_id:revision.id,asset_id:revision.files.find(f=>f.kind==='text').asset_id});
+    await poll(async()=>(await api(page,'GET',`/api/extractions/${extraction.id}`)).status==='complete','section extraction',60);
+    const draft=await api(page,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/9'});
+    await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).status==='open','section draft',60);
+    await pattern(page,facts.users.ana,recipe);await drafts(page);
+    await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();
+    const box=dialog(page);
+    await box.locator('.native-problems li[data-code=row_overlap]').waitFor();
+    await box.locator('.native-problems li[data-code=unresolved_text] button').click();
+    assert.equal(await box.getByRole('button',{name:'Use as a section heading',exact:true}).isDisabled(),true,'the source decision needs a note');
+    await box.getByText('Does this start a new part?',{exact:false}).waitFor();
+    await box.getByLabel('Note',{exact:true}).fill('The source starts a separate shoulder strip here.');
+    await box.getByRole('button',{name:'Use as a section heading',exact:true}).click();
+    await box.locator('.native-decisions li',{hasText:'Marked as a section heading'}).waitFor();
+    await submit(page).click();
+    await poll(async()=>box.getByRole('button',{name:'Approve…',exact:true}).isEnabled(),'reviewed section can be approved');
+    assert.equal(await box.locator('.native-problems li[data-code=row_overlap]').count(),0);
+    await box.getByRole('button',{name:'Approve…',exact:true}).click();await submit(page).click();
+    const approved=await poll(async()=>{const d=await api(page,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'section approval',60);
+    const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Shoulder swatch work',creation_key:id()});
+    const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body(),doc=JSON.parse(bytes);
+    const part=doc.sections.find(s=>s.title==='SHOULDER STRIP');assert.equal(part.items[0].from,1);assert.deepEqual(part.items[0].computed,[4]);
+    facts.headings={project:project.id,sha:sha(bytes)};
+    const before=await api(page,'GET',`/api/projects/${project.id}`);
+    await page.reload();await page.locator('.app-shell').waitFor();
+    await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.locator('.project-card',{hasText:'Shoulder swatch work'}).click();
+    const toggle=page.locator('[data-native-toggle]');await poll(async()=>toggle.isEnabled(),'section reader can open');
+    if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
+    await page.locator('[data-native-reader] [data-native-go="1"]').click();
+    await page.locator('[data-native-reader] [data-native-go="1"]').click();
+    await page.locator('.native-step-section',{hasText:'SHOULDER STRIP'}).waitFor();
+    assert.equal(await page.locator('[data-native-reader]').getAttribute('data-native-node'),part.items[0].id,'the heading is not an extra work step');
+    assert.deepEqual((await api(page,'GET',`/api/projects/${project.id}`)).counters,before.counters);
+    await page.setViewportSize(SIZES.narrow);await measured(page,'section reading at 320 pixels');await shot(page,'section-heading-320');
+    await page.context().close();
+  });
+}
 
 async function same(page) {
   await step('the draft and the approved version are as they were, and nothing runs by itself', async () => {
@@ -443,6 +490,8 @@ async function same(page) {
     assert.deepEqual(database("SELECT COUNT(*) FROM native_drafts WHERE status IN ('queued','running')")[0], [0]);
     const reference=await send(page,'GET',`/api/projects/${facts.reference.project}/native`);
     assert.equal(sha(await reference.body()),facts.reference.sha,'reference bytes survive recreation and restore');
+    const headings=await send(page,'GET',`/api/projects/${facts.headings.project}/native`);
+    assert.equal(sha(await headings.body()),facts.headings.sha,'reviewed sections survive recreation and restore');
   });
 }
 

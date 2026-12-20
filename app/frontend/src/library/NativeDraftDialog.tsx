@@ -78,7 +78,7 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
     }
   };
   const start = (settings: { craft: Craft; terminology: Terms }, key = `create:${settings.craft}:${settings.terminology}`) =>
-    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/8', ...settings }));
+    act(key, () => startDraft(recipe.id, { operation_id: opFor(key), extraction_id: extraction.id, language: 'en', profile: 'community-en/9', ...settings }));
   const loadMore = () => more && act('more', async () => {
     const listed = await listDrafts(recipe.id, more);
     setItems(current => [...(current ?? []), ...listed.items]);
@@ -379,7 +379,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
               {isOpen && <div><button type="button" className="project-button" onClick={() => setReview(withoutEntry(review, 'corrections', entry.id))}>{t('nativeRemove')}</button></div>}
             </li>)}
             {review.classifications.map(entry => <li key={entry.id}>
-              <strong>{entry.as === 'reference' ? t('nativeKeptAsReference') : entry.as === 'work' ? t('nativeKeptAsWork') : entry.as === 'prose' ? t('nativeKeptAsProse') : fill(t('nativeLeftOut'), { reason: t(`nativeReason_${entry.reason}`) })}</strong>
+              <strong>{entry.as === 'heading' ? t('nativeKeptAsHeading') : entry.as === 'reference' ? t('nativeKeptAsReference') : entry.as === 'work' ? t('nativeKeptAsWork') : entry.as === 'prose' ? t('nativeKeptAsProse') : fill(t('nativeLeftOut'), { reason: t(`nativeReason_${entry.reason}`) })}</strong>
               <span>{entry.note}</span>
               {isOpen && <div><button type="button" className="project-button" onClick={() => setReview(withoutEntry(review, 'classifications', entry.id))}>{t('nativeRemove')}</button></div>}
             </li>)}
@@ -520,7 +520,7 @@ function Decide({ doc, review, selected, t, onChange }: {
     onChange(withEntry(review, { kind: 'corrections', entry: { id: existing?.id ?? fresh(review), target: statement.target,
       target_sha256: await sha256(statement.text), text: text.trim(), reason: reason.trim() } }));
   };
-  const classify = async (as: 'prose' | 'excluded' | 'work' | 'reference') => {
+  const classify = async (as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading') => {
     if (!passage) return;
     onChange(withEntry(review, { kind: 'classifications', entry: { id: fresh(review), target: passage.id, target_sha256: await sha256(passage.text ?? ''),
       as, reason: as === 'excluded' ? leaveOut as typeof EXCLUSION_REASONS[number] : null, note: note.trim() } }));
@@ -555,13 +555,17 @@ function Decide({ doc, review, selected, t, onChange }: {
             <input value={note} maxLength={500} onChange={event => setNote(event.target.value)} />
           </label>
           <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('prose')}>{t('nativeKeepProse')}</button>
-          {(review.profile === 'community-en/7' || review.profile === 'community-en/8') && <>
+          {(review.profile === 'community-en/7' || review.profile === 'community-en/8' || review.profile === 'community-en/9') && <>
             <p className="project-note">{t('nativeWorkHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('work')}>{t('nativeKeepWork')}</button>
           </>}
-          {review.profile === 'community-en/8' && (passage.type === 'prose' || passage.type === 'reference') && <>
+          {(review.profile === 'community-en/8' || review.profile === 'community-en/9') && (passage.type === 'prose' || passage.type === 'reference') && <>
             <p className="project-note">{t('nativeReferenceHelp')}</p>
             <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('reference')} data-native-keep-reference>{t('nativeKeepReference')}</button>
+          </>}
+          {review.profile === 'community-en/9' && passage.heading_candidate === true && <>
+            <p className="project-note">{t('nativeHeadingHelp')}</p>
+            <button type="button" className="project-button" disabled={!note.trim()} onClick={() => void classify('heading')} data-native-keep-heading>{t('nativeKeepHeading')}</button>
           </>}
           <label className="project-field">
             <span>{t('nativeLeaveOutWhy')}</span>

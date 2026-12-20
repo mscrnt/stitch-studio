@@ -567,6 +567,45 @@ class Grammar(unittest.TestCase):
 
 
 class Review(unittest.TestCase):
+    def test_reviewed_section_headings_split_wrapped_prose_without_hiding_work_or_real_count_errors(self):
+        from app.native import sections,transfer
+        text='Cast on 4 sts.\nRow 1: k4 (4 sts).\nSHOULDER STRIP\nWork until the piece measures 20 cm.\nRow 1: p4 (4 sts).'
+        review=document.empty_review('knitting','en','unknown',profile=sections.PROFILE)
+        before,source,info=derived(text,review=review)
+        heading=next(n for n in items(before,'prose') if n['text']=='SHOULDER STRIP')
+        work=next(n for n in items(before,'prose') if n['text'].startswith('Work until'))
+        self.assertIn('row_overlap',codes(before))
+        for ident,item,choice in (('phase',heading,'heading'),('work',work,'work')):
+            review['classifications'].append({'id':ident,'target':item['id'],'target_sha256':hashlib.sha256(item['text'].encode()).hexdigest(),
+                'as':choice,'reason':None,'note':'Checked against the source: a new part begins here.'})
+        after=document.derive(source,info,review);document.validate(after,source,info)
+        self.assertTrue(after['summary']['approvable'],after['diagnostics'])
+        self.assertEqual(after['source'],before['source'])
+        part=next(s for s in after['sections'] if s['title']=='SHOULDER STRIP')
+        self.assertEqual([n['type'] for n in part['items']],['work','row'])
+        self.assertEqual(part['items'][0]['text'],work['text'])
+        self.assertEqual(items(after,'row')[0]['computed'],[4])
+        self.assertEqual(sum(a['end']-a['start'] for a in after['accounting']),after['summary']['characters']['total'])
+        received=transfer.from_approved(after,{});transfer.validate(received)
+        self.assertEqual(received['sections'],after['sections'])
+        removed=copy.deepcopy(review);removed['classifications'].pop(0)
+        self.assertIn('row_overlap',codes(document.derive(source,info,removed)))
+        wrong,_,_=derived(text.replace('k4 (4 sts)','k4 (5 sts)'),review=review)
+        self.assertIn('count_mismatch',codes(wrong))
+        for words in ('WORK TO 20 CM','ROW 1: K4','S M L','4 (6) STS','2 BALLS OF WOOL'):
+            self.assertFalse(sections.heading_candidate(words),words)
+        command,cs,ci=derived('WORK TO A LENGTH OF 20 CM.\n',review=document.empty_review('knitting','en','unknown',profile=sections.PROFILE))
+        item=items(command,'prose')[0];bad=copy.deepcopy(command['review'])
+        bad['classifications'].append({'id':'bad','target':item['id'],'target_sha256':hashlib.sha256(item['text'].encode()).hexdigest(),
+            'as':'heading','reason':None,'note':'An instruction must not disappear into a heading.'})
+        refused=document.derive(cs,ci,bad);document.validate(refused,cs,ci)
+        self.assertIn('decision_stale',codes(refused));self.assertIn('unresolved_text',codes(refused))
+        old,_,_=derived(text,review=document.empty_review('knitting','en','unknown',profile='community-en/8'))
+        self.assertNotIn('SHOULDER STRIP',[s['title'] for s in old['sections']])
+        self.assertIn('row_overlap',codes(old))
+        legacy=copy.deepcopy(review);legacy['profile']='community-en/8'
+        with self.assertRaises(document.Invalid):document.check_review(legacy)
+
     """A person's corrections and classifications: kept with the evidence, checked again, never an acknowledgement."""
 
     def test_reference_notes_keep_source_and_counts_without_becoming_work_or_a_pattern_on_their_own(self):

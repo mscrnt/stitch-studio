@@ -11,6 +11,9 @@ export const language = {
 const en = {
     nativeType_reference: "Reference note",
     nativeKeepReference: "Keep as a reference note",
+    nativeKeepHeading: "Use as a section heading",
+    nativeKeptAsHeading: "Marked as a section heading",
+    nativeHeadingHelp: "Does this start a new part? Its rows can begin at 1 again. Keep instructions as steps.",
     nativeKeptAsReference: "Kept as a reference note",
     nativeReferenceHelp: "For sizing, supplies or background. Keep working instructions as steps. We’ll keep this note exactly as written.",
     nativeCode_reference_not_interpreted: "Kept as a reference note. It isn’t used in stitch calculations.",

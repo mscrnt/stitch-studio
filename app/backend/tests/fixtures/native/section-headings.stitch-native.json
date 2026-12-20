@@ -1,0 +1,413 @@
+{
+ "schema": "stitch-native",
+ "version": 2,
+ "conventions": {
+  "offsets": "unicode_code_points",
+  "span": "[start, end) within the text of one source region; never before a combining mark",
+  "region_order": "the proposed reading order of the source manifest",
+  "quantity": "{n} for every size, or {per_size} with one entry per size label; null where the source gives none",
+  "counts": "consumed and produced stitches per size; unknown is null, never zero",
+  "turning_chain": "ch 1 next to turn makes no stitch; a longer turning chain counts only where the text says so",
+  "more_times": "'repeat N times' works the repeat N times; 'N more times' works it N + 1 times",
+  "scope": "only the selected source file; other files of the pattern are not converted"
+ },
+ "source": {
+  "kind": "text",
+  "file_sha256": "4fdbc90c96b8beb5a99aade9877370bd3b81b3e40a2516903fa4665e37702235",
+  "file_size": 124,
+  "media_type": "text/markdown",
+  "manifest_sha256": "2e6809e0466be1c119998b50993853b012426b4fc9961ac4a630f61a1edd76d7",
+  "extractor_version": "1.0",
+  "settings_sha256": "8793a14c5f5738c0f1b7652c3ff0bbffeb395f8a1f58edb46b60bf90da6e38a1",
+  "pages": [
+   {
+    "number": 1,
+    "status": "ordered",
+    "graphics": false,
+    "regions": [
+     "p1r1"
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "id": "p1r1",
+    "page": 1,
+    "kind": "body",
+    "text": "Cast on 4 sts.\nRow 1: k4 (4 sts).\nRepeated source notice.\nSHOULDER STRIP\nRow 1: p4 (4 sts).\nFooter kept only in the source.",
+    "length": 123,
+    "sha256": "59941515e6437ae2c116ba0d5dc40c6be848f970c7d863babb72623ab85f7d9c"
+   }
+  ],
+  "other_files": [],
+  "scope": "selected_file",
+  "provenance": {
+   "origin": "upload"
+  }
+ },
+ "settings": {
+  "craft": "knitting",
+  "language": "en",
+  "terminology": "unknown",
+  "terminology_from": "none",
+  "terminology_declared": []
+ },
+ "sizes": {
+  "declared": false,
+  "labels": [
+   {
+    "id": "s1",
+    "label": null
+   }
+  ],
+  "item": null
+ },
+ "sections": [
+  {
+   "id": "section:0",
+   "title": null,
+   "source": [],
+   "items": [
+    {
+     "type": "setup",
+     "id": "setup:p1r1:0",
+     "method": "cast_on",
+     "count": {
+      "n": 4
+     },
+     "clauses": [],
+     "stated": null,
+     "source": [
+      [
+       0,
+       13
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "row",
+     "id": "row:p1r1:15",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r1:22",
+       "name": "k",
+       "stitch": "k",
+       "n": {
+        "n": 4
+       },
+       "source": [
+        [
+         22,
+         24
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "source": [
+      [
+       15,
+       21
+      ],
+      [
+       25,
+       33
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "prose",
+     "id": "prose:p1r1:34",
+     "text": "Repeated source notice.",
+     "status": "excluded",
+     "class": null,
+     "source": [
+      [
+       34,
+       57
+      ]
+     ],
+     "decision": "left-out-1"
+    }
+   ]
+  },
+  {
+   "id": "section:p1r1:58",
+   "title": "SHOULDER STRIP",
+   "source": [
+    [
+     58,
+     72
+    ]
+   ],
+   "items": [
+    {
+     "type": "row",
+     "id": "row:p1r1:73",
+     "unit": "row",
+     "from": 1,
+     "to": 1,
+     "side": null,
+     "clauses": [
+      {
+       "type": "op",
+       "id": "op:p1r1:80",
+       "name": "p",
+       "stitch": "p",
+       "n": {
+        "n": 4
+       },
+       "source": [
+        [
+         80,
+         82
+        ]
+       ]
+      }
+     ],
+     "stated": {
+      "n": 4
+     },
+     "source": [
+      [
+       73,
+       79
+      ],
+      [
+       83,
+       91
+      ]
+     ],
+     "computed": [
+      4
+     ]
+    },
+    {
+     "type": "prose",
+     "id": "prose:p1r1:92",
+     "text": "Footer kept only in the source.",
+     "status": "excluded",
+     "class": "other",
+     "source": [
+      [
+       92,
+       123
+      ]
+     ],
+     "decision": "left-out-2"
+    }
+   ]
+  }
+ ],
+ "accounting": [
+  {
+   "region": "p1r1",
+   "start": 0,
+   "end": 13,
+   "disposition": "represented",
+   "node": "setup:p1r1:0"
+  },
+  {
+   "region": "p1r1",
+   "start": 13,
+   "end": 15,
+   "disposition": "excluded",
+   "reason": "punctuation"
+  },
+  {
+   "region": "p1r1",
+   "start": 15,
+   "end": 21,
+   "disposition": "represented",
+   "node": "row:p1r1:15"
+  },
+  {
+   "region": "p1r1",
+   "start": 21,
+   "end": 22,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 22,
+   "end": 24,
+   "disposition": "represented",
+   "node": "op:p1r1:22"
+  },
+  {
+   "region": "p1r1",
+   "start": 24,
+   "end": 25,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 25,
+   "end": 33,
+   "disposition": "represented",
+   "node": "row:p1r1:15"
+  },
+  {
+   "region": "p1r1",
+   "start": 33,
+   "end": 34,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 34,
+   "end": 57,
+   "disposition": "excluded",
+   "reason": "page_furniture",
+   "decision": "left-out-1"
+  },
+  {
+   "region": "p1r1",
+   "start": 57,
+   "end": 58,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 58,
+   "end": 72,
+   "disposition": "represented",
+   "node": "section:p1r1:58"
+  },
+  {
+   "region": "p1r1",
+   "start": 72,
+   "end": 73,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 73,
+   "end": 79,
+   "disposition": "represented",
+   "node": "row:p1r1:73"
+  },
+  {
+   "region": "p1r1",
+   "start": 79,
+   "end": 80,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 80,
+   "end": 82,
+   "disposition": "represented",
+   "node": "op:p1r1:80"
+  },
+  {
+   "region": "p1r1",
+   "start": 82,
+   "end": 83,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 83,
+   "end": 91,
+   "disposition": "represented",
+   "node": "row:p1r1:73"
+  },
+  {
+   "region": "p1r1",
+   "start": 91,
+   "end": 92,
+   "disposition": "excluded",
+   "reason": "whitespace"
+  },
+  {
+   "region": "p1r1",
+   "start": 92,
+   "end": 123,
+   "disposition": "excluded",
+   "reason": "page_furniture",
+   "decision": "left-out-2"
+  }
+ ],
+ "review": {
+  "settings": {
+   "craft": "knitting",
+   "language": "en",
+   "terminology": "unknown"
+  },
+  "corrections": [],
+  "classifications": [
+   {
+    "id": "phase",
+    "target": "prose:p1r1:58",
+    "target_sha256": "546a0b6d039b424bc55e5e3902131c0ce48db40a3dc7c2d5d62d0aad90961c99",
+    "as": "heading",
+    "reason": null,
+    "note": "The source begins a separate part here."
+   },
+   {
+    "id": "left-out-1",
+    "target": "prose:p1r1:34",
+    "target_sha256": "e1e884b8a2775fad496363db2c31ff9e68adce09d2cd570062758b20f3bb2a41",
+    "as": "excluded",
+    "reason": "page_furniture",
+    "note": "This notice belongs only in the original source."
+   },
+   {
+    "id": "left-out-2",
+    "target": "prose:p1r1:92",
+    "target_sha256": "8b4ac385e0702e2edd17ec5db4983b73c07e190acdde249bfd6469b2940847c0",
+    "as": "excluded",
+    "reason": "page_furniture",
+    "note": "This notice belongs only in the original source."
+   }
+  ],
+  "pages": [],
+  "profile": "community-en/9"
+ },
+ "diagnostics": [
+  {
+   "id": "d1",
+   "code": "excluded_by_review",
+   "severity": "advisory",
+   "node": "prose:p1r1:34"
+  },
+  {
+   "id": "d2",
+   "code": "excluded_by_review",
+   "severity": "advisory",
+   "node": "prose:p1r1:92"
+  }
+ ],
+ "summary": {
+  "characters": {
+   "represented": 59,
+   "excluded": 64,
+   "unresolved": 0,
+   "total": 123
+  },
+  "blocking": 0,
+  "advisory": 2,
+  "approvable": true
+ }
+}

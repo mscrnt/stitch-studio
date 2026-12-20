@@ -72,12 +72,12 @@ def units(regions,craft=None,profile=crochet_spaces.PROFILE):
         for start,end in parser.statements(region['text'],region.get('kind','body')):
             text=region['text'][start:end]
             if text.strip():
-                if profile=='community-en/8':
+                if profile in ('community-en/8','community-en/9'):
                     title=parser.classify(text,region.get('kind','body'),None)
                     if title['type']=='heading':section=title['title']
                 unit={'target':f"{region['id']}:{start}",'target_sha256':hashlib.sha256(text.encode()).hexdigest(),
                       'region':region['id'],'start':start,'page':region['page'],'text':text}
-                if profile=='community-en/8':unit['section_title']=section
+                if profile in ('community-en/8','community-en/9'):unit['section_title']=section
                 unknown=[]
                 if craft in ('knitting','crochet') and len(text)<=2000:
                     kind=parser.classify(text,'body',None)
@@ -105,7 +105,7 @@ def batch(source,first=1,count=DEFAULT_PASSAGES):
             {'first':first,'last':last,'total':len(source)})
 
 
-def output_schema(source,work_targets=None,reference_targets=None):
+def output_schema(source,work_targets=None,reference_targets=None,heading_targets=None):
     """Pair exact source references; generation constraints never replace validation."""
     variants=[]
     for unit in source:
@@ -117,14 +117,16 @@ def output_schema(source,work_targets=None,reference_targets=None):
             fields['action']['enum'].append('keep_work')
         if reference_targets is not None and unit['target'] in reference_targets:
             fields['action']['enum'].append('keep_reference')
+        if heading_targets is not None and unit['target'] in heading_targets:
+            fields['action']['enum'].append('keep_heading')
         variants.append({'type':'object','properties':fields,'required':list(fields),'additionalProperties':False})
     return {'type':'object','properties':{'schema':{'type':'string','enum':['stitch-ai-proposal']},
-            'version':{'type':'integer','enum':[3 if reference_targets is not None else 2 if work_targets is not None else 1]},'entries':{'type':'array','items':{'anyOf':variants}}},
+            'version':{'type':'integer','enum':[4 if heading_targets is not None else 3 if reference_targets is not None else 2 if work_targets is not None else 1]},'entries':{'type':'array','items':{'anyOf':variants}}},
             'required':['schema','version','entries'],'additionalProperties':False}
 
 
-def validate(value,source,allow_work=False,allow_reference=False):
-    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
+def validate(value,source,allow_work=False,allow_reference=False,allow_heading=False):
+    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
         raise Invalid()
     if not isinstance(value['entries'],list) or not 0<=len(value['entries'])<=MOST_ENTRIES:
         raise Invalid()
@@ -137,17 +139,18 @@ def validate(value,source,allow_work=False,allow_reference=False):
             raise Invalid()
         seen.add(target)
         actions=('rewrite','keep','keep_prose')
-        if (allow_work and value['version']==2) or (allow_reference and value['version']==3):actions+=('keep_work',)
-        if allow_reference and value['version']==3:actions+=('keep_reference',)
+        if (allow_work and value['version']==2) or (allow_reference and value['version']==3) or (allow_heading and value['version']==4):actions+=('keep_work',)
+        if (allow_reference and value['version']==3) or (allow_heading and value['version']==4):actions+=('keep_reference',)
+        if allow_heading and value['version']==4:actions+=('keep_heading',)
         if item['action'] not in actions:
             raise Invalid()
-        if 'fragment' in known[target] and item['action'] in ('keep_prose','keep_reference'):raise Invalid()
+        if 'fragment' in known[target] and item['action'] in ('keep_prose','keep_reference','keep_heading'):raise Invalid()
         for field,cap in (('text',2000),('explanation',500),('uncertainty',500)):
             text=item[field]
             if field=='uncertainty' and text is None:continue
             if not isinstance(text,str) or not text.strip() or len(text)>cap or any(ord(c)<32 and c not in '\n\r\t' for c in text):
                 raise Invalid()
-        if item['action'] in ('keep','keep_prose','keep_work','keep_reference') and item['text']!=known[target]['text']:
+        if item['action'] in ('keep','keep_prose','keep_work','keep_reference','keep_heading') and item['text']!=known[target]['text']:
             raise Invalid()
     if len(json.dumps(value,ensure_ascii=False).encode())>MOST_REPLY:
         raise Invalid()
@@ -156,6 +159,19 @@ def validate(value,source,allow_work=False,allow_reference=False):
 
 def for_payload(value,payload):
     """Validate a returned proposal against the exact consented request, including its versioned builders."""
+    tools5=payload['input'].get('library',{}).get('schema')=='stitch-import-library/5'
+    if tools5 or payload['input'].get('proposal_version')==4:
+        from app.ai_import import section_plan
+        if tools5:section_plan.tool(payload)
+        else:section_plan.check_json(payload)
+        validate(value,payload['input']['units'],allow_heading=True)
+        if value['version']!=4:raise Invalid()
+        units={unit['target']:unit for unit in payload['input']['units']}
+        for item in value['entries']:
+            if item['action'] in ('keep_work','keep_reference','keep_heading') and not section_plan.allowed(units[item['target']],payload,
+                    {'keep_work':'work','keep_reference':'reference','keep_heading':'heading'}[item['action']]):raise Invalid()
+            if not tools5 and item['action']=='rewrite' and not section_plan.previous.faithful_numbers(item['text'],units[item['target']]):raise Invalid()
+        return value
     tools4=payload['input'].get('library',{}).get('schema')=='stitch-import-library/4'
     if tools4 or payload['input'].get('proposal_version')==3:
         from app.ai_import import reference_plan
@@ -182,6 +198,11 @@ def for_payload(value,payload):
 
 
 def schema_for_payload(payload):
+    if payload['input'].get('proposal_version')==4:
+        from app.ai_import import section_plan
+        section_plan.check_json(payload)
+        return output_schema(payload['input']['units'],{t for t,on in payload['input']['work_options'].items() if on},
+            {t for t,on in payload['input']['reference_options'].items() if on},{t for t,on in payload['input']['heading_options'].items() if on})
     if payload['input'].get('proposal_version')==3:
         from app.ai_import import reference_plan
         reference_plan.check_json(payload)

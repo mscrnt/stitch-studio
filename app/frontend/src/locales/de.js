@@ -11,6 +11,9 @@ export const language = {
 const de = {
     nativeType_reference: "Hinweis zur Anleitung",
     nativeKeepReference: "Als Hinweis behalten",
+    nativeKeepHeading: "Als Abschnittsüberschrift verwenden",
+    nativeKeptAsHeading: "Als Abschnittsüberschrift markiert",
+    nativeHeadingHelp: "Beginnt hier ein neuer Teil? Seine Reihen können wieder bei 1 anfangen. Arbeitsanweisungen bleiben Schritte.",
     nativeKeptAsReference: "Als Hinweis behalten",
     nativeReferenceHelp: "Für Größen, Material oder Hintergrund. Arbeitsanweisungen bleiben Schritte. Der Hinweis bleibt im genauen Wortlaut erhalten.",
     nativeCode_reference_not_interpreted: "Als Hinweis behalten. Er wird nicht für Maschenberechnungen verwendet.",

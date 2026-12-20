@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 from app.ai_import import execution,worker
 from app.core.database import database
-from app.native import as_written,crochet_loops,crochet_joins,crochet_spaces,references
+from app.native import as_written,crochet_loops,crochet_joins,crochet_spaces,references,sections
 import ai_consent_scenarios as controls
 from import_ai_fixture import Provider
 from project_scenarios import Household,new_id
@@ -60,7 +60,7 @@ class Execution(Household):
         draft=result['result']['draft'];self.assertNotEqual(draft['status'],'approved')
         for client in (self.ben,self.admin):self.refused(client.get('/api/import-ai/attempts/'+attempt['id']),404,'ai_attempt_unknown')
         target=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
-            'craft':'knitting','language':'en','terminology':'us','profile':references.PROFILE}))
+            'craft':'knitting','language':'en','terminology':'us','profile':sections.PROFILE}))
         self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+target['id']))['status']=='open')
         manual=self.ok(self.ana.get('/api/native-drafts/'+target['id']+'/document'))
         setup=next(item for item in result['result']['entries'] if item['original'].startswith('Cast on'))
@@ -115,28 +115,32 @@ class Execution(Household):
 
     def test_an_older_draft_keeps_its_parser_across_an_ai_request(self):
         self.source('Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).')
-        old=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
-            'craft':'knitting','language':'en','terminology':'us','profile':crochet_spaces.PROFILE}))
-        self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+old['id']))['status']=='open')
         connection=self.local()
-        shown=self.ok(self.preview(connection,draft_id=old['id'])[0])
-        self.assertEqual(shown['payload']['input']['parser_profile'],crochet_spaces.PROFILE)
-        self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],references.PROFILE)
-        self.refused(self.preview(connection,draft_id=old['id'],craft='crochet')[0],409,'ai_result_target')
-        self.refused(self.preview(connection,draft_id=new_id())[0],404,'native_draft_not_found')
-        attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
-        result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
-        before=self.ok(self.ana.get('/api/native-drafts/'+old['id']+'/document'))
-        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={'operation_id':new_id(),'draft_id':old['id'],
-            'base_version':before['version'],'base_sha256':before['document_sha256'],'selected':[e['target'] for e in result['result']['entries'] if e.get('context')],'confirm':True}))
-        after=self.ok(self.ana.get('/api/native-drafts/'+old['id']+'/document'))
-        self.assertEqual(after['document']['review']['profile'],crochet_spaces.PROFILE)
-        self.assertEqual(after['document']['summary']['blocking'],0)
+        # Both the original fragment contract and reference-note proposal 3 stay supported.
+        for profile,proposal_version in ((crochet_spaces.PROFILE,1),(references.PROFILE,3)):
+            with self.subTest(profile=profile):
+                old=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/native-drafts',json={'operation_id':new_id(),'extraction_id':self.extraction,
+                    'craft':'knitting','language':'en','terminology':'us','profile':profile}))
+                self.wait(lambda:self.ok(self.ana.get('/api/native-drafts/'+old['id']))['status']=='open')
+                shown=self.ok(self.preview(connection,draft_id=old['id'])[0])
+                self.assertEqual(shown['payload']['input']['parser_profile'],profile)
+                self.assertEqual(shown['payload']['input'].get('proposal_version',1),proposal_version)
+                self.assertEqual(self.ok(self.preview(connection)[0])['payload']['input']['parser_profile'],sections.PROFILE)
+                self.refused(self.preview(connection,draft_id=old['id'],craft='crochet')[0],409,'ai_result_target')
+                self.refused(self.preview(connection,draft_id=new_id())[0],404,'native_draft_not_found')
+                attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+                result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+                before=self.ok(self.ana.get('/api/native-drafts/'+old['id']+'/document'))
+                self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={'operation_id':new_id(),'draft_id':old['id'],
+                    'base_version':before['version'],'base_sha256':before['document_sha256'],'selected':[e['target'] for e in result['result']['entries'] if e.get('context')],'confirm':True}))
+                after=self.ok(self.ana.get('/api/native-drafts/'+old['id']+'/document'))
+                self.assertEqual(after['document']['review']['profile'],profile)
+                self.assertEqual(after['document']['summary']['blocking'],0)
 
     def test_a_chosen_ai_join_keeps_the_beginning_chain_and_surrounding_stitches(self):
         self.source('# Invented Joining Swatch\n\nUS terms.\nMagic ring.\nRound 1: 4 sc in ring, Close this round using a slip stitch at the top of the starting two chain.')
         shown=self.ok(self.preview(self.local('joins'),craft='crochet')[0]);attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
-        self.assertEqual(shown['payload']['input']['parser_profile'],references.PROFILE)
+        self.assertEqual(shown['payload']['input']['parser_profile'],sections.PROFILE)
         result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         entry,=result['result']['entries'];self.assertIn('4 sc in ring',entry['context'])
@@ -209,14 +213,15 @@ class Execution(Household):
         self.source('Sizes: S (M)\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).\n'
                     'Work in pattern until the piece measures 20 (24) cm.\n'
                     'Row 2: k2, place the remaining stitches on a holder (6 (8) sts).\nRow 3: k99 (99 sts).\n\n'
-                    'Finished width 80 (90) cm.\n\nThis sample uses a smooth yarn so the stitches are easier to see.')
+                    'Finished width 80 (90) cm.\n\nThis sample uses a smooth yarn so the stitches are easier to see.\n\n'
+                    'SHOULDER STRIP\nCast on 8 (10) sts.\nRow 1: k8 (10) (8 (10) sts).')
         connection=self.local('native-tools',response_mode='native_tools',thinking='off')
         shown=self.ok(self.preview(connection)[0])
-        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/4')
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/5')
         attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
         result=self.wait(lambda:(lambda v:v if v['result'] and v['result']['draft']['status']=='open' else None)(self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
         draft=result['result']['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
-        entries=result['result']['entries'];self.assertEqual([e['action'] for e in entries],['keep_work','keep_work','keep_reference','keep_reference'])
+        entries=result['result']['entries'];self.assertEqual([e['action'] for e in entries],['keep_work','keep_work','keep_reference','keep_reference','keep_heading'])
         self.assertIn('place the remaining',entries[1]['context'])
         review=__import__('copy').deepcopy(before['document']['review'])
         prose=next(i for s in before['document']['sections'] for i in s['items'] if i['type']=='prose')
@@ -237,8 +242,10 @@ class Execution(Household):
         after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
         self.assertEqual(after['document']['source'],before['document']['source'])
         self.assertEqual([i['text'] for s in after['document']['sections'] for i in s['items'] if i['type']=='work'],[entries[0]['original']])
-        self.assertEqual([i['text'] for s in after['document']['sections'] for i in s['items'] if i['type']=='reference'],[e['original'] for e in entries[2:]])
-        self.assertEqual([e['placement'] for e in entries[2:]],['reference','reference'])
+        self.assertEqual([i['text'] for s in after['document']['sections'] for i in s['items'] if i['type']=='reference'],[e['original'] for e in entries if e['action']=='keep_reference'])
+        self.assertEqual([e['placement'] for e in entries[2:]],['reference','reference','heading'])
+        part=next(s for s in after['document']['sections'] if s['title']=='SHOULDER STRIP')
+        self.assertEqual([(n['type'],n.get('from')) for n in part['items']],[('setup',None),('row',1)])
         rows=[i for s in after['document']['sections'] for i in s['items'] if i['type']=='row']
         self.assertEqual(rows[1]['clauses'][-1]['type'],'work')
         self.assertEqual(rows[1]['computed'],[None,None])
