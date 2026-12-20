@@ -31,6 +31,13 @@ make a choice. Explain a problem in ordinary words before giving a code. Keep
 interpolation tokens, numbers, units and accessible names meaningful when editing
 copy. Translation keys and machine-readable error codes are contracts, not prose.
 
+Importing should feel like making something. Put the useful editing tools first,
+with invitations such as “Your wording”, “Save my edits” and “Use this pattern”.
+Explain uncertainty as something the app could not read, without implying the
+person made a mistake. Avoid presenting ordinary crafting as an approval process
+or a long list of problems to resolve. Keep detailed checks close by for people
+who want them, and explain the next useful choice in a calm, friendly sentence.
+
 The first English pass covers navigation and empty states, library and imports,
 projects and offline work, stash and shopping, Community and sharing, social and
 moderation, account and server settings, native written/chart review, assistance,

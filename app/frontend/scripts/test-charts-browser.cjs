@@ -243,7 +243,7 @@ async function before(browser) {
     await dialog(page).locator('.chart-drafts li').first().getByRole('button', { name: 'Review' }).click();
     const review = dialog(page);
     await review.locator('.chart-cells').waitFor();
-    await review.getByText('Draft: not approved').waitFor();
+    await review.getByText('Your chart draft').waitFor();
     assert(await review.getByRole('button', { name: 'Approve…' }).isDisabled(), 'nothing is approvable before a decision');
     await review.locator('[data-confirm-grid]').click();
     await review.locator('.chart-settings input[name=chart-construction]').first().check();

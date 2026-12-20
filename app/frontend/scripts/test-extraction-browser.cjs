@@ -457,7 +457,7 @@ async function before(browser) {
       const box = dialog(page);
       await box.locator('.native-outline').waitFor();
       await box.locator('.native-source img').waitFor();
-      assert(await box.getByRole('button', {name:'Approve…', exact:true}).isDisabled());
+      assert(await box.getByRole('button', {name:'Use this pattern…', exact:true}).isDisabled());
       const shown = page.waitForResponse(answer => answer.url().includes(`/api/native-drafts/${run.draft_id}/pages/2/picture`));
       await box.locator('.native-source select').selectOption('2');
       assert.equal((await shown).status(), 200);

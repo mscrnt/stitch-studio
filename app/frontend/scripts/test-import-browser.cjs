@@ -115,8 +115,8 @@ async function before(browser) {
     await page.locator('[data-review-import]').click();
     const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
     await dialog.locator('.native-outline').waitFor();
-    await dialog.getByRole('button', { name: 'Approve…', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Approve as a new version', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Use this pattern…', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save this version', exact: true }).click();
     await page.locator('[data-native-result] .native-step').waitFor();
     facts.used = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
     assert.equal(facts.used.state, 'approved');
@@ -177,20 +177,20 @@ async function before(browser) {
     };
     await pattern(page,facts.sourceRecipe);await page.locator('[data-review-import]').click();
     const review=form(),row2=review.locator('.native-item').filter({hasText:'2. rd:'}),row3=review.locator('.native-item').filter({hasText:'3. rd:'});
-    await row2.click();await review.getByLabel('Corrected text',{exact:true}).fill('Round 2: 10 sc (10 sts)');
-    await review.getByLabel('Why',{exact:true}).fill('Checked beside the original.');
-    await row3.click();await review.getByLabel('Corrected text',{exact:true}).fill('Round 3: 2 sc in each st (20 sts)');
-    await row2.click();assert.equal(await review.getByLabel('Corrected text',{exact:true}).inputValue(),'Round 2: 10 sc (10 sts)');
-    assert.equal(await review.getByLabel('Why',{exact:true}).inputValue(),'Checked beside the original.');
+    await row2.click();await review.getByLabel('Your wording',{exact:true}).fill('Round 2: 10 sc (10 sts)');
+    await review.getByLabel('Note about this change',{exact:true}).fill('Checked beside the original.');
+    await row3.click();await review.getByLabel('Your wording',{exact:true}).fill('Round 3: 2 sc in each st (20 sts)');
+    await row2.click();assert.equal(await review.getByLabel('Your wording',{exact:true}).inputValue(),'Round 2: 10 sc (10 sts)');
+    assert.equal(await review.getByLabel('Note about this change',{exact:true}).inputValue(),'Checked beside the original.');
     await review.locator('.native-source select').selectOption('1');
-    await review.getByLabel('Corrected text',{exact:true}).focus();
+    await review.getByLabel('Your wording',{exact:true}).focus();
     assert.equal(await review.locator('.native-source select').inputValue(),'2');
     assert.match((await review.locator('.native-source mark').allTextContents()).join(''),/10X/);
     assert.match(await review.locator('.native-source').innerText(),/10X/);
     assert(!(await review.locator('.native-source').innerText()).includes('Round 2: 10 sc'));
-    assert(await review.getByRole('button',{name:'Save decisions',exact:true}).isDisabled());
+    assert(await review.getByRole('button',{name:'Save my edits',exact:true}).isDisabled());
     assert(await review.getByRole('button',{name:'Back',exact:true}).isDisabled());
-    await review.getByLabel('Corrected text',{exact:true}).scrollIntoViewIfNeeded();
+    await review.getByLabel('Your wording',{exact:true}).scrollIntoViewIfNeeded();
     const sourceBox=await review.locator('.native-source').boundingBox(),editorBox=await review.locator('.native-decide').boundingBox();
     assert(sourceBox.x+sourceBox.width<=editorBox.x+3,'fields and original are side by side');
     assert(Math.min(sourceBox.y+sourceBox.height,editorBox.y+editorBox.height)>Math.max(sourceBox.y,editorBox.y),'both panes remain in view');
@@ -200,12 +200,12 @@ async function before(browser) {
     await review.getByRole('button',{name:'Zoom original page',exact:true}).click();await review.locator('[data-native-original-text]').click();
     await page.screenshot({path:path.join(output,'native-edit-compare-desktop.png')});
     await page.keyboard.press('Escape');await page.getByRole('alertdialog').getByRole('button',{name:'Keep editing',exact:true}).click();
-    assert.equal(await review.getByLabel('Corrected text',{exact:true}).inputValue(),'Round 2: 10 sc (10 sts)');
+    assert.equal(await review.getByLabel('Your wording',{exact:true}).inputValue(),'Round 2: 10 sc (10 sts)');
     await review.getByRole('button',{name:'Undo these changes',exact:true}).click();
     await review.getByRole('button',{name:'Back to my edit',exact:true}).click();
-    assert.equal(await review.getByLabel('Corrected text',{exact:true}).inputValue(),'Round 3: 2 sc in each st (20 sts)');
+    assert.equal(await review.getByLabel('Your wording',{exact:true}).inputValue(),'Round 3: 2 sc in each st (20 sts)');
     for(const width of [820,390,320]){
-      await page.setViewportSize({width,height:844});const field=review.getByLabel('Corrected text',{exact:true});await field.scrollIntoViewIfNeeded();
+      await page.setViewportSize({width,height:844});const field=review.getByLabel('Your wording',{exact:true});await field.scrollIntoViewIfNeeded();
       await field.focus();await field.evaluate(element=>element.setSelectionRange(6,14));
       assert(!(await review.locator('.native-source').isVisible()));
       assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
@@ -220,7 +220,7 @@ async function before(browser) {
       await page.keyboard.press('Escape');await poll(()=>field.evaluate(element=>document.activeElement===element));
       assert.deepEqual(await field.evaluate(element=>[element.selectionStart,element.selectionEnd]),[6,14]);assert.equal(await page.getByRole('alertdialog').count(),0);
       await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().endTime!==Infinity).map(a=>a.finished.catch(()=>{}))));
-      assert.equal(await review.getByLabel('Corrected text',{exact:true}).inputValue(),'Round 3: 2 sc in each st (20 sts)');
+      assert.equal(await review.getByLabel('Your wording',{exact:true}).inputValue(),'Round 3: 2 sc in each st (20 sts)');
     }
     await review.getByRole('button',{name:'Undo these changes',exact:true}).click();
     assert(await review.locator('[data-native-source-tools]').isEnabled());

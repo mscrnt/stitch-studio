@@ -408,7 +408,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
             {nextCheck&&<button type="button" className="project-button" data-native-review-next
               onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
             <details className="iw-details native-review-checks" data-native-review-checks>
-              <summary>{t('nativeAllChecks')}</summary>
+              <summary>{fill(t('nativeAllChecks'),{n:blocking.length})}</summary>
               <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose}/>
             </details>
           </> : <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose} />}
