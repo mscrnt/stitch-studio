@@ -32,6 +32,40 @@ def photo_with_secrets() -> bytes:
 class Social(Household):
     maxDiff = None
 
+    def test_discarding_unused_media_succeeds_while_an_unrelated_writer_saves(self):
+        import tempfile,threading
+        from pathlib import Path
+        from unittest import mock
+        from app.core import assets
+        from app.native import stored
+        from app.social import media
+        key='cleanup-probe-'+new_id();ready=threading.Event();attempted=threading.Event();done=threading.Event();errors=[]
+        with database(write=True) as conn:conn.execute('INSERT INTO app_settings (key,value) VALUES (?,?)',(key,'before'))
+        def writer():
+            try:
+                if not ready.wait(3):return
+                attempted.set()
+                with database(write=True) as conn:conn.execute('UPDATE app_settings SET value=? WHERE key=?',('after',key))
+            except Exception as error:errors.append(error)
+            finally:done.set()
+        thread=threading.Thread(target=writer);thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as folder,assets.LIBRARY:
+                path=Path(folder)/'invented-media';path.write_bytes(key.encode());sha,_size=revisions.store(path)
+                real=stored.in_use
+                def pause(conn,value):
+                    used=real(conn,value)
+                    if value==sha:
+                        ready.set();self.assertTrue(attempted.wait(3));done.wait(.5)
+                    return used
+                with mock.patch.object(stored,'in_use',side_effect=pause):media.discard([sha])
+                self.assertFalse(revisions.blob_path(sha).exists())
+            thread.join(3);self.assertFalse(thread.is_alive());self.assertEqual(errors,[])
+            with database() as conn:self.assertEqual(conn.execute('SELECT value FROM app_settings WHERE key=?',(key,)).fetchone()[0],'after')
+        finally:
+            ready.set();thread.join(3)
+            with database(write=True) as conn:conn.execute('DELETE FROM app_settings WHERE key=?',(key,))
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

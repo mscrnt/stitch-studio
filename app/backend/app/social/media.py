@@ -55,7 +55,7 @@ def answer(request: Request, sha256: str, size: int) -> Response:
 def discard(hashes: list[str]) -> None:
     """Hold LIBRARY, after the commit that gave these up."""
     if hashes:
-        with database() as conn:
+        with database(write=True) as conn:
             revisions.discard_unused(conn, hashes)
 
 
