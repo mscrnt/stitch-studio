@@ -67,6 +67,29 @@ a chain, dropped a repeated quantity, and replaced a fixed quantity with
 Source totals and calculated counts alone do not prove instruction fidelity.
 This remains partial conversion, not complete Gecko acceptance.
 
+Source-operation follow-up: the app can build literal stitch runs, ordered
+repeated groups, size alternatives, each-stitch work and supported starting-chain
+placements from unambiguous selected legends. Separate glyph and definition
+lines must overlap vertically and be close enough; conflicting, partial or
+truncated definitions are withheld. English words containing a symbol letter
+are not changed.
+
+Two bounded local trials of the developing plan11 are retained. The first
+(48.7 s, 16,803 input / 737 output tokens) used five source-built rows correctly
+but left the starting sentence unreadable. After adding a source-bound
+foundation placement, the second (12.1 s, 16,847 input / 164 output tokens)
+returned no model wording. This is not evidence that AI read all six rows.
+
+The current pipeline offers app-built readings separately from model wording.
+Replaying that saved no-wording response offline against a fresh preview keeps
+six app-built, explicitly AI-unreviewed readings available for the person to
+choose. Their native counts are 6, 12, 16, 16, 20 and 24, with identical source
+wording. No further model call was needed for this replay. Explicit model keep
+decisions retain the original rather than accepting the app candidate.
+The whole-file draft still has 195 unread passages, uncertain page order and
+graphics to review. Later shaping, shortened rows and mixed source symbols
+remain gaps; these six rounds are not complete Gecko acceptance.
+
 Local image-input coverage now includes two ordered, invented screenshot pages
 through real CPU OCR, native rows and counts, review/approval, project reading,
 sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF

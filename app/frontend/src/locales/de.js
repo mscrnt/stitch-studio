@@ -4070,6 +4070,8 @@ const de = {
     importAiImageProfile: "Erstellen Sie einen neuen nativen Entwurf dieser Vorlage, um Bilder einzubeziehen.",
     importAiIncludeImages: "Der KI die Vorlage zeigen",
     importAiImageText: "Gelesene Wörter aus diesem Bereich",
+    importAiSourceBuilt: "Aus der Legende der Vorlage · von Stitch Studio zusammengesetzt",
+    importAiSourceBuiltHint: "Stitch Studio kann Anweisungen aus dieser Legende zusammensetzen. Sie werden getrennt von KI-Formulierungen gekennzeichnet. Sie entscheiden, welche Sie verwenden möchten.",
     importAiImageTextHint: "Wir senden diese Wörter mit dem Bild, damit die KI Symbole besser zuordnen kann. Manche Symbole sehen hier anders aus. Vergleichen Sie sie bitte auch mit dem Bild.",
     importAiImageNoText: "Dieser Bereich enthält keine auswählbaren Wörter. Das Bild wird trotzdem mitgesendet.",
     importAiImageTextUnavailable: "Wir konnten den Text diesem Bildbereich nicht zuordnen. Nur das Bild wird mitgesendet.",

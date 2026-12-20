@@ -166,3 +166,141 @@ class GroundedInstructions(unittest.TestCase):
                         'explanation':'Read the source work.','uncertainty':None}}}
                 self.assertEqual(grounded_plan.normalize(choice(wrong),prepared)['entries'][0]['action'],'keep')
                 self.assertEqual(grounded_plan.normalize(choice(right),prepared)['entries'][0]['action'],'rewrite')
+
+
+class SourceOperations(unittest.TestCase):
+    def payload(self,text,legend=('rd round','X single crochet','V 2 stitches into 1 stitch'),craft='crochet'):
+        from app.ai_import import proposals
+        from test_ai_providers import image_payload
+        import native_fixtures as nf
+        value=image_payload()
+        manifest=nf.manifest_of(text)
+        regions=[{'page':page['number'],**region} for page in manifest['pages'] for region in page['regions']]
+        value['input'].update(parser_profile='community-en/12',settings={'craft':craft,'language':'en','terminology':'us'},
+            units=proposals.units(regions,craft=craft,profile='community-en/12'))
+        for record in value['images']:
+            record['context']=source_context.project(page_xml([
+                f'<word xMin="10" yMin="{10+i*18}" xMax="90" yMax="{20+i*18}">{line}</word>'
+                for i,line in enumerate(legend)]),FRAME,[0,0,1,1])
+        value['input']['source_images']=images.describe(value['images'])
+        return value
+
+    def test_source_built_operations_keep_counts_nested_repeats_sizes_and_english_words(self):
+        from app.ai_import import symbol_plan
+        from app.native import document
+        import native_fixtures as nf
+        source=('Ch 8.\n1. rd: (3X, V) 2 times (= 10 sts)\n2. rd: 10X (= 10 sts)\n'
+                '3. rd: in every stitch of the round before 2X (= 20 sts)')
+        payload=symbol_plan.prepare(self.payload(source));made=payload['input']['library']['source_constructions']
+        raw={'format':'stitch-native-plan/11','entries':{u['target']:{'operation':'symbols','text':None,
+             'explanation':'Use the source quantities and legend.','uncertainty':None} if made[u['target']] else None
+             for u in payload['input']['units']}}
+        result=symbol_plan.normalize(raw,payload)
+        self.assertEqual([e['text'] for e in result['entries']],[
+            'Round 1: [3 sc, inc] 2 times (10 sts)','Round 2: 10 sc (10 sts)',
+            'Round 3: 2 sc in each st (20 sts)'])
+        manifest=nf.manifest_of(source);info=nf.info_of(manifest)
+        review=document.empty_review('crochet','en','us',profile='community-en/12')
+        for i,entry in enumerate(result['entries']):
+            review['corrections'].append({'id':f'choice-{i}','target':entry['target'],'target_sha256':entry['target_sha256'],
+                'text':entry['text'],'reason':'Compare the source legend and working quantities.'})
+        after=document.derive(manifest,info,review)
+        document.validate(after,manifest,info)
+        self.assertTrue(after['summary']['approvable'],after['diagnostics'])
+        self.assertEqual([node['computed'] for section in after['sections'] for node in section['items']
+                          if node['type']=='row'],[[10],[10],[20]])
+        self.assertTrue(all(entry['action']=='rewrite' for entry in result['entries']))
+        for text,expected in (
+            ('4. rd: ((X, V) 2 times, 2X) 3 times (= 24 sts)',
+             'Round 4: [[sc, inc] 2 times, 2 sc] 3 times (24 sts)'),
+            ('5. rd: 2 (3)X (= 2 (3) sts)','Round 5: 2 (3) sc (2 (3) sts)')):
+            with self.subTest(text=text):
+                p=symbol_plan.prepare(self.payload(text));built=next(iter(p['input']['library']['source_constructions'].values()))
+                self.assertIsNotNone(built);self.assertEqual(built['text'],expected)
+        p=symbol_plan.prepare(self.payload('1. rd: 1x in second o from hook (= 1 sts)',
+            ('rd round','x single crochet','o chain')))
+        built=next(iter(p['input']['library']['source_constructions'].values()))
+        self.assertEqual(built['text'],'Round 1: 1 sc in second ch from hook (1 sts)')
+        for source,expected in (
+            ('1. rd: into the 3. o counted by the hook from 5x (= 5 sts)',
+             'Round 1: 5 sc in third ch from hook (5 sts)'),
+            ('1. rd: crochet 6 (8)x into fourth o from hook (= 6 (8) sts)',
+             'Round 1: 6 (8) sc in fourth ch from hook (6 (8) sts)')):
+            with self.subTest(foundation=source):
+                p=symbol_plan.prepare(self.payload(source,('rd round','x single crochet','o chain')))
+                built=next(iter(p['input']['library']['source_constructions'].values()))
+                self.assertIsNotNone(built);self.assertEqual(built['text'],expected)
+        p=symbol_plan.prepare(self.payload('1. r: 3 (4)\u25a1, 2 (3)\u25cb (= 5 (7) sts)',
+            ('r row','\u25a1 knit','\u25cb purl'),craft='knitting'))
+        built=next(iter(p['input']['library']['source_constructions'].values()))
+        self.assertEqual(built['text'],'Row 1: k 3 (4), p 2 (3) (5 (7) sts)')
+
+    def test_separate_glyph_lines_bind_to_their_own_definition_not_the_next_stitch_height(self):
+        from app.ai_import import source_operations
+        value=self.payload('1. rd: 2\uf001 (4 sts)')
+        data=page_xml(['<word xMin="10" yMin="5" xMax="70" yMax="15">rd round</word>',
+            '<word xMin="10" yMin="30" xMax="20" yMax="40">\uf001</word>',
+            '<word xMin="30" yMin="30" xMax="90" yMax="40">2 stitches into 1 stitch</word>',
+            '<word xMin="30" yMin="55" xMax="90" yMax="65">half double crochet</word>'])
+        for record in value['images']:record['context']=source_context.project(data,FRAME,[0,0,1,1])
+        value['input']['source_images']=images.describe(value['images'])
+        options=source_operations.options(value)
+        self.assertTrue(options);self.assertEqual({option['native'] for option in options},{'inc'})
+        self.assertEqual({option['definition'] for option in options},{'t3'})
+        self.assertEqual({option['mark'] for option in options},{'t2'})
+        far=page_xml(['<word xMin="10" yMin="30" xMax="20" yMax="40">\uf001</word>',
+            '<word xMin="65" yMin="30" xMax="90" yMax="40">half double crochet</word>'])
+        for record in value['images']:record['context']=source_context.project(far,FRAME,[0,0,1,1])
+        value['input']['source_images']=images.describe(value['images'])
+        self.assertEqual(source_operations.options(value),[])
+
+    def test_bad_or_incomplete_legend_and_unread_work_cannot_be_constructed(self):
+        from app.ai_import import symbol_plan,source_operations
+        ambiguous=self.payload('1. rd: 3X (3 sts)',('rd round','X single crochet','X double crochet'))
+        self.assertEqual(source_operations.options(ambiguous),[])
+        for kind in ('partial','truncated'):
+            bad=self.payload('1. rd: 3X (3 sts)')
+            for record in bad['images']:
+                if kind=='partial':
+                    for line in record['context']['lines']:line['partial']=True
+                else:record['context']['truncated']=True
+            bad['input']['source_images']=images.describe(bad['images'])
+            with self.subTest(kind=kind):self.assertEqual(source_operations.options(bad),[])
+        p=symbol_plan.prepare(self.payload('1. rd: 3X, unknown mark (3 sts)'))
+        self.assertIsNone(next(iter(p['input']['library']['source_constructions'].values())))
+        u,=p['input']['units']
+        raw={'format':'stitch-native-plan/11','entries':{u['target']:{'operation':'symbols','text':None,
+             'explanation':'Do not omit the remaining work.','uncertainty':None}}}
+        self.assertEqual(symbol_plan.normalize(raw,p)['entries'][0]['action'],'keep')
+        long=self.payload('1. rd: '+','.join(['1X']*600)+' (600 sts)')
+        self.assertLess(len(long['input']['units'][0]['text']),2000)
+        p=symbol_plan.prepare(long)
+        self.assertIsNone(next(iter(p['input']['library']['source_constructions'].values())))
+        self.assertFalse(symbol_plan.available(long))
+
+    def test_plan_serialization_and_built_text_are_source_bound_in_json_and_tool_modes(self):
+        from app.ai_import import symbol_plan,proposals,native_tools
+        value=self.payload('1. rd: 7X (= 7 sts)');p=symbol_plan.prepare(value)
+        u,=p['input']['units'];raw={'format':'stitch-native-plan/11','entries':{u['target']:{
+            'operation':'symbols','text':None,'explanation':'Keep all seven stitches.','uncertainty':None}}}
+        made=symbol_plan.normalize(raw,json.loads(json.dumps(p)))
+        self.assertEqual(made['entries'][0]['text'],'Round 1: 7 sc (7 sts)')
+        self.assertEqual(symbol_plan.normalize(raw,json.loads(json.dumps(symbol_plan.prepare(value,json_mode=True)))),made)
+        wire={'choices':[{'finish_reason':'tool_calls','message':{'tool_calls':[{'type':'function','function':{
+            'name':native_tools.NAME,'arguments':json.dumps(raw)}}]}}]}
+        self.assertEqual(symbol_plan.proposal(wire,p),made)
+        self.assertEqual(native_tools.proposal(wire,p),made)
+        self.assertEqual(proposals.for_payload(made,p),made)
+        self.assertEqual(native_tools.tool(p)['function']['parameters'],symbol_plan.schema(p))
+        empty=copy.deepcopy(raw);empty['entries'][u['target']]=None
+        available=symbol_plan.normalize(empty,p)['entries'][0]
+        self.assertEqual(available['origin'],'source_legend')
+        self.assertEqual(available['text'],made['entries'][0]['text'])
+        self.assertIn('AI did not review',available['uncertainty'])
+        kept=copy.deepcopy(raw);kept['entries'][u['target']].update(operation='keep',uncertainty='The legend needs checking.')
+        retained=symbol_plan.normalize(kept,p)['entries'][0]
+        self.assertEqual((retained['action'],retained['origin'],retained['text']),('keep','model',u['text']))
+        wrong=copy.deepcopy(made);wrong['entries'][0]['text']='Round 1: 4 sc (7 sts)'
+        with self.assertRaises(proposals.Invalid):symbol_plan.for_payload(wrong,p)
+        wrong=copy.deepcopy(raw);wrong['entries'][u['target']]['text']='4 sc'
+        with self.assertRaises(proposals.Invalid):symbol_plan.normalize(wrong,p)

@@ -48,7 +48,7 @@ export interface ConsentPreview {
   source:{recipe_id:string;extraction_id:string;revision:number;filename:string;pages:number[];total_pages:number;needs_ocr_pages:number;passages:Passages;omitted_page_furniture:number};
   destination:Pick<Config,'provider'|'base_url'|'model'|'billing'|'currency'|'rate_date'|'output_limit'|'response_mode'|'thinking'>;
   rates:{input:string|null;output:string|null};
-  payload:{system:string;images?:SourceImage[];input:{schema:string;settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
+  payload:{system:string;images?:SourceImage[];input:{schema:string;library?:{schema:string};settings:{craft:string;language:string;terminology:string};scope:{pages:number[];text_only:boolean;other_pages:number};regions:{page:number;id:string;text:string;sha256:string}[]}};
 }
 export const preview=(recipe:string,extraction_id:string,connection_id:string,choices:{craft:string;language:string;terminology:string;pages:number[]|null;first_passage?:number;passage_count?:number;include_page_furniture?:boolean;draft_id?:string|null;image_views?:ImageView[]},operation_id:string)=>
   request<ConsentPreview>('POST',`/recipes/${encodeURIComponent(recipe)}/import-ai/preview`,{operation_id,extraction_id,connection_id,...choices},120_000);
@@ -56,7 +56,7 @@ export const sourceImage=(extraction:string,page:number)=>fetchFile(`/import-ai/
 export const confirm=(value:ConsentPreview,operation_id:string)=>request<Attempt>('POST',`/import-ai/consents/${encodeURIComponent(value.id)}/confirm`,{operation_id,consent_sha256:value.consent_sha256,confirm:true});
 export const removePreview=(id:string)=>request('DELETE',`/import-ai/consents/${encodeURIComponent(id)}`);
 
-export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep'|'keep_prose'|'keep_work'|'keep_reference'|'keep_heading';text:string;original:string;page:number;explanation:string;uncertainty:string|null;context?:string;placement?:'details'|'manual'|'reference'|'heading'}
+export interface Suggestion {target:string;target_sha256:string;action:'rewrite'|'keep'|'keep_prose'|'keep_work'|'keep_reference'|'keep_heading';text:string;original:string;page:number;explanation:string;uncertainty:string|null;origin?:'source_legend'|'model';context?:string;placement?:'details'|'manual'|'reference'|'heading'}
 export interface AttemptResult {attempt:Attempt;result:{draft:import('../library/native.ts').Draft;recipe:{id:string;title:string};source_units:number;passages:Passages;entries:Suggestion[]}|null}
 export const attemptResult=(id:string)=>request<AttemptResult>('GET',`/import-ai/attempts/${encodeURIComponent(id)}`);
 export const cancelAttempt=(id:string)=>request<Attempt>('POST',`/import-ai/attempts/${encodeURIComponent(id)}/cancel`);

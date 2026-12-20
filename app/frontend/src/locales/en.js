@@ -4105,6 +4105,8 @@ const en = {
     importAiImageProfile: "Make a new native draft of this source to include images.",
     importAiIncludeImages: "Let AI see the source",
     importAiImageText: "Words read from this area",
+    importAiSourceBuilt: "From the source legend · built by Stitch Studio",
+    importAiSourceBuiltHint: "Stitch Studio can build readings from this legend. We'll label those separately from AI wording. You'll choose which ones to use.",
     importAiImageTextHint: "We'll include these words with the picture to help match symbols to their meanings. Some symbols may look different here, so check the picture too.",
     importAiImageNoText: "There aren't any selectable words in this area. The picture will still be included.",
     importAiImageTextUnavailable: "We couldn't match this area's text to the picture. Only the picture will be included.",

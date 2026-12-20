@@ -43,6 +43,14 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Image plan/library 11 adds source-built legend operations and normalized
+proposal8 origin labels. Literal working quantities and supported foundation,
+each-stitch and repeat forms come from the source; the model cannot supply
+operands for the symbols operation. App-built candidates remain explicitly
+reviewable when AI adds no wording, with a source-origin label and an honest
+unreviewed notice. Explicit model uncertainty keeps the original. Whole-pattern
+quality, real making and final release acceptance remain open.
+
 Image plan/library 10 adds positioned text from selected PDF crops and
 source-owned row labels and printed totals, using normalized proposal version
 7. CropBox/rotation fixtures check alignment against the rendered source.

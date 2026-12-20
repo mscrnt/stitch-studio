@@ -4070,6 +4070,8 @@ const fr = {
     importAiImageProfile: "Créez un nouveau brouillon natif de cette source pour y joindre des images.",
     importAiIncludeImages: "Montrer la source à l’IA",
     importAiImageText: "Mots lus dans cette zone",
+    importAiSourceBuilt: "D’après la légende du modèle · préparé par Stitch Studio",
+    importAiSourceBuiltHint: "Stitch Studio peut préparer des instructions à partir de cette légende. Elles seront distinguées des propositions de l’IA. Vous choisirez lesquelles utiliser.",
     importAiImageTextHint: "Ces mots accompagneront l’image pour aider l’IA à comprendre les symboles. Certains peuvent paraître différents ici : comparez-les aussi à l’image.",
     importAiImageNoText: "Cette zone ne contient pas de mots sélectionnables. L’image sera tout de même incluse.",
     importAiImageTextUnavailable: "Nous n’avons pas pu faire correspondre le texte à cette zone. Seule l’image sera incluse.",

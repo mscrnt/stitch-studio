@@ -142,14 +142,17 @@ def output_schema(source,work_targets=None,reference_targets=None,heading_target
 
 
 def validate(value,source,allow_work=False,allow_reference=False,allow_heading=False,allow_roles=False):
-    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6,7) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
+    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6,7,8) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
         raise Invalid()
     if not isinstance(value['entries'],list) or not 0<=len(value['entries'])<=MOST_ENTRIES:
         raise Invalid()
     known={u['target']:u for u in source};seen=set()
     for item in value['entries']:
-        if not isinstance(item,dict) or set(item)!={'target','target_sha256','action','text','explanation','uncertainty'}:
+        keys={'target','target_sha256','action','text','explanation','uncertainty'}
+        if value['version']==8:keys.add('origin')
+        if not isinstance(item,dict) or set(item)!=keys:
             raise Invalid()
+        if value['version']==8 and item['origin'] not in ('source_legend','model'):raise Invalid()
         target=item['target']
         if not isinstance(target,str) or target not in known or target in seen or item['target_sha256']!=known[target]['target_sha256']:
             raise Invalid()
@@ -175,6 +178,9 @@ def validate(value,source,allow_work=False,allow_reference=False,allow_heading=F
 
 def for_payload(value,payload):
     """Validate a returned proposal against the exact consented request, including its versioned builders."""
+    if payload['input'].get('vision_mode')=='source-images/4':
+        from app.ai_import import symbol_plan
+        return symbol_plan.for_payload(value,payload)
     if payload['input'].get('vision_mode')=='source-images/3':
         from app.ai_import import grounded_plan
         return grounded_plan.for_payload(value,payload)
@@ -248,6 +254,10 @@ def for_payload(value,payload):
 
 
 def schema_for_payload(payload):
+    if payload['input'].get('vision_mode')=='source-images/4':
+        from app.ai_import import symbol_plan
+        symbol_plan.check(payload)
+        return symbol_plan.schema(payload)
     if payload['input'].get('vision_mode')=='source-images/3':
         from app.ai_import import grounded_plan
         grounded_plan.check(payload)

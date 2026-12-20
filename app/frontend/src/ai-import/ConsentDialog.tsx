@@ -61,6 +61,7 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
       <p data-ai-passage-range>{t('importAiPassages')}: {value.source.passages.first}–{value.source.passages.last} / {value.source.passages.total}</p><p>{t('importAiBatchHint')}</p>
       {value.source.omitted_page_furniture>0&&<p>{t('importAiPageLabelsOmitted').replace('{count}',String(value.source.omitted_page_furniture))}</p>}
       <p>{t(value.payload.input.scope.text_only?'importAiTextOnly':'importAiImagePreviewHint')}</p>
+      {value.payload.input.library?.schema==='stitch-import-library/11'&&<p data-ai-source-tools-hint>{t('importAiSourceBuiltHint')}</p>}
       {!!value.payload.images?.length&&<div className="import-ai-images" data-ai-request-images>
         {value.payload.images.map((view,i)=><figure key={i}>
           <img src={`data:image/png;base64,${view.image.base64}`} alt={fill(t('importAiImageNumber'),{n:i+1})}/>

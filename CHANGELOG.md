@@ -1,5 +1,10 @@
 # Changelog
 
+AI-assisted imports can now offer readings built directly from supported source
+legends, keeping quantities and repeated groups intact. They're labelled as
+built by Stitch Studio, separately from model wording, and stay available for
+review when AI adds nothing. Unsupported or uncertain readings remain unchanged.
+
 AI image requests now include positioned words from the selected PDF area when
 its text layer is available. You can read those words in the request preview.
 For clearly identified rows and rounds, the app keeps the source label and

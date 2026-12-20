@@ -321,6 +321,37 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row').computed,[4]);assert.equal(after.draft.approved_revision_id,null);
     await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
   });
+  await step('source-built readings stay clearly labelled when the model supplies no wording',async()=>{
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,
+      config:{...connection.config,enabled:true,model:'no-source-wording',response_mode:'json_schema'}});
+    const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(750,'rd round'),(728,'X single crochet'),(706,'V 2 stitches into 1 stitch')]:c.drawString(60,y,t)\nc.showPage();c.setFont('Helvetica',12)\nfor y,t in [(750,'Ch 8.'),(728,'1. rd: (3X, V) 2 times (= 10 sts)'),(706,'2. rd: 10X (= 10 sts)'),(684,'3. rd: in every stitch of the round before 2X (= 20 sts)')]:c.drawString(60,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+    const upload=await admin.request.post(base+'/api/recipes',{headers:await token(admin.context()),multipart:{title:'Invented source legend',files:{name:'source-legend.pdf',mimeType:'application/pdf',buffer:pdf}}});
+    assert(upload.ok(),await upload.text());const recipe=(await upload.json()).id;
+    await api(admin,'POST',`/api/recipes/${recipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const value=(await api(admin,'GET',`/api/recipes/${recipe}/native-import`)).run;return value?.state==='review'&&value;});
+    const original=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    await pattern(admin,recipe);await admin.locator('[data-ai-assist]').click();const form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);
+    await form.locator('[name=ai-include-images]').check();await form.locator('[data-ai-image-choice] img').waitFor();
+    for(const [field,value] of Object.entries({left:'5',top:'5',right:'65',bottom:'25'}))await form.locator(`[name=ai-image-0-${field}]`).fill(value);
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-images] img').waitFor();
+    await form.locator('[data-ai-source-tools-hint]').waitFor();
+    await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    await form.locator('[data-ai-source-built]').first().waitFor();assert.equal(await form.locator('[data-ai-source-built]').count(),3);
+    assert((await form.innerText()).includes('AI did not review this reading'));
+    await admin.setViewportSize({width:320,height:844});await form.locator('[data-ai-source-built]').first().scrollIntoViewIfNeeded();
+    assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+    await admin.screenshot({path:path.join(output,'source-built-reading-320.png')});
+    for(const input of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await input.check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
+    assert(after.document.review.corrections.every(change=>change.reason.startsWith('Source legend reading chosen.')));
+    assert.deepEqual(after.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').map(n=>n.computed),[[10],[10],[20]]);
+    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+  });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);

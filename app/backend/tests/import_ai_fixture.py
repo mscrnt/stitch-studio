@@ -26,7 +26,8 @@ class Provider(BaseHTTPRequestHandler):
         if supplied.get('source_images'):
             self.seen[-1]['context_hashes']=[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
                 if 'context' in r else None for r in supplied['source_images']]
-        grounded=supplied.get('library',{}).get('schema')=='stitch-import-library/10'
+        symbols=supplied.get('library',{}).get('schema')=='stitch-import-library/11'
+        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11')
         if grounded and 'response_format' in body:
             expected=body['response_format']['json_schema']['schema']['properties']['entries']
             assert expected['required']==[u['target'] for u in supplied['units']]
@@ -50,11 +51,15 @@ class Provider(BaseHTTPRequestHandler):
             for unit in supplied['units']:
                 framed=supplied['library']['source_frames'][unit['target']]
                 text=unit['text'].replace('Knit four stitches','k4')
-                if framed:
+                construction=symbols and supplied['library']['source_constructions'][unit['target']]
+                if construction:text=None
+                elif framed:
                     text='5 sc in third ch from hook' if body['model']=='source-frame' else 'k4'
-                selected[unit['target']]={'operation':'body' if framed else 'rewrite','text':text,
+                selected[unit['target']]={'operation':'symbols' if construction else 'body' if framed else 'rewrite','text':text,
                     'explanation':'Keep the working instruction; source framing is retained by the app.','uncertainty':None}
-            proposal=json.dumps({'format':'stitch-native-plan/10','entries':selected})
+            proposal=json.dumps({'format':'stitch-native-plan/11' if symbols else 'stitch-native-plan/10','entries':selected})
+            if symbols and body['model']=='no-source-wording':
+                proposal=json.dumps({'format':'stitch-native-plan/11','entries':dict.fromkeys(selected)})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],
                     'usage':{'input_tokens':20,'output_tokens':6}}

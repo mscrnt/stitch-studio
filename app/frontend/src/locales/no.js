@@ -4104,6 +4104,8 @@ const no = {
     importAiImageProfile: "Lag et nytt innebygd mønsterutkast fra denne kilden for å ta med bilder.",
     importAiIncludeImages: "La KI se kilden",
     importAiImageText: "Ord lest fra dette området",
+    importAiSourceBuilt: "Fra mønsterets tegnforklaring · satt sammen av Stitch Studio",
+    importAiSourceBuiltHint: "Stitch Studio kan sette sammen instruksjoner fra denne tegnforklaringen. Vi merker dem separat fra KI-forslagene. Du velger hvilke du vil bruke.",
     importAiImageTextHint: "Vi tar med disse ordene sammen med bildet for å hjelpe KI med å tolke symbolene. Noen symboler kan se annerledes ut her, så sammenlign med bildet også.",
     importAiImageNoText: "Det er ingen markerbare ord i dette området. Bildet blir likevel tatt med.",
     importAiImageTextUnavailable: "Vi klarte ikke å knytte teksten til dette bildeområdet. Bare bildet blir tatt med.",

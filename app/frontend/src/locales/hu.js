@@ -4115,6 +4115,8 @@ const hu = {
     importAiImageProfile: "Képek csatolásához készíts új natív vázlatot ebből a forrásból.",
     importAiIncludeImages: "A forrás megmutatása az MI-nek",
     importAiImageText: "A területről kiolvasott szavak",
+    importAiSourceBuilt: "A minta jelmagyarázatából · a Stitch Studio állította össze",
+    importAiSourceBuiltHint: "A Stitch Studio útmutatást tud összeállítani ebből a jelmagyarázatból. Ezeket külön jelöljük az MI javaslataitól. Te döntöd el, melyiket használod.",
     importAiImageTextHint: "Ezeket a szavakat is elküldjük a képpel, hogy segítsenek értelmezni a jeleket. Néhány jel itt másképp nézhet ki, ezért a képpel is hasonlítsd össze.",
     importAiImageNoText: "Ezen a területen nincsenek kijelölhető szavak. A képet ettől még elküldjük.",
     importAiImageTextUnavailable: "Nem sikerült a szöveget ehhez a képrészlethez illeszteni. Csak a képet küldjük el.",

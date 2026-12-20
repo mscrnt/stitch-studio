@@ -208,8 +208,9 @@ def preview(recipe_id:str,data:dict=Body(...),user:dict=Depends(get_current_user
         try:
             _,cfg=ledger._connection(conn,user['id'],connection_id)
             if image_views and cfg.get('response_mode')!='native_tools':
-                from app.ai_import import grounded_plan,vision_plan
-                payload=(grounded_plan if grounded_plan.available(payload) else vision_plan).prepare(payload,json_mode=True)
+                from app.ai_import import grounded_plan,symbol_plan,vision_plan
+                plan=symbol_plan if symbol_plan.available(payload) else grounded_plan if grounded_plan.available(payload) else vision_plan
+                payload=plan.prepare(payload,json_mode=True)
             elif profile==crochet_foundations.PROFILE and cfg.get('response_mode')!='native_tools':
                 from app.ai_import import placement_plan
                 payload=placement_plan.prepare_json(payload)

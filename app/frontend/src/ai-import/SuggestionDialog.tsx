@@ -37,6 +37,7 @@ export default function SuggestionDialog({attempt,onClose,onApproved,targetDraft
         {base&&(base.draft.version>1||!result.entries.length)&&<button type="button" className="project-button" onClick={()=>setReview(true)}>{t('importAiOpenReview')}</button>}
         {result.entries.map(item=><article key={item.target} className="import-ai-card" data-ai-suggestion={item.target}>
           <h4>{t(item.placement==='heading'?'nativeKeepHeading':item.placement==='reference'?'nativeType_reference':item.placement==='details'?'importAiSuggestedDetails':item.placement==='manual'?'importAiManualStep':item.action==='rewrite'?'importAiSuggestedWording':'importAiKeepAsWritten')}</h4>
+          {item.origin==='source_legend'&&<p data-ai-source-built>{t('importAiSourceBuilt')}</p>}
           <p>{t('importAiOriginalWording')} · {item.page}</p><p className="import-ai-source">{item.original}</p>
           {item.context&&<details><summary>{t('importAiInstructionContext')}</summary><p className="import-ai-source">{item.context}</p></details>}
           {item.action==='rewrite'&&<p className="import-ai-source">{item.text}</p>}

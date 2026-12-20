@@ -8,8 +8,10 @@ review. Nothing is replaced with a ring or an unrelated stitch operation.
 
 For integrations: parser profile 12 uses tool plan/library 8, or focused image
 plan/library 9, with JSON proposal version 6. New image requests with positioned
-text evidence use plan/library 10 and normalized proposal version 7. Existing
-request contracts remain supported.
+text evidence use plan/library 10 and normalized proposal version 7. When a
+supported legend can build source instructions, plan/library 11 uses normalized
+proposal version 8. Its entries distinguish `source_legend` and `model` origins.
+Existing request contracts remain supported.
 
 Import a PDF, text file or supported pattern page, then open **Native pattern**.
 The original stays available for comparison. AI assistance is optional; ordinary
@@ -92,6 +94,18 @@ wrong, so native review can show the mismatch. Checks also compare quantities
 in the working body separately from labels and totals. These checks catch some
 lost quantities and changed destinations; you still need to compare the
 suggestion with the source.
+
+Supported legends can also provide readings marked **From the source legend ·
+built by Stitch Studio**. The app keeps literal quantities, ordered repeats,
+size alternatives and supported stitch destinations while replacing the source
+symbols. Only complete, unambiguous definitions from your selected image areas
+are used. An increase is kept as an increase, without guessing a stitch height.
+
+These app-built readings stay available for you to check when the model adds no
+wording. They are labelled as app-built, and say when AI has not reviewed them.
+An explicit model warning leaves the original instruction in place. Nothing is
+chosen or approved for you. Unsupported symbols, shortened-row meanings and
+unclear source wording still need review.
 
 Image requests use a focused instruction-reading plan: suggestions can rewrite
 working instructions or keep their original wording, without classifying unread

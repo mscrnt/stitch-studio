@@ -4070,6 +4070,8 @@ const es = {
     importAiImageProfile: "Crea un nuevo borrador nativo de esta fuente para incluir imágenes.",
     importAiIncludeImages: "Mostrar la fuente a la IA",
     importAiImageText: "Palabras leídas en esta zona",
+    importAiSourceBuilt: "De la leyenda del patrón · preparado por Stitch Studio",
+    importAiSourceBuiltHint: "Stitch Studio puede preparar instrucciones a partir de esta leyenda. Las distinguiremos de las propuestas de la IA. Tú eliges cuáles usar.",
     importAiImageTextHint: "Incluiremos estas palabras junto a la imagen para ayudar a interpretar los símbolos. Algunos pueden verse distintos aquí, así que compáralos también con la imagen.",
     importAiImageNoText: "No hay palabras seleccionables en esta zona. La imagen se incluirá igualmente.",
     importAiImageTextUnavailable: "No hemos podido relacionar el texto con esta zona. Solo se incluirá la imagen.",
