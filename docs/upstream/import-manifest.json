@@ -74,7 +74,7 @@
    "blob": "e203e111fd0f92caab32b6849f80b06f9a5adfa9",
    "destination": "Dockerfile",
    "source_sha256": "aa0bf8e8596d7b1bcb375ba0b95347ac6ec0d4aaaa90375fffd37e39395646b8",
-   "local_sha256": "15836727739e747c91971e9ca80994e83929b5493f387fb952162e352379985d",
+   "local_sha256": "f18c725f03e5b37a14ca0973ea58c979d4e4c3a57121120b8ec153b61d129288",
    "status": "modified"
   },
   {
@@ -738,7 +738,7 @@
    "blob": "1ea5dcf79d53190c72d4626a28ebc2f7d5c0e427",
    "destination": "app/frontend/package-lock.json",
    "source_sha256": "a61b247dba7f7135a60b3829b7d54ed67b40ed6ab3d4dd716e0234752bd4802f",
-   "local_sha256": "c041e95d2002caa5926cdc498dad31d86d48ca97a8eb758b94d08cb1a825ebb0",
+   "local_sha256": "9028ed7c6cee3908a4df3fd7c72abbf15177903b5a1c3c75336dae176941fa78",
    "status": "modified"
   },
   {
@@ -746,7 +746,7 @@
    "blob": "a84157eea226ce448ebf2cfd77933caaea885e90",
    "destination": "app/frontend/package.json",
    "source_sha256": "5f11629ef67300c8f7cf2f752aef2525b88a6b7f59141c808eb104cb7964ee52",
-   "local_sha256": "92e08145c433b58233ed7f333f7a1e3e8f96f7cdfa76b0e43cc86428c18a41cd",
+   "local_sha256": "da923924e73aaf42b95864cec6b040344002309456126d7e3a3f1e098e0af2f6",
    "status": "modified"
   },
   {

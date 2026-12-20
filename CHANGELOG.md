@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.1.0 — candidate preparation
+
+The first release is being checked locally. Publication, production installation
+and the owner’s device walkthrough are still pending.
+
+- Keep your own pattern library, stash, tools, shopping list and projects.
+  Share selected things on purpose; opt in to profiles and the photo timeline.
+- Bring in PDF, picture, text, Markdown and supported web-page patterns. Make
+  editable written steps, keep the original close by and use optional AI or
+  local OCR help. Supported ruled colourwork and symbol charts have their own
+  source comparison and legend tools.
+- Craft from a saved pattern version with counters, working steps, bookmarks,
+  a focus view and offline project copies. Later pattern edits leave existing
+  projects on the version they use.
+- Keep attribution and permissions with shared copies, remixes and Community
+  contributions. The shared barcode catalog starts empty and publishes details
+  after review; it never changes saved stock automatically.
+- Choose registration and guest access for your server, with optional email
+  verification and password recovery. AI connections have explicit source,
+  destination and spending choices; local AI is restricted to operators.
+- Use a warmer English interface, with layouts for desktop, tablet and phone.
+  Long import notes stay available without taking over the editing screen.
+
+As-written steps preserve wording rather than claiming checked stitch counts.
+AI suggestions need the person’s choice and can be edited. Listings without
+instructions still need the actual pattern. Real camera, wake-lock, remote-input
+and home-server checks remain part of the owner walkthrough. Packaged iPhone,
+3D and Ravelry integration are planned after this release.
+
+## Development history
+
+These notes record earlier implementation slices. The candidate summary above
+describes the current scope; older notes can describe an earlier stage.
+
 Chart drafts now use the same friendly save language as written patterns.
 Long check lists and final-save notes stay available in expandable sections,
 with original-file information and the save action close by. The final English

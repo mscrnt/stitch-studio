@@ -332,7 +332,7 @@ class Workflow(unittest.TestCase):
         return jobs, {name: dict(line.split(": ") for line in re.search(r"^    permissions:\n((?:      .*\n)+)", job, re.M)[1].replace("      ", "").splitlines()) for name, job in jobs.items()}
 
     def test_rights(self):
-        self.assertEqual([path.name for path in (ROOT / ".github/workflows").iterdir()], ["image.yml", "release.yml"])
+        self.assertEqual(sorted(path.name for path in (ROOT / ".github/workflows").iterdir()), ["image.yml", "release.yml"])
         self.assertIn("\npermissions: {}\n", self.TEXT)
         jobs, rights = self.jobs(self.TEXT)
         self.assertEqual(rights, {"build": {"contents": "read"}, "sources": {"contents": "write"}, "registry": {"packages": "write"}, "record": {"contents": "write"}})
