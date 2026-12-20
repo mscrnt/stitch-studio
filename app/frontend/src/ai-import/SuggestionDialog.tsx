@@ -36,11 +36,12 @@ export default function SuggestionDialog({attempt,onClose,onApproved,targetDraft
         {result.entries.length?<p>{t('importAiPartialSuggestions')} {result.entries.length} / {result.source_units}</p>:<p role="status" data-ai-no-changes>{t('importAiNoChanges')}</p>}
         {base&&(base.draft.version>1||!result.entries.length)&&<button type="button" className="project-button" onClick={()=>setReview(true)}>{t('importAiOpenReview')}</button>}
         {result.entries.map(item=><article key={item.target} className="import-ai-card" data-ai-suggestion={item.target}>
-          <h4>{t(item.placement==='heading'?'nativeKeepHeading':item.placement==='reference'?'nativeType_reference':item.placement==='details'?'importAiSuggestedDetails':item.placement==='manual'?'importAiManualStep':item.action==='rewrite'?'importAiSuggestedWording':'importAiKeepAsWritten')}</h4>
+          <h4>{t(item.placement==='heading'?'nativeKeepHeading':item.placement==='reference'?'nativeType_reference':item.placement==='details'?'importAiSuggestedDetails':item.placement==='interpreted'?'importAiInterpretedWork':item.placement==='manual'?'importAiManualStep':item.action==='rewrite'?'importAiSuggestedWording':'importAiKeepAsWritten')}</h4>
           {item.origin==='source_legend'&&<p data-ai-source-built>{t('importAiSourceBuilt')}</p>}
           <p>{t('importAiOriginalWording')} · {item.page}</p><p className="import-ai-source">{item.original}</p>
           {item.context&&<details><summary>{t('importAiInstructionContext')}</summary><p className="import-ai-source">{item.context}</p></details>}
-          {item.action==='rewrite'&&<p className="import-ai-source">{item.text}</p>}
+          {(item.action==='rewrite'||item.action==='rewrite_work')&&<p className="import-ai-source">{item.text}</p>}
+          {item.action==='rewrite_work'&&<p role="note" data-ai-interpreted-work>{t('importAiInterpretedUnchecked')}</p>}
           <p>{item.explanation}</p>{item.uncertainty&&<p role="note">{t('importAiUncertain')}: {item.uncertainty}</p>}
           <label className="import-ai-check"><input type="checkbox" checked={selected.includes(item.target)} onChange={event=>{setSelected(previous=>event.target.checked?[...previous,item.target]:previous.filter(x=>x!==item.target));operation.current=newId();}}/>{t('importAiChooseSuggestion')}</label>
         </article>)}

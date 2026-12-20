@@ -19,6 +19,27 @@ identical originals and no approval. The other readings have not established
 whole-pattern acceptance. Shaping, shortened rows, custom stitches and source
 roles still need work.
 
+Custom-work follow-up (2026-12-20): source-image assistance can now propose
+readable native work for a technique outside the arithmetic subset. Selected
+compound keys can retain their complete printed definitions; other source
+quantities stay bound to the working passage. Known arithmetic instructions
+cannot switch to unchecked work to avoid a mismatch. Review, source comparison
+and approval remain separate.
+
+The local Qwen4 experiments exposed two problems: a larger thinking-on request
+timed out, and an earlier thinking-off tool reply returned only null choices.
+A plain-language diagnostic also misread a chain as a single crochet; it was
+never native content. The new tool requires a choice and reason for unread
+targets, explains the manual-work representation and includes source-bound
+definitions. In the final actual two-round request, thinking off took 14.09 s
+(14,877 input / 188 output tokens). Rounds 13 and 14 keep the single crochets,
+chains, popcorn and skip meaning. Revalidation retains the complete source
+definitions as native working text with unknown counts and identical originals.
+No pattern is approved. An earlier reply's wrong chain quantity stays refused;
+an offline recheck is recorded separately from actual provider traffic.
+This establishes two further native instructions, not a whole Gecko conversion.
+Its full draft still has unread work, source-role, graphics and order gates.
+
 Source-layout follow-up on 2026-12-20: a new, separately pinned layout profile
 keeps unequal instruction/caption columns separate and groups visual label/value
 rows. On the retained Gecko PDF, its first six rounds now each contain their own

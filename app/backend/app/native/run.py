@@ -152,7 +152,10 @@ def transfer_of(request: dict, say) -> None:
 
 def main(request: dict, say) -> int:
     try:
-        if request['mode']=='native_source_readings':
+        if request['mode']=='native_interpreted_work':
+            from app.native.interpreted import build
+            build(request,say)
+        elif request['mode']=='native_source_readings':
             from app.native.source_readings import build
             build(request,say)
         else:

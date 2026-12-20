@@ -4071,6 +4071,8 @@ const de = {
     importAiIncludeImages: "Der KI die Vorlage zeigen",
     importAiImageText: "Gelesene Wörter aus diesem Bereich",
     importAiSourceBuilt: "Aus der Legende der Vorlage · von Stitch Studio zusammengesetzt",
+    importAiInterpretedWork: "Gelesene Anweisungen",
+    importAiInterpretedUnchecked: "Sie k?nnen diesen Anweisungen folgen. Die Maschenzahlen der interpretierten Teile sind nicht gepr?ft. Vergleichen Sie sie bitte sorgf?ltig mit der Vorlage.",
     sourceReadingsTitle: "Eine Legende der Vorlage lesen",
     sourceReadingsLocal: "Stitch Studio liest dies auf Ihrem Server. Eine KI-Verbindung ist dafür nicht nötig.",
     sourceReadingsHint: "Wählen Sie die Legende, die die Symbole erklärt, und sehen Sie sich die gelesenen Anweisungen an. Ihr Entwurf bleibt unverändert, bis Sie auswählen, was Sie speichern möchten.",

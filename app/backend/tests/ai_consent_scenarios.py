@@ -142,7 +142,7 @@ class Consent(Household):
             self.assertEqual(record['context']['status'],'text')
             text=' '.join(line['text'] for line in record['context']['lines'])
             self.assertIn('Knit four stitches',text)
-        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/10')
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/12')
         self.assertNotEqual(shown['payload']['images'][0]['image']['sha256'],shown['payload']['images'][1]['image']['sha256'])
         self.assertGreater(float(shown['quoted_cost']),float(plain['quoted_cost']))
         self.assertEqual(self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/import-ai/preview',json=body)),shown)

@@ -177,7 +177,7 @@ class Execution(Household):
         self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
         connection=self.local('source-symbols',response_mode='json_schema');before_calls=len(Provider.seen)
         shown=self.ok(self.preview(connection,pages=[2],craft='crochet',image_views=[{'page':1,'crop':[.05,.05,.65,.25]}])[0])
-        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/11')
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/12')
         candidates=[v for v in shown['payload']['input']['library']['source_constructions'].values() if v]
         self.assertEqual(len(candidates),3)
         attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
@@ -212,6 +212,59 @@ class Execution(Household):
         self.assertEqual([e['text'] for e in offered['entries']],[v['text'] for v in candidates])
         self.assertTrue(all(e['origin']=='source_legend' and 'AI did not review' in e['uncertainty'] for e in offered['entries']))
         self.assertIsNone(offered['draft']['approved_revision_id'])
+
+    def test_interpreted_custom_work_keeps_source_other_fragments_and_prior_choices_across_replay(self):
+        import io
+        from reportlab.pdfgen import canvas
+        pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1);page.setFont('Helvetica',12)
+        for y,text in ((750,'rd round'),(728,'X single crochet'),(706,'Z petal stitch'),(650,'Chain 7.'),
+            (625,'1. rd: 2X, 1Z, 2X (= 5 sts)'),
+            (600,'Round 2: sc 1, add 1 petal stitch, sc 2, add 1 leaf stitch (5 sts).')):
+            page.drawString(60,y,text)
+        page.showPage();page.save()
+        self.pattern_id=self.pattern(('custom-work.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
+        revision=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(a for a in revision['files'] if a['kind']=='pdf')
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={
+            'operation_id':new_id(),'revision_id':revision['id'],'asset_id':asset['asset_id']}))['id']
+        self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
+        connection=self.local('custom-work',response_mode='json_schema')
+        shown=self.ok(self.preview(connection,craft='crochet',image_views=[{'page':1,'crop':[.05,.05,.7,.25]}])[0])
+        attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda v:v['result'] if v['result'] and v['result']['draft']['status']=='open' else None)(
+            self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        draft=result['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        entries=[v for v in result['entries'] if v['action']=='rewrite_work']
+        self.assertEqual(len(entries),3,result['entries'])
+        self.assertTrue(all(v['placement']=='interpreted' and v['uncertainty'] is None for v in entries))
+        row=next(v for v in entries if v['text'].startswith('Round 1:'))
+        petal=next(v for v in entries if v['text']=='make 1 petal stitch')
+        leaf=next(v for v in entries if v['text']=='make 1 leaf stitch')
+        choice={'operation_id':new_id(),'base_version':before['version'],'base_sha256':before['document_sha256'],
+            'selected':[row['target'],petal['target']],'confirm':True}
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=choice))
+        current=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        rows=[n for s in current['document']['sections'] for n in s['items'] if n['type']=='row']
+        self.assertEqual([n['computed'] for n in rows],[[None],[None]])
+        self.assertEqual([n['text'] for n in rows[1]['clauses'] if n['type']=='unknown'],['add 1 leaf stitch'])
+        preserved=list(current['document']['review']['classifications'])
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json={
+            'operation_id':new_id(),'base_version':current['version'],'base_sha256':current['document_sha256'],
+            'selected':[leaf['target']],'confirm':True}))
+        final=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        self.assertEqual(final['document']['source'],before['document']['source'])
+        self.assertTrue(all('not checked' in c['reason'] for c in final['document']['review']['corrections']))
+        self.assertEqual(final['version'],before['version']+2)
+        self.assertIsNone(final['draft']['approved_revision_id'])
+        self.assertTrue(all(c in final['document']['review']['classifications'] for c in preserved))
+        final_rows=[n for s in final['document']['sections'] for n in s['items'] if n['type']=='row']
+        self.assertTrue(all(n['type']!='unknown' for row in final_rows for n in row['clauses']))
+        # The selected instructions change, not the three still-unreviewed
+        # source legend definitions elsewhere on the page.
+        self.assertEqual([n for s in final['document']['sections'] for n in s['items'] if n['type']=='prose'],
+                         [n for s in before['document']['sections'] for n in s['items'] if n['type']=='prose' and not n['text'].startswith('1. rd:')])
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=choice))
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document')),final)
 
     def test_two_unread_fragments_keep_manual_surroundings_across_choices_and_replay(self):
         source='Cast on 8 sts.\nRow 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'

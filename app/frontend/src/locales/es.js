@@ -4071,6 +4071,8 @@ const es = {
     importAiIncludeImages: "Mostrar la fuente a la IA",
     importAiImageText: "Palabras leídas en esta zona",
     importAiSourceBuilt: "De la leyenda del patrón · preparado por Stitch Studio",
+    importAiInterpretedWork: "Instrucciones interpretadas",
+    importAiInterpretedUnchecked: "Puedes seguir estos pasos. Los puntos de las partes interpretadas no est?n comprobados, as? que comp?ralas con cuidado con el original.",
     sourceReadingsTitle: "Leer una leyenda del patrón",
     sourceReadingsLocal: "Stitch Studio lo lee en tu servidor. No hace falta una conexión de IA.",
     sourceReadingsHint: "Elige la leyenda que explica los símbolos y mira las instrucciones propuestas. Tu borrador seguirá igual hasta que elijas qué guardar.",

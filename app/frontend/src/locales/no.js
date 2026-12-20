@@ -4105,6 +4105,8 @@ const no = {
     importAiIncludeImages: "La KI se kilden",
     importAiImageText: "Ord lest fra dette området",
     importAiSourceBuilt: "Fra mønsterets tegnforklaring · satt sammen av Stitch Studio",
+    importAiInterpretedWork: "Tolkede instruksjoner",
+    importAiInterpretedUnchecked: "Du kan f?lge disse som arbeidstrinn. Masketallene for de tolkede delene er ikke kontrollert, s? sammenlign dem n?ye med kilden.",
     sourceReadingsTitle: "Les en tegnforklaring",
     sourceReadingsLocal: "Stitch Studio leser dette på serveren din. Du trenger ingen KI-tilkobling.",
     sourceReadingsHint: "Velg tegnforklaringen som forklarer symbolene, og se gjennom forslagene. Utkastet ditt blir som det er til du velger hva du vil lagre.",

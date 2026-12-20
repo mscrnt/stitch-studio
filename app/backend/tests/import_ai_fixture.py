@@ -26,8 +26,9 @@ class Provider(BaseHTTPRequestHandler):
         if supplied.get('source_images'):
             self.seen[-1]['context_hashes']=[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
                 if 'context' in r else None for r in supplied['source_images']]
-        symbols=supplied.get('library',{}).get('schema')=='stitch-import-library/11'
-        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11')
+        interpreted=supplied.get('library',{}).get('schema')=='stitch-import-library/12'
+        symbols=supplied.get('library',{}).get('schema') in ('stitch-import-library/11','stitch-import-library/12')
+        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11','stitch-import-library/12')
         if grounded and 'response_format' in body:
             expected=body['response_format']['json_schema']['schema']['properties']['entries']
             assert expected['required']==[u['target'] for u in supplied['units']]
@@ -57,9 +58,21 @@ class Provider(BaseHTTPRequestHandler):
                     text='5 sc in third ch from hook' if body['model']=='source-frame' else 'k4'
                 selected[unit['target']]={'operation':'symbols' if construction else 'body' if framed else 'rewrite','text':text,
                     'explanation':'Keep the working instruction; source framing is retained by the app.','uncertainty':None}
-            proposal=json.dumps({'format':'stitch-native-plan/11' if symbols else 'stitch-native-plan/10','entries':selected})
+                if interpreted and body['model']=='custom-work':
+                    if framed and 'Z' in unit['text']:
+                        selected[unit['target']].update(operation='manual_body',text='sc 2, make 1 petal stitch, sc 2')
+                    elif 'fragment' in unit:
+                        selected[unit['target']].update(operation='manual_rewrite',text=unit['text'].replace('add 1','make 1'))
+            form='stitch-native-plan/12' if interpreted else 'stitch-native-plan/11' if symbols else 'stitch-native-plan/10'
+            proposal=json.dumps({'format':form,'entries':selected})
             if symbols and body['model']=='no-source-wording':
-                proposal=json.dumps({'format':'stitch-native-plan/11','entries':dict.fromkeys(selected)})
+                entries=dict.fromkeys(selected)
+                if interpreted:
+                    schema=body['response_format']['json_schema']['schema'] if 'response_format' in body else body['tools'][0]['function']['parameters']
+                    for target in entries:
+                        if {'type':'null'} not in schema['properties']['entries']['properties'][target]['anyOf']:
+                            entries[target]={'operation':'keep','text':None,'explanation':'No new wording; keep this source for review.','uncertainty':None}
+                proposal=json.dumps({'format':form,'entries':entries})
         if self.path.endswith('/responses'):
             answer={'status':'completed','output':[{'type':'message','role':'assistant','content':[{'type':'output_text','text':proposal}]}],
                     'usage':{'input_tokens':20,'output_tokens':6}}

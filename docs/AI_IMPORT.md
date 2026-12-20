@@ -13,6 +13,21 @@ supported legend can build source instructions, plan/library 11 uses normalized
 proposal version 8. Its entries distinguish `source_legend` and `model` origins.
 Existing request contracts remain supported.
 
+New image requests use plan/library 12 and normalized proposal 9. When the
+source describes a custom stitch or technique outside the stitch-count model,
+AI can suggest **Interpreted instructions**. Check the proposed words beside
+the original before choosing them. Only the chosen unsupported parts become
+native working steps, with their stitch counts clearly marked as unchecked.
+Known instructions keep their ordinary arithmetic checks, and other unread
+parts still need review. Earlier choices are kept or a conflict asks you to
+check the current draft. Approval remains a separate step.
+
+A compound symbol can also use its complete printed definition. The app keeps
+that definition's own words when matching the chosen interpretation, including
+numbers stated there. A cut-off, conflicting or different symbol definition
+does not supply those numbers. This helps with source-specific techniques;
+their stitch counts still remain unchecked.
+
 Import a PDF, text file or supported pattern page, then open **Native pattern**.
 The original stays available for comparison. AI assistance is optional; ordinary
 reading and manual native review work without it.

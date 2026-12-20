@@ -1,5 +1,10 @@
 # Changelog
 
+Image-assisted imports can now suggest readable native instructions for custom
+stitches and techniques. The preview marks their stitch counts as unchecked.
+Choose the wording you have compared with the source; other unread parts and
+earlier review choices stay available, and known instructions keep their checks.
+
 Native PDF review now has **Read a source legend**. Preview supported readings
 from your source, choose the ones you checked, and save them into the native
 draft without an AI connection. Earlier edits and the original stay available;

@@ -304,7 +304,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const preview={...JSON.parse(saved[0]),images:JSON.parse(saved[1])};
     assert.equal(preview.input.scope.text_only,false);assert.deepEqual(preview.images[0].crop,[.05,.05,.65,.25]);
     assert.equal(await form.locator('[data-ai-request-images] img').getAttribute('src'),'data:image/png;base64,'+preview.images[0].image.base64);
-    assert.equal(preview.input.library.schema,'stitch-import-library/10');
+    assert.equal(preview.input.library.schema,'stitch-import-library/12');
     assert.equal(preview.images[0].context.status,'text');
     const textEvidence=form.locator('[data-ai-image-text]');
     await textEvidence.locator('summary').click();
@@ -352,6 +352,36 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(after.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').map(n=>n.computed),[[10],[10],[20]]);
     await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
   });
+  await step('a chosen custom stitch becomes readable native work with unchecked counts',async()=>{
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,
+      config:{...connection.config,enabled:true,model:'custom-work',response_mode:'json_schema'}});
+    const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(750,'rd round'),(728,'X single crochet'),(706,'Z petal stitch'),(650,'Chain 7.'),(625,'1. rd: 2X, 1Z, 2X (= 5 sts)')]:c.drawString(60,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+    const upload=await admin.request.post(base+'/api/recipes',{headers:await token(admin.context()),multipart:{title:'Invented custom stitch',files:{name:'custom.pdf',mimeType:'application/pdf',buffer:pdf}}});
+    assert(upload.ok(),await upload.text());facts.interpretedRecipe=(await upload.json()).id;
+    await api(admin,'POST',`/api/recipes/${facts.interpretedRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const v=(await api(admin,'GET',`/api/recipes/${facts.interpretedRecipe}/native-import`)).run;return v?.state==='review'&&v;});
+    facts.interpretedDraft=run.draft_id;const original=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    await pattern(admin,facts.interpretedRecipe);await admin.locator('[data-ai-assist]').click();const form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);await form.locator('[name=ai-include-images]').check();
+    await form.locator('[data-ai-image-choice] img').waitFor();
+    for(const [field,value] of Object.entries({left:'5',top:'5',right:'70',bottom:'25'}))await form.locator(`[name=ai-image-0-${field}]`).fill(value);
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-images] img').waitFor();
+    await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
+    await form.locator('[data-ai-interpreted-work]').waitFor();const card=form.locator('[data-ai-suggestion]:has([data-ai-interpreted-work])');
+    assert((await card.innerText()).includes('Round 1: sc 2, make 1 petal stitch, sc 2 (5 sts)'));
+    await admin.setViewportSize({width:320,height:844});await card.scrollIntoViewIfNeeded();
+    assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await admin.screenshot({path:path.join(output,'interpreted-native-work-320.png')});
+    await card.locator('input[type=checkbox]').check();await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();
+    await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
+    const row=after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row');assert.deepEqual(row.computed,[null]);
+    assert.equal(row.clauses.find(n=>n.type==='work').text,'make 1 petal stitch');
+    facts.interpretedSource=after.document.source;
+    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+  });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);
@@ -384,6 +414,7 @@ async function after(browser){await step('settings and credentials survive recre
   assert.deepEqual((await state(admin)).personal,facts.operatorSaved);
   assert.deepEqual((await state(admin)).default,facts.defaultSaved);
   assert.equal((await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`)).result.draft.approved_revision_id,facts.assistedRevision);
+  await interpretedSurvives(admin);
   assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_consents')[0][0],0);
   facts.pendingRequest.operation_id=id();
   facts.pendingPreview=(await api(page,'POST',`/api/recipes/${facts.recipe}/import-ai/preview`,facts.pendingRequest)).id;
@@ -403,7 +434,14 @@ async function restored(browser){await step('restore keeps config and budgets, r
     assert.deepEqual(rows[i].config,old[i].config);assert.equal(rows[i].enabled,false);assert.equal(rows[i].key_set,false);assert(rows[i].version>old[i].version);
   }
   assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_keys')[0][0],0);assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_requests')[0][0],0);
+  await interpretedSurvives(await open(browser,owner));
 });}
+async function interpretedSurvives(page){
+  const kept=await api(page,'GET',`/api/native-drafts/${facts.interpretedDraft}/document`);
+  assert.deepEqual(kept.document.source,facts.interpretedSource);assert.equal(kept.draft.approved_revision_id,null);
+  const row=kept.document.sections.flatMap(s=>s.items).find(n=>n.type==='row');assert.deepEqual(row.computed,[null]);
+  assert.equal(row.clauses.find(n=>n.type==='work').text,'make 1 petal stitch');
+}
 (async()=>{fs.mkdirSync(output,{recursive:true});await new Promise(resolve=>proxy.server.listen(0,'127.0.0.1',resolve));base=`http://127.0.0.1:${proxy.server.address().port}`;const browser=await chromium.launch();
   try{await({earlier,before,after,restored})[phase](browser);assert.deepEqual(errors,[]);if(phase!=='restored')fs.writeFileSync(file,JSON.stringify(facts));console.log(JSON.stringify({phase,steps}));}
   catch(error){await Promise.all(pages.filter(p=>!p.isClosed()).map((p,i)=>p.screenshot({path:path.join(output,`failure-${phase}-${i}.png`)}).catch(()=>{})));throw error;}

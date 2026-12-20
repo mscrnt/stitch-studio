@@ -304,3 +304,164 @@ class SourceOperations(unittest.TestCase):
         with self.assertRaises(proposals.Invalid):symbol_plan.for_payload(wrong,p)
         wrong=copy.deepcopy(raw);wrong['entries'][u['target']]['text']='4 sc'
         with self.assertRaises(proposals.Invalid):symbol_plan.normalize(wrong,p)
+
+
+class InterpretedInstructions(unittest.TestCase):
+    payload=SourceOperations.payload
+
+    def plan(self,source,wording,operation='manual_body'):
+        from app.ai_import import interpret_plan
+        value=interpret_plan.prepare(self.payload(source,('rd round','X single crochet','Z petal stitch')))
+        unit,=value['input']['units']
+        raw={'format':'stitch-native-plan/12','entries':{unit['target']:{'operation':operation,'text':wording,
+            'explanation':'Keep the custom stitch and every source operand.','uncertainty':None}}}
+        return value,raw
+
+    def test_custom_source_work_has_a_distinct_wire_contract_and_explicit_unchecked_counts(self):
+        from app.ai_import import interpret_plan,native_tools,proposals
+        payload,raw=self.plan('1. rd: 2X, 1Z, 2X (= 5 sts)','sc 2, make 1 petal stitch, sc 2')
+        result=interpret_plan.normalize(raw,payload);entry,=result['entries']
+        self.assertEqual((result['version'],entry['action'],entry['text']),
+            (9,'rewrite_work','Round 1: sc 2, make 1 petal stitch, sc 2 (5 sts)'))
+        self.assertIn('not checked',entry['uncertainty'])
+        target=payload['input']['units'][0]['target']
+        self.assertNotIn({'type':'null'},interpret_plan.schema(payload)['properties']['entries']['properties'][target]['anyOf'])
+        empty=copy.deepcopy(raw);empty['entries'][target]=None
+        with self.assertRaises(proposals.Invalid):interpret_plan.normalize(empty,payload)
+        self.assertEqual(interpret_plan.for_payload(result,json.loads(json.dumps(payload))),result)
+        wire={'choices':[{'finish_reason':'tool_calls','message':{'tool_calls':[{'type':'function','function':{
+            'name':native_tools.NAME,'arguments':json.dumps(raw)}}]}}]}
+        self.assertEqual(native_tools.proposal(wire,payload),result)
+        self.assertEqual(proposals.schema_for_payload(payload),native_tools.tool(payload)['function']['parameters'])
+        plain=copy.deepcopy(payload);plain.pop('tool_schema');plain=interpret_plan.prepare(plain,json_mode=True)
+        self.assertEqual(interpret_plan.normalize(raw,plain),result)
+        # A supported arithmetic form stays structured even if the model asks
+        # for unchecked work. Its deliberately incorrect printed total remains.
+        known,choice=self.plan('1. rd: 4X (= 5 sts)','sc 4')
+        self.assertEqual(interpret_plan.normalize(choice,known)['entries'][0]['action'],'rewrite')
+        from app.native import document
+        import native_fixtures as nf
+        manifest=nf.manifest_of('1. rd: 4X (= 5 sts)');info=nf.info_of(manifest)
+        reviewed=document.empty_review('crochet','en','us',profile='community-en/12')
+        kept=interpret_plan.normalize(choice,known)['entries'][0]
+        reviewed['corrections'].append({'id':'known-count','target':kept['target'],'target_sha256':kept['target_sha256'],
+            'text':kept['text'],'reason':'The original total must still be checked.'})
+        checked=document.derive(manifest,info,reviewed);document.validate(checked,manifest,info)
+        self.assertIn('count_mismatch',[d['code'] for d in checked['diagnostics']])
+        self.assertFalse(checked['summary']['approvable'])
+        disguised=copy.deepcopy(choice)
+        disguised['entries'][next(iter(disguised['entries']))]['text']='make 4 petal stitches'
+        self.assertEqual(interpret_plan.normalize(disguised,known)['entries'][0]['action'],'keep')
+        forged=copy.deepcopy(result);forged['entries'][0].update(action='rewrite_work',text='Round 1: sc 5 (5 sts)')
+        with self.assertRaises(proposals.Invalid):interpret_plan.for_payload(forged,payload)
+
+    def test_manual_wording_cannot_drop_operands_keep_raw_marks_or_hide_numbered_work_as_notes(self):
+        from app.ai_import import interpret_plan
+        for wording in ('sc 2, make a petal stitch, sc 2','sc 2, make 1 \uf001, sc 2'):
+            payload,raw=self.plan('1. rd: 2X, 1Z, 2X (= 5 sts)',wording)
+            with self.subTest(wording=wording):self.assertEqual(interpret_plan.normalize(raw,payload)['entries'][0]['action'],'keep')
+        payload,raw=self.plan('1. rd: 2X, 1Z, 2X (= 5 sts)',None,operation='reference')
+        self.assertEqual(interpret_plan.normalize(raw,payload)['entries'][0]['action'],'keep')
+        # Each-stitch work cannot become each-chain work while keeping numbers.
+        payload,raw=self.plan('1. rd: 2Z in each stitch (= 8 sts)','make 2 petal stitches in each chain')
+        self.assertEqual(interpret_plan.normalize(raw,payload)['entries'][0]['action'],'keep')
+
+    def test_chosen_unknown_span_becomes_native_work_without_resolving_another_fragment(self):
+        from app.ai_import import fragments,interpreted_work,proposals
+        from app.native import document,interpreted
+        import native_fixtures as nf
+        source='Chain 7.\nRow 1: sc 2, add 1 petal stitch, sc 2, add 1 leaf stitch (6 sts).'
+        manifest=nf.manifest_of(source);info=nf.info_of(manifest)
+        review=document.empty_review('crochet','en','us',profile='community-en/12')
+        regions=[{'page':p['number'],**r} for p in manifest['pages'] for r in p['regions']]
+        units=[u for u in proposals.units(regions,craft='crochet',profile='community-en/12') if 'fragment' in u]
+        self.assertEqual(len(units),2)
+        first=units[0];bound=fragments.Fragment.model_validate(first['fragment']).bind(first)
+        changes=[(bound,'make 1 petal stitch','chosen','Choose the petal instruction only.')]
+        merged=fragments.patch(bound.statement_text,[(bound,changes[0][1])])
+        ranges=interpreted_work.spans(bound.statement_text,changes,{'chosen'})
+        review['corrections'].append({'id':'chosen-row','target':bound.statement_target,'target_sha256':bound.statement_sha256,
+            'text':merged,'reason':'Keep the selected petal wording.'})
+        before=document.derive(manifest,info,review)
+        selected=interpreted.review_of(before,[{'correction':'chosen-row','ranges':ranges,'note':'Counts for the petal are not checked.'}])
+        after=document.derive(manifest,info,selected);document.validate(after,manifest,info)
+        self.assertEqual(after['source'],before['source'])
+        row=next(n for s in after['sections'] for n in s['items'] if n['type']=='row')
+        self.assertEqual([n['text'] for n in row['clauses'] if n['type']=='work'],['make 1 petal stitch'])
+        self.assertEqual([n['text'] for n in row['clauses'] if n['type']=='unknown'],['add 1 leaf stitch'])
+        self.assertEqual(row['computed'],[None])
+        self.assertIn('unresolved_text',[x['code'] for x in after['diagnostics']])
+        # Next chosen fragment preserves the first work decision and its note.
+        last=units[1];tail=fragments.Fragment.model_validate(last['fragment']).bind(last)
+        later=[(tail,'make 1 leaf stitch','leaf','Choose the leaf.')]
+        combined=fragments.patch(merged,[(tail,later[0][1])])
+        selected['corrections'][0]['text']=combined
+        next_doc=document.derive(manifest,info,selected)
+        final_review=interpreted.review_of(next_doc,[{'correction':'chosen-row',
+            'ranges':interpreted_work.spans(merged,later,{'leaf'}),'note':'Counts for the leaf are not checked.'}])
+        final=document.derive(manifest,info,final_review);document.validate(final,manifest,info)
+        self.assertEqual(final_review['classifications'][0],selected['classifications'][0])
+        self.assertTrue(final['summary']['approvable'],final['diagnostics'])
+
+    def test_nested_custom_work_keeps_the_turning_chain_note_and_repeat_structure(self):
+        from app.native import document,interpreted
+        import native_fixtures as nf
+        source='Row 1: ch 1 (does not count as a st), [sc 2, add 1 petal stitch] 2 times (6 sts).'
+        manifest=nf.manifest_of(source);info=nf.info_of(manifest)
+        reviewed=document.empty_review('crochet','en','us',profile='community-en/12')
+        region=manifest['pages'][0]['regions'][0];text=source.replace('add 1','make 1')
+        reviewed['corrections'].append({'id':'nested-petal','target':region['id']+':0','target_sha256':region['sha256'],
+            'text':text,'reason':'Decode only the custom instruction.'})
+        initial=document.derive(manifest,info,reviewed)
+        start=text.index('make 1 petal stitch')
+        selected=interpreted.review_of(initial,[{'correction':'nested-petal','ranges':[[start,start+len('make 1 petal stitch')]],
+            'note':'The custom stitch counts are not checked.'}])
+        after=document.derive(manifest,info,selected);document.validate(after,manifest,info)
+        row=next(n for s in after['sections'] for n in s['items'] if n['type']=='row')
+        self.assertEqual(row['clauses'][0]['turning'],'does_not_count')
+        self.assertEqual([n['type'] for n in row['clauses'][1]['body']],['op','work'])
+        self.assertEqual(row['computed'],[None])
+        self.assertTrue(after['summary']['approvable'],after['diagnostics'])
+
+    def test_compound_source_definition_can_supply_its_own_count_without_borrowing_other_numbers(self):
+        from app.ai_import import interpret_plan
+        key='\u25cb\u25a1\u25cb';meaning='Work into the two marked loops before continuing'
+        value=self.payload('1. rd: 3X, '+key+', 3X (= 7 sts)',('rd round','X single crochet',key+' '+meaning))
+        payload=interpret_plan.prepare(value);target=payload['input']['units'][0]['target']
+        raw={'format':'stitch-native-plan/12','entries':{target:{'operation':'manual_body',
+            'text':'sc 3, work into the two marked loop before continuing, sc 3',
+            'explanation':'Retain the custom definition from this source.','uncertainty':None}}}
+        result=interpret_plan.normalize(raw,payload)['entries'][0]
+        self.assertEqual(result['action'],'rewrite_work')
+        self.assertIn(meaning,result['text'],'the complete original words and plural must be restored')
+        for changed in ('sc 3, work into the two marked loops, sc 3',
+                        'sc 3, work into the four marked loops before continuing, sc 3'):
+            bad=copy.deepcopy(raw);bad['entries'][target]['text']=changed
+            with self.subTest(text=changed):self.assertEqual(interpret_plan.normalize(bad,payload)['entries'][0]['action'],'keep')
+        for kind in ('partial','other_key','conflicting'):
+            bad=copy.deepcopy(value)
+            if kind=='other_key':
+                bad=self.payload('1. rd: 3X, \u25cb\u25c7\u25cb, 3X (= 7 sts)',('rd round','X single crochet',key+' '+meaning))
+            elif kind=='conflicting':
+                bad=self.payload('1. rd: 3X, '+key+', 3X (= 7 sts)',
+                    ('rd round','X single crochet',key+' '+meaning,key+' Work into the four marked loops before continuing'))
+            else:
+                for record in bad['images']:
+                    for line in record['context']['lines']:line['partial']=True
+                bad['input']['source_images']=images.describe(bad['images'])
+            request=interpret_plan.prepare(bad);choice=copy.deepcopy(raw)
+            next_target=request['input']['units'][0]['target'];choice['entries']={next_target:next(iter(choice['entries'].values()))}
+            with self.subTest(legend=kind):self.assertEqual(interpret_plan.normalize(choice,request)['entries'][0]['action'],'keep')
+        # A singular use of a count-prefixed technique name is retained as the
+        # source's own words; it never becomes a different repetition count.
+        value=self.payload('1. rd: 3X, '+key+', 3X (= 7 sts)',
+            ('rd round','X single crochet',key+' 1 turn, 3-loop-petal, 1 turn'))
+        request=interpret_plan.prepare(value);target=request['input']['units'][0]['target']
+        for count,expected in (('1','rewrite_work'),('2','keep')):
+            choice={'format':'stitch-native-plan/12','entries':{target:{'operation':'manual_body',
+                'text':f'sc 3, 1 turn, make {count} 3-loop-petal, 1 turn, sc 3',
+                'explanation':'One named technique from the source definition.','uncertainty':None}}}
+            with self.subTest(multiplicity=count):
+                result=interpret_plan.normalize(choice,request)['entries'][0]
+                self.assertEqual(result['action'],expected)
+                if count=='1':self.assertIn('1 turn, 3-loop-petal, 1 turn',result['text'])

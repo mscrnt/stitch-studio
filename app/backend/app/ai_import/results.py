@@ -67,6 +67,10 @@ def one(attempt_id:str,user:dict=Depends(get_current_user)):
             def placement(item):
                 if item['action']=='keep_heading':return {'placement':'heading'}
                 if item['action']=='keep_reference':return {'placement':'reference'}
+                if item['action']=='rewrite_work':
+                    from app.ai_import.interpret_plan import UNCHECKED
+                    note=item['uncertainty'] or ''
+                    return {'placement':'interpreted','uncertainty':note[len(UNCHECKED):].strip() or None if note.startswith(UNCHECKED) else item['uncertainty']}
                 if item['action'] in ('keep_prose','keep_work'):return {'placement':'manual'}
                 if item['action']=='rewrite' and 'fragment' not in originals[item['target']] and parser.classify(item['text'],'body',None)['type']=='meta':
                     return {'placement':'details'}
@@ -107,8 +111,8 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
     # A source classification cannot be attached to a newly rewritten row by guessing
     # the generated clause id. Let the person review that edited row instead.
     rewrite_parents={units[key]['fragment']['statement_target'] for key in chosen
-                     if found[key]['action']=='rewrite' and 'fragment' in units[key]}
-    pending={}
+                     if found[key]['action'] in ('rewrite','rewrite_work') and 'fragment' in units[key]}
+    pending={};pending_work={};work_choices=[]
     for unit_target in chosen:
         item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
         note=(('Source legend reading chosen. ' if item.get('origin')=='source_legend' else 'AI suggestion accepted. ')
@@ -143,15 +147,25 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
                                               'as':choice,'reason':None,'note':note})
             continue
         if 'fragment' in source:
-            if item['action']!='rewrite':fail(400,'ai_result_selection','Choose a wording change for this instruction fragment')
+            if item['action'] not in ('rewrite','rewrite_work'):fail(400,'ai_result_selection','Choose a wording change for this instruction fragment')
             try:bound=fragments.Fragment.model_validate(source['fragment']).bind(source)
             except ValueError:fail(409,'ai_result_target','This fragment no longer matches its source')
+            if item['action']=='rewrite_work':
+                from app.ai_import import interpreted_work
+                interpreted_work.untouched(review,bound.statement_target,source)
+                pending_work.setdefault(bound.statement_target,set()).add(ident)
             pending.setdefault(bound.statement_target,[]).append((bound,item['text'],ident,note))
             continue
-        if item['action']=='rewrite':
+        if item['action'] in ('rewrite','rewrite_work'):
+            if item['action']=='rewrite_work':
+                from app.ai_import import interpreted_work
+                interpreted_work.untouched(review,unit_target,source)
+                work_choices.append({'correction':ident,'ranges':[[0,len(item['text'])]],'note':note})
             previous=next((x for x in review['corrections'] if x['target']==unit_target),None)
             if previous:
-                if previous['text']==item['text']:continue
+                if previous['text']==item['text']:
+                    if item['action']=='rewrite_work':work_choices[-1]['correction']=previous['id']
+                    continue
                 fail(409,'ai_result_target','This passage has been edited. Keep its current wording or review the draft before applying another suggestion')
             if any(x['target']=='prose:'+unit_target for x in review['classifications']):
                 fail(409,'ai_result_target','This passage already has a review choice. Review the draft before replacing it')
@@ -182,6 +196,14 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
         review['corrections']=[c for c in review['corrections'] if c['target']!=parent]
         review['corrections'].append({'id':'ai-'+ledger.digest([attempt_id,parent,sorted(c[2] for c in changes)])[:40],
                                     'target':parent,'target_sha256':changes[0][0].statement_sha256,'text':merged,'reason':note[:500]})
+        if parent in pending_work:
+            from app.ai_import import interpreted_work
+            try:ranges=interpreted_work.spans(current,changes,pending_work[parent])
+            except fragments.Changed:fail(409,'ai_result_target','This fragment has changed. Review its current wording first')
+            work_choices.append({'correction':review['corrections'][-1]['id'],'ranges':ranges,'note':note})
+    if work_choices:
+        from app.ai_import import interpreted_work
+        review=interpreted_work.prepare(target,version,review,work_choices,user)
     native_operation=str(uuid.uuid5(uuid.NAMESPACE_URL,'stitch-ai-apply:'+operation))
     answer=native.save(target,{'operation_id':native_operation,'base_version':version,'base_sha256':data['base_sha256'],'review':review},user)
     return {'draft':answer}

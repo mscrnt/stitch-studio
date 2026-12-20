@@ -4106,6 +4106,8 @@ const en = {
     importAiIncludeImages: "Let AI see the source",
     importAiImageText: "Words read from this area",
     importAiSourceBuilt: "From the source legend · built by Stitch Studio",
+    importAiInterpretedWork: "Interpreted instructions",
+    importAiInterpretedUnchecked: "You can follow these as working steps. Stitch counts for the interpreted parts aren't checked, so compare them carefully with the source.",
     sourceReadingsTitle: "Read a source legend",
     sourceReadingsLocal: "Stitch Studio reads this on your server. No AI connection is needed.",
     sourceReadingsHint: "Choose the legend that explains the symbols, then preview the readings. Your draft stays as it is until you choose what to save.",

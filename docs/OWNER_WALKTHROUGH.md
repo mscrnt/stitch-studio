@@ -215,6 +215,7 @@ Use the text pattern from the last part, ideally a knitting pattern with several
 | Correct a statement with **Why**, and keep a passage that was not read with **Keep as written text** and a note, then **Save decisions** | A new version. Your decisions are listed with their reasons; the original text stays in the source |
 | In a new English PDF draft with a text layer, **Read a source legend**, choose its legend area and instruction pages, then **Preview readings** | Original and suggested wording beside the selected source area. Works with AI disabled and without setting up a connection |
 | Choose the readings you checked, then **Use chosen readings** | Only your choices are saved; the original stays exact and the draft is still unapproved. Compatible earlier corrections remain |
+| With optional source-image AI help, compare an **Interpreted instructions** suggestion for a custom technique | Original and proposed wording, with a clear note that the interpreted parts' stitch counts are unchecked. Choose it only after checking the complete source definition |
 | Save in a second window before the first | The first says that the draft was saved somewhere else and offers to load it with or without your decisions |
 | **Approve…** when nothing is left to resolve, then **Approve as a new version** | A new version of the pattern. The pattern as it is today and your projects did not change |
 | **Download written pattern**, then **Start a project from it** | A `.stitch-native.json` file, and a new project of that version |

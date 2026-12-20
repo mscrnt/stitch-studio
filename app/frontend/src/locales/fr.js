@@ -4071,6 +4071,8 @@ const fr = {
     importAiIncludeImages: "Montrer la source à l’IA",
     importAiImageText: "Mots lus dans cette zone",
     importAiSourceBuilt: "D’après la légende du modèle · préparé par Stitch Studio",
+    importAiInterpretedWork: "Instructions interpr?t?es",
+    importAiInterpretedUnchecked: "Vous pouvez suivre ces ?tapes. Le nombre de mailles des parties interpr?t?es n?est pas v?rifi? : comparez-les soigneusement avec la source.",
     sourceReadingsTitle: "Lire une légende du modèle",
     sourceReadingsLocal: "Stitch Studio lit ceci sur votre serveur. Aucune connexion à une IA n’est nécessaire.",
     sourceReadingsHint: "Choisissez la légende qui explique les symboles, puis consultez les instructions proposées. Votre brouillon reste tel quel jusqu’à ce que vous choisissiez quoi enregistrer.",

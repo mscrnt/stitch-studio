@@ -142,22 +142,23 @@ def output_schema(source,work_targets=None,reference_targets=None,heading_target
 
 
 def validate(value,source,allow_work=False,allow_reference=False,allow_heading=False,allow_roles=False):
-    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6,7,8) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
+    if not isinstance(value,dict) or set(value)!={'schema','version','entries'} or value['schema']!='stitch-ai-proposal' or type(value['version']) is not int or value['version'] not in ((1,2,3,4,5,6,7,8,9) if allow_roles else (1,2,3,4) if allow_heading else (1,2,3) if allow_reference else (1,2) if allow_work else (1,)):
         raise Invalid()
     if not isinstance(value['entries'],list) or not 0<=len(value['entries'])<=MOST_ENTRIES:
         raise Invalid()
     known={u['target']:u for u in source};seen=set()
     for item in value['entries']:
         keys={'target','target_sha256','action','text','explanation','uncertainty'}
-        if value['version']==8:keys.add('origin')
+        if value['version'] in (8,9):keys.add('origin')
         if not isinstance(item,dict) or set(item)!=keys:
             raise Invalid()
-        if value['version']==8 and item['origin'] not in ('source_legend','model'):raise Invalid()
+        if value['version'] in (8,9) and item['origin'] not in ('source_legend','model'):raise Invalid()
         target=item['target']
         if not isinstance(target,str) or target not in known or target in seen or item['target_sha256']!=known[target]['target_sha256']:
             raise Invalid()
         seen.add(target)
         actions=('rewrite','keep','keep_prose')
+        if allow_roles and value['version']==9:actions+=('rewrite_work','keep_work','keep_reference','keep_heading')
         if (allow_work and value['version']==2) or (allow_reference and value['version']==3) or (allow_heading and value['version']==4) or (allow_roles and value['version'] in (5,6)):actions+=('keep_work',)
         if (allow_reference and value['version']==3) or (allow_heading and value['version']==4) or (allow_roles and value['version'] in (5,6)):actions+=('keep_reference',)
         if (allow_heading and value['version']==4) or (allow_roles and value['version'] in (5,6)):actions+=('keep_heading',)
@@ -178,6 +179,9 @@ def validate(value,source,allow_work=False,allow_reference=False,allow_heading=F
 
 def for_payload(value,payload):
     """Validate a returned proposal against the exact consented request, including its versioned builders."""
+    if payload['input'].get('vision_mode')=='source-images/5':
+        from app.ai_import import interpret_plan
+        return interpret_plan.for_payload(value,payload)
     if payload['input'].get('vision_mode')=='source-images/4':
         from app.ai_import import symbol_plan
         return symbol_plan.for_payload(value,payload)
@@ -254,6 +258,10 @@ def for_payload(value,payload):
 
 
 def schema_for_payload(payload):
+    if payload['input'].get('vision_mode')=='source-images/5':
+        from app.ai_import import interpret_plan
+        interpret_plan.check(payload)
+        return interpret_plan.schema(payload)
     if payload['input'].get('vision_mode')=='source-images/4':
         from app.ai_import import symbol_plan
         symbol_plan.check(payload)

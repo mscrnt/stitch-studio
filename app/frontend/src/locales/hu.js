@@ -4116,6 +4116,8 @@ const hu = {
     importAiIncludeImages: "A forrás megmutatása az MI-nek",
     importAiImageText: "A területről kiolvasott szavak",
     importAiSourceBuilt: "A minta jelmagyarázatából · a Stitch Studio állította össze",
+    importAiInterpretedWork: "?rtelmezett ?tmutat?",
+    importAiInterpretedUnchecked: "Ezeket a l?p?seket k?vetheted munka k?zben. Az ?rtelmezett r?szek szemsz?mai nincsenek ellen?rizve, ez?rt gondosan hasonl?tsd ?ssze ?ket a forr?ssal.",
     sourceReadingsTitle: "Jelmagyarázat beolvasása",
     sourceReadingsLocal: "Ezt a Stitch Studio a szervereden olvassa be. Nincs szükség MI-kapcsolatra.",
     sourceReadingsHint: "Válaszd ki a szimbólumokat magyarázó jelmagyarázatot, majd nézd át a javasolt útmutatást. A piszkozatod változatlan marad, amíg ki nem választod, mit mentsünk.",
