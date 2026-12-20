@@ -1,5 +1,11 @@
 # Changelog
 
+AI-assisted imports now keep shortened rows distinct from full rounds. For a
+starred instruction, choose an area containing its complete note: the note stays
+with the native working step. These steps clearly show that their stitch counts
+haven't been checked. Unfinished bracketed passages stay in review, along with
+their working continuations.
+
 **Read a source legend** now keeps supported row and round ranges together as
 native instructions, including adjacent pairs such as rounds 87 and 88. The
 selected legend must define an abbreviated label. Shortened rows and marked

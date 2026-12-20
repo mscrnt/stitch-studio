@@ -360,6 +360,108 @@ class SourceOperations(unittest.TestCase):
         with self.assertRaises(proposals.Invalid):symbol_plan.normalize(wrong,p)
 
 
+class SequenceInstructions(unittest.TestCase):
+    payload=SourceOperations.payload
+
+    def request(self,source,legend=('rd round','sr shortened row','X single crochet','* Keep the stitch marker at the displaced end.')):
+        from app.ai_import import native_tools
+        payload=self.payload(source,legend)
+        record=payload['images'][0]
+        notes=[line for line in record['context']['lines'] if line['text'].startswith('*')]
+        payload['input']['source_notes']=[{'image':1,'page':record['page'],'region':'source-note','sha256':line['sha256'],
+            'text':line['text'],'lines':[line['id']]} for line in notes]
+        return native_tools.prepare(payload)
+
+    def choice(self,payload,text,operation='body'):
+        target=payload['input']['units'][0]['target']
+        version=payload['input']['library']['schema'].rsplit('/',1)[1]
+        return {'format':'stitch-native-plan/'+version,'entries':{target:{'operation':operation,'text':text,
+            'explanation':'Keep the source label, working conditions and every quantity.','uncertainty':None}}}
+
+    def test_shortened_and_marked_steps_keep_their_qualifier_and_turn_without_full_round_counts(self):
+        from app.ai_import import native_tools
+        from app.native import document,interpreted
+        import native_fixtures as nf
+        for source,body,expected in (
+            ('38. sr: 4X, turn (= 4 sts)','4 sc, turn','Shortened row 38: 4 sc, turn (4 sts)'),
+            ('39. sr*: 4X, turn (= 4 sts)','4 sc, turn','Shortened row 39*: 4 sc, turn (4 sts)'),
+            ('15. rd*: 4X (= 4 sts)','4 sc','Round 15*: 4 sc (4 sts)'),
+        ):
+            with self.subTest(source=source):
+                payload=self.request(source);raw=self.choice(payload,body)
+                if '*' in source:expected+='\n* Keep the stitch marker at the displaced end.'
+                wire={'choices':[{'finish_reason':'tool_calls','message':{'tool_calls':[{'type':'function','function':{
+                    'name':native_tools.NAME,'arguments':json.dumps(raw)}}]}}]}
+                result=native_tools.proposal(wire,payload);entry,=result['entries']
+                self.assertEqual((entry['action'],entry['text']),('rewrite_work',expected))
+                m=nf.manifest_of(source);info=nf.info_of(m);review=document.empty_review('crochet','en','us',profile='community-en/12')
+                review['corrections']=[{'id':'qualified','target':entry['target'],'target_sha256':entry['target_sha256'],
+                    'text':entry['text'],'reason':entry['explanation']}]
+                before=document.derive(m,info,review)
+                review=interpreted.review_of(before,[{'correction':'qualified','ranges':[[0,len(expected)]],'note':'Counts unchecked.'}])
+                after=document.derive(m,info,review);document.validate(after,m,info)
+                work,=[n for s in after['sections'] for n in s['items'] if n['type']=='work']
+                self.assertEqual(work['text'],expected)
+                self.assertFalse(any(n['type']=='row' for s in after['sections'] for n in s['items']))
+                self.assertEqual(after['source'],before['source'])
+
+    def test_sequence_body_cannot_drop_turns_operands_or_supply_a_different_label_or_total(self):
+        from app.ai_import import native_tools,proposals
+        payload=self.request('38. sr: 4X, turn (= 4 sts)')
+        for body,operation in (('4 sc','body'),('5 sc, turn','body'),('Round 38: 4 sc, turn','rewrite'),
+                               ('4 sc, turn (5 sts)','body'),(None,'reference')):
+            raw=self.choice(payload,body,operation)
+            wire={'choices':[{'message':{'tool_calls':[{'type':'function','function':{
+                'name':native_tools.NAME,'arguments':json.dumps(raw)}}]},'finish_reason':'tool_calls'}]}
+            with self.subTest(body=body,operation=operation):
+                self.assertEqual(native_tools.proposal(wire,payload)['entries'][0]['action'],'keep')
+        # A bound alias range keeps arithmetic, including an incorrect printed total.
+        p=self.request('7 - 9. rd: 4X (= 5 sts)');raw=self.choice(p,'4 sc')
+        from app.ai_import import sequence_plan
+        entry=sequence_plan.normalize(raw,p)['entries'][0]
+        self.assertEqual((entry['action'],entry['text']),('rewrite','Rounds 7-9: 4 sc (5 sts)'))
+        self.assertEqual(sequence_plan.normalize(self.choice(p,'make 4 petal stitches','manual_body'),p)['entries'][0]['action'],'keep')
+        wrong=copy.deepcopy(entry);wrong['text']='Rounds 7-10: 4 sc (5 sts)'
+        with self.assertRaises(proposals.Invalid):sequence_plan.for_payload({'schema':'stitch-ai-proposal','version':10,'entries':[wrong]},p)
+        repeated=self.request('38. sr: 4X, turn, 4X, turn (= 4 sts)')
+        self.assertEqual(sequence_plan.normalize(self.choice(repeated,'4 sc, turn, 4 sc'),repeated)['entries'][0]['action'],'keep')
+        # The printed continuation may be separated by a photo caption. It is
+        # still unfinished work, not permission to drop its final stitches.
+        for source,body,operation in (
+            ('39. sr*: 15X, 1 slip stitch (now continue into the stitches','15 sc, 1 slip stitch (now continue into the stitches','manual_body'),
+            ('which lie below) 3X (= 31 sts)',None,'reference'),
+            ('Round 40: 11X (The row goes through the stitches,','11 sc (The row goes through the stitches,','manual_body'),
+        ):
+            with self.subTest(incomplete=source):
+                incomplete=self.request(source)
+                self.assertEqual(sequence_plan.normalize(self.choice(incomplete,body,operation),incomplete)['entries'][0]['action'],'keep')
+
+    def test_new_sequence_wire_keeps_old_contract_and_unproven_labels_remain_unread(self):
+        from app.ai_import import interpret_plan,native_tools,proposals,sequence_plan
+        p=self.request('38. sr: 4X, turn (= 4 sts)')
+        self.assertEqual(p['input']['library']['schema'],'stitch-import-library/13')
+        self.assertEqual(sequence_plan.normalize(self.choice(p,'4 sc, turn'),p)['version'],10)
+        plain=sequence_plan.prepare(p,json_mode=True)
+        self.assertEqual(sequence_plan.normalize(self.choice(plain,'4 sc, turn'),plain),
+                         sequence_plan.normalize(self.choice(p,'4 sc, turn'),p))
+        self.assertEqual(proposals.schema_for_payload(plain),sequence_plan.schema(plain))
+        for legend in (('X single crochet',),('sr shortened row','sr round','X single crochet')):
+            bad=self.request('38. sr: 4X, turn (= 4 sts)',legend)
+            self.assertEqual(sequence_plan.normalize(self.choice(bad,'4 sc, turn'),bad)['entries'][0]['action'],'keep')
+        missing=self.request('15. rd*: 4X (= 4 sts)',('rd round','X single crochet'))
+        self.assertEqual(sequence_plan.normalize(self.choice(missing,'4 sc'),missing)['entries'][0]['action'],'keep')
+        marked=self.request('15. rd*: 4X (= 4 sts)');forged=copy.deepcopy(marked)
+        forged['input']['source_notes'][0]['text']='* A different marker instruction.'
+        import hashlib
+        forged['input']['source_notes'][0]['sha256']=hashlib.sha256(forged['input']['source_notes'][0]['text'].encode()).hexdigest()
+        with self.assertRaises(proposals.Invalid):sequence_plan.prepare(forged)
+        with self.assertRaises(proposals.Invalid):sequence_plan.normalize(self.choice(p,'Changed source','keep'),p)
+        # Explicit old payloads are still checked using their original plan12.
+        old=interpret_plan.prepare(self.payload('1. rd: 4X (= 5 sts)'))
+        self.assertEqual(old['input']['library']['schema'],'stitch-import-library/12')
+        self.assertEqual(native_tools.tool(old)['function']['parameters'],interpret_plan.schema(old))
+
+
 class InterpretedInstructions(unittest.TestCase):
     payload=SourceOperations.payload
 

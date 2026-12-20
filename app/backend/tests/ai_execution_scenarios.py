@@ -266,6 +266,51 @@ class Execution(Household):
         self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=choice))
         self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document')),final)
 
+    def test_source_qualified_work_stays_distinct_from_full_rounds_after_apply_and_replay(self):
+        import io
+        from reportlab.pdfgen import canvas
+        pdf=io.BytesIO();page=canvas.Canvas(pdf,invariant=1);page.setFont('Helvetica',12)
+        for y,text in ((750,'rd round'),(728,'sr shortened row'),(706,'X single crochet'),(650,'Chain 4.'),
+            (625,'37 - 39. rd: 4X (= 5 sts)'),(600,'40. sr: 4X, turn (= 4 sts)'),
+            (575,'41. rd*: 4X (= 4 sts)'),(550,'* Keep the stitch marker at the displaced end.')):page.drawString(60,y,text)
+        page.showPage();page.save()
+        self.pattern_id=self.pattern(('qualified-work.pdf',pdf.getvalue(),'application/pdf'),client=self.ana)
+        revision=self.ok(self.ana.get(f'/api/recipes/{self.pattern_id}/extraction-sources'))['revisions'][0]
+        asset=next(a for a in revision['files'] if a['kind']=='pdf')
+        self.extraction=self.ok(self.ana.post(f'/api/recipes/{self.pattern_id}/extractions',json={
+            'operation_id':new_id(),'revision_id':revision['id'],'asset_id':asset['asset_id']}))['id']
+        self.wait(lambda:self.ok(self.ana.get('/api/extractions/'+self.extraction))['status']=='complete')
+        connection=self.local('qualified-sequence',response_mode='json_schema')
+        partial=self.ok(self.preview(connection,craft='crochet',image_views=[{'page':1,'crop':[.05,.05,.85,.33]}])[0])
+        self.assertEqual(partial['payload']['input']['source_notes'],[])
+        star_target=next(u['target'] for u in partial['payload']['input']['units'] if u['text'].startswith('41. rd*:'))
+        self.assertIsNone(partial['payload']['input']['library']['sequence_frames'][star_target])
+        shown=self.ok(self.preview(connection,craft='crochet',
+            image_views=[{'page':1,'crop':[.05,.05,.85,.42]}])[0])
+        self.assertEqual(shown['payload']['input']['library']['schema'],'stitch-import-library/13')
+        star=next(f for f in shown['payload']['input']['library']['sequence_frames'].values() if f and f['marker']=='*')
+        self.assertTrue(any('displaced end' in n['text'] for n in star['notes']))
+        attempt=self.ok(self.approve(shown)[0]);worker.run(attempt['id'])
+        result=self.wait(lambda:(lambda v:v['result'] if v['result'] and v['result']['draft']['status']=='open' else None)(
+            self.ok(self.ana.get('/api/import-ai/attempts/'+attempt['id']))))
+        draft=result['draft'];before=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        entries=[e for e in result['entries'] if e['action'] in ('rewrite','rewrite_work') and e['original'].startswith(('37','40','41'))]
+        self.assertEqual([e['text'] for e in entries],['Rounds 37-39: 4 sc (5 sts)',
+            'Shortened row 40: 4 sc, turn (4 sts)','Round 41*: 4 sc (4 sts)\n* Keep the stitch marker at the displaced end.'])
+        self.assertTrue(all(e['placement']=='interpreted' for e in entries if e['action']=='rewrite_work'))
+        ask={'operation_id':new_id(),'base_version':before['version'],'base_sha256':before['document_sha256'],
+            'selected':[e['target'] for e in entries],'confirm':True}
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=ask))
+        after=self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document'))
+        nodes=[n for s in after['document']['sections'] for n in s['items']]
+        self.assertEqual([n['text'] for n in nodes if n['type']=='work'],[entries[1]['text'],entries[2]['text']])
+        self.assertEqual([(n['from'],n['to'],n['computed']) for n in nodes if n['type']=='row'],[(37,39,[4])])
+        self.assertIn('count_mismatch',[d['code'] for d in after['document']['diagnostics']])
+        self.assertTrue(any(n['type']=='prose' and 'displaced end' in n['text'] for n in nodes))
+        self.assertEqual(after['document']['source'],before['document']['source']);self.assertIsNone(after['draft']['approved_revision_id'])
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/apply',json=ask))
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+draft['id']+'/document')),after)
+
     def test_two_unread_fragments_keep_manual_surroundings_across_choices_and_replay(self):
         source='Cast on 8 sts.\nRow 1: k2, Knit two stitches, Purl two stitches, k2 (8 sts).'
         self.source(source);attempt=self.start(self.local('fragments'));worker.run(attempt['id'])

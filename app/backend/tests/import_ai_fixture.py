@@ -26,9 +26,10 @@ class Provider(BaseHTTPRequestHandler):
         if supplied.get('source_images'):
             self.seen[-1]['context_hashes']=[hashlib.sha256(json.dumps(r['context'],sort_keys=True).encode()).hexdigest()
                 if 'context' in r else None for r in supplied['source_images']]
-        interpreted=supplied.get('library',{}).get('schema')=='stitch-import-library/12'
-        symbols=supplied.get('library',{}).get('schema') in ('stitch-import-library/11','stitch-import-library/12')
-        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11','stitch-import-library/12')
+        sequence=supplied.get('library',{}).get('schema')=='stitch-import-library/13'
+        interpreted=supplied.get('library',{}).get('schema') in ('stitch-import-library/12','stitch-import-library/13')
+        symbols=supplied.get('library',{}).get('schema') in ('stitch-import-library/11','stitch-import-library/12','stitch-import-library/13')
+        grounded=supplied.get('library',{}).get('schema') in ('stitch-import-library/10','stitch-import-library/11','stitch-import-library/12','stitch-import-library/13')
         if grounded and 'response_format' in body:
             expected=body['response_format']['json_schema']['schema']['properties']['entries']
             assert expected['required']==[u['target'] for u in supplied['units']]
@@ -63,7 +64,9 @@ class Provider(BaseHTTPRequestHandler):
                         selected[unit['target']].update(operation='manual_body',text='sc 2, make 1 petal stitch, sc 2')
                     elif 'fragment' in unit:
                         selected[unit['target']].update(operation='manual_rewrite',text=unit['text'].replace('add 1','make 1'))
-            form='stitch-native-plan/12' if interpreted else 'stitch-native-plan/11' if symbols else 'stitch-native-plan/10'
+                if sequence and body['model']=='qualified-sequence' and framed:
+                    selected[unit['target']].update(operation='body',text=framed['body'].replace('4X','4 sc'))
+            form='stitch-native-plan/13' if sequence else 'stitch-native-plan/12' if interpreted else 'stitch-native-plan/11' if symbols else 'stitch-native-plan/10'
             proposal=json.dumps({'format':form,'entries':selected})
             if symbols and body['model']=='no-source-wording':
                 entries=dict.fromkeys(selected)

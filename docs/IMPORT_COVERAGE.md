@@ -7,6 +7,30 @@ of general pattern support or final release acceptance.
 
 ## Owner examples checked on 2026-12-18
 
+Qualified-work follow-up (2026-12-20): a new image plan keeps source-owned
+shortened-row labels, range boundaries, stars, printed totals and turns.
+Marked work requires a whole extracted note region inside a selected image;
+its hash and ordered words are checked against the image text before the app
+appends it. Cropping the note out leaves the marked instruction unread.
+Shortened and marked steps use native work with unchecked counts; simple
+ranges retain arithmetic, including mismatches in printed totals. Unbalanced
+bracketed passages and continuations cannot become incomplete native steps or
+reference notes. Existing saved native profiles and older AI payloads stay valid.
+
+One local Qwen4 request for the next Gecko section took 32.64 s, thinking off
+(18,254 input / 477 output tokens). On independent image comparison, round 37
+keeps its ordered source-defined popcorn, stitches, chains, slip stitch and turn.
+The model misplaced row 38's leading compound slip-stitch operation; that
+reading is rejected as quality evidence, even though the numeric bounds alone
+do not detect its ordering error. Rows 39–40 also exposed source continuations
+split into separate passages. The retained reply was rechecked offline after
+adding the incomplete-passage guard; those partial steps and the stitch-bearing
+continuation stay unread. Only the checked round 37 was derived in memory,
+with unknown counts, unchanged originals and no approval. This offline replay
+is distinct from the actual earlier provider request. No further model call
+was made. Joining source continuations and faithful leading compound operations
+remain necessary before whole-pattern acceptance.
+
 Source-only follow-up (2026-12-20): native review now offers selected-legend
 readings without an AI feature flag, connection or provider call. Invented
 ordinary-member scenarios cover a deleted extraction, readonly previews,

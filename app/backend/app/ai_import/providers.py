@@ -174,7 +174,10 @@ def main(task,say):
         else:
             text=output(task['config']['provider'],raw)
             if len(text.encode())>proposals.MOST_REPLY:raise Refused('provider_large')
-            if task['payload']['input'].get('vision_mode')=='source-images/5':
+            if task['payload']['input'].get('vision_mode')=='source-images/6':
+                from app.ai_import import sequence_plan
+                result['proposal']=sequence_plan.normalize(json.loads(text),task['payload'])
+            elif task['payload']['input'].get('vision_mode')=='source-images/5':
                 from app.ai_import import interpret_plan
                 result['proposal']=interpret_plan.normalize(json.loads(text),task['payload'])
             elif task['payload']['input'].get('vision_mode')=='source-images/4':

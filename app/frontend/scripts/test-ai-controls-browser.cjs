@@ -382,6 +382,40 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     facts.interpretedSource=after.document.source;
     await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
   });
+  await step('source shortened rows and markers stay in chosen native work',async()=>{
+    const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
+    await api(admin,'PUT',`/api/import-ai/connections/${connection.id}`,{operation_id:id(),version:connection.version,
+      config:{...connection.config,enabled:true,model:'qualified-sequence',response_mode:'json_schema'}});
+    const pdf=execFileSync('docker',['exec',container,'python','-B','-c',
+      "import io,sys;from reportlab.pdfgen import canvas;v=io.BytesIO();c=canvas.Canvas(v);c.setFont('Helvetica',12)\nfor y,t in [(750,'rd round'),(728,'sr shortened row'),(706,'X single crochet'),(650,'Chain 4.'),(625,'37 - 39. rd: 4X (= 5 sts)'),(600,'40. sr: 4X, turn (= 4 sts)'),(575,'41. rd*: 4X (= 4 sts)'),(550,'* Keep the stitch marker at the displaced end.')]:c.drawString(60,y,t)\nc.showPage();c.save();sys.stdout.buffer.write(v.getvalue())"]);
+    const upload=await admin.request.post(base+'/api/recipes',{headers:await token(admin.context()),multipart:{title:'Invented qualified work',files:{name:'qualified.pdf',mimeType:'application/pdf',buffer:pdf}}});
+    assert(upload.ok(),await upload.text());facts.qualifiedRecipe=(await upload.json()).id;
+    await api(admin,'POST',`/api/recipes/${facts.qualifiedRecipe}/native-import/start`,{operation_id:id(),settings:{craft:'crochet',language:'en',terminology:'us'}});
+    const run=await poll(async()=>{const v=(await api(admin,'GET',`/api/recipes/${facts.qualifiedRecipe}/native-import`)).run;return v?.state==='review'&&v;});
+    facts.qualifiedDraft=run.draft_id;const original=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    await pattern(admin,facts.qualifiedRecipe);await admin.locator('[data-ai-assist]').click();const form=box(admin);
+    await form.locator('[name=ai-connection]').selectOption(connection.id);await form.locator('[name=ai-include-images]').check();
+    await form.locator('[data-ai-image-choice] img').waitFor();
+    for(const [field,value] of Object.entries({left:'5',top:'5',right:'85',bottom:'42'}))await form.locator(`[name=ai-image-0-${field}]`).fill(value);
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();await form.locator('[data-ai-request-images] img').waitFor();
+    await form.locator('[data-ai-source-tools-hint]').waitFor();await form.locator('[name=send-confirm]').check();
+    await form.getByRole('button',{name:'Send this request',exact:true}).click();await form.locator('[data-ai-interpreted-work]').first().waitFor();
+    const work=form.locator('[data-ai-suggestion]:has([data-ai-interpreted-work])');assert.equal(await work.count(),2);
+    assert((await work.nth(0).innerText()).includes('Shortened row 40: 4 sc, turn (4 sts)'));
+    assert((await work.nth(1).innerText()).includes('Round 41*: 4 sc (4 sts)'));
+    await admin.setViewportSize({width:320,height:844});await work.nth(0).scrollIntoViewIfNeeded();
+    assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await admin.screenshot({path:path.join(output,'qualified-native-work-320.png')});
+    for(const input of await work.locator('input[type=checkbox]').all())await input.check();
+    await form.locator('[data-ai-suggestion]').filter({hasText:'Rounds 37-39:'}).locator('input[type=checkbox]').check();
+    await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    const after=await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`);
+    assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
+    const nodes=after.document.sections.flatMap(s=>s.items);
+    assert.deepEqual(nodes.filter(n=>n.type==='work').map(n=>n.text),['Shortened row 40: 4 sc, turn (4 sts)','Round 41*: 4 sc (4 sts)\n* Keep the stitch marker at the displaced end.']);
+    assert(nodes.some(n=>n.type==='prose'&&n.text.includes('displaced end')));assert(after.document.diagnostics.some(d=>d.code==='count_mismatch'));
+    facts.qualifiedSource=after.document.source;
+    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+  });
   await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);
@@ -441,6 +475,11 @@ async function interpretedSurvives(page){
   assert.deepEqual(kept.document.source,facts.interpretedSource);assert.equal(kept.draft.approved_revision_id,null);
   const row=kept.document.sections.flatMap(s=>s.items).find(n=>n.type==='row');assert.deepEqual(row.computed,[null]);
   assert.equal(row.clauses.find(n=>n.type==='work').text,'make 1 petal stitch');
+  const qualified=await api(page,'GET',`/api/native-drafts/${facts.qualifiedDraft}/document`);
+  assert.deepEqual(qualified.document.source,facts.qualifiedSource);assert.equal(qualified.draft.approved_revision_id,null);
+  const steps=qualified.document.sections.flatMap(s=>s.items);
+  assert.deepEqual(steps.filter(n=>n.type==='work').map(n=>n.text),['Shortened row 40: 4 sc, turn (4 sts)','Round 41*: 4 sc (4 sts)\n* Keep the stitch marker at the displaced end.']);
+  assert.deepEqual(steps.filter(n=>n.type==='row').map(n=>[n.from,n.to,n.computed]),[[37,39,[4]]]);
 }
 (async()=>{fs.mkdirSync(output,{recursive:true});await new Promise(resolve=>proxy.server.listen(0,'127.0.0.1',resolve));base=`http://127.0.0.1:${proxy.server.address().port}`;const browser=await chromium.launch();
   try{await({earlier,before,after,restored})[phase](browser);assert.deepEqual(errors,[]);if(phase!=='restored')fs.writeFileSync(file,JSON.stringify(facts));console.log(JSON.stringify({phase,steps}));}
