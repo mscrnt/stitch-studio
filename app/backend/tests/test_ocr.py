@@ -86,7 +86,16 @@ class Engine(unittest.TestCase):
             source.update(extractor_version='1.2-en', settings_sha256=manifest.settings_sha256('pdf', '1.2-en'))
             made = extract.run(manifest.identity(source), path, lambda *args: None, time.monotonic() + 60,
                                os.environ['STITCH_TEST_OCR_MODELS'])
+            old = made
+            source.update(extractor_version='1.4-en', settings_sha256=manifest.settings_sha256('pdf', '1.4-en'))
+            made = extract.run(manifest.identity(source), path, lambda *args: None, time.monotonic() + 60,
+                               os.environ['STITCH_TEST_OCR_MODELS'])
+        manifest.validate(old)
         manifest.validate(made)
+        self.assertEqual(old['pages'][0]['words'], made['pages'][0]['words'])
+        self.assertEqual(old['pages'][0]['ocr'], made['pages'][0]['ocr'])
+        self.assertEqual(manifest.ocr_language(old['extractor']['version']), 'en')
+        self.assertEqual(manifest.ocr_language(made['extractor']['version']), 'en')
         page = made['pages'][0]
         text = '\n'.join(line['text'] for line in page['lines'])
         # Recognition may change punctuation/case; those observations are not silently

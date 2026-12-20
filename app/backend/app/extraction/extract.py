@@ -129,10 +129,11 @@ def run(identity: dict, path: Path, progress, deadline: float, ocr_folder=None, 
         _checked(path, source["size"], source["sha256"], manifest.MOST_PDF_BYTES)
         reader = None
         try:
-            if version.startswith('1.2-'):
+            if language := manifest.ocr_language(version):
                 from app.ocr.recognize import Reader
-                reader = Reader(version[4:], ocr_folder, deadline, workspace)
-            pages, used, diagnostics = _pdf(path, progress, deadline, manifest.LAYOUT_PROFILE if version != '1.0' else None, reader)
+                reader = Reader(language, ocr_folder, deadline, workspace)
+            profile = manifest.KNOWN_VERSIONS[version]['pdf'].get('layout_profile')
+            pages, used, diagnostics = _pdf(path, progress, deadline, profile, reader)
         finally:
             if reader is not None:
                 reader.close()

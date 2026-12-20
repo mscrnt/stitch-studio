@@ -273,7 +273,7 @@ def step(run_id):
                                   'revision_id': row['revision_id'], 'asset_id': row['asset_id'],
                                   'profile': ocr_models.profile(json.loads(row['settings_json'])['language'])
                                   if row['media_type'] == 'application/pdf' and json.loads(row['settings_json'])['language'] in ocr_models.PACKS
-                                  else manifest.LAYOUT_PROFILE}, user)
+                                  else manifest.CURRENT_LAYOUT_PROFILE}, user)
         if not _land(run_id, user, extraction_id=made['id'], state='extracting', started_at=stored.stamp()):
             _stop_jobs({**row, 'extraction_id': made['id']}, user)
     elif row['state'] == 'extracting':

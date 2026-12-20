@@ -43,6 +43,13 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+New source jobs use layout profile 2, preserving visual label/value rows beside
+narrow photo-caption columns. Earlier extraction/OCR profiles remain supported
+unchanged. Invented source fixtures and the retained Gecko PDF establish the
+grouping improvement, with exact original words, lines and tool order. This is
+source preparation, not whole-pattern acceptance; Gecko's symbols, techniques,
+graphics and uncertain layouts still need native conversion and review.
+
 Native profile 11 and plan/library 6 (JSON proposal 5) distinguish list/glossary
 roles and explicit marked phase headings while preserving known row arithmetic.
 A new local Qwen4 trial of the selected BHooked tutorial produced six exact

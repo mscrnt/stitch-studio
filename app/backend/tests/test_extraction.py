@@ -110,6 +110,34 @@ class Ordering(unittest.TestCase):
         with self.assertRaises(manifest.Invalid):
             manifest.validate(broken)
 
+    def test_unequal_columns_keep_round_labels_and_values_together_before_photo_captions(self):
+        data = fx.pdf(fx.uneven_columns, fx.table, fx.three_columns)
+        old = run(data, version='1.1')
+        made = run(data, version='1.3')
+        self.assert_conserved(made)
+        first = made['pages'][0]
+        content = texts(first)
+        self.assertEqual((first['layout'], first['status']), ('two_column', 'ordered'))
+        for number in range(1, 7):
+            match = next(t for t in content if t.startswith(f'{number}. rd:\nsc in each st across.'))
+            self.assertNotIn('Picture', match)
+            self.assertIn('(= 24 sts)', match)
+        self.assertLess(next(i for i, t in enumerate(content) if t.startswith('6. rd:')),
+                        next(i for i, t in enumerate(content) if t.startswith('Picture 1:')))
+        self.assertIn('This full-width instruction closes both columns:', content[-2])
+        self.assertFalse(any(t.startswith('1. rd:\nsc') for t in texts(old['pages'][0])))
+        for page in made['pages'][1:]:
+            self.assertEqual(page['status'], 'uncertain')
+            self.assertIn('reading_order_uncertain', [d['code'] for d in page['diagnostics']])
+        for a, b in zip(old['pages'], made['pages']):
+            self.assertEqual(a['words'], b['words'])
+            self.assertEqual(a['lines'], b['lines'])
+            self.assertEqual(a['original_order'], b['original_order'])
+        with self.assertRaises(manifest.Invalid):
+            wrong = copy.deepcopy(made)
+            wrong['extractor']['version'] = '1.1'
+            manifest.validate(wrong)
+
     def test_margins_are_kept_and_a_page_only_in_the_margin_works(self):
         page = run(fx.pdf(fx.margin_only))["pages"][0]
         self.assertEqual([r["kind"] for r in page["regions"]], ["margin"])

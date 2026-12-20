@@ -10,6 +10,7 @@ import re
 
 from app.extraction import layout
 from app.extraction.community_layout import BAND_GAP, PROFILE as LAYOUT_PROFILE
+from app.extraction.column_layout import PROFILE as CURRENT_LAYOUT_PROFILE, LEAST_COLUMN_SHARE, MOST_CROSSING_SHARE
 from app.ocr import models as ocr_models
 
 SCHEMA, VERSION = "stitch-source", 1
@@ -50,6 +51,22 @@ for _language, _pack in ocr_models.PACKS.items():
         'ocr': {'engine': 'tesseract-lstm', 'language': _language, 'code': _pack['code'], 'model_sha256': _pack['sha256'],
                 'model_size': _pack['size'], 'dpi': 200, 'page_segmentation': 3, 'most_pixels': 20_000_000,
                 'most_pages': 50, 'review': 'always_uncertain'}}}
+# New source jobs opt in; none of the earlier settings or saved bytes change.
+KNOWN_VERSIONS['1.3'] = {
+    'pdf': {**KNOWN_VERSIONS['1.1']['pdf'], 'layout_profile': CURRENT_LAYOUT_PROFILE,
+            'gutters': 'all_line_edges', 'least_column_share': LEAST_COLUMN_SHARE,
+            'most_crossing_share': MOST_CROSSING_SHARE, 'uncertain_paragraphs': 'visual_rows'},
+    'text': {**SETTINGS['text'], 'layout_profile': CURRENT_LAYOUT_PROFILE},
+}
+for _language in ocr_models.PACKS:
+    KNOWN_VERSIONS['1.4-' + _language] = {'pdf': {**KNOWN_VERSIONS['1.3']['pdf'],
+        'ocr': KNOWN_VERSIONS['1.2-' + _language]['pdf']['ocr']}}
+
+
+def ocr_language(version):
+    return version[4:] if version.startswith(('1.2-', '1.4-')) else None
+
+
 CONVENTIONS = {
     "pages": "numbered from 1 in the order of the file; in a text file a form feed starts the next page",
     "units": "PDF points (1/72 inch)",
@@ -202,11 +219,11 @@ def _validate(document, expected: dict | None) -> None:
           and extractor["settings_sha256"] == hashlib.sha256(json.dumps(extractor["settings"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
           and extractor["settings_sha256"] == settings_sha256(kind, extractor['version']))
     tools = extractor["tools"]
-    ocr_language = extractor['version'][4:] if extractor['version'].startswith('1.2-') else None
+    language = ocr_language(extractor['version'])
     if kind == "pdf":
-        _keys(tools, {"poppler", "tesseract"} if ocr_language else {"poppler"})
+        _keys(tools, {"poppler", "tesseract"} if language else {"poppler"})
         _need(_string(tools["poppler"]) and tools["poppler"])
-        if ocr_language:
+        if language:
             _need(_string(tools['tesseract']) and tools['tesseract'])
     else:
         _need(tools == {})
@@ -229,7 +246,7 @@ def _validate(document, expected: dict | None) -> None:
         seen.add(item_id)
 
     for number, page in enumerate(pages, start=1):
-        _keys(page, _PAGE[kind], frozenset({'ocr'}) if ocr_language and kind == 'pdf' else frozenset())
+        _keys(page, _PAGE[kind], frozenset({'ocr'}) if language and kind == 'pdf' else frozenset())
         _need(_integer(page["number"]) and page["number"] == number and page["kind"] == kind)
         status = page["status"]
         _need(status in _LAYOUTS[kind] and page["layout"] in _LAYOUTS[kind][status])
@@ -246,7 +263,7 @@ def _validate(document, expected: dict | None) -> None:
             ocr = page.get('ocr')
             if 'ocr' in page:
                 _keys(ocr, {'engine_version', 'language', 'model_sha256', 'mean_confidence'})
-                _need(ocr['language'] == ocr_language and ocr['model_sha256'] == ocr_models.PACKS[ocr_language]['sha256']
+                _need(ocr['language'] == language and ocr['model_sha256'] == ocr_models.PACKS[language]['sha256']
                       and ocr['engine_version'] == tools['tesseract'] and tools['tesseract'] not in ('unknown', 'unavailable')
                       and _number(ocr['mean_confidence']) and 0 <= ocr['mean_confidence'] <= 100
                       and page['text_layer'] is False and status == 'uncertain' and bool(words))
@@ -392,12 +409,12 @@ def plain_text(document: dict, filename: str, number: int, language: str = "en",
     out = [words["title"], f"{words['source']}: {words['version']} {number} · {filename} · sha256 {source['sha256']}",
            f"{words['status']}: {document['status']}"]
     if document["kind"] == "pdf":
-        out.append(OCR_NOTES.get(language, OCR_NOTES["en"]) if document["extractor"]["version"].startswith("1.2-") else words["layer"])
+        out.append(OCR_NOTES.get(language, OCR_NOTES["en"]) if ocr_language(document["extractor"]["version"]) else words["layer"])
     total = len(document["pages"])
     for page in document["pages"]:
         out += ["", f"===== {words['page']} {page['number']}/{total} ====="]
         if page["status"] == "needs_ocr":
-            out.append('! ' + (OCR_UNREAD.get(language, OCR_UNREAD['en']) if document['extractor']['version'].startswith('1.2-') else words['needs_ocr']))
+            out.append('! ' + (OCR_UNREAD.get(language, OCR_UNREAD['en']) if ocr_language(document['extractor']['version']) else words['needs_ocr']))
             continue
         for item in page["diagnostics"]:
             if item["code"] == "reading_order_uncertain":

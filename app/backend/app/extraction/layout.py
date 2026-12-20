@@ -165,9 +165,9 @@ def order_page(page: dict, words: list[dict], lines: list[dict], repeated_bands:
     margin = {l["id"] for l in lines if l["id"] not in decoration
               and (l["bbox"][2] <= MARGIN_STRIP * width or l["bbox"][0] >= (1 - MARGIN_STRIP) * width)}
     if profile is not None:
-        from app.extraction import community_layout
+        from app.extraction import column_layout, community_layout
 
-        if profile != community_layout.PROFILE:
+        if profile not in (community_layout.PROFILE, column_layout.PROFILE):
             raise ValueError('Unknown layout profile')
         margin = community_layout.margins(lines, margin, decoration)
     body = [l for l in lines if l["id"] not in decoration and l["id"] not in margin]
@@ -206,7 +206,8 @@ def order_page(page: dict, words: list[dict], lines: list[dict], repeated_bands:
             groups = _paragraphs([l for row in _rows(body) for l in row])
 
     else:
-        groups, layout, uncertain = community_layout.propose(body, words)
+        proposer = column_layout if profile == column_layout.PROFILE else community_layout
+        groups, layout, uncertain = proposer.propose(body, words)
         diagnostics = [{'code': 'reading_order_uncertain', 'reason': uncertain}] if uncertain else []
 
     usual = median(_height(l) for l in lines)

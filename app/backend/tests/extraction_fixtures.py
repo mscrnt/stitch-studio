@@ -100,6 +100,21 @@ def instructions_above_labels(c, number=1, total=1):
             c.drawString(LEFT + column * 165, TOP - 250 - row * 14, f"Panel {column + 1}.{row + 1}")
 
 
+def uneven_columns(c, number=1, total=1):
+    """A wide label/value column beside narrower, smaller photo captions."""
+    _header(c, number, total)
+    c.setFont('Helvetica', 10)
+    c.drawString(LEFT, TOP, 'Instructions')
+    for row in range(6):
+        y = TOP - 30 - row * 18
+        c.drawString(LEFT, y, f'{row + 1}. rd:')
+        c.drawString(110, y, 'sc in each st across. ' + '.' * 58 + ' (= 24 sts)')
+        c.setFont('Helvetica', 8)
+        c.drawString(445, y + 3, f'Picture {row + 1}: example')
+        c.setFont('Helvetica', 10)
+    c.drawString(LEFT, TOP - 155, 'This full-width instruction closes both columns: ' + words(5, 7))
+
+
 def margin_only(c, number=1, total=1):
     c.setFont("Helvetica", 7)
     for row in range(8):

@@ -17,6 +17,7 @@ REGISTRY = json.loads(Path(__file__).with_name('models.json').read_text(encoding
 PACKS = {item['language']: {'code': code, **item} for code, item in REGISTRY['models'].items()}
 ROOT = DATA_ROOT / 'models' / 'ocr' / REGISTRY['commit']
 PROFILE = 'community-ocr/1/'
+CURRENT_PROFILE = 'community-ocr/2/'
 MOST_SECONDS = 90
 
 
@@ -25,11 +26,15 @@ class Unavailable(ValueError):
 
 
 def profile(language):
-    return PROFILE + language
+    return CURRENT_PROFILE + language
 
 
 def language(selected):
-    return selected.removeprefix(PROFILE) if isinstance(selected, str) and selected.startswith(PROFILE) and selected.removeprefix(PROFILE) in PACKS else None
+    if isinstance(selected, str):
+        for prefix in (PROFILE, CURRENT_PROFILE):
+            if selected.startswith(prefix) and selected.removeprefix(prefix) in PACKS:
+                return selected.removeprefix(prefix)
+    return None
 
 
 def _plain(path):

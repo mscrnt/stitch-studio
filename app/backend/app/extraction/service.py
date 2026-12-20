@@ -176,9 +176,12 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     revision_id, asset_id = (_identifier(data.get(name), name, _ROW_ID) for name in ("revision_id", "asset_id"))
     profile = data.get('profile')
     ocr_language = ocr_models.language(profile)
-    if profile not in (None, manifest.LAYOUT_PROFILE) and ocr_language is None:
+    if profile not in (None, manifest.LAYOUT_PROFILE, manifest.CURRENT_LAYOUT_PROFILE) and ocr_language is None:
         fail(400, 'invalid_request', 'This page layout profile is not supported')
-    version = '1.2-' + ocr_language if ocr_language else '1.1' if profile is not None else manifest.EXTRACTOR_VERSION
+    if ocr_language:
+        version = ('1.4-' if profile.startswith(ocr_models.CURRENT_PROFILE) else '1.2-') + ocr_language
+    else:
+        version = '1.3' if profile == manifest.CURRENT_LAYOUT_PROFILE else '1.1' if profile is not None else manifest.EXTRACTOR_VERSION
     asked = _digest(["create", recipe_id, revision_id, asset_id] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
         access.member_now(conn, current_user)

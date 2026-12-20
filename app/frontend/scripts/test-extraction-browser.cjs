@@ -398,7 +398,7 @@ async function before(browser) {
       facts.ocrExtraction = listed.id;
       await finished(listed.id, page, ['complete']);
       const source = await api(page, 'GET', `/api/extractions/${listed.id}/manifest`);
-      assert.equal(source.extractor.version, '1.2-en');
+      assert.equal(source.extractor.version, '1.4-en');
       assert.equal(source.pages[0].text_layer, false);
       assert.equal(source.pages[0].status, 'uncertain');
       assert.deepEqual(source.pages[0].lines.map(line => line.text).join(' ').match(/\d+/g), ['7','1','6','6','2','6','6']);

@@ -8,7 +8,7 @@ import { FormDialog } from '../stash/parts.tsx';
 import { explain, fileSize } from './api.ts';
 import NativeDraftDialog from './NativeDraftDialog.tsx';
 import {
-  cancelExtraction, deleteExtraction, FINISHED, listExtractions, loadPages, loadSources, OPEN, ordered, pagePicture, PAGES_AT_ONCE,
+  cancelExtraction, deleteExtraction, extractionOcrLanguage, FINISHED, listExtractions, loadPages, loadSources, OPEN, ordered, pagePicture, PAGES_AT_ONCE,
   saveExtraction, saveVersion, startExtraction, type Extraction, type PageSlice, type SourcePage, type Sources,
 } from './extraction.ts';
 
@@ -79,7 +79,7 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
   };
   const start = (picked: Choice, key = `create:${picked.revision}:${picked.asset}`, selected = ocrLanguage) => {
     const file = sources?.revisions.find(item => item.id === picked.revision)?.files.find(item => item.asset_id === picked.asset);
-    const profile = selected && file?.kind === 'pdf' ? `community-ocr/1/${selected}` as const : 'community-layout/1';
+    const profile = selected && file?.kind === 'pdf' ? `community-ocr/2/${selected}` as const : 'community-layout/2';
     const action = `${key}:${profile}`;
     return act(action, () => startExtraction(recipe.id, { operation_id: opFor(action), revision_id: picked.revision, asset_id: picked.asset, profile }));
   };
@@ -187,7 +187,7 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
                   <button type="button" className="project-button" onClick={() => void cancel(item)}>{t('extractCancel')}</button>}
                 {['failed', 'cancelled', 'interrupted'].includes(item.status) &&
                   <button type="button" className="project-button" onClick={() => void start({ revision: item.revision_id, asset: item.asset_id }, `retry:${item.id}`,
-                    item.extractor_version?.startsWith('1.2-') ? item.extractor_version.slice(4) : '')}>
+                    extractionOcrLanguage(item.extractor_version))}>
                     {t('extractRetry')}</button>}
                 {confirming === item.id
                   ? <button type="button" className="project-button extract-danger" onClick={() => void remove(item)}>{t('extractDeleteConfirm')}</button>
@@ -246,7 +246,7 @@ function ExtractionResult({ item, language, t, onError }: { item: Extraction; la
     <section className="extract-result" aria-labelledby="extract-result-title">
       <h3 id="extract-result-title">{fill(t('extractFrom'), { file: item.filename, n: item.revision_number })}</h3>
       <p className="extract-label">{t('extractNotChecked')}</p>
-      {item.kind === 'pdf' && <p className="project-hint">{t(item.extractor_version?.startsWith('1.2-') ? 'ocrExtractionHint' : 'extractLayerOnly')}</p>}
+      {item.kind === 'pdf' && <p className="project-hint">{t(extractionOcrLanguage(item.extractor_version) ? 'ocrExtractionHint' : 'extractLayerOnly')}</p>}
       <div className="extract-toolbar">
         <div className="extract-pager" role="group" aria-label={t('extractGoTo')}>
           <button type="button" className="project-icon-button" onClick={() => go(number - 1)} disabled={number <= 1} aria-label={t('extractPrevious')}>

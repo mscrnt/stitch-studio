@@ -8,7 +8,7 @@ import NativeFigurePicker from './NativeFigurePicker.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
-import type { Extraction } from './extraction.ts';
+import { extractionOcrLanguage, type Extraction } from './extraction.ts';
 import {
   approveDraft, cancelDraft, countFor, deleteDraft, downloadApproved, downloadDraft, draftPicture, DRAFT_OPEN, EXCLUSION_REASONS, fresh, listDrafts,
   marked, nodes, PAGE_DECISIONS, readDraft, rebase, sameReview, saveDraft, sha256, spansOf, startDraft, statementOf, withEntry, withoutEntry,
@@ -328,7 +328,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           onClick={() => setPreviewing(true)}>{t('nativeReviewApproval')}</button>}
       </>}>
       <p className="extract-label">{t('nativeNotApproved')}</p>
-      {doc.source.extractor_version.startsWith('1.2-') && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
+      {extractionOcrLanguage(doc.source.extractor_version) && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
       <p className="project-hint" id="native-why-approve" role="status">
         {fill(t('nativeCounts'), { version: answer.version, blocking: blocking.length, advisory: advisory.length })}
         {why && ` · ${why}`}

@@ -148,8 +148,8 @@ it is shown or downloaded. A new field means a new version.
 | `original_order`, `proposed_order` | The lines in the order of the tool, and the regions in the proposed reading order. Extractor 1.0 keeps tool order where uncertain. Extractor 1.1 may propose column/table-row order while retaining the uncertainty warning and original line order |
 
 Extractor `1.0` and its settings remain supported without changing stored results.
-New imports and source extractions choose `community-layout/1` (extractor `1.1`).
-The profile separates horizontal areas at blank gaps of more than 2.5 usual line
+The earlier `community-layout/1` (extractor `1.1`) remains available unchanged.
+That profile separates horizontal areas at blank gaps of more than 2.5 usual line
 heights, proposes columns within each area, and keeps cells of a visual row together
 within a proposed column. Edge cells aligned with at least two body segments stay
 with that row. Consecutive geometric neighbours may form paragraphs on uncertain
@@ -157,6 +157,15 @@ pages; overlapping or sideways text remains separate. Tables and ambiguous colum
 still require review. No words, measurements or diagram labels are silently removed
 or interpreted. Text-file decoding is unchanged. The job binds the chosen version
 and exact settings hash; unknown versions or mismatched settings are refused.
+
+New imports and source extractions choose `community-layout/2` (extractor `1.3`).
+It finds gutters from all line edges, allowing up to 15% of lines to span a
+gutter and requiring at least three lines and 10% of the text width on each side.
+This keeps unequal instruction/caption columns separate without mistaking a
+short row-label strip for a column. Spanning text still closes a column band.
+Visual rows stay together on ambiguous pages too, with their uncertainty warning;
+the original words, lines and tool order remain exact. Overlapping/sideways text
+keeps the earlier conservative treatment. No stitch meaning is inferred here.
 
 ## Written patterns
 
@@ -512,7 +521,10 @@ The file never names who reviewed a suggestion, and it has no lots, amounts, pla
 
 Language-specific extractor profiles `1.2-en`, `1.2-de`, `1.2-fr`, `1.2-es`,
 `1.2-hu` and `1.2-no` retain `stitch-source/1` with their own settings hashes.
-Versions 1.0 and 1.1 keep their earlier shapes and interpretation. The original
+New OCR requests use `community-ocr/2/<language>` and extractor `1.4-<language>`:
+the same pinned recognition settings with `community-layout/2`. The earlier
+`community-ocr/1/<language>` still selects the unchanged `1.2-<language>` profile.
+Versions 1.0 through 1.2 keep their earlier shapes and interpretation. The original
 source file identity is unchanged. New profiles report both Poppler and Tesseract
 versions in `extractor.tools` and the pinned language/model settings.
 

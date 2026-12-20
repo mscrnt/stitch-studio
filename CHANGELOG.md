@@ -1,5 +1,10 @@
 # Changelog
 
+PDF imports now keep unequal instruction and photo-caption columns separate,
+and keep a row's label with its wording. Ambiguous tables still ask for a source
+check. Earlier saved extractions and approved patterns stay unchanged; the new
+layout also works with optional local OCR.
+
 Website imports now keep short phase headings such as a bind-off heading for
 review. Glossary bullets and explanatory supplies notes stay separate from
 working steps. Known instructions still keep their stitch checks, even when

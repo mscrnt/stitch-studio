@@ -101,7 +101,7 @@ async function before(browser) {
     facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
     const native = await api(page, 'GET', `/api/native-drafts/${facts.run.draft_id}/document`);
     assert.equal(native.document.review.profile, 'community-en/11');
-    assert.equal(native.document.source.extractor_version, '1.1');
+    assert.equal(native.document.source.extractor_version, '1.3');
     const fifth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 5);
     assert.equal(fifth.clauses[0].stitch, 'dc'); assert.deepEqual(fifth.computed, [24]);
     const sixth = native.document.sections.flatMap(section => section.items).find(item => item.type === 'row' && item.from === 6);

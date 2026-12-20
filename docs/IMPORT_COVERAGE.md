@@ -7,6 +7,21 @@ of general pattern support or final release acceptance.
 
 ## Owner examples checked on 2026-12-18
 
+Source-layout follow-up on 2026-12-20: a new, separately pinned layout profile
+keeps unequal instruction/caption columns separate and groups visual label/value
+rows. On the retained Gecko PDF, its first six rounds now each contain their own
+label, instruction and printed total (6, 12, 16, 16, 20, 24), with photo captions
+outside those rows. All six pages retain identical source words, lines and tool
+order. Four pages remain explicitly uncertain, and symbol/technique conversion
+is unfinished. Fewer prose regions after grouping is not a native-quality score.
+
+A bounded text-only Qwen4 trial on the regrouped first six rounds and source
+legend was rejected: it proposed five genuine rounds as reference notes rather
+than decoding their symbols. No choices were applied or approved. An earlier
+two-crop image trial read the six printed totals and basic operations correctly,
+but its first-round placement wording still needed review. These results support
+testing an explicit image-assisted import path, not claiming this PDF is converted.
+
 Local image-input coverage now includes two ordered, invented screenshot pages
 through real CPU OCR, native rows and counts, review/approval, project reading,
 sharing/copy/revocation, Community adoption and source-inclusive exports. EXIF
