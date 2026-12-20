@@ -348,11 +348,13 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           <li>{t('nativeApproveProjects')}</li>
           <li>{t('nativeApproveNotTested')}</li>
         </ul>
-        {advisory.length > 0 && <>
-          <h3>{fill(t('nativeAdvisory'), { n: advisory.length })}</h3>
+        {advisory.length > 0 && <details className="iw-details" data-native-final-notes>
+          <summary>{fill(t('nativeAdvisory'), { n: advisory.length })}</summary>
           <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={() => setPreviewing(false)} />
-        </>}
-        <p className="project-hint">{fill(t('nativeDocumentHash'), { sha: answer.document_sha256.slice(0, 12) })}</p>
+        </details>}
+        <details className="iw-details"><summary>{t('details')}</summary>
+          <p className="project-hint">{fill(t('nativeDocumentHash'), { sha: answer.document_sha256.slice(0, 12) })}</p>
+        </details>
       </FormDialog>
     );
   }

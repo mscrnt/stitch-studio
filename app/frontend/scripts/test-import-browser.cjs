@@ -295,7 +295,7 @@ async function before(browser) {
     await reader.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
     await reader.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-book-open-check)').click();
     await reader.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });
-    await reader.getByRole('button', { name: 'Stop converting', exact: true }).click();
+    await reader.getByRole('button', { name: 'Stop reading', exact: true }).click();
     await reader.locator('[data-native-import=cancelled]').waitFor();
   });
 }

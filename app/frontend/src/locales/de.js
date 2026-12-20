@@ -3525,7 +3525,7 @@ const de = {
     chartFrom: "{file}, Version {n}",
     chartPage: "Seite {n}",
     chartPageOf: "Seite (von {total})",
-    chartCounts: "Entwurf {version}: {blocking} zu lösen, {advisory} zu beachten",
+    chartCounts: "Entwurf {version}",
     chartApprovedAs: "Als Version {n} freigegeben",
     chartOpen: "Prüfen",
     chartCancel: "Lesen beenden",

@@ -267,7 +267,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     let form=box(admin);await form.locator('[data-ai-no-changes]').waitFor();assert.equal(await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).count(),0);
     await admin.setViewportSize({width:320,height:844});assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
     await admin.screenshot({path:path.join(output,'no-changes-320.png')});await admin.setViewportSize({width:1280,height:900});
-    await form.getByRole('button',{name:'Open native review',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
+    await form.getByRole('button',{name:'Open my draft',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
     const after=await api(admin,'GET',`/api/native-drafts/${result.result.draft.id}/document`);assert.equal(after.document_sha256,before.document_sha256);
     assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],1);
     await form.locator('header button').click();

@@ -242,7 +242,7 @@ async function before(browser) {
     await box.locator('.native-source mark', { hasText: 'Sew the side seams' }).waitFor();
     await box.getByLabel('Note',{exact:true}).fill('finishing as written');
     await box.getByRole('button', { name: 'Make this an as-written step', exact: true }).click();
-    await box.locator('.native-decisions li', { hasText: 'Kept as an as-written work step' }).waitFor();
+    await box.locator('.native-decisions li', { hasText: 'Kept as a step in the original wording' }).waitFor();
     // The two choices stay distinct; keep the existing prose/rebase scenario too.
     await box.getByRole('button', { name: 'Keep as written text' }).click();
     await box.locator('.native-decisions li').nth(1).waitFor();
@@ -265,6 +265,9 @@ async function before(browser) {
     const box = dialog(page);
     await box.getByRole('button', { name: 'Use this pattern…' }).click();
     await dialog(page).getByText('Stitch Studio hasn’t tested the pattern by making it.').waitFor();
+    const notes=dialog(page).locator('[data-native-final-notes]');
+    assert.equal(await notes.getAttribute('open'),null);
+    await notes.locator('summary').click();
     await dialog(page).getByText('Kept as written; not counted.').waitFor();
     await submit(page).click();
     await dialog(page).getByText(/Saved as version \d+ of this pattern, from version 1\./).waitFor();
@@ -481,7 +484,11 @@ async function longReview(browser){
     assert.deepEqual(kept.document.source,original.document.source);
     assert.equal(kept.draft.status,'open','keeping words never saves a final pattern automatically');
     assert.equal(kept.document.review.classifications.length,13);
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(page).click();
+    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();
+    const notes=dialog(page).locator('[data-native-final-notes]');
+    assert.equal(await notes.getAttribute('open'),null,'saving does not reopen the long notes list');
+    assert.equal(await notes.locator('.native-problems > li').count(),kept.document.diagnostics.filter(d=>d.severity==='advisory').length,'all retained notes stay available');
+    await submit(page).click();
     await page.locator('[data-native-result] [data-native-reader]').waitFor();
     assert.equal((await api(page,'GET','/api/recipes/'+recipe+'/native-import')).run.state,'approved');
     assert.match(await page.locator('[data-native-result] .native-step').innerText(),/Fold fabric panel 1/);

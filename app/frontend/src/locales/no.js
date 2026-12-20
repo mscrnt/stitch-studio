@@ -3559,7 +3559,7 @@ const no = {
     chartFrom: "{file}, versjon {n}",
     chartPage: "Side {n}",
     chartPageOf: "Side (av {total})",
-    chartCounts: "Utkast {version}: {blocking} å løse, {advisory} å merke seg",
+    chartCounts: "Utkast {version}",
     chartApprovedAs: "Godkjent som versjon {n}",
     chartOpen: "Gå gjennom",
     chartCancel: "Stopp lesingen",

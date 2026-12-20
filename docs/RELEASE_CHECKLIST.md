@@ -12,9 +12,9 @@ completed this path without AI, preserving its source and reference pictures.
 Stitch counts for as-written work remain unchecked. This is a usable manual
 import result, not a claim that automatic recognition understands every pattern.
 
-## Finish before the full text pass
+## Preparation milestones
 
-1. **Close the import journey.** Bring in a file, pasted instructions or a
+1. **Import journey — implemented and checked locally.** Bring in a file, pasted instructions or a
    supported web page; reach an editable native draft without hunting through
    the library; compare with the original; save a version and start a project.
    Keep the manual path usable. Offer OCR and optional AI help without making
@@ -22,7 +22,7 @@ import result, not a claim that automatic recognition understands every pattern.
    in the background after the person chooses it; it must not present its result
    as a correct or finished pattern. Let people keep and edit a suggested draft
    without answering a separate question about every unrecognised sentence.
-2. **Check the joins between screens.** Walk through adding a pattern, editing,
+2. **Screen joins — checked locally.** Walk through adding a pattern, editing,
    starting and reopening a project, using the stash/shopping list and returning
    to saved work. Fix unfinished navigation, lost edits, confusing dead ends and
    errors that prevent those journeys. Use the existing checks for the parts
@@ -44,10 +44,10 @@ actual pattern; the app must not invent missing content.
   panels on smaller screens. Unfinished edits survive panel changes.
 - Optional AI connections, provider adapters, shared defaults, source consent,
   usage/budget accounting and individually chosen suggestions exist. Local LLM
-   use remains restricted to operators. Suggestions can now be tried together
-   and resumed after closing or reloading, in a separate working draft. Large
-   sources can need further, explicitly previewed requests. The private grouping
-   trial is not shipped.
+  use remains restricted to operators. Suggestions can now be tried together
+  and resumed after closing or reloading, in a separate working draft. Large
+  sources can need further, explicitly previewed requests. The private grouping
+  trial is not shipped.
 - Long reviews no longer put the editor below hundreds of expanded messages.
   Choosing a passage brings its editor into view. A targeted English review
   removes formal approval language from the written-import flow.
@@ -55,9 +55,9 @@ actual pattern; the app must not invent missing content.
   account switching, retained sources, project pins, recreation and managed
   backup/restore. These are slice checks, not the final release regression.
 
-## Then do the full English pass
+## English pass — reviewed locally
 
-Once those journeys are settled, review the actual screens against
+The initial sweep and final review of added/changed text follow
 [Voice and tone](VOICE_AND_TONE.md): Home/navigation, imports and help, pattern
 library, native/chart editing and reading, projects/offline work, stash/shopping,
 Community/sharing, social/moderation, accounts/mail and operator settings.
@@ -69,8 +69,12 @@ deleted, shared, sent to a provider or charged. Leave imported pattern wording
 and machine-readable contracts unchanged. Check desktop, tablet and phone
 layouts, keyboard access, and translation/interpolation validity.
 
-The initial English pass exists; this final pass must include the new screens
-and the completed workflow. It is not a reason to rewrite every label again.
+The final pass includes the completed import workflow, source references, OCR,
+optional AI help and private chart editing. Chart and written-pattern save
+screens keep notes expandable and use ordinary save language. Current browser
+walkthroughs cover importing, editing, native/chart saving, projects, stash and
+shopping; earlier copy-review coverage includes the remaining app sections.
+Repeat the appropriate functional and layout checks on the final release image.
 
 ## Prepare the production candidate
 

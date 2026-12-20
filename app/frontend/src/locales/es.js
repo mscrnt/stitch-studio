@@ -3525,7 +3525,7 @@ const es = {
     chartFrom: "{file}, versión {n}",
     chartPage: "Página {n}",
     chartPageOf: "Página (de {total})",
-    chartCounts: "Borrador {version}: {blocking} por resolver, {advisory} por tener en cuenta",
+    chartCounts: "Borrador {version}",
     chartApprovedAs: "Aprobado como versión {n}",
     chartOpen: "Revisar",
     chartCancel: "Dejar de leer",

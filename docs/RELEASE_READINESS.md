@@ -1,8 +1,8 @@
 # Release readiness
 
 **Current finish list:** [Getting 0.1.0 ready to try](RELEASE_CHECKLIST.md).
-The joined import journey and optional help are implemented locally. Finish
-checking the screen flows, then do the full English pass and build the final candidate. The candidate and
+The joined import journey, core screen walkthroughs and final English copy pass
+are complete locally. Next, build and verify the final candidate. The candidate and
 test counts below are historical; they are not proof of current production
 readiness. Import perfection is not the release gate, and disconnected import
 features are not a finished journey.
@@ -267,9 +267,12 @@ These were tested in a development image, on one computer and with invented data
 | An `https` address through a tunnel | ST-007 | Package, with a pretend proxy | **No route was made yet** |
 | Commit messages without co-author lines | ST-009 | Done on 2026-12-16, checked by Codex: [COMMIT_IDS.md](COMMIT_IDS.md) | |
 
-## Still to be built before the release
+## Historical expansion beyond the ST-009A candidate
 
-None of this is in the candidate. The [release plan](RELEASE_PLAN.md) says what each of them has to do before it counts as done. They are built in this order:
+This records the features added after the early ST-009A candidate described
+above. They are implemented in the current tree. The current verification work
+and release gates are in [the finish list](RELEASE_CHECKLIST.md); the table's
+"not in the candidate" refers to that historical ST-009A image.
 
 | Ticket | What | State |
 |---|---|---|

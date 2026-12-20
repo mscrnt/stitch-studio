@@ -391,8 +391,13 @@ function ChartReviewView({ id, recipe, t, onBack, onClose, onOpenProject, onChoo
           <li>{t('chartApproveProjects')}</li>
           <li>{t('chartApproveNotCounted')}</li>
         </ul>
-        {advisory.length > 0 && <Problems items={advisory} t={t} />}
-        <p className="project-hint">{fill(t('chartBinds'), { sha: answer.document_sha256.slice(0, 12), file: draft.file_sha256.slice(0, 12) })}</p>
+        {advisory.length > 0 && <details className="iw-details" data-chart-final-notes>
+          <summary>{fill(t('nativeAdvisory'), { n: advisory.length })}</summary>
+          <Problems items={advisory} t={t} />
+        </details>}
+        <details className="iw-details"><summary>{t('details')}</summary>
+          <p className="project-hint">{fill(t('chartBinds'), { sha: answer.document_sha256.slice(0, 12), file: draft.file_sha256.slice(0, 12) })}</p>
+        </details>
         <label className="project-check"><input type="checkbox" checked={compared} onChange={event => setCompared(event.target.checked)} /> {t('chartCompared')}</label>
       </FormDialog>
     );
@@ -426,7 +431,11 @@ function ChartReviewView({ id, recipe, t, onBack, onClose, onOpenProject, onChoo
       )}
       <section aria-labelledby="chart-problems">
         <h3 id="chart-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
-        {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p> : <Problems items={blocking} t={t} onPick={setCell} />}
+        {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p>
+          : blocking.length>5 ? <details className="iw-details" data-chart-review-checks>
+            <summary>{fill(t('nativeAllChecks'),{n:blocking.length})}</summary>
+            <Problems items={blocking} t={t} onPick={setCell} />
+          </details> : <Problems items={blocking} t={t} onPick={setCell} />}
         {gridRef && isOpen && <button type="button" className="project-button" onClick={() => change({ ...review, grid: gridRef })} data-confirm-grid>
           {fill(t('chartConfirmGrid'), { columns: doc.detection.grid.columns, rows: doc.detection.grid.rows })}</button>}
         {advisory.length > 0 && <details className="iw-details"><summary>{fill(t('nativeAdvisory'), { n: advisory.length })}</summary><Problems items={advisory} t={t} onPick={setCell} /></details>}

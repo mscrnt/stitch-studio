@@ -3525,7 +3525,7 @@ const fr = {
     chartFrom: "{file}, version {n}",
     chartPage: "Page {n}",
     chartPageOf: "Page (sur {total})",
-    chartCounts: "Brouillon {version} : {blocking} à résoudre, {advisory} à noter",
+    chartCounts: "Brouillon {version}",
     chartApprovedAs: "Approuvé comme version {n}",
     chartOpen: "Vérifier",
     chartCancel: "Arrêter la lecture",

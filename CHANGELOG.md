@@ -1,5 +1,10 @@
 # Changelog
 
+Chart drafts now use the same friendly save language as written patterns.
+Long check lists and final-save notes stay available in expandable sections,
+with original-file information and the save action close by. The final English
+pass also refreshes import, help and error wording.
+
 Single-pattern imports now save and open directly. Optional AI/OCR help stays
 close by, and AI suggestions can be revisited after closing the window or
 reloading. Try suggestions together, or keep the remaining original wording as

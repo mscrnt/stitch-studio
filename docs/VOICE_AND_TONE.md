@@ -44,3 +44,15 @@ moderation, account and server settings, native written/chart review, assistance
 and Help. Concise field names and precise diagnostic values can remain factual.
 New screens and feature changes should follow the same voice and receive a
 fresh copy review before the release candidate is promoted.
+
+The final 0.1.0 English pass includes the added OCR, original-reference,
+editable-step and optional AI screens. Private pattern and chart versions use
+"Save my edits", "Use this pattern/chart" and "Save this version". Long checks
+and notes remain available without filling the editing or final-save screen.
+Keep "Approve" for a real publication or moderation decision, where another
+person's shared content is being reviewed.
+
+The copy review covers normal, empty, loading, error and confirmation wording.
+The final release regression still needs to check the resulting screens on its
+exact candidate; this editorial pass does not replace that verification or
+hands-on phone and tablet checks.

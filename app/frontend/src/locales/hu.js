@@ -3570,7 +3570,7 @@ const hu = {
     chartFrom: "{file}, {n}. verzió",
     chartPage: "{n}. oldal",
     chartPageOf: "Oldal ({total} közül)",
-    chartCounts: "{version}. vázlat: {blocking} megoldandó, {advisory} megjegyzés",
+    chartCounts: "{version}. vázlat",
     chartApprovedAs: "Jóváhagyva {n}. verzióként",
     chartOpen: "Ellenőrzés",
     chartCancel: "Beolvasás leállítása",

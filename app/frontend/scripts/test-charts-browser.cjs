@@ -216,7 +216,7 @@ async function before(browser) {
     await submit(page).click();
     const row = dialog(page).locator('.chart-drafts li').first();
     await poll(async () => (await row.getAttribute('data-status')) === 'failed', 'the empty region is refused', 60);
-    await row.getByText('No ruled grid was found in this region.').waitFor();
+    await row.getByText("We couldn't find a ruled grid here. Try framing the chart a little more closely.").waitFor();
     facts.draft = database('SELECT id FROM chart_drafts WHERE recipe_id=?', facts.recipe)[0][0];
     await row.getByRole('button', { name: 'Choose another region' }).click();
     await drag(page, facts.meta.region);
@@ -240,16 +240,23 @@ async function before(browser) {
   });
 
   await step('reviewed beside the source: grid, flat, knitting without stitch terms, the legend words, every row', async () => {
-    await dialog(page).locator('.chart-drafts li').first().getByRole('button', { name: 'Review' }).click();
+    await dialog(page).locator('.chart-drafts li').first().getByRole('button', { name: 'Open draft', exact:true }).click();
     const review = dialog(page);
     await review.locator('.chart-cells').waitFor();
-    await review.getByText('Your chart draft').waitFor();
-    assert(await review.getByRole('button', { name: 'Approve…' }).isDisabled(), 'nothing is approvable before a decision');
+    await review.getByText('Your chart draft', {exact:false}).waitFor();
+    assert(await review.getByRole('button', { name: 'Use this chart…' }).isDisabled(), 'nothing is approvable before a decision');
     await review.locator('[data-confirm-grid]').click();
     await review.locator('.chart-settings input[name=chart-construction]').first().check();
     await review.locator('.chart-settings select').nth(0).selectOption('knitting');
     await review.locator('.chart-settings select').nth(1).selectOption('not_applicable');
     const { document } = await api(page, 'GET', `/api/chart-drafts/${facts.draft}/document`);
+    const checks=review.locator('[data-chart-review-checks]');
+    const blocking=document.diagnostics.filter(item=>item.severity==='blocking');
+    assert(blocking.length>5,'the existing fixture exercises the long list');
+    assert.equal(await checks.getAttribute('open'),null,'checks do not crowd out the chart');
+    assert.equal(await checks.locator('.native-problems > li').count(),blocking.length,'all checks remain available');
+    await checks.locator('summary').click();await checks.locator('.native-problems').waitFor();
+    await checks.locator('summary').click();
     const near = rgb => Object.values(facts.palette).map(([name, colour]) => [name, colour.reduce((sum, v, i) => sum + (v - rgb[i]) ** 2, 0)]).sort((a, b) => a[1] - b[1])[0][0];
     for (const item of document.detection.observed) {
       const entry = review.locator(`.chart-bindings li[data-observed="${item.id}"]`);
@@ -265,13 +272,13 @@ async function before(browser) {
     assert.equal(await firstKey.inputValue(), 'A', 'colours start with letters as their keys');
     await firstKey.fill('');
     assert(await submit(page).isDisabled(), 'no save with a blank key');
-    await review.getByText('Give every legend entry a key').waitFor();
+    await review.getByText('Choose a symbol for each legend entry so you can find it in the chart.').waitFor();
     await firstKey.fill('A');
     await review.locator('.chart-cells').focus();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');
     assert.match(await review.locator('.chart-said').innerText(), /^Row 2, column 2: /);
-    await review.getByRole('button', { name: 'Confirm every row this way' }).click();
+    await review.getByRole('button', { name: 'Use this direction for all rows' }).click();
     await review.locator('[aria-labelledby="chart-rows"] summary').click();
     await review.getByLabel('Printed row number', { exact: true }).first().fill('20');
     await review.locator('.chart-settings').getByLabel(/^Sizes/).fill('S, M');
@@ -287,17 +294,25 @@ async function before(browser) {
     await counts.getByRole('button', { name: 'Remove', exact: true }).click(); // no stated count is claimed by this colourwork fixture
     await shot(page, 'review');
     await submit(page).click();
-    await review.getByText(new RegExp(`^Draft ${facts.read + 1}: 0 to resolve`)).waitFor();
+    await review.getByText('Draft '+(facts.read+1),{exact:true}).waitFor();
+    assert((await api(page,'GET','/api/chart-drafts/'+facts.draft+'/document')).document.summary.approvable);
     await measured(page, 'desktop review');
   });
 
   await step('approved into a new version bound to what was compared; the project stays where it was', async () => {
     const review = dialog(page);
-    await review.getByRole('button', { name: 'Approve…' }).click();
+    await review.getByRole('button', { name: 'Use this chart…' }).click();
     assert(await submit(page).isDisabled(), 'approval waits for the comparison');
-    await dialog(page).getByLabel('I compared every row with the source').check();
+    const answer=await api(page,'GET','/api/chart-drafts/'+facts.draft+'/document');
+    const advisory=answer.document.diagnostics.filter(item=>item.severity==='advisory');
+    if(advisory.length){
+      const notes=dialog(page).locator('[data-chart-final-notes]');
+      assert.equal(await notes.getAttribute('open'),null);
+      assert.equal(await notes.locator('.native-problems > li').count(),advisory.length);
+    }
+    await dialog(page).getByLabel("I've checked this chart against the original").check();
     await submit(page).click();
-    await dialog(page).getByText(/^Approved as version 2\./).waitFor();
+    await dialog(page).getByText(/^Saved as version 2 of this pattern\./).waitFor();
     const [row] = database('SELECT r.id, r.number, c.chart_sha256, c.source_number FROM pattern_revisions r JOIN pattern_revision_chart c ON c.revision_id=r.id WHERE r.recipe_id=?', facts.recipe);
     facts.approved = { id: row[0], number: row[1], sha: row[2] };
     assert.deepEqual([row[1], row[3]], [2, 1]);
