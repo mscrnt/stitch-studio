@@ -65,7 +65,7 @@ export async function fetchRecipes({ search='', category='', tags=[], status='',
   params.set('page', page);
   params.set('per_page', per_page);
   const res = await fetch(`${API_BASE}/recipes?${params}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load recipes');
+  if (!res.ok) throw new Error("We couldn't load your patterns. Please try again.");
   // Returns { recipes, total, page, per_page, pages }
   return res.json();
 }
@@ -74,7 +74,7 @@ export async function fetchRecipes({ search='', category='', tags=[], status='',
 export async function fetchBranding() {
   // The app waits for this before it shows anything, so an unreachable server must not hold it up.
   const res = await fetch(`${API_BASE}/branding`, { visit: null, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error('Failed to load app branding');
+  if (!res.ok) throw new Error("We couldn't load the studio appearance. Please try again.");
   return res.json();
 }
 
@@ -86,7 +86,7 @@ export async function saveBrandingTitle(title) {
     body: JSON.stringify({ title }),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to save app title');
+  if (!res.ok) throw new Error(data.detail || "We couldn't save the studio name. Please try again.");
   return data;
 }
 
@@ -100,7 +100,7 @@ export async function uploadBrandingIcon(blob) {
     body: form,
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to save app icon');
+  if (!res.ok) throw new Error(data.detail || "We couldn't save the studio icon. Please try again.");
   return data;
 }
 
@@ -111,7 +111,7 @@ export async function deleteBrandingIcon() {
     credentials: 'include',
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to reset app icon');
+  if (!res.ok) throw new Error(data.detail || "We couldn't reset the studio icon. Please try again.");
   return data;
 }
 
@@ -122,12 +122,12 @@ export async function resetBranding() {
     credentials: 'include',
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to reset app branding');
+  if (!res.ok) throw new Error(data.detail || "We couldn't reset the studio appearance. Please try again.");
   return data;
 }
 export async function fetchRecipe(id) {
   const res = await fetch(`${API_BASE}/recipes/${id}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Recipe not found');
+  if (!res.ok) throw new Error("This pattern is no longer available.");
   return res.json();
 }
 export async function checkDuplicate(files, title) {
@@ -140,64 +140,64 @@ export async function checkDuplicate(files, title) {
 }
 export async function createRecipe(formData) {
   const res = await fetch(`${API_BASE}/recipes`, { method:'POST', headers: authHeaders(), body: formData });
-  if (!res.ok) { const err = await said(res); throw new Error(err.detail || 'Upload failed'); }
+  if (!res.ok) { const err = await said(res); throw new Error(err.detail || "We couldn't upload these files. Please try again."); }
   return res.json();
 }
 export async function fetchCategories() {
   const res = await fetch(`${API_BASE}/categories`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load categories');
+  if (!res.ok) throw new Error("We couldn't load categories. Please try again.");
   return res.json();
 }
 export async function fetchAllCategories() {
   const res = await fetch(`${API_BASE}/categories?all=true`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load categories');
+  if (!res.ok) throw new Error("We couldn't load categories. Please try again.");
   return res.json();
 }
 export async function fetchCategoryDetails() {
   const res = await fetch(`${API_BASE}/categories?all=true&details=true`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load categories');
+  if (!res.ok) throw new Error("We couldn't load categories. Please try again.");
   return res.json();
 }
 export async function fetchTags() {
   const res = await fetch(`${API_BASE}/tags`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load tags');
+  if (!res.ok) throw new Error("We couldn't load tags. Please try again.");
   return res.json();
 }
 export async function fetchAllTags() {
   const res = await fetch(`${API_BASE}/tags?all=true`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load tags');
+  if (!res.ok) throw new Error("We couldn't load tags. Please try again.");
   return res.json();
 }
 export async function fetchTagDetails() {
   const res = await fetch(`${API_BASE}/tags?all=true&details=true`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load tags');
+  if (!res.ok) throw new Error("We couldn't load tags. Please try again.");
   return res.json();
 }
 export async function addCategory(name) {
   const res = await fetch(`${API_BASE}/categories`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({ name }) });
-  if (!res.ok) throw new Error('Failed to add category');
+  if (!res.ok) throw new Error("We couldn't add category. Please try again.");
   return res.json();
 }
 
 export async function deleteCategory(name) {
   const res = await fetch(`${API_BASE}/categories/${encodeURIComponent(name)}`, { method:'DELETE', headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to delete category');
+  if (!res.ok) throw new Error("We couldn't delete category. Please try again.");
   return res.json();
 }
 export async function addTag(name) {
   const res = await fetch(`${API_BASE}/tags`, { method:'POST', headers:{'Content-Type':'application/json',...authHeaders()}, body: JSON.stringify({ name }) });
-  if (!res.ok) throw new Error('Failed to add tag');
+  if (!res.ok) throw new Error("We couldn't add tag. Please try again.");
   return res.json();
 }
 
 export async function deleteTag(name) {
   const res = await fetch(`${API_BASE}/tags/${encodeURIComponent(name)}`, { method:'DELETE', headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to delete tag');
+  if (!res.ok) throw new Error("We couldn't delete tag. Please try again.");
   return res.json();
 }
 export async function fetchNavigationProgress() {
   const res = await fetch(`${API_BASE}/auth/navigation-progress`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load navigation progress');
+  if (!res.ok) throw new Error("We couldn't load your reading place. Please try again.");
   return res.json();
 }
 
@@ -209,7 +209,7 @@ export async function saveNavigationProgress(progress, visit) {
     body: JSON.stringify(progress),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to save navigation progress');
+  if (!res.ok) throw new Error(data.detail || "We couldn't save your reading place. Please try again.");
   return data;
 }
 // Browser media requests authenticate with the HttpOnly session cookie.
@@ -237,7 +237,7 @@ export async function rotateImage(recipeId, filename, direction) {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ filename, direction }),
   });
-  if (!res.ok) throw new Error('Failed to rotate image');
+  if (!res.ok) throw new Error("We couldn't rotate image. Please try again.");
   return res.json();
 }
 
@@ -247,7 +247,7 @@ export async function cropImage(recipeId, filename, points) {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ points }),
   });
-  if (!res.ok) throw new Error('Failed to crop image');
+  if (!res.ok) throw new Error("We couldn't crop image. Please try again.");
   return res.json();
 }
 
@@ -258,7 +258,7 @@ export async function adjustImage(recipeId, filename, adjustments) {
     body: JSON.stringify(adjustments),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to adjust image');
+  if (!res.ok) throw new Error(data.detail || "We couldn't adjust image. Please try again.");
   return data;
 }
 
@@ -268,7 +268,7 @@ export async function restoreOriginalImage(recipeId, filename) {
     headers: authHeaders(),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to restore image');
+  if (!res.ok) throw new Error(data.detail || "We couldn't restore image. Please try again.");
   return data;
 }
 
@@ -277,13 +277,13 @@ export async function deleteRecipeImage(recipeId, filename) {
     method: 'DELETE',
     headers: authHeaders(),
   });
-  if (!res.ok) throw new Error('Failed to delete image');
+  if (!res.ok) throw new Error("We couldn't delete image. Please try again.");
   return res.json();
 }
 
 export async function fetchTextVersion(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/text-version`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load text version');
+  if (!res.ok) throw new Error("We couldn't load text version. Please try again.");
   return res.json();
 }
 
@@ -294,12 +294,12 @@ export async function saveSettings(settings, visit) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings),
   });
-  if (!res.ok) throw new Error('Failed to save settings');
+  if (!res.ok) throw new Error("We couldn't save settings. Please try again.");
 }
 
 export async function fetchViewerProgress(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/viewer-progress`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load viewer progress');
+  if (!res.ok) throw new Error("We couldn't load your reading place. Please try again.");
   return res.json();
 }
 
@@ -312,13 +312,13 @@ export async function saveViewerProgress(recipeId, progress, { keepalive = false
     keepalive,
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to save viewer progress');
+  if (!res.ok) throw new Error(data.detail || "We couldn't save your reading place. Please try again.");
   return data;
 }
 
 export async function fetchKnittingTools(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/knitting-tools`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load knitting tools');
+  if (!res.ok) throw new Error("We couldn't load your crafting tools. Please try again.");
   return res.json();
 }
 
@@ -331,13 +331,13 @@ export async function saveKnittingTools(recipeId, data, { keepalive = false, vis
     keepalive,
   });
   const response = await said(res);
-  if (!res.ok) throw new Error(response.detail || 'Failed to save knitting tools');
+  if (!res.ok) throw new Error(response.detail || "We couldn't save your crafting tools. Please try again.");
   return response;
 }
 
 export async function fetchUserKnittingTools() {
   const res = await fetch(`${API_BASE}/auth/knitting-tools`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load knitting tools');
+  if (!res.ok) throw new Error("We couldn't load your crafting tools. Please try again.");
   return res.json();
 }
 
@@ -350,20 +350,20 @@ export async function saveUserKnittingTools(data, { keepalive = false, visit } =
     keepalive,
   });
   const response = await said(res);
-  if (!res.ok) throw new Error(response.detail || 'Failed to save knitting tools');
+  if (!res.ok) throw new Error(response.detail || "We couldn't save your crafting tools. Please try again.");
   return response;
 }
 
 
 export async function fetchFormattedPrompt(language) {
   const res = await fetch(`${API_BASE}/admin/ai/chatgpt/prompt?language=${encodeURIComponent(language)}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Prompt preview unavailable');
+  if (!res.ok) throw new Error("We couldn't open the prompt preview. Please try again.");
   return (await res.json()).prompt;
 }
 
 export async function fetchAIJobDiagnostics(jobId) {
   const res = await fetch(`${API_BASE}/admin/ai/chatgpt/jobs/${encodeURIComponent(jobId)}/diagnostics`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Diagnostics unavailable');
+  if (!res.ok) throw new Error("We couldn't load the diagnostic details. Please try again.");
   return res.json();
 }
 
@@ -374,7 +374,7 @@ export async function generateTextVersion(recipeId, language) {
     body: JSON.stringify({ language }),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to generate text version');
+  if (!res.ok) throw new Error(data.detail || "We couldn't generate text version. Please try again.");
   return data;
 }
 
@@ -385,7 +385,7 @@ export async function createTextVersionJob(recipeId, language) {
     body: JSON.stringify({ language }),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to queue text generation');
+  if (!res.ok) throw new Error(data.detail || "We couldn't queue text generation. Please try again.");
   return data;
 }
 
@@ -424,7 +424,7 @@ export async function approveSubscriptionJob(job) {
 
 export async function fetchReviewSession(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/review-session`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load review session');
+  if (!res.ok) throw new Error("We couldn't load your review. Please try again.");
   return res.json();
 }
 
@@ -435,28 +435,28 @@ export async function saveReviewPage(sessionId, pageId, reviewedText, status = '
     body: JSON.stringify({ reviewed_text: reviewedText, status }),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to save review page');
+  if (!res.ok) throw new Error(data.detail || "We couldn't save this review page. Please try again.");
   return data;
 }
 
 export async function pauseReviewSession(sessionId) {
   const res = await fetch(`${API_BASE}/review-sessions/${sessionId}/pause`, { method: 'POST', headers: authHeaders() });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to pause review');
+  if (!res.ok) throw new Error(data.detail || "We couldn't pause review. Please try again.");
   return data;
 }
 
 export async function cancelReviewSession(sessionId) {
   const res = await fetch(`${API_BASE}/review-sessions/${sessionId}/cancel`, { method: 'POST', headers: authHeaders() });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to cancel review');
+  if (!res.ok) throw new Error(data.detail || "We couldn't cancel review. Please try again.");
   return data;
 }
 
 export async function completeReviewSession(sessionId) {
   const res = await fetch(`${API_BASE}/review-sessions/${sessionId}/complete`, { method: 'POST', headers: authHeaders() });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to complete review');
+  if (!res.ok) throw new Error(data.detail || "We couldn't complete review. Please try again.");
   return data;
 }
 
@@ -467,7 +467,7 @@ export async function createReviewDiagram(sessionId, pageId, payload) {
     body: JSON.stringify(payload),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to create diagram');
+  if (!res.ok) throw new Error(data.detail || "We couldn't create diagram. Please try again.");
   return data;
 }
 
@@ -478,7 +478,7 @@ export async function createReviewLegend(sessionId, pageId, payload) {
     body: JSON.stringify(payload),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to create legend');
+  if (!res.ok) throw new Error(data.detail || "We couldn't create legend. Please try again.");
   return data;
 }
 
@@ -488,7 +488,7 @@ export function reviewAssetUrl(recipeId, assetPath) {
 
 export async function fetchWorkQueue() {
   const res = await fetch(`${API_BASE}/work-queue`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load work queue');
+  if (!res.ok) throw new Error("We couldn't load the work queue. Please try again.");
   return res.json();
 }
 
@@ -498,7 +498,7 @@ export async function cancelAIJob(jobId) {
     headers: authHeaders(),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to cancel AI job');
+  if (!res.ok) throw new Error(data.detail || "We couldn't cancel this AI request. Please try again.");
   return data;
 }
 
@@ -508,7 +508,7 @@ export async function dismissAIJob(jobId) {
     headers: authHeaders(),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to dismiss AI job');
+  if (!res.ok) throw new Error(data.detail || "We couldn't dismiss this AI request. Please try again.");
   return data;
 }
 
@@ -518,7 +518,7 @@ export async function fetchAnnotations(recipeId, pageKey) {
     `${API_BASE}/recipes/${recipeId}/annotations/${encodeURIComponent(pageKey)}`,
     { headers: authHeaders() }
   );
-  if (!res.ok) throw new Error('Failed to load annotations');   // an empty page could be saved over the drawing
+  if (!res.ok) throw new Error("We couldn't load annotations. Please try again.");   // an empty page could be saved over the drawing
   const data = await res.json();
   return data.strokes || [];
 }
@@ -533,7 +533,7 @@ export async function saveAnnotations(recipeId, pageKey, strokes, visit) {
       body: JSON.stringify({ strokes }),
     }
   );
-  if (!res.ok) throw new Error('Failed to save annotations');
+  if (!res.ok) throw new Error("We couldn't save annotations. Please try again.");
   return res.json();
 }
 
@@ -542,7 +542,7 @@ export async function clearAnnotations(recipeId, pageKey) {
     `${API_BASE}/recipes/${recipeId}/annotations/${encodeURIComponent(pageKey)}`,
     { method: 'DELETE', headers: authHeaders() }
   );
-  if (!res.ok) throw new Error('Failed to clear annotations');
+  if (!res.ok) throw new Error("We couldn't clear annotations. Please try again.");
   return res.json();
 }
 
@@ -553,7 +553,7 @@ export async function setThumbnail(recipeId, source, filename) {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ source, filename }),
   });
-  if (!res.ok) throw new Error('Failed to set thumbnail');
+  if (!res.ok) throw new Error("We couldn't set thumbnail. Please try again.");
   return res.json();
 }
 
@@ -567,7 +567,7 @@ export async function convertPdf(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/convert-pdf`, {
     method: 'POST', headers: authHeaders()
   });
-  if (!res.ok) throw new Error('Conversion failed');
+  if (!res.ok) throw new Error("We couldn't convert this pattern. Please try again.");
   return res.json();
 }
 export async function convertImagesToPdf(recipeId) {
@@ -575,7 +575,7 @@ export async function convertImagesToPdf(recipeId) {
     method: 'POST', headers: authHeaders()
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'PDF conversion failed');
+  if (!res.ok) throw new Error(data.detail || "We couldn't make this PDF. Please try again.");
   return data;
 }
 export function pdfPageUrl(recipeId, filename) {
@@ -586,7 +586,7 @@ export async function finalizeRecipeUpload(recipeId) {
     method: 'POST', headers: authHeaders()
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to finalize upload');
+  if (!res.ok) throw new Error(data.detail || "We couldn't finalize upload. Please try again.");
   return data;
 }
 
@@ -597,7 +597,7 @@ export async function finishProject(recipeId, sessionId = null) {
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(sessionId ? { session_id: sessionId } : {}),
   });
-  if (!res.ok) throw new Error('Failed to finish project');
+  if (!res.ok) throw new Error("We couldn't finish project. Please try again.");
   return res.json();
 }
 
@@ -605,7 +605,7 @@ export async function clearSessions(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/sessions`, {
     method: 'DELETE', headers: authHeaders()
   });
-  if (!res.ok) throw new Error('Failed to clear sessions');
+  if (!res.ok) throw new Error("We couldn't clear sessions. Please try again.");
   return res.json();
 }
 
@@ -616,7 +616,7 @@ export async function updateProjectSession(recipeId, sessionId, payload) {
     body: JSON.stringify(payload),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to update project session');
+  if (!res.ok) throw new Error(data.detail || "We couldn't update this project. Please try again.");
   return data;
 }
 
@@ -626,7 +626,7 @@ export async function reopenProjectSession(recipeId, sessionId) {
     headers: authHeaders(),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to reopen project session');
+  if (!res.ok) throw new Error(data.detail || "We couldn't reopen this project. Please try again.");
   return data;
 }
 
@@ -636,7 +636,7 @@ export async function deleteProjectSession(recipeId, sessionId) {
     headers: authHeaders(),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to delete project session');
+  if (!res.ok) throw new Error(data.detail || "We couldn't delete this project. Please try again.");
   return data;
 }
 
@@ -649,7 +649,7 @@ export async function fetchYarns({ search = '', field = '', filterColour = '', f
   if (filterWoolType) params.set('filter_wool_type', filterWoolType);
   if (filterSeller)   params.set('filter_seller', filterSeller);
   const res = await fetch(`${API_BASE}/yarns?${params}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load yarns');
+  if (!res.ok) throw new Error("We couldn't load your yarns. Please try again.");
   return res.json();
 }
 
@@ -662,7 +662,7 @@ export async function fetchYarnAutocomplete(field) {
 
 export async function fetchYarn(id) {
   const res = await fetch(`${API_BASE}/yarns/${id}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Yarn not found');
+  if (!res.ok) throw new Error("This yarn is no longer available.");
   return res.json();
 }
 
@@ -672,7 +672,7 @@ export async function createYarn(formData) {
     headers: { 'X-Session-Token': getToken() || '' },
     body: formData,
   });
-  if (!res.ok) throw new Error('Failed to create yarn');
+  if (!res.ok) throw new Error("We couldn't create this yarn. Please try again.");
   return res.json();
 }
 
@@ -682,7 +682,7 @@ export async function updateYarn(id, formData) {
     headers: { 'X-Session-Token': getToken() || '' },
     body: formData,
   });
-  if (!res.ok) throw new Error('Failed to update yarn');
+  if (!res.ok) throw new Error("We couldn't update this yarn. Please try again.");
   return res.json();
 }
 
@@ -695,7 +695,7 @@ export async function deleteYarn(id) {
   const res = await fetch(`${API_BASE}/yarns/${id}`, {
     method: 'DELETE', headers: authHeaders()
   });
-  if (!res.ok) throw await deletionError(res, 'Failed to delete yarn');
+  if (!res.ok) throw await deletionError(res, "We couldn't delete this yarn. Please try again.");
   return res.json();
 }
 
@@ -713,7 +713,7 @@ export async function addYarnColour(yarnId, formData) {
     headers: authHeaders(),
     body: formData,
   });
-  if (!res.ok) throw new Error('Failed to add colour');
+  if (!res.ok) throw new Error("We couldn't add colour. Please try again.");
   return res.json();
 }
 
@@ -722,7 +722,7 @@ export async function deleteYarnColour(yarnId, colourId) {
     method: 'DELETE',
     headers: authHeaders(),
   });
-  if (!res.ok) throw await deletionError(res, 'Failed to delete colour');
+  if (!res.ok) throw await deletionError(res, "We couldn't delete colour. Please try again.");
   return res.json();
 }
 
@@ -734,7 +734,7 @@ export async function scrapeYarnUrl(url) {
   });
   if (!res.ok) {
     const err = await said(res);
-    throw new Error(err.detail || 'Failed to fetch URL');
+    throw new Error(err.detail || "We couldn't fetch this address. Please try again.");
   }
   return res.json();
 }
@@ -747,7 +747,7 @@ export async function createInventoryItem(data) {
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create item');
+  if (!res.ok) throw new Error("We couldn't create item. Please try again.");
   return res.json();
 }
 
@@ -758,7 +758,7 @@ export async function createInventoryItem(data) {
 /** Return all currently staged (pending) items so the wizard can resume. */
 export async function getImportQueue() {
   const res = await fetch(`${API_BASE}/import/queue`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to fetch import queue');
+  if (!res.ok) throw new Error("We couldn't fetch your waiting imports. Please try again.");
   return res.json(); // { items: [...], count: N }
 }
 
@@ -769,7 +769,7 @@ export async function saveImageOrder(recipeId, order) {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ order }),
   });
-  if (!res.ok) throw new Error('Failed to save image order');
+  if (!res.ok) throw new Error("We couldn't save image order. Please try again.");
   return res.json();
 }
 
@@ -779,14 +779,14 @@ export async function saveFeedback(recipeId, payload) {
     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error('Failed to save feedback');
+  if (!res.ok) throw new Error("We couldn't save feedback. Please try again.");
   return res.json();
 }
 
 // ── GitHub release notes ─────────────────────────────────────────────────────
 export async function listReleases() {
   const res = await fetch(`${API_BASE}/releases`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load releases');
+  if (!res.ok) throw new Error("We couldn't load the release notes. Please try again.");
   return res.json();
 }
 export async function fetchLatestRelease() {
@@ -803,21 +803,21 @@ export async function dismissRelease(id) {
   const res = await fetch(`${API_BASE}/releases/${id}/dismiss`, {
     method: 'POST', headers: authHeaders()
   });
-  if (!res.ok) throw new Error('Failed to dismiss release');
+  if (!res.ok) throw new Error("We couldn't dismiss these release notes. Please try again.");
   return res.json();
 }
 export async function syncReleases() {
   const res = await fetch(`${API_BASE}/admin/releases/sync`, {
     method: 'POST', headers: authHeaders()
   });
-  if (!res.ok) throw new Error('Failed to sync releases');
+  if (!res.ok) throw new Error("We couldn't sync the release notes. Please try again.");
   return res.json();
 }
 
 // ── Admin: logs ───────────────────────────────────────────────────────────────
 export async function fetchLogs(lines = 200, source = 'all') {
   const res = await fetch(`${API_BASE}/admin/logs?lines=${lines}&source=${source}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to fetch logs');
+  if (!res.ok) throw new Error("We couldn't fetch logs. Please try again.");
   return res.json();
 }
 
@@ -826,14 +826,14 @@ export async function fetchUserActions({ limit = 200, action = '', user = '' } =
   if (action) params.set('action', action);
   if (user) params.set('user', user);
   const res = await fetch(`${API_BASE}/admin/user-actions?${params.toString()}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to fetch user actions');
+  if (!res.ok) throw new Error("We couldn't fetch the activity log. Please try again.");
   return res.json();
 }
 
 // ── Admin: AI settings ───────────────────────────────────────────────────────
 export async function fetchAISettings() {
   const res = await fetch(`${API_BASE}/admin/ai`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load AI settings');
+  if (!res.ok) throw new Error("We couldn't load AI settings. Please try again.");
   return res.json();
 }
 export async function saveAISettings(data) {
@@ -843,7 +843,7 @@ export async function saveAISettings(data) {
     body: JSON.stringify(data),
   });
   const result = await said(res);
-  if (!res.ok) throw new Error(result.detail || 'Failed to save AI settings');
+  if (!res.ok) throw new Error(result.detail || "We couldn't save AI settings. Please try again.");
   return result;
 }
 export async function fetchAIModels(data) {
@@ -853,7 +853,7 @@ export async function fetchAIModels(data) {
     body: JSON.stringify(data),
   });
   const result = await said(res);
-  if (!res.ok) throw new Error(result.detail || 'Failed to fetch AI models');
+  if (!res.ok) throw new Error(result.detail || "We couldn't fetch the AI models. Please try again.");
   return result;
 }
 export async function testAISettings(data) {
@@ -863,14 +863,14 @@ export async function testAISettings(data) {
     body: JSON.stringify(data),
   });
   const result = await said(res);
-  if (!res.ok) throw new Error(result.detail || 'AI test failed');
+  if (!res.ok) throw new Error(result.detail || "We couldn't complete the AI connection check. Please check the settings and try again.");
   return result;
 }
 
 // ── Admin: recipe PDF settings ──────────────────────────────────────────────────
 export async function fetchRecipeSettings() {
   const res = await fetch(`${API_BASE}/admin/recipes`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load recipe settings');
+  if (!res.ok) throw new Error("We couldn't load the pattern settings. Please try again.");
   return res.json();
 }
 export async function saveRecipeSettings(data) {
@@ -880,7 +880,7 @@ export async function saveRecipeSettings(data) {
     body: JSON.stringify(data),
   });
   const result = await said(res);
-  if (!res.ok) throw new Error(result.detail || 'Failed to save recipe settings');
+  if (!res.ok) throw new Error(result.detail || "We couldn't save the pattern settings. Please try again.");
   return result;
 }
 export async function startPdfMigration() {
@@ -888,12 +888,12 @@ export async function startPdfMigration() {
     method: 'POST', headers: authHeaders()
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to start migration');
+  if (!res.ok) throw new Error(data.detail || "We couldn't start the conversion. Please try again.");
   return data;
 }
 export async function fetchPdfMigrationStatus() {
   const res = await fetch(`${API_BASE}/admin/recipes/migrate-to-pdf/status`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load migration status');
+  if (!res.ok) throw new Error("We couldn't load the conversion progress. Please try again.");
   return res.json();
 }
 export async function cancelPdfMigration() {
@@ -901,7 +901,7 @@ export async function cancelPdfMigration() {
     method: 'POST', headers: authHeaders()
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to cancel migration');
+  if (!res.ok) throw new Error(data.detail || "We couldn't cancel the conversion. Please try again.");
   return data;
 }
 
@@ -911,7 +911,7 @@ export async function fetchStats(aiRange = 'all') {
   if (aiRange) params.set('ai_range', aiRange);
   const query = params.toString();
   const res = await fetch(`${API_BASE}/stats${query ? `?${query}` : ''}`, { headers: authHeaders() });
-  if (!res.ok) throw new Error('Failed to load stats');
+  if (!res.ok) throw new Error("We couldn't load the statistics. Please try again.");
   return res.json();
 }
 
@@ -922,7 +922,7 @@ export async function resetAIStats(range = 'all') {
     body: JSON.stringify({ range }),
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to reset AI stats');
+  if (!res.ok) throw new Error(data.detail || "We couldn't reset the AI statistics. Please try again.");
   return data;
 }
 
@@ -936,6 +936,6 @@ export async function addImagesToRecipe(recipeId, files) {
     body: fd,
   });
   const data = await said(res);
-  if (!res.ok) throw new Error(data.detail || 'Failed to add images');
+  if (!res.ok) throw new Error(data.detail || "We couldn't add images. Please try again.");
   return data;
 }

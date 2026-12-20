@@ -1378,7 +1378,7 @@
    "blob": "35ea1ba3da04d35e96888943798113a767966fed",
    "destination": "app/frontend/src/locales/en.js",
    "source_sha256": "db23860e0182c7252c1114a5f78f42353a401ea10b805b069198d1fd38bda1e4",
-   "local_sha256": "2e91c193810ba27ee5a5bca266c25758a625018352a82944a132a2e577c70710",
+   "local_sha256": "c9bc8161ef14415ae2590fd8995895b028bf5b1c39d16eedb0b6ea86e3c042e8",
    "status": "modified"
   },
   {
@@ -1610,7 +1610,7 @@
    "blob": "7b1668680922d07af8607a62725f3f50f179538c",
    "destination": "app/frontend/src/utils/api.js",
    "source_sha256": "8402f7cfd96f6b7c674f0fe78130e1b54b33e3d7c83d6c44803950652fe7579e",
-   "local_sha256": "04a644f713ace79010897d15e88e43a8f39870fc3568d95ca0b3c4a66a5d8e1c",
+   "local_sha256": "47f6d2b0d75ce949aff9866e3c52fa6d7022a8cdbf969cda319bb812e13b84f9",
    "status": "modified"
   },
   {

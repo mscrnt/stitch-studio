@@ -1,0 +1,39 @@
+# The voice of Stitch Studio
+
+Stitch Studio is a welcoming place to make things. Write like a thoughtful
+crafting companion: warm, calm and useful. Give people room to explore without
+turning every screen into a lesson.
+
+Use everyday English and natural contractions. Talk to the person using the app
+as “you”. Prefer “your pattern”, “your make” and “your stash” to database or
+workflow terminology. Keep knitting and crochet equally welcome. Let short
+labels stay short; a button does not need a greeting.
+
+An empty space can invite a next step: “Your finished makes will appear here.”
+For a problem, say what happened and what the person can do:
+“We couldn't load your projects. Please check your connection and try again.”
+Avoid blame, exaggerated excitement, jokes about lost work, and unnecessary
+exclamation marks. Never suggest that someone caused a recognition mistake.
+
+Warmth must not hide a consequence. Before deletion, sharing, publication,
+sign-out with unsent work, a paid request or a restore, say exactly what is kept,
+removed, sent and who can see it. Distinguish a confirmed failure from a lost
+answer. Do not promise that work was saved, remains private or can be recovered
+unless the app knows that it is true.
+
+Pattern wording belongs to its author. Do not soften or rewrite imported stitch
+instructions, source quotes, chosen explanations, model prompts, legal terms or
+permission statements during a voice pass. Recognition and conversion warnings
+must stay honest: reviewed is not the same as tested by making the pattern.
+
+Keep technical detail in operator settings and diagnostics when it helps someone
+make a choice. Explain a problem in ordinary words before giving a code. Keep
+interpolation tokens, numbers, units and accessible names meaningful when editing
+copy. Translation keys and machine-readable error codes are contracts, not prose.
+
+The first English pass covers navigation and empty states, library and imports,
+projects and offline work, stash and shopping, Community and sharing, social and
+moderation, account and server settings, native written/chart review, assistance,
+and Help. Concise field names and precise diagnostic values can remain factual.
+New screens and feature changes should follow the same voice and receive a
+fresh copy review before the release candidate is promoted.

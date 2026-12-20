@@ -1,5 +1,9 @@
 # Changelog
 
+The studio now has a warmer English voice, from a first pattern and an empty
+stash to project notes, sharing, import review and getting help. Costs, privacy,
+unsent work and permanent actions keep their precise explanations.
+
 Import assistance can now organize original supplies and gauge facts into native
 pattern details and keep assembly instructions as steps to follow. Every choice
 stays linked to the original words and needs your review. Older suggestions also

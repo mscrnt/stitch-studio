@@ -43,6 +43,20 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+ST-113's initial English screen and Help pass is implemented locally. It updates
+281 translated messages and 88 legacy English API fallbacks; keys and interpolation
+placeholders are preserved, and source pattern text, model instructions, permission
+statements and precise irreversible-action disclosures are unchanged. Typecheck,
+six-language validation, 115 project tests, 24 library tests and identity checks
+pass. The exact `stitch-studio:st113-english-rc2` image
+(`sha256:8a1634e2904137c55f72e083ad6f4085e21395bdbf79c8be83e87b3b3b3bf9d3`)
+passes import, crafting and social browser suites with recreate and managed
+restore. These are local development checks; the final new import/OCR screens
+still receive a copy review. [VOICE_AND_TONE.md](VOICE_AND_TONE.md) records the voice.
+No new permanent test is warranted for wording alone: existing locale contracts,
+frontend checks and the affected interactions verify it.
+
+
 ST-101D2 adds native chart reading inside pinned projects: size, drawn row/cell
 and repeat-turn places, chart working steps/bookmarks, exact source comparison
 and hash-checked offline files. IndexedDB 4→5 keeps earlier queued work and timers;
