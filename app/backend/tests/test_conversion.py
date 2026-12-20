@@ -1,5 +1,6 @@
 """The joined import workflow reads locally, preserves its source and never approves itself."""
 import hashlib
+import os
 import unittest
 from test_projects import BACKEND, StorageCase
 from test_admission import BACK_UP
@@ -10,7 +11,8 @@ class Conversion(StorageCase):
         previous = BACKEND / 'app/db/versions/v0023_chart_transfer'
         self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),
                          'beb16b8f4c5f01f18158e31d53afd21ca313779e3bfa662d56af6aedad379672')
-        result = self.python(str(BACKEND / 'tests/conversion_scenarios.py'))
+        fixture = {'STITCH_TEST_OCR_MODELS': os.environ['STITCH_TEST_OCR_MODELS']} if os.environ.get('STITCH_TEST_OCR_MODELS') else {}
+        result = self.python(str(BACKEND / 'tests/conversion_scenarios.py'), **fixture)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn('Ran 0 tests', result.stderr)
 

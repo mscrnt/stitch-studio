@@ -32,7 +32,7 @@ def _checked(path: Path, size: int, sha256: str, limit: int) -> None:
         raise Stopped("asset_changed")
 
 
-def _pdf(path: Path, progress, deadline: float, profile=None) -> tuple[list[dict], dict, list[dict]]:
+def _pdf(path: Path, progress, deadline: float, profile=None, ocr=None) -> tuple[list[dict], dict, list[dict]]:
     total = tools.page_count(path, _never, deadline)
     if total < 1:
         raise Stopped("unreadable_pdf")
@@ -44,6 +44,12 @@ def _pdf(path: Path, progress, deadline: float, profile=None) -> tuple[list[dict
         last = min(first + manifest.PAGES_PER_RUN - 1, total)
         pictures = tools.images_per_page(path, first, last, _never, deadline)
         for page in tools.words(path, first, last, _never, deadline):
+            if ocr is not None and not page['lines']:
+                progress(page['number'] - 1, total)
+                page['lines'], page['ocr_reason'] = ocr.page(path, page)
+                progress(page['number'], total)
+                if page['lines']:
+                    page['ocr'] = ocr.observation(page['lines'])
             count = sum(len(line) for line in page["lines"])
             if count > manifest.MOST_WORDS_PER_PAGE or words + count > manifest.MOST_WORDS:
                 raise Stopped("too_many_words")
@@ -65,22 +71,31 @@ def _pdf(path: Path, progress, deadline: float, profile=None) -> tuple[list[dict
         if not found:
             pages.append({**head, "text_layer": False, "status": "needs_ocr", "layout": "none", "words": [], "lines": [], "regions": [],
                           "original_order": [], "proposed_order": [],
-                          "diagnostics": [{"code": "needs_ocr", "reason": "no_text_layer"}]
+                          "diagnostics": [{"code": "needs_ocr", "reason": page.get('ocr_reason', 'no_text_layer')}]
                           + ([{"code": "graphics_not_interpreted", "reason": "pictures"}] if page["images"] else [])})
             continue
         lines = layout.lines_of(page["number"], page["lines"])
         ordered = layout.order_page(head, found, lines, repeated, profile)
         diagnostics = ordered["diagnostics"]
+        if 'ocr' in page:
+            ordered.update(status='uncertain', layout='raw')
+            if not any(item['code'] == 'reading_order_uncertain' for item in diagnostics):
+                diagnostics.append({'code': 'reading_order_uncertain', 'reason': 'ocr_text'})
         if page["images"]:
             diagnostics.append({"code": "graphics_not_interpreted", "reason": "pictures"})
         if page["clipped"]:
             diagnostics.append({"code": "text_outside_page", "reason": "clipped_to_page"})
-        pages.append({**head, "text_layer": True, "status": ordered["status"], "layout": ordered["layout"], "words": found, "lines": lines,
+        pages.append({**head, "text_layer": 'ocr' not in page, **({'ocr': page['ocr']} if 'ocr' in page else {}),
+                      "status": ordered["status"], "layout": ordered["layout"], "words": found, "lines": lines,
                       "regions": ordered["regions"], "original_order": ordered["original_order"], "proposed_order": ordered["proposed_order"],
                       "diagnostics": diagnostics})
     diagnostics = [{"code": "text_layer_only", "reason": "graphics_and_drawings_not_interpreted"},
                    {"code": "spacing_not_preserved", "reason": "words_joined_by_one_space"}]
-    return pages, {"poppler": tools.poppler_version()}, diagnostics
+    used = {"poppler": tools.poppler_version()}
+    if ocr is not None:
+        used['tesseract'] = ocr.engine
+        diagnostics[0] = {'code': 'ocr_review_required', 'reason': 'recognised_text_needs_source_comparison'}
+    return pages, used, diagnostics
 
 
 def _text(data: bytes, markdown: bool, progress) -> tuple[list[dict], dict, list[dict], str]:
@@ -103,7 +118,7 @@ def _text(data: bytes, markdown: bool, progress) -> tuple[list[dict], dict, list
     return pages, {}, diagnostics, layout.sha(text)
 
 
-def run(identity: dict, path: Path, progress, deadline: float) -> dict:
+def run(identity: dict, path: Path, progress, deadline: float, ocr_folder=None, workspace=None) -> dict:
     """identity: manifest.identity() of the job. path: its recorded file. Raises Stopped or manifest.Invalid with a failure code."""
     source = identity["source"]
     version = identity['extractor_version']
@@ -112,7 +127,15 @@ def run(identity: dict, path: Path, progress, deadline: float) -> dict:
     head = {"extraction_id": identity["extraction_id"], "created_at": identity["created_at"], "source": source}
     if identity["kind"] == "pdf":
         _checked(path, source["size"], source["sha256"], manifest.MOST_PDF_BYTES)
-        pages, used, diagnostics = _pdf(path, progress, deadline, manifest.LAYOUT_PROFILE if version == '1.1' else None)
+        reader = None
+        try:
+            if version.startswith('1.2-'):
+                from app.ocr.recognize import Reader
+                reader = Reader(version[4:], ocr_folder, deadline, workspace)
+            pages, used, diagnostics = _pdf(path, progress, deadline, manifest.LAYOUT_PROFILE if version != '1.0' else None, reader)
+        finally:
+            if reader is not None:
+                reader.close()
         document = manifest.build(head, "pdf", pages, used, diagnostics, extractor_version=version)
     else:
         _checked(path, source["size"], source["sha256"], manifest.MOST_TEXT_BYTES)

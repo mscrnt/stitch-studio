@@ -1915,3 +1915,32 @@ project pins and approval rules are unchanged. No migration is required.
 Applying a suggestion refuses to overwrite a different whole-passage correction
 or classification already made by the person. Identical choices are no-ops;
 fragment changes keep the existing source-bound merge and conflict rules.
+
+## ADR-049 ? Optional operator-installed local OCR for scanned sources
+
+Status: implemented locally for image-only PDFs (2026-12-19).
+
+Tesseract's CPU LSTM engine is in the image, with Leptonica's licence notice.
+Language weights remain outside source, images and backups. Only an explicit
+operator CLI action installs one of six allowlisted `tessdata_fast` packs from
+an immutable upstream commit or an offline file, after bounded size/hash
+verification and atomic replacement. Recognition downloads nothing. The normal
+non-root app user can read packs installed by the CLI. Read-only operator status
+is independent of the provider feature flag; member extraction may use installed
+data only for that member's own sources.
+
+New PDF import jobs choose a language-specific extractor 1.2 profile. Text-layer
+pages keep their text; pages without text try local OCR. Profiles 1.0/1.1 remain
+unchanged. The supervised child snapshots and verifies the chosen pack in its
+own temporary workspace. Rendering, recognition and layout share the existing
+process-group, memory, CPU, output and wall-clock limits; cancellation removes
+that workspace. OCR is page-scoped at 200 dpi, 20 MP and at most 50 pages, with
+explicit unread-page diagnostics beyond supported bounds.
+
+OCR words keep confidence and geometry; manifests bind the model hash and engine
+version. Every recognised page remains uncertain, requiring page/source review
+before native approval. No OCR confidence threshold is used to invent or silently
+approve stitch instructions. Native instructions, transfer and reading continue
+to use their existing immutable, source-bound contracts. No database or device
+migration is needed. Standalone image inputs and sparse text-layer scans remain
+separate coverage work; heavier AI OCR is not added without demonstrated benefit.

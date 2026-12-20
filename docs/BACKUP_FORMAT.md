@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Optional OCR language packs under `DATA_ROOT/models/ocr` are not in a backup.
+Reinstall them explicitly after a restore. Retained extraction manifests, their
+original source files, native drafts and approvals are included through their
+existing references and do not need the model pack to be read. Restore starts no
+recognition job. See [OCR.md](OCR.md).
+
 Schema version 28 also keeps private AI suggestions, safe provider outcome codes
 and their chosen native-draft targets. Original passages and suggestions remain
 private pattern data. The native draft supplies the source snapshot and blob

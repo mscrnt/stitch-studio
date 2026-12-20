@@ -28,6 +28,7 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
   const [items, setItems] = useState<Extraction[] | null>(null);
   const [days, setDays] = useState(30);
   const [choice, setChoice] = useState<Choice | null>(null);
+  const [ocrLanguage, setOcrLanguage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState('');
@@ -76,8 +77,12 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
       if (alive.current) setBusy(false);
     }
   };
-  const start = (picked: Choice, key = `create:${picked.revision}:${picked.asset}`) =>
-    act(key, () => startExtraction(recipe.id, { operation_id: opFor(key), revision_id: picked.revision, asset_id: picked.asset, profile: 'community-layout/1' }));
+  const start = (picked: Choice, key = `create:${picked.revision}:${picked.asset}`, selected = ocrLanguage) => {
+    const file = sources?.revisions.find(item => item.id === picked.revision)?.files.find(item => item.asset_id === picked.asset);
+    const profile = selected && file?.kind === 'pdf' ? `community-ocr/1/${selected}` as const : 'community-layout/1';
+    const action = `${key}:${profile}`;
+    return act(action, () => startExtraction(recipe.id, { operation_id: opFor(action), revision_id: picked.revision, asset_id: picked.asset, profile }));
+  };
   const cancel = (item: Extraction) => act(`cancel:${item.id}`, () => cancelExtraction(item.id, opFor(`cancel:${item.id}`)));
   const remove = (item: Extraction) => act(`delete:${item.id}`, async () => {
     await deleteExtraction(item.id, opFor(`delete:${item.id}`));
@@ -108,6 +113,14 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
     <FormDialog title={t('extractTitle')} action={t('extractStart')} t={t} wide busy={busy} error={error} onClose={onClose}
       disabled={!choice} why={t('extractChoose')} onSubmit={() => choice && void start(choice)}>
       <p className="project-hint">{t('extractIntro')}</p>
+      {!!sources?.ocr_languages?.length && <label className="project-field">
+        <span>{t('ocrChooseLanguage')}</span>
+        <select value={ocrLanguage} onChange={event => setOcrLanguage(event.target.value)}>
+          <option value="">{t('ocrTextLayerOnly')}</option>
+          {sources.ocr_languages.map(code => <option key={code} value={code}>{new Intl.DisplayNames([language], {type: 'language'}).of(code)}</option>)}
+        </select>
+        <small>{t('ocrExtractionHint')}</small>
+      </label>}
       <section aria-labelledby="extract-choose">
         <h3 id="extract-choose">{t('extractChoose')}</h3>
         {!sources && !error && <p role="status">{t('loading')}</p>}
@@ -173,7 +186,8 @@ export default function ExtractionDialog({ recipe, onClose, onOpenProject }: {
                 {OPEN.includes(item.status) && !item.cancel_requested &&
                   <button type="button" className="project-button" onClick={() => void cancel(item)}>{t('extractCancel')}</button>}
                 {['failed', 'cancelled', 'interrupted'].includes(item.status) &&
-                  <button type="button" className="project-button" onClick={() => void start({ revision: item.revision_id, asset: item.asset_id }, `retry:${item.id}`)}>
+                  <button type="button" className="project-button" onClick={() => void start({ revision: item.revision_id, asset: item.asset_id }, `retry:${item.id}`,
+                    item.extractor_version?.startsWith('1.2-') ? item.extractor_version.slice(4) : '')}>
                     {t('extractRetry')}</button>}
                 {confirming === item.id
                   ? <button type="button" className="project-button extract-danger" onClick={() => void remove(item)}>{t('extractDeleteConfirm')}</button>
@@ -232,7 +246,7 @@ function ExtractionResult({ item, language, t, onError }: { item: Extraction; la
     <section className="extract-result" aria-labelledby="extract-result-title">
       <h3 id="extract-result-title">{fill(t('extractFrom'), { file: item.filename, n: item.revision_number })}</h3>
       <p className="extract-label">{t('extractNotChecked')}</p>
-      {item.kind === 'pdf' && <p className="project-hint">{t('extractLayerOnly')}</p>}
+      {item.kind === 'pdf' && <p className="project-hint">{t(item.extractor_version?.startsWith('1.2-') ? 'ocrExtractionHint' : 'extractLayerOnly')}</p>}
       <div className="extract-toolbar">
         <div className="extract-pager" role="group" aria-label={t('extractGoTo')}>
           <button type="button" className="project-icon-button" onClick={() => go(number - 1)} disabled={number <= 1} aria-label={t('extractPrevious')}>
@@ -286,6 +300,7 @@ function ExtractionResult({ item, language, t, onError }: { item: Extraction; la
 
 function PageNotes({ page, t }: { page: SourcePage; t: Translate }) {
   return <>
+    {page.ocr && <p className="extract-note" role="note" data-ocr-notice>{t('ocrReviewNotice')}</p>}
     {page.status === 'needs_ocr' && <p className="extract-note" role="note">{t('extractNeedsOcr')}</p>}
     {page.diagnostics.map(item => item.code === 'reading_order_uncertain'
       ? <p key={item.code} className="extract-note" role="note">{fill(t('extractUncertain'), { reason: t(UNCERTAIN.has(item.reason) ? `extractReason_${item.reason}` : 'extractReason_other') })}</p>

@@ -10,6 +10,7 @@ import re
 
 from app.extraction import layout
 from app.extraction.community_layout import BAND_GAP, PROFILE as LAYOUT_PROFILE
+from app.ocr import models as ocr_models
 
 SCHEMA, VERSION = "stitch-source", 1
 EXTRACTOR = "stitch-studio-source"
@@ -43,6 +44,12 @@ KNOWN_VERSIONS = {'1.0': SETTINGS, '1.1': {
             'margin_cells': 'aligned_with_two_body_segments'},
     'text': {**SETTINGS['text'], 'layout_profile': LAYOUT_PROFILE},
 }}
+# Optional language-specific OCR profiles never alter stored 1.0/1.1 results.
+for _language, _pack in ocr_models.PACKS.items():
+    KNOWN_VERSIONS['1.2-' + _language] = {'pdf': {**KNOWN_VERSIONS['1.1']['pdf'],
+        'ocr': {'engine': 'tesseract-lstm', 'language': _language, 'code': _pack['code'], 'model_sha256': _pack['sha256'],
+                'model_size': _pack['size'], 'dpi': 200, 'page_segmentation': 3, 'most_pixels': 20_000_000,
+                'most_pages': 50, 'review': 'always_uncertain'}}}
 CONVENTIONS = {
     "pages": "numbered from 1 in the order of the file; in a text file a form feed starts the next page",
     "units": "PDF points (1/72 inch)",
@@ -194,9 +201,12 @@ def _validate(document, expected: dict | None) -> None:
           and extractor["settings_sha256"] == hashlib.sha256(json.dumps(extractor["settings"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
           and extractor["settings_sha256"] == settings_sha256(kind, extractor['version']))
     tools = extractor["tools"]
+    ocr_language = extractor['version'][4:] if extractor['version'].startswith('1.2-') else None
     if kind == "pdf":
-        _keys(tools, {"poppler"})
+        _keys(tools, {"poppler", "tesseract"} if ocr_language else {"poppler"})
         _need(_string(tools["poppler"]) and tools["poppler"])
+        if ocr_language:
+            _need(_string(tools['tesseract']) and tools['tesseract'])
     else:
         _need(tools == {})
     _need(document["conventions"] == CONVENTIONS)
@@ -218,7 +228,7 @@ def _validate(document, expected: dict | None) -> None:
         seen.add(item_id)
 
     for number, page in enumerate(pages, start=1):
-        _keys(page, _PAGE[kind])
+        _keys(page, _PAGE[kind], frozenset({'ocr'}) if ocr_language and kind == 'pdf' else frozenset())
         _need(_integer(page["number"]) and page["number"] == number and page["kind"] == kind)
         status = page["status"]
         _need(status in _LAYOUTS[kind] and page["layout"] in _LAYOUTS[kind][status])
@@ -232,13 +242,27 @@ def _validate(document, expected: dict | None) -> None:
             words = page["words"]
             _need(isinstance(words, list))
             _need(len(words) <= MOST_WORDS_PER_PAGE, "too_many_words")
-            _need(isinstance(page["text_layer"], bool) and page["text_layer"] == (status != "needs_ocr") and bool(words) == page["text_layer"])
+            ocr = page.get('ocr')
+            if 'ocr' in page:
+                _keys(ocr, {'engine_version', 'language', 'model_sha256', 'mean_confidence'})
+                _need(ocr['language'] == ocr_language and ocr['model_sha256'] == ocr_models.PACKS[ocr_language]['sha256']
+                      and ocr['engine_version'] == tools['tesseract'] and tools['tesseract'] not in ('unknown', 'unavailable')
+                      and _number(ocr['mean_confidence']) and 0 <= ocr['mean_confidence'] <= 100
+                      and page['text_layer'] is False and status == 'uncertain' and bool(words))
+            else:
+                _need(isinstance(page["text_layer"], bool) and page["text_layer"] == (status != "needs_ocr") and bool(words) == page["text_layer"])
             word_text = {}
+            confidences = []
             for word in words:
-                _keys(word, _WORD)
+                _keys(word, _WORD | ({'confidence'} if ocr else set()))
                 unique(word["id"])
                 _need(_string(word["text"]) and word["text"] and _inside(word["bbox"], width, height))
+                if ocr:
+                    _need(_number(word['confidence']) and 0 <= word['confidence'] <= 100)
+                    confidences.append(word['confidence'])
                 word_text[word["id"]] = word["text"]
+            if ocr:
+                _need(ocr['mean_confidence'] == round(sum(confidences) / len(confidences), 2))
             placed = 0
             for line in lines:
                 _keys(line, _LINE["pdf"])
@@ -341,6 +365,25 @@ LABELS = {
 }
 
 
+OCR_NOTES = {
+    "en": "Scanned text was read with local OCR. Check stitch names and every number against the original; confidence is not a guarantee of accuracy.",
+    "de": "Gescannter Text wurde mit lokaler OCR gelesen. Prüfen Sie Maschennamen und jede Zahl am Original; Sicherheit garantiert keine Richtigkeit.",
+    "fr": "Texte numérisé lu par OCR locale. Vérifiez les points et chaque nombre dans l'original ; la confiance ne garantit pas l'exactitude.",
+    "es": "Texto escaneado leído con OCR local. Revisa los puntos y cada número en el original; la confianza no garantiza la exactitud.",
+    "hu": "Helyi OCR-rel olvasott szöveg. Ellenőrizd a szemek nevét és minden számot az eredetiben; a biztonság nem garantálja a pontosságot.",
+    "no": "Skannet tekst lest med lokal OCR. Sjekk maskenavn og hvert tall mot originalen; sikkerheten garanterer ikke riktigheten.",
+}
+
+OCR_UNREAD = {
+    'en': 'This page still needs readable text. Check the installed OCR language or add text from the original.',
+    'de': 'Diese Seite braucht noch lesbaren Text. Prüfen Sie die installierte OCR-Sprache oder ergänzen Sie Text aus dem Original.',
+    'fr': 'Cette page a encore besoin de texte lisible. Vérifiez la langue OCR installée ou ajoutez du texte depuis l’original.',
+    'es': 'Esta página aún necesita texto legible. Revisa el idioma OCR instalado o añade texto del original.',
+    'hu': 'Ehhez az oldalhoz még olvasható szöveg kell. Ellenőrizd a telepített OCR-nyelvet, vagy adj hozzá szöveget az eredetiből.',
+    'no': 'Denne siden trenger fortsatt lesbar tekst. Sjekk installert OCR-språk eller legg til tekst fra originalen.',
+}
+
+
 def plain_text(document: dict, filename: str, number: int, language: str = "en", original: bool = False) -> str:
     """Every page, with clear boundaries. original: the PDF tool's order instead of the proposed one."""
     words = LABELS.get(language, LABELS["en"])
@@ -348,12 +391,12 @@ def plain_text(document: dict, filename: str, number: int, language: str = "en",
     out = [words["title"], f"{words['source']}: {words['version']} {number} · {filename} · sha256 {source['sha256']}",
            f"{words['status']}: {document['status']}"]
     if document["kind"] == "pdf":
-        out.append(words["layer"])
+        out.append(OCR_NOTES.get(language, OCR_NOTES["en"]) if document["extractor"]["version"].startswith("1.2-") else words["layer"])
     total = len(document["pages"])
     for page in document["pages"]:
         out += ["", f"===== {words['page']} {page['number']}/{total} ====="]
         if page["status"] == "needs_ocr":
-            out.append(f"! {words['needs_ocr']}")
+            out.append('! ' + (OCR_UNREAD.get(language, OCR_UNREAD['en']) if document['extractor']['version'].startswith('1.2-') else words['needs_ocr']))
             continue
         for item in page["diagnostics"]:
             if item["code"] == "reading_order_uncertain":

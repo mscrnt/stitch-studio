@@ -163,5 +163,19 @@ def many_pages(count: int) -> bytes:
     return out.getvalue()
 
 
+def ocr_pattern():
+    """Invented image-only crochet instructions, shared by OCR contract/API checks."""
+    from PIL import ImageDraw, ImageFont
+    picture = Image.new('RGB', (1600, 1800), 'white')
+    draw = ImageDraw.Draw(picture)
+    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 54)
+    lines = ['Ch 7.', 'Row 1: sc in next 6 sts. (6 sts)', 'Row 2: sc in next 6 sts. (6 sts)']
+    for number, line in enumerate(lines):
+        draw.text((100, 180 + number * 180), line, font=font, fill='black')
+    def scan_page(c, *_):
+        c.drawImage(ImageReader(picture), 0, 0, width=WIDTH, height=HEIGHT)
+    return pdf(scan_page), lines
+
+
 TEXT = ("# Sea shawl\r\n\r\nCast on 5 stitches.\nRow 1: knit.\n\n\n"
         "Emoji 🧶 and 👩🏽‍🦰, combining é and ö, CJK 編み物.\n\fSecond page\rlast line without ending")

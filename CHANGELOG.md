@@ -1,5 +1,11 @@
 # Changelog
 
+Scanned PDF pages can now be read with optional local OCR and brought into native
+review. Operators choose and verify small language packs; pattern pages stay on
+the server, and the originals are kept. Every recognised page asks for a careful
+comparison before approval. Saved results keep working after a restore even
+before language data is reinstalled.
+
 The studio now has a warmer English voice, from a first pattern and an empty
 stash to project notes, sharing, import review and getting help. Costs, privacy,
 unsent work and permanent actions keep their precise explanations.

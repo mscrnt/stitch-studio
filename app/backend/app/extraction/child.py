@@ -43,7 +43,8 @@ def _say(**message) -> None:
 
 def _extract(request: dict) -> None:
     deadline = time.monotonic() + request["seconds"]
-    document = extract.run(request["identity"], Path(request["source"]), lambda done, total: _say(done=done, total=total), deadline)
+    document = extract.run(request["identity"], Path(request["source"]), lambda done, total: _say(done=done, total=total), deadline,
+                           request.get('ocr_folder'), request['folder'])
     data = manifest.encode(document)
     target = Path(request["folder"]) / "result.json"
     target.write_bytes(data)

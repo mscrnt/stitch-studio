@@ -23,7 +23,7 @@ RUN mkdir /notices && PRODUCT_VERSION="$PRODUCT_VERSION" SOURCE_REVISION="$SOURC
 
 # Alpine keeps the texts of all usual licenses in one package, and the notices of some libraries in others.
 FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS terms
-RUN apk add --no-cache spdx-licenses-text libjpeg-turbo-doc libmd-doc libx11-doc libxau-doc sqlite-doc
+RUN apk add --no-cache spdx-licenses-text libjpeg-turbo-doc libmd-doc libx11-doc libxau-doc sqlite-doc leptonica-doc
 
 # What scripts/third_party.py collected. "--build-context collected=FOLDER" takes another collection, for an image whose
 # Alpine packages are newer than the one in the repository.
@@ -39,7 +39,7 @@ FROM python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40
 # for TZ. .build-deps supports source builds when a
 # dependency has no compatible wheel and is removed again below.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache poppler-utils font-liberation font-dejavu tzdata \
+    && apk add --no-cache poppler-utils font-liberation font-dejavu tzdata tesseract-ocr \
     && apk add --no-cache --virtual .build-deps \
     gcc \
     musl-dev \

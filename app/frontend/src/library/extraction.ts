@@ -14,14 +14,14 @@ export interface SourceFile {
   kind: 'pdf' | 'text'; present: boolean;
 }
 export interface SourceRevision { id: string; number: number; origin: string; captured_at: string; files: SourceFile[] }
-export interface Sources { current_revision_id: string | null; revisions: SourceRevision[] }
+export interface Sources { current_revision_id: string | null; revisions: SourceRevision[]; ocr_languages?: string[] }
 
 export interface Extraction {
   id: string; recipe_id: string; revision_id: string; revision_number: number; asset_id: string; filename: string; role: string;
   media_type: string; source_sha256: string; source_size: number; kind: 'pdf' | 'text'; status: ExtractionStatus; failure_code: string | null;
   page_count: number | null; word_count: number | null; uncertain_pages: number | null; needs_ocr_pages: number | null;
   created_at: string; started_at: string | null; finished_at: string | null; expires_at: string | null; cancel_requested: boolean;
-  progress: { done: number; total: number }; has_result: boolean;
+  progress: { done: number; total: number }; has_result: boolean; extractor_version?: string;
 }
 
 export interface PageSlice { extraction: Extraction; total: number; first: number; pages: SourcePage[]; status: string; diagnostics: Diagnostic[] }
@@ -30,7 +30,7 @@ const at = (id: string) => encodeURIComponent(id);
 
 export const loadSources = (recipe: string) => request<Sources>('GET', `/recipes/${at(recipe)}/extraction-sources`, undefined, 60_000);
 export const listExtractions = (recipe: string) => request<{ items: Extraction[]; days: number }>('GET', `/recipes/${at(recipe)}/extractions`);
-export const startExtraction = (recipe: string, body: { operation_id: string; revision_id: string; asset_id: string; profile?: 'community-layout/1' }) =>
+export const startExtraction = (recipe: string, body: { operation_id: string; revision_id: string; asset_id: string; profile?: 'community-layout/1' | `community-ocr/1/${string}` }) =>
   request<Extraction>('POST', `/recipes/${at(recipe)}/extractions`, body);
 /** Saves the pattern as it is now as a version, or finds the identical one. */
 export const saveVersion = (recipe: string) => request<unknown>('POST', `/recipes/${at(recipe)}/revisions`, undefined, 120_000);

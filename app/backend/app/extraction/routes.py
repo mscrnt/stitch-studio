@@ -2,8 +2,10 @@
 from fastapi import APIRouter
 
 from app.extraction import service
+from app.ocr import settings as ocr_settings
 
 router = APIRouter()
+router.add_api_route('/api/admin/ocr', ocr_settings.status, methods=['GET'])
 
 router.add_api_route("/api/recipes/{recipe_id}/extraction-sources", service.sources, methods=["GET"])
 router.add_api_route("/api/recipes/{recipe_id}/extractions", service.listed, methods=["GET"])

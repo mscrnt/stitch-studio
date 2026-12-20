@@ -15,6 +15,7 @@ from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import manifest, service as extraction
+from app.ocr import models as ocr_models
 from app.native import document, service as native
 from app.native.crochet_loops import PROFILE
 from app.projects import revisions
@@ -218,7 +219,8 @@ def _stop_jobs(row, user):
 
 def _work_row(run_id):
     with database() as conn:
-        row = conn.execute(f'SELECT * FROM native_import_runs WHERE id=? AND state IN {_WORK}', (run_id,)).fetchone()
+        row = conn.execute(f'SELECT n.*, a.media_type FROM native_import_runs n LEFT JOIN pattern_revision_assets a ON a.id=n.asset_id '
+                           f'WHERE n.id=? AND n.state IN {_WORK}', (run_id,)).fetchone()
         if row is None:
             return None, None
         user = conn.execute('SELECT * FROM users WHERE id=?', (row['owner_id'],)).fetchone()
@@ -260,7 +262,10 @@ def step(run_id):
         return
     if row['state'] == 'queued':
         made = extraction.create(row['recipe_id'], {'operation_id': str(uuid.uuid5(uuid.UUID(run_id), 'extract')),
-                                  'revision_id': row['revision_id'], 'asset_id': row['asset_id'], 'profile': manifest.LAYOUT_PROFILE}, user)
+                                  'revision_id': row['revision_id'], 'asset_id': row['asset_id'],
+                                  'profile': ocr_models.profile(json.loads(row['settings_json'])['language'])
+                                  if row['media_type'] == 'application/pdf' and json.loads(row['settings_json'])['language'] in ocr_models.PACKS
+                                  else manifest.LAYOUT_PROFILE}, user)
         if not _land(run_id, user, extraction_id=made['id'], state='extracting', started_at=stored.stamp()):
             _stop_jobs({**row, 'extraction_id': made['id']}, user)
     elif row['state'] == 'extracting':

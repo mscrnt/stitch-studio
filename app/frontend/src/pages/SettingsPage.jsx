@@ -40,6 +40,7 @@ import ReportsSection from '../moderation/ReportsSection.tsx';
 import CatalogSection from '../stash/CatalogSection.tsx';
 import MailSection from '../mail/MailSection';
 import ImportAISettings from '../ai-import/ImportAISettings.tsx';
+import OcrSettings from '../ocr/OcrSettings.tsx';
 
 export default function SettingsPage({ onBack }) {
   const { user, t, branding } = useApp();
@@ -143,7 +144,7 @@ export default function SettingsPage({ onBack }) {
           {user?.is_admin && activeSection === 'logs'          && <LogsSection />}
           {user?.is_admin && activeSection === 'mail'          && <MailSection />}
           {user?.is_admin && activeSection === 'ai'            && <AISection />}
-          {user?.is_admin && activeSection === 'recipes'       && <RecipesSection />}
+          {user?.is_admin && activeSection === 'recipes'       && <><RecipesSection /><OcrSettings /></>}
           {user?.is_admin && activeSection === 'announcements' && <AnnouncementsSection />}
         </div>
       </div>

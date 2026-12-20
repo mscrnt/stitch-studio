@@ -43,6 +43,22 @@ Chromium at 390 or 320 pixels, its camera is a film, and websites, shops and the
 
 ## Since that candidate
 
+Optional local OCR for image-only PDFs is implemented and checked on invented
+scans. The operator installs a pinned language pack explicitly; new PDF imports
+can then bring recognised text into native review, with the original unchanged.
+All OCR pages remain uncertain. The read-only status screen works with provider
+assistance disabled. `test_ocr` includes a real engine run with separately
+prepared data; the latest 55-test extraction/conversion/transfer/privacy/CLI/
+backup batch passes, with earlier 79-test native/AI regression evidence reused.
+The extraction browser passes an upgrade from the English-copy candidate,
+operator/member separation, real language choice, source numbers and warnings,
+mobile layout, recreate and restore. Stored results survive without model packs,
+and backups leave the packs out. Image-only inputs, sparse-text-layer scans and
+varied degraded-scan quality are still gaps; this is not full ST-102 acceptance.
+The additional runtime packages' source/notice collection is in progress and
+must be verified before release promotion. See [OCR.md](OCR.md).
+
+
 ST-113's initial English screen and Help pass is implemented locally. It updates
 281 translated messages and 88 legacy English API fallbacks; keys and interpolation
 placeholders are preserved, and source pattern text, model instructions, permission

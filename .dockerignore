@@ -28,6 +28,8 @@ app/backend/tests/
 **/*.pyc
 **/*.pyo
 **/*.pyd
+# Optional OCR language data lives in the operator's data volume, never in an image.
+**/*.traineddata
 
 # One-off local maintenance scripts — not part of the shipped image
 app/backend/fix_oversized_pdf_thumbnails.py

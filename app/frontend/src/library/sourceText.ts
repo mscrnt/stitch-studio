@@ -6,6 +6,7 @@ export interface Region { id: string; kind: string; lines: string[]; text: strin
 export interface SourcePage {
   number: number; kind: 'pdf' | 'text'; status: 'ordered' | 'uncertain' | 'needs_ocr'; layout: string; width?: number; height?: number;
   images?: number; lines: Line[]; regions: Region[]; original_order: string[]; proposed_order: string[]; diagnostics: Diagnostic[]; word_count: number;
+  ocr?: { engine_version: string; language: string; model_sha256: string; mean_confidence: number };
 }
 /** The order in which a page is shown: its regions as proposed, or its lines in the order of the PDF tool. */
 export function ordered(page: SourcePage, original: boolean): { id: string; kind: string; text: string; reason?: string }[] {

@@ -129,11 +129,26 @@ def build_parser() -> argparse.ArgumentParser:
     assign = subparsers.add_parser("assign-ownership", help="give these records to accounts, as a mapping file says")
     assign.add_argument("mapping", help="a JSON file, or - to read it from standard input")
     assign.add_argument("--apply", action="store_true", help="do it. Without this the mapping is only checked")
+    subparsers.add_parser('ocr-languages', help='show optional OCR language data, licences and installation status')
+    ocr = subparsers.add_parser('ocr-install', help='explicitly install one verified OCR language pack for local imports')
+    ocr.add_argument('language', choices=('en', 'de', 'fr', 'es', 'hu', 'no'))
+    source = ocr.add_mutually_exclusive_group(required=True)
+    source.add_argument('--download', action='store_true', help='download the pinned Apache-2.0 tessdata_fast pack from GitHub; makes OCR available for new imports')
+    source.add_argument('--from-file', type=Path, help='install a previously downloaded pack after size and checksum verification')
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command in ('ocr-languages', 'ocr-install'):
+        from app.ocr import models
+        try:
+            answer = models.describe() if args.command == 'ocr-languages' else models.install(args.language, args.from_file, args.download)
+            print(json.dumps(answer, ensure_ascii=False, indent=2))
+            return 0
+        except (models.Unavailable, OSError) as exc:
+            print(f'OCR: {exc}', file=sys.stderr)
+            return 1
     if args.command in ("ownership-report", "assign-ownership"):
         from app import ownership
         return ownership.command(args)

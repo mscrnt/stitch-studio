@@ -1,0 +1,5 @@
+.ocr-settings { margin-top: 1.5rem; }
+.ocr-settings ul { padding-inline-start: 1.25rem; }
+.ocr-settings li { margin-block: 1rem; overflow-wrap: anywhere; }
+.ocr-settings code { white-space: normal; overflow-wrap: anywhere; }
+.ocr-settings p { margin-block: .6rem; }

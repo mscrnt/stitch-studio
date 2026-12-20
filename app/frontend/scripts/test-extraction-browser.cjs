@@ -1,7 +1,8 @@
 // Private source-text extraction in a real browser: choose a saved version and file, extract, read every page beside the
 // original, see uncertain order and pages that need OCR, download text and JSON, cancel and retry, lost answers and held
 // bodies across an account switch, six languages on a phone, a recreated container and a restored library. Invented
-// pages only, drawn in the container with reportlab; no provider, OCR or model is involved.
+// pages only, drawn in the container. Optional --ocr-language-data installs a verified pack for one real local OCR flow;
+// all earlier text-layer cases remain unchanged. No provider request is involved.
 // Started by scripts/smoke_compose.py --suite extraction, which owns the disposable servers. "earlier" makes the accounts and
 // the patterns (on the older image when it upgrades), "before" does the work, "after" runs in a recreated container and takes
 // a backup, and "restored" runs in an empty volume that got that backup.
@@ -183,6 +184,31 @@ async function before(browser) {
   const page = await open(browser, ana), other = await open(browser, ben), admin = await open(browser, owner);
   facts.users = { ana: await myId(page), ben: await myId(other) };
 
+  await step('operator OCR status works with provider assistance off and stays private to administrators', async () => {
+    assert.equal((await api(admin, 'GET', '/api/admin/ocr')).languages.length, 6);
+    await refused(page, 'GET', '/api/admin/ocr', 403);
+    await admin.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
+    await admin.locator('.settings-nav-btn[data-settings-section="recipes"]').click();
+    const status = admin.locator('[data-ocr-settings]');
+    await status.locator('li').first().waitFor();
+    assert.equal(await status.locator('li').count(), 6);
+    assert.equal((await api(admin, 'GET', '/api/branding')).features.ai, false);
+    for (const [language, size] of [['en','phone'],['de','narrow']]) {
+      const phone = await open(browser, owner, size, language === 'de' ? 'dark' : 'light');
+      await looks(phone, language, language === 'de' ? 'dark' : 'light');
+      await phone.reload();
+      await phone.locator('.mobile-nav-item-main').last().click();
+      await phone.locator('.app-menu-item:has(svg.lucide-settings)').click();
+      await phone.locator('.settings-mobile-row[data-settings-section="recipes"]').click();
+      await phone.locator('[data-ocr-settings] li').first().waitFor();
+      await phone.locator('[data-ocr-settings]').scrollIntoViewIfNeeded();
+      await measured(phone, `OCR operator ${language}`);
+      await shot(phone, `ocr-operator-${language}`);
+      await looks(phone, 'en');
+      await phone.context().close();
+    }
+  });
+
   await step('an upgraded library has no extraction; guests, other members and administrators reach nothing', async () => {
     assert.deepEqual(database('SELECT (SELECT COUNT(*) FROM extraction_jobs), (SELECT COUNT(*) FROM extraction_requests)')[0], [0, 0]);
     // Version 1 was saved before; she changes the pattern, so what is there now is not saved yet.
@@ -246,7 +272,7 @@ async function before(browser) {
     await goTo(3);
     await box.locator('.extract-note', { hasText: /reading order.*several columns or a table/ }).waitFor();
     await goTo(4);
-    await box.locator('.extract-note', { hasText: 'needs OCR, which is not available here yet' }).waitFor();
+    await box.locator('.extract-note', { hasText: 'still needs readable text' }).waitFor();
     await goTo(5);
     await box.locator('.extract-regions li[data-kind=margin]', { hasText: 'note' }).waitFor();
     await box.getByRole('button', { name: 'Next page' }).click();
@@ -358,6 +384,36 @@ async function before(browser) {
     facts.replay = { url: `/api/recipes/${facts.text}/extractions`, body: await saved(reader, facts.text, 'text') };
     await reader.context().close();
   });
+  const ocrReader = await open(browser, ana);
+  if ((await api(ocrReader, 'GET', `/api/recipes/${facts.sheet}/extraction-sources`)).ocr_languages?.includes('en')) {
+    await step('an installed language reads a scan locally, shows its OCR warning and keeps source-linked numbers', async () => {
+      const page = ocrReader;
+      const recipe = await uploadPdf(page, 'Invented OCR stitch sheet', fixture('ocr_pattern()[0]'));
+      facts.ocrRecipe = recipe;
+      await pattern(page, facts.users.ana, recipe);
+      const box = await extraction(page);
+      await box.getByLabel(/Language for scanned pages/).selectOption('en');
+      await submit(page).click();
+      const listed = await poll(async () => { const rows = (await api(page, 'GET', `/api/recipes/${recipe}/extractions`)).items; return rows[0]; }, 'the OCR extraction');
+      facts.ocrExtraction = listed.id;
+      await finished(listed.id, page, ['complete']);
+      const source = await api(page, 'GET', `/api/extractions/${listed.id}/manifest`);
+      assert.equal(source.extractor.version, '1.2-en');
+      assert.equal(source.pages[0].text_layer, false);
+      assert.equal(source.pages[0].status, 'uncertain');
+      assert.deepEqual(source.pages[0].lines.map(line => line.text).join(' ').match(/\d+/g), ['7','1','6','6','2','6','6']);
+      facts.ocrManifest = JSON.stringify(source);
+      await job(page).first().getByRole('button', {name:'Open',exact:true}).click();
+      await box.locator('[data-ocr-notice]').waitFor();
+      assert.match(await box.locator('[data-ocr-notice]').innerText(), /check stitch names and every number/i);
+      await page.setViewportSize(SIZES.narrow);
+      await box.locator('[data-ocr-notice]').scrollIntoViewIfNeeded();
+      await measured(page, 'OCR at 320 pixels');
+      await shot(page, 'ocr-320');
+      await page.setViewportSize(SIZES.desktop);
+    });
+  }
+  await ocrReader.context().close();
 }
 
 // ── After the container was recreated, and again after a restore ───────────
@@ -370,6 +426,10 @@ async function same(page) {
     const pages = await api(page, 'GET', `/api/extractions/${facts.first}/pages?first=6&count=1`);
     assert.equal(pages.pages[0].number, 6);
     assert.deepEqual(database("SELECT COUNT(*) FROM extraction_jobs WHERE status IN ('queued','running')")[0], [0], 'nothing runs by itself');
+    if (facts.ocrExtraction) {
+      assert.equal(JSON.stringify(await api(page, 'GET', `/api/extractions/${facts.ocrExtraction}/manifest`)), facts.ocrManifest,
+        'OCR observations and source remain exact across recreate and restore');
+    }
   });
 }
 
@@ -406,6 +466,8 @@ async function after(browser) {
 async function restored(browser) {
   const page = await open(browser, ana, 'phone');
   await same(page);
+  if (facts.ocrRecipe) assert.deepEqual((await api(page, 'GET', `/api/recipes/${facts.ocrRecipe}/extraction-sources`)).ocr_languages, [],
+    'language packs are deliberately outside managed backups');
   await step('the restored library starts nothing by itself, keeps its results and answers old requests the same', async () => {
     const states = database(`SELECT status FROM extraction_jobs WHERE id IN (${facts.open.map(() => '?').join(',') || "''"})`, ...facts.open).map(row => row[0]);
     assert(states.every(state => ['interrupted', 'complete', 'partial', 'needs_ocr'].includes(state)), states.join());

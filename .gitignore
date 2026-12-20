@@ -18,6 +18,7 @@ node_modules/
 /app/frontend/build/
 __pycache__/
 *.pyc
+*.traineddata
 .venv/
 
 # Local application data and logs

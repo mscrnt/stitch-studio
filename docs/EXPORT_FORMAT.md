@@ -392,3 +392,22 @@ the same rule about new fields applies.
 | `rounds` | Each version that you sent, with the product details (`fields`), what a reviewer wrote to you (`feedback`) and when it was decided. Rounds whose details were deleted have `kept: false` and no details |
 
 The file never names who reviewed a suggestion, and it has no lots, amounts, places or pictures, because none are ever sent.
+
+## Optional local OCR in source manifests
+
+Language-specific extractor profiles `1.2-en`, `1.2-de`, `1.2-fr`, `1.2-es`,
+`1.2-hu` and `1.2-no` retain `stitch-source/1` with their own settings hashes.
+Versions 1.0 and 1.1 keep their earlier shapes and interpretation. The original
+source file identity is unchanged. New profiles report both Poppler and Tesseract
+versions in `extractor.tools` and the pinned language/model settings.
+
+A recognised PDF page adds `ocr: {engine_version, language, model_sha256,
+mean_confidence}` and each observed word adds numeric `confidence` in 0..100.
+Boxes are still in displayed PDF points. The mean is recomputed from the words.
+Such a page has `text_layer: false`, `status: uncertain` and `layout: raw`;
+readable PDF text-layer pages keep their ordinary form. Missing data, an OCR
+limit, an empty or failed reading leaves a `needs_ocr` page with a diagnostic.
+No page is silently omitted. Confidence is an engine estimate, not accuracy.
+The text download labels OCR results for source comparison. Model weights are
+not in exports; approved native content keeps its existing source and review
+contract and needs no model at reading time.

@@ -36,6 +36,7 @@ from app.core import visibility
 from app.core.database import database
 from app.core.errors import fail
 from app.extraction import manifest
+from app.ocr import models as ocr_models
 from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier
@@ -95,7 +96,7 @@ def _job(conn, user: dict, extraction_id: str):
 def _view(row) -> dict:
     keys = ("id", "recipe_id", "revision_id", "revision_number", "asset_id", "filename", "role", "media_type", "source_sha256",
             "source_size", "kind", "status", "failure_code", "page_count", "word_count", "uncertain_pages", "needs_ocr_pages",
-            "created_at", "started_at", "finished_at", "expires_at")
+            "created_at", "started_at", "finished_at", "expires_at", "extractor_version")
     return {**{key: row[key] for key in keys}, "cancel_requested": bool(row["cancel_requested"]),
             "progress": {"done": row["progress_done"], "total": row["progress_total"]}, "has_result": row["result_sha256"] is not None}
 
@@ -142,7 +143,7 @@ def sources(recipe_id: str, current_user: dict = Depends(get_current_user)):
         visibility.require_confirmed(conn, [recipe_id], current_user)
         current = revisions.current_revision(conn, revisions.read_source(conn, recipe_id))
         rows = conn.execute("SELECT id, number, origin, captured_at FROM pattern_revisions WHERE recipe_id=? ORDER BY number DESC", (recipe_id,)).fetchall()
-        return {"current_revision_id": current,
+        return {"current_revision_id": current, 'ocr_languages': [item['language'] for item in ocr_models.describe()['languages'] if item['ready']],
                 "revisions": [{**dict(row), "files": _readable(revisions.assets_of(conn, row["id"]))} for row in rows]}
 
 
@@ -161,9 +162,10 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     op_id = _identifier(data.get("operation_id"), "operation_id")
     revision_id, asset_id = (_identifier(data.get(name), name, _ROW_ID) for name in ("revision_id", "asset_id"))
     profile = data.get('profile')
-    if profile not in (None, manifest.LAYOUT_PROFILE):
+    ocr_language = ocr_models.language(profile)
+    if profile not in (None, manifest.LAYOUT_PROFILE) and ocr_language is None:
         fail(400, 'invalid_request', 'This page layout profile is not supported')
-    version = '1.1' if profile is not None else manifest.EXTRACTOR_VERSION
+    version = '1.2-' + ocr_language if ocr_language else '1.1' if profile is not None else manifest.EXTRACTOR_VERSION
     asked = _digest(["create", recipe_id, revision_id, asset_id] + ([profile] if profile is not None else []))
     with database(write=True) as conn:
         access.member_now(conn, current_user)
@@ -175,6 +177,8 @@ def create(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
         kind = asset and READABLE.get((asset["role"], asset["media_type"]))
         if not kind:
             fail(404, "source_not_found", "This file cannot be read here")
+        if ocr_language and kind != 'pdf':
+            fail(400, 'invalid_request', 'Choose a PDF for scanned-page recognition')
         if not revisions.is_present(dict(asset)):
             fail(410, "asset_missing", "The saved copy of this file is missing from storage")
         if conn.execute("SELECT COUNT(*) FROM extraction_jobs WHERE owner_id=? AND status IN ('queued','running')",
@@ -488,6 +492,7 @@ def _run(job: dict) -> None:
             code = "source_too_large"   # never read
         else:
             said, folder = _child({"mode": "extract", "identity": identity, "source": str(revisions.blob_path(job["source_sha256"])),
+                                   "ocr_folder": str(ocr_models.ROOT),
                                    "seconds": manifest.SECONDS_PER_JOB}, stop, manifest.SECONDS_PER_JOB, progress, job["id"])
             if folder is None:
                 code = said.get("failure") if said.get("failure") in FAILURES else "internal"

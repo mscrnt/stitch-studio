@@ -135,8 +135,12 @@ class Backups(Household):
         (DATA_DIR / ".chatgpt").mkdir(exist_ok=True)
         (DATA_DIR / ".chatgpt" / "auth.json").write_text("connection-secret")
         (DATA_DIR / self.made["pdf"] / "left.pdf.tmp").write_text("half")
+        models = DATA_ROOT / 'models' / 'ocr'
+        models.mkdir(parents=True, exist_ok=True)
+        (models / 'invented.traineddata').write_bytes(b'invented OCR weights outside the backup')
         path = self.back_up()
         entries = self.assert_whole(path)
+        self.assertFalse(any('models/' in name or 'traineddata' in name for name in entries))
         manifest = json.loads(entries["manifest.json"])
         listed = {"database/recipes.db": manifest["database"], **{"files/" + item["path"]: item for item in manifest["files"]}}
         self.assertEqual(listed.keys(), entries.keys() - {"manifest.json"})

@@ -76,3 +76,20 @@ Use invented or appropriately licensed content for permanent tests. Extend the
 nearest extraction, source-classification, native-structure and provider scenarios
 only for distinct observable failures. Temporary real-page trials verify current
 behavior without committing the pages or adding brittle live-network CI tests.
+
+## Local OCR baseline (2026-12-19)
+
+Optional CPU OCR now reads image-only PDF pages with operator-installed, pinned
+Tesseract language data. A generated crochet scan retains its consequential
+numbers, gives source-linked native rows and remains blocked for page/source
+review. The same fixture passes through automatic native-import orchestration.
+Observed punctuation and case differences are preserved as OCR observations,
+not silently corrected. Confidence is not treated as accuracy.
+
+Language-pack absence, changed data, atomic offline installation, geometry,
+confidence and manifest identity have focused coverage. Existing extraction,
+native and transfer checks remain. A managed backup excludes model weights while
+keeping stored OCR/native data; retained results need no model to be read.
+See [OCR.md](OCR.md) for installation and limits. This is a baseline on invented
+clean scans, not recognition-quality acceptance of varied real scans. Standalone
+pictures, sparse text layers, rotation and degraded scans remain explicit gaps.

@@ -243,7 +243,10 @@ def main():
     parser.add_argument("--port", type=int, default=18188)
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--keep", action="store_true", help="leave the container running")
+    parser.add_argument('--ocr-language-data', type=Path, help='extraction suite: explicitly install a pinned English OCR pack from this file in the disposable app')
     options = parser.parse_args()
+    if options.ocr_language_data and options.suite != 'extraction':
+        parser.error('--ocr-language-data belongs to the extraction suite')
     work = Path(tempfile.mkdtemp(prefix="stitch-smoke-"))
     output = (options.output or work / "output").resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -281,6 +284,16 @@ def main():
         return run("docker", "exec", container, "sh", "-c", script)
 
     def browser(phase, port=None, name=None):
+        if phase == 'before' and options.ocr_language_data:
+            code = ("import subprocess,sys,tempfile\n"
+                    "with tempfile.NamedTemporaryFile() as pack:\n"
+                    " pack.write(sys.stdin.buffer.read());pack.flush()\n"
+                    " raise SystemExit(subprocess.call([sys.executable,'-m','app.cli','ocr-install','en','--from-file',pack.name]))\n")
+            with options.ocr_language_data.open('rb') as source:
+                installed = subprocess.run(['docker','exec','-i',name or container,'python','-c',code], stdin=source,
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            assert installed.returncode == 0, installed.stdout.decode('utf-8', 'replace')
+            evidence['ocr_fixture'] = json.loads(installed.stdout)
         script = {"stock": "test-stock-browser.cjs", "library": "test-library-browser.cjs", "household": "test-household-browser.cjs",
                   "access": "test-access-browser.cjs", "community": "test-community-browser.cjs", "progress": "test-progress-browser.cjs", "privacy": "test-privacy-browser.cjs",
                   "version": "test-version-browser.cjs", "admission": "test-admission-browser.cjs", "mail": "test-mail-browser.cjs",

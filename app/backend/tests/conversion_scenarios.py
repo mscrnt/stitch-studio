@@ -1,5 +1,7 @@
 """Invented text/site/PDF imports, before native approval. No network or provider traffic."""
 import time
+import os
+from pathlib import Path
 import unittest
 
 from app.conversion import service
@@ -137,6 +139,10 @@ class Conversion(Household):
             service._paused.clear()
 
     def test_pdf_and_permitted_page_imports_bind_the_native_draft_to_the_chosen_source(self):
+        # OCR belongs to local imports, even when provider assistance is disabled.
+        self.assertEqual(len(self.ok(self.admin.get('/api/admin/ocr'))['languages']), 6)
+        self.assertEqual(self.ana.get('/api/admin/ocr').status_code, 403)
+        self.assertIn(TestClient(app).get('/api/admin/ocr').status_code, (401, 403))
         shop = Shop(self)
         shop.routes['shop.test/pebble'] = (200, HTML, ('<html><head><title>Invented Pebble</title></head><body>'
             '<nav>UNWANTED_MENU</nav><article><p>Materials: one ball of invented cotton yarn, a crochet hook, a tapestry needle and scissors.</p>'
@@ -162,6 +168,30 @@ class Conversion(Household):
                     self.assertIn('magic ring', extracted.lower())
                     self.assertNotIn('UNWANTED_', extracted)
                     self.assertEqual(len(shop.asked), 1, 'import follows no page assets or advertisements')
+        if os.environ.get('STITCH_TEST_OCR_MODELS'):
+            from app.ocr import models
+            from extraction_fixtures import ocr_pattern
+            models.install('en', source=Path(os.environ['STITCH_TEST_OCR_MODELS']) / 'eng.traineddata')
+            scan, _words = ocr_pattern()
+            staged = self.ok(self.ana.post('/api/import/upload-group', data={'group_name': 'Invented scan'},
+                                          files=[('files', ('scan.pdf', scan, 'application/pdf'))]))
+            recipe = self.ok(self.ana.post(f"/api/import/confirm/{staged['recipe_id']}", json={'title': 'Invented scan', 'native_import': True}))['recipe_id']
+            run = self.wait(recipe)
+            self.assertEqual(run['state'], 'review', run)
+            source = self.ok(self.ana.get(f"/api/extractions/{run['extraction_id']}/manifest"))
+            self.assertEqual(source['extractor']['version'], '1.2-en')
+            self.assertEqual(source['pages'][0]['ocr']['model_sha256'], models.PACKS['en']['sha256'])
+            loaded = self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))
+            self.assertIn('reading_order_uncertain', [item['code'] for item in loaded['document']['diagnostics']])
+            self.assertFalse(loaded['document']['summary']['approvable'])
+            draft = loaded['draft']
+            refused = self.ana.post(f"/api/native-drafts/{draft['id']}/approve", json={
+                'operation_id': new_id(), 'version': draft['version'], 'document_sha256': draft['document_sha256'],
+                'source_revision_id': draft['revision_id'], 'manifest_sha256': draft['manifest_sha256'], 'source_reviewed': True})
+            self.assertEqual(refused.status_code, 409, refused.text)
+            models.checked('en').unlink()
+            self.assertEqual(self.ok(self.ana.get(f"/api/native-drafts/{run['draft_id']}/document"))['document_sha256'],
+                             loaded['document_sha256'], 'stored OCR/native bytes stay readable without the installed model')
 
 
 if __name__ == '__main__':

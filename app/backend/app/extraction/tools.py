@@ -32,7 +32,7 @@ def run(argv: list[str], stop, deadline: float, most: int | None = None) -> byte
         raise Stopped("timeout")
     with tempfile.TemporaryFile() as out:
         child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, close_fds=True,
-                                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C.UTF-8"})
+                                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C.UTF-8", "OMP_THREAD_LIMIT": "1"})
         ends = min(deadline, time.monotonic() + SECONDS_PER_RUN)
         try:
             while child.poll() is None:

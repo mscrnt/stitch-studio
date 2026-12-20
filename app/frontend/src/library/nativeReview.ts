@@ -34,7 +34,7 @@ export interface Section { id: string; title?: string; items: Node[]; source?: [
 export interface NativeDocument {
   schema: 'stitch-native'; version: 1; settings: DraftSettings & { terminology_declared: string[]; terminology_from: string };
   sizes: { declared: boolean; item: string | null; labels: { id: string; label: string | null }[] };
-  source: { kind: 'pdf' | 'text'; regions: Region[]; pages: SourcePageInfo[]; other_files: unknown[] };
+  source: { kind: 'pdf' | 'text'; extractor_version: string; regions: Region[]; pages: SourcePageInfo[]; other_files: unknown[] };
   sections: Section[]; diagnostics: Diagnostic[]; review: Review;
   accounting: { region: string; start: number; end: number; disposition: string; node?: string; reason?: string }[];
   summary: { approvable: boolean; blocking: number; advisory: number; characters: Record<string, number> };

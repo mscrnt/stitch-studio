@@ -512,7 +512,7 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 - Patterns, files and all other personal data require signing in. Without it, only
   first-time setup, sign-in, sign-out, joining and a forgotten password, the health check, the version
   and the app's name and icons answer, and the Community patterns if guests may see them.
-- The app makes no network connections on its own. Fonts and icons are bundled.
+- Fonts and icons are bundled; they do not need a font service. Provider requests require import consent.
 - A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
   other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
@@ -520,6 +520,10 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
   member can configure a hosted provider and explicitly consent to each text
   request. Local LLMs are operator-only. Suggestions go through native review;
   they never approve a pattern automatically. See [AI import assistance](docs/AI_IMPORT.md).
+- Optional local OCR reads scanned PDF pages without a provider or GPU. The
+  operator explicitly installs verified language data; weights are not included
+  in images or backups. This works independently of the AI feature switch.
+  See [reading scanned pages](docs/OCR.md).
 - Mail is sent only if an administrator sets up a mail server, and never contains a password. Your address is seen by you and by administrators,
   and goes to that server only for messages to you.
 
