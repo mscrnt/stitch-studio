@@ -17,7 +17,9 @@ from app.sharing import access
 
 
 def preview(native_draft_id:str,data:dict=Body(...),current_user:dict=Depends(get_current_user)):
-    _fields(data,{'base_version','base_sha256','image_views','pages'})
+    _fields(data,{'base_version','base_sha256','image_views','pages','include_work'})
+    include_work=data.get('include_work',False)
+    if type(include_work) is not bool:fail(400,'invalid_request','Choose whether to include source working instructions')
     version=_integer(data.get('base_version'),'base_version',1,2**53)
     sha=data.get('base_sha256')
     if not isinstance(sha,str) or len(sha)!=64:fail(400,'invalid_request','Choose the saved draft you want to read')
@@ -32,7 +34,7 @@ def preview(native_draft_id:str,data:dict=Body(...),current_user:dict=Depends(ge
             fail(409,'source_readings_unavailable','Start a new PDF draft to read a source legend')
         stored=service._stored(conn,native_draft_id,version)
         task=service._request(row,'native_source_readings',stored=stored)
-        task.update(pages=pages,views=data.get('image_views'),base_version=version)
+        task.update(pages=pages,views=data.get('image_views'),base_version=version,include_work=include_work)
     def stopped():
         with database() as conn:
             try:

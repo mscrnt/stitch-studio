@@ -32,6 +32,7 @@ export const figurePicture = (id:string,page:number) => fetchFile(`/native-draft
 export interface SourceReading {
   id:string;page:number;original:string;current:string;text:string;evidence:string[];
   correction:import('./nativeReview.ts').Correction;
+  unchecked?:boolean;classifications?:import('./nativeReview.ts').Classification[];
 }
 export interface SourceReadings {
   schema:'stitch-source-readings/1';version:number;document_sha256:string;
@@ -40,7 +41,7 @@ export interface SourceReadings {
 }
 export const sourceReadings=(base:DocumentAnswer,choices:{image_views:import('./SourceAreaPicker.tsx').SourceArea[];pages:number[]})=>
   request<SourceReadings>('POST',`/native-drafts/${at(base.draft.id)}/source-readings`,{
-    base_version:base.version,base_sha256:base.document_sha256,...choices},150_000);
+    base_version:base.version,base_sha256:base.document_sha256,include_work:true,...choices},150_000);
 
 async function hand(path: string) {
   const { data, name } = await fetchFile(path);

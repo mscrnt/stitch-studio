@@ -1,5 +1,9 @@
 # Changelog
 
+**Read a source legend** can now keep supported source conditions and custom
+work in native instructions without an AI request. Check the suggested wording
+before choosing it; these parts show that their stitch counts are unchecked.
+
 Crochet AI assistance now receives practical pattern-reading instructions in
 its system prompt, including turning chains, repeat endings and stitch
 destinations. For supported symbol rows, the app keeps known work in source

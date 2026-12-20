@@ -21,6 +21,21 @@ themselves, with no link to the guide or request to read a remote page.
 
 ## Owner examples checked on 2026-12-18
 
+Source-only conditional-work follow-up (2026-12-20): the source-legend preview
+can now offer fully source-built custom instructions together with validated
+native-work bindings. The person chooses them explicitly; a subset saves only
+its own wording and bindings. Existing corrections, reference figures and
+review decisions are preserved, and earlier clients keep structured-only
+previews. Unknown symbol slots still need interpretation and are not guessed.
+
+With AI disabled and no connection configured, the actual Gecko page-3 preview
+now includes row 40's full above-stitches condition, both stitch runs and its
+printed total. An in-memory selection derives and validates as native work
+with unknown counts and identical source; the preview itself is read-only.
+The other source-only candidates are not counted as accepted instructions.
+No provider call, draft save or approval is performed in this owner-source
+check. This is independent of the preceding model's explicit keep decision.
+
 Ordered-operation follow-up (2026-12-20): new image plan 14 retains known source
 operations, conditions and compound definitions in printed order. AI fills only
 opaque slots by choosing offered definition ids; it cannot author the row or

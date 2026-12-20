@@ -542,6 +542,15 @@ operation. Visual identification still needs source review. Unsupported custom
 work uses the existing native-work representation with unknown counts; no
 arithmetic is invented. Earlier request contracts and native files are unchanged.
 
+Source-legend previews can request `include_work: true` to include fully
+source-built custom/conditional readings without an AI request. Such a reading
+adds `unchecked: true` and `classifications`, bound to actual derived native
+nodes. Choosing it saves its correction and only its own work classifications
+together through the ordinary draft-save contract. Unchosen passages and prior
+decisions stay unchanged. Previews without this flag retain structured-only
+results for older clients. Native and export formats do not change, and approval
+remains separate.
+
 ## Your product suggestions
 
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the

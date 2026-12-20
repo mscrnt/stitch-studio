@@ -4,10 +4,24 @@ import test from 'node:test';
 import { countFor, fresh, marked, nodes, outline, rebase, sha256, spansOf, statementOf, withEntry, withoutEntry } from './nativeReview.ts';
 import { sliceCodePoints } from './sourceText.ts';
 import { acceptsConversion } from './conversionState.ts';
+import { withSourceReadings } from './sourceReadings.ts';
 
 const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
 const rounds = read('rounds.stitch-native.json');
+
+test('a chosen source reading saves its work bindings and preserves other review decisions',()=>{
+  const base={settings:{craft:'crochet',language:'en',terminology:'us'},corrections:[{id:'mine',target:'r1:0',text:'my words'}],
+    classifications:[{id:'my-note',target:'prose:r2:0',target_sha256:'a',as:'reference',reason:null,note:'Keep this explanation.'}],pages:[]};
+  const chosen={correction:{id:'source',target:'r3:0',text:'4 sc, continue below, 2 sc'},
+    classifications:[{id:'source-work',target:'row:r3:0~1',target_sha256:'b',as:'work',reason:null,note:'Unchecked counts.'}]};
+  const before=JSON.stringify(base);const after=withSourceReadings(base,[chosen]);
+  assert.equal(JSON.stringify(base),before);assert.deepEqual(after.corrections,[base.corrections[0],chosen.correction]);
+  assert.deepEqual(after.classifications,[base.classifications[0],chosen.classifications[0]]);
+  const checked={...base,classifications:[...base.classifications,{...chosen.classifications[0],id:'my-work',note:'My checked note.'}]};
+  assert.equal(withSourceReadings(checked,[chosen]).classifications.at(-1).note,'My checked note.');
+  assert.throws(()=>withSourceReadings({...base,classifications:[{...chosen.classifications[0],as:'excluded'}]},[chosen]));
+});
 
 test('a delayed import reply cannot replace a newer approval or a later conversion', () => {
   const approved = { id: 'a', version: 5, created_at: '2026-12-18T12:00:00+00:00' };

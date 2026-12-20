@@ -3,33 +3,37 @@ import hashlib
 import json
 from pathlib import Path
 
-from app.ai_import import fragments,images,page_furniture,proposals,source_operations
-from app.native import document,run,source_sequence
+from app.ai_import import fragments,images,page_furniture,proposals,sequence_plan,source_operations
+from app.native import document,interpreted,run,source_sequence,source_work
 
 SCHEMA='stitch-source-readings/1'
 MOST_RESULT=images.MOST_WIRE+2*proposals.MOST_REPLY
 
 
-def corrections(doc,units,payload):
+def corrections(doc,units,payload,*,include_work=False,manifest=None,info=None):
     legend=source_operations.options(payload);aliases=source_sequence.aliases(payload)
+    context=source_work.context(payload) if include_work else None
     previous={entry['target']:entry for entry in doc['review']['corrections']}
     groups={};blocked=0
     for unit in units:
         made=source_sequence.construct(unit,payload,legend,aliases)
+        if not made and context:made=source_work.construct(unit,payload,legend,context)
         if not made:continue
         part=fragments.Fragment.model_validate(unit['fragment']).bind(unit) if 'fragment' in unit else None
         target=part.statement_target if part else unit['target']
         original=part.statement_text if part else unit['text']
         group=groups.setdefault(target,{'unit':unit,'original':original,'sha256':part.statement_sha256 if part else unit['target_sha256'],
-                                        'changes':[],'text':None,'evidence':[]})
+                                        'changes':[],'text':None,'evidence':[],'work':False})
         if part:group['changes'].append((part,made['text']))
         else:group['text']=made['text']
         group['evidence'].extend(made['evidence'])
+        group['work']=group['work'] or made.get('work',False)
     out=[]
     for target,group in groups.items():
         unit=group['unit'];start=unit['start'];end=start+len(group['original'])
         def decided(entry):
-            if entry['target']=='prose:'+target:return True
+            plain=entry['target'].partition(':')[2]
+            if entry['target']=='region:'+unit['region'] or plain==target or plain.startswith(target+'~'):return True
             prefix='unknown:'+unit['region']+':'
             at=entry['target'][len(prefix):] if entry['target'].startswith(prefix) else ''
             return at.isdecimal() and start<=int(at)<end
@@ -48,7 +52,11 @@ def corrections(doc,units,payload):
         ident='source-'+hashlib.sha256(json.dumps([target,group['sha256'],text],ensure_ascii=False).encode()).hexdigest()[:40]
         out.append({'id':ident,'page':unit['page'],'original':group['original'],'current':current,'text':text,
             'evidence':list(dict.fromkeys(group['evidence'])),
+            **({'unchecked':True,'classifications':[]} if group['work'] else {}),
             'correction':{'id':ident,'target':target,'target_sha256':group['sha256'],'text':text,'reason':note[:500]}})
+    if include_work:
+        try:source_work.bind(doc,out,manifest,info)
+        except (document.Invalid,interpreted.Changed):raise run.Failed('source_readings_failed') from None
     return out,blocked
 
 
@@ -74,7 +82,10 @@ def build(request,say):
     passages={'first':1 if units else 0,'last':len(units),'total':len(units)}
     payload={'images':records,'input':{'parser_profile':doc['review']['profile'],'settings':doc['review']['settings'],
         'units':units,'scope':{'text_only':False},'source_images':images.describe(records)}}
-    found,blocked=corrections(doc,units,payload)
+    include_work=request.get('include_work',False)
+    manifest=run.source(request) if include_work else None
+    if include_work:payload['input']['source_notes']=sequence_plan.source_notes(manifest,records)
+    found,blocked=corrections(doc,units,payload,include_work=include_work,manifest=manifest,info=request['info'])
     result={'schema':SCHEMA,'version':request['base_version'],'document_sha256':request['document']['sha256'],
         'images':records,'passages':passages,'source_units':len(units),'readings':found,'edited_kept':blocked}
     data=json.dumps(result,ensure_ascii=False,separators=(',',':')).encode()

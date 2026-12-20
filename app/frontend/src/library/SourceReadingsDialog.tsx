@@ -6,6 +6,7 @@ import {fill} from '../projects/text.ts';
 import {Field,FormDialog} from '../stash/parts.tsx';
 import SourceAreaPicker,{type SourceArea} from './SourceAreaPicker.tsx';
 import {figurePicture,saveDraft,sourceReadings,type DocumentAnswer,type SourceReadings} from './native.ts';
+import {withSourceReadings} from './sourceReadings.ts';
 import '../ai-import/import-ai.css';
 
 export default function SourceReadingsDialog({base,onClose,onSaved}:{base:DocumentAnswer;onClose:()=>void;onSaved:()=>void}){
@@ -41,9 +42,9 @@ export default function SourceReadingsDialog({base,onClose,onSaved}:{base:Docume
   };
   const save=async()=>{
     if(!preview||!selected.length)return;setBusy(true);setError('');
-    const chosen=preview.readings.filter(r=>selected.includes(r.id));const targets=new Set(chosen.map(r=>r.correction.target));
-    const review={...base.document.review,corrections:[...base.document.review.corrections.filter(c=>!targets.has(c.target)),...chosen.map(r=>r.correction)]};
+    const chosen=preview.readings.filter(r=>selected.includes(r.id));
     try{
+      const review=withSourceReadings(base.document.review,chosen);
       await saveDraft(base.draft.id,{operation_id:operation.current,base_version:base.version,base_sha256:base.document_sha256,review});
       if(current())onSaved();
     }catch(problem){if(current())setError(message(problem));}
@@ -68,10 +69,11 @@ export default function SourceReadingsDialog({base,onClose,onSaved}:{base:Docume
         </figure>)}</div>
         {!preview.readings.length&&<p role="status" data-source-readings-empty>{t('sourceReadingsNoReadings')}</p>}
         {preview.readings.map(reading=><article key={reading.id} className="import-ai-card" data-source-reading={reading.id}>
-          <h4>{t('importAiSourceBuilt')}</h4>
+          <h4>{t(reading.unchecked?'importAiInterpretedWork':'importAiSourceBuilt')}</h4>
           <p>{t('importAiOriginalWording')} · {reading.page}</p><p className="import-ai-source">{reading.original}</p>
           {reading.current!==reading.original&&<p className="import-ai-source">{reading.current}</p>}
           <p>{t('importAiSuggestedWording')}</p><p className="import-ai-source">{reading.text}</p>
+          {reading.unchecked&&<p role="note" data-source-interpreted>{t('importAiInterpretedUnchecked')}</p>}
           <label className="import-ai-check"><input type="checkbox" disabled={busy} checked={selected.includes(reading.id)} onChange={event=>{
             setSelected(old=>event.target.checked?[...old,reading.id]:old.filter(id=>id!==reading.id));operation.current=newId();
           }}/>{t('importAiChooseSuggestion')}</label>
