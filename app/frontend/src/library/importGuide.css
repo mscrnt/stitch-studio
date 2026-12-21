@@ -86,7 +86,7 @@
  .import-guide-source {display:none;position:absolute;inset:0;z-index:3;}
  .import-guide-source.is-open {display:flex;}
  .import-guide-source-toggle {grid-row:2;display:flex!important;justify-content:center;align-items:center;gap:8px;min-height:44px;margin:8px 16px 0;}
- .import-guide-source-back {display:flex!important;align-items:center;justify-content:center;gap:8px;width:100%;}
+ .import-guide-source-head .import-guide-source-back {display:flex!important;align-items:center;justify-content:center;gap:8px;width:100%;flex:0 0 100%;}
  .import-guide-source-head {padding:12px;gap:8px;}
  .import-guide-source-scroll {padding:12px;}
  .import-guide-step {padding:16px;}

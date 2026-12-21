@@ -502,12 +502,25 @@ async function guidedImport(browser){
     await measured(page,'guided import iPad landscape');await shot(page,'guided-import-ipad-landscape');
     for(const size of ['tablet','phone','narrow']){
       await page.setViewportSize(SIZES[size]);
+      let phoneWording;
+      if(size==='phone'){
+        await guide.getByRole('button',{name:'Edit this step',exact:true}).click();
+        const field=guide.getByLabel('Instructions',{exact:true});phoneWording=(await field.inputValue())+' My phone note.';await field.fill(phoneWording);
+        await page.setViewportSize({width:390,height:560});await field.scrollIntoViewIfNeeded();
+        assert((await dialog(page).locator('footer').boundingBox()).y+1<560,'primary actions stay reachable with less keyboard space');
+      }
       const toggle=guide.getByRole('button',{name:'See the original',exact:true});await toggle.click();
       await guide.locator('.import-guide-source.is-open').waitFor();
       assert.equal(await guide.locator('[data-guide-content]').evaluate(el=>el.inert),true);
+      const panel=await guide.locator('.import-guide-source').boundingBox(),back=await guide.locator('.import-guide-source-back').boundingBox();
+      assert(back.width>=panel.width-32,'return from the original has a full-width touch target');
       if(size==='phone')await guide.locator('.import-guide-source-back').click();else await page.keyboard.press('Escape');
       await guide.locator('.import-guide-source.is-open').waitFor({state:'hidden'});
       assert.equal(await guide.locator('[data-guide-content]').evaluate(el=>el.inert),false);
+      if(size==='phone'){
+        assert.equal(await guide.getByLabel('Instructions',{exact:true}).inputValue(),phoneWording,'opening the original keeps unfinished phone edits');
+        await page.setViewportSize(SIZES.phone);await guide.getByRole('button',{name:'Done editing',exact:true}).click();
+      }
       await measured(page,`guided import ${size}`);await shot(page,`guided-import-${size}`);
     }
     for(const [index,language] of LANGUAGES.entries()){
