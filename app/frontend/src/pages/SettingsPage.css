@@ -1989,3 +1989,67 @@
   border-bottom: none;
   padding-bottom: 0;
 }
+
+/* ── My Account in sections ─────────────────────────────────────────────── */
+.account-index {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.account-panel > .section-heading:focus { outline: none; }
+.account-panel > .section-heading:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* The section's own name is already its heading. */
+.account-panel .import-ai-settings > .section-heading,
+.account-panel .social-profile > .subsection-heading:first-child,
+.account-panel [data-ai-usage] > h4:first-child { display: none; }
+
+.account-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-back:hover { background: var(--bg-hover); }
+
+/* Beside the page, the sections are listed under My Account. */
+.settings-nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 6px 14px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.settings-nav-sub .settings-nav-btn { padding: 8px 12px; }
+
+.account-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-top .user-badge { margin: 0; }

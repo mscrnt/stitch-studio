@@ -80,13 +80,29 @@ async function choose(page, password, again = password) {
 async function settings(page, section) {
   if (page.viewportSize().width < 700) {
     await page.locator('.mobile-nav-item-main[aria-expanded]').click();
-    await page.locator('.app-menu-item', { hasText: 'Settings' }).click();
-    if (await page.locator('.settings-page--section-open').count()) await page.locator('.settings-back').click();
+    await page.locator('.app-menu-item', { hasText: 'Settings' }).click();   // Settings always opens on its list
     await page.locator('.settings-mobile-row', { hasText: section }).click();
   } else {
     await menu(page, 'Settings').click();
     await page.locator('.settings-nav-btn', { hasText: section }).click();
   }
+}
+/** My Account is in sections; a phone shows its list first. */
+async function accountPart(page, part) {
+  const panel = page.locator(`[data-account-panel="${part}"]`);
+  if (!await panel.count()) await page.locator(`[data-account-part="${part}"]`).click();
+  await panel.waitFor();
+}
+/** Back to the list of My Account on a phone, then into a section again. */
+async function throughList(page, part) {
+  await page.locator('[data-account-back]').click();
+  await page.locator('[data-account-part]').first().waitFor();
+  assert.equal(await page.locator('[data-account-panel]').count(), 0, 'a section stays under the list');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.accountPart), part, 'focus is back on the section it came from');
+  await page.locator('.btn-logout').waitFor();   // signing out is on the list itself
+  await accountPart(page, 'privacy');
+  await page.locator('[data-account-back]').click();
+  await accountPart(page, part);
 }
 const account = (page, name) => page.locator('.household-list > li', { has: page.locator('strong', { hasText: exactly(name) }) });
 /** Opens the dialog of one action on one account. */
@@ -137,7 +153,11 @@ const press = async (page, key, times) => { for (let i = 0; i < times; i += 1) a
 const saved = page => page.locator('.save-state[data-save="saved"]').waitFor();
 const heading = (page, name) => page.locator('.workbench-title h1', { hasText: name });
 async function openProject(page, name) {
-  await menu(page, 'Projects').click();
+  // Projects are in My Workshop now, as in the phone suite.
+  await menu(page, 'My Workshop').click();
+  await page.locator('[data-workshop]').waitFor();
+  if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
+  else await page.locator('[data-workshop-section=projects]').click();
   await page.locator('.project-card', { hasText: name }).first().click();
   await heading(page, name).waitFor();
   await page.locator('.workbench-tabs button', { hasText: 'Counters' }).click();
@@ -291,10 +311,17 @@ async function before(browser) {
     await enterAgain(tablet, 'nora', nora.password);
     await inside(tablet);
     await settings(phone, 'My Account');
+    assert.deepEqual(await phone.locator('[data-account-part]').evaluateAll(rows => rows.map(row => row.dataset.accountPart)), ['profile', 'security', 'privacy', 'import', 'usage']);
+    await fits(phone, 'account list');
+    await shot(phone, 'phone-04-account-list');
+    await accountPart(phone, 'security');
+    assert.equal(await phone.locator('[data-social-profile], [data-import-ai-settings], [data-ai-usage]').count(), 0, 'only the chosen section is on the page');
     await phone.locator('#current-password').fill(nora.password);
     nora.password = 'disposable-nora-password-3';
     await phone.getByLabel('New Password', { exact: true }).fill(nora.password);
     await phone.getByLabel('Confirm New Password', { exact: true }).fill(nora.password);
+    await throughList(phone, 'security');   // what was typed is still there
+    assert.equal(await phone.getByLabel('Confirm New Password', { exact: true }).inputValue(), nora.password);
     await fits(phone, 'account');
     await shot(phone, 'phone-04-account');
     await phone.locator('.settings-section .btn-primary').first().click();
@@ -303,9 +330,34 @@ async function before(browser) {
     assert.equal(await status(tablet, '/api/auth/me'), 401);
   });
 
+  // Until now My Account was one long page in every test; this is its only check on a wide screen and a tablet.
+  await step('My Account on a desktop and a tablet: a short list of sections, and only the chosen one on the page', async () => {
+    await settings(admin, 'My Account');
+    // Wide: the sections are listed under My Account in the list of settings, and the first one is open.
+    await admin.locator('[data-account-sections=wide] [data-account-panel=profile] [data-social-profile]').waitFor();
+    assert.deepEqual(await admin.locator('.settings-nav [data-account-part]').evaluateAll(rows => rows.map(row => row.dataset.accountPart)), ['profile', 'security', 'privacy', 'import', 'usage']);
+    assert.equal(await admin.locator('[data-account-sections=wide] .account-top .btn-logout').isVisible(), true, 'signing out stays in sight');
+    await accountPart(admin, 'import');
+    assert.equal(await admin.locator('.settings-nav [data-account-part=import]').getAttribute('aria-current'), 'true');
+    await admin.locator('[data-ai-settings-scope=personal]').waitFor();
+    assert.equal(await admin.locator('[data-account-panel] [data-social-profile], [data-account-panel] [data-ai-usage], [data-account-panel] [data-allow-personal-ai]').count(), 0, 'one section at a time, and no operator control in My Account');
+    assert.equal(await admin.locator('[data-account-panel]').getByRole('button', { name: 'Add shared connection', exact: true }).count(), 0);
+    await accountPart(admin, 'usage');
+    await admin.locator('[data-account-panel=usage] [data-ai-usage]').waitFor();
+    await fits(admin, 'account, desktop');
+    await shot(admin, 'desktop-account-usage');
+    await admin.setViewportSize({ width: 820, height: 1180 });   // a tablet: the same list, and the same section stays open
+    await admin.locator('[data-account-sections=wide] [data-account-panel=usage]').waitFor();
+    await fits(admin, 'account, tablet');
+    await shot(admin, 'tablet-account-usage');
+    await admin.setViewportSize({ width: 1280, height: 860 });
+  });
+
   await step('a second factor, and an administrator who helps after the phone is lost', async () => {
     await phone.locator('.totp-actions button').click();
     const secret = (await phone.locator('.totp-secret').innerText()).trim();
+    await throughList(phone, 'security');   // a setup half done is not lost
+    assert.equal((await phone.locator('.totp-secret').innerText()).trim(), secret);
     await phone.locator('.totp-verify-input').fill(code(secret));
     await phone.locator('.totp-setup-card .btn-primary').click();
     await phone.locator('.totp-setup-card').waitFor({ state: 'detached' });
@@ -348,7 +400,7 @@ async function before(browser) {
   await step('roles: an administrator cannot lock themselves out', async () => {
     const own = account(admin, owner.username);
     await own.locator('summary').click();
-    assert.deepEqual(await own.locator('.household-actions button').allInnerTexts(), ['Email address']);
+    assert.deepEqual(await own.locator('.household-actions button').allInnerTexts(), ['View as user', 'Email address']);   // View as user came with the read-only preview
     const { id } = await api(admin, 'GET', '/api/auth/me');
     for (const change of [{ is_admin: false }, { active: false }]) assert.equal((await send(admin, 'PUT', `/api/admin/users/${id}`, change)).status(), 409);
     await confirm(admin, 'nora', 'Make administrator');
@@ -449,6 +501,7 @@ async function before(browser) {
         await small.locator('.app-menu-item').last().click();
         if (await small.locator('.settings-page--section-open').count()) await small.locator('.settings-back').click();
         await small.locator('.settings-mobile-row', { has: small.locator(`.lucide-${icon}`) }).click();
+        if (name === 'account') { await fits(small, `account list in ${language}`); await accountPart(small, 'security'); }
         await small.locator({ account: '#current-password', about: '[data-about=server]', users: '.household-list > li', backups: '.backup-now' }[name]).first().waitFor();
         await small.evaluate(() => document.querySelectorAll('.settings-section details').forEach(item => { item.open = true; }));
         await fits(small, `${name} in ${language}`);

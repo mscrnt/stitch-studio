@@ -9,6 +9,7 @@ import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
   RefreshCw, Send, CheckCircle, XCircle, Smartphone, Palette, Bot, ExternalLink,
   Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen, Flag, ScanBarcode, Server,
+  UserRound, KeyRound, ShieldCheck, Receipt,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -39,6 +40,7 @@ import ReportsSection from '../moderation/ReportsSection.tsx';
 import CatalogSection from '../stash/CatalogSection.tsx';
 import MailSection from '../mail/MailSection';
 import ImportAISettings from '../ai-import/ImportAISettings.tsx';
+import UsagePanel from '../ai-import/UsagePanel.tsx';
 import OcrSettings from '../ocr/OcrSettings.tsx';
 import ServerSettings from '../operator/ServerSettings.tsx';
 
@@ -48,6 +50,11 @@ export default function SettingsPage({ onBack, initialSection = 'appearance', re
   const [mobileSectionOpen, setMobileSectionOpen] = useState(initialSection === 'account');
   useEffect(() => { setActiveSection(initialSection); setMobileSectionOpen(initialSection === 'account'); }, [initialSection, refreshKey]);
   const [applicants, setApplicants] = useState(user?.applicants_waiting || 0);
+  // My Account in sections: with the list of settings beside the page, its sections are listed under it there.
+  const wideSettings = useWide('(min-width: 769px)');
+  const [accountPart, setAccountPart] = useState(null);
+  useEffect(() => { setAccountPart(null); }, [initialSection, refreshKey]);   // My Account chosen again: its list or first section
+  const parts = accountParts(t);
 
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
@@ -122,20 +129,31 @@ export default function SettingsPage({ onBack, initialSection = 'appearance', re
               <button
                 className={`settings-nav-btn ${activeSection === item.id ? 'active' : ''}`}
                 data-settings-section={item.id}
-                onClick={() => setActiveSection(item.id)}
-                aria-current={activeSection === item.id ? 'true' : undefined}
+                onClick={() => { setActiveSection(item.id); if (item.id === 'account') setAccountPart(null); }}
+                aria-current={activeSection === item.id && !(item.id === 'account' && wideSettings) ? 'true' : undefined}
               >
                 {item.icon}
                 <span>{item.label}</span>
                 {item.count > 0 && <b className="settings-count" title={t('requests')}>{item.count}</b>}
               </button>
+              {item.id === 'account' && activeSection === 'account' && wideSettings && (
+                <div className="settings-nav-sub" role="group" aria-label={t('account')}>
+                  {parts.map(part => (
+                    <button key={part.id} type="button" className={`settings-nav-btn ${(accountPart ?? 'profile') === part.id ? 'active' : ''}`}
+                      data-account-part={part.id} aria-current={(accountPart ?? 'profile') === part.id ? 'true' : undefined} onClick={() => setAccountPart(part.id)}>
+                      {part.icon}<span>{part.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </React.Fragment>
           ))}
         </nav>
 
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
-          {activeSection === 'account'    && <AccountSection refreshKey={refreshKey} onServerSettings={() => openSection('server')} />}
+          {activeSection === 'account'    && <AccountSection refreshKey={refreshKey} onServerSettings={() => openSection('server')}
+            wide={wideSettings} part={accountPart} onPart={setAccountPart} parts={parts} />}
           {user?.is_admin && activeSection === 'import-ai' && <ImportAISettings mode="server" refreshKey={refreshKey} onServerSettings={() => openSection('server')} />}
           {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
@@ -690,8 +708,50 @@ function AppearanceSection() {
 }
 
 /* ─── Account Section ─────────────────────────────────────────────────────── */
-function AccountSection({onServerSettings,refreshKey=0}) {
+/** True while the screen is at least as wide as the query says. */
+function useWide(query) {
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const change = () => setWide(list.matches);
+    change();
+    list.addEventListener('change', change);
+    return () => list.removeEventListener('change', change);
+  }, [query]);
+  return wide;
+}
+
+/*
+ * My Account in a few sections, and only the chosen one is on the page. A wide screen keeps the list beside it;
+ * a smaller one shows the list first, then the section with a way back. What is typed here lives in this
+ * component, so it stays when the section changes. Everything else is edited in its own dialog, which has to be
+ * closed before another section can be chosen.
+ */
+/** The sections of My Account, in their order. */
+function accountParts(t) {
+  return [
+    { id: 'profile',  icon: <UserRound size={18} />,   label: t('socialProfile'),   sub: t('accountProfileSub') },
+    { id: 'security', icon: <KeyRound size={18} />,    label: t('accountSecurity'), sub: t('accountSecuritySub') },
+    { id: 'privacy',  icon: <ShieldCheck size={18} />, label: t('accountPrivacy'),  sub: t('accountPrivacySub') },
+    { id: 'import',   icon: <Bot size={18} />,         label: t('importAiTitle'),   sub: t('accountImportSub') },
+    { id: 'usage',    icon: <Receipt size={18} />,     label: t('importAiUsage'),   sub: t('accountUsageSub') },
+  ];
+}
+
+function AccountSection({onServerSettings,refreshKey=0,wide,part,onPart,parts}) {
   const { user, t, logout } = useApp();
+  const shown = part ?? (wide ? 'profile' : null);
+  const focusNext = useRef(null);
+  const partHeading = useRef(null);
+  const choose = (id) => { focusNext.current = 'heading'; onPart(id); };
+  const backToList = () => { focusNext.current = shown; onPart(null); };
+  useEffect(() => {
+    const next = focusNext.current;
+    focusNext.current = null;
+    if (wide) return;   // beside the list, the focus stays where the person chose
+    if (next === 'heading') partHeading.current?.focus();
+    else if (next) document.querySelector(`[data-account-part="${next}"]`)?.focus();
+  }, [shown, wide]);
   const [oldPw, setOldPw]       = useState('');
   const fresh = useNewPassword();
   const [status, setStatus]     = useState(null);
@@ -751,98 +811,119 @@ function AccountSection({onServerSettings,refreshKey=0}) {
   const totpIsError = totpStatus?.startsWith('error:');
   const totpErrMsg  = totpIsError ? totpStatus.slice(6) : '';
 
+  const label = parts.find(item => item.id === shown)?.label;
+  const badge = (
+    <div className="user-badge">
+      <div className="user-badge-avatar">{user?.username?.[0]?.toUpperCase()}</div>
+      <div>
+        <p className="user-badge-name">{user?.username}</p>
+        <p className="user-badge-role">{user?.is_admin ? t('admin') : t('member')}</p>
+      </div>
+    </div>
+  );
+  const signOut = <button className="btn-logout" onClick={logout}><LogOut size={16} />{t('logout')}</button>;
+
   return (
-    <div className="settings-section">
-      <h3 className="section-heading">{t('account')}</h3>
-      <div className="user-badge">
-        <div className="user-badge-avatar">{user?.username?.[0]?.toUpperCase()}</div>
-        <div>
-          <p className="user-badge-name">{user?.username}</p>
-          <p className="user-badge-role">{user?.is_admin ? t('admin') : t('member')}</p>
-        </div>
-      </div>
-
-      <h4 className="subsection-heading">{t('changePassword')}</h4>
-      <div className="form-stack">
-        <div className="form-field">
-          <label className="form-label" htmlFor="current-password">{t('currentPassword')}</label>
-          <input id="current-password" type="password" className="form-input" value={oldPw} onChange={e => setOldPw(e.target.value)} autoComplete="current-password" />
-        </div>
-        <NewPassword value={fresh} disabled={saving} fieldClass="form-field" inputClass="form-input" />
-        <p className="settings-row-sub">{t('passwordSignsOut')}</p>
-        {status === 'success' && <p className="status-success" role="status">{t('passwordChanged')}</p>}
-        {isError && <p className="status-error" role="alert">{errorMsg}</p>}
-        <button className="btn-primary" onClick={handlePasswordSubmit} disabled={saving || !oldPw || !fresh.first || !fresh.second}>
-          {saving ? t('saving') : t('savePassword')}
-        </button>
-      </div>
-
-      <EmailPanel />
-      <ImportAISettings mode="personal" refreshKey={refreshKey} onServerSettings={onServerSettings} />
-
-
-      <ProfileSection />
-
-      <MySafety />
-
-      {/* ── 2FA self-service ─────────────────────────────────────────── */}
-      <h4 className="subsection-heading" style={{ marginTop: '2rem' }}>{t('twoFA')}</h4>
-      <div className="form-stack">
-        {totpStatus === 'success' && <p className="status-success">{t('twoFAEnabled')}</p>}
-        {totpStatus === 'disabled' && <p className="status-success">{t('twoFADisabled')}</p>}
-        {totpIsError && <p className="status-error">{totpErrMsg}</p>}
-
-        {!totpSetup && !showDisable && (
-          <div className="totp-actions">
-            {twoFactor
-              ? <button className="btn-ghost-danger" onClick={() => setShowDisable(true)}>{t('disable2FA')}</button>
-              : <button className="btn-secondary" onClick={handleSetup2FA}><Smartphone size={15} /> {t('setup2FA')}</button>}
-          </div>
-        )}
-
-        {totpSetup && (
-          <div className="totp-setup-card">
-            <p className="totp-instructions">{t('twoFAScanQR')}</p>
-            <img src={totpSetup.qr_code} alt={t('qrCode')} className="totp-qr" />
-            <p className="totp-secret-label">{t('twoFAManualCode')}</p>
-            <code className="totp-secret">{totpSetup.secret}</code>
-            <div className="form-field" style={{ marginTop: '1rem' }}>
-              <label className="form-label" htmlFor="settings-field-1">{t('twoFAEnterCode')}</label>
-              <input id="settings-field-1" className="form-input totp-verify-input" type="text" inputMode="numeric"
-                maxLength={6} value={totpCode}
-                onChange={e => setTotpCode(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000" />
-            </div>
-            <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
-              <button className="btn-secondary" onClick={() => setTotpSetup(null)}>{t('cancel')}</button>
-              <button className="btn-primary" onClick={handleVerify2FA} disabled={totpCode.length !== 6}>
-                {t('twoFAConfirm')}
+    <div className="settings-section account-sections" data-account-sections={wide ? 'wide' : 'list'}>
+      {wide && <div className="account-top">{badge}{signOut}</div>}
+      {!wide && !shown && <>
+        {badge}
+        <nav className="account-index" aria-label={t('account')}>
+          {parts.map(item => (
+            <button key={item.id} type="button" className="settings-mobile-row" data-account-part={item.id} onClick={() => choose(item.id)}>
+              <span className="settings-mobile-row-icon">{item.icon}</span>
+              <span className="settings-mobile-row-copy"><span>{item.label}</span><small>{item.sub}</small></span>
+              <ChevronRight size={18} />
+            </button>
+          ))}
+        </nav>
+        <div className="settings-logout-row">{signOut}</div>
+      </>}
+        {shown && (
+          <div className="account-panel" data-account-panel={shown} role="region" aria-labelledby="account-part-heading">
+            {!wide && (
+              <button type="button" className="account-back" onClick={backToList} data-account-back>
+                <ChevronLeft size={18} />{t('account')}
               </button>
-            </div>
+            )}
+            <h3 id="account-part-heading" className="section-heading" ref={partHeading} tabIndex={-1}>{label}</h3>
+            {shown === 'profile' && <ProfileSection />}
+            {shown === 'security' && <>
+              <h4 className="subsection-heading">{t('changePassword')}</h4>
+              <div className="form-stack">
+                <div className="form-field">
+                  <label className="form-label" htmlFor="current-password">{t('currentPassword')}</label>
+                  <input id="current-password" type="password" className="form-input" value={oldPw} onChange={e => setOldPw(e.target.value)} autoComplete="current-password" />
+                </div>
+                <NewPassword value={fresh} disabled={saving} fieldClass="form-field" inputClass="form-input" />
+                <p className="settings-row-sub">{t('passwordSignsOut')}</p>
+                {status === 'success' && <p className="status-success" role="status">{t('passwordChanged')}</p>}
+                {isError && <p className="status-error" role="alert">{errorMsg}</p>}
+                <button className="btn-primary" onClick={handlePasswordSubmit} disabled={saving || !oldPw || !fresh.first || !fresh.second}>
+                  {saving ? t('saving') : t('savePassword')}
+                </button>
+              </div>
+              <EmailPanel />
+              {/* ── 2FA self-service ─────────────────────────────────────────── */}
+              <h4 className="subsection-heading" style={{ marginTop: '2rem' }}>{t('twoFA')}</h4>
+              <div className="form-stack">
+                {totpStatus === 'success' && <p className="status-success">{t('twoFAEnabled')}</p>}
+                {totpStatus === 'disabled' && <p className="status-success">{t('twoFADisabled')}</p>}
+                {totpIsError && <p className="status-error">{totpErrMsg}</p>}
+
+                {!totpSetup && !showDisable && (
+                  <div className="totp-actions">
+                    {twoFactor
+                      ? <button className="btn-ghost-danger" onClick={() => setShowDisable(true)}>{t('disable2FA')}</button>
+                      : <button className="btn-secondary" onClick={handleSetup2FA}><Smartphone size={15} /> {t('setup2FA')}</button>}
+                  </div>
+                )}
+
+                {totpSetup && (
+                  <div className="totp-setup-card">
+                    <p className="totp-instructions">{t('twoFAScanQR')}</p>
+                    <img src={totpSetup.qr_code} alt={t('qrCode')} className="totp-qr" />
+                    <p className="totp-secret-label">{t('twoFAManualCode')}</p>
+                    <code className="totp-secret">{totpSetup.secret}</code>
+                    <div className="form-field" style={{ marginTop: '1rem' }}>
+                      <label className="form-label" htmlFor="settings-field-1">{t('twoFAEnterCode')}</label>
+                      <input id="settings-field-1" className="form-input totp-verify-input" type="text" inputMode="numeric"
+                        maxLength={6} value={totpCode}
+                        onChange={e => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                        placeholder="000000" />
+                    </div>
+                    <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
+                      <button className="btn-secondary" onClick={() => setTotpSetup(null)}>{t('cancel')}</button>
+                      <button className="btn-primary" onClick={handleVerify2FA} disabled={totpCode.length !== 6}>
+                        {t('twoFAConfirm')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {showDisable && (
+                  <div className="totp-setup-card">
+                    <p className="totp-instructions">{t('twoFADisableConfirm')}</p>
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="settings-field-2">{t('currentPassword')}</label>
+                      <input id="settings-field-2" className="form-input" type="password" value={disablePw}
+                        onChange={e => setDisablePw(e.target.value)} autoFocus />
+                    </div>
+                    <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
+                      <button className="btn-secondary" onClick={() => setShowDisable(false)}>{t('cancel')}</button>
+                      <button className="btn-danger" onClick={handleDisable2FA} disabled={!disablePw}>
+                        {t('disable2FA')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>}
+            {shown === 'privacy' && <MySafety />}
+            {shown === 'import' && <ImportAISettings mode="personal" usage={false} refreshKey={refreshKey} onServerSettings={onServerSettings} />}
+            {shown === 'usage' && <UsagePanel administrator={false} />}
           </div>
         )}
-
-        {showDisable && (
-          <div className="totp-setup-card">
-            <p className="totp-instructions">{t('twoFADisableConfirm')}</p>
-            <div className="form-field">
-              <label className="form-label" htmlFor="settings-field-2">{t('currentPassword')}</label>
-              <input id="settings-field-2" className="form-input" type="password" value={disablePw}
-                onChange={e => setDisablePw(e.target.value)} autoFocus />
-            </div>
-            <div className="modal-footer" style={{ padding: 0, marginTop: '0.75rem' }}>
-              <button className="btn-secondary" onClick={() => setShowDisable(false)}>{t('cancel')}</button>
-              <button className="btn-danger" onClick={handleDisable2FA} disabled={!disablePw}>
-                {t('disable2FA')}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="settings-logout-row">
-        <button className="btn-logout" onClick={logout}><LogOut size={16} />{t('logout')}</button>
-      </div>
     </div>
   );
 }

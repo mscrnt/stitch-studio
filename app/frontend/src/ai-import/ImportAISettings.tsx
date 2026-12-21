@@ -99,7 +99,8 @@ function PolicyForm({value,onClose,onSaved}:{value:api.Policy;onClose:()=>void;o
   })()}><Field label={t('importAiLocalServers')} hint={t('importAiLocalServersHint')}><textarea name="origins" rows={5} value={text} maxLength={9000} onChange={e=>{setText(e.target.value);operation.current=newId();}}/></Field></FormDialog>;
 }
 
-export default function ImportAISettings({mode='personal',onServerSettings,refreshKey=0}:{mode?:'personal'|'server';onServerSettings?:()=>void;refreshKey?:number}) {
+/** usage: false where My Account shows usage and costs as a section of its own. */
+export default function ImportAISettings({mode='personal',onServerSettings,refreshKey=0,usage=true}:{mode?:'personal'|'server';onServerSettings?:()=>void;refreshKey?:number;usage?:boolean}) {
   const {t,visit,language,branding}=useApp();const [data,setData]=useState<api.Settings|null>(null),[error,setError]=useState('');
   const [edit,setEdit]=useState<{scope:api.Connection['scope'];item?:api.Connection}|null>(null),[budget,setBudget]=useState(false),[policy,setPolicy]=useState(false),[removal,setRemoval]=useState<api.Connection|null>(null);
   const [busy,setBusy]=useState(false);const sequence=useRef(0);const removeOp=useRef(newId());
@@ -183,7 +184,7 @@ export default function ImportAISettings({mode='personal',onServerSettings,refre
         <button type="button" className="project-button" onClick={()=>setPolicy(true)}>{t('edit')}</button></section>}
       <button type="button" className="project-button" onClick={()=>void(async()=>{try{const value=await api.exported();if(!isCurrent(visit))return;const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
         const link=document.createElement('a');link.href=url;link.download='import-ai-settings.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}})()}><Download size={18}/>{t('importAiExport')}</button>
-      <UsagePanel administrator={server&&data.can_manage_server}/>
+      {usage&&<UsagePanel administrator={server&&data.can_manage_server}/>}
       {edit&&<ConnectionForm {...edit} allowLocal={data.can_manage_server} onClose={()=>setEdit(null)} onSaved={load}/>}
       {budget&&<BudgetForm value={data.limits} onClose={()=>setBudget(false)} onSaved={load}/>}
       {policy&&<PolicyForm value={data.local_policy} onClose={()=>setPolicy(false)} onSaved={load}/>}

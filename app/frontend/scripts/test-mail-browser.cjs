@@ -137,7 +137,12 @@ async function settings(page, icon) {
 }
 const section = page => page.locator('.mail-section');
 const mailSettings = async page => { await settings(page, 'mail'); await section(page).locator('[data-mail-state]').waitFor(); };
-const account = async page => { await settings(page, 'lock'); await page.locator('[data-own-address] .settings-row-sub + *').waitFor(); };
+/** The email address is in the Sign-in and security section of My Account. */
+const account = async page => {
+  await settings(page, 'lock');
+  if (!await page.locator('[data-account-panel=security]').count()) await page.locator('[data-account-part=security]').click();
+  await page.locator('[data-own-address] .settings-row-sub + *').waitFor();
+};
 const own = page => page.locator('[data-own-address]');
 async function change(page, what) {
   const { revision } = await api(page, 'GET', '/api/admin/mail');

@@ -114,6 +114,8 @@ async function settingsAccount(page) {
     await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
     await page.locator('.settings-nav-btn:has(svg.lucide-lock)').click();
   }
+  // My Account is in sections; import assistance is one of them.
+  await page.locator('[data-account-part=import]').click();
   await page.locator('[data-ai-settings-scope=personal]').waitFor();
   assert.equal(await page.locator('[data-sharing-name]').count(),0);
 }

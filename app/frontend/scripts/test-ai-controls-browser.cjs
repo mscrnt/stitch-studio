@@ -61,10 +61,14 @@ with database(write=True) as conn:
 print(json.dumps(ids))`;
   return JSON.parse(execFileSync('docker',['exec','-i',container,'python','-B','-c',script],{input:JSON.stringify([actor,connection,extraction]),encoding:'utf8'}));
 }
-async function settings(page,wait=true,scope='personal'){
+/** My Account is in sections: personal import assistance and its usage are two of them. */
+async function settings(page,wait=true,scope='personal',part='import'){
   const section=scope==='server'?'import-ai':'account';
   if(page.viewportSize().width<700){await page.locator('.mobile-nav-item-main').last().click();await page.locator('.app-menu-item:has(svg.lucide-settings)').click();if(await page.locator('.settings-page--section-open').count())await page.locator('.settings-back').click();await page.locator(`.settings-mobile-row[data-settings-section="${section}"]`).click();}
   else{await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();await page.locator(`.settings-nav-btn[data-settings-section="${section}"]`).click();}
+  if(scope!=='server'){const panel=page.locator(`[data-account-panel="${part}"]`);if(!await panel.count())await page.locator(`[data-account-part="${part}"]`).click();await panel.waitFor();
+    if(part==='usage'){assert.equal(await page.locator('[data-import-ai-settings]').count(),0,'usage is a section of its own');await page.locator('[data-ai-usage]').waitFor();return;}
+    assert.equal(await page.locator('[data-ai-usage]').count(),0,'usage no longer trails import assistance');}
   await page.locator(wait?'[data-import-ai-settings] section':'[data-import-ai-settings]').first().waitFor();
 }
 async function fillConnection(page,name,key,{server=false,local=false}={}){
@@ -248,7 +252,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
   });
   await step('usage separates unknown costs and a checked amount survives a lost reply',async()=>{
     const actor=(await api(page,'GET','/api/auth/me')).id;[facts.knownAttempt,facts.unknownAttempt]=seedUsage(actor,facts.personal,facts.extraction);
-    await page.reload();await settings(page);const row=page.locator(`[data-ai-attempt="${facts.unknownAttempt}"]`);await row.waitFor();assert((await row.innerText()).includes('Cost unknown'));
+    await page.reload();await settings(page,true,'personal','usage');const row=page.locator(`[data-ai-attempt="${facts.unknownAttempt}"]`);await row.waitFor();assert((await row.innerText()).includes('Cost unknown'));
     await row.getByRole('button',{name:'Record checked cost',exact:true}).click();const form=box(page);await form.locator('[name=amount]').fill('0.001000');await form.locator('[name=cost-confirm]').check();
     proxy.lose(e=>e.method==='POST'&&e.url===`/api/import-ai/usage/${facts.unknownAttempt}/reconcile`,1);await submit(page,form);
     await poll(async()=>((await api(page,'GET','/api/import-ai/usage')).attempts.find(x=>x.id===facts.unknownAttempt)?.recorded_cost)==='0.001000');
@@ -336,7 +340,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const result=await poll(async()=>{const value=await api(admin,'GET',`/api/import-ai/attempts/${receipt.id}`);return value.result?.draft.status==='open'&&value;});
     assert.equal(result.attempt.state,'succeeded');assert.deepEqual(result.result.entries,[]);
     const before=await api(admin,'GET',`/api/native-drafts/${result.result.draft.id}/document`);
-    await settings(admin);await admin.locator(`[data-ai-attempt="${receipt.id}"]`).getByRole('button',{name:'View suggestions',exact:true}).click();
+    await settings(admin,true,'personal','usage');await admin.locator(`[data-ai-attempt="${receipt.id}"]`).getByRole('button',{name:'View suggestions',exact:true}).click();
     let form=box(admin);await form.locator('[data-ai-no-changes]').waitFor();assert.equal(await form.getByRole('button',{name:'Use chosen suggestions',exact:true}).count(),0);
     await admin.setViewportSize({width:320,height:844});assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
     await admin.screenshot({path:path.join(output,'no-changes-320.png')});await admin.setViewportSize({width:1280,height:900});

@@ -116,7 +116,11 @@ async function settingsProfile(page) {
     await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
     await page.locator('.settings-nav-btn:has(svg.lucide-lock)').click();
   }
+  // My Account is in sections: a wide screen opens on Profile, a smaller one shows the list first.
+  await page.locator('[data-account-part=profile]').waitFor();
+  if (!await page.locator('[data-account-panel=profile]').count()) await page.locator('[data-account-part=profile]').click();
   await page.locator('[data-social-profile]').waitFor();
+  assert.equal(await page.locator('[data-account-panel] #current-password, [data-account-panel] [data-import-ai-settings]').count(), 0, 'only Profile is on the page');
 }
 /** An invented picture, drawn in the page. */
 async function picture(page, colour) {

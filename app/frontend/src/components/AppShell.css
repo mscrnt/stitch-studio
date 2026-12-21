@@ -290,6 +290,16 @@
   }
 }
 
+/* Open, the logo and the toggle beside it share one centre line; the space below them stays the same. */
+.desktop-sidebar:not(.desktop-sidebar--collapsed) .desktop-sidebar-top {
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.desktop-sidebar:not(.desktop-sidebar--collapsed) .desktop-brand-button {
+  padding-bottom: 4px;
+}
+
 .desktop-add-btn {
   display: flex;
   align-items: center;
