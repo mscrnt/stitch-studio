@@ -123,8 +123,12 @@ async function curatorTab(page, me, name) {
 /** Fills the submit dialog that is open, and looks at the preview. */
 async function offer(page, summary) {
   const box = dialog(page);
+  await box.locator('[data-publish-credit]').waitFor();
   const basis=box.locator('[data-publish-basis] input[value=own_work]');
-  if(await basis.count())await basis.check();
+  if(await basis.count()){
+    await box.locator('[data-form-why]').waitFor();
+    await basis.check();
+  }
   await box.locator('[data-publish-credit]').fill('Ana Invented Designs');
   await box.locator('[data-publish-summary]').fill(summary);
   await box.locator('[data-publish-terms-name]').fill('Invented terms');

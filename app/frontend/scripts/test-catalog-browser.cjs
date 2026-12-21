@@ -440,6 +440,10 @@ async function before(browser) {
     await measured(admin, 'import mapping desktop');
     await box.locator('[data-preview]').click();
     await box.locator('[data-preview-rows]').waitFor();
+    await admin.waitForFunction(()=>{
+      const result=document.querySelector('.project-dialog [data-counts]');
+      return result&&document.activeElement===result&&result.getBoundingClientRect().top<300;
+    });
     const relations = async () => Object.fromEntries(await box.locator('[data-row]').evaluateAll(all => all.map(row => [row.dataset.row, row.dataset.relation])));
     assert.deepEqual(await relations(), { 1: 'differs', 2: 'new', 3: 'new', 4: 'duplicate', 5: 'duplicate', 6: 'invalid', 7: 'invalid', 8: 'invalid' });
     assert(await box.locator('[data-confirm-import]').isDisabled(), 'not with problems in it');
@@ -502,6 +506,7 @@ async function before(browser) {
     await admin.locator('[data-catalog-imports] [data-upload]').setInputFiles({ name: 'invented-long.csv', mimeType: 'text/csv', buffer: csv(rows) });
     const box = dialog(admin);
     await reached;
+    await box.locator('[data-map=brand]').selectOption(''); // this case adds that recognised column only after its first preview
     for (const [field, column] of [['barcode', '0'], ['name', '1'], ['package_weight_g', '3']]) await box.locator(`[data-map=${field}]`).selectOption(column);
     await box.locator('[data-unit=package_weight_g]').selectOption('g');   // the wrong unit first
     const previewed = () => admin.waitForResponse(answer => answer.url().endsWith('/preview') && answer.request().method() === 'POST');

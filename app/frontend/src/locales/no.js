@@ -4221,6 +4221,7 @@ const no = {
     patternKeepProjects: "Prosjekter som bruker oppskriften: {n}. De kan beholde den lagrede versjonen.",
     patternDeleteAlsoProjects: "Slett prosjektene også",
     catalogUnitFromCell: "Les enheten som står i hver celle",
+    publishNeeded: "For å se forhåndsvisningen, fyll ut: {fields}.",
 };
 
 export default no;

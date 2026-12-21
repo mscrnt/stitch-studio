@@ -4222,6 +4222,7 @@ const en = {
     patternKeepProjects: "Projects using this pattern: {n}. They can keep their saved version.",
     patternDeleteAlsoProjects: "Delete the projects too",
     catalogUnitFromCell: "Read the unit written in each cell",
+    publishNeeded: "For a preview, fill in: {fields}.",
 };
 
 export default en;

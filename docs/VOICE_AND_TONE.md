@@ -9,6 +9,11 @@ as “you”. Prefer “your pattern”, “your make” and “your stash” to
 workflow terminology. Keep knitting and crochet equally welcome. Let short
 labels stay short; a button does not need a greeting.
 
+Give unfamiliar actions visible names. The
+[NN/g icon guidance](https://www.nngroup.com/articles/icon-usability/) explains
+why people cannot reliably infer an action from its symbol. A label, a useful
+next step and a visible result should carry the task without requiring a guide.
+
 Use full stops, commas or parentheses instead of em dashes. State what happens
 directly. Avoid contrast slogans and sentences that introduce an unwanted
 alternative before explaining the useful choice. Read longer messages aloud;

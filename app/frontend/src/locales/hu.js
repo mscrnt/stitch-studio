@@ -4232,6 +4232,7 @@ const hu = {
     patternKeepProjects: "A mintát használó projektek: {n}. Megtarthatják a mentett változatukat.",
     patternDeleteAlsoProjects: "A projekteket is törlöm",
     catalogUnitFromCell: "A cellákba írt mértékegység használata",
+    publishNeeded: "Az előnézethez töltsd ki: {fields}.",
 };
 
 export default hu;

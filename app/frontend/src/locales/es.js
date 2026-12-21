@@ -4187,6 +4187,7 @@ const es = {
     patternKeepProjects: "Proyectos que usan este patrón: {n}. Pueden conservar su versión guardada.",
     patternDeleteAlsoProjects: "Eliminar también los proyectos",
     catalogUnitFromCell: "Leer la unidad escrita en cada celda",
+    publishNeeded: "Para ver la vista previa, completa: {fields}.",
 };
 
 export default es;

@@ -4187,6 +4187,7 @@ const fr = {
     patternKeepProjects: "Projets utilisant ce modèle : {n}. Ils peuvent garder leur version enregistrée.",
     patternDeleteAlsoProjects: "Supprimer aussi les projets",
     catalogUnitFromCell: "Lire l’unité indiquée dans chaque cellule",
+    publishNeeded: "Pour voir l’aperçu, remplissez : {fields}.",
 };
 
 export default fr;

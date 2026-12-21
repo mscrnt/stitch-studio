@@ -364,7 +364,8 @@ async function before(browser) {
     const review = dialog(cowl);
     await review.locator('.native-outline').waitFor();
     const missing = review.locator('.native-problems li[data-code=size_value_missing] button');
-    assert.equal(await missing.innerText(), 'Gives no number for this size. (M)');
+    await missing.getByText('Gives no number for this size. (M)',{exact:true}).waitFor();
+    assert.match(await missing.locator('[data-native-passage-excerpt]').innerText(), /Cast on 80/);
     await missing.click();
     await review.locator('.native-source mark', { hasText: 'Cast on 80 (-, 120) sts' }).waitFor();
     assert.equal(await review.locator('.native-size select option:checked').innerText(), 'M', 'the problem chose its size');

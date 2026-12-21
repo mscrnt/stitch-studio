@@ -4187,6 +4187,7 @@ const de = {
     patternKeepProjects: "Projekte mit dieser Anleitung: {n}. Ihre gespeicherte Version kann erhalten bleiben.",
     patternDeleteAlsoProjects: "Die Projekte ebenfalls löschen",
     catalogUnitFromCell: "Einheit aus jeder Zelle lesen",
+    publishNeeded: "Für die Vorschau fehlen noch: {fields}.",
 };
 
 export default de;

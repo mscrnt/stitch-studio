@@ -268,6 +268,7 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
   const { online } = useStatus();
   const [found, setFound] = useState<Import>(first);
   const previewResults = useRef<HTMLParagraphElement>(null);
+  const [focusPreview, setFocusPreview] = useState<string | null>(null);
   const [mapping, setMapping] = useState<Record<string, number>>(first.mapping?.mapping ?? catalogColumnSetup(first.columns ?? []).mapping);
   const [units, setUnits] = useState<Record<string, string>>(first.mapping?.units ?? catalogColumnSetup(first.columns ?? []).units);
   const [kind, setKind] = useState(first.mapping?.kind || 'yarn');
@@ -318,6 +319,12 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
   const rows = withImport ? found.rows_shown ?? [] : paged?.key === pageKey ? paged.rows : null;
   const total = at.relation ? found.counts[at.relation] ?? 0 : found.rows;
   const go = (change: Partial<typeof at>) => setView({ ...at, inspect: null, ...change });
+  useEffect(() => {
+    if (!focusPreview || focusPreview !== found.preview_sha256 || !reviewed || !previewResults.current) return;
+    previewResults.current.focus({ preventScroll: true });
+    previewResults.current.scrollIntoView({ block: 'start' });
+    setFocusPreview(null);
+  }, [focusPreview, found.preview_sha256, reviewed]);
 
   const run = async (what: 'preview' | 'confirm' | 'discard') => {
     const key = what === 'preview' ? `preview:${found.version}:${setupText(visible)}`
@@ -332,10 +339,7 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
       ops.done(key);
       if (ticket === latest.current) {
         show(next, what === 'preview');
-        if (what === 'preview') requestAnimationFrame(() => {
-          previewResults.current?.focus({ preventScroll: true });
-          previewResults.current?.scrollIntoView({ block: 'start' });
-        });
+        if (what === 'preview') setFocusPreview(next.preview_sha256);
       }
       onChanged();
     } catch (problem) {

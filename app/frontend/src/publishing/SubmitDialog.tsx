@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, TriangleAlert } from 'lucide-react';
 import { newId } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
+import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { Field, FormDialog } from '../stash/parts.tsx';
 import { CRAFTS, LANGUAGES } from '../community/api.ts';
@@ -93,10 +94,13 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
     setBusy(false);
   };
   const ready = Boolean(allowed && credit.trim() && summary.trim() && termsName.trim() && terms.trim() && (!unknown || basis === 'own_work' || statement.trim()));
+  const missing = [unknown && !basis && t('publishBasis'), !credit.trim() && t('publishCredit'), !summary.trim() && t('publishSummary'),
+    !termsName.trim() && t('publishTermsName'), !terms.trim() && t('publishTerms'), unknown && basis === 'permitted' && !statement.trim() && t('publishStatement')].filter(Boolean).join(', ');
   const action = sent ? t('close') : looked ? t(again ? 'publishSendAgain' : 'publishSend') : t('publishPreview');
   return (
     <FormDialog title={`${t(again ? 'publishAgainTitle' : 'publishTitle')}: ${title}`} action={action} t={t} wide busy={busy} unsure={unsure} done={sent}
       dirty={Boolean(credit.trim() || summary.trim()) && !sent} error={error} disabled={!sent && (looked ? !confirmed : !ready)}
+      why={found && allowed && !looked && !sent && !ready ? fill(t('publishNeeded'), { fields: missing }) : undefined}
       onSubmit={() => { if (sent) onClose(); else if (looked) void send(); else void look(); }} onClose={onClose}>
       {sent ? <p className="project-note" role="status" data-submitted><Check size={18} aria-hidden="true" /> {t('publishDone')}</p> : !found ? (error
         ? <button type="button" className="project-button" onClick={() => { setError(''); setLoadVersion(value => value + 1); }}>{t('saveRetryNow')}</button>
