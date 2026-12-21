@@ -379,11 +379,6 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
         {isOpen && <button type="button" className="project-button" disabled={!approvable} aria-describedby="native-why-approve"
           onClick={() => setPreviewing(true)}>{t('nativeReviewApproval')}</button>}
       </>}>
-      {extractionOcrLanguage(doc.source.extractor_version) && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
-      <p className="project-hint" id="native-why-approve" role="status">
-        {fill(t('nativeCounts'), { version: answer.version, blocking: blocking.length, advisory: advisory.length })}
-        {why && ` · ${why}`}
-      </p>
       {conflict && (
         <div className="project-note native-conflict" role="alert">
           <p>{fill(t('nativeConflict'), { version: conflict.version })}</p>
@@ -394,10 +389,6 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
         </div>
       )}
       {note && <p className="project-note" role="status">{note}</p>}
-      {isOpen&&draft.kind==='pdf'&&review.profile==='community-en/12'&&doc.settings.language==='en'&&<div>
-        <button type="button" className="project-button" data-native-source-tools disabled={dirty||busy} onClick={()=>setSourceTools(true)}>{t('sourceReadingsTitle')}</button>
-        {dirty&&<p className="project-hint">{t('sourceReadingsSaveFirst')}</p>}
-      </div>}
       {sizes.length > 1 && (
         <label className="project-field native-size">
           <span>{t('nativeSize')}</span>
@@ -436,6 +427,15 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       </div>
       {blocking.length>0&&nextCheck&&<button type="button" className="project-button" data-native-review-next
         onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
+      {extractionOcrLanguage(doc.source.extractor_version) && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
+      <p className="project-hint" id="native-why-approve" role="status">
+        {fill(t('nativeCounts'), { version: answer.version, blocking: blocking.length, advisory: advisory.length })}
+        {why && ` · ${why}`}
+      </p>
+      {isOpen&&draft.kind==='pdf'&&review.profile==='community-en/12'&&doc.settings.language==='en'&&<div>
+        <button type="button" className="project-button" data-native-source-tools disabled={dirty||busy} onClick={()=>setSourceTools(true)}>{t('sourceReadingsTitle')}</button>
+        {dirty&&<p className="project-hint">{t('sourceReadingsSaveFirst')}</p>}
+      </div>}
       <section aria-labelledby="native-problems">
         <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
         {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<details className="iw-details" data-native-keep-original>
