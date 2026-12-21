@@ -429,7 +429,9 @@ async function after(browser) {
   await shot(desktop, 'desktop-8-home-after-recreation');
   await menu(desktop, 'Settings').click();
   const settings = await desktop.locator('.settings-page').innerText();
-  assert(!/\bAI\b|GitHub/.test(settings), 'AI and upstream release settings stay hidden');
+  assert(!/GitHub/.test(settings), 'upstream release settings stay hidden');
+  await desktop.locator('[data-settings-section=server]:visible').waitFor();
+  await desktop.locator('[data-settings-section=import-ai]:visible').waitFor();
 
   // Sign out through the UI, then back in with the same account.
   await desktop.locator('.settings-page button:visible', { hasText: 'Account' }).first().click();
