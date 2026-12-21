@@ -4314,6 +4314,12 @@ const no = {
     guideReloadHint: "De siste endringene vil erstatte ulagrede endringer i dette vinduet. Lagrede endringer er fortsatt der.",
     guideReload: "Last inn siste endringer",
 
+    patternReadOriginal: "Les originalen",
+    patternEditableCopy: "Redigerbar kopi",
+    patternSteps: "Steg",
+    patternOrganiseSteps: "Ordne i steg",
+    patternCopyHint: "Din egen tekst, med originalen og bildene lett tilgjengelig.",
+
 };
 
 export default no;

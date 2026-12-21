@@ -20,6 +20,7 @@ async function pattern(page,recipe){
   await page.evaluate(([key,value])=>localStorage.setItem(key,value),[`knitting_app_resume_v1_${me}`,JSON.stringify({activeView:'recipes',recipeId:recipe,initialViewMode:'original',unsent:true,updatedAt:Date.now()})]);
   await page.reload();await page.locator('.viewer').waitFor();
   const run=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;
+  if(run&&run.state!=='approved')await page.locator('[data-native-convert]:visible').click();
   if(run?.state==='review')await page.locator('[data-guided-import]').waitFor();
 }
 async function moreTools(page){

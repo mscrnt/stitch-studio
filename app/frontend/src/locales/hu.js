@@ -4325,6 +4325,12 @@ const hu = {
     guideReloadHint: "A legújabb változtatások betöltése lecseréli az ablakban még nem mentett módosításokat. A mentett változtatások megmaradnak.",
     guideReload: "Legújabb változtatások betöltése",
 
+    patternReadOriginal: "Eredeti olvasása",
+    patternEditableCopy: "Szerkeszthető másolat",
+    patternSteps: "Lépések",
+    patternOrganiseSteps: "Lépésekbe rendezés",
+    patternCopyHint: "A saját szöveged, az eredetivel és a képeivel kéznél.",
+
 };
 
 export default hu;

@@ -4315,6 +4315,12 @@ const en = {
     guideReloadHint: "Loading the latest changes will replace any unsaved edits in this window. Your saved changes are still there.",
     guideReload: "Load latest changes",
 
+    patternReadOriginal: "Read the original",
+    patternEditableCopy: "Editable copy",
+    patternSteps: "Steps",
+    patternOrganiseSteps: "Organise into steps",
+    patternCopyHint: "Your own text, with the original and its pictures close by.",
+
 };
 
 export default en;

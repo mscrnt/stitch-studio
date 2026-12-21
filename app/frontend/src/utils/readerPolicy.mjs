@@ -9,6 +9,11 @@ export function safeReaderUrl(value, image = false, origin = 'http://localhost')
   } catch { return ''; }
 }
 
+/** Uploaded pages can be read immediately; making native steps is optional. */
+export function originalFirst(recipe) {
+  return ['pdf','images','text'].includes(recipe?.file_type) && recipe?.native_import?.state !== 'approved';
+}
+
 export function readerHeadings(content) {
   let fenced = false;
   return String(content || '').split(/\r?\n/).flatMap((line, index) => {

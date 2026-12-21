@@ -4280,6 +4280,12 @@ const fr = {
     guideReloadHint: "Charger les dernières modifications remplacera les saisies non enregistrées dans cette fenêtre. Tes modifications enregistrées sont conservées.",
     guideReload: "Charger les dernières modifications",
 
+    patternReadOriginal: "Lire l’original",
+    patternEditableCopy: "Copie modifiable",
+    patternSteps: "Étapes",
+    patternOrganiseSteps: "Organiser en étapes",
+    patternCopyHint: "Ton propre texte, avec l’original et ses images à portée de main.",
+
 };
 
 export default fr;

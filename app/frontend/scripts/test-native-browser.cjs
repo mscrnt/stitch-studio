@@ -121,6 +121,8 @@ async function pattern(page, me, recipe) {
     [`knitting_app_resume_v1_${me}`, JSON.stringify({ activeView: 'recipes', recipeId: recipe, initialViewMode: 'original', unsent: true, updatedAt: Date.now() })]);
   await page.reload();
   await page.locator('.viewer').waitFor();
+  const run=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;
+  if(run&&run.state!=='approved')await page.locator('[data-native-convert]:visible').click();
 }
 const dialog = page => page.locator('.project-dialog[role=dialog]:not([inert])').last();
 const submit = page => dialog(page).locator('footer button[type=submit]');
@@ -560,7 +562,7 @@ async function longReview(browser){
     await page.locator('[data-guided-import]').waitFor();
     await dialog(page).getByRole('button',{name:'Close',exact:true}).last().click();
     await page.locator('[data-native-source]').click();
-    await page.locator('[data-native-primary]').click();
+    await page.locator('[data-native-convert]').click();
     await page.locator('[data-review-import]').waitFor();
     assert.equal(await page.locator('[data-guided-import]').count(),0,'returning to the pattern must keep a closed editor closed');
     await page.locator('[data-review-import]').click();
@@ -765,6 +767,42 @@ async function sourceRoles(browser) {
   });
 }
 
+async function originalCopy(browser,pdf){
+  await step('a PDF opens immediately, zooms, and keeps an editable copy beside its pictured original',async()=>{
+    const page=await open(browser,ana);
+    const recipe=(await api(page,'POST','/api/recipes',undefined,{multipart:{title:'Read and edit',files:{name:'pictured.pdf',mimeType:'application/pdf',buffer:pdf}}})).id;
+    await pattern(page,facts.users.ana,recipe);
+    assert.equal(await page.locator('[role=dialog]:visible').count(),0,'reading never requires native review');
+    const block=page.locator('.pdf-page-block').first();await block.waitFor();
+    const before=(await block.boundingBox()).width;
+    await page.locator('[data-pdf-zoom]').getByRole('button',{name:'Zoom in',exact:true}).click();
+    await poll(async()=>(await block.boundingBox()).width>before*1.2,'PDF zoom');
+    const scroll=page.locator('.pdf-pages-wrap');await scroll.evaluate(el=>el.scrollLeft=60);assert(await scroll.evaluate(el=>el.scrollLeft>0));
+    await page.locator('[data-editable-copy]').click();
+    const panel=page.locator('.text-version-panel');await panel.locator('.recipe-reader').waitFor();
+    await panel.locator('.text-version-actions').getByRole('button',{name:'Edit',exact:true}).click();
+    const input=panel.locator('textarea');const edited=(await input.inputValue())+'\nMy own finishing note.\n';await input.fill(edited);
+    for(const size of [{width:1024,height:768},SIZES.phone,SIZES.narrow]){
+      await page.setViewportSize(size);await panel.locator('[data-copy-original]').click();
+      const source=page.locator('[data-copy-original-preview]');await source.locator('img').waitFor();
+      await source.getByRole('button',{name:'Zoom in',exact:true}).click();
+      await source.locator('.copy-original-scroll').evaluate(el=>el.scrollLeft=60);
+      assert(await source.locator('.copy-original-scroll').evaluate(el=>el.scrollLeft>0));
+      assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+      await shot(page,'editable-original-'+size.width);
+      await source.getByRole('button',{name:'Back to my pattern',exact:true}).click();
+      await source.waitFor({state:'detached'});assert.equal(await input.inputValue(),edited,'the original panel preserves unsaved edits');
+      assert.equal(await page.locator('[role=alertdialog]:visible').count(),0,'source controls never ask to discard editing');
+    }
+    await panel.locator('.text-version-actions').getByRole('button',{name:'Save Changes',exact:true}).click();
+    await input.waitFor({state:'detached'});
+    assert.equal((await api(page,'GET',`/api/recipes/${recipe}/text-version`)).content_markdown,edited);
+    await page.setViewportSize(SIZES.desktop);await page.locator('[data-native-convert]:visible').click();
+    await poll(async()=>!!(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run?.draft_id,'optional native suggestions');
+    await page.context().close();
+  });
+}
+
 async function referenceFigures(browser) {
   await step('a cropped source schematic stays in native reading and does not move work or counters',async()=>{
     const page=await open(browser,ana);
@@ -774,6 +812,7 @@ async function referenceFigures(browser) {
       "p=io.BytesIO();im.save(p,'PNG');out=io.BytesIO();c=canvas.Canvas(out,pagesize=(300,300),invariant=1)",
       "c.drawString(20,278,'Cast on 4 sts.');c.drawString(20,260,'Row 1: k4 (4 sts).');c.drawImage(ImageReader(io.BytesIO(p.getvalue())),60,60,width=120,height=80);c.save();sys.stdout.buffer.write(out.getvalue())",
     ].join('\n')]);
+    await originalCopy(browser,pdf);
     const recipe=(await api(page,'POST','/api/recipes',undefined,{multipart:{title:'Diagram swatch',files:{name:'assembly.pdf',mimeType:'application/pdf',buffer:pdf}}})).id;
     const revision=(await api(page,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
     const extraction=await api(page,'POST',`/api/recipes/${recipe}/extractions`,{operation_id:id(),revision_id:revision.id,asset_id:revision.files.find(f=>f.kind==='pdf').asset_id});

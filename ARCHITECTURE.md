@@ -2200,3 +2200,12 @@ above the editor; controls never float over working text. A focused original
 panel has zoom/pan and an explicit return action. iPad landscape uses two panes
 under a horizontal stage bar. These are responsive presentation changes with
 no offline-store, source, job, consent or approval contract change.
+
+For the first release, source reading is the default for unapproved imports:
+PDFs/images open their original and website/pasted instructions open readable
+text. The existing saved-text editor provides a separate editable copy, with
+original pictures alongside or in a phone panel. Native organisation is optional.
+When the owner explicitly requests steps from a changed saved copy, conversion
+selects its revision text asset (origin edited) rather than the PDF text layer.
+Earlier drafts, originals and project pins stay retained under existing rules.
+No schema, provider, grammar or approval boundary changes for this simplification.

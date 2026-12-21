@@ -87,6 +87,22 @@ class Conversion(Household):
         project = self.ok(self.ana.post('/api/projects', json={'creation_key': new_id(), 'recipe_id': ready_recipe, 'revision_id': approved['revision']['id']}))
         self.assertEqual(project['revision']['native']['sha256'], doc['document_sha256'])
 
+    def test_optional_steps_read_the_edited_copy_and_keep_pdf_pictures_and_existing_project_pins(self):
+        recipe=self.pattern(('original.pdf',tiny_pdf('Cast on 4 sts. Row 1: k4 (4 sts).'),'application/pdf'),client=self.ana)
+        project=self.ok(self.ana.post('/api/projects',json={'recipe_id':recipe,'creation_key':new_id()}))
+        self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/start',json={'operation_id':new_id()}));old=self.wait(recipe)
+        before=self.rows('SELECT sha256 FROM pattern_revision_assets WHERE revision_id=? AND role=\'pdf\'',project['revision_id'])
+        current=self.ok(self.ana.get(f'/api/recipes/{recipe}/text-version'))
+        saved=self.ok(self.ana.put(f'/api/recipes/{recipe}/text-version',json={'content_markdown':F.ROUNDS,'format_version':'gfm-v1','base_updated_at':current.get('updated_at') or ''}))
+        self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/cancel',json={'operation_id':new_id(),'run':old['id']}))
+        self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/start',json={'operation_id':new_id()}));run=self.wait(recipe)
+        self.assertEqual(run['state'],'review',run)
+        manifest=self.ok(self.ana.get(f"/api/extractions/{run['extraction_id']}/manifest"))
+        self.assertEqual(manifest['source']['role'],'text')
+        self.assertEqual(manifest['source']['sha256'],hashlib.sha256(saved['content_markdown'].encode()).hexdigest())
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{project['id']}"))['revision_id'],project['revision_id'])
+        self.assertEqual(self.rows('SELECT sha256 FROM pattern_revision_assets WHERE revision_id=? AND role=\'pdf\'',project['revision_id']),before)
+
     def test_ocr_opt_out_keeps_image_originals_without_starting_a_reader(self):
         from PIL import Image
         preferences=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']

@@ -2,7 +2,12 @@
 
 ## 0.1.0 candidate preparation
 
-- Pattern import now has four stages: details and picture, supplies and sizes,
+- Imported PDFs and pictures open for reading immediately, with zoom and an
+  editable text copy. The original stays close while editing, including its
+  pictures. Website and pasted instructions also open without a native review.
+  Organising the copy into native steps is optional, with AI help available
+  according to account preferences.
+- The optional native editor has four stages: details and picture, supplies and sizes,
   editable instructions, and a preview. Desktop keeps the original alongside
   the current stage; tablet and phone offer an original panel. Saved choices
   resume when reopened, and chosen details apply at final use without moving

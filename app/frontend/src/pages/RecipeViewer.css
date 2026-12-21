@@ -1252,6 +1252,27 @@ a.viewer-action-btn { text-decoration: none; }
   gap: 4px;
 }
 
+.pdf-reading-zoom {display:flex;flex:none;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--card-bg);}
+.pdf-reading-zoom button {display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--card-bg);color:var(--text-primary);}
+.pdf-pages-wrap {overflow-x:auto;}
+.pdf-page-block {flex-shrink:0;}
+.viewer-native-tabs .viewer-mode-tab {white-space:normal;min-width:0;text-align:center;}
+.copy-editor-content {min-width:0;}
+.text-version-panel.copy-with-original {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:0;overflow:hidden;padding:0;}
+.copy-with-original .copy-editor-content {min-height:0;overflow:auto;padding:18px;}
+.copy-original-preview {display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--bg-secondary);border-left:1px solid var(--border);}
+.copy-original-controls,.copy-original-zoom {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);}
+.copy-original-controls>button {flex:1 0 100%;}
+.copy-original-controls select {min-height:44px;max-width:100%;}
+.copy-original-preview button {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;}
+.copy-original-scroll {flex:1;min-height:0;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch;}
+.copy-original-scroll img {display:block;height:auto;}
+.copy-original-dialog {height:96dvh;max-height:96dvh;}
+.copy-original-dialog .project-dialog-body {flex:1;min-height:0;padding:0;overflow:hidden;}
+.copy-original-dialog .copy-original-preview {height:100%;border-left:0;}
+.copy-original-dialog>footer {display:none;}
+@media(max-width:899px){.copy-original-dialog{width:100vw!important;height:100dvh;max-height:100dvh;border-radius:0;}.viewer-native-tabs .viewer-mode-tab{white-space:normal;overflow-wrap:anywhere;}}
+
 .pdf-page-number {
   font-size: 12px;
   color: rgba(255,255,255,0.4);

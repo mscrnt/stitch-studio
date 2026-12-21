@@ -80,11 +80,12 @@ def enqueue(conn, user, recipe_id, revision_id, chosen=None):
         return active
     # An expired waiting review must not block the partial unique index.
     stored.expire(conn)
-    row = conn.execute('SELECT id FROM pattern_revisions WHERE id=? AND recipe_id=?', (revision_id, recipe_id)).fetchone()
+    row = conn.execute('SELECT id,facts_json FROM pattern_revisions WHERE id=? AND recipe_id=?', (revision_id, recipe_id)).fetchone()
     if row is None:
         fail(404, 'pattern_not_found', 'This pattern is no longer available')
     assets = [dict(item) for item in revisions.assets_of(conn, revision_id) if (item['role'], item['media_type']) in extraction.READABLE]
-    assets.sort(key=lambda item: (0 if item['role'] == 'pdf' else 1 if item['role'] == 'text' else 2, item['position']))
+    manual=json.loads(row['facts_json']).get('text',{}).get('origin')=='edited'
+    assets.sort(key=lambda item: (0 if item['role']==('text' if manual else 'pdf') else 1 if item['role'] in ('pdf','text') else 2,item['position']))
     asset = assets[0] if assets else None
     busy = conn.execute("SELECT COUNT(*) FROM native_import_runs WHERE state IN ('queued','extracting','reading')").fetchone()[0] >= 16
     pictures = any(item['role'] == 'image' for item in revisions.assets_of(conn, revision_id))

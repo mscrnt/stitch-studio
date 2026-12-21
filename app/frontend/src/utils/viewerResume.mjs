@@ -77,10 +77,10 @@ function resolveResumeView(saved, requested) {
   return normalizeViewMode(saved?.viewMode || requested);
 }
 
-export function recipeViewAvailability(requested, aiEnabled, hasSavedText, textOnly = false) {
+export function recipeViewAvailability(requested, aiEnabled, hasSavedText, textOnly = false, allowEditableCopy = false) {
   if (textOnly) return { showTabs: false, showText: true, showReview: false, viewMode: 'text' };   // there are no pages to show or scan
   const showReview = aiEnabled === true;
-  const showText = showReview || hasSavedText === true;
+  const showText = showReview || hasSavedText === true || allowEditableCopy === true;
   return {
     showTabs: showText,
     showText,

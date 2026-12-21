@@ -4280,6 +4280,12 @@ const de = {
     guideReloadHint: "Die neuesten Änderungen ersetzen ungespeicherte Eingaben in diesem Fenster. Gespeicherte Änderungen bleiben erhalten.",
     guideReload: "Neueste Änderungen laden",
 
+    patternReadOriginal: "Original lesen",
+    patternEditableCopy: "Bearbeitbare Kopie",
+    patternSteps: "Schritte",
+    patternOrganiseSteps: "In Schritte ordnen",
+    patternCopyHint: "Dein eigener Text, mit dem Original und seinen Bildern in der Nähe.",
+
 };
 
 export default de;

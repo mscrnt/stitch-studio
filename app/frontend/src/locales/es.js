@@ -4280,6 +4280,12 @@ const es = {
     guideReloadHint: "Cargar los últimos cambios reemplazará lo que no hayas guardado en esta ventana. Tus cambios guardados siguen ahí.",
     guideReload: "Cargar últimos cambios",
 
+    patternReadOriginal: "Leer el original",
+    patternEditableCopy: "Copia editable",
+    patternSteps: "Pasos",
+    patternOrganiseSteps: "Organizar en pasos",
+    patternCopyHint: "Tu propio texto, con el original y sus imágenes a mano.",
+
 };
 
 export default es;

@@ -64,19 +64,17 @@ and stash stay their own.
    converted. Upload the file if the website needs an account or payment.
 2. Check its name and details, then **Save and open**. A single import opens its
    pattern directly. A batch lets you continue through the remaining files.
-3. The guide starts with the pattern name, creator and an optional picture.
-   Choose a picture from the original if you like. The next stage keeps supplies
-   and sizing together; these fields may be left blank.
-4. Browse the working steps or edit one. The original stays beside the editor
-   on a computer. On a phone or tablet, **See the original** opens a panel;
-   returning should preserve your unfinished wording. You can go straight to
-   the preview without opening every step.
-5. Go back and check that your details are still there. Close and reopen the
-   guide to check saved progress. Advanced tools keep the detailed choices,
-   splitting and joining available when wanted.
-6. In the preview, choose **Add to my patterns**. Start a project from that
-   version. The native reader should show your wording, with the original
-   available for comparison.
+3. PDFs and pictures open immediately in **Read the original**. Zoom in and pan
+   to follow a line. The original pictures stay available.
+4. Choose **Editable copy** to read or change the extracted text. Save a change
+   without completing a native conversion. On a computer, **See the original**
+   opens beside your copy; on a phone or iPad portrait it opens a separate panel.
+   Return to your copy and check that unsaved words are still there.
+5. If you want native steps, choose **Organise into steps**. Available AI help
+   follows your account preferences. The optional guide groups details, supplies,
+   instructions and a preview. Advanced tools are available under More.
+6. Start a project from the version you want to use. Existing projects keep
+   their previous version. You can continue reading the original at any time.
 
 As-written steps keep their stitch arithmetic unchecked. Navigation should
 never change a counter. Earlier projects keep the exact pattern version they

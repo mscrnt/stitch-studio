@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection } from './readerPolicy.mjs';
+import { safeReaderUrl, readerHeadings, preserveInstructionNumbers, formatSelection, originalFirst } from './readerPolicy.mjs';
 
 test('reader blocks external images, executable links and raw credential targets', () => {
   assert.equal(safeReaderUrl('https://external.test/track.png', true), '');
@@ -34,4 +34,11 @@ test('formatting preserves size sequences, abbreviations and repeat markers', ()
   const text='k2tog, *k1, p1*; 84 (92) 100 cm; A_1';
   assert.equal(formatSelection(text,0,text.length,'heading'),'## '+text);
   assert.equal(formatSelection(text,0,5,'bold'),'**k2tog**, *k1, p1*; 84 (92) 100 cm; A_1');
+});
+
+test('originals and pasted instructions open without native review while approved steps retain their reader',()=>{
+  assert.equal(originalFirst({file_type:'pdf',native_import:{state:'review'}}),true);
+  assert.equal(originalFirst({file_type:'images',native_import:{state:'reading'}}),true);
+  assert.equal(originalFirst({file_type:'pdf',native_import:{state:'approved'}}),false);
+  assert.equal(originalFirst({file_type:'text',native_import:{state:'review'}}),true);
 });

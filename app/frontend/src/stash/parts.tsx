@@ -90,14 +90,14 @@ export function BasisSelect({ value, onChange, t }: { value: Basis; onChange: (b
  * A dialog with one form. While nobody knows whether a change arrived, its fields stay as they were sent, because
  * only the same change again is sure to count once. `dirty`: something was typed or chosen that closing would lose.
  */
-export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, why = '', wide = false, done = false, local = false, onSubmit, onClose, children, footer, className='', headerActions }: {
+export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, why = '', wide = false, done = false, local = false, onSubmit, onClose, children, footer, className='', headerActions,editorScope=false }: {
   /** Why the main button cannot be pressed yet, said beside it rather than left to a grey button. */
   why?: string;
   /** There is nothing to cancel any more, although there is still a button to press. */
   done?: boolean;
   /** It is stored in this browser first, so it needs no connection. */
   local?: boolean; title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
-  onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode; className?:string;headerActions?:ReactNode;
+  onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode; className?:string;headerActions?:ReactNode;editorScope?:boolean;
 }) {
   const id = useId();
   const { online } = useStatus();
@@ -111,7 +111,7 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
   return createPortal(
     <div className="modal-overlay" {...backdrop}>
       <form ref={dialog} className={`project-dialog ${wide ? 'stash-dialog--wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
-        tabIndex={-1} onSubmit={submit}>
+        tabIndex={-1} onSubmit={submit} data-recipe-editor-scope={editorScope?'':undefined}>
         <EndedNotice />
         <header>
           <h2 id={`${id}-title`}>{title}</h2>

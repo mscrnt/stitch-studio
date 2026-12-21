@@ -16,6 +16,7 @@ test('AI disabled preserves saved text and original navigation, but excludes rev
   });
   assert.equal(recipeViewAvailability('review', false, true).viewMode, 'original');
   assert.equal(recipeViewAvailability('original', false, true).viewMode, 'original');
+  assert.deepEqual(recipeViewAvailability('text',false,false,false,true),{showTabs:true,showText:true,showReview:false,viewMode:'text'},'a person can write an editable copy without enabling AI');
 });
 
 test('a text pattern has only its text, whatever was open or enabled before', () => {
