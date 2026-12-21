@@ -355,3 +355,8 @@
     bottom: 30px;
   }
 }
+.recipe-card-wrap {position:relative;min-width:0;height:100%;}
+.recipe-card-wrap>.recipe-card {height:100%;}
+.recipe-card-check {position:absolute;top:6px;left:6px;z-index:3;display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:color-mix(in srgb,var(--card-bg) 88%,transparent);cursor:pointer;}
+.recipe-card-check>input {width:22px;height:22px;accent-color:var(--accent);cursor:pointer;}
+.recipe-card-wrap .recipe-select-btn {display:none;}

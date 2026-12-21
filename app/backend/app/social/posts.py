@@ -118,7 +118,7 @@ def _picture(conn, author_id: str, source) -> dict:
 
 def create(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body: op_id, audience, people (for 'selected'), body, pictures, and broadened_from (one's own post this widens)."""
-    _fields(body, {"op_id", "audience", "people", "body", "pictures", "broadened_from"})
+    _fields(body, {"op_id", "audience", "people", "body", "pictures", "broadened_from", "patterns", "pattern_preview"})
     op_id = _identifier(body.get("op_id"), "op_id", _EVENT_ID)
     text = _text(body.get("body", ""), "body", 5000).strip()
     sources = body.get("pictures", [])
@@ -128,9 +128,10 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
         fail(400, "invalid_request", "audience must be chosen: " + ", ".join(AUDIENCES))
     if (body["audience"] == "selected") != ("people" in body):
         fail(400, "invalid_request", "people are chosen for the audience 'selected', and only for it")
-    if not text and not sources:
+    if not text and not sources and not body.get('patterns'):
         fail(400, "invalid_request", "A post needs words or a picture")
-    asked = _hash({key: body.get(key) for key in ("audience", "people", "body", "pictures", "broadened_from")} | {"people": sorted(body.get("people") or [])})
+    asked = _hash({key: body.get(key) for key in ("audience", "people", "body", "pictures", "broadened_from")} | {"people": sorted(body.get("people") or [])}
+                  | ({'patterns': body['patterns'], 'pattern_preview': body.get('pattern_preview')} if 'patterns' in body else {}))
     with assets.LIBRARY:   # the pictures that it takes over must not be cleaned up in the meantime
         with database(write=True) as conn:
             seen = policy.taking_part(conn, current_user)
@@ -141,6 +142,14 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
                 return full(conn, seen, done["id"])
             people = _people(conn, current_user["id"], body["people"]) if body["audience"] == "selected" else []
             pictures = [_picture(conn, current_user["id"], source) for source in sources]
+            from app.social import patterns
+            picked = []
+            if body.get('patterns'):
+                picked, token = patterns.prepare(conn, current_user, body['patterns'], body['audience'], people)
+                if token != body.get('pattern_preview'):
+                    fail(409, 'post_patterns_changed', 'The patterns changed. Preview this post again')
+                if len(picked)+len(pictures)>12 or sum(asset['size'] for item in picked for asset in item['files'])+sum(item['size'] for item in pictures)>45*1024*1024:
+                    fail(413, 'post_pattern_limit', 'Choose fewer patterns or pictures for this post')
             widened = body.get("broadened_from")
             if widened is not None and not conn.execute("SELECT 1 FROM social_posts WHERE id=? AND author_id=?", (widened, current_user["id"])).fetchone():
                 fail(404, "social_post_not_found", "This post cannot be found")
@@ -157,6 +166,7 @@ def create(body: dict = Body(...), current_user: dict = Depends(get_current_user
                 conn.execute("INSERT INTO social_media (id, post_id, position, sha256, size, thumb_sha256, thumb_size, width, height, alt) VALUES (?,?,?,?,?,?,?,?,?,?)",
                              (shown.new_id(), post_id, position, *(picture[key] for key in ("sha256", "size", "thumb_sha256", "thumb_size", "width", "height", "alt"))))
             conn.executemany("DELETE FROM social_uploads WHERE id=? AND owner_id=?", [(picture["upload"], current_user["id"]) for picture in pictures if picture["upload"]])
+            patterns.save(conn, post_id, picked)
             _log_user_action(conn, current_user, "social_post_published", metadata={"post": post_id})
             return full(conn, seen, post_id)
 

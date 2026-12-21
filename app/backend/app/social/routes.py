@@ -2,9 +2,13 @@
 no until the administrators let guests browse."""
 from fastapi import APIRouter
 
-from app.social import blocks, exports, follows, media, posts, profiles, public
+from app.social import blocks, exports, follows, media, posts, profiles, public, patterns
 
 router = APIRouter()
+
+router.add_api_route('/api/social/pattern-preview', patterns.preview, methods=['POST'])
+router.add_api_route('/api/social/posts/{post_id}/patterns/{attachment_id}/files/{asset_id}', patterns.file, methods=['GET'])
+router.add_api_route('/api/public/social/posts/{post_id}/patterns/{attachment_id}/files/{asset_id}', patterns.guest_file, methods=['GET'])
 
 router.add_api_route("/api/social/me", profiles.mine, methods=["GET"])
 router.add_api_route("/api/social/me", profiles.save, methods=["PUT"])

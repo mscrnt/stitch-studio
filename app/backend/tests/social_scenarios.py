@@ -32,6 +32,74 @@ def photo_with_secrets() -> bytes:
 class Social(Household):
     maxDiff = None
 
+    def test_post_patterns_bind_the_preview_and_follow_the_current_audience_before_files_or_304(self):
+        self.world()
+        self.guests(True,False)
+        from test_stitch_foundation import tiny_pdf
+        recipe=self.pattern(('gift.pdf',tiny_pdf('Cast on 4 sts.'),'application/pdf'),client=self.ana)
+        hidden=self.pattern(('private.pdf',tiny_pdf('Private unselected pattern.'),'application/pdf'),client=self.ana)
+        folder=self.ok(self.ana.post('/api/pattern-folders',json={'id':new_id(),'name':'Private surprise folder'}))
+        self.ok(self.ana.post('/api/pattern-folders/move',json={'folder_id':folder['id'],'recipe_ids':[recipe,hidden]}))
+        choices=[{'recipe_id':recipe,'basis':'own_work'}]
+        asked={'patterns':choices,'audience':'followers'}
+        preview=self.ok(self.ana.post('/api/social/pattern-preview',json=asked))
+        # A source change invalidates the preview and creates nothing.
+        text=self.ok(self.ana.get(f'/api/recipes/{recipe}/text-version'))
+        self.ok(self.ana.put(f'/api/recipes/{recipe}/text-version',json={'content_markdown':'Cast on 6 sts.','base_updated_at':text.get('updated_at') or ''}))
+        body={**asked,'op_id':new_id(),'body':'A little gift','pattern_preview':preview['preview']}
+        self.assertEqual(self.ana.post('/api/social/posts',json=body).status_code,409)
+        preview=self.ok(self.ana.post('/api/social/pattern-preview',json=asked));body['pattern_preview']=preview['preview']
+        post=self.ok(self.ana.post('/api/social/posts',json=body))
+        self.assertEqual(self.ok(self.ana.post('/api/social/posts',json=body))['id'],post['id'])
+        attachment=post['patterns'][0];file=next(item for item in attachment['files'] if item['media_type']=='application/pdf')
+        route=f"/api/social/posts/{post['id']}/patterns/{attachment['id']}/files/{file['id']}"
+        seen=self.ok(self.ben.get('/api/social/posts/'+post['id']))
+        projected=json.dumps(seen)
+        for secret in (recipe,hidden,folder['id'],folder['name']):self.assertNotIn(secret,projected)
+        self.assertEqual(self.ben.get(route).status_code,200)
+        tag=self.ben.get(route).headers['etag'];self.assertEqual(self.ben.get(route,headers={'If-None-Match':tag}).status_code,304)
+        for client in (self.admin,self.cara,self.eve):self.assertEqual(client.get(route,headers={'If-None-Match':tag}).status_code,404)
+        self.assertEqual(self.guest.get(route.replace('/api/','/api/public/',1)).status_code,404)
+        report=self.ok(self.ben.post('/api/reports',json={'op_id':new_id(),'kind':'post','subject':post['id'],'reason':'Invented evidence check'}))
+        narrowed=self.ok(self.ana.put(f"/api/social/posts/{post['id']}/audience",json={'version':post['version'],'audience':'private'}))
+        self.assertEqual(self.ben.get(route,headers={'If-None-Match':tag}).status_code,404)
+        self.assertEqual(self.ana.get(route).status_code,200)
+        # Report files stay independently retained when the original pattern and post disappear.
+        self.ok(self.ana.request('DELETE',f'/api/recipes/{recipe}'))
+        self.assertNotIn('patterns',self.ok(self.ana.get('/api/social/posts/'+post['id'])))
+        self.ok(self.ana.request('DELETE','/api/social/posts/'+post['id']))
+        with database() as conn:
+            saved=conn.execute("SELECT sha256,size FROM report_media WHERE report_id=? AND role='pattern_file'",(report['report']['id'],)).fetchone()
+        self.assertIsNotNone(saved)
+        bundle=zipfile.ZipFile(io.BytesIO(revisions.read_asset(dict(saved))))
+        self.assertIn('pattern.json',bundle.namelist())
+        self.assertTrue(any(bundle.read(name).startswith(b'%PDF') for name in bundle.namelist() if name.endswith('.pdf')))
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM reports WHERE id=?',(report['report']['id'],))
+
+    def test_public_post_patterns_need_permission_and_guest_files_stop_when_the_profile_is_off(self):
+        self.profile(self.ana,'Pattern author','public');self.guests(True,False)
+        from test_stitch_foundation import tiny_pdf
+        recipe=self.pattern(('my-pattern.pdf',tiny_pdf('Cast on 4 sts.'),'application/pdf'),client=self.ana)
+        self.assertEqual(self.ana.post('/api/social/pattern-preview',json={'audience':'public','patterns':[None]}).status_code,400)
+        self.assertEqual(self.ana.post('/api/social/pattern-preview',json={'audience':'public','patterns':[{'recipe_id':recipe}]}).status_code,409)
+        asked={'audience':'public','patterns':[{'recipe_id':recipe,'basis':'own_work'}]}
+        preview=self.ok(self.ana.post('/api/social/pattern-preview',json=asked))
+        post=self.ok(self.ana.post('/api/social/posts',json={**asked,'op_id':new_id(),'pattern_preview':preview['preview']}))
+        attachment=post['patterns'][0];file=attachment['files'][0]
+        route=f"/api/public/social/posts/{post['id']}/patterns/{attachment['id']}/files/{file['id']}"
+        answer=self.guest.get(route);self.assertEqual(answer.status_code,200)
+        self.profile(self.ben,'Pattern reader')
+        self.ok(self.ana.put('/api/sharing/name',json={'name':'ana'}));self.ok(self.ben.put('/api/sharing/name',json={'name':'ben'}))
+        share_choice={'kind':'pattern','id':recipe,'recipient':'ben','basis':'own_work','rights':{'copy':True,'derive':False,'republish':False,'publish':False}}
+        looked=self.ok(self.ana.post('/api/sharing/preview',json=share_choice))
+        shared=self.ok(self.ana.post('/api/shares',json={**share_choice,'operation_id':new_id(),'expect':looked['expect']}))['share']
+        copied=self.ok(self.ben.post(f"/api/shared/{shared['id']}/copy",json={'operation_id':new_id()}))
+        forbidden=self.ben.post('/api/social/pattern-preview',json={'audience':'public','patterns':[{'recipe_id':copied['recipe_id'],'basis':'own_work'}]})
+        self.assertEqual((forbidden.status_code,forbidden.json()['detail']['code']),(409,'share_not_permitted'))
+        self.ok(self.ana.put('/api/social/me/state',json={'state':'off'}))
+        self.assertEqual(self.guest.get(route,headers={'If-None-Match':answer.headers['etag']}).status_code,404)
+
     def test_discarding_unused_media_succeeds_while_an_unrelated_writer_saves(self):
         import tempfile,threading
         from pathlib import Path

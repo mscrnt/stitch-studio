@@ -1267,11 +1267,17 @@ a.viewer-action-btn { text-decoration: none; }
 .copy-original-preview button {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;}
 .copy-original-scroll {flex:1;min-height:0;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch;}
 .copy-original-scroll img {display:block;height:auto;}
-.copy-original-dialog {height:96dvh;max-height:96dvh;}
+.project-dialog.stash-dialog--wide.copy-original-dialog {height:96dvh;max-height:96dvh;}
 .copy-original-dialog .project-dialog-body {flex:1;min-height:0;padding:0;overflow:hidden;}
 .copy-original-dialog .copy-original-preview {height:100%;border-left:0;}
 .copy-original-dialog>footer {display:none;}
-@media(max-width:899px){.copy-original-dialog{width:100vw!important;height:100dvh;max-height:100dvh;border-radius:0;}.viewer-native-tabs .viewer-mode-tab{white-space:normal;overflow-wrap:anywhere;}}
+@media(max-width:899px){
+  .modal-overlay:has(>.copy-original-dialog){padding:0;align-items:stretch;}
+  .project-dialog.stash-dialog--wide.copy-original-dialog{width:100vw;height:100dvh;max-height:100dvh;border-radius:0;}
+  .copy-original-dialog>header{padding-top:calc(14px + env(safe-area-inset-top));}
+  .copy-original-scroll{padding-bottom:max(12px,env(safe-area-inset-bottom));}
+  .viewer-native-tabs .viewer-mode-tab{white-space:normal;overflow-wrap:anywhere;}
+}
 
 .pdf-page-number {
   font-size: 12px;

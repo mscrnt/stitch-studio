@@ -78,8 +78,13 @@ async function leavePattern(page) {
 }
 async function library(page) {
   await leavePattern(page);
-  await menu(page, 'Patterns').click();
+  if(await page.locator('.library').isVisible())return;
+  await workshop(page,'recipes');
   await page.locator('.library-meta .recipe-count').waitFor();
+}
+async function workshop(page,section){
+  await menu(page,'My Workshop').click();
+  await page.locator(`[data-workshop-section=${section}]`).click();
 }
 async function pattern(page, name) {
   await library(page);
@@ -346,10 +351,10 @@ async function before(browser) {
 
   await step('PDF text is told apart from the pages, and a scan is not presented as text', async () => {
     await pattern(page, 'Square');
-    await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab', { hasText: 'Text version' }).click();
+    await page.locator('[data-editable-copy]').click();
     await page.locator('.text-origin[data-origin=extracted]').waitFor();
     await article(page).getByText('Round 1: 6 sc in magic ring').waitFor();
-    await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab', { hasText: 'Original' }).click();
+    await page.locator('[data-native-source]').click();
     await pattern(page, 'Old scan');
     await page.locator('.pdf-page-block canvas, .pdf-page-block img').first().waitFor();
     assert.equal(await page.locator('.viewer-mode-tabs[role=tablist] .viewer-mode-tab').count(), 0);
@@ -463,7 +468,7 @@ async function before(browser) {
 
   await step('text project: keep offline, work without a connection, send later, then export it', async () => {
     const openProject = async () => {
-      await menu(page, 'Projects').click();
+      await workshop(page,'projects');
       await page.locator('.projects-page .project-card', { hasText: 'Blue whale' }).click();
       await page.locator('.pattern-list--text .recipe-markdown').waitFor();
     };
@@ -542,6 +547,7 @@ async function before(browser) {
     await api(page, 'DELETE', '/api/tags/coasters');
   });
 
+  await require('./test-pattern-organisation.cjs')({page,api,send,library,pattern,step,shot,facts,open,browser,member});
   // One import stays open on purpose: it must survive the new container.
   await step('an import that is not finished', async () => {
     await startImport(page);
@@ -576,6 +582,9 @@ async function after(browser) {
     await wizard(page).locator('.iw-skip-confirm .iw-btn-danger').click();
     await finish(page);
     assert.equal((await api(page, 'GET', '/api/recipes')).total, 7);
+    const kept=(await api(page,'GET','/api/pattern-folders')).folders.find(folder=>folder.id===facts.organisation.folder);
+    assert.equal(kept.name,'Winter makes');assert.equal(kept.count,2);
+    assert.equal((await api(page,'GET','/api/social/posts/'+facts.organisation.post)).patterns.length,2);
   });
 
   await step('phone: the three ways to add a pattern', async () => {
@@ -635,7 +644,7 @@ async function after(browser) {
 
   await step('phone: the project still has its version, place and counters', async () => {
     await leavePattern(page);
-    await menu(page, 'Projects').click();
+    await workshop(page,'projects');
     await page.locator('.projects-page .project-card', { hasText: 'Blue whale' }).click();
     await page.locator('.pattern-list--text .recipe-markdown').waitFor();
     assert((await page.locator('.pattern-list--text').innerText()).startsWith('Tiny whale *US terms*'));
@@ -693,8 +702,7 @@ async function after(browser) {
 async function languageTour(page, language) {
   await page.locator('.mobile-nav-item-main:visible, .mobile-nav-back:visible').first().waitFor();
   await leavePattern(page);
-  const patterns = { no: 'Oppskrifter', de: 'Anleitungen', fr: 'Modèles', es: 'Patrones', hu: 'Minták' }[language];
-  await menu(page, patterns).click();
+  await page.locator('[data-workshop-section=recipes]').click();
   await page.locator('.recipe-card-title', { hasText: /^Tiny whale$/ }).click();
   await page.locator('.viewer').waitFor();
   const source = page.locator('[data-native-source]');

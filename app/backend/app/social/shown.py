@@ -61,6 +61,9 @@ def post(conn, row, seen: dict) -> dict:
     mine = row["author_id"] == seen["viewer"]
     shown = {"id": row["id"], "author": identity(row), "body": row["body"], "audience": row["audience"], "created_at": row["created_at"], "edited_at": row["edited_at"],
              "media": media_of(conn, row["id"]), "likes": row["likes"], "comments": row["comment_count"], "mine": mine}
+    from app.social import patterns
+    if attached := patterns.attached(conn, row['id']):
+        shown['patterns'] = attached
     if seen["viewer"]:
         shown["liked"] = bool(conn.execute("SELECT 1 FROM social_likes WHERE post_id=? AND user_id=?", (row["id"], seen["viewer"])).fetchone())
     if mine:

@@ -12,6 +12,7 @@ import {
   type Audience, type Comment, type Full, type Mine, type Person,
 } from './api.ts';
 import { AudienceBadge, Avatar, Pictures, when } from './parts.tsx';
+import PostPatterns from './PostPatterns.tsx';
 import { ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import type { ReportKind } from '../moderation/api.ts';
 
@@ -196,6 +197,7 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
         {shown.mine && shown.audience === 'selected' && <p className="project-hint" data-chosen>{fill(t('socialChosenPeople'), { names: (shown.people ?? []).map(item => item.name).join(', ') })}</p>}
         {shown.body && <p className="social-body">{shown.body}</p>}
         <Pictures media={shown.media} guest={guest} full />
+        <PostPatterns post={shown.id} patterns={shown.patterns} guest={guest}/>
         <div className="social-post-foot">
           {guest || !taking ? <span><Heart size={16} aria-hidden="true" /> {fill(t('socialLikesCount'), { count: shown.likes })}</span>
             : <button type="button" className={`project-button ${shown.liked ? 'project-button--main' : ''}`} aria-pressed={Boolean(shown.liked)} onClick={() => void toggle()} data-like>

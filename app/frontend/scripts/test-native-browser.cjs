@@ -125,7 +125,7 @@ async function pattern(page, me, recipe) {
   if(run&&run.state!=='approved')await organise(page);
 }
 async function organise(page){
-  const direct=page.locator('[data-native-convert]:visible');
+  const direct=page.locator('[data-native-convert]:visible:not(.mobile-action-row)');
   if(await direct.count())return direct.click();
   await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
   await page.locator('.mobile-panel--actions.mobile-panel--open [data-native-convert]').click();

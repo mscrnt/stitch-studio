@@ -1,10 +1,17 @@
 """Route registrations for the recipes backend area."""
 from fastapi import APIRouter
 
-from app.recipes import details, exporting, importing
+from app.recipes import details, exporting, importing, folders
 from app.recipes import service as services
 
 router = APIRouter()
+
+router.add_api_route('/api/pattern-folders', folders.listing, methods=['GET'])
+router.add_api_route('/api/pattern-folders', folders.create, methods=['POST'])
+router.add_api_route('/api/pattern-folders/move', folders.move, methods=['POST'])
+router.add_api_route('/api/pattern-folders/selected', folders.selected, methods=['POST'])
+router.add_api_route('/api/pattern-folders/{folder_id}', folders.rename, methods=['PUT'])
+router.add_api_route('/api/pattern-folders/{folder_id}', folders.remove, methods=['DELETE'])
 
 router.add_api_route('/api/recipes', services.list_recipes, methods=['GET'])  # legacy line 4188
 router.add_api_route('/api/recipes/{recipe_id}', services.get_recipe, methods=['GET'])  # legacy line 4322

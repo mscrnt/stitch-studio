@@ -2,6 +2,10 @@
 
 ## 0.1.0 candidate preparation
 
+- My patterns has private folders and selection checkboxes. Selections can be
+  moved, sent to another member, or attached to a feed post after preview.
+  Full pattern-file access follows the post's audience and current visibility.
+  Removing a folder keeps its patterns.
 - Imported PDFs and pictures open for reading immediately, with zoom and an
   editable text copy. The original stays close while editing, including its
   pictures. Website and pasted instructions also open without a native review.

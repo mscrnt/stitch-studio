@@ -69,7 +69,11 @@ def _post(conn, seen: dict, post_id: str):
     pictures = conn.execute("SELECT sha256, size, alt, width, height FROM social_media WHERE post_id=? ORDER BY position", (post_id,)).fetchall()
     evidence = {"author": row["a_name"], "body": row["body"], "audience": row["audience"], "created_at": row["created_at"], "edited_at": row["edited_at"],
                 "pictures": [{"alt": item["alt"], "width": item["width"], "height": item["height"]} for item in pictures]}
-    return evidence, [("picture", item["sha256"], item["size"], "image/jpeg", "", None) for item in pictures], row["author_id"], row["version"], None
+    from app.social import patterns
+    attached, bundles = patterns.evidence(conn, post_id)
+    if attached:
+        evidence['patterns'] = attached
+    return evidence, [("picture", item["sha256"], item["size"], "image/jpeg", "", None) for item in pictures]+bundles, row["author_id"], row["version"], None
 
 
 def _comment(conn, seen: dict, comment_id: str):

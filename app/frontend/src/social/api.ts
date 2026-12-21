@@ -20,7 +20,11 @@ export interface Post {
   state?: 'published' | 'withdrawn'; version?: number; people?: Person[]; broadened_from?: string | null;
   /** Hidden by an administrator: only its author sees it, and is told. */
   held?: boolean;
+  patterns?: PostPattern[];
 }
+export interface PostPattern {id:string;title:string;file_type:string;credit:Record<string,unknown>[];files:{id:string;filename:string;media_type:string;size:number;role:string}[]}
+export type PatternChoice={recipe_id:string;basis?:string;statement?:string}|{post_pattern:string};
+export const previewPatterns=(patterns:PatternChoice[],audience:Audience,people?:string[])=>request<{preview:string;patterns:PostPattern[]}>('POST','/social/pattern-preview',{patterns,audience,...(audience==='selected'?{people}: {})},60_000);
 export interface Full extends Post { thread: Comment[] }
 export interface Page { posts: Post[]; next: string | null }
 export interface Profile { id: string; name: string; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number }
@@ -51,7 +55,7 @@ export const timeline = (view: 'all' | 'following', before?: string | null) =>
   request<Page>('GET', `/social/timeline?view=${view}${before ? `&before=${at(before)}` : ''}`);
 export const post = (id: string) => request<Full>('GET', `/social/posts/${at(id)}`);
 /** The same `op_id` again makes no second post. */
-export const publish = (body: { op_id: string; audience: Audience; people?: string[]; body: string; pictures: Source[]; broadened_from?: string }) =>
+export const publish = (body: { op_id: string; audience: Audience; people?: string[]; body: string; pictures: Source[]; broadened_from?: string;patterns?:PatternChoice[];pattern_preview?:string }) =>
   request<Full>('POST', '/social/posts', body, 60_000);
 export const narrow = (id: string, body: { version: number; audience: Audience; people?: string[] }) => request<Full>('PUT', `/social/posts/${at(id)}/audience`, body);
 /** The words only. The same words again are done already, also after a lost answer. */
@@ -104,7 +108,8 @@ export const guestPerson = (id: string, before?: string | null) => look<PersonPa
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
 const OWN = new Set(['social_not_member', 'social_not_public', 'social_profile_needed', 'social_post_not_found', 'social_person_not_found', 'social_media_not_found',
   'social_upload_not_found', 'social_uploads_full', 'social_comment_not_found', 'social_comments_full', 'social_follow_not_found', 'social_post_withdrawn',
-  'audience_broader', 'operation_reused', 'stale', 'photo_not_found', 'photo_too_large', 'unreadable_photo', 'social_post_held']);
+  'audience_broader', 'operation_reused', 'stale', 'photo_not_found', 'photo_too_large', 'unreadable_photo', 'social_post_held',
+  'post_pattern_limit','post_patterns_changed','publication_not_permitted','publication_credit_private']);
 
 /** What went wrong, in words for the person. */
 export function explain(error: unknown, t: Translate, unsure = 'socialUnsure'): string {

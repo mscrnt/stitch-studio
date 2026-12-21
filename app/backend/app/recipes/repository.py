@@ -342,6 +342,7 @@ def list_recipes(
     tags:     Optional[str] = None,
     status:   Optional[str] = None,
     favorites: bool = False,
+    folder: Optional[str] = None,
     sort:     str = "default",
     page:     int = 1,
     per_page: int = _RECIPES_PER_PAGE,
@@ -405,6 +406,14 @@ def list_recipes(
         LEFT JOIN pattern_search s ON s.recipe_id = r.id
     """ + f" WHERE {in_library('r.id')}"
     params = [mine] * 5
+    if folder:
+        from app.recipes.folders import _folder
+        if folder == '@unfiled':
+            id_query += ' AND NOT EXISTS (SELECT 1 FROM pattern_folder_members fm WHERE fm.recipe_id=r.id)'
+        else:
+            _folder(conn, current_user, folder)
+            id_query += ' AND EXISTS (SELECT 1 FROM pattern_folder_members fm WHERE fm.recipe_id=r.id AND fm.folder_id=?)'
+            params.append(folder)
     if search:
         from app.recipes.search import condition
 

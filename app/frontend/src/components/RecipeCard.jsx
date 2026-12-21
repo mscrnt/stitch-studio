@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Play, CheckCircle, FileText, Heart } from 'lucide-react';
 import { thumbnailUrl } from '../utils/api';
 import { useApp } from '../utils/AppContext';
+import {fill} from '../projects/text.ts';
 import './RecipeCard.css';
 import '../library/library.css';
 
@@ -22,6 +23,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
   const statusLabel = status === 'none' ? '' : t(`project_${status}`);
 
   return (
+    <div className="recipe-card-wrap">
     <button
       className={[
         'recipe-card fade-in',
@@ -50,7 +52,6 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
         )}
 
         {/* ── Selection checkbox — top-left of thumbnail ── */}
-        {/* Always in the DOM so CSS can animate it in/out smoothly. The whole card is the control. */}
         <span
           aria-hidden="true"
           className={[
@@ -101,5 +102,9 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
         )}
       </div>
     </button>
+    {onToggleSelect&&<label className="recipe-card-check">
+      <input type="checkbox" aria-label={fill(t('folderSelect'),{name:recipe.title})} checked={!!selected} onChange={()=>onToggleSelect(recipe.id)}/>
+    </label>}
+    </div>
   );
 }

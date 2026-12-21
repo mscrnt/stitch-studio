@@ -35,6 +35,17 @@ def export(current_user: dict = Depends(get_current_user)):
         posts = []
         for post in conn.execute("SELECT * FROM social_posts WHERE author_id=? ORDER BY created_at, id", (current_user["id"],)).fetchall():
             pictures = []
+            from app.social import patterns
+            shared_patterns = []
+            for attached in patterns.attached(conn, post['id']):
+                row = conn.execute('SELECT revision_id FROM social_post_patterns WHERE id=?', (attached['id'],)).fetchone()
+                exported = []
+                for position, asset in enumerate(patterns.files(conn, row['revision_id'])):
+                    safe_name = asset['filename'].replace('\\', '/').rsplit('/', 1)[-1]
+                    name = f"patterns/{post['id']}/{attached['id']}/{position+1}-{safe_name}"
+                    files[name] = asset
+                    exported.append(name)
+                shared_patterns.append({'title': attached['title'], 'credit': attached['credit'], 'files': exported})
             for media in conn.execute("SELECT * FROM social_media WHERE post_id=? ORDER BY position", (post["id"],)):
                 name = f"media/{post['id']}-{media['position'] + 1}.jpg"
                 files[name] = {"sha256": media["sha256"], "size": media["size"]}
@@ -42,6 +53,7 @@ def export(current_user: dict = Depends(get_current_user)):
             chosen = conn.execute("SELECT COUNT(*) FROM social_post_people WHERE post_id=?", (post["id"],)).fetchone()[0]
             posts.append({"id": post["id"], "body": post["body"], "audience": post["audience"], **({"chosen_people": chosen} if post["audience"] == "selected" else {}),
                           "state": post["state"], "created_at": post["created_at"], "edited_at": post["edited_at"], "withdrawn_at": post["withdrawn_at"], "pictures": pictures,
+                          **({'patterns': shared_patterns} if shared_patterns else {}),
                           **({"hidden_by_administrators": True} if conn.execute(f"SELECT {policy.held('post', '?')}", (post["id"],)).fetchone()[0] else {})})
         data = {"format": FORMAT, "exported_at": now(),
                 "profile": {"id": me["public_id"], "name": me["display_name"], "bio": me["bio"], "visibility": me["visibility"], "state": me["state"],

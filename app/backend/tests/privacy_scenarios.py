@@ -40,7 +40,7 @@ ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{
 NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0", "chart_position": "0", "number": "1"}
 # Posts, profiles, blocks and reports are made to be seen by others, or are nobody's belongings: they have rules of their own,
 # in social_scenarios.py and moderation_scenarios.py. Here nobody has any, so asking with somebody's ids must answer as for nobody's.
-SOCIAL_IDS = ("upload_id", "post_id", "comment_id", "media_id", "public_id", "request_id", "report_id", "hold_id", "handle")
+SOCIAL_IDS = ("upload_id", "post_id", "comment_id", "media_id", "public_id", "request_id", "report_id", "hold_id", "handle", "attachment_id")
 SOCIAL = ("/api/social/", "/api/public/social/", "/api/reports", "/api/admin/reports", "/api/admin/holds")
 PNG = ("a.png", picture("red"), "image/png")
 
@@ -63,6 +63,8 @@ class Privacy(Household):
         client, word, ok = self.people[name], WORDS[name], self.ok
         own = {"recipe_id": self.pattern((f"{word}-front.png", *PNG[1:]), (f"{word}-back.png", picture("blue"), "image/png"), title=f"{word} pattern", client=client), "filename": f"{word}-front.png"}
         base = f"/api/recipes/{own['recipe_id']}"
+        own['folder_id']=ok(client.post('/api/pattern-folders',json={'id':new_id(),'name':word+' private folder'}))['id']
+        ok(client.post('/api/pattern-folders/move',json={'folder_id':own['folder_id'],'recipe_ids':[own['recipe_id']]}))
         ok(client.put(base, data={"title": f"{word} pattern", "description": f"{word} note", "categories": f"{word} category", "tags": f"{word}-tag"}))
         ok(client.put(f"{base}/text-version", json={"content_markdown": f"Round 1: {word} stitch"}))
         ok(client.put(f"{base}/favorite"))
@@ -209,6 +211,8 @@ class Privacy(Household):
             ("PUT", "/api/catalog/submissions/{suggestion_id}"): {"json": {
                 "op_id": new_id(), "version": 1, "barcode": BARCODE, "barcode_type": "", "fields": {"kind": "yarn", "name": "x"}, "confirm": True}},
             ("POST", "/api/catalog/submissions/{suggestion_id}/withdraw"): {"json": {"op_id": new_id(), "version": 1}},
+            ("PUT", "/api/pattern-folders/{folder_id}"): {"json": {"name": "x", "version": 1}},
+            ("DELETE", "/api/pattern-folders/{folder_id}"): {"json": {"version": 1}},
             ("PUT", recipe): {"data": {"title": "x"}}, ("POST", f"{recipe}/add-images"): files, ("PUT", f"{recipe}/text-version"): {"json": {"content_markdown": "x"}},
             ("PUT", recipe + "/charts/{chart_id}"): {"json": {"cells": [["x"]]}},
             ("POST", f"{recipe}/feedback"): {"json": {"session_id": "x", "rating_recipe": 5, "rating_difficulty": 5, "rating_result": 5}},

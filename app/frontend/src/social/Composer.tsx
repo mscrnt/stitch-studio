@@ -9,13 +9,13 @@ import { fill } from '../projects/text.ts';
 import { FormDialog } from '../stash/parts.tsx';
 import {
   AUDIENCES, explain, follows as listFollows, forgetPicture, isUnsure, mediaAddress, projectPhotoAddress, projectPhotos, publish, uploadPicture, waitingAddress,
-  type Audience, type Full, type Mine, type Person, type ProjectPhoto, type Source,
+  previewPatterns,type PostPattern,type PatternChoice,type Audience, type Full, type Mine, type Person, type ProjectPhoto, type Source,
 } from './api.ts';
 import { AudienceBadge } from './parts.tsx';
 
 interface Chosen { key: string; source: Source; address: string; alt: string }
 
-export default function Composer({ me, from, onPosted, onClose }: { me: Mine; from?: Full; onPosted: (post: Full) => void; onClose: () => void }) {
+export default function Composer({ me, from, onPosted, onClose,patternChoices,patternTitles }: { me: Mine; from?: Full; onPosted: (post: Full) => void; onClose: () => void;patternChoices?:PatternChoice[];patternTitles?:string[] }) {
   const { t } = useApp();
   const limits = me.limits;
   const [audience, setAudience] = useState<Audience | ''>('');
@@ -32,6 +32,9 @@ export default function Composer({ me, from, onPosted, onClose }: { me: Mine; fr
   const [unsure, setUnsure] = useState(false);
   const [error, setError] = useState('');
   const operation = useRef(newId());
+  const selectedPatterns=patternChoices??from?.patterns?.map(item=>({post_pattern:item.id}))??[];
+  const titles=patternTitles??from?.patterns?.map(item=>item.title)??[];
+  const [patternPreview,setPatternPreview]=useState<{preview:string;patterns:PostPattern[]}|null>(null);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     listFollows().then(found => {
@@ -43,7 +46,7 @@ export default function Composer({ me, from, onPosted, onClose }: { me: Mine; fr
   // A new post for more people: more chosen people, or a wider kind of audience. Never the old post in place.
   const wider: Audience[] = !from ? AUDIENCES : from.audience === 'selected' ? ['selected', 'followers', 'public'] : AUDIENCES.slice(AUDIENCES.indexOf(from.audience) + 1);
   const more = audience !== 'selected' || !from || from.audience !== 'selected' || chosen.some(id => !before.includes(id));
-  const changed = () => { operation.current = newId(); setUnsure(false); };   // another post than the one that may have been sent
+  const changed = () => { operation.current = newId(); setUnsure(false);setPatternPreview(null); };   // another post than the one that may have been sent
 
   const add = async (files: FileList | null) => {
     if (!files) return;
@@ -73,8 +76,10 @@ export default function Composer({ me, from, onPosted, onClose }: { me: Mine; fr
     setBusy(true);
     setError('');
     try {
+      if(selectedPatterns.length&&!patternPreview){setPatternPreview(await previewPatterns(selectedPatterns,audience,audience==='selected'?chosen:undefined));setBusy(false);return;}
       const made = await publish({ op_id: operation.current, audience, ...(audience === 'selected' ? { people: chosen } : {}), body: body.trim(),
-        pictures: pictures.map(item => ({ ...item.source, alt: item.alt.trim() })), ...(from ? { broadened_from: from.id } : {}) });
+        pictures: pictures.map(item => ({ ...item.source, alt: item.alt.trim() })), ...(from ? { broadened_from: from.id } : {}),
+        ...(selectedPatterns.length?{patterns:selectedPatterns,pattern_preview:patternPreview!.preview}:{}) });
       onPosted(made);
       onClose();
     } catch (problem) {
@@ -83,11 +88,16 @@ export default function Composer({ me, from, onPosted, onClose }: { me: Mine; fr
     }
     setBusy(false);
   };
-  const ready = audience && (body.trim() || pictures.length) && (audience !== 'selected' || chosen.length) && more && !sending;
+  const ready = audience && (body.trim() || pictures.length||selectedPatterns.length) && (audience !== 'selected' || chosen.length) && more && !sending;
   return (
-    <FormDialog title={t(from ? 'socialWiden' : 'socialNewPost')} action={t('socialPublish')} t={t} wide busy={busy} unsure={unsure} error={error}
+    <FormDialog title={t(from ? 'socialWiden' : 'socialNewPost')} action={t(selectedPatterns.length&&!patternPreview?'preview':'socialPublish')} t={t} wide busy={busy} unsure={unsure} error={error}
       dirty={Boolean(body.trim() || pictures.length) && !from} disabled={!ready} onSubmit={() => void submit()} onClose={onClose}>
       {from && <p className="project-note" data-widen-note>{t('socialWidenText')}</p>}
+      {titles.length>0&&<section data-post-pattern-preview><p>{t('postPatternAudienceHint')}</p>
+        <ul>{titles.map((title,i)=><li key={i}>{title}</li>)}</ul>
+        {patternPreview&&<><p>{t('postPatternPreviewReady')}</p>{patternPreview.patterns.map((pattern,i)=><div key={i}><strong>{pattern.title}</strong>
+          <ul>{pattern.files.map(file=><li key={file.id}>{file.filename}</li>)}</ul></div>)}</>}
+      </section>}
       <fieldset className="social-choice" data-audience-choice>
         <legend>{t('socialAudience')}</legend>
         {wider.map(value => (

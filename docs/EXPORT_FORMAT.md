@@ -13,6 +13,14 @@ files. Unsupported input remains a draft; exporting it does not make it approved
 An export is for taking a pattern or your own work along. It is not a backup of the
 library, and Stitch Studio cannot read it back in yet.
 
+Personal folder names and membership stay out of pattern and project exports,
+shares and posts. Managed database backups retain them. The personal social ZIP
+also includes the source files currently attached to the person's posts, under
+`patterns/`, with title and credit in `social.json`. Post file answers always
+check the current audience before returning bytes or a cache response. These
+attachments contain the selected source files; native transfers continue to
+use their existing explicit selection and validation.
+
 ## Version
 
 `schema` is `"stitch-studio/export"` and `version` is `1`. The version goes up when the

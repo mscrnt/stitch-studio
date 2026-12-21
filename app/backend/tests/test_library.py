@@ -80,6 +80,30 @@ conn.close()
 
 
 class LibraryTests(StorageCase):
+    def test_v34_upgrade_keeps_every_row_and_file_and_adds_empty_private_folders_and_post_links(self):
+        previous=BACKEND/'app/db/versions/v0034_import_guide'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes()+b'\0'+previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         '5ef1042b79719171ef6cbbdf708c1ca9da0325df073f51ff96a95d54375f3e0d')
+        seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:34]\n'+PRELUDE+"""
+owner=setup()
+from app.core.database import database
+staged=owner.post('/api/import/text',json={'text':'Cast on 4 sts.\\nRow 1: k4 (4 sts).','title':'Earlier personal pattern','format':'plain'}).json()
+made=owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier personal pattern'})
+assert made.status_code==200,made.text
+with database(write=True) as conn:conn.execute('DELETE FROM sessions')
+""")
+        self.assertEqual(seeded.returncode,0,seeded.stdout+seeded.stderr)
+        before,files=self.everything(),self.library_files()
+        for failure in ('migration','crash'):
+            self.fail_to_start(failure,'v0035_pattern_folders')
+            self.assertEqual(self.everything(),before)
+        self.start();after=self.dump()
+        for table,rows in before[1].items():
+            if table!='schema_migrations':self.assertEqual(after[table],rows,table)
+        for table in ('pattern_folders','pattern_folder_members','social_post_patterns'):self.assertEqual(after[table],[])
+        self.assertEqual(after['schema_migrations'][:34],before[1]['schema_migrations'])
+        self.assertEqual(self.library_files(),files)
+
     def test_library_scenarios(self):
         result = self.python(str(BACKEND / "tests" / "library_scenarios.py"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

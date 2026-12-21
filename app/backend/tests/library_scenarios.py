@@ -70,6 +70,36 @@ def image(width, height, top, bottom, kind="PNG"):
 
 
 class LibraryScenarios(Household):
+    def test_private_folders_move_a_selection_atomically_and_deleting_a_folder_keeps_patterns(self):
+        folder = self.ok(self.ana.post('/api/pattern-folders', json={'id': new_id(), 'name': 'Winter gifts'}))
+        replay = self.ok(self.ana.post('/api/pattern-folders', json={'id': folder['id'], 'name': folder['name']}))
+        self.assertEqual(replay['id'], folder['id'])
+        duplicate = self.ana.post('/api/pattern-folders', json={'id': new_id(), 'name': 'WINTER GIFTS'})
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(self.ok(self.ben.get('/api/pattern-folders'))['folders'], [])
+        self.assertEqual(self.ben.get('/api/recipes', params={'folder': folder['id']}).status_code, 404)
+        self.assertIn(TestClient(app).get('/api/pattern-folders').status_code, (401, 403))
+        first = self.pattern(('first.pdf', tiny_pdf('Cast on 4 sts.'), 'application/pdf'), client=self.ana)
+        second = self.pattern(('second.pdf', tiny_pdf('Cast on 6 sts.'), 'application/pdf'), client=self.ana)
+        other = self.pattern(('other.pdf', tiny_pdf('Cast on 8 sts.'), 'application/pdf'), client=self.ben)
+        selected=self.ok(self.ana.post('/api/pattern-folders/selected',json={'recipe_ids':[first,second]}))
+        self.assertEqual([row['id'] for row in selected['patterns']],[first,second])
+        self.assertEqual(self.ana.post('/api/pattern-folders/selected',json={'recipe_ids':[first,other]}).status_code,404)
+        project = self.ok(self.ana.post('/api/projects', json={'recipe_id': first, 'creation_key': new_id()}))
+        move = {'recipe_ids': [first, second], 'folder_id': folder['id']}
+        self.ok(self.ana.post('/api/pattern-folders/move', json=move))
+        self.ok(self.ana.post('/api/pattern-folders/move', json=move))
+        self.assertEqual({row['id'] for row in self.ok(self.ana.get('/api/recipes', params={'folder': folder['id']}))['recipes']}, {first, second})
+        self.assertNotIn(first, {row['id'] for row in self.ok(self.ana.get('/api/recipes', params={'folder': '@unfiled'}))['recipes']})
+        self.assertEqual(self.ana.post('/api/pattern-folders/move', json={'recipe_ids': [first, other], 'folder_id': None}).status_code, 404)
+        self.assertEqual(self.ok(self.ana.get('/api/pattern-folders'))['folders'][0]['count'], 2)
+        renamed = self.ok(self.ana.put('/api/pattern-folders/'+folder['id'], json={'version': folder['version'], 'name': 'Handmade presents'}))
+        self.assertEqual(self.ana.put('/api/pattern-folders/'+folder['id'], json={'version': folder['version'], 'name': 'Stale window'}).status_code, 409)
+        self.ok(self.ana.request('DELETE', '/api/pattern-folders/'+folder['id'], json={'version': renamed['version']}))
+        self.assertEqual(self.ok(self.ana.get('/api/recipes/'+first))['id'], first)
+        self.assertEqual(self.ok(self.ana.get('/api/projects/'+project['id']))['revision_id'], project['revision_id'])
+        self.assertTrue({first, second}.issubset({row['id'] for row in self.ok(self.ana.get('/api/recipes', params={'folder': '@unfiled'}))['recipes']}))
+
     def setUp(self):
         importing._asked.clear()
         self.shop = Shop(self)

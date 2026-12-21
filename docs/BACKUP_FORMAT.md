@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 35 adds private pattern folders and membership, plus the source
+versions explicitly attached to social posts. The existing revision references
+carry their files. Restored posts use their current audience, blocks and holds
+for every file answer. Earlier backups gain empty new tables. Deleting a source
+pattern removes its post links; a report already made keeps its own file bundle.
+
 Schema version 34 adds private, resumable import-guide choices: the stage,
 pattern name, stated details and a metadata concurrency guard. The rows follow
 their native draft's retention and deletion and travel in managed backups.

@@ -16,6 +16,8 @@ import { isCurrent } from '../offline/visit.ts';
 import { STATUSES } from '../projects/types.ts';
 import { deletePattern, explain, labelPatterns, projectUse } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
+import FolderTools from '../library/FolderTools.tsx';
+import BulkPatternShare from '../library/BulkPatternShare.tsx';
 import './Library.css';
 
 const LIBRARY_RETURN_PREFIX = 'library_return_state_v1';
@@ -31,6 +33,7 @@ function readLibraryReturnState(user) {
     const saved = JSON.parse(raw);
     return {
       search: typeof saved.search === 'string' ? saved.search : '',
+      folder: typeof saved.folder==='string'?saved.folder:'',
       category: typeof saved.category === 'string' ? saved.category : '',
       activeTags: Array.isArray(saved.activeTags)
         ? saved.activeTags.filter(tag => typeof tag === 'string')
@@ -70,6 +73,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   // ── Filters ───────────────────────────────────────────────────────────────
   const [search, setSearch]           = useState(() => returnState?.search || '');
+  const [folder,setFolder]=useState(()=>returnState?.folder||'');
+  const [folderRefresh,setFolderRefresh]=useState(0),[shareMode,setShareMode]=useState(null);
   const [category, setCategory]       = useState(() => returnState?.category || '');
   const [activeTags, setActiveTags]   = useState(() => returnState?.activeTags || []);
   const [statusFilter, setStatusFilter] = useState(() => returnState?.statusFilter || '');
@@ -187,6 +192,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     try {
       sessionStorage.setItem(libraryReturnKey(user), JSON.stringify({
         search,
+        folder,
         category,
         activeTags,
         statusFilter,
@@ -200,6 +206,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   }, [
     user,
     search,
+    folder,
     category,
     activeTags,
     statusFilter,
@@ -260,6 +267,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
         Array.from({ length: requestedPages }, (_, index) => (
           fetchRecipes({
             search,
+            folder,
             category,
             tags: activeTags,
             status: statusFilter,
@@ -280,7 +288,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     } finally {
       if (load === latestLoad.current) setLoading(false);
     }
-  }, [search, category, activeTags, statusFilter, favorites, sortBy, refreshKey]);
+  }, [search, category, activeTags, statusFilter, favorites, sortBy, refreshKey, folder,folderRefresh]);
 
   useEffect(() => {
     const timer = setTimeout(loadRecipes, 300);
@@ -293,7 +301,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     const load = latestLoad.current;
     setLoadingMore(true);
     try {
-      const data = await fetchRecipes({ search, category, tags: activeTags, status: statusFilter, favorites, sort: sortBy, page: nextPage });
+      const data = await fetchRecipes({ search, folder, category, tags: activeTags, status: statusFilter, favorites, sort: sortBy, page: nextPage });
       if (load !== latestLoad.current) return;
       setRecipes(prev => [...prev, ...data.recipes]);
       setCurrentPage(nextPage);
@@ -304,7 +312,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     } finally {
       setLoadingMore(false);
     }
-  }, [search, category, activeTags, statusFilter, favorites, sortBy, currentPage]);
+  }, [search, folder, category, activeTags, statusFilter, favorites, sortBy, currentPage]);
 
   // ── Filter helpers ────────────────────────────────────────────────────────
   const toggleTag = (tag) => {
@@ -426,6 +434,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className="library">
+      {shareMode&&<BulkPatternShare ids={[...selectedIds]} mode={shareMode} onClose={()=>setShareMode(null)} onShared={()=>{setShareMode(null);clearSelection();}}/>}
       <CollectionToolbar
         title={t('recipeLibraryTitle')}
         subtitle={t('recipeLibrarySubtitle')}
@@ -600,6 +609,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           </div>
         )}
       </CollectionToolbar>
+      <FolderTools active={folder} onOpen={setFolder} selected={selectedIds} onSelection={ids=>{setSelectedIds(ids);setSelectionModeActive(ids.size>0);}}
+        onChanged={()=>setFolderRefresh(value=>value+1)} onShare={setShareMode} refreshKey={`${refreshKey}:${folderRefresh}`}/>
 
       {/* ── Meta row: recipe count + selection controls ── */}
       <div className="library-meta">

@@ -54,10 +54,11 @@ export async function fetchSetupStatus() {
   return res.json();
 }
 
-export async function fetchRecipes({ search='', category='', tags=[], status='', sort='default', favorites=false, page=1, per_page=60 }={}) {
+export async function fetchRecipes({ search='', category='', tags=[], status='', sort='default', favorites=false, folder='', page=1, per_page=60 }={}) {
   const params = new URLSearchParams();
   if (search) params.set('search', search);
   if (category) params.set('category', category);
+  if (folder) params.set('folder', folder);
   if (tags.length) params.set('tags', tags.join(','));
   if (status) params.set('status', status);
   if (favorites) params.set('favorites', 'true');

@@ -1,6 +1,7 @@
 /** Small pieces that every social page uses: a person's chosen name and picture, a post in a list, its pictures and audience. */
 import { Globe2, Heart, Lock, MessageCircle, UserCheck, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
+import PostPatterns from './PostPatterns.tsx';
 import { fill } from '../projects/text.ts';
 import { avatarAddress, mediaAddress, type Audience, type Person, type Picture, type Post } from './api.ts';
 
@@ -50,6 +51,7 @@ export function PostCard({ post, guest = false, onOpen, onPerson }: { post: Post
       </header>
       {post.body && <p className="social-body">{post.body}</p>}
       <Pictures media={post.media} guest={guest} />
+      <PostPatterns post={post.id} patterns={post.patterns} guest={guest}/>
       <footer className="social-post-foot">
         <span aria-label={fill(t('socialLikesCount'), { count: post.likes })}><Heart size={16} aria-hidden="true" fill={post.liked ? 'currentColor' : 'none'} /> {post.likes}</span>
         <span aria-label={fill(t('socialCommentsCount'), { count: post.comments })}><MessageCircle size={16} aria-hidden="true" /> {post.comments}</span>

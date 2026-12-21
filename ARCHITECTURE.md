@@ -2209,3 +2209,25 @@ When the owner explicitly requests steps from a changed saved copy, conversion
 selects its revision text asset (origin edited) rather than the PDF text layer.
 Earlier drafts, originals and project pins stay retained under existing rules.
 No schema, provider, grammar or approval boundary changes for this simplification.
+
+## ADR-058: Private folders and audience-bound pattern files
+
+Additive v0035 stores personal folders separately from shared pattern labels,
+with one folder per owned pattern. Folder removal only removes membership.
+Selection and moves check every owned, confirmed pattern before changing any.
+
+Posts may explicitly attach up to eight source revisions (40 MiB and 100 source
+files per selection). A preview binds versions, files, permissions and audience;
+confirmation rechecks it in the existing library lock and write transaction.
+Every download, including 304, checks the current social policy for the post.
+Public sharing requires the applicable public permission and credit. Private
+copies retain their existing pass-on limits. Folder names, library identifiers
+and unrelated pattern facts are absent from the audience projection.
+
+Post attachments reference immutable source revisions. They do not silently
+follow later edits or carry private native approvals. Deleting a source removes
+its attachment links. Reports retain one independent ZIP per attached pattern,
+within the existing report limits; current post attachments are included in
+personal social exports. Backups already reference their revision files. The
+existing post rules for audience narrowing, withdrawal, blocks, holds and account
+state apply equally to the files. No per-recipient materialised grants are made.

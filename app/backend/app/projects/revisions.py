@@ -210,6 +210,8 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     From the time when patterns were shared, other people's projects can still be pinned to it. They keep the revisions
     that they use and what those people wrote down, and the owner is not told. An empty row holds that together until
     the last of these projects goes."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_folder_members'").fetchone():
+        conn.execute('DELETE FROM pattern_folder_members WHERE recipe_id=?', (recipe_id,))
     used = conn.execute("SELECT 1 FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchone()
     hashes = {row[0] for row in conn.execute(
         "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "
