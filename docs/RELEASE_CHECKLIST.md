@@ -5,6 +5,9 @@ passages and actions clear, expose AI setup, accept useful catalog CSVs with a
 template, offer a safe project-deletion choice, simplify pattern actions and save
 each person's start page. Check the actual screens and their actions before
 calling these corrections ready. The earlier candidate has not been accepted.
+The corrected local build now has targeted browser and visual checks, including
+the owner CSV and cardigan PDF. It remains available for the owner's usability
+review; passing those checks does not replace that review.
 
 This is the current finish list, as of 2026-12-20. The older candidate history in
 [Release readiness](RELEASE_READINESS.md) keeps its original evidence. Current

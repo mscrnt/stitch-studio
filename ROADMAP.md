@@ -1,12 +1,13 @@
 # Roadmap
 
 The owner walkthrough found usability issues in the earlier local candidate.
-Corrections are in progress; the [finish list](docs/RELEASE_CHECKLIST.md) records
+The reported workflow corrections are now checked in a new local build; the
+[finish list](docs/RELEASE_CHECKLIST.md) records
 the current work and remaining real-device, home-environment and acceptance
 checks. No final release has been published.
 
 Release target: **0.1.0**, with the owner-expanded scope in
-[RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Installation is deferred until the
+[RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Production installation is deferred until the
 versioned release is prepared and reviewed. Earlier dates below are historical
 targets, not completion claims or deadlines for the expanded scope.
 Codex now implements and reviews the remaining work directly, following the

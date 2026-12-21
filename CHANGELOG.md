@@ -2,6 +2,15 @@
 
 ## 0.1.0 candidate preparation
 
+- Refined the owner walkthrough findings: passage previews and editing come
+  before detailed import notes, AI setup is reachable while assistance is off,
+  and pattern actions have readable names. Community previews handle long
+  imported titles and explain missing fields.
+- Added a personal sign-in page choice and an explicit option to delete a
+  pattern's projects too. Keeping projects preserves their saved pattern version.
+- Catalog CSV imports accept longer source cells, match familiar column names,
+  read explicitly labelled measurement units and offer a downloadable template.
+  Extra source columns remain private; importing never changes saved stock.
 - Added in-app server controls for optional AI help, timezone and network
   settings. Admin choices take effect on save and survive restarts. Mail settings
   saved in the app take precedence over deployment defaults.

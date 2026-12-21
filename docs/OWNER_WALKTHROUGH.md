@@ -4,7 +4,7 @@ Use a fresh, private installation and a few invented accounts for this walk.
 Bring a pattern you're allowed to use, or start with one from Community. Keep
 [release readiness](RELEASE_READINESS.md) nearby for the current candidate and remaining checks.
 
-The local Docker image `stitch-studio:0.1.0-candidate` is a development candidate.
+The corrected local Docker image `stitch-studio:st128-owner-ux-rc7` is a development candidate.
 It has no Git release tag and has not been published as 0.1.0. Final acceptance,
 real-device checks and production deployment are still ahead.
 
@@ -17,7 +17,7 @@ storage and an HTTPS address. For a preview on this computer:
 docker run -d --name stitch-preview \
   --user 99:100 --read-only --tmpfs /tmp:size=1g,mode=1777,noexec,nosuid,nodev \
   --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 20 \
-  -p 127.0.0.1:18110:8080 -v stitch-preview-data:/data stitch-studio:0.1.0-candidate
+  -p 127.0.0.1:18110:8080 -v stitch-preview-data:/data stitch-studio:st128-owner-ux-rc7
 ```
 
 Open <http://localhost:18110>. This preview has its own data volume. A phone or
@@ -29,6 +29,10 @@ Create the first administrator, then explore Home and Settings. Choose a theme
 and a comfortable reading size. Under **Server settings**, choose your timezone.
 You can turn optional AI help on here whenever you'd like to try it. Enabling it
 sends nothing to a provider.
+
+Choose **Set up AI connections** from Server settings to configure assistance
+even while it is off. Under **Appearance**, choose where you'd like to land when
+you sign in. Unsent work and direct links still take priority over that choice.
 
 Create a member called `robin` under **User management** and sign in as Robin in
 a private window. The temporary password should lead straight to choosing a new
@@ -45,7 +49,7 @@ and stash stay their own.
 3. Open the native draft. Put the original beside the editor on a computer. On
    a phone or tablet, switch between the editing and original panels. Unfinished
    wording should still be there when you switch back.
-4. Try **Keep the remaining wording**. It should keep untouched instructions as
+4. Try **Keep these words as steps**. It should keep untouched instructions as
    editable steps together, preserving changes you've already made. Give a step
    a name, split it, join it again and compare its words with the original.
 5. Check size alternatives, repeated instructions and useful reference notes.
@@ -122,9 +126,24 @@ Scanning should leave stock alone. An approved catalog suggestion can fill a
 new lot form for you to check. Suggest a product as Robin and review it as an
 administrator. Private lot notes, prices and quantities should stay private.
 
-For a catalog CSV, check the mapping and units, look through the normalized
-preview, and choose replacements deliberately. Changing the mapping should ask
-for another preview before publication.
+For a catalog CSV, download the template from **Product catalog**, **Import**.
+Keep barcodes as text so leading zeros stay. Known column names are matched for
+you; check the mapping and measurement units before previewing. For a column
+containing units such as `50 g` or `2 oz`, choose **Read the unit written in each
+cell**. Look through the preview and choose replacements deliberately. Changing
+the mapping should ask for another preview before publication. Unused columns
+stay with the retained source CSV and are outside the public product facts.
+
+## Try the pattern actions
+
+Open **More actions** on a pattern. Every action should have a readable name.
+Try **Offer to Community** with an invented pattern you made yourself. Check
+that it opens the form and explains what is needed before a preview is available.
+
+Create a project from another invented pattern, then choose **Delete pattern**.
+Cancel first. Open it again and leave **Delete the projects too** unchecked to
+keep the project and its saved version. Try the checked choice on another
+disposable pattern and project. Read the warning before deleting their saved work.
 
 ## Share a little
 

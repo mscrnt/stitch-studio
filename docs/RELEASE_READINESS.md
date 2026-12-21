@@ -3,8 +3,18 @@
 **Owner walkthrough follow-up:** the earlier local candidate is under renewed
 review. The owner found unclear import guidance, hidden AI setup, a restrictive
 CSV upload, awkward deletion and an unexplained pattern toolbar. Corrections,
-the CSV template and a personal start-page choice are being checked in a new
-local build. Earlier passing automation does not establish usability acceptance.
+the CSV template and a personal start-page choice are implemented in the new
+local build. The actual CSV, native editing, deletion and sign-in journeys have
+been checked, along with the affected browser suites. Earlier passing automation
+did not establish usability acceptance; the corrected experience still needs
+the owner's review.
+
+The correction image is `stitch-studio:st128-owner-ux-rc7`, source `435ec8f`.
+Native review and the real-PDF journey use this image. Community uses rc6,
+catalog uses rc5 and AI controls use rc2, with unchanged relevant code verified
+against this source. These are targeted correction checks; the earlier 28-suite
+release run below was not repeated in full on this image. This local build has
+no Git release tag or publication.
 
 **Release target: 0.1.0.** The native import journey and English wording pass
 are implemented locally. Admins can change AI availability, server timezone,
