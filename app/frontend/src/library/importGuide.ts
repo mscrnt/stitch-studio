@@ -9,7 +9,7 @@ const WORK=/^(?:(?:\d+(?:st|nd|rd|th)?\s+)?(?:rows?|rounds?|rnds?)\b|(?:rows?|ro
 const CREDIT=/^(?:designed|design|written|pattern)\s+by\s*:?\s*(.*)$|^designer\s*:\s*(.*)$/iu;
 const normalized=(s:string)=>s.replace(/[_\s]+/gu,' ').trim();
 const titleCase=(s:string)=>s===s.toUpperCase()?s.toLowerCase().replace(/\b\p{L}/gu,c=>c.toUpperCase()):s;
-const INSTRUCTION=/^(?:(?:\d+(?:st|nd|rd|th)?\s+)?(?:rows?|rounds?|rnds?)\b|cast[ -]on\b|(?:ch|chain)\s*\d|magic\s+(?:ring|circle)\b)/iu;
+const INSTRUCTION=/^(?:(?:\d+(?:st|nd|rd|th)?\s+(?:rows?|rounds?|rnds?)|(?:rows?|rounds?|rnds?)\s+\d+)\b|cast[ -]on\b|(?:ch|chain)\s*\d|magic\s+(?:ring|circle)\b)/iu;
 const ACTION=/^(?:work|make|join|fasten|repeat|rep|turn|knit|purl|shape|fold|sew|attach|insert|pick\s+up|bind\s+off)\b/iu;
 
 export function guideSuggestions(doc:NativeDocument,title:string,details:Details):{title:string;details:Details;about:Set<string>} {
@@ -57,6 +57,11 @@ export function guideSteps(doc:NativeDocument):{node:Node;section:string|null}[]
     .map(node=>({node,section:section.title??null})));
 }
 
+export function guideStart(doc:NativeDocument):number {
+  const steps=guideSteps(doc),index=steps.findIndex(({node})=>['setup','row','ref'].includes(node.type??'')||INSTRUCTION.test(node.text??statementOf(doc,node.id)?.text??''));
+  return Math.max(0,index);
+}
+
 export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<string>,note:string):Promise<Review> {
   if(!['community-en/12','source-cards/1'].includes(review.profile??''))return review;
   let next:Review={...review,profile:'source-cards/1'};
@@ -71,7 +76,7 @@ export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<s
   const start=items.findIndex(({node})=>['setup','row','ref','work'].includes(node.type??'')||INSTRUCTION.test(statementOf(doc,node.id)?.text??''));
   const names=new Set(items.filter(({node})=>about.has(node.id)).map(({node})=>normalized(statementOf(doc,node.id)?.text??'').toLowerCase()));
   const pending:{region:NativeDocument['source']['regions'][number];start:number;end:number;corrected:boolean}[]=[];
-  for(const [position,{node}] of items.entries()){
+  for(const [position,{node,section}] of items.entries()){
     if(!wanted.has(node.id)&&!about.has(node.id))continue;
     const source=statementOf(doc,node.id);if(!source)continue;
     const target=`prose:${source.region.id}:${source.start}`;
@@ -83,10 +88,12 @@ export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<s
       if(about.has(node.id)||furniture){
         next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'excluded',reason:furniture?'page_furniture':'not_instructions',note}});continue;
       }
-      if(before&&node.heading_candidate&&!ACTION.test(text)){
+      if(node.heading_candidate&&!ACTION.test(text)&&!INSTRUCTION.test(text)){
         next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'heading',reason:null,note}});continue;
       }
-      if((before&&!ACTION.test(text))||/^(?:©|copyright\b|https?:\/\/|www\.)/iu.test(text)){
+      const glossary=/abbreviations|glossary|terms/iu.test(section.title??'');
+      const workingTerms=/\b(?:rows?|rounds?|rep(?:eat)?|working|work|stitches|sts)\b/iu.test(text);
+      if((before&&!ACTION.test(text)&&(!workingTerms||glossary))||/^(?:©|copyright\b|https?:\/\/|www\.)/iu.test(text)){
         next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'reference',reason:null,note}});continue;
       }
     }

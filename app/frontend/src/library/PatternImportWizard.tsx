@@ -6,7 +6,7 @@ import {isCurrent} from '../offline/visit.ts';
 import {fill,type Translate} from '../projects/text.ts';
 import {FormDialog,Field} from '../stash/parts.tsx';
 import {explain,type DetailKey} from './api.ts';
-import {guideSuggestions,guideSteps,instructionBlocks,organiseGuide,type ImportGuide} from './importGuide.ts';
+import {guideSuggestions,guideSteps,guideStart,instructionBlocks,organiseGuide,type ImportGuide} from './importGuide.ts';
 import {readGuide,saveGuide} from './importGuideApi.ts';
 import {figureAddress} from '../projects/NativeFigures.tsx';
 import {approveDraft,readDraft,saveDraft,draftPicture,marked,spansOf,statementOf,fresh,sha256,withEntry,sameReview,
@@ -108,7 +108,7 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
         if(!sameReview(next,doc.document.review))doc=await saveReview(next);
       }
       const saved=await saveGuide(id,{...guide,stage:to});
-      if(current()){setGuide(saved);last.current=valueKey(saved);setStage(to);setPictureEditor(false);if(to<2)setAt(0);}
+      if(current()){setGuide(saved);last.current=valueKey(saved);setStage(to);setPictureEditor(false);if(to<2)setAt(0);else if(stage<2&&to===2&&doc)setAt(guideStart(doc.document));}
     }catch(reason){reportError(reason);}finally{if(current())setBusy(false);}
   };
   const changeStep=async(index:number)=>{
