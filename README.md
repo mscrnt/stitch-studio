@@ -204,11 +204,11 @@ with permission cannot be taken back. Deleting the pattern ends its share. An ar
 
 ### The timeline
 
-Nobody takes part until they choose to. After an update nobody has a profile, a post or a follower, and a sharing name is not a profile.
+Choose whether to create a profile and join the conversation. You can also share privately using your account username.
 
 1. **Settings → My Account → Profile → Set up a profile** makes one. You type the name that others see; nothing of your account is filled in. You also
    choose who may open your profile page: only you, members, or everybody, including guests if the server lets guests browse.
-2. **Timeline → New post** takes some words and up to eight pictures, uploaded or chosen from your projects, and every time you choose
+2. **Home → New post** takes some words and up to eight pictures, uploaded or chosen from your projects, and every time you choose
    who it is for: only you, people you pick, your followers, or everybody. Each picture is drawn again with no hidden details such as the place
    it was taken. A post is a copy of its own: changing or deleting the project or the photo later does not change it.
 3. Others ask to follow you, and see your posts for followers only after you let them in. You can remove a follower at any time.

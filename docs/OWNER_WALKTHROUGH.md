@@ -31,7 +31,12 @@ You can turn optional AI help on here whenever you'd like to try it. Enabling it
 sends nothing to a provider.
 
 Choose **Set up AI connections** from Server settings to configure assistance
-even while it is off. Under **Appearance**, choose where you'd like to land when
+even while it is off. **Server AI** holds the studio default and **Allow personal
+AI connections**. When personal connections are allowed, members add hosted
+providers under **My Account** and choose one while importing. Only operators
+configure local endpoints; every member can use the approved studio default.
+
+Under **Appearance**, choose where you'd like to land when
 you sign in. Unsent work and direct links still take priority over that choice.
 
 Create a member called `robin` under **User management** and sign in as Robin in
