@@ -13,7 +13,7 @@ import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.
 import './sharing.css';
 
 /** One share, read only. `waiting`: copy requests that nobody answered, so that a second try is the same request. */
-function Viewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
+export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
   item: Received; waiting: Map<string, string>; onGone: () => void; onOpenRecipe: (recipe: string) => void; onClose: () => void;
 }) {
   const { t } = useApp();
@@ -79,7 +79,7 @@ function toWhom(name: string, t: (key: string) => string) {
   return name ? fill(t('shareTo'), { name }) : <span data-to-hidden>{t('shareToHidden')}</span>;
 }
 
-export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe: (recipe: string) => void; onSettings: () => void }) {
+export default function SharedPage({ onOpenRecipe, embedded=false }: { onOpenRecipe: (recipe: string) => void; onSettings?: () => void; embedded?:boolean }) {
   const { t, language } = useApp();
   const { online } = useStatus();
   const [tab, setTab] = useState<'with' | 'by'>('with');
@@ -109,9 +109,8 @@ export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe:
   return (
     <div className="projects-page shared-page">
       <header className="projects-head">
-        <div><h1>{t('shareTitlePage')}</h1><p>{t('shareIntro')}</p></div>
+        <div>{embedded?<h2>{t('shareTitlePage')}</h2>:<h1>{t('shareTitlePage')}</h1>}<p>{t('shareIntro')}</p></div>
       </header>
-      {name === '' && <p className="project-note" data-no-name>{t('shareNoName')} <button type="button" className="project-button" onClick={onSettings}>{t('shareToSettings')}</button></p>}
       {name && <p className="project-hint">{fill(t('shareYourName'), { name })}</p>}
       <div className="shared-tabs" role="tablist">
         {(['with', 'by'] as const).map(value => (
@@ -150,7 +149,7 @@ export default function SharedPage({ onOpenRecipe, onSettings }: { onOpenRecipe:
         </details>}
         <p className="project-hint"><BookCopy size={15} aria-hidden="true" /> {t('shareLimits')}</p>
       </>}
-      {open && <Viewer key={open.id} item={open} waiting={waiting} onGone={load} onOpenRecipe={onOpenRecipe} onClose={() => setOpen(null)} />}
+      {open && <SharedViewer key={open.id} item={open} waiting={waiting} onGone={load} onOpenRecipe={onOpenRecipe} onClose={() => setOpen(null)} />}
       {changing && <ShareDialog kind={changing.kind} id={(changing.item_id ?? changing.recipe_id)!} title={changing.title} changing={changing}
         fixedBasis={changing.basis === 'community' || changing.basis === 'shared_copy' ? changing.basis : undefined}
         onShared={load} onClose={() => setChanging(null)} />}

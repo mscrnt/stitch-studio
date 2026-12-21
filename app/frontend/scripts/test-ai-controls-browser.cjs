@@ -54,9 +54,10 @@ with database(write=True) as conn:
 print(json.dumps(ids))`;
   return JSON.parse(execFileSync('docker',['exec','-i',container,'python','-B','-c',script],{input:JSON.stringify([actor,connection,extraction]),encoding:'utf8'}));
 }
-async function settings(page,wait=true){
-  if(page.viewportSize().width<700){await page.locator('.mobile-nav-item-main').last().click();await page.locator('.app-menu-item:has(svg.lucide-settings)').click();if(await page.locator('.settings-page--section-open').count())await page.locator('.settings-back').click();await page.locator('.settings-mobile-row[data-settings-section="import-ai"]').click();}
-  else{await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();await page.locator('.settings-nav-btn[data-settings-section="import-ai"]').click();}
+async function settings(page,wait=true,scope='personal'){
+  const section=scope==='server'?'import-ai':'account';
+  if(page.viewportSize().width<700){await page.locator('.mobile-nav-item-main').last().click();await page.locator('.app-menu-item:has(svg.lucide-settings)').click();if(await page.locator('.settings-page--section-open').count())await page.locator('.settings-back').click();await page.locator(`.settings-mobile-row[data-settings-section="${section}"]`).click();}
+  else{await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();await page.locator(`.settings-nav-btn[data-settings-section="${section}"]`).click();}
   await page.locator(wait?'[data-import-ai-settings] section':'[data-import-ai-settings]').first().waitFor();
 }
 async function fillConnection(page,name,key,{server=false,local=false}={}){
@@ -94,7 +95,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await panel.getByRole('button',{name:'Save Changes',exact:true}).click();
     await panel.getByRole('status').waitFor();
     assert.equal((await api(admin,'GET','/api/branding')).features.ai,false);
-    assert.equal((await page.request.get(target+'/api/import-ai/settings',{headers:await token(page.context())})).status(),404);
+    assert.equal((await page.request.get(target+'/api/import-ai/settings',{headers:await token(page.context())})).status(),200);
     await panel.getByRole('button',{name:'Set up AI connections',exact:true}).click();
     await admin.locator('[data-ai-setup-off]').waitFor();
     await admin.locator('[data-import-ai-settings]').getByRole('button',{name:'Add shared connection',exact:true}).click();
@@ -161,7 +162,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
   });
   await step('private visibility, shared hosted connection and operator-only local models',async()=>{
     assert.deepEqual((await state(admin)).personal,[]);const other=await open(browser,ben);assert.deepEqual((await state(other)).personal,[]);
-    await settings(admin);await submit(admin,await fillConnection(admin,'Shared import connection',facts.secrets[1],{server:true}));
+    await settings(admin,true,'server');await submit(admin,await fillConnection(admin,'Shared import connection',facts.secrets[1],{server:true}));
     facts.server=(await state(admin)).server[0].id;
     const sharedAdmin=admin.locator(`[data-import-ai-connection="${facts.server}"]`);
     proxy.lose(e=>e.method==='PUT'&&e.url==='/api/import-ai/default',1);
@@ -174,7 +175,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert(!('monthly_limit' in(await state(other)).server[0].config));
     const localSection=admin.locator('[data-import-ai-settings] section').filter({has:admin.getByRole('heading',{name:'Approved local AI servers',exact:true})});
     await localSection.getByRole('button',{name:'Edit',exact:true}).click();const policy=box(admin);await policy.locator('[name=origins]').fill('http://local-ai.example.test:11434');await submit(admin,policy);
-    await submit(admin,await fillConnection(admin,'Local import connection','',{local:true}));
+    await settings(admin);await submit(admin,await fillConnection(admin,'Local import connection','',{local:true}));
     facts.local=(await state(admin)).personal.find(x=>x.config.billing==='local').id;assert.equal((await state(admin)).personal.find(x=>x.id===facts.local).needs,null);
     assert(!(await state(page)).personal.some(x=>x.id===facts.local));assert(!(await state(other)).server.some(x=>x.id===facts.local));
     await page.locator('[data-import-ai-settings]').getByRole('button',{name:'Add connection',exact:true}).click();
@@ -182,6 +183,17 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(await memberForm.locator('[name=billing] option[value=local]').count(),0);await memberForm.getByRole('button',{name:'Close',exact:true}).click();
     const [downloaded]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download your settings without keys',exact:true}).click()]);
     const exported=JSON.parse(fs.readFileSync(await downloaded.path(),'utf8'));assert.equal(exported.connections.length,1);assert(!JSON.stringify(exported).includes(facts.secrets[0]));assert(!JSON.stringify(exported).includes(facts.secrets[1]));
+  });
+  await step('only operators choose whether members can use personal hosted connections',async()=>{
+    await settings(admin,true,'server');const allowed=admin.locator('[data-allow-personal-ai]');
+    assert(await allowed.isChecked());await allowed.uncheck();
+    await poll(async()=>!(await state(admin)).local_policy.allow_personal);
+    await settings(page);await page.locator('[data-personal-ai-disabled]').waitFor();
+    assert(await page.locator('[data-import-ai-settings]').getByRole('button',{name:'Add connection',exact:true}).isDisabled());
+    const row=(await state(page)).personal.find(item=>item.id===facts.personal);assert.equal(row.needs,'personal_not_allowed');assert.equal(row.key_set,true);
+    assert.equal(await page.locator('[data-settings-section="import-ai"]').count(),0,'members have no operator section');
+    await allowed.check();await poll(async()=>(await state(admin)).local_policy.allow_personal);
+    await settings(page);assert.equal((await state(page)).personal.find(item=>item.id===facts.personal).needs,null);
   });
   await step('native import shows exact text, funding and destination before any request is sent',async()=>{
     await api(page,'POST',`/api/recipes/${facts.recipe}/native-import/start`,{operation_id:id(),settings:{craft:'knitting',language:'en',terminology:'us'}});

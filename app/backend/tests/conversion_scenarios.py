@@ -304,9 +304,9 @@ class Conversion(Household):
                 self.assertTrue(any(exported.read(name) == data for name in exported.namelist()))
         # Explicit native selection passes its reading source; a plain share has
         # exactly the original image files, even after conversion/approval.
-        self.ok(self.ana.put('/api/sharing/name', json={'name': 'pictures-ana'}))
-        self.ok(self.ben.put('/api/sharing/name', json={'name': 'pictures-ben'}))
-        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'pictures-ben', 'basis': 'own_work', 'rights': {'copy': True}}
+        self.ok(self.ana.put('/api/sharing/name', json={'name': 'ana'}))
+        self.ok(self.ben.put('/api/sharing/name', json={'name': 'ben'}))
+        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben', 'basis': 'own_work', 'rights': {'copy': True}}
         plain = self.ok(self.ana.post('/api/sharing/preview', json=body))
         self.assertFalse(any(f['role'] == 'pdf' for f in plain['shown']['pattern']['files']))
         body.update(native={'revision': approved['id']}, charts=[])

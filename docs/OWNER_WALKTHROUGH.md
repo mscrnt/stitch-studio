@@ -147,7 +147,7 @@ disposable pattern and project. Read the warning before deleting their saved wor
 
 ## Share a little
 
-Choose a sharing name on both accounts. Share selected stock details or a
+Use each account's existing username. Share selected stock details or a
 pattern with Robin, previewing what Robin will see. If copying is allowed, add
 a copy, then end the share. Reading through the ended share should stop; the
 permitted private copy should remain.

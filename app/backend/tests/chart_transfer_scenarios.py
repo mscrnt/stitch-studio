@@ -17,7 +17,7 @@ class Passing(Charts):
         from app.sharing import names
         with names._lock:
             names._tried.clear()  # each independent scenario gets its own lookup window
-        for client, name in ((self.ana, 'ana.charts'), (self.ben, 'ben.charts')):
+        for client, name in ((self.ana, 'ana'), (self.ben, 'ben')):
             self.ok(client.put('/api/sharing/name', json={'name': name}))
 
     def chart_share(self, copy=True):
@@ -27,7 +27,7 @@ class Passing(Charts):
         draft = self.ok(self.save(draft, review))
         revision = self.ok(self.approve(draft))['revision']
         private = self.ok(self.ana.get(f"/api/recipes/{recipe}/revisions/{revision['id']}/charts"))['items'][0]
-        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben.charts', 'basis': 'own_work',
+        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben', 'basis': 'own_work',
                 'rights': {'copy': copy, 'derive': copy, 'republish': copy}, 'charts': [{'revision': revision['id'], 'position': 0}]}
         preview = self.ok(self.ana.post('/api/sharing/preview', json=body))
         self.assertEqual(preview['shown']['charts'][0]['document']['schema'], transfer.SCHEMA)
@@ -118,7 +118,7 @@ class Passing(Charts):
         recipe, source, _asset = self.chart_pattern(text=nf.ROUNDS)
         written = self.written(recipe, source)
         _draft, carrier = self.approved(recipe, written['id'])
-        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben.charts', 'basis': 'own_work', 'rights': {'copy': True, 'republish': True, 'derive': True},
+        body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben', 'basis': 'own_work', 'rights': {'copy': True, 'republish': True, 'derive': True},
                 'native': {'revision': carrier['id']}, 'charts': [{'revision': carrier['id'], 'position': 0}]}
         preview = self.ok(self.ana.post('/api/sharing/preview', json=body))
         share = self.ok(self.ana.post('/api/shares', json={**body, 'operation_id': new_id(), 'expect': preview['expect']}))['share']['id']
@@ -133,7 +133,7 @@ class Passing(Charts):
         self.assertTrue(project['revision']['native'])
         self.assertEqual(len(project['revision']['charts']), 1)
         # Re-sharing the received set prepares it from its received bytes, without the first person's private source rows.
-        again = {**body, 'id': copied['recipe_id'], 'recipient': 'ana.charts', 'native': {'revision': copied['content_revision_id']},
+        again = {**body, 'id': copied['recipe_id'], 'recipient': 'ana', 'native': {'revision': copied['content_revision_id']},
                  'charts': [{'revision': copied['content_revision_id'], 'position': 0}]}
         again.pop('basis'); again.pop('rights')
         looked = self.ok(self.ben.post('/api/sharing/preview', json=again))
@@ -153,7 +153,7 @@ class Passing(Charts):
     def test_selection_is_owner_bound_and_a_changed_source_requires_a_new_preview(self):
         recipe, revision, _private, body, preview, asked, _share = self.chart_share()
         foreign, _source, _asset = self.chart_pattern(client=self.ben)
-        self.assertEqual(self.ben.post('/api/sharing/preview', json={**body, 'id': foreign, 'recipient': 'ana.charts'}).status_code, 404)
+        self.assertEqual(self.ben.post('/api/sharing/preview', json={**body, 'id': foreign, 'recipient': 'ana'}).status_code, 404)
         for bad in (True, -1, 12):
             response = self.ana.post('/api/sharing/preview', json={**body, 'charts': [{'revision': revision['id'], 'position': bad}]})
             self.assertEqual(response.status_code, 400)

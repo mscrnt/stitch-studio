@@ -140,7 +140,7 @@ class Social(Household):
         self.assertEqual(self.ok(self.ana.get("/api/social/me"))["profile"], None)
         self.refused(self.ana.post("/api/social/posts", json={"op_id": new_id(), "audience": "public", "body": "x"}), 409, "social_profile_needed")
         self.refused(self.ana.post("/api/social/uploads", data={"op_id": new_id()}, files={"file": ("p.png", picture("red"), "image/png")}), 409, "social_profile_needed")
-        self.ok(self.ana.put("/api/sharing/name", json={"name": "ana.knits"}))   # a sharing name is not a profile
+        self.ok(self.ana.put("/api/sharing/name", json={"name": "ana"}))   # a sharing name is not a profile
         self.assertEqual(self.ok(self.ana.get("/api/social/me"))["profile"], None)
         for wrong in ({"version": 0, "name": "Ana", "bio": ""}, {"version": 0, "name": " ", "bio": "", "visibility": "members"},
                       {"version": 0, "name": "Ana", "visibility": "everybody"}, {"version": 0, "name": "x" * 61, "visibility": "public"}):

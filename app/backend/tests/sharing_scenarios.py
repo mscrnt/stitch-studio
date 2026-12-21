@@ -26,12 +26,13 @@ class Sharing(Household):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.ben_user = cls.ben.get('/api/auth/me').json()
         assert cls.admin.post("/api/admin/users", json={"username": "cara", "password": PASSWORD}).status_code == 200
         cls.cara = cls.sign_in("/api/auth/login", "cara")
 
     def setUp(self):
         self.addCleanup(self.tidy)
-        for client, name in ((self.ana, "ana.knits"), (self.ben, "ben"), (self.cara, "cara")):
+        for client, name in ((self.ana, "ana"), (self.ben, "ben"), (self.cara, "cara")):
             self.ok(client.put("/api/sharing/name", json={"name": name}))
 
     def tidy(self):
@@ -62,25 +63,34 @@ class Sharing(Household):
             self.refused(client.get(f"/api/shared/{share_id}"), 404, "share_not_found")
 
     # ── the name ──
-    def test_nobody_can_be_found_until_they_choose_a_name(self):
-        self.ok(self.ben.delete("/api/sharing/name"))
-        self.assertEqual(self.ok(self.ben.get("/api/sharing/me"))["name"], "")
-        self.refused(self.ana.post("/api/sharing/find", json={"name": "ben"}), 404, "share_name_unknown")
-        self.ok(self.ben.put("/api/sharing/name", json={"name": "Ben.Hooks"}))
-        self.assertEqual(self.ok(self.ana.post("/api/sharing/find", json={"name": "BEN.HOOKS"})), {"name": "ben.hooks"})
-        self.refused(self.ana.post("/api/sharing/find", json={"name": "ana.knits"}), 409, "share_self")
-        self.refused(self.cara.put("/api/sharing/name", json={"name": "ben.hooks"}), 409, "share_name_taken")
-        for wrong in ("x", "a b c", "ana@example.com", "-start", "x" * 31, 7):
-            self.refused(self.ana.post("/api/sharing/find", json={"name": wrong}), 400, "share_name_invalid")
-        # A turned-off account answers like a name that nobody has.
+    def test_account_usernames_are_available_without_a_second_identity(self):
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM share_names')
+            conn.execute("INSERT INTO share_names(user_id,name,made_at) SELECT id,'ben','legacy' FROM users WHERE username='cara'")
+        self.assertEqual(self.ok(self.ben.get('/api/sharing/me'))['name'],'ben')
+        self.assertEqual(self.ok(self.ana.post('/api/sharing/find',json={'name':'@ben'})),{'name':'ben'})
+        self.assertEqual(self.ok(self.ana.post('/api/sharing/find',json={'name':'BEN'})),{'name':'ben'})
+        self.refused(self.ben.put('/api/sharing/name',json={'name':'another-name'}),409,'share_account_username')
+        self.refused(self.ben.delete('/api/sharing/name'),409,'share_account_username')
+        self.refused(self.ana.post('/api/sharing/find',json={'name':'ana'}),409,'share_self')
+        for wrong in ('',' ', 'x'*81, '\x00', 7):
+            self.refused(self.ana.post('/api/sharing/find',json={'name':wrong}),400,'share_name_invalid')
+        long_name='B'+('long user name '*5)+'é'
+        with database(write=True) as conn:
+            conn.execute('UPDATE users SET username=? WHERE id=?',(long_name,self.ben_user['id']))
+        try:
+            self.assertEqual(self.ok(self.ana.post('/api/sharing/find',json={'name':long_name})),{'name':long_name})
+        finally:
+            with database(write=True) as conn:conn.execute("UPDATE users SET username='ben' WHERE id=?",(self.ben_user['id'],))
         with database(write=True) as conn:
             conn.execute("UPDATE users SET disabled_at='2026-12-01' WHERE username='cara'")
-        self.refused(self.ana.post("/api/sharing/find", json={"name": "cara"}), 404, "share_name_unknown")
-        self.assertEqual(TestClient(app).post("/api/sharing/find", json={"name": "ben.hooks"}).status_code, 401)
+        self.refused(self.ana.post('/api/sharing/find',json={'name':'cara'}),404,'share_name_unknown')
+        self.assertEqual(TestClient(app).post('/api/sharing/find',json={'name':'ben'}).status_code,401)
 
-    def test_sharing_needs_a_name_of_ones_own(self):
-        self.ok(self.ana.delete("/api/sharing/name"))
-        self.refused(self.ana.post("/api/sharing/preview", json={"kind": "item", "id": self.item()["id"], "recipient": "ben"}), 409, "share_name_needed")
+    def test_sharing_does_not_require_a_separate_name(self):
+        with database(write=True) as conn:conn.execute('DELETE FROM share_names')
+        preview=self.ok(self.ana.post('/api/sharing/preview',json={'kind':'item','id':self.item()['id'],'recipient':'ben'}))
+        self.assertEqual(preview['recipient'],'ben')
 
     # ── items ──
     def test_an_item_shows_only_the_chosen_fields_now_and_later(self):
@@ -89,9 +99,9 @@ class Sharing(Household):
         self.assertEqual(preview["shown"]["item"], {"type": "yarn", "name": "Sea wool", "brand": "Fjord", "on_hand": "50", "unit": "g"})
         self.assertEqual(preview["recipient"], "ben")
         seen = self.seen(share["id"])
-        self.assertEqual({key: seen[key] for key in ("kind", "from", "item")}, {"kind": "item", "from": "ana.knits", "item": preview["shown"]["item"]})
+        self.assertEqual({key: seen[key] for key in ("kind", "from", "item")}, {"kind": "item", "from": "ana", "item": preview["shown"]["item"]})
         text = json.dumps(seen)
-        for private in ("120", "private", "Ben's present", "box 3", "Sea\"", "ana\"", lot["id"]):
+        for private in ("120", "private", "Ben's present", "box 3", "Sea\"", lot["id"]):
             self.assertNotIn(private, text)
         # Edited afterwards: the new value of a chosen field shows, a field that was not chosen does not.
         self.ok(self.ana.put(f"/api/inventory/{lot['id']}", json={"brand": "Hav", "fibre": "Alpaca", "notes": "changed", "version": lot["version"]}))
@@ -182,7 +192,7 @@ class Sharing(Household):
         self.assertEqual(copy["title"], "Copied ball")
         provenance = copy["shared_copy"]
         self.assertEqual((provenance["source_version"], provenance["basis"], provenance["statement"], provenance["credit"]["shared_by"]),
-                         (1, "own_work", "I made it", "ana.knits"))
+                         (1, "own_work", "I made it", "ana"))
         self.assertEqual(provenance["rights"], {"copy": True, "derive": False, "republish": False, "publish": False})
         self.assertNotIn(recipe, json.dumps(provenance))
         self.assertEqual(self.seen(share["id"])["copy"], made["recipe_id"])
@@ -193,7 +203,7 @@ class Sharing(Household):
         self.assertEqual(self.ok(self.ben.get(f"/api/recipes/{made['recipe_id']}"))["shared_copy"]["title"], "Copied ball")
         exported = self.ben.get(f"/api/recipes/{made['recipe_id']}/export?format=json")
         self.assertEqual(exported.status_code, 200, exported.text)
-        self.assertEqual(json.loads(exported.content)["pattern"]["shared_copy"]["credit"]["shared_by"], "ana.knits")
+        self.assertEqual(json.loads(exported.content)["pattern"]["shared_copy"]["credit"]["shared_by"], "ana")
         # The same request is not for another share; a deleted copy is said to be deleted.
         _, second = self.offer("pattern", self.pattern(title="Second"), basis="own_work", rights={"copy": True})
         self.refused(self.ben.post(f"/api/shared/{second['id']}/copy", json={"operation_id": operation}), 409, "operation_reused")
@@ -217,7 +227,7 @@ class Sharing(Household):
         _, onward = self.offer("pattern", free, client=self.ben, to="cara", rights={"copy": True, "republish": True})
         made = self.ok(self.cara.post(f"/api/shared/{onward['id']}/copy", json={"operation_id": new_id()}))["recipe_id"]
         held = self.ok(self.cara.get(f"/api/recipes/{made}"))["shared_copy"]
-        self.assertEqual((held["credit"]["shared_by"], held["earlier"]["shared_by"]), ("ben", "ana.knits"))
+        self.assertEqual((held["credit"]["shared_by"], held["earlier"]["shared_by"]), ("ben", "ana"))
 
     def test_every_later_copy_keeps_the_whole_history_and_its_terms(self):
         original = tiny_pdf("History round 1")
@@ -230,7 +240,7 @@ class Sharing(Household):
         for shown in (preview["shown"], self.seen(onward["id"], self.cara)):
             earlier = shown["inherited"]["earlier"]
             self.assertEqual((shown["basis"], earlier["shared_by"], earlier["basis"], earlier["statement"], earlier["title"], earlier["version"]),
-                             ("shared_copy", "ana.knits", "permitted", said, "History", 1))
+                             ("shared_copy", "ana", "permitted", said, "History", 1))
             self.assertEqual(earlier["rights"], {"copy": True, "derive": False, "republish": True, "publish": False})
             for private in (recipe, middle, first["id"], "share_id", "copied_at"):
                 self.assertNotIn(private, json.dumps(shown))
@@ -241,7 +251,7 @@ class Sharing(Household):
         self.ok(self.ana.delete(f"/api/recipes/{recipe}"))
         held = self.ok(self.cara.get(f"/api/recipes/{last}"))["shared_copy"]
         self.assertEqual((held["credit"]["shared_by"], held["basis"], held["rights"]), ("ben", "shared_copy", {"copy": True, "derive": False, "republish": False, "publish": False}))
-        self.assertEqual((held["earlier"]["shared_by"], held["earlier"]["statement"], held["earlier"]["title"]), ("ana.knits", said, "History"))
+        self.assertEqual((held["earlier"]["shared_by"], held["earlier"]["statement"], held["earlier"]["title"]), ("ana", said, "History"))
         self.assertIsNone(held["earlier"]["earlier"])
         # Every export that carries words carries the history; the original file goes along unchanged, with the history beside it.
         for kind in ("text", "markdown", "textpdf", "json", "zip", "original"):
@@ -257,7 +267,7 @@ class Sharing(Household):
                     content = " ".join(texts.read_pdf(Path(folder) / "a.pdf")["content"].split())
             else:
                 content = answer.content.decode("utf-8").replace("\\", "")
-            for words in ("ana.knits", "ben", said if kind != "textpdf" else said[:40]):
+            for words in ("ana", "ben", said if kind != "textpdf" else said[:40]):
                 self.assertIn(words, content, kind)
 
     def test_community_terms_are_shown_before_a_copy_and_stay_with_it(self):
@@ -274,7 +284,7 @@ class Sharing(Household):
         self.assertEqual(held["community"], community)
         for kind in ("text", "markdown"):
             content = self.ben.get(f"/api/recipes/{made}/export?format={kind}").content.decode("utf-8").replace("\\", "")
-            for words in (community["terms"].strip().splitlines()[0], "ana.knits"):
+            for words in (community["terms"].strip().splitlines()[0], "ana"):
                 self.assertIn(words.replace("\\", ""), content, kind)
 
     # ── what belongs to whom ──
@@ -282,7 +292,7 @@ class Sharing(Household):
         lot, recipe = self.item()["id"], self.pattern(title="Ana's")
         self.refused(self.ben.post("/api/sharing/preview", json={"kind": "item", "id": lot, "recipient": "cara"}), 404, "item_not_found")
         self.refused(self.ben.post("/api/sharing/preview", json={"kind": "pattern", "id": recipe, "recipient": "cara"}), 404, "pattern_not_found")
-        self.refused(self.ana.post("/api/sharing/preview", json={"kind": "item", "id": lot, "recipient": "ana.knits"}), 409, "share_self")
+        self.refused(self.ana.post("/api/sharing/preview", json={"kind": "item", "id": lot, "recipient": "ana"}), 409, "share_self")
         self.refused(self.ana.post("/api/sharing/preview", json={"kind": "project", "id": lot, "recipient": "ben"}), 400, "invalid_request")
         self.refused(self.ana.post("/api/sharing/preview", json={"kind": "item", "id": lot, "recipient": "ben", "fields": ["purchase_price"]}), 400, "invalid_request")
         self.refused(self.ana.post("/api/sharing/preview", json={"kind": "item", "id": lot, "recipient": "ben", "fields": ["notes"]}), 400, "invalid_request")
@@ -326,7 +336,10 @@ class Sharing(Household):
                      409, "operation_reused")
         self.assertEqual(count(), 1)
         # Ben chooses another name: the answer that got lost is still the answer to the same request.
-        self.ok(self.ben.put("/api/sharing/name", json={"name": "ben.two"}))
+        with database(write=True) as conn:conn.execute("UPDATE users SET username='ben.two' WHERE id=?",(self.ben_user['id'],))
+        def restore_username():
+            with database(write=True) as conn:conn.execute("UPDATE users SET username='ben' WHERE id=?",(self.ben_user['id'],))
+        self.addCleanup(restore_username)
         again = self.ok(self.ana.post("/api/shares", json=sent))
         self.assertEqual((again["created"], again["share"]["id"], again["share"]["to"]), (False, first["id"], "ben.two"))
         # A change has its own request: the same one again is answered, another one with it is refused.
@@ -359,11 +372,16 @@ class Sharing(Household):
         self.ok(self.ben.post(f"/api/shared/{share['id']}/remove"))
         self.assertEqual(self.ok(self.ana.get("/api/shares"))["shares"][0]["ended_by"], "recipient")
         _, second = self.offer("item", self.item(name="Second")["id"])
-        _, third = self.offer("pattern", self.pattern(title="Third", client=self.ben), client=self.ben, to="ana.knits")
-        self.ok(self.ana.delete("/api/sharing/name"))
-        self.hidden(second["id"], self.ben)
-        self.refused(self.ana.get(f"/api/shared/{third['id']}"), 404, "share_not_found")
-        self.assertEqual({row["ended_by"] for row in self.ok(self.ben.get("/api/shares"))["shares"]}, {"name_off"})
+        _, third = self.offer("pattern", self.pattern(title="Third", client=self.ben), client=self.ben, to="ana")
+        self.refused(self.ana.delete("/api/sharing/name"),409,"share_account_username")
+        self.seen(second["id"])
+        self.seen(third["id"],self.ana)
+        # Old opt-out endings remain ended after moving to account usernames.
+        with database(write=True) as conn:
+            conn.execute("UPDATE shares SET state='ended',ended_by='name_off',ended_at='2026-12-01' WHERE id=?",(second["id"],))
+        self.hidden(second["id"],self.ben)
+        self.ok(self.ben.post(f"/api/shares/{third['id']}/end"))
+        self.refused(self.ana.get(f"/api/shared/{third['id']}"),404,"share_not_found")
 
     def test_a_temporary_password_counts_as_not_there_yet(self):
         unknown = self.ana.post("/api/sharing/preview", json={"kind": "item", "id": self.item()["id"], "recipient": "nobody"})

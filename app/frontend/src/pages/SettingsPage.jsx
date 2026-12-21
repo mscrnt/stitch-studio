@@ -32,7 +32,6 @@ import UsersSection from '../household/UsersSection';
 import AccessSection from '../access/AccessSection';
 import AboutSection from '../about/AboutSection';
 import EmailPanel from '../mail/EmailPanel';
-import SharingName from '../sharing/SharingName.tsx';
 import MenuPreferences from '../projects/MenuPreferences.tsx';
 import ProfileSection from '../social/ProfileSection.tsx';
 import MySafety from '../moderation/MySafety.tsx';
@@ -43,21 +42,22 @@ import ImportAISettings from '../ai-import/ImportAISettings.tsx';
 import OcrSettings from '../ocr/OcrSettings.tsx';
 import ServerSettings from '../operator/ServerSettings.tsx';
 
-export default function SettingsPage({ onBack }) {
+export default function SettingsPage({ onBack, initialSection = 'appearance' }) {
   const { user, t, branding } = useApp();
-  const [activeSection, setActiveSection] = useState('appearance');
-  const [mobileSectionOpen, setMobileSectionOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState(initialSection);
+  const [mobileSectionOpen, setMobileSectionOpen] = useState(initialSection === 'account');
+  useEffect(() => { setActiveSection(initialSection); setMobileSectionOpen(initialSection === 'account'); }, [initialSection]);
   const [applicants, setApplicants] = useState(user?.applicants_waiting || 0);
 
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
-    ...(branding.features?.ai || user?.is_admin ? [{ id: 'import-ai', icon: <Bot size={18} />, label: t('importAiTitle'), sub: t('importAiSub') }] : []),
     { id: 'about',      icon: <Info size={18} />,       label: t('settingsAbout'), sub: t('settingsAboutSub') },
     ...(user?.is_admin ? [
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true, count: applicants },
       { id: 'access',        icon: <DoorOpen size={18} />,    label: t('accessTitle'), sub: t('accessSub') },
       { id: 'server',        icon: <Server size={18} />,      label: t('serverSettings'), sub: t('serverSettingsSub') },
+      { id: 'import-ai',     icon: <Bot size={18} />,         label: t('serverAiTitle'), sub: t('serverAiIntro') },
       { id: 'reports',       icon: <Flag size={18} />,        label: t('reviewSection'), sub: t('reviewSectionSub') },
       { id: 'catalog',       icon: <ScanBarcode size={18} />, label: t('catalogAdmin'), sub: t('catalogAdminSub') },
       { id: 'backups',       icon: <HardDriveDownload size={18} />, label: t('backups'), sub: t('settingsBackupsSub') },
@@ -135,8 +135,8 @@ export default function SettingsPage({ onBack }) {
 
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
-          {activeSection === 'account'    && <AccountSection />}
-          {activeSection === 'import-ai' && (branding.features?.ai || user?.is_admin) && <ImportAISettings onServerSettings={() => openSection('server')} />}
+          {activeSection === 'account'    && <AccountSection onServerSettings={() => openSection('server')} />}
+          {user?.is_admin && activeSection === 'import-ai' && <ImportAISettings mode="server" onServerSettings={() => openSection('server')} />}
           {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
           {user?.is_admin && activeSection === 'access'        && <AccessSection />}
@@ -690,7 +690,7 @@ function AppearanceSection() {
 }
 
 /* ─── Account Section ─────────────────────────────────────────────────────── */
-function AccountSection() {
+function AccountSection({onServerSettings}) {
   const { user, t, logout } = useApp();
   const [oldPw, setOldPw]       = useState('');
   const fresh = useNewPassword();
@@ -778,8 +778,8 @@ function AccountSection() {
       </div>
 
       <EmailPanel />
+      <ImportAISettings mode="personal" onServerSettings={onServerSettings} />
 
-      <SharingName />
 
       <ProfileSection />
 

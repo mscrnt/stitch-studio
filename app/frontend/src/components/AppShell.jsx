@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, LibraryBig, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, Share2, Wrench, X, Newspaper,
+  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, LibraryBig, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, UserRound, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import WorkQueueDock from './WorkQueueDock';
 import AppBrand from './AppBrand';
 import { Dialog, useDialog } from './dialog.tsx';
 import { isShown, usePreferences } from '../projects/preferences.ts';
+import { primarySection } from '../projects/navigationModel.ts';
 import './AppShell.css';
 
 const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
@@ -61,9 +62,6 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
   if (!open) return null;
 
   const items = [
-    { key: 'community', icon: <LibraryBig size={18} />, label: t('communityTitle') },
-    { key: 'shared', icon: <Share2 size={18} />, label: t('navShared') },
-    { key: 'timeline', icon: <Newspaper size={18} />, label: t('navTimeline') },
     { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
     { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
     { key: 'settings', icon: <Settings size={18} />, label: t('settings') },
@@ -158,18 +156,11 @@ function MobileNav({
   onReviewCancel,
 }) {
   const { t, visit } = useApp();
-  const isHome = activeView === 'home';
+  const isHome = primarySection(activeView) === 'home';
   const projectStarted = recipeProjectStatus !== 'none';
   // The person's own choice of sections, as in the other menus. Home, Tools and the menu (with Settings and signing out)
   // are always there, and so is the section that is open now.
-  const { preferences } = usePreferences(visit);
-  const shown = key => isShown(preferences, key) || activeView === key || (key === 'inventory' && STASH_VIEWS.includes(activeView));
-
-  const items = [
-    { key: 'home', icon: <Home size={21} />, label: t('navHome') },
-    { key: 'recipes', icon: <BookOpen size={21} />, label: t('tabRecipes') },
-    { key: 'inventory', icon: <Boxes size={21} />, label: t('tabInventory') },
-  ];
+  const section = primarySection(activeView);
 
   if (collapsed) {
     return (
@@ -308,52 +299,33 @@ function MobileNav({
         <ChevronDown size={18} />
       </button>
       <button
-        className={`mobile-nav-item-main ${activeView === 'home' ? 'active' : ''}`}
+        className={`mobile-nav-item-main ${isHome ? 'active' : ''}`}
         onClick={() => onNavigate('home')}
         aria-label={t('navHome')}
-        aria-current={activeView === 'home' ? 'page' : undefined}
+        aria-current={isHome ? 'page' : undefined}
       >
         <Home size={21} />
         <span>{t('navHomeShort')}</span>
       </button>
-      {shown('projects') && <button
-        className={`mobile-nav-item-main ${activeView === 'projects' ? 'active' : ''}`}
+      <button
+        className={`mobile-nav-item-main ${section === 'workshop' ? 'active' : ''}`}
         onClick={() => onNavigate('projects')}
-        aria-label={t('tabProjects')}
-        aria-current={activeView === 'projects' ? 'page' : undefined}
+        aria-label={t('navWorkshop')}
+        aria-current={section === 'workshop' ? 'page' : undefined}
       >
         <FolderHeart size={21} />
-        <span>{t('navProjectsShort')}</span>
-      </button>}
-      {shown('recipes') && <button
-        className={`mobile-nav-item-main ${activeView === 'recipes' ? 'active' : ''}`}
-        onClick={() => onNavigate('recipes')}
-        aria-label={t('tabRecipes')}
-        aria-current={activeView === 'recipes' ? 'page' : undefined}
+        <span>{t('navWorkshop')}</span>
+      </button>
+      <button
+        className={`mobile-nav-item-main ${section === 'account' ? 'active' : ''}`}
+        onClick={() => onNavigate('account')}
+        aria-label={t('account')}
+        aria-current={section === 'account' ? 'page' : undefined}
       >
-        <BookOpen size={21} />
-        <span>{t('navLibraryShort')}</span>
-      </button>}
-      <div className="mobile-nav-main-split">
-        <button
-          className="mobile-nav-main-split-btn mobile-nav-main-split-btn--tools"
-          onClick={onOpenTools}
-          aria-label={t('toolbarTitleGlobal')}
-        >
-          <Wrench size={19} />
-          <span>{t('navToolsShort')}</span>
-        </button>
-      </div>
-      {shown('inventory') && <button
-        className={`mobile-nav-item-main ${STASH_VIEWS.includes(activeView) ? 'active' : ''}`}
-        onClick={() => onNavigate('inventory')}
-        aria-label={t('tabInventory')}
-        aria-current={STASH_VIEWS.includes(activeView) ? 'page' : undefined}
-      >
-        {items[2].icon}
-        <span>{t('navInventoryShort')}</span>
-      </button>}
-      <button className={`mobile-nav-item-main ${['community', 'shared', 'timeline', 'settings', 'stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
+        <UserRound size={21} />
+        <span>{t('account')}</span>
+      </button>
+      <button className={`mobile-nav-item-main ${['stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
         <Menu size={21} />
         <span>{t('navMenu')}</span>
       </button>
@@ -367,14 +339,10 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
   // A hidden section stays in the list while it is open, so nobody loses the way back.
   const shown = item => isShown(preferences, item.key) || activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView));
   const primary = [
-    { key: 'home', icon: <Home size={19} />, label: t('navHome') },
-    { key: 'projects', icon: <FolderHeart size={19} />, label: t('tabProjects') },
-    { key: 'recipes', icon: <BookOpen size={19} />, label: t('tabRecipes') },
-    { key: 'community', icon: <LibraryBig size={19} />, label: t('navCommunity') },
-    { key: 'inventory', icon: <Boxes size={19} />, label: t('tabInventory') },
-    { key: 'shared', icon: <Share2 size={19} />, label: t('navShared') },
-    { key: 'timeline', icon: <Newspaper size={19} />, label: t('navTimeline') },
-  ].filter(shown);
+    { key: 'home', group: 'home', icon: <Home size={19} />, label: t('navHome') },
+    { key: 'projects', group: 'workshop', icon: <FolderHeart size={19} />, label: t('navWorkshop') },
+    { key: 'account', group: 'account', icon: <UserRound size={19} />, label: t('account') },
+  ];
   const secondary = [
     { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
     { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
@@ -407,24 +375,16 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
           <button
             key={item.key}
             className={`desktop-nav-item ${
-              activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView)) ? 'active' : ''
+              primarySection(activeView) === item.group ? 'active' : ''
             }`}
             onClick={() => onNavigate(item.key)}
             title={collapsed ? item.label : undefined}
-            aria-current={activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView)) ? 'page' : undefined}
+            aria-current={primarySection(activeView) === item.group ? 'page' : undefined}
           >
             {item.icon}
             <span>{item.label}</span>
           </button>
         ))}
-        <button
-          className={`desktop-nav-item ${toolsOpen ? 'active' : ''}`}
-          onClick={onOpenTools}
-          title={collapsed ? t('toolbarTitleGlobal') : undefined}
-        >
-          <Wrench size={19} />
-          <span>{t('toolNavLabel')}</span>
-        </button>
       </nav>
       {!collapsed && (
         <WorkQueueDock

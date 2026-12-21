@@ -383,7 +383,7 @@
   bottom: max(9px, env(safe-area-inset-bottom, 9px));
   z-index: 180;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   max-width: 560px;
   margin-inline: auto;
   align-items: center;
@@ -888,7 +888,7 @@
 
 /* Six captions need every pixel on a phone: each gets the width of its word. */
 @media (max-width: 420px) {
-  .mobile-nav:not(.mobile-nav--recipe, .mobile-nav--review) { grid-template-columns: repeat(6, minmax(44px, auto)); }
+  .mobile-nav:not(.mobile-nav--recipe, .mobile-nav--review) { grid-template-columns: repeat(4, minmax(44px, 1fr)); }
   .mobile-nav--recipe { grid-template-columns: repeat(5, minmax(44px, auto)); }
   .mobile-nav:not(.mobile-nav--recipe) { gap: 0; padding-inline: 4px; }
   .mobile-nav:not(.mobile-nav--recipe) :is(.mobile-nav-item-main, .mobile-nav-main-split-btn) { padding: 0; }

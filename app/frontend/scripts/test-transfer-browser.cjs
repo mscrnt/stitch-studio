@@ -217,7 +217,7 @@ async function earlier(browser) {
     const [[native, manifest]] = database('SELECT native_sha256, manifest_sha256 FROM pattern_revision_native WHERE revision_id=?', facts.approved);
     facts.private = [REASON, native, manifest];
     facts.secrets = [TITLE, REASON, native, manifest];
-    await api(page, 'PUT', '/api/sharing/name', { name: 'ana.knits' });
+    await api(page, 'PUT', '/api/sharing/name', { name: 'ana' });
     await api(other, 'PUT', '/api/sharing/name', { name: 'ben' });
     const offer = { kind: 'pattern', id: facts.recipe, recipient: 'ben', basis: 'own_work', rights: { copy: true } };
     const seen = await api(page, 'POST', '/api/sharing/preview', offer);
@@ -296,7 +296,7 @@ async function before(browser) {
   });
 
   await step('passed on again, Ben is never named as its reviewer: Ana reads his re-share with his words and an actor-free review line', async () => {
-    const offer = { kind: 'pattern', id: facts.copy, recipient: 'ana.knits', rights: {}, native: { revision: facts.copyRevision, explanations: { c1: BEN_EXPLAINED } } };
+    const offer = { kind: 'pattern', id: facts.copy, recipient: 'ana', rights: {}, native: { revision: facts.copyRevision, explanations: { c1: BEN_EXPLAINED } } };
     const seen = await api(own, 'POST', '/api/sharing/preview', offer);
     const again = (await api(own, 'POST', '/api/shares', { ...offer, operation_id: id(), expect: seen.expect })).share.id;
     await show(page, 'shared');

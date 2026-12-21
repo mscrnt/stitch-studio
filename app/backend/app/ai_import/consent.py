@@ -42,7 +42,9 @@ def _kept(conn,user,consent_id):
     current=conn.execute('SELECT * FROM ai_import_connections WHERE id=? AND archived_at IS NULL',(snapshot['connection_id'],)).fetchone()
     if current is None or (current['scope']=='personal' and current['owner_id']!=user['id']):
         fail(404,'ai_consent_gone','This connection is no longer available')
-    if not policy.operator(conn,user['id']) and (policy.local(conn,snapshot['config']) or policy.local(conn,json.loads(current['config_json']))):
+    if current['scope']=='personal' and not policy.personal_allowed(conn):
+        fail(404,'ai_consent_gone','Personal AI connections are turned off for this studio')
+    if not policy.use_local(conn,user['id'],current) and (policy.local(conn,snapshot['config']) or policy.local(conn,json.loads(current['config_json']))):
         fail(404,'ai_consent_gone','This connection is no longer available')
     if source['source_sha256']!=snapshot['source_sha256']:
         fail(404,'ai_consent_gone','The source changed. Please review a fresh request')
@@ -340,7 +342,8 @@ def claim(attempt_id):
         key=conn.execute('SELECT api_key FROM ai_import_keys WHERE connection_id=?',(row['connection_id'],)).fetchone()
         result={'attempt_id':attempt_id,'user_id':row['user_id'],'recipe_id':body['recipe_id'],'extraction_id':body['extraction_id'],
                 'payload':_payload(conn,body),'config':json.loads(row['snapshot_json'])['config'],'api_key':key[0] if key else None,
-                'local_allowed':policy.operator(conn,row['user_id']) and settings.values.origin(json.loads(row['snapshot_json'])['config']['base_url']) in policy.origins(conn)}
+                'local_allowed':policy.use_local(conn,row['user_id'],conn.execute('SELECT * FROM ai_import_connections WHERE id=?',(row['connection_id'],)).fetchone())
+                    and settings.values.origin(json.loads(row['snapshot_json'])['config']['base_url']) in policy.origins(conn)}
     return result
 
 

@@ -179,11 +179,10 @@ stay readable in that browser until they sign out there or the site data is dele
 
 Nothing is shared until you share it, one thing with one person at a time.
 
-1. Choose a **sharing name** under **Settings → My Account**. Without one nobody can share with you and you cannot share. Somebody
-   who still has a temporary password cannot be found or share until they have chosen their own. People
-   find you only by typing this name exactly: there is no list of people, and the name shows nothing else about you. Giving it up ends
-   every share you made and every share made with you.
-2. Press **Share** on a stash item or on a pattern, and type the other person's sharing name.
+1. Sharing uses your account **username**, so there is no second name to set up.
+   Someone with a temporary password needs to choose their own password before sharing.
+   Username lookup shows no email address or other account details. End individual shares from **Home → Shared**.
+2. Press **Share** on a stash item or on a pattern, and enter the other person's username. You can include `@`.
    - **An item** always shows its type and name, and only the details you tick: colour, brand, fibre, gauge, how much you have, its
      picture and so on. Prices, purchases, notes, where it is kept, the barcode, its history and your projects are never shown. The
      other person sees later changes to the ticked details. Nothing can be used, reserved or changed by them.

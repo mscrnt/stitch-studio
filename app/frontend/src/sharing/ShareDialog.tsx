@@ -92,7 +92,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
       {made ? <p className="project-note" role="status" data-shared><Check size={18} aria-hidden="true" /> {fill(t('shareDone'), { name: made.to })}</p> : <>
         <p className="project-hint">{t(kind === 'item' ? 'shareItemIntro' : 'sharePatternIntro')}</p>
         <Field label={t('shareRecipient')} hint={t('shareRecipientHint')}>
-          <input value={recipient} maxLength={30} autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={Boolean(changing)} data-recipient
+          <input value={recipient} maxLength={80} autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={Boolean(changing)} data-recipient
             onChange={event => { setRecipient(event.target.value); changed(); }} />
         </Field>
         {kind === 'item' ? (

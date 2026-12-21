@@ -552,7 +552,7 @@ h = native_scenarios.Native()
 h.setUp()
 recipe, _source, _extraction, draft = h.drafted(terminology='us')
 approved = h.ok(h.approve(h.ok(h.save(draft, h.resolved(draft)))))['revision']['id']
-for client, name in ((h.ana, 'ana.knits'), (h.ben, 'ben')):
+for client, name in ((h.ana, 'ana'), (h.ben, 'ben')):
     h.ok(client.put('/api/sharing/name', json={'name': name}))
 body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben', 'basis': 'own_work', 'rights': {'copy': True},
         'native': {'revision': approved, 'explanations': {'c1': 'The printed XL count is wrong; this is the count the stitches give.'}}}

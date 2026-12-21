@@ -99,11 +99,12 @@ function PolicyForm({value,onClose,onSaved}:{value:api.Policy;onClose:()=>void;o
   })()}><Field label={t('importAiLocalServers')} hint={t('importAiLocalServersHint')}><textarea name="origins" rows={5} value={text} maxLength={9000} onChange={e=>{setText(e.target.value);operation.current=newId();}}/></Field></FormDialog>;
 }
 
-export default function ImportAISettings({onServerSettings}:{onServerSettings:()=>void}) {
+export default function ImportAISettings({mode='personal',onServerSettings}:{mode?:'personal'|'server';onServerSettings?:()=>void}) {
   const {t,visit,language,branding}=useApp();const [data,setData]=useState<api.Settings|null>(null),[error,setError]=useState('');
   const [edit,setEdit]=useState<{scope:api.Connection['scope'];item?:api.Connection}|null>(null),[budget,setBudget]=useState(false),[policy,setPolicy]=useState(false),[removal,setRemoval]=useState<api.Connection|null>(null);
   const [busy,setBusy]=useState(false);const sequence=useRef(0);const removeOp=useRef(newId());
   const defaultOp=useRef({key:'',operation:newId()});
+  const personalOp=useRef({key:'',operation:newId()});
   const load=useCallback(async()=>{const ticket=++sequence.current;try{const next=await api.read();if(isCurrent(visit)&&ticket===sequence.current){setData(next);setError('');}}
     catch(problem){if(isCurrent(visit)&&ticket===sequence.current)setError(errorText(t,problem));}},[visit,language]);
   useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);},[visit]);
@@ -114,33 +115,49 @@ export default function ImportAISettings({onServerSettings}:{onServerSettings:()
     setBusy(true);setError('');try{await api.setDefault(target,data.default.version,defaultOp.current.operation);if(isCurrent(visit))await load();}
     catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}
   };
+  const allowPersonal=data?.local_policy.allow_personal!==false;
+  const personalPolicy=async(allowed:boolean)=>{
+    if(!data)return;
+    const key=`${data.local_policy.version}:${allowed}`;
+    if(personalOp.current.key!==key)personalOp.current={key,operation:newId()};
+    setBusy(true);setError('');
+    try{await api.policy({...data.local_policy,allow_personal:allowed},personalOp.current.operation);if(isCurrent(visit))await load();}
+    catch(problem){if(isCurrent(visit)){await load();if(isCurrent(visit))setError(errorText(t,problem));}}
+    finally{setBusy(false);}
+  };
   const card=(item:api.Connection,editable:boolean)=><article key={item.id} className="import-ai-card" data-import-ai-connection={item.id}>
     <h4>{item.config.name}</h4><p>{t(`importAiProvider_${item.config.provider}`)} · {item.config.model||t('importAiNoModel')}</p>
     <p className="import-ai-address">{item.config.base_url}</p>
     <p>{t(item.needs?`importAiNeeds_${item.needs}`:'importAiSaved')} · {t(item.tested?'importAiTextConfirmed':'importAiUntested')}</p>
     {item.id===data?.default.connection_id&&<p>{t('importAiDefault')}</p>}
-    {editable&&<div className="import-ai-actions"><button className="project-button" type="button" onClick={()=>setEdit({scope:item.scope,item})}><Pencil size={18}/>{t('edit')}</button>
+    {editable&&<div className="import-ai-actions"><button className="project-button" type="button" disabled={item.scope==='personal'&&!allowPersonal} onClick={()=>setEdit({scope:item.scope,item})}><Pencil size={18}/>{t('edit')}</button>
       <button className="project-button" type="button" onClick={()=>{setRemoval(item);removeOp.current=newId();}}><Trash2 size={18}/>{t('remove')}</button>
       {item.scope==='server'&&<button className="project-button" type="button" disabled={busy} onClick={()=>void chooseDefault(item.id===data?.default.connection_id?null:item.id)}>{t(item.id===data?.default.connection_id?'importAiClearDefault':'importAiMakeDefault')}</button>}</div>}
   </article>;
-  return <div className="settings-section import-ai-settings" data-import-ai-settings>
-    <h3 className="section-heading">{t('importAiTitle')}</h3><p>{t('importAiIntro')}</p>
-    {!branding.features?.ai && data?.can_manage_server && <p className="project-note" data-ai-setup-off>
-      {t('serverAiOffSetup')} <button type="button" className="project-button" onClick={onServerSettings}>{t('serverSettings')}</button></p>}
+  const server=mode==='server';
+  if(server&&data&&!data.can_manage_server)return null;
+  return <div className="settings-section import-ai-settings" data-import-ai-settings data-ai-settings-scope={mode}>
+    <h3 className="section-heading">{t(server?'serverAiTitle':'importAiTitle')}</h3><p>{t(server?'serverAiIntro':'importAiIntro')}</p>
+    {!branding.features?.ai && <p className="project-note" data-ai-setup-off>
+      {t('serverAiOffSetup')} {data?.can_manage_server&&onServerSettings&&<button type="button" className="project-button" onClick={onServerSettings}>{t('serverSettings')}</button>}</p>}
     {error&&<p className="project-error" role="alert">{error} <button type="button" className="project-button" onClick={()=>void load()}>{t('saveRetryNow')}</button></p>}
     {!data?<p>{t('loading')}</p>:<>
-      <section><h4>{t('importAiBudget')}</h4><p>{data.limits.currency} · {t('importAiField_monthly_limit')}: {data.limits.monthly_limit} · {t('importAiField_job_limit')}: {data.limits.job_limit}</p>
-        <button type="button" className="project-button" onClick={()=>setBudget(true)}>{t('importAiEditBudget')}</button></section>
-      <section><h4>{t('importAiMine')}</h4>{data.personal.length?data.personal.map(item=>card(item,true)):<p>{t('importAiEmpty')}</p>}
-        <button type="button" className="project-button" onClick={()=>setEdit({scope:'personal'})}><Plus size={18}/>{t('importAiAdd')}</button></section>
-      <section><h4>{t('importAiServer')}</h4><p>{t('importAiServerHint')}</p>{data.server.length?data.server.map(item=>card(item,data.can_manage_server)):<p>{t('importAiServerEmpty')}</p>}
-        {data.can_manage_server&&<button type="button" className="project-button" onClick={()=>setEdit({scope:'server'})}><Plus size={18}/>{t('importAiAddServer')}</button>}</section>
-      {data.can_manage_server&&<section><h4>{t('importAiLocalServers')}</h4><p>{t('importAiLocalServersHint')}</p>
+      {server&&data.can_manage_server&&<><label className="import-ai-check"><input type="checkbox" data-allow-personal-ai checked={allowPersonal} disabled={busy}
+        aria-describedby="personal-ai-policy-hint" onChange={event=>void personalPolicy(event.target.checked)}/>{t('serverAiPersonalAllowed')}</label>
+        <p id="personal-ai-policy-hint" className="project-hint">{t('serverAiPersonalHint')}</p></>}
+      {!server&&!allowPersonal&&<p className="project-note" data-personal-ai-disabled>{t('importAiNeeds_personal_not_allowed')}</p>}
+      {!server&&<section><h4>{t('importAiBudget')}</h4><p>{data.limits.currency} · {t('importAiField_monthly_limit')}: {data.limits.monthly_limit} · {t('importAiField_job_limit')}: {data.limits.job_limit}</p>
+        <button type="button" className="project-button" onClick={()=>setBudget(true)}>{t('importAiEditBudget')}</button></section>}
+      {!server&&<section><h4>{t('importAiMine')}</h4>{data.personal.length?data.personal.map(item=>card(item,true)):<p>{t('importAiEmpty')}</p>}
+        <button type="button" className="project-button" disabled={!allowPersonal} onClick={()=>setEdit({scope:'personal'})}><Plus size={18}/>{t('importAiAdd')}</button></section>}
+      <section><h4>{t('importAiServer')}</h4><p>{t('importAiServerHint')}</p>{data.server.length?data.server.map(item=>card(item,server&&data.can_manage_server)):<p>{t('importAiServerEmpty')}</p>}
+        {server&&data.can_manage_server&&<button type="button" className="project-button" onClick={()=>setEdit({scope:'server'})}><Plus size={18}/>{t('importAiAddServer')}</button>}</section>
+      {server&&data.can_manage_server&&<section><h4>{t('importAiLocalServers')}</h4><p>{t('importAiLocalServersHint')}</p>
         {data.local_policy.origins.map(origin=><p className="import-ai-address" key={origin}>{origin}</p>)}
         <button type="button" className="project-button" onClick={()=>setPolicy(true)}>{t('edit')}</button></section>}
       <button type="button" className="project-button" onClick={()=>void(async()=>{try{const value=await api.exported();if(!isCurrent(visit))return;const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
         const link=document.createElement('a');link.href=url;link.download='import-ai-settings.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}})()}><Download size={18}/>{t('importAiExport')}</button>
-      <UsagePanel administrator={data.can_manage_server}/>
+      <UsagePanel administrator={server&&data.can_manage_server}/>
       {edit&&<ConnectionForm {...edit} allowLocal={data.can_manage_server} onClose={()=>setEdit(null)} onSaved={load}/>}
       {budget&&<BudgetForm value={data.limits} onClose={()=>setBudget(false)} onSaved={load}/>}
       {policy&&<PolicyForm value={data.local_policy} onClose={()=>setPolicy(false)} onSaved={load}/>}

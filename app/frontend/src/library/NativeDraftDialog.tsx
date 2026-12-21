@@ -177,6 +177,8 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const [keepPictures,setKeepPictures]=useState(true);
   const [fieldDrafts,setFieldDrafts]=useState<NativeFieldDrafts>({});
   const [compareView,setCompareView]=useState<'edit'|'source'>('edit');
+  const [advanced,setAdvanced]=useState(false);
+  const guidedSave=useRef(false);
   const editor=useRef<HTMLDivElement>(null);
   const editFocus=useRef<{element:HTMLInputElement|HTMLTextAreaElement;start:number|null;end:number|null}|null>(null);
   const rememberField=(target:EventTarget)=>{
@@ -244,10 +246,18 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
 
   useEffect(() => {
     if (!doc || selected.node || selected.page) return;
+    const step=doc.sections.flatMap(section=>section.items).find(node=>['setup','row','ref','work'].includes(String(node.type)));
+    if (!advanced && step) { choose({node:step.id},false); return; }
     const notes = doc.diagnostics.filter(item => item.severity === 'blocking');
     const first = notes.find(item => item.node) ?? notes.find(item => item.page);
     if (first) choose(first.node ? { node: first.node, size: first.size } : { page: first.page }, false);
   }, [doc, selected.node, selected.page]);
+
+  useEffect(()=>{
+    if(!guidedSave.current||hasFieldDrafts||!dirty||busy)return;
+    guidedSave.current=false;
+    void save();
+  },[review,hasFieldDrafts,busy]);
 
   const save = async (nextReview=review,pick?:string,organize=false) => {
     if (!draft || !nextReview || !answer || hasFieldDrafts) return;
@@ -376,6 +386,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
     <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} done={!dirty} error={error} onClose={onClose}
       disabled={!dirty || !isOpen || hasFieldDrafts} why={!isOpen ? t(`nativeStatus_${draft.status}`) : hasFieldDrafts ? t('nativeWhyApply') : t('nativeWhyNothing')} onSubmit={() => void save()}
       footer={<>
+        <button type="button" className="project-button" data-native-mode={advanced?'advanced':'guided'} onClick={()=>setAdvanced(value=>!value)}>{t(advanced?'nativeGuidedMode':'nativeAdvancedMode')}</button>
         {isOpen && <button type="button" className="project-button" disabled={!approvable} aria-describedby="native-why-approve"
           onClick={() => setPreviewing(true)}>{t('nativeReviewApproval')}</button>}
       </>}>
@@ -397,6 +408,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           </select>
         </label>
       )}
+      {!advanced&&<p className="project-hint" data-guided-import>{t('nativeGuidedIntro')}</p>}
       {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<p className="project-hint">{t('nativeKeepOriginalHint')}</p>}
       {blocking.length>0&&<div className="extract-actions">
         {isOpen&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<button type="button" className="project-button" disabled={dirty||busy}
@@ -412,10 +424,11 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
         <div className="native-edit-column" ref={editor} onFocusCapture={event=>rememberField(event.target)} onBlurCapture={event=>rememberField(event.target)}>
           {isOpen && (selected.node || selected.page) && (
             <Decide key={fieldKey} doc={doc} review={review} selected={selected} t={t} draftId={id}
+              guided={!advanced}
               fields={fieldDrafts[fieldKey]} onFields={(fields,base)=>setFieldDrafts(known=>putNativeFields(known,fieldKey,fields,base))}
               onApplied={(fields,base,used)=>setFieldDrafts(known=>appliedNativeFields(known,fieldKey,fields,base,used))}
               onFocusSource={()=>choose(selected,false)} onShape={work=>void reshape(work)} shapeDisabled={hasFieldDrafts}
-              onReset={()=>setFieldDrafts(known=>{const next={...known};delete next[fieldKey];return next})} onChange={setReview}/>
+              onReset={()=>setFieldDrafts(known=>{const next={...known};delete next[fieldKey];return next})} onChange={next=>{guidedSave.current=!advanced;setReview(next);}}/>
           )}
           {hasFieldDrafts&&<div className="project-note" role="status"><p>{t('nativeWhyApply')}</p>
             <button type="button" className="project-button" onClick={()=>{const key=Object.keys(fieldDrafts)[0];if(key)choose(key.startsWith('page:')?{page:Number(key.slice(5))}:{node:key})}}>{t('nativeFinishEdit')}</button></div>}
@@ -425,10 +438,10 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           </div>
         </div>
       </div>
-      {blocking.length>0&&nextCheck&&<button type="button" className="project-button" data-native-review-next
+      {advanced&&blocking.length>0&&nextCheck&&<button type="button" className="project-button" data-native-review-next
         onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
       {extractionOcrLanguage(doc.source.extractor_version) && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
-      <p className="project-hint" id="native-why-approve" role="status">
+      <p className="project-hint" id="native-why-approve" role="status" hidden={!advanced}>
         {fill(t('nativeCounts'), { version: answer.version, blocking: blocking.length, advisory: advisory.length })}
         {why && ` · ${why}`}
       </p>
@@ -436,7 +449,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
         <button type="button" className="project-button" data-native-source-tools disabled={dirty||busy} onClick={()=>setSourceTools(true)}>{t('sourceReadingsTitle')}</button>
         {dirty&&<p className="project-hint">{t('sourceReadingsSaveFirst')}</p>}
       </div>}
-      <section aria-labelledby="native-problems">
+      <section aria-labelledby="native-problems" hidden={!advanced}>
         <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
         {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<details className="iw-details" data-native-keep-original>
           <summary>{t('nativeKeepOriginal')}</summary>
@@ -457,10 +470,10 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={choose} />
         </details>}
       </section>
-      <div className="extract-downloads">{back}
+      <div className="extract-downloads" hidden={!advanced}>{back}
         <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>{t('nativeDownloadDraft')}</button>
       </div>
-      {decisions > 0 && (
+      {advanced && decisions > 0 && (
         <section aria-labelledby="native-decisions">
           <h3 id="native-decisions">{fill(t('nativeDecisions'), { n: decisions })}</h3>
           <ul className="history-list native-decisions">
@@ -619,16 +632,18 @@ function Outline({ sections, selected, pending, size, t, onPick }: { sections: S
 }
 
 /** The decisions about what is selected: a corrected statement, a passage kept as written or left out, a page decision. Each with its reason. */
-function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onApplied,onReset,onFocusSource,onShape,shapeDisabled }: {
+function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onApplied,onReset,onFocusSource,onShape,shapeDisabled,guided=false }: {
   doc: NonNullable<DocumentAnswer['document']>; review: Review; selected: Selected; t: Translate; onChange: (review: Review) => void;draftId:string;
   fields?:NativeFields;onFields:(fields:NativeFields,base:NativeFields)=>void;
   onApplied:(fields:NativeFields,base:NativeFields,used:(keyof NativeFields)[])=>void;onReset:()=>void;
   onFocusSource:()=>void;
   onShape:(work:()=>Promise<CardChange>)=>void;shapeDisabled:boolean;
+  guided?:boolean;
 }) {
   const fieldId=useId();
   const textField=useRef<HTMLTextAreaElement>(null);
   const [splitAt,setSplitAt]=useState(0);
+  const [action,setAction]=useState('edit');
   const index = useMemo(() => nodes(doc), [doc]);
   const found = selected.node ? index.get(selected.node) : null;
   const top = found?.top as Node | undefined;
@@ -657,13 +672,13 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
       target_sha256: await sha256(statement.text), text: text.trim(), reason: reason.trim() } }));
     onApplied(value,{...base,text:text.trim(),reason:reason.trim()},['text','reason']);
   };
-  const classify = async (as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading') => {
+  const classify = async (as: 'prose' | 'excluded' | 'work' | 'reference' | 'heading', explain=note.trim()) => {
     if (!passage) return;
     if(annotation?.span&&!['work','heading'].includes(as))return;
     onChange(withEntry(review, { kind: 'classifications', entry: { id: annotation?.span?annotation.id:fresh(review), target: passage.id,
       target_sha256:annotation?.span?annotation.target_sha256:await sha256(passage.text ?? ''),
       ...(annotation?.span?{span:annotation.span,label:annotation.label}:{}),
-      as, reason: as === 'excluded' ? leaveOut as typeof EXCLUSION_REASONS[number] : null, note: note.trim() } }));
+      as, reason: as === 'excluded' ? leaveOut as typeof EXCLUSION_REASONS[number] : null, note: explain } }));
     onApplied(value,{...base,note:note.trim(),leaveOut:as==='excluded'?leaveOut:''},['note','leaveOut']);
   };
   const decidePage = () => {
@@ -671,6 +686,30 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
     onChange(withEntry(review, { kind: 'pages', entry: { id: fresh(review), page: pageInfo.number, decision: decision as typeof PAGE_DECISIONS[number], note: note.trim() } }));
     onApplied(value,{...base,note:note.trim(),decision},['note','decision']);
   };
+
+  if(guided)return <section className="native-decide" tabIndex={-1} aria-labelledby="native-decide" onFocusCapture={onFocusSource} data-guided-action={pageInfo?'page':action}>
+    <h3 id="native-decide">{t(pageInfo?'nativeGuidedPage':'nativeGuidedPassage')}</h3>
+    {!pageInfo&&<label className="project-field"><span>{t('nativeGuidedAction')}</span><select value={action} onChange={event=>setAction(event.target.value)}>
+      <option value="edit">{t('nativeGuidedEdit')}</option>
+      {statement&&top&&!['sizes','meta'].includes(String(top.type))&&!annotation?.span&&<option value="step">{t('nativeGuidedStep')}</option>}
+      {passage&&!annotation?.span&&<><option value="reference">{t('nativeGuidedReference')}</option>
+        {passage.heading_candidate===true&&<option value="heading">{t('nativeGuidedHeading')}</option>}
+        <option value="omit">{t('nativeGuidedOmit')}</option></>}
+    </select></label>}
+    {!pageInfo&&action==='edit'&&statement&&<>
+      <label className="project-field"><span>{t('nativeCorrectText')}</span><textarea rows={5} value={text} maxLength={review.profile==='source-cards/1'?8000:2000} onChange={event=>setText(event.target.value)}/></label>
+      {review.profile!=='source-cards/1'&&<label className="project-field"><span>{t('nativeReasonWhy')}</span><input value={reason} maxLength={500} onChange={event=>setReason(event.target.value)}/></label>}
+      <button type="button" className="project-button" disabled={!text.trim()||text.trim()===statement.text||review.profile!=='source-cards/1'&&!reason.trim()} onClick={()=>void correct()}>{t('nativeGuidedSave')}</button>
+    </>}
+    {!pageInfo&&action==='step'&&statement&&top&&<><p>{t('nativeGuidedStepHint')}</p><button type="button" className="project-button" disabled={shapeDisabled||!!existing} onClick={()=>onShape(()=>makeSourceCard(doc,review,top.id,t('nativeCardsReviewNote')))}>{t('nativeGuidedStep')}</button></>}
+    {!pageInfo&&['reference','heading'].includes(action)&&<button type="button" className="project-button" disabled={shapeDisabled} onClick={()=>void classify(action as 'reference'|'heading',t('nativeGuidedDecision'))}>{t(action==='reference'?'nativeGuidedReference':'nativeGuidedHeading')}</button>}
+    {!pageInfo&&action==='omit'&&<><label className="project-field"><span>{t('nativeLeaveOutWhy')}</span><select value={leaveOut} onChange={event=>setLeaveOut(event.target.value)}><option value="">{t('nativeChoose')}</option>{EXCLUSION_REASONS.map(value=><option key={value} value={value}>{t(`nativeReason_${value}`)}</option>)}</select></label>
+      <button type="button" className="project-button" disabled={!leaveOut} onClick={()=>void classify('excluded',t('nativeGuidedDecision'))}>{t('nativeGuidedOmit')}</button></>}
+    {pageInfo&&<><p>{t('nativeGuidedPageHint')}</p><label className="project-field"><span>{t('nativeGuidedPage')}</span><select value={decision} onChange={event=>setDecision(event.target.value)}><option value="">{t('nativeChoose')}</option>{PAGE_DECISIONS.map(value=><option key={value} value={value}>{t(`nativePage_${value}`)}</option>)}</select></label>
+      <label className="project-field"><span>{t('nativeNote')}</span><input value={note} maxLength={500} onChange={event=>setNote(event.target.value)}/></label>
+      <button type="button" className="project-button" disabled={!decision||!note.trim()} onClick={decidePage}>{t('nativeGuidedSave')}</button></>}
+    {fields&&<button type="button" className="project-button" onClick={onReset}>{t('nativeUndoTyping')}</button>}
+  </section>;
 
   return (
     <section className="native-decide" tabIndex={-1} aria-labelledby="native-decide" onFocusCapture={onFocusSource}>

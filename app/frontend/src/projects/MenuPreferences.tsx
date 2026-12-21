@@ -52,7 +52,7 @@ export default function MenuPreferences() {
           <small>{t('startPageHint')}</small>
         </label>
         <label className="menu-preference menu-preference--fixed"><input type="checkbox" checked disabled /> {t('navHome')} · {t('settings')} · {t('logout')} <small>{t('menuPreferencesAlways')}</small></label>
-        {HIDEABLE.map(key => (
+        {HIDEABLE.filter(key=>!['community','timeline','shared'].includes(key)).map(key => (
           <label key={key} className="menu-preference">
             <input type="checkbox" data-section={key} checked={!hidden.includes(key)} onChange={() => toggle(key)} /> {t(LABELS[key])}
           </label>

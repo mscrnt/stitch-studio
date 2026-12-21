@@ -294,7 +294,7 @@ review = h.resolved(draft)
 review['corrections'][0]['reason'] = 'PRIVATE reason'
 review['classifications'][0]['note'] = 'PRIVATE classification note'
 h.approve(h.ok(h.save(draft, review)))
-for client, name in ((h.ana, 'ana.knits'), (h.ben, 'ben')):
+for client, name in ((h.ana, 'ana'), (h.ben, 'ben')):
     h.ok(client.put('/api/sharing/name', json={'name': name}))
 body = {'kind': 'pattern', 'id': recipe, 'recipient': 'ben', 'basis': 'own_work', 'rights': {'copy': True}}
 seen = h.ok(h.ana.post('/api/sharing/preview', json=body))

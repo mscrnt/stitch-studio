@@ -1,5 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { primarySection, workshopSection } from './navigationModel.ts';
+
+test('saved routes stay inside their Home or Workshop group', () => {
+  for (const route of ['home','timeline','shared']) assert.equal(primarySection(route),'home');
+  for (const route of ['projects','recipes','community','inventory','shopping','calculators','yarnDatabase']) assert.equal(primarySection(route),'workshop');
+  assert.equal(primarySection('settings'),'account');
+  assert.equal(workshopSection('community'),'recipes');
+  assert.equal(workshopSection('shopping'),'inventory');
+  assert.equal(primarySection('help'),'help');
+});
 
 // A browser's storage and network, as far as the preferences use them.
 const stored = new Map();

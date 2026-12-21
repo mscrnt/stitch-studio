@@ -30,8 +30,7 @@ BASES = ("unknown", "own_work", "permitted")
 
 
 def _owner(conn, user: dict) -> None:
-    if not access.name_of(conn, user["id"]):
-        fail(409, "share_name_needed", "Choose a sharing name first. The person you share with sees it")
+    access.member_now(conn, user)
 
 
 def _rights(conn, recipe_id: str, body: dict) -> tuple[str, str, dict]:

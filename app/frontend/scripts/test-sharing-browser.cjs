@@ -10,7 +10,7 @@ const { measure } = require('./measure-page.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const admin = { username: 'share-admin', password: 'disposable-admin-password' };
-const ana = { username: 'ana', password: 'disposable-ana-password', share: 'ana.knits' };
+const ana = { username: 'ana', password: 'disposable-ana-password', share: 'ana' };
 const ben = { username: 'ben', password: 'disposable-ben-password', share: 'ben' };
 const cara = { username: 'cara', password: 'disposable-cara-password', share: 'cara' };
 // Only ana has these words, and only what she chose to show may leave her account.
@@ -114,7 +114,8 @@ async function settingsAccount(page) {
     await page.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
     await page.locator('.settings-nav-btn:has(svg.lucide-lock)').click();
   }
-  await page.locator('[data-sharing-name] [data-share-name=choose]').waitFor();
+  await page.locator('[data-ai-settings-scope=personal]').waitFor();
+  assert.equal(await page.locator('[data-sharing-name]').count(),0);
 }
 /** The viewer of one share on the Shared page. */
 async function viewer(page, me, share) {
@@ -128,7 +129,7 @@ async function viewer(page, me, share) {
 async function before(browser) {
   const facts = {};
   const pages = {};
-  await step('four accounts, and nobody can be found yet', async () => {
+  await step('four accounts can share using their signup usernames', async () => {
     const first = await open(browser);
     await setUp(first, admin);
     await first.locator('.login-btn').click();
@@ -140,25 +141,19 @@ async function before(browser) {
     pages.cara = await open(browser, cara);
     for (const who of ['admin', 'ana', 'ben', 'cara']) facts[who] = await myId(pages[who]);
     await show(pages.ana, facts.ana, 'shared');
-    await pages.ana.locator('[data-no-name]').waitFor();
-    await refused(pages.ana, 'POST', '/api/sharing/preview', 409, 'share_name_needed', { kind: 'item', id: id(), recipient: 'ben', fields: [] });
+    assert.equal((await api(pages.ana,'GET','/api/sharing/me')).name,'ana');
+    assert.deepEqual(await api(pages.ana,'POST','/api/sharing/find',{name:'@ben'}),{name:'ben'});
   });
 
-  await step('a sharing name is chosen in the settings, and only an exact name finds anybody', async () => {
+  await step('account usernames work without another identity or setup form', async () => {
     await settingsAccount(pages.ana);
-    await pages.ana.locator('[data-name-off]').waitFor();
-    await pages.ana.locator('[data-share-name=choose]').click();
-    await dialog(pages.ana).locator('input').fill('Ana.Knits');
-    await shot(pages.ana, 'name-choose');
-    await submit(pages.ana);
-    await pages.ana.locator('[data-sharing-name] [data-name]', { hasText: ana.share }).waitFor();
-    for (const who of [ben, cara]) await api(pages[who.username], 'PUT', '/api/sharing/name', { name: who.share });
-    await refused(pages.cara, 'PUT', '/api/sharing/name', 409, 'share_name_taken', { name: 'ANA.knits' });
-    assert.deepEqual(await api(pages.ana, 'POST', '/api/sharing/find', { name: 'BEN' }), { name: 'ben' });
-    await refused(pages.ana, 'POST', '/api/sharing/find', 400, 'share_name_invalid', { name: 'be' });
-    await refused(pages.ana, 'POST', '/api/sharing/find', 409, 'share_self', { name: ana.share });
-    for (const name of ['share-admin', 'nobody']) await refused(pages.ana, 'POST', '/api/sharing/find', 404, 'share_name_unknown', { name });
-    await measured(pages.ana, 'sharing name');
+    assert.equal(await pages.ana.locator('[data-sharing-name]').count(),0);
+    await refused(pages.cara,'PUT','/api/sharing/name',409,'share_account_username',{name:'ANA.knits'});
+    assert.deepEqual(await api(pages.ana,'POST','/api/sharing/find',{name:'BEN'}),{name:'ben'});
+    await refused(pages.ana,'POST','/api/sharing/find',400,'share_name_invalid',{name:''});
+    await refused(pages.ana,'POST','/api/sharing/find',409,'share_self',{name:ana.share});
+    await refused(pages.ana,'POST','/api/sharing/find',404,'share_name_unknown',{name:'nobody'});
+    await measured(pages.ana,'account without separate sharing setup');
   });
 
   await step('ana shares one yarn, and sees exactly what ben will see before she does', async () => {
@@ -321,7 +316,7 @@ async function before(browser) {
     await dialog(page).locator('[data-recipient]').fill('cara');
     await dialog(page).locator('[data-rights-choice] input[value=copy]').check();
     await submit(page);
-    await dialog(page).locator('[data-preview] [data-inherited] [data-earlier="ana.knits"]', { hasText: PERMISSION }).waitFor();
+    await dialog(page).locator('[data-preview] [data-inherited] [data-earlier="ana"]', { hasText: PERMISSION }).waitFor();
     await measured(page, 'ben, onward preview');
     await shot(page, 'onward-preview');
     await submit(page);
@@ -329,7 +324,7 @@ async function before(browser) {
     facts.onward = (await api(page, 'GET', '/api/shares')).shares.find(item => item.state === 'active').id;
     await page.context().close();
     await viewer(pages.cara, facts.cara, facts.onward);
-    await dialog(pages.cara).locator('[data-inherited] [data-earlier="ana.knits"]', { hasText: PERMISSION }).waitFor();
+    await dialog(pages.cara).locator('[data-inherited] [data-earlier="ana"]', { hasText: PERMISSION }).waitFor();
     assert.match(await dialog(pages.cara).locator('[data-rights]').innerText(), /^Look at it, Keep their own copy$/);
     await shot(pages.cara, 'onward-cara');
   });
@@ -405,7 +400,7 @@ async function after(browser, facts) {
     await show(reader, facts.ben, 'recipes', { recipeId: facts.copy });
     await reader.locator('[data-shared-origin]').first().waitFor({ state: 'attached' });
     const exported = await send(reader, 'GET', `/api/recipes/${facts.copy}/export?format=json`);
-    assert(exported.ok() && (await exported.text()).includes('ana.knits'), 'the export of the copy credits ana');
+    assert(exported.ok() && (await exported.text()).includes('ana'), 'the export of the copy credits ana');
     await measured(reader, 'narrow copy after the restart');
     await api(giver, 'POST', `/api/shares/${facts.viewShare}/end`);
     await refused(viewer_, 'GET', `/api/shared/${facts.viewShare}`, 404);

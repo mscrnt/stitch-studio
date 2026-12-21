@@ -2,6 +2,16 @@
 
 ## 0.1.0 candidate preparation
 
+- Separated personal AI connections in My Account from operator settings under
+  Server AI. Operators can allow personal hosted providers and offer an approved
+  local server default to all members. Saved personal connections are retained
+  when disabled; unsent personal requests stop before reaching a provider.
+- Grouped posts and shares under Home, and projects, patterns, stash and tools
+  under My Workshop. My patterns and Community are tabs of Patterns.
+- Added a guided import editor with one editing action at a time, an optional
+  AI starting choice and the full review tools available under Advanced.
+- Sharing now uses the account username without a second identity setup.
+
 - Refined the owner walkthrough findings: passage previews and editing come
   before detailed import notes, AI setup is reachable while assistance is off,
   and pattern actions have readable names. Community previews handle long

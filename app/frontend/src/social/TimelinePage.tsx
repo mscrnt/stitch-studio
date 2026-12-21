@@ -9,12 +9,15 @@ import Composer from './Composer.tsx';
 import { guestTarget } from './GuestTimeline.tsx';
 import { FollowsPanel, PersonView } from './People.tsx';
 import { PostCard } from './parts.tsx';
+import { received, type Received } from '../sharing/api.ts';
+import { SharedViewer } from '../sharing/SharedPage.tsx';
+import { fill } from '../projects/text.ts';
 import PostView from './PostView.tsx';
 import './social.css';
 
 type Tab = 'all' | 'following' | 'people';
 
-export default function TimelinePage({ onSettings }: { onSettings: () => void }) {
+export default function TimelinePage({ onSettings, embedded=false, includeShares=false, onOpenRecipe=()=>{} }: { onSettings: () => void; embedded?:boolean; includeShares?:boolean; onOpenRecipe?:(id:string)=>void }) {
   const { t, language } = useApp();
   const { online } = useStatus();
   const [tab, setTab] = useState<Tab>('all');
@@ -22,6 +25,10 @@ export default function TimelinePage({ onSettings }: { onSettings: () => void })
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState('');
+  const [shares, setShares] = useState<Received[]>([]);
+  const [shareFailed, setShareFailed] = useState(false);
+  const [shared, setShared] = useState<Received|null>(null);
+  const waiting = useRef(new Map<string,string>());
   // Opened from a link: the post or person in the address, which is taken out of it at once.
   const [open, setOpen] = useState<string | null>(() => guestTarget(window.location.hash)?.post ?? null);
   const [who, setWho] = useState<Person | null>(() => { const id = guestTarget(window.location.hash)?.person; return id ? { id, name: '', avatar: null } : null; });
@@ -43,12 +50,23 @@ export default function TimelinePage({ onSettings }: { onSettings: () => void })
   }, [language]);
   useEffect(() => { if (online) void load(tab); return () => { turn.current += 1; }; }, [online, tab, load]);
   useEffect(() => { if (tab === 'people') loadMine().then(setMe, () => undefined); }, [tab]);
+  const loadShares = useCallback(async () => {
+    const mine = turn.current;
+    try { const rows = await received(); if (mine === turn.current) { setShares(rows); setShareFailed(false); } }
+    catch { if (mine === turn.current) setShareFailed(true); }
+  }, []);
+  useEffect(() => { if (online && includeShares && tab === 'all') void loadShares(); }, [online, includeShares, tab, loadShares]);
+  const Heading = embedded ? 'h2' : 'h1';
+  // Shares are private feed items. Only the recipient's current LIVE projection is used.
+  const feed = [...(posts??[]).map(post=>({kind:'post' as const,at:post.created_at,item:post})),
+    ...(includeShares&&tab==='all'?shares.map(item=>({kind:'share' as const,at:item.shared_at,item})):[])]
+    .sort((a,b)=>b.at.localeCompare(a.at)||b.item.id.localeCompare(a.item.id));
 
   const taking = Boolean(me?.profile && me.profile.state === 'on');
   return (
     <div className="projects-page social-page">
       <header className="projects-head">
-        <div><h1>{t('socialTitle')}</h1><p>{t('socialIntro')}</p></div>
+        <div><Heading>{t('socialTitle')}</Heading><p>{t('socialIntro')}</p></div>
         {taking && <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>}
       </header>
       {me && !me.profile && <p className="project-note" data-no-profile>{t('socialNoProfile')} <button type="button" className="project-button" onClick={onSettings}>{t('socialSetUp')}</button></p>}
@@ -61,9 +79,13 @@ export default function TimelinePage({ onSettings }: { onSettings: () => void })
       </div>
       {!online && <p className="project-hint">{t('socialNeedsConnection')}</p>}
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={() => void load(tab)}>{t('saveRetryNow')}</button></p>}
-      {tab === 'people' ? (online && <FollowsPanel onPerson={setWho} />) : posts && (posts.length ? (
+      {online&&shareFailed&&<p className="project-hint">{t('shareLoadFailed')} <button type="button" className="project-button" onClick={()=>void loadShares()}>{t('saveRetryNow')}</button></p>}
+      {tab === 'people' ? (online && <FollowsPanel onPerson={setWho} />) : online && posts && (feed.length ? (
         <div className="social-list" data-timeline={tab}>
-          {posts.map(item => <PostCard key={item.id} post={item} onOpen={() => setOpen(item.id)} onPerson={() => setWho(item.author)} />)}
+          {feed.map(entry=>entry.kind==='post'?<PostCard key={`post:${entry.item.id}`} post={entry.item} onOpen={()=>setOpen(entry.item.id)} onPerson={()=>setWho(entry.item.author)}/>:
+            <button type="button" className="home-share-card" key={`share:${entry.item.id}`} data-feed-share={entry.item.id} onClick={()=>setShared(entry.item)}>
+              <span>{fill(t('homeSharedBy'),{name:entry.item.from})}</span><strong>{entry.item.title}</strong><span>{t(entry.item.kind==='pattern'?'tabRecipes':'tabInventory')}</span>
+            </button>)}
           {next && <button type="button" className="project-button" onClick={() => void load(tab, next)} data-more>{t('socialMore')}</button>}
         </div>
       ) : <p className="project-hint" data-empty>{t(tab === 'following' ? 'socialNothingFollowing' : 'socialNothingYet')}</p>)}
@@ -71,6 +93,7 @@ export default function TimelinePage({ onSettings }: { onSettings: () => void })
         onPerson={person => { setOpen(null); setWho(person); }} onWiden={post => { setOpen(null); setWriting({ from: post }); }} />}
       {who && <PersonView key={who.id} who={who} me={me} onClose={() => setWho(null)} onOpen={post => { setWho(null); setOpen(post); }} />}
       {writing && me && <Composer me={me} from={writing.from} onClose={() => setWriting(null)} onPosted={post => { void load(tab); setOpen(post.id); }} />}
+      {shared&&<SharedViewer item={shared} waiting={waiting.current} onClose={()=>setShared(null)} onGone={()=>{setShares(now=>now.filter(item=>item.id!==shared.id));void loadShares();}} onOpenRecipe={onOpenRecipe}/>}
     </div>
   );
 }

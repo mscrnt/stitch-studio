@@ -27,6 +27,7 @@ class Consent(Household):
             for table in ('ai_import_consents','ai_import_reconciliations','ai_import_control_requests','ai_import_attempts',
                           'ai_import_defaults','ai_import_keys','ai_import_connections','ai_import_limits','ai_import_policy'):
                 conn.execute('DELETE FROM '+table)
+            conn.execute("DELETE FROM app_settings WHERE key='import_ai_allow_personal'")
             conn.execute('UPDATE users SET is_admin=0 WHERE id=?',(self.ana_user['id'],))
         self.fake=FakeExecutor();patch=mock.patch.object(execution,'handler',self.fake);patch.start();self.addCleanup(patch.stop)
         self.pattern_id=self.pattern(client=self.ana)
@@ -205,6 +206,10 @@ class Consent(Household):
         self.assertEqual(len(self.ok(self.ana.get('/api/import-ai/usage/export'))['attempts']),51)
 
     def test_changed_settings_expiry_and_source_deletion_stop_unsent_work(self):
+        shown=self.ok(self.preview()[0]);personal=self.ok(self.approve(shown)[0])
+        stopped=self.ok(self.admin.put('/api/import-ai/local-policy',json={'operation_id':new_id(),'version':0,'origins':[],'allow_personal':False}))
+        self.assertIsNone(consent.claim(personal['id']),'turning off personal providers stops queued requests before sending')
+        self.ok(self.admin.put('/api/import-ai/local-policy',json={'operation_id':new_id(),'version':stopped['version'],'origins':[],'allow_personal':True}))
         shown=self.ok(self.preview()[0]);first=self.ok(self.approve(shown)[0])
         self.ok(self.ana.put('/api/import-ai/connections/'+self.connection['id'],json={'operation_id':new_id(),'version':self.connection['version'],
                  'config':{**self.connection['config'],'enabled':True,'model':'changed-model','response_mode':'json_schema'}}))
@@ -256,10 +261,20 @@ class Consent(Household):
         local=self.make_connection(self.admin,server=True,billing='local',provider='ollama',base_url='http://local.example.test:11434',input_rate=None,output_rate=None,rate_date=None)
         self.ok(self.admin.put('/api/import-ai/local-policy',json={'operation_id':new_id(),'version':0,'origins':['http://local.example.test:11434']}))
         self.ok(self.admin.put('/api/import-ai/default',json={'operation_id':new_id(),'version':1,'connection_id':local['id']}))
-        self.assertIsNone(self.ok(self.ana.get('/api/import-ai/settings'))['default']['connection_id'])
+        self.assertEqual(self.ok(self.ana.get('/api/import-ai/settings'))['default']['connection_id'],local['id'])
+        self.refused(self.ana.put('/api/import-ai/connections/'+local['id'],json={
+            'operation_id':new_id(),'version':local['version'],'config':local['config']}),404,'ai_connection_unknown')
+        shown=self.ok(self.preview(local)[0]);attempt=self.ok(self.approve(shown)[0])
+        self.assertTrue(consent.claim(attempt['id'])['local_allowed'],'a member can use the operator-approved server default')
+        self.ok(self.ana.post('/api/import-ai/attempts/'+attempt['id']+'/cancel'))
+        shown=self.ok(self.preview(local)[0]);attempt=self.ok(self.approve(shown)[0])
+        self.ok(self.admin.put('/api/import-ai/default',json={'operation_id':new_id(),'version':2,'connection_id':shared['id']}))
+        self.assertIsNone(consent.claim(attempt['id']),'changing the local default stops an unsent member request')
+        self.refused(self.ana.get('/api/import-ai/consents/'+shown['id']),404,'ai_consent_gone')
         with database(write=True) as conn:
             conn.execute('UPDATE users SET is_admin=1 WHERE id=?',(self.ana_user['id'],))
-        shown=self.ok(self.preview(local)[0]);attempt=self.ok(self.approve(shown)[0])
+        personal_local=self.make_connection(self.ana,billing='local',provider='ollama',base_url='http://local.example.test:11434',input_rate=None,output_rate=None,rate_date=None)
+        shown=self.ok(self.preview(personal_local)[0]);attempt=self.ok(self.approve(shown)[0])
         with database(write=True) as conn:
             conn.execute('UPDATE users SET is_admin=0 WHERE id=?',(self.ana_user['id'],))
         self.assertIsNone(consent.claim(attempt['id']))

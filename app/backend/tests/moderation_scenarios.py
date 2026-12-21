@@ -54,7 +54,7 @@ class Moderation(social_scenarios.Social):
         return (client or self.admin).post(f"/api/admin/reports/{report_id}/decision", json=body)
 
     def names(self):
-        for client, name in ((self.ana, "ana.knits"), (self.ben, "ben")):
+        for client, name in ((self.ana, "ana"), (self.ben, "ben")):
             self.ok(client.put("/api/sharing/name", json={"name": name}))
 
     def offer(self, kind, resource, client, to, **more):
@@ -138,11 +138,11 @@ class Moderation(social_scenarios.Social):
         given = self.offer("item", item["id"], self.ana, "ben", fields=["quantity"])
         copied = self.offer("pattern", recipe, self.ana, "ben", basis="own_work", statement="I made it", rights={"copy": True})
         copy = self.ok(self.ben.post(f"/api/shared/{copied['id']}/copy", json={"operation_id": new_id()}))
-        returned = self.offer("pattern", self.pattern(title="Ben's ball", client=self.ben), self.ben, "ana.knits")
+        returned = self.offer("pattern", self.pattern(title="Ben's ball", client=self.ben), self.ben, "ana")
         # Ben blocks Ana through a share he can see; no profile of his own is needed.
         self.assertEqual(self.ok(self.ben.get("/api/social/me"))["profile"], None)
         made = self.block(self.ben, share=given["id"])
-        self.assertEqual(made["block"]["label"], "ana.knits")
+        self.assertEqual(made["block"]["label"], "ana")
         self.assertEqual(self.block(self.ben, share=given["id"])["block"], made["block"])   # also after the share ended
         for share in (given, copied):
             self.refused(self.ben.get(f"/api/shared/{share['id']}"), 404, "share_not_found")
@@ -152,9 +152,9 @@ class Moderation(social_scenarios.Social):
         self.assertEqual(self.shares_of(self.ben)[returned["id"]]["ended_by"], "blocked")
         # Neither finds the other by name any more: the same answer as for nobody.
         self.refused(self.ana.post("/api/sharing/preview", json={"kind": "item", "id": item["id"], "recipient": "ben"}), 404, "share_name_unknown")
-        self.refused(self.ben.post("/api/sharing/preview", json={"kind": "pattern", "id": recipe, "recipient": "ana.knits"}), 404, "share_name_unknown")
+        self.refused(self.ben.post("/api/sharing/preview", json={"kind": "pattern", "id": recipe, "recipient": "ana"}), 404, "share_name_unknown")
         # What Ben copied is his, with its credit.
-        self.assertEqual(self.ok(self.ben.get(f"/api/recipes/{copy['recipe_id']}"))["shared_copy"]["credit"]["shared_by"], "ana.knits")
+        self.assertEqual(self.ok(self.ben.get(f"/api/recipes/{copy['recipe_id']}"))["shared_copy"]["credit"]["shared_by"], "ana")
         # Unblocking ends nothing more and brings nothing back; sharing anew is possible.
         self.ok(self.ben.delete(f"/api/social/blocks/{made['block']['handle']}"))
         self.refused(self.ben.get(f"/api/shared/{given['id']}"), 404, "share_not_found")
@@ -220,7 +220,7 @@ class Moderation(social_scenarios.Social):
         self.assertNotIn("Invented private note", json.dumps(made))
         self.assertNotIn("120 kr", json.dumps(made))
         kept = self.detail(self.ok(self.report(self.ben, "share", pattern["id"]))["report"]["id"])
-        for term in ('"own_work"', '"I made it"', '"ana.knits"', '"Reported ball"'):
+        for term in ('"own_work"', '"I made it"', '"ana"', '"Reported ball"'):
             self.assertIn(term, json.dumps(kept["evidence"]))
         self.assertEqual({item["role"] for item in kept["files"]}, {"pattern_file"})
         roles = {(item["role"], item["kept"]) for item in kept["evidence"]["pattern"]["files"]}
@@ -339,17 +339,23 @@ class Moderation(social_scenarios.Social):
         body, op = {"kind": "item", "id": item["id"], "recipient": "ben", "fields": ["quantity"]}, new_id()
         expect = self.ok(self.ana.post("/api/sharing/preview", json=body))["expect"]
         given = self.ok(self.ana.post("/api/shares", json={**body, "operation_id": op, "expect": expect}))["share"]
-        back = self.offer("pattern", self.pattern(title="Ben's ball", client=self.ben), self.ben, "ana.knits")
-        self.assertEqual((given["to"], self.shares_of(self.ben)[back["id"]]["to"]), ("ben", "ana.knits"))
+        back = self.offer("pattern", self.pattern(title="Ben's ball", client=self.ben), self.ben, "ana")
+        self.assertEqual((given["to"], self.shares_of(self.ben)[back["id"]]["to"]), ("ben", "ana"))
         handle = self.block(self.ben, share=given["id"])["block"]["handle"]
         # Both choose other names after the block. Neither history, ending nor an answer given again tells them.
-        for client, name in ((self.ana, "ana.after"), (self.ben, "ben.after")):
-            self.ok(client.put("/api/sharing/name", json={"name": name}))
+        with database(write=True) as conn:
+            conn.execute("UPDATE users SET username='ana.after' WHERE id=?",(self.ana_user['id'],))
+            conn.execute("UPDATE users SET username='ben.after' WHERE id=?",(self.ben_user['id'],))
+        def restore_usernames():
+            with database(write=True) as conn:
+                conn.execute("UPDATE users SET username='ana' WHERE id=?",(self.ana_user['id'],))
+                conn.execute("UPDATE users SET username='ben' WHERE id=?",(self.ben_user['id'],))
+        self.addCleanup(restore_usernames)
         answers = [self.shares_of(self.ana)[given["id"]], self.shares_of(self.ben)[back["id"]], self.ok(self.ana.post(f"/api/shares/{given['id']}/end")),
                    self.ok(self.ben.post(f"/api/shares/{back['id']}/end")),
                    self.ok(self.ana.post("/api/shares", json={**body, "operation_id": op, "expect": expect}))["share"]]
         self.assertEqual([answer["to"] for answer in answers], [""] * 5)
-        for name in ("ana.after", "ben.after", "ana.knits", '"ben"'):
+        for name in ("ana.after", "ben.after", "ana", '"ben"'):
             self.assertNotIn(name, json.dumps(answers))
         # Unblocked, each sees the other's name as it is now.
         self.ok(self.ben.delete(f"/api/social/blocks/{handle}"))

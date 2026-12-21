@@ -119,7 +119,7 @@ def create_app() -> FastAPI:
                     user = await run_in_threadpool(get_current_user, request)
                 except HTTPException:
                     user = None
-                if user and user['is_admin']:
+                if user:
                     return await call_next(request)
             from starlette.responses import JSONResponse
             return JSONResponse({'detail': 'Not found'}, status_code=404, headers={'Cache-Control': 'no-store'})

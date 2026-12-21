@@ -1,8 +1,4 @@
-"""A sharing name: what somebody chose so that others can share things with them.
-
-Nobody has one at first. It is found only by typing it exactly, and finding it tells nothing else: not the
-username, the address, whether the account is an administrator's, or anything that it has."""
-import re
+"""Sharing uses the account username. Exact lookup reveals no other account fields."""
 import threading
 import time
 from collections import defaultdict, deque
@@ -12,53 +8,43 @@ from fastapi import Body, Depends
 from app.auth.service import get_current_user
 from app.core.database import database
 from app.core.errors import fail
-from app.core.foundation import _log_user_action
-from app.projects.revisions import now
 from app.projects.service import _fields
-from app.sharing.access import ACTIVE, unblocked
+from app.sharing.access import ACTIVE, member_now, unblocked
 
-NAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,29}")
 LOOKUPS, PER = 30, 60.0   # names one person may try in a minute
 _tried: dict[str, deque] = defaultdict(deque)
 _lock = threading.Lock()
 
 
 def _name(value) -> str:
-    if not isinstance(value, str) or not NAME.fullmatch(value.strip().lower()):
-        fail(400, "share_name_invalid", "A sharing name has 3 to 30 letters a–z, digits, dots, dashes or underscores")
-    return value.strip().lower()
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80 or not value.strip().isprintable():
+        fail(400, "share_name_invalid", "Enter the person's account username")
+    return value.strip()
 
 
 def mine(current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        row = conn.execute("SELECT name FROM share_names WHERE user_id=?", (current_user["id"],)).fetchone()
+        member_now(conn, current_user)
+        row = conn.execute("SELECT username AS name FROM users WHERE id=?", (current_user["id"],)).fetchone()
         counts = conn.execute("SELECT SUM(owner_id=?), SUM(recipient_id=?) FROM shares WHERE state='active' AND (owner_id=? OR recipient_id=?)",
                               (current_user["id"],) * 4).fetchone()
     return {"name": row["name"] if row else "", "sharing": counts[0] or 0, "shared_with_me": counts[1] or 0}
 
 
 def choose(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    """Body: name. Taking a name or changing it; shares stay."""
+    """Compatibility for older clients. Account names are no longer set separately."""
     _fields(body, {"name"})
     name = _name(body.get("name"))
-    with database(write=True) as conn:
-        taken = conn.execute("SELECT user_id FROM share_names WHERE name=?", (name,)).fetchone()
-        if taken and taken["user_id"] != current_user["id"]:
-            fail(409, "share_name_taken", "Somebody else has this sharing name")
-        conn.execute("INSERT INTO share_names (user_id, name, made_at) VALUES (?,?,?) ON CONFLICT (user_id) DO UPDATE SET name=excluded.name",
-                     (current_user["id"], name, now()))
-        _log_user_action(conn, current_user, "share_name_chosen", metadata={})
-    return mine(current_user)
+    own = mine(current_user)
+    if name != own['name']:
+        fail(409, "share_account_username", "Sharing uses your account username. There is no separate name to choose")
+    return own
 
 
 def give_up(current_user: dict = Depends(get_current_user)):
-    """Without a name nothing is shared any more, either way."""
-    with database(write=True) as conn:
-        conn.execute("UPDATE shares SET state='ended', ended_by='name_off', ended_at=? WHERE state='active' AND (owner_id=? OR recipient_id=?)",
-                     (now(), current_user["id"], current_user["id"]))
-        conn.execute("DELETE FROM share_names WHERE user_id=?", (current_user["id"],))
-        _log_user_action(conn, current_user, "share_name_given_up", metadata={})
-    return mine(current_user)
+    """An older client cannot turn off an account username or silently revoke shares."""
+    mine(current_user)
+    fail(409, "share_account_username", "Sharing uses your account username. End individual shares from Home")
 
 
 def _count(user_id: str) -> None:
@@ -76,19 +62,23 @@ def recipient(conn, value, user: dict) -> dict:
     counts against the person's budget: finding, previewing and sharing alike. A replayed request looks up nothing."""
     _count(user["id"])
     name = _name(value)
-    row = conn.execute(f"SELECT u.id, n.name FROM share_names n JOIN users u ON u.id=n.user_id WHERE n.name=? AND {ACTIVE}", (name,)).fetchone()
+    row = conn.execute(f"SELECT u.id, u.username AS name FROM users u WHERE u.username=? AND {ACTIVE}", (name,)).fetchone()
+    if row is None:
+        candidate = name[1:] if name.startswith('@') else name
+        matches = conn.execute(f"SELECT u.id, u.username AS name FROM users u WHERE u.username=? COLLATE NOCASE AND {ACTIVE} LIMIT 2", (candidate,)).fetchall()
+        row = matches[0] if len(matches) == 1 else None
     if row and row["id"] == user["id"]:
-        fail(409, "share_self", "This is your own sharing name")
+        fail(409, "share_self", "This is your own username")
     if row and not conn.execute(f"SELECT {unblocked('?', '?')}", (row["id"], user["id"], user["id"], row["id"])).fetchone()[0]:
         row = None   # blocked either way: the same answer as for a name that nobody has
     if not row:
-        fail(404, "share_name_unknown", "Nobody can be found with this sharing name")
+        fail(404, "share_name_unknown", "No account is available under this username")
     return dict(row)
 
 
 def still_there(conn, user_id: str, user: dict) -> dict:
     """The person a share already names, if they can still be shared with. No lookup by name, so nothing is counted."""
-    row = conn.execute(f"SELECT u.id, n.name FROM share_names n JOIN users u ON u.id=n.user_id WHERE u.id=? AND {ACTIVE} AND {unblocked('u.id', '?')}",
+    row = conn.execute(f"SELECT u.id, u.username AS name FROM users u WHERE u.id=? AND {ACTIVE} AND {unblocked('u.id', '?')}",
                        (user_id, user["id"], user["id"])).fetchone()
     if not row:
         fail(404, "share_name_unknown", "Nobody can be found with this sharing name")

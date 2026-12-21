@@ -49,13 +49,15 @@ def _connection(conn, user_id, connection_id):
     row = conn.execute('SELECT * FROM ai_import_connections WHERE id=? AND archived_at IS NULL', (connection_id,)).fetchone()
     if row is None or (row['scope']=='personal' and row['owner_id']!=user_id):
         raise Refused('ai_connection_unknown')
+    if row['scope']=='personal' and not policy.personal_allowed(conn):
+        raise Refused('ai_personal_not_allowed')
     if not row['enabled']:
         raise Refused('ai_connection_disabled')
     config = json.loads(row['config_json'])
     if not config['model']:
         raise Refused('ai_model_missing')
     if policy.local(conn,config):
-        if not policy.operator(conn,user_id):
+        if not policy.use_local(conn,user_id,row):
             raise Refused('ai_local_operator_only')
         if values.origin(config['base_url']) not in policy.origins(conn):
             raise Refused('ai_local_origin')

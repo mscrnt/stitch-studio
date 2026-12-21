@@ -12,8 +12,8 @@ import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/
 import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
-import SharedPage from './sharing/SharedPage.tsx';
-import TimelinePage from './social/TimelinePage.tsx';
+import WorkshopNav from './projects/WorkshopNav.tsx';
+import { primarySection } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog } from './mail/EmailPanel.tsx';
@@ -93,6 +93,7 @@ function AppInner() {
   const [yarnUploadOpen, setYarnUploadOpen]   = useState(false);
   const [importOpen, setImportOpen]           = useState(false);
   const [importCount, setImportCount]         = useState(0);
+  const [settingsSection, setSettingsSection] = useState('appearance');
   const [showSettings, setShowSettings]       = useState(false);
   const [showStats, setShowStats]             = useState(false);
   const [showHelp, setShowHelp]               = useState(false);
@@ -192,7 +193,8 @@ function AppInner() {
   };
 
   const navigateApp = (view) => {
-    if (view === 'settings') {
+    if (view === 'settings' || view === 'account') {
+      setSettingsSection(view === 'account' ? 'account' : 'appearance');
       setShowSettings(true);
       setShowStats(false);
       setShowHelp(false);
@@ -391,7 +393,7 @@ function AppInner() {
     <div className="app">
       <AppShell key={user.library} activeView="settings" {...shellProps}>
         {notices}
-        <SettingsPage onBack={() => setShowSettings(false)} />
+        <SettingsPage initialSection={settingsSection} onBack={() => setShowSettings(false)} />
       </AppShell>
       {globalToolsPanel}
       {dialogs}
@@ -431,8 +433,12 @@ function AppInner() {
       >
         {notices}
 
-        {activeView === 'home' && (
+        {primarySection(activeView) === 'workshop' && !viewingRecipeId && !viewingProjectId && !viewingYarnId &&
+          <WorkshopNav view={activeView} onNavigate={navigateApp} />}
+
+        {['home', 'timeline', 'shared'].includes(activeView) && (
           <HomePage
+            view={activeView}
             onOpenRecipe={openRecipe}
             onOpenProject={openProject}
             onNavigate={navigateApp}
@@ -490,8 +496,6 @@ function AppInner() {
         )}
 
         {activeView === 'community' && <CommunityPage onOpenRecipe={openRecipe} />}
-        {activeView === 'shared' && <SharedPage onOpenRecipe={openRecipe} onSettings={() => navigateApp('settings')} />}
-        {activeView === 'timeline' && <TimelinePage onSettings={() => navigateApp('settings')} />}
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (
@@ -504,7 +508,7 @@ function AppInner() {
           />
         )}
         {activeView === 'shopping' && <ShoppingPage onNavigate={navigateApp} />}
-        {activeView === 'calculators' && <CalculatorsPage onNavigate={navigateApp} />}
+        {activeView === 'calculators' && <CalculatorsPage onNavigate={navigateApp} onOpenTools={()=>setGlobalToolsOpen(true)} />}
 
         {/* ── Yarn/thread detail, opened from the merged Inventory ── */}
         {activeView === 'yarnDatabase' && (

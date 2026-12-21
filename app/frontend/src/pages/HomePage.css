@@ -767,3 +767,17 @@
 .home-shopping > div { flex: 1 1 200px; min-width: 0; }
 .home-shopping h2 { margin: 0; font-size: 16px; }
 .home-shopping p { margin: 2px 0 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.home-social { padding: 24px; }
+.home-social > .projects-head { padding: 0; }
+.home-social-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 24px; align-items: start; }
+.home-feed, .home-workshop-summary { min-width: 0; }
+.home-feed > .projects-page { padding: 0; }
+.home-workshop-summary { display: grid; gap: 14px; }
+.home-workshop-summary > h2 { margin: 0; }
+.home-workshop-summary .home-shopping { margin: 0; }
+.home-social [data-home-tab][aria-current="page"] { background: var(--accent-muted); border-color: var(--accent); }
+.home-share-card { width: 100%; display: grid; gap: 8px; text-align: start; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary); cursor: pointer; overflow-wrap: anywhere; }
+.home-share-card > span { color: var(--text-secondary); }
+@media(max-width:1000px) { .home-social-layout { grid-template-columns: minmax(0, 1fr); } }
+@media(max-width:600px) { .home-social { padding: 16px 12px; } }

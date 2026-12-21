@@ -70,14 +70,16 @@ def _limits(conn,user_id):
 
 def _policy(conn):
     row=conn.execute('SELECT * FROM ai_import_policy WHERE singleton=1').fetchone()
-    return {'origins':json.loads(row['local_origins_json']) if row else [],'version':row['version'] if row else 0}
+    return {'origins':json.loads(row['local_origins_json']) if row else [],'version':row['version'] if row else 0,'allow_personal':local_policy.personal_allowed(conn)}
 
 
 def _view(conn,row):
     config=json.loads(row['config_json'])
     key_set=bool(conn.execute('SELECT 1 FROM ai_import_keys WHERE connection_id=?',(row['id'],)).fetchone())
     reason=None
-    if not row['enabled']:
+    if row['scope']=='personal' and not local_policy.personal_allowed(conn):
+        reason='personal_not_allowed'
+    elif not row['enabled']:
         reason='disabled'
     elif local_policy.local(conn,config) and values.origin(config['base_url']) not in _policy(conn)['origins']:
         reason='local_origin'
@@ -108,7 +110,7 @@ def read(user:dict=Depends(get_current_user)):
         own=conn.execute("SELECT * FROM ai_import_connections WHERE owner_id=? AND archived_at IS NULL ORDER BY created_at,id",(user['id'],)).fetchall()
         shared=conn.execute("SELECT * FROM ai_import_connections WHERE scope='server' AND archived_at IS NULL "
                             + ('' if admin else 'AND enabled=1 ') + 'ORDER BY created_at,id').fetchall()
-        offered=[_view(conn,row) for row in shared if admin or not local_policy.local(conn,json.loads(row['config_json']))]
+        offered=[_view(conn,row) for row in shared if not local_policy.local(conn,json.loads(row['config_json'])) or local_policy.use_local(conn,user['id'],row)]
         if not admin:
             for item in offered:
                 item['config'].pop('monthly_limit',None)  # members see their allowance, not the operator's whole pool
@@ -116,7 +118,7 @@ def read(user:dict=Depends(get_current_user)):
         if not admin and default['connection_id'] not in {item['id'] for item in offered}:
             default={'connection_id':None,'version':0}
         return {'personal':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))],'server':offered,'default':default,
-                'limits':_limits(conn,user['id']),'local_policy':_policy(conn) if admin else {'origins':[],'version':0},'can_manage_server':admin}
+                'limits':_limits(conn,user['id']),'local_policy':_policy(conn) if admin else {'origins':[],'version':0,'allow_personal':local_policy.personal_allowed(conn)},'can_manage_server':admin}
 
 
 def _secret(conn,connection_id,action,key):
@@ -137,6 +139,8 @@ def create(data:dict=Body(...),user:dict=Depends(get_current_user)):
     action,key=_value(values.key_action,data)
     with database(write=True) as conn:
         admin=_admin(conn,user,required=scope=='server')
+        if scope=='personal' and not local_policy.personal_allowed(conn):
+            fail(403,'ai_personal_not_allowed','Personal AI connections are turned off for this studio')
         if not admin and local_policy.local(conn,config):
             fail(403,'ai_local_operator_only','Local AI connections are available to operators only')
         old,digest=_asked(conn,user,operation,'create',data)
@@ -161,6 +165,8 @@ def change(connection_id:str,data:dict=Body(...),user:dict=Depends(get_current_u
     action,key=_value(values.key_action,data)
     with database(write=True) as conn:
         row=_row(conn,user,connection_id)
+        if row['scope']=='personal' and not local_policy.personal_allowed(conn):
+            fail(403,'ai_personal_not_allowed','Personal AI connections are turned off for this studio')
         old,digest=_asked(conn,user,operation,'update',data,connection_id)
         if old:
             return _view(conn,row)
@@ -222,9 +228,11 @@ def limits(data:dict=Body(...),user:dict=Depends(get_current_user)):
 
 
 def policy(data:dict=Body(...),user:dict=Depends(get_current_user)):
-    _fields(data,{'operation_id','version','origins'})
+    _fields(data,{'operation_id','version','origins','allow_personal'})
     operation=_identifier(data.get('operation_id'),'operation_id');version=_integer(data.get('version'),'version',0,2**53)
     origins=data.get('origins')
+    if 'allow_personal' in data and type(data['allow_personal']) is not bool:
+        fail(400,'ai_settings_invalid','Choose whether personal connections are allowed',field='allow_personal')
     if not isinstance(origins,list) or len(origins)>16:
         fail(400,'ai_settings_invalid','Choose up to sixteen local server addresses',field='origins')
     normalized=sorted(set(_value(values.endpoint,origin,origin_only=True) for origin in origins))
@@ -238,6 +246,8 @@ def policy(data:dict=Body(...),user:dict=Depends(get_current_user)):
         conn.execute('INSERT INTO ai_import_policy VALUES (1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET '
                      'local_origins_json=excluded.local_origins_json,version=excluded.version,updated_at=excluded.updated_at',
                      (encode(normalized),version+1,stamp()))
+        if 'allow_personal' in data:
+            conn.execute("INSERT INTO app_settings(key,value) VALUES ('import_ai_allow_personal',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(encode(data['allow_personal']),))
         _remember(conn,user,operation,'policy',digest,'policy')
         return _policy(conn)
 

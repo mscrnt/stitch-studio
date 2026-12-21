@@ -282,10 +282,10 @@ async function before(browser) {
 
   await step('a share that allows publishing shows exactly what Community may show of it, and nothing of a private network', async () => {
     const owner = pages.ana, reader = pages.ben;
-    for (const [page, name] of [[owner, 'ana.knits'], [reader, 'ben.hooks']]) await api(page, 'PUT', '/api/sharing/name', { name });
+    for (const [page, name] of [[owner, 'ana'], [reader, 'ben']]) await api(page, 'PUT', '/api/sharing/name', { name });
     const made = await api(owner, 'POST', '/api/recipes', undefined, { multipart: { title: 'Shared tapir lace', files: { name: 'tapir.md', mimeType: 'text/markdown', buffer: Buffer.from('# Shared tapir lace\n\nRound 1: 6 sc.\n') } } });
     const stated = source => api(owner, 'PUT', `/api/recipes/${made.id}`, undefined, { multipart: { title: 'Shared tapir lace', details: JSON.stringify({ designer: 'Ida Invented', source_url: source }) } });
-    const body = { kind: 'pattern', id: made.id, recipient: 'ben.hooks', basis: 'permitted', statement: 'Invented letter: Ida said yes', rights: { copy: true, derive: true, publish: true },
+    const body = { kind: 'pattern', id: made.id, recipient: 'ben', basis: 'permitted', statement: 'Invented letter: Ida said yes', rights: { copy: true, derive: true, publish: true },
                    public_credit: 'Ana Public Alias', public_conditions: 'Invented condition: credit Ida Invented' };
     await stated('https://intranet.local/tapir');
     await refused(owner, 'POST', '/api/sharing/preview', 409, 'share_reference_private', body);

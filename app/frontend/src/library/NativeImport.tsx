@@ -17,6 +17,7 @@ import ConsentDialog from '../ai-import/ConsentDialog.tsx';
 import SuggestionDialog from '../ai-import/SuggestionDialog.tsx';
 import {receiptKey,storedReceipt,rememberReceipt} from '../ai-import/receipt.ts';
 import ExtractionDialog from './ExtractionDialog.tsx';
+import {read as readConnections} from '../ai-import/api.ts';
 
 export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
   recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
@@ -26,6 +27,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const [run, setRun] = useState(initial);
   const [reviewing, setReviewing] = useState(false);
   const [assisting,setAssisting]=useState(false);
+  const [aiReady,setAiReady]=useState(false);
   const [ocrHelp,setOcrHelp]=useState(false),[showSuggestions,setShowSuggestions]=useState(false);
   const [nextPart,setNextPart]=useState(1),[aiDraft,setAiDraft]=useState<string|null>(null);
   const helpKey=receiptKey(visit,recipe.id,run.extraction_id);
@@ -37,6 +39,13 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const [terms, setTerms] = useState<Terms>('unknown');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [pendingRevision, setPendingRevision] = useState<string | null>(null);
+  useEffect(()=>{
+    let alive=true;setAiReady(false);
+    if(branding.features?.ai)void readConnections().then(settings=>{
+      if(alive&&isCurrent(visit))setAiReady([...settings.personal,...settings.server].some(connection=>!connection.needs));
+    },()=>{});
+    return()=>{alive=false;};
+  },[branding.features?.ai,visit]);
   const operations = useRef(new Map<string,string>());
   const operation = (key:string) => operations.current.get(key) ?? operations.current.set(key,newId()).get(key)!;
   const current = useRef(true);
@@ -86,7 +95,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
       <summary>{t('importHelpTitle')}</summary><p className="project-hint">{t('importHelpHint')}</p>
       {branding.features?.ai&&run.extraction_id&&<>
         {attempt&&<button type="button" className="project-button" data-ai-resume onClick={()=>setShowSuggestions(true)}>{t('importAiResume')}</button>}
-        <button type="button" className="project-button" data-ai-assist onClick={()=>{setNextPart(1);setAiDraft(null);setAssisting(true);}}>{t('importAiStartHelp')}</button>
+        <button type="button" className="project-button" data-ai-assist-more onClick={()=>{setNextPart(1);setAiDraft(run.draft_id);setAssisting(true);}}>{t('importAiStartHelp')}</button>
         <p className="project-hint">{t('importAiSeparateDraft')}</p>
       </>}
       {['pdf','images'].includes(recipe.file_type)&&<button type="button" className="project-button" data-import-ocr onClick={()=>setOcrHelp(true)}>{t('importOcrHelp')}</button>}
@@ -119,7 +128,10 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
       <p className="project-hint">{t('nativeImportLanguage')}</p>
       <button type="button" className="project-button" disabled={busy || !craft} onClick={()=>{ if(craft)void act(()=>chooseConversion(recipe.id,operation(`choose:${run.id}:${run.version}:${craft}:${terms}`),run,{craft,terminology:terms,language:'en'})); }}>{t('nativeImportContinue')}</button>
     </fieldset>}
-    {run.state === 'review' && <button type="button" className="project-button project-button--main" disabled={busy} data-review-import onClick={()=>void review()}>{t('nativeImportReview')}</button>}
+    {run.state === 'review' && <div data-import-start-choices>
+      {aiReady&&<><p>{t('nativeGuidedAiChoice')}</p><button type="button" className="project-button project-button--main" disabled={busy} data-ai-assist onClick={()=>{setNextPart(1);setAiDraft(run.draft_id);setAssisting(true);}}>{t('importAiStartHelp')}</button></>}
+      <button type="button" className="project-button" disabled={busy} data-review-import onClick={()=>void review()}>{t(aiReady?'nativeGuidedManual':'nativeImportReview')}</button>
+    </div>}
     {help}
     {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}
     {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}

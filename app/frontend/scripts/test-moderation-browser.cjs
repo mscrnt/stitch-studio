@@ -161,9 +161,9 @@ async function before(browser) {
     facts.followers = (await api(pages.ana, 'POST', '/api/social/posts', { op_id: id(), audience: 'followers', body: WORDS.followers, pictures: [] })).id;
     await follow(pages.ben, pages.ana, facts.anaPublic);
     facts.comment = (await api(pages.cara, 'POST', `/api/social/posts/${facts.public}/comments`, { op_id: id(), body: WORDS.comment })).thread.at(-1).id;
-    for (const [page, name] of [[pages.ana, 'ana.knits'], [pages.ben, 'ben.knits'], [pages.cara, 'cara.knits']]) await api(page, 'PUT', '/api/sharing/name', { name });
+    for (const [page, name] of [[pages.ana, 'ana'], [pages.ben, 'ben'], [pages.cara, 'cara']]) await api(page, 'PUT', '/api/sharing/name', { name });
     const lot = await api(pages.ana, 'POST', '/api/inventory', { type: 'yarn', unit: 'g', name: 'Quokka wool', quantity: '50', operation_id: id(), brand: 'Fjord' });
-    for (const to of ['ben.knits', 'cara.knits']) {
+    for (const to of ['ben', 'cara']) {
       const body = { kind: 'item', id: lot.id, recipient: to, fields: ['brand'] };
       const seen = await api(pages.ana, 'POST', '/api/sharing/preview', body);
       facts[`share_${to.split('.')[0]}`] = (await api(pages.ana, 'POST', '/api/shares', { ...body, operation_id: id(), expect: seen.expect })).share.id;
@@ -294,9 +294,9 @@ async function before(browser) {
     await hidden.waitFor();
     assert((await hidden.innerText()).trim().length > 0, 'the hidden name is said in words');
     const history = await pages.ana.locator('details:has([data-to-hidden])').innerText();
-    for (const name of ['ben.later', 'ben.knits']) assert(!history.includes(name), `the share history tells ana: ${name}`);
+    for (const name of ['ben.later', 'ben']) assert(!history.includes(name), `the share history tells ana: ${name}`);
     await measured(pages.ana, 'share history without a blocked name');
-    await api(page, 'PUT', '/api/sharing/name', { name: 'ben.knits' });
+    await api(page, 'PUT', '/api/sharing/name', { name: 'ben' });
   });
 
   await step('cara blocks ana from what ana shared with her, and a guest is offered to sign in to report', async () => {

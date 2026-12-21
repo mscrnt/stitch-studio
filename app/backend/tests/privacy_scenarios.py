@@ -162,10 +162,10 @@ class Privacy(Household):
             type(self).giver = self.sign_in("/api/auth/login", "giver")
             ok(type(self).giver.put("/api/sharing/name", json={"name": "giver"}))
         giver = type(self).giver
-        ok(client.put("/api/sharing/name", json={"name": f"{name}-shares"}))
+        ok(client.put("/api/sharing/name", json={"name": name}))
         gift = {"type": "tool", "unit": "each", "name": "gift hook", "quantity": "1", "operation_id": new_id(),
                 "picture": ok(giver.post("/api/inventory/pictures", files={"file": ("g.png", picture("gray"), "image/png")}))["picture"]}
-        offer = {"kind": "item", "id": ok(giver.post("/api/inventory", json=gift))["id"], "recipient": f"{name}-shares", "fields": ["picture"]}
+        offer = {"kind": "item", "id": ok(giver.post("/api/inventory", json=gift))["id"], "recipient": name, "fields": ["picture"]}
         own["share_id"] = ok(giver.post("/api/shares", json={**offer, "operation_id": new_id(), "expect": ok(giver.post("/api/sharing/preview", json=offer))["expect"]}))["share"]["id"]
         person = ok(client.get("/api/auth/me"))["id"]
         with closing(sqlite3.connect(DB_PATH)) as conn, conn:   # as the optional AI would leave them

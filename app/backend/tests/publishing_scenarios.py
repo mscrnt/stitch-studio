@@ -96,7 +96,7 @@ class Publishing(sharing_scenarios.Sharing):
         self.assertTrue(made["created"])
         steps = made["remix"]["lineage"]
         self.assertEqual([step["kind"] for step in steps], ["shared", "remix"])
-        self.assertEqual((steps[0]["shared_by"], steps[1]["by"], made["remix"]["rights"]["publish"]), ("ana.knits", "Invented Remixer", False))
+        self.assertEqual((steps[0]["shared_by"], steps[1]["by"], made["remix"]["rights"]["publish"]), ("ana", "Invented Remixer", False))
         # Somebody's curated version allows reading and adding, not remixing.
         curated = self.ok(self.admin.post("/api/admin/community", json={"key": new_id(), "title": "Curated ball", "summary": "Invented", "content": "Round 1",
                                                                          "format": "plain", "craft": "crochet", "language": "en", "tested": False,
@@ -143,7 +143,7 @@ class Publishing(sharing_scenarios.Sharing):
         mine = self.ok(self.remix(self.cara, {"share": open_["id"]}, credit="Cara Invented"))["recipe_id"]
         seen = self.ok(self.preview(self.cara, mine))["shown"]
         self.assertEqual([(step["kind"], step.get("by")) for step in seen["lineage"]], [("shared", "Ana Invented Designs"), ("remix", "Cara Invented")])
-        self.assertNotIn("ana.knits", json.dumps(seen))
+        self.assertNotIn("ana", json.dumps(seen))
         # A grant stored without the version-14 scope gives no publication, whatever it says.
         from app.sharing import access
         self.assertFalse(access.granted({"copy": True, "derive": True, "publish": True})["publish"])
@@ -218,7 +218,7 @@ class Publishing(sharing_scenarios.Sharing):
         seen = self.ok(self.preview(self.ana, recipe, basis="own_work"))
         self.assertEqual((seen["shown"]["instructions"], seen["audience"]), ("text", {"members": True, "guests": False}))
         self.assertIn("Round 2", seen["shown"]["content"])
-        for private in (self.ana_user["username"], self.ana_user["id"], recipe, "ana.knits"):
+        for private in (self.ana_user["username"], self.ana_user["id"], recipe, "ana"):
             self.assertNotIn(private, json.dumps(seen["shown"]))
         body = {**self.choices(recipe, basis="own_work"), "op_id": new_id(), "expect": seen["expect"]}
         self.refused(self.ana.post("/api/publishing/submissions", json=body), 400, "publication_confirm_needed")
@@ -513,7 +513,7 @@ class Publishing(sharing_scenarios.Sharing):
         for public in (self.review(submission)["shown"], shown, self.ok(self.cara.get(f"/api/community/entries/{again}")),
                        self.ok(self.ben.get(f"/api/recipes/{later}"))["remix"]):
             words = json.dumps(public, ensure_ascii=False)
-            for secret in ("ana.knits", "Invented okapi permission note", "intranet.local", *ids):
+            for secret in ("ana", "Invented okapi permission note", "intranet.local", *ids):
                 self.assertNotIn(secret, words)
             self.assertIn(CONDITION, words)   # the conditions Ana gave go along, through Ben's copy, to every later generation
         self.assertIn(f"Conditions: {CONDITION}", self.ben.get(f"/api/recipes/{later}/export?format=text").text)

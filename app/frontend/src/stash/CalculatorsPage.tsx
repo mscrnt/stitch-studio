@@ -246,14 +246,16 @@ function Hooks() {
 
 const PANELS = { gauge: Gauge, resize: Resize, shaping: Shaping, yarn: Yarn, hooks: Hooks };
 
-export default function CalculatorsPage({ onNavigate }: { onNavigate: (view: StashView) => void }) {
+export default function CalculatorsPage({ onNavigate, onOpenTools }: { onNavigate: (view: StashView) => void; onOpenTools?:()=>void }) {
   const { t } = useApp();
   const [open, setOpen] = useState<typeof CALCULATORS[number]>('gauge');
   const Panel = PANELS[open];
   return (
     <div className="projects-page stash-page">
       <StashTabs view="calculators" onNavigate={onNavigate} />
-      <header className="projects-head"><div><h1>{t('calcTitle')}</h1><p>{t('calcIntro')}</p></div></header>
+      <header className="projects-head"><div><h1>{t('calcTitle')}</h1><p>{t('calcIntro')}</p></div>
+        {onOpenTools&&<button type="button" className="project-button" onClick={onOpenTools}>{t('toolbarTitleGlobal')}</button>}
+      </header>
       <div className="projects-filter" role="group" aria-label={t('calcTitle')}>
         {CALCULATORS.map(item => <button type="button" key={item} aria-pressed={open === item} onClick={() => setOpen(item)}>{t(`calcTab_${item}`)}</button>)}
       </div>

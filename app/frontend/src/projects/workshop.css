@@ -1,0 +1,7 @@
+.workshop-navigation { padding: 16px 24px 0; min-width: 0; }
+.workshop-kicker { margin: 0 0 8px; color: var(--text-secondary); font-weight: 600; }
+.workshop-tabs, .pattern-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
+.workshop-tabs .project-button { gap: 8px; }
+.workshop-tabs [aria-current="page"], .pattern-tabs [aria-current="page"] { border-color: var(--accent); background: var(--accent-muted); color: var(--text-primary); }
+.pattern-tabs { border-bottom: 1px solid var(--border); }
+@media(max-width:600px) { .workshop-navigation { padding: 12px 12px 0; } .workshop-tabs .project-button { flex: 1 1 42%; } }

@@ -29,6 +29,7 @@ class Controls(Household):
         with database(write=True) as conn:
             for table in ('ai_import_keys','ai_import_connections','ai_import_requests','ai_import_limits','ai_import_policy'):
                 conn.execute(f'DELETE FROM {table}')
+            conn.execute("DELETE FROM app_settings WHERE key='import_ai_allow_personal'")
             conn.execute('UPDATE users SET disabled_at=NULL,is_admin=0 WHERE id=?',(self.ana_user['id'],))
         self.ana=self.sign_in('/api/auth/login','ana')
 
@@ -80,7 +81,19 @@ class Controls(Household):
         self.assertEqual(len(exported['connections']),1)
         self.assertEqual(exported['connections'][0]['id'],first['id'])
         self.assertNotIn('invented-test-key',json.dumps(exported))
+        settings=self.state(self.admin)['local_policy']
+        policy={'operation_id':new_id(),'version':settings['version'],'origins':settings['origins'],'allow_personal':False}
+        self.refused(self.ana.put('/api/import-ai/local-policy',json=policy),403,'admin_required')
+        self.refused(self.admin.put('/api/import-ai/local-policy',json={**policy,'allow_personal':'false'}),400,'ai_settings_invalid')
+        stopped=self.ok(self.admin.put('/api/import-ai/local-policy',json=policy))
+        self.assertFalse(self.state()['local_policy']['allow_personal'])
+        self.assertEqual(self.state()['personal'][0]['needs'],'personal_not_allowed')
+        self.refused(self.make()[0],403,'ai_personal_not_allowed')
+        self.refused(self.save(cleared),403,'ai_personal_not_allowed')
+        self.assertIn(shared['id'],[item['id'] for item in self.state()['server']])
         removal={'operation_id':new_id(),'version':cleared['version']}
+        self.assertEqual(self.ok(self.ana.post(f"/api/import-ai/connections/{cleared['id']}/remove",json=removal)),{'removed':True})
+        self.ok(self.admin.put('/api/import-ai/local-policy',json={**policy,'operation_id':new_id(),'version':stopped['version'],'allow_personal':True}))
         for _ in range(2):
             self.assertEqual(self.ok(self.ana.post(f"/api/import-ai/connections/{cleared['id']}/remove",json=removal)),{'removed':True})
         self.refused(self.ana.post('/api/import-ai/connections',json=asked),410,'ai_connection_gone')
@@ -104,7 +117,7 @@ class Controls(Household):
             self.assertIsNone(next(x for x in self.state(self.admin)['personal'] if x['id']==local['id'])['needs'])
             shared=self.ok(self.make(self.admin,server=True,**local_config)[0])
             self.assertNotIn(shared['id'],[x['id'] for x in self.state()['server']])
-            self.assertEqual(self.state()['local_policy'],{'origins':[],'version':0})
+            self.assertEqual(self.state()['local_policy'],{'origins':[],'version':0,'allow_personal':True})
             for address in ('https://127.0.0.1/v1','https://[::1]/v1','https://llm.local/v1','https://internal-ai.example.test/v1'):
                 self.refused(self.make(base_url=address)[0],403,'ai_local_operator_only')
             # A saved local connection stops being available when its owner loses the role.

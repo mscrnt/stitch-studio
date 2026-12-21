@@ -88,7 +88,7 @@ export const fileText = (share: string, file: string) => fetchFile(fileAddress(s
 
 /** Nobody knows whether the server did it. Asking again with the same request is safe. */
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
-const OWN = new Set(['share_name_invalid', 'share_name_taken', 'share_name_unknown', 'share_self', 'share_name_needed', 'share_lookups', 'share_not_found',
+const OWN = new Set(['share_name_invalid', 'share_name_taken', 'share_name_unknown', 'share_account_username', 'share_self', 'share_name_needed', 'share_lookups', 'share_not_found',
   'share_changed', 'share_exists', 'share_ended', 'share_not_permitted', 'share_basis_fixed', 'rights_not_allowed', 'share_statement_needed',
   'share_copy_not_allowed', 'share_copy_deleted', 'operation_reused', 'item_not_found', 'item_archived', 'pattern_not_found', 'pattern_not_ready',
   'share_publish_needs_derive', 'share_public_credit_needed', 'share_reference_private', 'share_public_conditions_needed']);

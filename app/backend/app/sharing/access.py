@@ -1,7 +1,7 @@
 """The one rule for whether a share can be seen, and what of it.
 
 A share counts while all of this holds, read in the same transaction as what it shows: it was not ended, neither person
-blocked the other, both people are full members (no temporary password) and have a sharing name, and the thing is still its owner's own, not archived and not
+blocked the other, both people are full members (no temporary password), and the thing is still its owner's own, not archived and not
 deleted. Anything else is answered like a share that never existed."""
 import json
 
@@ -29,8 +29,8 @@ def unblocked(a: str, b: str) -> str:
 
 # SQL for the share `s`, without parameters.
 LIVE = f"""(s.state='active' AND {unblocked('s.owner_id', 's.recipient_id')}
- AND EXISTS (SELECT 1 FROM users u JOIN share_names n ON n.user_id=u.id WHERE u.id=s.owner_id AND {ACTIVE})
- AND EXISTS (SELECT 1 FROM users u JOIN share_names n ON n.user_id=u.id WHERE u.id=s.recipient_id AND {ACTIVE})
+ AND EXISTS (SELECT 1 FROM users u WHERE u.id=s.owner_id AND {ACTIVE})
+ AND EXISTS (SELECT 1 FROM users u WHERE u.id=s.recipient_id AND {ACTIVE})
  AND ((s.kind='item' AND EXISTS (SELECT 1 FROM inventory_items i WHERE i.id=s.item_id AND i.owner_id=s.owner_id AND i.archived_at IS NULL))
    OR (s.kind='pattern' AND EXISTS (SELECT 1 FROM recipes r JOIN pattern_owners o ON o.recipe_id=r.id AND o.user_id=s.owner_id
                                     JOIN pattern_revisions v ON v.id=s.revision_id AND v.recipe_id=r.id
@@ -67,14 +67,14 @@ def is_live(conn, share_id: str) -> bool:
 
 
 def name_of(conn, user_id: str) -> str:
-    row = conn.execute("SELECT name FROM share_names WHERE user_id=?", (user_id,)).fetchone()
+    row = conn.execute("SELECT username AS name FROM users WHERE id=?", (user_id,)).fetchone()
     return row["name"] if row else ""
 
 
 def name_seen(conn, viewer_id: str, user_id: str) -> str:
     """The sharing name of `user_id` as `viewer_id` may see it now: nothing while either has blocked the other, also in the
     history of ended shares. Never a name from before: the person may have changed it after the block."""
-    row = conn.execute(f"SELECT n.name FROM share_names n WHERE n.user_id=:user AND {unblocked(':viewer', ':user')}",
+    row = conn.execute(f"SELECT username AS name FROM users WHERE id=:user AND {unblocked(':viewer', ':user')}",
                        {"user": user_id, "viewer": viewer_id}).fetchone()
     return row["name"] if row else ""
 

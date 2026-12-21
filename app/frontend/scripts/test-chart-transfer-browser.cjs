@@ -98,9 +98,9 @@ async function earlier(browser) {
     facts.chart = (await api(page, 'GET', `/api/recipes/${facts.recipe}/revisions/${approved.revision.id}/charts`)).items[0];
   });
   facts.revision = (await api(page, 'GET', `/api/projects/${facts.project}`)).revision.id;
-  await api(page, 'PUT', '/api/sharing/name', { name: 'ana.charts' });
-  const other = await open(browser, ben); await api(other, 'PUT', '/api/sharing/name', { name: 'ben.charts' });
-  const body = { kind: 'pattern', id: facts.recipe, recipient: 'ben.charts', basis: 'own_work', rights: { copy: true, derive: true, republish: true } };
+  await api(page, 'PUT', '/api/sharing/name', { name: 'ana' });
+  const other = await open(browser, ben); await api(other, 'PUT', '/api/sharing/name', { name: 'ben' });
+  const body = { kind: 'pattern', id: facts.recipe, recipient: 'ben', basis: 'own_work', rights: { copy: true, derive: true, republish: true } };
   const looked = await api(page, 'POST', '/api/sharing/preview', body);
   facts.share = (await api(page, 'POST', '/api/shares', { ...body, operation_id: id(), expect: looked.expect })).share.id;
   await page.context().close(); await other.context().close();
