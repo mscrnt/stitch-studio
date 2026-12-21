@@ -53,6 +53,7 @@
 .import-guide-loading {padding:24px;}
 @media(min-width:1100px) {.import-guide-dialog>header {padding:20px 28px;}}
 @media(max-width:1099px) {
+ .import-guide-stages .project-button {flex-direction:column;align-items:center;text-align:center;padding-inline:8px;}
  .import-guide {grid-template-columns:150px minmax(0,1fr);}
  .import-guide-source {display:none;position:absolute;inset:0 0 0 150px;z-index:3;}
  .import-guide-source.is-open {display:flex;}
