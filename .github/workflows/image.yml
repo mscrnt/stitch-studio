@@ -88,6 +88,10 @@ jobs:
           key: sources-${{ hashFiles('scripts/third_party.py') }}-${{ github.run_id }}
           restore-keys: sources-
 
+      # Temporary, for 0.1.0: the one archive that Alpine's distfiles do not have yet. See .github/release-inputs/README.md.
+      - name: Add the archive that this release brings along to that cache
+        run: python3 -I .github/release-inputs/seed.py --cache "$RUNNER_TEMP/third-party-cache"
+
       - name: Collect the notices and sources of what is in this image
         run: |
           cp -r licenses "$RUNNER_TEMP/licenses"

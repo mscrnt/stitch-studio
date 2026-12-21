@@ -6,6 +6,7 @@ Everything is invented and in memory or a temporary folder. Nothing is downloade
 """
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -25,6 +26,9 @@ import check_package
 import unraid_template
 
 ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("release_inputs", ROOT / ".github/release-inputs/seed.py")
+release_inputs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release_inputs)
 COMMIT, OTHER = "a" * 40, "b" * 40
 LICENSE = b"Copyright 2026 Nobody\n"
 PYTHON = b"the sources of Python"
@@ -124,7 +128,7 @@ class Sources(unittest.TestCase):
     def collect(self, name="one"):
         """(exit code, what it said, archives, notices)"""
         cache, output = self.folder / name, self.folder / f"{name}-licenses"
-        cache.mkdir()
+        cache.mkdir(exist_ok=True)
         output.mkdir()
         with contextlib.redirect_stdout(io.StringIO()) as said:
             code = third_party.collect(self.inventory, cache, output)
@@ -264,6 +268,38 @@ class Sources(unittest.TestCase):
         code, said, archives, output = self.collect("wrong")
         self.assertEqual((code, archives, list(output.iterdir())), (1, [], []), said)
         self.assertIn(f"wrong sha512 from {upstream}", said)
+
+    def test_an_archive_that_this_release_brings_along(self):
+        """0.1.0 only: the archive in .github/release-inputs goes into a fresh cache before the collection, which then asks no address for it."""
+        steps = re.findall(r"^      - name: (.*)", (ROOT / ".github/workflows/image.yml").read_text("utf-8"), re.M)
+        self.assertEqual(steps[steps.index("Find the sources that were verified before"):][:3],
+                         ["Find the sources that were verified before", "Add the archive that this release brings along to that cache",
+                          "Collect the notices and sources of what is in this image"])
+        name, checksum = next(iter(third_party.UPSTREAM))
+        self.assertEqual(release_inputs.seed(self.folder / "real"), [f"{name}: from {third_party.UPSTREAM[name, checksum]}"])
+
+        upstream = "https://gitlab.alpinelinux.org/alpine/loop/-/archive/v1/loop-1.tar.gz"
+        bound = mock.patch.object(third_party, "UPSTREAM", {("loop-1.tar.gz", hashlib.sha512(SOURCE).hexdigest()): upstream})
+        bound.start()
+        self.addCleanup(bound.stop)
+        self.world.archives.pop("loop-1.tar.gz")   # and no address has it
+        inputs = self.folder / "inputs"
+        inputs.mkdir()
+        (inputs / "README.md").write_text("about it", "utf-8")
+        (inputs / "loop-1.tar.gz").write_bytes(SOURCE + b"changed")
+        with self.assertRaisesRegex(SystemExit, "loop-1.tar.gz here is not the archive that its recipe names"):
+            release_inputs.seed(self.folder / "one", inputs)
+        self.assertFalse((self.folder / "one").exists())
+
+        (inputs / "loop-1.tar.gz").write_bytes(SOURCE)
+        self.assertEqual(release_inputs.seed(self.folder / "one", inputs), [f"loop-1.tar.gz: from {upstream}"])
+        code, said, archives, output = self.collect()
+        self.assertEqual((code, len(archives)), (0, 1), said)
+        self.assertEqual(self.problems(archives, self.inventory, output), [])
+        self.assertEqual([url for url in self.world.asked if url.endswith("/loop-1.tar.gz")], [])
+        row = next(row for row in third_party.table((output / "sources.tsv").read_bytes()) if row["name"] == "loop-1.tar.gz")
+        self.assertEqual((row["item"], row["address"]), ("alpine/loop", upstream))
+        self.assertIn("alpine/loop: loop-1.tar.gz is from the address of its recipe, because Alpine's distfiles did not have it", said)
 
     def test_addresses(self):
         net = third_party.Net(self.folder)

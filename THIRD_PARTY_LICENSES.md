@@ -76,7 +76,8 @@ file only with the checksum that its distributor recorded: in the Alpine recipe,
 inventory. GNU publishes only a signature for GCC 12.4.0. It was checked once, with the key that gcc.gnu.org names, and
 the checksum of that file is in the script. Alpine's archives come from its distfiles. When an archive is not there yet,
 the script names the address that its recipe gives, bound to the file's name and the recipe's checksum, and asks there after
-the distfiles. Today that is apk-tools 3.0.14. Nothing that was downloaded is run. For the image of 2026-12-16 the result is one
+the distfiles. Today that is apk-tools 3.0.14. That address refuses GitHub's runners, so for 0.1.0 only its unchanged archive,
+read there with that checksum, is in `.github/release-inputs/`, and `image.yml` puts it into the cache first (see the README there). Nothing that was downloaded is run. For the image of 2026-12-16 the result is one
 archive of 1.6 GB, `corresponding-source-1.tar` in DIR, with 1077 files and 6 links. Above 1.9 GB there would be a second one, because a file in a
 release of GitHub has to be smaller than 2 GiB. The same sources always make the same archives.
 
