@@ -56,7 +56,14 @@ async function api(page, method, url, data) {
   return answer.json();
 }
 
-const menu = (page, label) => page.locator('.desktop-nav-item:visible', { hasText: label }).or(page.locator(`.mobile-nav-item-main[aria-label="${label}"]:visible`)).first();
+const menu = (page, label) => ({click:async()=>{
+  const previous=page.locator('.desktop-nav-item:visible',{hasText:label}).or(page.locator(`.mobile-nav-item-main[aria-label="${label}"]:visible`)).first();
+  if(await previous.count()){await previous.click();return;}
+  const section={Stash:'inventory',Projects:'projects'}[label];assert(section,`Unknown workshop section: ${label}`);
+  const workshop=page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first();
+  if(!await workshop.count())await page.locator('.mobile-nav-back:visible').first().click();
+  await workshop.click();await page.locator(`[data-workshop-section=${section}]`).click();
+}});
 const tab = (page, label) => page.locator('.stash-tabs button', { hasText: label });
 const dialog = (page, title) => page.getByRole('dialog', { name: title, exact: true });
 const button = (box, name) => box.getByRole('button', { name, exact: typeof name === 'string' });

@@ -18,6 +18,15 @@ import SuggestionDialog from '../ai-import/SuggestionDialog.tsx';
 import {receiptKey,storedReceipt,rememberReceipt} from '../ai-import/receipt.ts';
 import ExtractionDialog from './ExtractionDialog.tsx';
 
+// Viewer refreshes may remount this panel. Opening once belongs to the visit,
+// so a refresh cannot reopen an editor the person closed or cover another tool.
+const openedReviews=new WeakMap<object,Set<string>>();
+function openedFor(visit:object){
+  let seen=openedReviews.get(visit);
+  if(!seen){seen=new Set();openedReviews.set(visit,seen);}
+  return seen;
+}
+
 export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
   recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
   onCharts: () => void; onOpenProject?: (id: string) => void;
@@ -82,12 +91,12 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   };
   const working = ['queued','extracting','reading'].includes(run.state);
   const autoHelp=run.assistance&&['waiting','preparing','sending'].includes(run.assistance.state);
-  const opened=useRef(new Set<string>());
+  const opened=openedFor(visit);
   useEffect(()=>{
-    if(run.state==='review'&&run.draft_id&&!opened.current.has(run.id)){
-      opened.current.add(run.id);void review();
+    if(run.state==='review'&&run.draft_id&&!opened.has(run.id)&&!assisting&&!ocrHelp&&!showSuggestions){
+      opened.add(run.id);void review();
     }
-  },[run.id,run.state,run.draft_id]);
+  },[run.id,run.state,run.draft_id,opened,assisting,ocrHelp,showSuggestions]);
   const help=<>
     {!working&&<details className="iw-details" data-import-help>
       <summary>{t('importAdvancedTools')}</summary><p className="project-hint">{t('importAdvancedHint')}</p>

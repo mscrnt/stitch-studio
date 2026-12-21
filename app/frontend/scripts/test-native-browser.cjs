@@ -460,15 +460,15 @@ async function longReview(browser){
     const staged=await api(page,'POST','/api/import/text',{title:'Long review',format:'plain',text});
     const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Long review',native_import:true})).recipe_id;
     await pattern(page,await myId(page),recipe);
-    const importPanel=page.locator('[data-native-import]');await importPanel.waitFor();
-    await poll(async()=>await page.locator('[data-guided-import]').count()||['choices','review'].includes(await importPanel.getAttribute('data-native-import',{timeout:1000}).catch(()=>null)),'source is ready to read',60);
-    if(await importPanel.count()&&await importPanel.getAttribute('data-native-import')==='choices'){
+    const importPanel=page.locator('[data-native-import]');
+    const prepared=await poll(async()=>{const value=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;return value&&['choices','review'].includes(value.state)&&value},'source is ready to read',60);
+    if(prepared.state==='choices'){
       await importPanel.getByLabel('Knitting',{exact:true}).check();await importPanel.getByRole('button',{name:'Carry on',exact:true}).click();
     }
     const run=await poll(async()=>{const value=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;return value?.state==='review'&&value},'long review draft',60);
     const original=await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`);
     const expected=original.document.diagnostics.filter(d=>d.severity==='blocking');assert(expected.length>=12);
-    if(!await page.locator('[data-guided-import]').count())await page.locator('[data-review-import]').click();
+    await page.locator('[data-guided-import]').waitFor();
     await advancedReview(page);const box=dialog(page);
     await box.locator('.native-outline').waitFor();
     const body=box.locator('.project-dialog-body');

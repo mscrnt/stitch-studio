@@ -22,7 +22,7 @@ async function pattern(page,recipe){
 }
 async function askAi(page){
   const review=box(page);
-  if(await review.locator('[data-guided-import]').count())await review.getByRole('button',{name:'Close',exact:true}).click();
+  if(await review.locator('[data-guided-import]').count())await review.getByRole('button',{name:'Close',exact:true}).last().click();
   const help=page.locator('[data-import-help]');
   if(await help.count()&&await help.getAttribute('open')===null)await help.locator('summary').first().click();
   await page.locator('[data-ai-assist-more]').click();
