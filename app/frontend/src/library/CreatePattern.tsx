@@ -36,7 +36,7 @@ export default function CreatePattern({onCreated,onTyped}:{onCreated:(id:string)
   if(!pending.current)pending.current={operation_id:newId(),title:title.trim(),description,craft,terminology:craft==='knitting'?'unknown':terms,
    sizes:sizes.split(',').map(s=>s.trim()).filter(Boolean),details:{designer:creator,materials,hook_sizes:hook,gauge},sections};
   try{const answer=await request<Receipt>('POST',retry&&receipt?`/pattern-authoring/${encodeURIComponent(receipt.id)}/retry`:'/pattern-authoring',retry?{operation_id:newId()}:pending.current,60000);if(current())setReceipt(answer);}
-  catch(reason){if(current()){if(reason instanceof ApiError&&reason.status<500)pending.current=null;setError(explain(reason,t));}}
+  catch(reason){if(current()){if(reason instanceof ApiError&&reason.status>=400&&reason.status<500)pending.current=null;setError(explain(reason,t));}}
   finally{sending.current=false;if(current())setBusy(false);}
  };
  const setSection=(i:number,field:keyof Section,value:string)=>setSections(items=>items.map((item,n)=>n===i?{...item,[field]:value}:item));
@@ -72,7 +72,7 @@ export default function CreatePattern({onCreated,onTyped}:{onCreated:(id:string)
    <p>{t('authorStepsHint')}</p>
    {sections.map((s,i)=><section className="create-pattern-section" key={i}>
     <Field label={t('authorSection')}><input value={s.title} maxLength={120} onChange={e=>setSection(i,'title',e.target.value)}/></Field>
-    <Field label={t('authorInstructions')}><textarea required rows={10} value={s.text} maxLength={32000} onChange={e=>setSection(i,'text',e.target.value)}/></Field>
+   <Field label={t('authorInstructions')}><textarea aria-label={t('authorInstructions')} required rows={10} value={s.text} maxLength={32000} onChange={e=>setSection(i,'text',e.target.value)}/></Field>
     {sections.length>1&&<button type="button" className="project-button" onClick={()=>setSections(items=>items.filter((_,n)=>n!==i))}>{t('authorRemoveSection')}</button>}
    </section>)}
    <button type="button" className="project-button" disabled={sections.length>=100} onClick={()=>setSections([...sections,{title:'',text:''}])}>{t('authorAddSection')}</button>
