@@ -5,6 +5,39 @@ checklist is in [OWNER_REVIEW_CHECKLIST.md](OWNER_REVIEW_CHECKLIST.md). This is
 a local test build; owner acceptance and production publication remain separate.
 About shows the exact source revision of the running image.
 
+## Verified local delivery
+
+The localhost app now runs `stitch-studio:st134-review-rc5`, version 0.1.0,
+source `5cc16b043ed0d8e136112a0bc74f5bedc181a8e1`, image
+`sha256:16f9f9639c900df134b9a69a0e42fef49a9a38dc1134586dd029c082becbb288`.
+Later repository changes update only the browser harness and review records;
+the app's About identity remains the built source above.
+
+The new cold backup was checked before upgrading schema 34 to 37. All 152
+earlier database tables and 32 retained source/blob files matched afterward.
+The data volume, environment and `127.0.0.1:18088` binding were preserved.
+Database integrity, container health and the health/version API checks passed.
+The private recovery receipt is `ST-134-REVIEW/local-refresh.json` under the
+local review folder named at the end of this page.
+
+Library and everyday browser journeys passed on this image, including mobile
+creation, folders/full-file sharing, isolated admin preview, six-language phone
+layouts, continued project work and container recreation. The cardigan PDF
+also passed the WebKit original/editable-copy journey at phone and tablet sizes.
+TypeScript, locale validation, 204 frontend unit cases and the navigation layout
+check passed. Native, AI controls, stock, scan and catalog evidence retains each
+tested candidate's identity; relevant implementation changes are recorded rather
+than claiming every suite ran again on this image. Affected backend scenario,
+permission, upgrade, backup and restore checks are retained with those records.
+
+The extended social scenario catches a deleted source staying accessible through
+a feed attachment while its project is kept; existing coverage would miss it
+because it deleted only an unpinned source. The creation browser scenario catches
+lost input and duplicate creation after a lost reply; existing import tests would
+miss it because they do not use the authored-pattern wizard. Both regressions
+were reproduced before their fixes. The barcode browser check also caught a
+missing conflicting-page hint and passes after that hint was restored.
+
 ## What your requests became
 
 | Request | Where to try it |

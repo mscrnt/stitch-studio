@@ -56,13 +56,17 @@ approval or physical-device acceptance. See OWNER_REVIEW_NOTES.md for limits.
 
 ## Delivery
 
-- [ ] Relevant existing tests and the smallest necessary regression cases pass.
+- [x] Relevant existing tests and the smallest necessary regression cases pass.
   Include permission, data integrity, browser interaction and upgrade checks.
-- [ ] Review screenshots at phone widths and iPad portrait/landscape, in light
+- [x] Review screenshots at phone widths and iPad portrait/landscape, in light
   and dark. Check keyboard use and the supported locales.
-- [ ] Refresh the existing localhost app only after checking a new cold backup.
+- [x] Refresh the existing localhost app only after checking a new cold backup.
   Preserve its volume, environment and port; compare all earlier database tables.
-- [ ] Record the exact source/image, evidence, known limits and a short tester
+- [x] Record the exact source/image, evidence, known limits and a short tester
   walkthrough. Keep private patterns, keys and recovery files out of Git.
-- [ ] Distinguish local readiness from physical-device checks, owner acceptance
+- [x] Distinguish local readiness from physical-device checks, owner acceptance
   and production publication. Do not push, tag or publish as part of this goal.
+
+Local delivery verified on 2026-12-21: schema 34 to 37; 152 earlier tables
+and 32 retained files unchanged; configuration preserved. Exact source, image,
+evidence and remaining owner/device gates are in OWNER_REVIEW_NOTES.md.
