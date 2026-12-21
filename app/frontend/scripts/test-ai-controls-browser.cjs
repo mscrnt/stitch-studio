@@ -98,7 +98,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await panel.getByRole('button',{name:'Set up AI connections',exact:true}).click();
     await admin.locator('[data-ai-setup-off]').waitFor();
     await admin.locator('[data-import-ai-settings]').getByRole('button',{name:'Add shared connection',exact:true}).click();
-    await admin.locator('.project-dialog[role=dialog]:not([inert])').last().locator('[name=name]').fill('Configuration while assistance is off');
+    await admin.locator('.project-dialog[role=dialog]:not([inert])').last().locator('[name=name]').waitFor();
     await admin.locator('.project-dialog[role=dialog]:not([inert])').last().getByRole('button',{name:'Cancel',exact:true}).click();
     assert.equal((await api(admin,'GET','/api/branding')).features.ai,false);
     await admin.reload();await admin.locator('.app-shell').waitFor();

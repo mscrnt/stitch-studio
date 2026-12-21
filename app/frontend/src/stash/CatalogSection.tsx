@@ -267,6 +267,7 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
   const { t, language } = useApp();
   const { online } = useStatus();
   const [found, setFound] = useState<Import>(first);
+  const previewResults = useRef<HTMLParagraphElement>(null);
   const [mapping, setMapping] = useState<Record<string, number>>(first.mapping?.mapping ?? catalogColumnSetup(first.columns ?? []).mapping);
   const [units, setUnits] = useState<Record<string, string>>(first.mapping?.units ?? catalogColumnSetup(first.columns ?? []).units);
   const [kind, setKind] = useState(first.mapping?.kind || 'yarn');
@@ -329,7 +330,13 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
         : what === 'confirm' ? await confirmImport(found.id, ops.of(key), { preview_sha256: found.preview_sha256!, skip_problem_rows: mine.skip, replace: mine.replace })
           : await discardImport(found.id);
       ops.done(key);
-      if (ticket === latest.current) show(next, what === 'preview');
+      if (ticket === latest.current) {
+        show(next, what === 'preview');
+        if (what === 'preview') requestAnimationFrame(() => {
+          previewResults.current?.focus({ preventScroll: true });
+          previewResults.current?.scrollIntoView({ block: 'start' });
+        });
+      }
       onChanged();
     } catch (problem) {
       if (!isUnsure(problem)) ops.done(key);
@@ -399,7 +406,7 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
       )}
       {looked && <>
         {!reviewed && <p className="project-error" role="alert" data-preview-again>{t('catalogPreviewAgain')}</p>}
-        <p data-counts>{RELATIONS.filter(key => found.counts[key]).map(key => `${t(`catalogRelation_${key}`)}: ${found.counts[key]}`).join(' · ')}</p>
+        <p data-counts ref={previewResults} tabIndex={-1}>{RELATIONS.filter(key => found.counts[key]).map(key => `${t(`catalogRelation_${key}`)}: ${found.counts[key]}`).join(' · ')}</p>
         {found.counts.outcomes && <p data-outcomes>{Object.entries(found.counts.outcomes).map(([key, value]) => `${t(`catalogOutcome_${key}`)}: ${value}`).join(' · ')}</p>}
         {found.state === 'previewed' && problems > 0 && (
           <label className="catalog-confirm"><input type="checkbox" checked={mine.skip} data-skip disabled={!reviewed} onChange={event => setChosen({ ...mine, skip: event.target.checked })} />

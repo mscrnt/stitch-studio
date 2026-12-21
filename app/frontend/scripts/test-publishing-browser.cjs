@@ -183,6 +183,10 @@ async function before(browser) {
     await api(page, 'PUT', `/api/recipes/${facts.recipe}`, undefined, { multipart: { title: WAITING, description: PRIVATE[0] } });
     await show(page, facts.ana, 'recipes', { recipeId: facts.recipe });
     await page.locator('[data-viewer-action-menu] > summary').click();
+    assert(await page.locator('[data-offer-pattern]').first().evaluate(button=>{
+      const rect=button.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+      return Boolean(hit&&(hit===button||button.contains(hit)));
+    }),'the More actions list is visible above the reader, without toolbar clipping');
     await page.locator('[data-offer-pattern]').first().click();
     await offer(page, 'An invented lace summary');
     const preview = dialog(page).locator('[data-publish-preview]');

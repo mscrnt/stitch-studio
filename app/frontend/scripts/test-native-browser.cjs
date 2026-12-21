@@ -220,7 +220,8 @@ async function before(browser) {
     const box = dialog(page);
     await box.locator('.extract-label', { hasText: 'Make this draft your own' }).waitFor();
     const problem = box.locator('.native-problems li[data-code=count_mismatch] button');
-    assert.equal(await problem.innerText(), 'The pattern says 100 stitches; counting gives 101. (XL)');
+    assert.match(await problem.innerText(), /The pattern says 100 stitches; counting gives 101\. \(XL\)/);
+    assert.match(await problem.locator('[data-native-passage-excerpt]').innerText(), /Row 7/);
     await problem.click();
     await box.locator('.native-source mark', { hasText: 'Row 7' }).waitFor();
     assert.equal(await box.locator('.native-items li[data-selected]').count(), 1);

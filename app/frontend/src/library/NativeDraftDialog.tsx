@@ -244,7 +244,8 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
 
   useEffect(() => {
     if (!doc || selected.node || selected.page) return;
-    const first = doc.diagnostics.find(item => item.severity === 'blocking' && (item.node || item.page));
+    const notes = doc.diagnostics.filter(item => item.severity === 'blocking');
+    const first = notes.find(item => item.node) ?? notes.find(item => item.page);
     if (first) choose(first.node ? { node: first.node, size: first.size } : { page: first.page }, false);
   }, [doc, selected.node, selected.page]);
 

@@ -28,8 +28,10 @@
   border-bottom: 1px solid var(--border);
   background: var(--card-bg);
   flex-shrink: 0;
-  /* Prevent anything in the topbar from causing overflow */
-  overflow: hidden;
+  /* The labelled action menu opens below this bar. Its width is bounded separately. */
+  overflow: visible;
+  position: relative;
+  z-index: 20;
   gap: 8px;
 }
 
@@ -62,6 +64,8 @@
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .viewer-action-btn.viewer-action-labelled { width: auto; padding-inline: 12px; gap: 7px; }
 .viewer-action-menu { position: relative; }
@@ -79,7 +83,9 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .recipe-started-badge {
