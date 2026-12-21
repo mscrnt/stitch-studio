@@ -89,7 +89,7 @@ const dialog = page => page.locator('.project-dialog[role=dialog]').last();
 const submit = page => dialog(page).locator('footer button[type=submit]').click();
 const myId = async page => (await api(page, 'GET', '/api/auth/me')).id;
 async function measured(page, label) {
-  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))),new Promise(resolve=>setTimeout(resolve,1000))]));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.playState==='running' && item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
   const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture').flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
 }
