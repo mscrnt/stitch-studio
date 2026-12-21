@@ -1,0 +1,82 @@
+.import-guide-dialog {width:min(1680px,96vw)!important;max-width:none!important;height:min(1050px,96dvh);max-height:96dvh;display:flex;flex-direction:column;}
+.import-guide-dialog .project-dialog-body {flex:1;min-height:0;overflow:hidden;padding:0;}
+.import-guide {display:grid;grid-template-columns:180px minmax(340px,1fr) minmax(320px,.9fr);height:100%;min-height:0;position:relative;}
+.import-guide-stages {display:flex;flex-direction:column;gap:12px;padding:20px 14px;border-right:1px solid var(--border);}
+.import-guide-stages .project-button {justify-content:flex-start;gap:10px;text-align:left;min-height:48px;white-space:normal;}
+.import-guide-stages button[aria-current=step] {background:var(--accent-muted);border-color:var(--accent,#76559c);font-weight:700;}
+.import-guide-stages button>span {border-radius:50%;min-width:24px;height:24px;display:grid;place-items:center;border:1px solid currentColor;}
+.import-guide-advanced {margin-top:auto;}
+.import-guide-content {min-width:0;overflow:auto;padding:28px 32px 36px;overscroll-behavior:contain;}
+.import-guide-content>h3 {font-size:1.6rem;margin:0 0 10px;outline:none;}
+.import-guide-content>p {margin-bottom:24px;}
+.import-guide-content .project-field {margin:0 0 20px;}
+.import-guide-content textarea {resize:vertical;min-height:120px;line-height:1.7;}
+.import-guide-content .project-field>input,.import-guide-content .project-field>select {min-height:46px;}
+.import-guide-picture {padding-top:8px;}
+.import-guide-picture>img {display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:16px 0;}
+.import-guide-picture h4 {margin:0 0 8px;}
+.import-guide-picture .native-figure-picker {margin-top:16px;min-width:0;}
+.import-guide-step-nav {display:flex;align-items:end;gap:10px;margin:24px 0;}
+.import-guide-step-nav>label {flex:1;min-width:0;display:grid;gap:6px;}
+.import-guide-step-nav select {width:100%;min-height:44px;}
+.import-guide-step {padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--card-bg,#fff);}
+.import-guide-step h4 {font-size:1.35rem;margin:0 0 16px;}
+.import-guide-section {font-weight:600;color:var(--text-secondary,#694b83);margin:0 0 10px;}
+.import-guide-working-words {line-height:1.85;font-size:1.06rem;overflow-wrap:anywhere;white-space:pre-wrap;}
+.import-guide-working-words p {margin:0 0 18px;}
+.import-guide-working-words p:last-child {margin-bottom:0;}
+.import-guide-step>.project-button {margin-top:20px;}
+.import-guide-preview h2 {overflow-wrap:anywhere;margin:0 0 8px;}
+.import-guide-preview .import-guide-byline {margin-top:0;}
+.import-guide-preview dl {display:grid;gap:16px;padding:20px;border-radius:12px;background:var(--bg-secondary);margin:24px 0;}
+.import-guide-preview dt {font-weight:700;margin-bottom:6px;}
+.import-guide-preview dd {margin:0;white-space:pre-wrap;line-height:1.65;}
+.import-guide-preview>section {padding:22px 0;border-bottom:1px solid var(--border);}
+.import-guide-preview>section>h4 {font-size:1.2rem;margin:0 0 12px;}
+.import-guide-preview>section>.project-button {margin-top:14px;}
+.import-guide-references {margin:24px 0;}
+.import-guide-references summary {min-height:44px;cursor:pointer;}
+.import-guide-references img {max-width:100%;max-height:450px;object-fit:contain;}
+.import-guide-source {display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var(--border);background:var(--bg-secondary);}
+.import-guide-source-head {padding:20px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-bottom:1px solid var(--border);}
+.import-guide-source-head h3 {margin:0 auto 0 0;display:flex;align-items:center;gap:8px;font-size:1.1rem;}
+.import-guide-source-head select {min-height:44px;max-width:100%;}
+.import-guide-source-head .projects-filter {width:100%;display:flex;gap:8px;}
+.import-guide-source-head button {min-height:44px;flex:1;}
+.import-guide-source-scroll {min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px;line-height:1.75;}
+.import-guide-source-scroll>img {width:100%;height:auto;display:block;}
+.import-guide-source-scroll p {white-space:pre-wrap;overflow-wrap:anywhere;}
+.import-guide-source-toggle {display:none!important;}
+.import-guide-footer {display:flex;align-items:center;gap:14px;width:100%;}
+.import-guide-footer>span {font-size:.9rem;margin-right:auto;}
+.import-guide-footer .project-button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;}
+.import-guide-loading {padding:24px;}
+@media(min-width:1100px) {.import-guide-dialog>header {padding:20px 28px;}}
+@media(max-width:1099px) {
+ .import-guide {grid-template-columns:150px minmax(0,1fr);}
+ .import-guide-source {display:none;position:absolute;inset:0 0 0 150px;z-index:3;}
+ .import-guide-source.is-open {display:flex;}
+ .import-guide-source-toggle {display:flex!important;align-items:center;gap:8px;position:absolute;right:20px;bottom:16px;z-index:4;box-shadow:0 3px 16px #27153d22;background:var(--card-bg,#fff)!important;min-height:44px;}
+ .import-guide-content {padding-bottom:90px;}
+ .import-guide-source-scroll {padding-bottom:90px;}
+}
+@media(max-width:600px) {
+ .import-guide-dialog {width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;margin:0!important;}
+ .import-guide {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
+ .import-guide-stages {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;gap:5px;border-right:0;border-bottom:1px solid var(--border);}
+ .import-guide-stages .project-button {padding:8px 4px;font-size:.78rem;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;}
+ .import-guide-stages .import-guide-advanced {grid-column:1/-1;min-height:40px;margin:0;flex-direction:row;}
+ .import-guide-content {padding:20px 16px 90px;}
+ .import-guide-content>h3 {font-size:1.4rem;}
+ .import-guide-step {padding:16px;}
+ .import-guide-source {inset:0;}
+ .import-guide-source-head {padding:14px;}
+ .import-guide-source-scroll {padding:12px 12px 90px;}
+ .import-guide-source-toggle {right:12px;bottom:12px;}
+ .import-guide-dialog>footer {padding:12px;flex-wrap:wrap;}
+ .import-guide-footer {gap:8px;flex-wrap:wrap;}
+ .import-guide-footer>span {font-size:.8rem;}
+ .import-guide-footer>.project-button:last-child {margin-left:auto;}
+ .import-guide-step-nav {gap:6px;}
+ .import-guide-step-nav>.project-button {padding:10px;}
+}

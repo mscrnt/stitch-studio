@@ -7,6 +7,28 @@ from test_admission import BACK_UP
 
 
 class Conversion(StorageCase):
+    def test_v33_upgrade_preserves_existing_data_and_adds_only_empty_import_guides(self):
+        seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:33]\n'+PRELUDE+"""
+owner=setup()
+from app.core.database import database
+from app.conversion import service
+service._paused.set()
+staged=owner.post('/api/import/text',json={'text':'Cast on 4 sts.\\nRow 1: k4 (4 sts).','title':'Earlier guided import','format':'plain'}).json()
+assert owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier guided import'}).status_code==200
+with database(write=True) as conn:conn.execute('DELETE FROM sessions')
+""")
+        self.assertEqual(seeded.returncode,0,seeded.stdout+seeded.stderr)
+        before,files=self.everything(),self.library_files()
+        for failure in ('migration','crash'):
+            self.fail_to_start(failure,'v0034_import_guide')
+            self.assertEqual(self.everything(),before)
+        self.start();after=self.dump()
+        for table,rows in before[1].items():
+            if table!='schema_migrations':self.assertEqual(after[table],rows,table)
+        self.assertEqual(after['native_import_guides'],[])
+        self.assertEqual(after['schema_migrations'][:33],before[1]['schema_migrations'])
+        self.assertEqual(self.library_files(),files)
+
     def test_v32_upgrade_preserves_imports_and_adds_no_automatic_requests(self):
         seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:32]\n'+PRELUDE+"""
 owner=setup()

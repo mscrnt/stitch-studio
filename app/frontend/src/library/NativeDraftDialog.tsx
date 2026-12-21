@@ -5,6 +5,7 @@ import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import NewProjectDialog from '../projects/NewProjectDialog.tsx';
 import NativeFigurePicker from './NativeFigurePicker.tsx';
+import PatternImportWizard from './PatternImportWizard.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
 import SourceReadingsDialog from './SourceReadingsDialog.tsx';
 import { appliedNativeFields, putNativeFields, type NativeFields, type NativeFieldDrafts } from './nativeFields.ts';
@@ -156,9 +157,19 @@ export default function NativeDraftDialog({ recipe, extraction, onBack, onClose,
 type Selected = { node?: string; page?: number; size?: number };
 
 /** One draft: the source beside what was read from it, the problems, the person's decisions, saving and approving. */
-export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onApproved }: {
+export function DraftReview(props: {
   id: string; recipe: Pattern; t: Translate; onBack: () => void; onClose: () => void; onOpenProject?: (id: string) => void;
   onApproved?: (approved: Approved) => void;
+}) {
+  const [detailed,setDetailed]=useState(false);
+  return detailed?<DetailedDraftReview {...props} onGuided={()=>setDetailed(false)}/>:
+    <PatternImportWizard {...props} onAdvanced={()=>setDetailed(true)}/>;
+}
+
+function DetailedDraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onApproved, onGuided }: {
+  id: string; recipe: Pattern; t: Translate; onBack: () => void; onClose: () => void; onOpenProject?: (id: string) => void;
+  onApproved?: (approved: Approved) => void;
+  onGuided: () => void;
 }) {
   const [answer, setAnswer] = useState<DocumentAnswer | null>(null);
   const [review, setReview] = useState<Review | null>(null);
@@ -177,7 +188,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const [keepPictures,setKeepPictures]=useState(true);
   const [fieldDrafts,setFieldDrafts]=useState<NativeFieldDrafts>({});
   const [compareView,setCompareView]=useState<'edit'|'source'>('edit');
-  const [advanced,setAdvanced]=useState(false);
+  const [advanced,setAdvanced]=useState(true);
   const guidedSave=useRef(false);
   const editor=useRef<HTMLDivElement>(null);
   const editFocus=useRef<{element:HTMLInputElement|HTMLTextAreaElement;start:number|null;end:number|null}|null>(null);
@@ -398,7 +409,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           </div>
         </div>
       )}
-      <div className="extract-actions"><button type="button" className="project-button" data-native-mode={advanced?'advanced':'guided'} onClick={()=>setAdvanced(value=>!value)}>{t(advanced?'nativeGuidedMode':'nativeAdvancedMode')}</button></div>
+      <div className="extract-actions"><button type="button" className="project-button" data-native-mode={advanced?'advanced':'guided'} disabled={dirty||busy} onClick={()=>{setAdvanced(true);onGuided();}}>{t('nativeGuidedMode')}</button></div>
       {note && <p className="project-note" role="status">{note}</p>}
       {sizes.length > 1 && (
         <label className="project-field native-size">

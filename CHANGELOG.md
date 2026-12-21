@@ -2,6 +2,11 @@
 
 ## 0.1.0 candidate preparation
 
+- Pattern import now has four stages: details and picture, supplies and sizes,
+  editable instructions, and a preview. Desktop keeps the original alongside
+  the current stage; tablet and phone offer an original panel. Saved choices
+  resume when reopened, and chosen details apply at final use without moving
+  existing projects to a different version.
 - New pattern imports use available AI help in the background, with personal
   AI/OCR choices and connection selection in My Account. Suggestions open in the
   editable draft beside the original; choosing to use the pattern stays explicit.

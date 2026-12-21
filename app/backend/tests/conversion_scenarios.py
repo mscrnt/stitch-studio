@@ -365,6 +365,28 @@ class Conversion(Household):
         adopted_project = self.ok(self.ben.post('/api/projects', json={'recipe_id': adopted['recipe_id'],
             'revision_id': adopted['native_revision_id'], 'creation_key': new_id()}))
         self.assertEqual(adopted_project['revision']['native']['source']['sha256'], reading['pdf_sha256'])
+        # Editing details in the guide keeps the immutable image reading copy,
+        # while every project already started remains on its own version.
+        extra=self.ok(self.ana.post(f'/api/recipes/{recipe}/native-drafts',json={'operation_id':new_id(),
+            'extraction_id':run['extraction_id'],'craft':'crochet','language':'en','terminology':'us','profile':'community-en/12'}))
+        for _ in range(400):
+            extra=self.ok(self.ana.get(f"/api/native-drafts/{extra['id']}"))
+            if extra['status'] not in ('queued','running'):break
+            time.sleep(.025)
+        extra=self.ok(self.ana.post(f"/api/native-drafts/{extra['id']}/save",json={'operation_id':new_id(),
+            'base_version':extra['version'],'base_sha256':extra['document_sha256'],'review':review}))
+        guide_path=f"/api/native-drafts/{extra['id']}/guide";guide=self.ok(self.ana.get(guide_path))
+        guide=self.ok(self.ana.put(guide_path,json={**{key:guide[key] for key in ('version','details','base')},'stage':3,'title':'My picture pattern'}))
+        renamed=self.ok(self.ana.post(f"/api/native-drafts/{extra['id']}/approve",json={'operation_id':new_id(),
+            'version':extra['version'],'document_sha256':extra['document_sha256'],'source_revision_id':extra['revision_id'],
+            'manifest_sha256':extra['manifest_sha256'],'source_reviewed':True,'guide_version':guide['version']}))['revision']
+        renamed_project=self.ok(self.ana.post('/api/projects',json={'creation_key':new_id(),'recipe_id':recipe,'revision_id':renamed['id']}))
+        self.assertTrue(renamed_project['revision']['native']['source']['previews'])
+        self.assertEqual(renamed_project['revision']['native']['source']['sha256'],reading['pdf_sha256'])
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{current['id']}"))['revision_id'],current['revision_id'])
+        source_file=renamed_project['revision']['native']['source']['file']
+        self.assertEqual(hashlib.sha256(self.ana.get(f"/api/projects/{renamed_project['id']}/assets/{source_file['id']}").content).hexdigest(),reading['pdf_sha256'])
+        self.ok(self.ana.delete(f"/api/projects/{renamed_project['id']}"))
         self.ok(self.ana.delete(f"/api/projects/{old['id']}"))
         self.ok(self.ana.delete(f"/api/projects/{current['id']}"))
         self.ok(self.ana.delete(f'/api/recipes/{recipe}'))

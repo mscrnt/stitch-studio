@@ -360,6 +360,46 @@ class Native(Household):
             native=json.loads(archive.read('native/pattern.stitch-native.json'))
         self.assertEqual(native,fetched)
 
+    def test_guided_details_resume_privately_and_apply_atomically_with_the_chosen_native_revision(self):
+        recipe,revision,_,draft=self.drafted(nf.ROUNDS,craft='crochet')
+        path=f"/api/native-drafts/{draft['id']}/guide"
+        original=self.ok(self.ana.get(f'/api/recipes/{recipe}'))
+        project=self.ok(self.ana.post('/api/projects',json={'recipe_id':recipe,'creation_key':new_id()}))
+        guide=self.ok(self.ana.get(path));self.assertEqual((guide['version'],guide['stage']),(0,0))
+        fields={key:guide[key] for key in ('version','stage','title','details','base')}
+        fields.update(title='Weekend mittens',stage=1,details={**fields['details'],'designer':'A friendly maker','materials':'Soft wool','terminology':'uk'})
+        for client in (self.ben,self.admin):
+            self.refused(client.get(path),404,'native_draft_not_found')
+            self.refused(client.put(path,json=fields),404,'native_draft_not_found')
+        self.assertIn(self.guest.get(path).status_code,(401,403))
+        first=self.ok(self.ana.put(path,json=fields));self.assertEqual(first['version'],1)
+        self.assertEqual(self.ok(self.ana.put(path,json=fields)),first)  # lost answer
+        self.refused(self.ana.put(path,json={**fields,'stage':2}),409,'guide_changed')
+        self.assertEqual(self.ok(self.ana.get(path))['details']['designer'],'A friendly maker')
+        self.assertEqual(self.ok(self.ana.get(f'/api/recipes/{recipe}'))['title'],original['title'])
+        self.assertEqual(self.ok(self.ana.get(f"/api/native-drafts/{draft['id']}"))['version'],draft['version'])
+        self.refused(self.approve(draft,guide_version=first['version']),409,'guide_changed')
+        final=self.ok(self.ana.put(path,json={**fields,'version':first['version'],'stage':3}))
+        op=new_id();approved=self.ok(self.approve(draft,op=op,guide_version=final['version']))
+        self.assertEqual(self.ok(self.approve(draft,op=op,guide_version=final['version'])),approved)
+        shown=self.ok(self.ana.get(f'/api/recipes/{recipe}'))
+        self.assertEqual(shown['title'],'Weekend mittens');self.assertEqual(shown['details']['designer'],'A friendly maker')
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{project['id']}"))['revision_id'],project['revision_id'])
+        from app.charts import passing
+        with database() as conn:
+            native=conn.execute('SELECT * FROM pattern_revision_native WHERE revision_id=?',(approved['revision']['id'],)).fetchone()
+            self.assertTrue(passing.compatible(conn,recipe,approved['revision']['id'],native['source_revision_id']))
+            self.assertEqual(conn.execute('SELECT title FROM pattern_revisions WHERE id=?',(revision,)).fetchone()[0],original['title'])
+        self.assertEqual(sorted(row[0] for row in self.rows('SELECT sha256 FROM pattern_revision_assets WHERE revision_id=?',revision)),
+                         sorted(row[0] for row in self.rows('SELECT sha256 FROM pattern_revision_assets WHERE revision_id=?',approved['revision']['id'])))
+        # A saved guide never overwrites a newer edit to the pattern itself.
+        another,_,_,other=self.drafted(nf.ROUNDS,craft='crochet');other_path=f"/api/native-drafts/{other['id']}/guide"
+        seen=self.ok(self.ana.get(other_path));body={key:seen[key] for key in ('version','stage','title','details','base')};body['stage']=3
+        saved=self.ok(self.ana.put(other_path,json=body))
+        with database(write=True) as conn:conn.execute('UPDATE recipes SET title=? WHERE id=?',('Changed in another window',another))
+        self.refused(self.approve(other,guide_version=saved['version']),409,'guide_pattern_changed')
+        self.assertEqual(self.ok(self.ana.get(f'/api/recipes/{another}'))['title'],'Changed in another window')
+
     def test_a_draft_is_reviewed_corrected_and_approved_into_a_new_revision(self):
         recipe, revision, extraction_id, draft = self.drafted()
         self.assertEqual((draft["status"], draft["version"], draft["blocking"]), ("open", 1, 2))
@@ -642,6 +682,9 @@ class Native(Household):
         recipe, revision, extraction_id, draft = self.drafted(nf.ROUNDS, craft="crochet")
         approved = self.ok(self.approve(draft))["revision"]
         kept = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
+        guide_path=f"/api/native-drafts/{kept['id']}/guide"
+        guide=self.ok(self.ana.get(guide_path))
+        self.ok(self.ana.put(guide_path,json={**{key:guide[key] for key in ('version','details','base')},'stage':1,'title':'Private weekend draft'}))
         expired = self.wait(self.ok(self.create(recipe, extraction_id, craft="crochet"))["id"])
         with database(write=True) as conn:
             conn.execute("UPDATE native_drafts SET expires_at='2000-01-01T00:00:00+00:00' WHERE id=?", (expired["id"],))
@@ -656,6 +699,7 @@ class Native(Household):
             with closing(sqlite3.connect(target / "recipes.db")) as conn:
                 states = dict(conn.execute("SELECT id, status FROM native_drafts WHERE recipe_id=?", (recipe,)).fetchall())
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id=?", (approved["id"],)).fetchone()[0], 1)
+                self.assertEqual(conn.execute('SELECT title,stage FROM native_import_guides WHERE draft_id=?',(kept['id'],)).fetchone(),('Private weekend draft',1))
             self.assertEqual(states, {draft["id"]: "approved", kept["id"]: "open", waiting["id"]: "interrupted"})
             self.assertTrue((target / "revisions" / "blobs" / native[:2] / native).exists())
             for digest in (kept["document_sha256"], kept["manifest_sha256"]):

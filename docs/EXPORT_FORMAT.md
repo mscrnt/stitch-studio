@@ -395,6 +395,12 @@ rewritten to add diagrams. Earlier profiles cannot accept figure fields.
 Profile 10 is selected for new drafts; retained drafts keep their own profile.
 
 Profile `source-cards/1` adds explicit step grouping to native/2 and transfer/2.
+The guided import uses this existing contract to arrange source wording into
+editable instructions. Its private stage and metadata choices are separate
+database rows, not new native document fields. Final use captures the chosen
+name and stated details in the approved revision. Original wording, US/UK
+terminology and unknown counts remain available; layout is not a count check.
+
 Its classifications may carry `span: [start, end]` (code points in the target's
 source region) and `label: string|null` (up to 120 characters). The target is
 `prose:<region>:<start>` and its hash binds the exact original range. Each card

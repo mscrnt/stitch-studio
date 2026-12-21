@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 34 adds private, resumable import-guide choices: the stage,
+pattern name, stated details and a metadata concurrency guard. The rows follow
+their native draft's retention and deletion and travel in managed backups.
+Only explicit final use applies these details to the pattern and captures a
+new source snapshot. Original files and existing project pins remain unchanged.
+
 Schema version 33 adds personal import-assistance choices and a sidecar for
 new imports using background AI help. Earlier imports remain unchanged. Backup
 and restore interrupt queued help and never restart provider requests. Connection

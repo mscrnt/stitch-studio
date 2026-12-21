@@ -97,8 +97,18 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [offering, setOffering] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [extractOpen, setExtractOpen] = useState(false);
-  const nativeRunChanged = useCallback(run => setRecipe(current => current?.id === run.recipe_id
-    && (current.native_import?.id !== run.id || current.native_import?.version !== run.version) ? { ...current, native_import: run } : current), []);
+  const refreshedImports = useRef(new Set());
+  const nativeRunChanged = useCallback(run => {
+    setRecipe(current => current?.id === run.recipe_id
+      && (current.native_import?.id !== run.id || current.native_import?.version !== run.version) ? { ...current, native_import: run } : current);
+    const key=`${visit.person}:${visit.library}:${run.id}:${run.version}`;
+    if(run.state==='approved'&&!refreshedImports.current.has(key)){
+      refreshedImports.current.add(key);
+      void fetchRecipe(run.recipe_id).then(fresh=>{
+      if(isCurrent(visit))setRecipe(current=>current?.id===fresh.id&&current.native_import?.id===run.id?{...fresh,native_import:current.native_import}:current);
+      }).catch(()=>{});
+    }
+  }, [visit]);
   const convertNative = async () => {
     try { const { run } = await startConversion(recipeId, nativeImportId()); if (isCurrent(visit)) { nativeRunChanged(run); setSourceShown(false); } }
     catch { if (isCurrent(visit)) setError(t('nativeImportFailed')); }

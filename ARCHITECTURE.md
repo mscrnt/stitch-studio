@@ -2168,3 +2168,23 @@ existing native/2 and transfer/2 shapes carry profile11 and retained figures.
 This addresses observed glossary/explanatory/phase errors in the owner-requested
 Tunisian tutorial. A draft with zero unread text still needs semantic review;
 unsupported Tunisian counts remain unknown and no physical-making claim follows.
+
+## ADR-057: Resumable guided import with atomic metadata capture
+
+The default written import presents details, supplies/sizes, instructions and
+preview, with the original alongside on desktop and in a panel on small screens.
+Advanced review remains available. Guidance is presentation over the existing
+source-cards/1 contract, preserving earlier decisions, exact source spans and
+unknown stitch counts. It does not add a grammar, provider request or native
+document version. A final explicit action still chooses the resulting revision.
+
+Additive v0034 stores private native_import_guides attached to native_drafts.
+Optimistic versions protect stage/details saves; a digest guards current pattern
+metadata. Intermediate saves do not change the pattern or draft document version.
+Final approval binds the guide version and, in the existing SOURCE_LOCK and
+write transaction, verifies current source files before applying metadata and
+capturing its source snapshot. Previous revisions and project pins are immutable.
+Image-reading sidecars can inherit the same stored PDF for the identical images;
+their asset references are rebound, never re-rendered. The selected revision's
+charts keep their original approvals. Guide rows follow draft expiry/deletion
+and managed backup, and never become part of a public transfer.

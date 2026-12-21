@@ -237,6 +237,7 @@ class Privacy(Household):
             ("POST", "/api/native-drafts/{native_draft_id}/approve"): {"json": {"operation_id": new_id(), "version": 1, "document_sha256": "0" * 64,
                                                                                "source_revision_id": "x", "manifest_sha256": "0" * 64, "source_reviewed": True}},
             ("POST", "/api/native-drafts/{native_draft_id}/cancel"): {"json": {"operation_id": new_id()}},
+            ("PUT", "/api/native-drafts/{native_draft_id}/guide"): {"json": {"version":0,"stage":0,"title":"Private guide","details":{},"base":"0"*64}},
             ("POST", "/api/native-drafts/{native_draft_id}/source-readings"): {"json": {"base_version":1,"base_sha256":"0"*64,
                 "pages":[1],"image_views":[{"page":1,"crop":[0,0,1,1]}]}},
             ("POST", "/api/native-drafts/{native_draft_id}/delete"): {"json": {"operation_id": new_id()}},

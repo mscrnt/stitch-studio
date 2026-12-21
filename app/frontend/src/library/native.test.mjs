@@ -8,6 +8,7 @@ import { withSourceReadings } from './sourceReadings.ts';
 import { appliedNativeFields, putNativeFields } from './nativeFields.ts';
 import { makeSourceCard, splitSourceCard, joinSourceCards, keepOriginalWording, CardError } from './nativeCards.ts';
 import {receiptKey,readReceipt,readReceiptDraft,saveReceipt} from '../ai-import/receipt.ts';
+import {guideSuggestions,instructionBlocks,organiseGuide} from './importGuide.ts';
 
 const examples = new URL('../../../backend/tests/fixtures/native/', import.meta.url);
 const read = name => JSON.parse(readFileSync(new URL(name, examples), 'utf8'));
@@ -20,6 +21,35 @@ function cardDocument(){
   doc.sections=[{id:'section:0',title:null,source:[],items:[{id:'prose:p1r1:0',type:'prose',text,status:'unresolved',class:null,source:[[0,Array.from(text).length]]}]}];
   return doc;
 }
+
+test('guided import separates suggested details from instructions and preserves source wording and saved choices',async()=>{
+  const doc=cardDocument();doc.review.profile='community-en/12';
+  const texts=['COLOURFUL MITTENS','DESIGNED BY','CASSIE','WARD','Round 1: Ch 3.\nRound 2: Dc in each st.'];
+  doc.source.regions=texts.map((text,i)=>({id:`p1r${i+1}`,page:1,kind:'body',text,length:Array.from(text).length,sha256:''}));
+  doc.sections[0].items=texts.map((text,i)=>({id:`prose:p1r${i+1}:0`,type:'prose',text,status:'unresolved',class:null,source:[[0,Array.from(text).length]]}));
+  doc.diagnostics=doc.sections[0].items.map(node=>({node:node.id,severity:'blocking',code:'unresolved_prose'}));
+  const facts={designer:'',materials:'',hook_sizes:'',gauge:'',dimensions:'',terminology:'',source_name:'',source_url:'',difficulty:''};
+  const before=structuredClone(doc.source),suggestions=guideSuggestions(doc,'COLOURFUL_MITTENS.pdf',facts);
+  assert.equal(suggestions.title,'Colourful Mittens');assert.equal(suggestions.details.designer,'Cassie Ward');
+  assert.deepEqual([...suggestions.about],doc.sections[0].items.slice(0,4).map(node=>node.id));
+  assert.equal(guideSuggestions(doc,'My favourite mittens',{...facts,designer:'My chosen credit'}).details.designer,'My chosen credit');
+  const organised=await organiseGuide(doc,doc.review,suggestions.about,'Organised from the original.');
+  assert.equal(organised.profile,'source-cards/1');assert.equal(organised.classifications.filter(item=>item.as==='excluded').length,4);
+  const work=organised.classifications.filter(item=>item.as==='work');assert.equal(work.length,2);
+  assert.deepEqual(work.map(item=>texts[4].slice(...item.span)),['Round 1: Ch 3.','Round 2: Dc in each st.']);
+  assert.deepEqual(work.map(item=>item.label),['Round 1','Round 2']);
+  doc.review.corrections=[{id:'mine',target:'p1r5:0',target_sha256:await sha256(texts[4]),text:'Round 1: Ch 4.\nRound 2: Dc in each st.',reason:'My edit'}];
+  const kept=await organiseGuide(doc,doc.review,suggestions.about,'Organised from the original.');
+  assert.equal(kept.classifications.filter(item=>item.as==='work').length,1);assert.deepEqual(kept.corrections,doc.review.corrections);
+  assert.deepEqual(doc.source,before);assert.deepEqual(facts,{designer:'',materials:'',hook_sizes:'',gauge:'',dimensions:'',terminology:'',source_name:'',source_url:'',difficulty:''});
+});
+
+test('instruction presentation splits explicit rounds while preserving Unicode, repeats, counts and exact original bytes',()=>{
+  const text='👋 Start here.\n1st round Ch 3 (counts as 1 dc).\n[3 dc, ch 2] 5 times.\n2nd round Dc in each st. (18 sts)';
+  const pieces=instructionBlocks(text);
+  assert.equal(pieces.length,3);assert.equal(pieces.join(''),text);assert(pieces[1].includes('[3 dc, ch 2] 5 times.'));
+  assert.deepEqual(instructionBlocks('Sizes S (M, L): 4 (6, 8). Work [k2, p2] 3 times.'),['Sizes S (M, L): 4 (6, 8). Work [k2, p2] 3 times.']);
+});
 
 test('review notes identify their own original passage, page and section instead of repeating only a generic message',()=>{
   const doc=cardDocument();doc.sections[0].title='Assembly';

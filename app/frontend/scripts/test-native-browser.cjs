@@ -450,6 +450,67 @@ async function before(browser) {
   await sourceRoles(browser);
   await longReview(browser);
   await sourceCards(browser);
+  await guidedImport(browser);
+}
+
+async function guidedImport(browser){
+  await step('guided import saves details, shows one stage, keeps the original nearby and previews editable instructions',async()=>{
+    const page=await open(browser,ana);
+    await page.setViewportSize({width:1600,height:1000});
+    const text='SUNNY MITTENS\n\nDESIGNED BY\n\nMIRA\n\nWOOL\n\nMaterials: Soft wool.\n\nHook: 4 mm.\n\nCast on 4 sts.\nRow 1: k4 (4 sts).\n\nFold the piece. Sew the side seam.';
+    const staged=await api(page,'POST','/api/import/text',{title:'SUNNY_MITTENS.pdf',text,format:'plain'});
+    const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'SUNNY_MITTENS.pdf',native_import:true})).recipe_id;
+    await pattern(page,await myId(page),recipe);
+    const prepared=await poll(async()=>{const run=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;return run&&['choices','review'].includes(run.state)&&run},'guided draft',60);
+    if(prepared.state==='choices'){await page.getByLabel('Knitting',{exact:true}).check();await page.getByRole('button',{name:'Carry on',exact:true}).click();}
+    const guide=page.locator('[data-guided-import]');await guide.waitFor();
+    await poll(async()=>await guide.getAttribute('data-guide-stage')==='0','details stage');
+    assert.equal(await guide.locator('[data-guide-title]').inputValue(),'Sunny Mittens');
+    assert.equal(await guide.locator('[data-guide-creator]').inputValue(),'Mira Wool');
+    assert.equal(await guide.locator('textarea:visible').count(),0);
+    const bounds=await dialog(page).boundingBox();assert(bounds.width>1450,'desktop import uses the available screen');
+    await guide.locator('[data-guide-title]').fill('My sunny mittens');
+    await guide.locator('[data-guide-creator]').fill('Mira Wool, chosen credit');
+    await dialog(page).locator('[data-guide-next]').click();
+    await poll(async()=>await guide.getAttribute('data-guide-stage')==='1','supplies stage');
+    await guide.locator('[data-guide-detail=materials]').fill('100 g soft wool');
+    await guide.locator('[data-guide-stage-button="0"]').click();
+    await poll(async()=>await guide.getAttribute('data-guide-stage')==='0','back keeps the fields');
+    assert.equal(await guide.locator('[data-guide-title]').inputValue(),'My sunny mittens');
+    await dialog(page).getByRole('button',{name:'Close',exact:true}).last().click();
+    await page.locator('[data-review-import]').click();await guide.waitFor();
+    assert.equal(await guide.locator('[data-guide-creator]').inputValue(),'Mira Wool, chosen credit');
+    await dialog(page).locator('[data-guide-next]').click();
+    await guide.locator('[data-guide-detail=materials]').waitFor();
+    assert.equal(await guide.locator('[data-guide-detail=materials]').inputValue(),'100 g soft wool');
+    await dialog(page).locator('[data-guide-next]').click();
+    await poll(async()=>await guide.getAttribute('data-guide-stage')==='2','instructions stage');
+    assert.equal(await guide.locator('.native-problems').count(),0);
+    assert(await guide.locator('[data-guide-step]').textContent());
+    await guide.getByRole('button',{name:'Edit this step',exact:true}).click();
+    const wording=guide.getByLabel('Instructions',{exact:true});const before=await wording.inputValue();
+    await wording.fill(before+' My own reminder.');await guide.getByRole('button',{name:'Done editing',exact:true}).click();
+    await poll(async()=>await guide.locator('[data-guide-step]').textContent().then(text=>text.includes('My own reminder.')),'step edit is saved');
+    await shot(page,'guided-import-desktop');
+    for(const size of ['tablet','phone','narrow']){
+      await page.setViewportSize(SIZES[size]);
+      const toggle=guide.getByRole('button',{name:'See the original',exact:true});await toggle.click();
+      await guide.locator('.import-guide-source.is-open').waitFor();
+      assert.equal(await guide.locator('[data-guide-content]').evaluate(el=>el.inert),true);
+      await page.keyboard.press('Escape');await guide.locator('.import-guide-source.is-open').waitFor({state:'hidden'});
+      assert.equal(await guide.locator('[data-guide-content]').evaluate(el=>el.inert),false);
+      await measured(page,`guided import ${size}`);await shot(page,`guided-import-${size}`);
+    }
+    await page.setViewportSize({width:1600,height:1000});await dialog(page).locator('[data-guide-next]').click();
+    await guide.locator('[data-guide-preview]').waitFor();assert(await guide.locator('[data-guide-preview]').textContent().then(text=>text.includes('100 g soft wool')));
+    assert.equal(await dialog(page).locator('[data-guide-finish]').isEnabled(),true);
+    await dialog(page).locator('[data-guide-finish]').click();await page.locator('[data-native-result]').waitFor();
+    const saved=await api(page,'GET',`/api/recipes/${recipe}`);
+    assert.equal(saved.title,'My sunny mittens');assert.equal(saved.details.designer,'Mira Wool, chosen credit');
+    assert.equal(saved.native_import.state,'approved');
+    facts.guide={recipe,title:saved.title,revision:saved.native_import.approved_revision_id};
+    await page.context().close();
+  });
 }
 
 

@@ -22,7 +22,7 @@ export const readDraft = (id: string, version = 0) =>
 export const saveDraft = (id: string, body: { operation_id: string; base_version: number; base_sha256: string; review: Review; organize?:boolean }) =>
   request<Draft>('POST', `/native-drafts/${at(id)}/save`, body, 150_000);
 export const approveDraft = (id: string, body: {
-  operation_id: string; version: number; document_sha256: string; source_revision_id: string; manifest_sha256: string; source_reviewed: true;
+  operation_id: string; version: number; document_sha256: string; source_revision_id: string; manifest_sha256: string; source_reviewed: true;guide_version?:number;
 }) => request<Approved>('POST', `/native-drafts/${at(id)}/approve`, body, 120_000);
 export const cancelDraft = (id: string, operation_id: string) => request<Draft>('POST', `/native-drafts/${at(id)}/cancel`, { operation_id });
 export const deleteDraft = (id: string, operation_id: string) => request<{ deleted: boolean }>('POST', `/native-drafts/${at(id)}/delete`, { operation_id });

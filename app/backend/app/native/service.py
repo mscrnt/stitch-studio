@@ -439,7 +439,7 @@ def save(native_draft_id: str, data: dict = Body(...), current_user: dict = Depe
 def approve(native_draft_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """{"operation_id", "version", "document_sha256", "source_revision_id", "manifest_sha256", "source_reviewed": true}: make a
     new revision of the pattern with exactly this reviewed document, from the files of the version that was read."""
-    _fields(data, {"operation_id", "version", "document_sha256", "source_revision_id", "manifest_sha256", "source_reviewed"})
+    _fields(data, {"operation_id", "version", "document_sha256", "source_revision_id", "manifest_sha256", "source_reviewed", "guide_version"})
     op_id = _identifier(data.get("operation_id"), "operation_id")
     version, sha256 = data.get("version"), data.get("document_sha256")
     source_revision, manifest_sha = data.get("source_revision_id"), data.get("manifest_sha256")
@@ -447,7 +447,7 @@ def approve(native_draft_id: str, data: dict = Body(...), current_user: dict = D
         fail(400, "invalid_request", "Say exactly what is approved")
     if data.get("source_reviewed") is not True:
         fail(400, "source_not_reviewed", "Compare the draft with its source before approving it")
-    asked = _digest(["approve", native_draft_id, version, sha256, source_revision, manifest_sha])
+    asked = _digest(["approve", native_draft_id, version, sha256, source_revision, manifest_sha]+([data['guide_version']] if 'guide_version' in data else []))
 
     def expected(row):
         if (row["revision_id"], row["manifest_sha256"]) != (source_revision, manifest_sha):
@@ -471,6 +471,9 @@ def approve(native_draft_id: str, data: dict = Body(...), current_user: dict = D
             return _again(conn, current_user, prior)
         row = _current(conn, current_user, native_draft_id, version, sha256)
         expected(row)
+        if 'guide_version' in data:
+            from app.native import guide
+            row=guide.bind_source(conn,row,current_user,data['guide_version'])
         revision = _approve(conn, row, stored, current_user)
         stamp = now()
         conn.execute("UPDATE native_drafts SET status='approved', approved_revision_id=?, finished_at=?, updated_at=?, expires_at=? WHERE id=?",
@@ -514,7 +517,8 @@ def _approve(conn, row, stored, user: dict) -> dict:
                   row["file_sha256"], stored["advisory"], user["id"], stamp))
     from app.charts import service as charts
 
-    charts.carry(conn, source["id"], revision_id, written=False)   # the charts it had stay, with their own approvers (since v0021)
+    component_source=row['component_revision_id'] if 'component_revision_id' in row.keys() else source['id']
+    charts.carry(conn, component_source, revision_id, written=False)   # keep its charts and their original approvers
     return {"id": revision_id, "number": number, "source_number": source["number"]}
 
 

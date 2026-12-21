@@ -106,6 +106,23 @@ def prepare(recipe_id, revision_id, user, stop):
                 revisions.discard_unused(conn, [stored[0]])
 
 
+def inherit(conn, source_revision_id, target_revision_id):
+    """Bind an existing reading copy to a metadata-only snapshot of the same images."""
+    row=of(conn,source_revision_id)
+    if row is None or of(conn,target_revision_id):
+        return
+    assets={(item['position'],item['filename'],item['sha256'],item['size']):item for item in revisions.assets_of(conn,target_revision_id) if item['role']=='image'}
+    inputs=[]
+    for item in json.loads(row['inputs_json']):
+        asset=assets.get((item['position'],item['filename'],item['sha256'],item['size']))
+        if asset is None:fail(409,'guide_source_changed','The original pictures changed. Start a fresh import to use them')
+        inputs.append({**item,'id':asset['id']})
+    canonical=json.dumps(inputs,sort_keys=True,separators=(',',':'),ensure_ascii=False)
+    conn.execute('INSERT INTO image_readings VALUES (?,?,?,?,?,?,?,?,?,?)',
+                 (str(uuid.uuid4()),target_revision_id,inputs[0]['id'],canonical,hashlib.sha256(canonical.encode()).hexdigest(),
+                  row['pdf_sha256'],row['pdf_size'],row['profile'],row['tools_json'],now()))
+
+
 def attach(conn, source_revision_id, target_revision_id, sha256):
     """Only a newly approved carrier gains the reading file. Originals stay exact."""
     row = of(conn, source_revision_id, sha256)
