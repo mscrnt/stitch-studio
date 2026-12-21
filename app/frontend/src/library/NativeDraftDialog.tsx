@@ -383,11 +383,10 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
   const decisions = review.corrections.length + review.classifications.length + review.pages.length+(review.figures?.length??0);
 
   return (<>
-    <FormDialog title={t('nativeTitle')} action={t('nativeSave')} t={t} wide busy={busy} dirty={dirty} done={!dirty} error={error} onClose={onClose}
-      disabled={!dirty || !isOpen || hasFieldDrafts} why={!isOpen ? t(`nativeStatus_${draft.status}`) : hasFieldDrafts ? t('nativeWhyApply') : t('nativeWhyNothing')} onSubmit={() => void save()}
+    <FormDialog title={t(advanced?'nativeTitle':'nativeImportResult')} action={advanced?t('nativeSave'):undefined} t={t} wide busy={busy} dirty={dirty} done={!dirty} error={error} onClose={onClose}
+      disabled={advanced&&(!dirty || !isOpen || hasFieldDrafts)} why={advanced?(!isOpen ? t(`nativeStatus_${draft.status}`) : hasFieldDrafts ? t('nativeWhyApply') : t('nativeWhyNothing')):''} onSubmit={advanced?() => void save():undefined}
       footer={<>
-        <button type="button" className="project-button" data-native-mode={advanced?'advanced':'guided'} onClick={()=>setAdvanced(value=>!value)}>{t(advanced?'nativeGuidedMode':'nativeAdvancedMode')}</button>
-        {isOpen && <button type="button" className="project-button" disabled={!approvable} aria-describedby="native-why-approve"
+        {isOpen && <button type="button" className="project-button project-button--main" disabled={!approvable} aria-describedby="native-why-approve"
           onClick={() => setPreviewing(true)}>{t('nativeReviewApproval')}</button>}
       </>}>
       {conflict && (
@@ -399,6 +398,7 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           </div>
         </div>
       )}
+      <div className="extract-actions"><button type="button" className="project-button" data-native-mode={advanced?'advanced':'guided'} onClick={()=>setAdvanced(value=>!value)}>{t(advanced?'nativeGuidedMode':'nativeAdvancedMode')}</button></div>
       {note && <p className="project-note" role="status">{note}</p>}
       {sizes.length > 1 && (
         <label className="project-field native-size">

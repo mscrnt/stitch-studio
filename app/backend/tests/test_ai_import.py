@@ -103,6 +103,9 @@ else: raise AssertionError('Invented backup extraction did not finish')
 preview=owner.post('/api/recipes/'+recipe+'/import-ai/preview',json={'operation_id':'private-preview','extraction_id':extracted,
     'connection_id':answer.json()['id'],'craft':'knitting','language':'en','terminology':'us'})
 assert preview.status_code==200,preview.text
+policy=owner.get('/api/import-ai/settings').json()['local_policy']
+assert owner.put('/api/import-ai/local-policy',json={'operation_id':'backup-personal-policy','version':policy['version'],
+    'origins':policy['origins'],'allow_personal':False}).status_code==200
 with database() as conn:
     assert conn.execute('SELECT COUNT(*) FROM ai_import_keys').fetchone()[0]==1
 """+BACK_UP,STITCH_AI_ENABLED='1')
@@ -122,6 +125,7 @@ with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ai_import_requests').fetchone()[0],0)
             self.assertEqual(conn.execute('SELECT enabled FROM ai_import_connections').fetchone()[0],0)
             self.assertEqual(conn.execute('SELECT local_origins_json FROM ai_import_policy').fetchone()[0],'[]')
+            self.assertEqual(conn.execute("SELECT value FROM app_settings WHERE key='import_ai_allow_personal'").fetchone()[0],'false')
             rows=conn.execute('SELECT state,cost_state,exposure_micro,estimated_cost_micro FROM ai_import_attempts ORDER BY state').fetchall()
             self.assertEqual(rows[0],('cancelled','not_sent',0,0))
             self.assertEqual(rows[2][:2],('unknown','unknown'))

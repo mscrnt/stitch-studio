@@ -140,6 +140,15 @@ async function drafts(page) {
   return dialog(page);
 }
 const draftRow = page => dialog(page).locator('.native-drafts li');
+async function advancedReview(page) {
+  const mode=dialog(page).locator('[data-native-mode=guided]');
+  await mode.waitFor();
+  assert.equal(await dialog(page).locator('[data-guided-import]').count(),1);
+  assert(await dialog(page).locator('.native-decide textarea:visible').count()<=1,'guided editing shows one action');
+  await mode.click();
+  await dialog(page).locator('[data-native-mode=advanced]').waitFor();
+}
+
 /** Rows that drafting and approving must leave as they are. Approving adds a revision on purpose, and a project is started from it. */
 const unrelated = () => JSON.stringify(['inventory_items', 'recipe_text_versions', 'pattern_search', 'recipes', 'extraction_jobs']
   .map(name => database(`SELECT * FROM ${name} ORDER BY rowid`)));
@@ -216,7 +225,7 @@ async function before(browser) {
   });
 
   await step('its problems jump to the source; XL is counted 101 where the pattern says 100', async () => {
-    await draftRow(page).first().getByRole('button', { name: 'Review' }).click();
+    await draftRow(page).first().getByRole('button', { name: 'Review' }).click(); await advancedReview(page);
     const box = dialog(page);
     await box.locator('.native-decide').waitFor();
     const problem = box.locator('.native-problems li[data-code=count_mismatch] button');
@@ -335,7 +344,7 @@ async function before(browser) {
       await drafts(phone);
       await draftRow(phone).first().waitFor();
       await measured(phone, `${language} drafts`);
-      await draftRow(phone).first().locator('.extract-actions button').first().click();
+      await draftRow(phone).first().locator('.extract-actions button').first().click(); await advancedReview(phone);
       await dialog(phone).locator('.native-outline').waitFor();
       await dialog(phone).locator('.native-items li').nth(3).click();
       await measured(phone, `${language} review`);
@@ -346,7 +355,7 @@ async function before(browser) {
     const tablet = await open(browser, ana, 'tablet', 'dark');
     await pattern(tablet, facts.users.ana, facts.recipe);
     await drafts(tablet);
-    await draftRow(tablet).first().locator('.extract-actions button').first().click();
+    await draftRow(tablet).first().locator('.extract-actions button').first().click(); await advancedReview(tablet);
     await dialog(tablet).locator('.native-outline').waitFor();
     await measured(tablet, 'tablet review');
     await tablet.context().close();
@@ -360,7 +369,7 @@ async function before(browser) {
     await submit(cowl).click();
     await poll(async () => (await draftRow(cowl).first().getAttribute('data-status')) === 'open', 'the cowl draft is read', 60);
     await draftRow(cowl).first().getByText(/Draft 1/).waitFor();
-    await draftRow(cowl).first().getByRole('button', { name: 'Review' }).click();
+    await draftRow(cowl).first().getByRole('button', { name: 'Review' }).click(); await advancedReview(cowl);
     const review = dialog(cowl);
     await review.locator('.native-outline').waitFor();
     const missing = review.locator('.native-problems li[data-code=size_value_missing] button');
@@ -402,7 +411,7 @@ async function before(browser) {
     const draft=await api(notePage,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/8'});
     await poll(async()=>(await api(notePage,'GET',`/api/native-drafts/${draft.id}`)).status==='open','reference draft',60);
     await pattern(notePage,facts.users.ana,recipe);await drafts(notePage);
-    await draftRow(notePage).first().getByRole('button',{name:'Review',exact:true}).click();
+    await draftRow(notePage).first().getByRole('button',{name:'Review',exact:true}).click(); await advancedReview(notePage);
     const box=dialog(notePage);
     await box.locator('.native-problems li[data-code=unresolved_text] button').click();
     await box.getByLabel('Note',{exact:true}).fill('Keep the sizing information beside the steps.');
@@ -416,7 +425,7 @@ async function before(browser) {
     const native=await send(notePage,'GET',`/api/projects/${project.id}/native`);facts.reference={project:project.id,sha:sha(await native.body())};
     const before=await api(notePage,'GET',`/api/projects/${project.id}`);
     await notePage.reload();await notePage.locator('.app-shell').waitFor();
-    await notePage.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await notePage.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
     await notePage.locator('.project-card',{hasText:'Reference swatch work'}).click();
     const toggle=notePage.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'the reference pattern can be read');
@@ -459,7 +468,7 @@ async function longReview(browser){
     const run=await poll(async()=>{const value=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;return value?.state==='review'&&value},'long review draft',60);
     const original=await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`);
     const expected=original.document.diagnostics.filter(d=>d.severity==='blocking');assert(expected.length>=12);
-    await page.locator('[data-review-import]').click();const box=dialog(page);
+    await page.locator('[data-review-import]').click(); await advancedReview(page);const box=dialog(page);
     await box.locator('.native-outline').waitFor();
     const body=box.locator('.project-dialog-body');
     const top=await box.locator('.native-compare-tabs').boundingBox();
@@ -490,7 +499,7 @@ async function longReview(browser){
     await box.getByRole('button',{name:'Undo these changes',exact:true}).click();
     await measured(page,'long review at 390 pixels');await shot(page,'long-review-390');
     await box.locator('[data-native-keep-original] > summary').click();
-    await box.getByRole('button',{name:'Keep these words as steps',exact:true}).click();
+    await box.getByRole('button',{name:'Create editable pattern',exact:true}).click();
     const kept=await poll(async()=>{const value=await api(page,'GET','/api/native-drafts/'+run.draft_id+'/document');return value.document.summary.approvable&&value},'the whole remaining wording becomes editable');
     assert.deepEqual(kept.document.source,original.document.source);
     assert.equal(kept.draft.status,'open','keeping words never saves a final pattern automatically');
@@ -519,7 +528,7 @@ async function sourceCards(browser){
     await poll(async()=>(await draftRow(page).first().getAttribute('data-status'))==='open','ordinary import review',60);
     const draft=(await api(page,'GET',`/api/recipes/${recipe}/native-drafts`)).items[0];
     const original=await api(page,'GET',`/api/native-drafts/${draft.id}/document`);
-    await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();const box=dialog(page);
+    await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click(); await advancedReview(page);const box=dialog(page);
     await box.locator('.native-item').filter({hasText:'Fold the'}).click();
     await box.getByRole('button',{name:'Save as a step',exact:true}).click();
     await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).profile==='source-cards/1','step tools saved');
@@ -554,7 +563,7 @@ async function sourceCards(browser){
     const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Assembly card work',creation_key:id()});
     const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body();facts.cards={project:project.id,sha:sha(bytes)};
     const initial=await api(page,'GET',`/api/projects/${project.id}`);
-    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
     await page.locator('.project-card',{hasText:'Assembly card work'}).click();const toggle=page.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'source card reader');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
     await page.locator('[data-native-reader]').getByText('Join the pieces',{exact:true}).first().waitFor();
@@ -578,7 +587,7 @@ async function sectionHeading(browser) {
     const draft=await api(page,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/9'});
     await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).status==='open','section draft',60);
     await pattern(page,facts.users.ana,recipe);await drafts(page);
-    await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();
+    await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click(); await advancedReview(page);
     const box=dialog(page);
     await box.locator('.native-problems li[data-code=row_overlap]').waitFor();
     await box.locator('.native-problems li[data-code=unresolved_text] button').click();
@@ -598,7 +607,7 @@ async function sectionHeading(browser) {
     facts.headings={project:project.id,sha:sha(bytes)};
     const before=await api(page,'GET',`/api/projects/${project.id}`);
     await page.reload();await page.locator('.app-shell').waitFor();
-    await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
     await page.locator('.project-card',{hasText:'Shoulder swatch work'}).click();
     const toggle=page.locator('[data-native-toggle]');await poll(async()=>toggle.isEnabled(),'section reader can open');
     if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
@@ -631,7 +640,7 @@ async function sourceRoles(browser) {
         as:n.text==='Bind off 4 sts.'?'work':'reference',reason:null,note:'Checked these exact source words.'});
     }
     await api(page,'POST',`/api/native-drafts/${draft.id}/save`,{operation_id:id(),base_version:before.version,base_sha256:before.document_sha256,review});
-    await pattern(page,facts.users.ana,recipe);await drafts(page);await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();
+    await pattern(page,facts.users.ana,recipe);await drafts(page);await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click(); await advancedReview(page);
     const box=dialog(page);await box.locator('.native-problems li[data-code=unresolved_text] button').first().click();
     await box.getByLabel('Note',{exact:true}).fill('This is the source glossary definition, not a stitch to work.');
     await box.getByRole('button',{name:'Keep as a reference note',exact:true}).click();await submit(page).click();
@@ -649,7 +658,7 @@ async function sourceRoles(browser) {
     assert.equal(doc.sections.find(s=>s.title==='Stitch Abbreviations').items.filter(n=>n.type==='reference').length,2);
     assert.deepEqual(doc.sections.flatMap(s=>s.items).filter(n=>['setup','row','work'].includes(n.type)).map(n=>n.type),['setup','row','work']);
     const initial=await api(page,'GET',`/api/projects/${project.id}`);
-    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
     await page.locator('.project-card',{hasText:'Source role work'}).click();const toggle=page.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'role reader');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
     await page.locator('[data-native-reader] [data-native-go="1"]').click();await page.locator('[data-native-reader] [data-native-go="1"]').click();
@@ -675,7 +684,7 @@ async function referenceFigures(browser) {
     await poll(async()=>(await api(page,'GET',`/api/extractions/${extraction.id}`)).status==='complete','diagram extraction',60);
     const draft=await api(page,'POST',`/api/recipes/${recipe}/native-drafts`,{operation_id:id(),extraction_id:extraction.id,craft:'knitting',language:'en',terminology:'unknown',profile:'community-en/10'});
     await poll(async()=>(await api(page,'GET',`/api/native-drafts/${draft.id}`)).status==='open','diagram draft',60);
-    await pattern(page,facts.users.ana,recipe);await drafts(page);await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click();
+    await pattern(page,facts.users.ana,recipe);await drafts(page);await draftRow(page).first().getByRole('button',{name:'Review',exact:true}).click(); await advancedReview(page);
     const box=dialog(page);await box.locator('.native-problems li[data-code=graphics_not_interpreted] button').click();
     const picker=box.locator('[data-native-figure-picker]'),source=picker.locator('.native-figure-crop img');
     await source.waitFor();await poll(async()=>source.evaluate(im=>im.complete&&im.naturalWidth>0),'source picture ready');await source.scrollIntoViewIfNeeded();
@@ -698,7 +707,7 @@ async function referenceFigures(browser) {
     assert.equal(doc.figures.length,1);assert(doc.figures[0].image.width/doc.figures[0].image.height>1.4,'the native picture is the crop, not the square PDF page');
     facts.figures={project:project.id,sha:sha(bytes),png:doc.figures[0].image.sha256};
     const before=await api(page,'GET',`/api/projects/${project.id}`);
-    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
     await page.locator('.project-card',{hasText:'Diagram swatch work'}).click();const toggle=page.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'diagram native view');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
     const node=await page.locator('[data-native-reader]').getAttribute('data-native-node');
@@ -754,7 +763,7 @@ async function restored(browser) {
   await step('the restored library opens the approved draft on a phone', async () => {
     await pattern(page, await myId(page), facts.recipe);
     await drafts(page);
-    await draftRow(page).first().locator('.extract-actions button').first().click();
+    await draftRow(page).first().locator('.extract-actions button').first().click(); await advancedReview(page);
     await dialog(page).locator('.native-outline').waitFor();
     await measured(page, 'restored phone');
   });

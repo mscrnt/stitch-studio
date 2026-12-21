@@ -338,7 +338,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(await form.getByRole('heading',{name:'Assembly or finishing step',exact:true}).count(),1);
     assert.equal((await api(admin,'GET',`/api/native-drafts/${run.draft_id}/document`)).document_sha256,before.document_sha256);
     for(const input of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await input.check();
-    const chosen=await applyChosen(admin,form);assert.notEqual(chosen,run.draft_id);
+    const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`),items=after.document.sections.flatMap(s=>s.items);
     assert.deepEqual(after.document.source,before.document.source);assert.equal(after.document.summary.blocking,0);
     assert.equal(after.draft.approved_revision_id,null);assert.deepEqual(items.find(n=>n.type==='row').computed,[4]);
@@ -387,7 +387,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
     await form.locator('[data-ai-suggestion]').first().waitFor();assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],attempts+1);
     for(const input of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await input.check();
-    const chosen=await applyChosen(admin,form);assert.notEqual(chosen,run.draft_id);
+    const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`);
     assert.deepEqual(after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row').computed,[4]);assert.equal(after.draft.approved_revision_id,null);
     await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
@@ -416,7 +416,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
     await admin.screenshot({path:path.join(output,'source-built-reading-320.png')});
     for(const input of await form.locator('[data-ai-suggestion] input[type=checkbox]').all())await input.check();
-    const chosen=await applyChosen(admin,form);assert.notEqual(chosen,run.draft_id);
+    const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`);
     assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
     assert(after.document.review.corrections.every(change=>change.reason.startsWith('Source legend reading chosen.')));
@@ -444,7 +444,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert((await card.innerText()).includes('Round 1: sc 2, make 1 petal stitch, sc 2 (5 sts)'));
     await admin.setViewportSize({width:320,height:844});await card.scrollIntoViewIfNeeded();
     assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await admin.screenshot({path:path.join(output,'interpreted-native-work-320.png')});
-    await card.locator('input[type=checkbox]').check();const chosen=await applyChosen(admin,form);assert.notEqual(chosen,run.draft_id);
+    await card.locator('input[type=checkbox]').check();const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`);
     assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
     const row=after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row');assert.deepEqual(row.computed,[null]);
@@ -477,7 +477,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await admin.screenshot({path:path.join(output,'qualified-native-work-320.png')});
     for(const input of await work.locator('input[type=checkbox]').all())await input.check();
     await form.locator('[data-ai-suggestion]').filter({hasText:'Rounds 37-39:'}).locator('input[type=checkbox]').check();
-    const chosen=await applyChosen(admin,form);assert.notEqual(chosen,run.draft_id);
+    const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`);
     assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
     const nodes=after.document.sections.flatMap(s=>s.items);
@@ -509,7 +509,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await admin.setViewportSize({width:320,height:844});await card.scrollIntoViewIfNeeded();
     assert(await admin.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await admin.screenshot({path:path.join(output,'ordered-source-work-320.png')});
     for(const label of ['Round 6:','Shortened row 7:','Round 8:'])await form.locator('[data-ai-suggestion]').filter({hasText:label}).locator('input[type=checkbox]').check();
-    const chosen=await applyChosen(admin,form);assert.notEqual(chosen,run.draft_id);
+    const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`);
     assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
     const nodes=after.document.sections.flatMap(s=>s.items);

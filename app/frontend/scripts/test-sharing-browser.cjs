@@ -89,7 +89,7 @@ const dialog = page => page.locator('.project-dialog[role=dialog]').last();
 const submit = page => dialog(page).locator('footer button[type=submit]').click();
 const myId = async page => (await api(page, 'GET', '/api/auth/me')).id;
 async function measured(page, label) {
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))),new Promise(resolve=>setTimeout(resolve,1000))]));
   const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture').flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
 }
@@ -122,6 +122,11 @@ async function viewer(page, me, share) {
   await show(page, me, 'shared');
   await page.locator(`[data-share="${share}"]`).click();
   await dialog(page).locator('.shared-thing').waitFor();
+}
+async function sharePattern(page) {
+  const menu=page.locator('[data-viewer-action-menu]');
+  if(await menu.isVisible()&&await menu.getAttribute('open')===null)await menu.locator('summary').click();
+  await page.locator('[data-share-pattern]').click();
 }
 
 // ── Before the container is recreated ──────────────────────────────────────
@@ -184,7 +189,7 @@ async function before(browser) {
     facts.pattern = (await (await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
       title: 'Harbour cowl', description: 'Worked in rounds', files: { name: 'cowl.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } })).json()).id;
     await show(page, facts.ana, 'recipes', { recipeId: facts.pattern });
-    await page.locator('[data-share-pattern]').click();
+    await sharePattern(page);
     await dialog(page).locator('[data-recipient]').fill('ben');
     await dialog(page).locator('[data-basis-choice] input[value=permitted]').check();
     await dialog(page).locator('[data-statement]').fill(PERMISSION);
@@ -301,7 +306,7 @@ async function before(browser) {
     facts.copy = recipes[0].id;
     await submit(page);   // open my copy
     await page.locator('[data-shared-origin]').first().waitFor({ state: 'attached' });
-    assert.match(await page.locator('[data-shared-origin]').first().textContent(), /ana\.knits/);
+    assert.match(await page.locator('[data-shared-origin]').first().textContent(), /shared by ana\b/);
     const copied = await api(page, 'GET', `/api/recipes/${facts.copy}`);
     assert.equal(copied.title, 'Harbour cowl', 'the copy is of the shared version');
     await measured(page, 'ben, his copy');
@@ -311,7 +316,7 @@ async function before(browser) {
   await step('ben passes his copy on to cara: both see what it came with before they decide', async () => {
     const page = await open(browser, ben);
     await show(page, facts.ben, 'recipes', { recipeId: facts.copy });
-    await page.locator('[data-share-pattern]').click();
+    await sharePattern(page);
     await dialog(page).locator('[data-basis=shared_copy]').waitFor();
     await dialog(page).locator('[data-recipient]').fill('cara');
     await dialog(page).locator('[data-rights-choice] input[value=copy]').check();
