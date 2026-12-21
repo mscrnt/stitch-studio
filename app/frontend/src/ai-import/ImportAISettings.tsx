@@ -105,9 +105,10 @@ export default function ImportAISettings({mode='personal',onServerSettings}:{mod
   const [busy,setBusy]=useState(false);const sequence=useRef(0);const removeOp=useRef(newId());
   const defaultOp=useRef({key:'',operation:newId()});
   const personalOp=useRef({key:'',operation:newId()});
+  const [pendingPersonal,setPendingPersonal]=useState<boolean|null>(null);
   const load=useCallback(async()=>{const ticket=++sequence.current;try{const next=await api.read();if(isCurrent(visit)&&ticket===sequence.current){setData(next);setError('');}}
     catch(problem){if(isCurrent(visit)&&ticket===sequence.current)setError(errorText(t,problem));}},[visit,language]);
-  useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);},[visit]);
+  useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);setPendingPersonal(null);},[visit]);
   useEffect(()=>{void load();return()=>{sequence.current++;};},[load]);
   const chooseDefault=async(target:string|null)=>{
     if(!data)return;const key=`${target}:${data.default.version}`;
@@ -115,15 +116,15 @@ export default function ImportAISettings({mode='personal',onServerSettings}:{mod
     setBusy(true);setError('');try{await api.setDefault(target,data.default.version,defaultOp.current.operation);if(isCurrent(visit))await load();}
     catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}
   };
-  const allowPersonal=data?.local_policy.allow_personal!==false;
+  const allowPersonal=pendingPersonal??(data?.local_policy.allow_personal!==false);
   const personalPolicy=async(allowed:boolean)=>{
     if(!data)return;
     const key=`${data.local_policy.version}:${allowed}`;
     if(personalOp.current.key!==key)personalOp.current={key,operation:newId()};
-    setBusy(true);setError('');
+    setPendingPersonal(allowed);setBusy(true);setError('');
     try{await api.policy({...data.local_policy,allow_personal:allowed},personalOp.current.operation);if(isCurrent(visit))await load();}
     catch(problem){if(isCurrent(visit)){await load();if(isCurrent(visit))setError(errorText(t,problem));}}
-    finally{setBusy(false);}
+    finally{if(isCurrent(visit)){setPendingPersonal(null);setBusy(false);}}
   };
   const card=(item:api.Connection,editable:boolean)=><article key={item.id} className="import-ai-card" data-import-ai-connection={item.id}>
     <h4>{item.config.name}</h4><p>{t(`importAiProvider_${item.config.provider}`)} · {item.config.model||t('importAiNoModel')}</p>
