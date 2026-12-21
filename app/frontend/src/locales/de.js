@@ -4236,7 +4236,7 @@ const de = {
     importAdvancedHint: "Einen weiteren KI-Durchgang versuchen oder gescannte Seiten erneut lesen. Diese Werkzeuge nutzen dein Original.",
     guideAbout: "Details",
     guideSupplies: "Material & Größen",
-    guideInstructions: "Anleitung",
+    guideInstructions: "Schritte",
     guidePreview: "Vorschau",
     guideTitle: "Deine Anleitung hinzufügen",
     guideAboutHint: "Beginnen wir mit dem Namen und der Person dahinter. Du kannst unsere Vorschläge ändern.",

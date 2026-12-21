@@ -50,6 +50,9 @@
 .import-guide-footer {display:flex;align-items:center;gap:14px;width:100%;}
 .import-guide-footer>span {font-size:.9rem;margin-right:auto;}
 .import-guide-footer .project-button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;}
+.import-guide-dialog>footer>.project-button {display:none;}
+.import-guide-preview dl:empty {display:none;}
+.import-guide-cover {display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:20px 0;}
 .import-guide-loading {padding:24px;}
 @media(min-width:1100px) {.import-guide-dialog>header {padding:20px 28px;}}
 @media(max-width:1099px) {

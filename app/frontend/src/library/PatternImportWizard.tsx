@@ -143,6 +143,12 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
     if(region)setPage(region.page);
   };
   const canFinish=!!answer?.document.summary.approvable&&answer.draft.status==='open';
+  const beginning=answer?guideStart(answer.document):0;
+  const previewStep=({node,section}:{node:Node;section:string|null},index:number)=><section key={node.id}>
+    {section&&section!==steps[index-1]?.section&&<h3>{section}</h3>}
+    <h4>{stepName(node,index,t)}</h4><WorkingWords text={answer?words(answer,node):''}/>
+    <button type="button" className="project-button" onClick={()=>{setAt(index);void navigate(2);}}><Pencil size={16}/>{t('edit')}</button>
+  </section>;
   const footer=guide&&<div className="import-guide-footer">
     {(stage>0||onBack)&&<button type="button" className="project-button" disabled={busy} onClick={()=>{
       if(stage>0){void navigate(stage-1);return;}
@@ -200,10 +206,10 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
         </>}
         {stage===3&&<div className="import-guide-preview" data-guide-preview>
           <h2>{guide.title}</h2>{guide.details.designer&&<p className="import-guide-byline">{guide.details.designer}</p>}
+          {answer.document.figures?.slice(0,1).map(figure=><img className="import-guide-cover" key={figure.id} src={figureAddress(figure)} alt={figure.caption}/>)}
           <dl>{(['materials','hook_sizes','gauge','dimensions'] as DetailKey[]).filter(key=>guide.details[key]).map(key=><div key={key}><dt>{t(`detail_${key}`)}</dt><dd>{guide.details[key]}</dd></div>)}</dl>
-          {steps.map(({node,section},index)=><section key={node.id}>{section&&section!==steps[index-1]?.section&&<h3>{section}</h3>}
-            <h4>{stepName(node,index,t)}</h4><WorkingWords text={words(answer,node)}/><button type="button" className="project-button" onClick={()=>{setAt(index);void navigate(2);}}><Pencil size={16}/>{t('edit')}</button>
-          </section>)}
+          {beginning>0&&<details className="import-guide-references"><summary>{t('readerReference')}</summary>{steps.slice(0,beginning).map(previewStep)}</details>}
+          {steps.slice(beginning).map((step,index)=>previewStep(step,index+beginning))}
           {answer.document.figures&&answer.document.figures.length>0&&<details className="import-guide-references"><summary>{t('guideOriginalPictures')}</summary>{answer.document.figures.map(figure=><figure key={figure.id}><img src={figureAddress(figure)} alt={figure.caption}/><figcaption>{figure.caption}</figcaption></figure>)}</details>}
           {!canFinish&&<div className="project-note"><p>{t('guideNeedsEdit')}</p><button type="button" className="project-button" onClick={()=>void advanced()}>{t('nativeAdvancedMode')}</button></div>}
         </div>}

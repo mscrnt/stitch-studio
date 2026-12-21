@@ -64,18 +64,19 @@ and stash stay their own.
    converted. Upload the file if the website needs an account or payment.
 2. Check its name and details, then **Save and open**. A single import opens its
    pattern directly. A batch lets you continue through the remaining files.
-3. Open the native draft. Put the original beside the editor on a computer. On
-   a phone or tablet, switch between the editing and original panels. Unfinished
-   wording should still be there when you switch back.
-4. Try **Keep these words as steps**. It should keep untouched instructions as
-   editable steps together, preserving changes you've already made. Give a step
-   a name, split it, join it again and compare its words with the original.
-5. Check size alternatives, repeated instructions and useful reference notes.
-   Keep a source page or diagram when its pictures help. Detailed notes can stay
-   folded while you work.
-6. Choose **Use this pattern** and **Save this version** when you're happy with
-   it. Start a project from that version. The native reader should show your
-   wording and names, with the original available for comparison.
+3. The guide starts with the pattern name, creator and an optional picture.
+   Choose a picture from the original if you like. The next stage keeps supplies
+   and sizing together; these fields may be left blank.
+4. Browse the working steps or edit one. The original stays beside the editor
+   on a computer. On a phone or tablet, **See the original** opens a panel;
+   returning should preserve your unfinished wording. You can go straight to
+   the preview without opening every step.
+5. Go back and check that your details are still there. Close and reopen the
+   guide to check saved progress. Advanced tools keep the detailed choices,
+   splitting and joining available when wanted.
+6. In the preview, choose **Add to my patterns**. Start a project from that
+   version. The native reader should show your wording, with the original
+   available for comparison.
 
 As-written steps keep their stitch arithmetic unchecked. Navigation should
 never change a counter. Earlier projects keep the exact pattern version they

@@ -4270,7 +4270,7 @@ const no = {
     importAdvancedHint: "Prøv en ny KI-runde eller les skannede sider på nytt. Verktøyene bruker originalen din.",
     guideAbout: "Detaljer",
     guideSupplies: "Utstyr og størrelser",
-    guideInstructions: "Instruksjoner",
+    guideInstructions: "Steg",
     guidePreview: "Forhåndsvisning",
     guideTitle: "Legg til oppskriften din",
     guideAboutHint: "Vi begynner med navnet og hvem som har laget den. Du kan endre forslagene våre.",

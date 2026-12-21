@@ -4271,7 +4271,7 @@ const en = {
     importAdvancedHint: "Try another AI pass or read scanned pages again. These tools work from your original.",
     guideAbout: "Details",
     guideSupplies: "Supplies & sizes",
-    guideInstructions: "Instructions",
+    guideInstructions: "Steps",
     guidePreview: "Preview",
     guideTitle: "Add your pattern",
     guideAboutHint: "Let’s start with a name and who made it. You can change our suggestions.",

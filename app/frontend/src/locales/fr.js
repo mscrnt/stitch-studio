@@ -4236,7 +4236,7 @@ const fr = {
     importAdvancedHint: "Essayer un autre passage IA ou relire les pages numérisées. Ces outils partent de l’original.",
     guideAbout: "Détails",
     guideSupplies: "Matériel et tailles",
-    guideInstructions: "Instructions",
+    guideInstructions: "Étapes",
     guidePreview: "Aperçu",
     guideTitle: "Ajoute ton modèle",
     guideAboutHint: "Commençons par son nom et la personne qui l’a créé. Tu peux modifier nos suggestions.",

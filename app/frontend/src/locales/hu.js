@@ -4281,7 +4281,7 @@ const hu = {
     importAdvancedHint: "Próbálj új MI-kört, vagy olvasd be újra a szkennelt oldalakat. Az eszközök az eredetit használják.",
     guideAbout: "Részletek",
     guideSupplies: "Kellékek és méretek",
-    guideInstructions: "Útmutató",
+    guideInstructions: "Lépések",
     guidePreview: "Előnézet",
     guideTitle: "Minta hozzáadása",
     guideAboutHint: "Kezdjük a nevével és az alkotójával. A javaslatainkat átírhatod.",

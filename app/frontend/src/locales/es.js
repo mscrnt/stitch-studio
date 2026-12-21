@@ -4236,7 +4236,7 @@ const es = {
     importAdvancedHint: "Prueba otra pasada con IA o vuelve a leer páginas escaneadas. Estas herramientas parten del original.",
     guideAbout: "Detalles",
     guideSupplies: "Materiales y tallas",
-    guideInstructions: "Instrucciones",
+    guideInstructions: "Pasos",
     guidePreview: "Vista previa",
     guideTitle: "Añade tu patrón",
     guideAboutHint: "Empecemos por el nombre y quién lo creó. Puedes cambiar nuestras sugerencias.",
