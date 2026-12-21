@@ -141,6 +141,8 @@ async function drafts(page) {
 }
 const draftRow = page => dialog(page).locator('.native-drafts li');
 async function advancedReview(page) {
+  const options=dialog(page).locator('.import-guide-options');
+  if(await options.count()&&await options.getAttribute('open')===null)await options.locator('summary').click();
   const mode=dialog(page).locator('[data-native-mode=guided]');
   await mode.waitFor();
   assert.equal(await dialog(page).locator('[data-guided-import]').count(),1);
@@ -468,6 +470,8 @@ async function guidedImport(browser){
     assert.equal(await guide.locator('[data-guide-title]').inputValue(),'Sunny Mittens');
     assert.equal(await guide.locator('[data-guide-creator]').inputValue(),'Mira Wool');
     assert.equal(await guide.locator('textarea:visible').count(),0);
+    const options=dialog(page).locator('.import-guide-options');await options.locator('summary').focus();await page.keyboard.press('Enter');
+    assert.notEqual(await options.getAttribute('open'),null);await page.keyboard.press('Escape');assert.equal(await options.getAttribute('open'),null);assert(await guide.isVisible());
     const bounds=await dialog(page).boundingBox();assert(bounds.width>1450,'desktop import uses the available screen');
     await guide.locator('[data-guide-title]').fill('My sunny mittens');
     await guide.locator('[data-guide-creator]').fill('Mira Wool, chosen credit');
@@ -492,15 +496,25 @@ async function guidedImport(browser){
     await wording.fill(before+' My own reminder.');await guide.getByRole('button',{name:'Done editing',exact:true}).click();
     await poll(async()=>await guide.locator('[data-guide-step]').textContent().then(text=>text.includes('My own reminder.')),'step edit is saved');
     await shot(page,'guided-import-desktop');
+    await page.setViewportSize({width:1024,height:768});
+    const editor=await guide.locator('[data-guide-content]').boundingBox(),original=await guide.locator('.import-guide-source').boundingBox();
+    assert(editor&&original&&editor.width>=340&&original.x>=editor.x+editor.width-1,'iPad landscape keeps the original beside the editor');
+    await measured(page,'guided import iPad landscape');await shot(page,'guided-import-ipad-landscape');
     for(const size of ['tablet','phone','narrow']){
       await page.setViewportSize(SIZES[size]);
       const toggle=guide.getByRole('button',{name:'See the original',exact:true});await toggle.click();
       await guide.locator('.import-guide-source.is-open').waitFor();
       assert.equal(await guide.locator('[data-guide-content]').evaluate(el=>el.inert),true);
-      await page.keyboard.press('Escape');await guide.locator('.import-guide-source.is-open').waitFor({state:'hidden'});
+      if(size==='phone')await guide.locator('.import-guide-source-back').click();else await page.keyboard.press('Escape');
+      await guide.locator('.import-guide-source.is-open').waitFor({state:'hidden'});
       assert.equal(await guide.locator('[data-guide-content]').evaluate(el=>el.inert),false);
       await measured(page,`guided import ${size}`);await shot(page,`guided-import-${size}`);
     }
+    for(const [index,language] of LANGUAGES.entries()){
+      await looks(page,language,index%2?'dark':'light');await page.reload();await guide.waitFor();
+      await measured(page,`guided import ${language} at 320 pixels`);
+    }
+    await looks(page,'en','light');await page.reload();await guide.waitFor();
     await page.setViewportSize({width:1600,height:1000});await dialog(page).locator('[data-guide-next]').click();
     await guide.locator('[data-guide-preview]').waitFor();assert(await guide.locator('[data-guide-preview]').textContent().then(text=>text.includes('100 g soft wool')));
     assert.equal(await dialog(page).locator('[data-guide-finish]').isEnabled(),true);

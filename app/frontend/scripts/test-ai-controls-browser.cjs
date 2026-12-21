@@ -311,6 +311,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const applied=await api(admin,'GET',`/api/import-ai/attempts/${facts.assistedAttempt}`);
     const draft=await api(admin,'GET',`/api/native-drafts/${applied.result.draft.id}/document`);assert.equal(draft.document.summary.blocking,0);assert.equal(draft.draft.status,'open');
     assert.equal(draft.version,3);assert.equal(draft.document.review.corrections.length,15);
+    await form.locator('.import-guide-options summary').click();
     await form.locator('[data-native-mode=guided]').click();
     await form.locator('[data-native-mode=advanced]').waitFor();
     await admin.screenshot({path:path.join(output,'assisted-native-review.png')});

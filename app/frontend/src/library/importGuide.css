@@ -43,10 +43,19 @@
 .import-guide-source-head select {min-height:44px;max-width:100%;}
 .import-guide-source-head .projects-filter {width:100%;display:flex;gap:8px;}
 .import-guide-source-head button {min-height:44px;flex:1;}
-.import-guide-source-scroll {min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px;line-height:1.75;}
+.import-guide-source-scroll {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:20px;line-height:1.75;}
 .import-guide-source-scroll>img {width:100%;height:auto;display:block;}
 .import-guide-source-scroll p {white-space:pre-wrap;overflow-wrap:anywhere;}
 .import-guide-source-toggle {display:none!important;}
+.import-guide-source-back {display:none!important;}
+.import-guide-zoom {display:flex;justify-content:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--border);}
+.import-guide-zoom button {min-width:44px;min-height:44px;}
+.import-guide-dialog>header>h2 {margin-right:auto;}
+.import-guide-dialog>header>.project-icon-button {min-width:44px;min-height:44px;}
+.import-guide-options {position:relative;flex:none;}
+.import-guide-options summary {width:44px;height:44px;display:grid;place-items:center;list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:9px;}
+.import-guide-options summary::-webkit-details-marker {display:none;}
+.import-guide-options>.project-button {position:absolute;right:0;top:50px;z-index:6;white-space:nowrap;background:var(--card-bg);box-shadow:var(--shadow-lg);min-height:44px;}
 .import-guide-footer {display:flex;align-items:center;gap:14px;width:100%;}
 .import-guide-footer>span {font-size:.9rem;margin-right:auto;}
 .import-guide-footer .project-button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;}
@@ -54,33 +63,42 @@
 .import-guide-preview dl:empty {display:none;}
 .import-guide-cover {display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:20px 0;}
 .import-guide-loading {padding:24px;}
-@media(min-width:1100px) {.import-guide-dialog>header {padding:20px 28px;}}
-@media(max-width:1099px) {
- .import-guide-stages .project-button {flex-direction:column;align-items:center;text-align:center;padding-inline:8px;}
- .import-guide {grid-template-columns:150px minmax(0,1fr);}
- .import-guide-source {display:none;position:absolute;inset:0 0 0 150px;z-index:3;}
+@media(min-width:1200px) {.import-guide-dialog>header {padding:16px 24px;}}
+@media(min-width:900px) and (max-width:1199px) {
+ .import-guide-dialog {width:98vw!important;height:98dvh;max-height:98dvh;}
+ .import-guide {grid-template-columns:minmax(340px,1fr) minmax(320px,.95fr);grid-template-rows:auto minmax(0,1fr);}
+ .import-guide-stages {grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 16px;border-right:0;border-bottom:1px solid var(--border);}
+ .import-guide-stages .project-button {min-width:0;justify-content:center;padding:8px;overflow-wrap:anywhere;}
+ .import-guide-content {padding:22px;}
+ .import-guide-source-head {padding:14px;}
+}
+@media(max-width:899px) {
+ .import-guide-dialog {width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;margin:0!important;}
+ .import-guide-dialog>header {padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));gap:8px;}
+ .import-guide-dialog>header>h2 {font-size:21px;}
+ .import-guide {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);}
+ .import-guide-stages {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 10px;gap:5px;border-right:0;border-bottom:1px solid var(--border);}
+ .import-guide-stages .project-button {min-width:0;min-height:56px;padding:5px 4px;font-size:.78rem;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3px;overflow-wrap:anywhere;}
+ .import-guide-stages button>span {width:22px;min-width:22px;height:22px;}
+ .import-guide-content {grid-row:3;padding:16px 20px 24px;}
+ .import-guide-content>h3 {font-size:1.35rem;}
+ .import-guide-content>p {margin-bottom:16px;}
+ .import-guide-source {display:none;position:absolute;inset:0;z-index:3;}
  .import-guide-source.is-open {display:flex;}
- .import-guide-source-toggle {display:flex!important;align-items:center;gap:8px;position:absolute;right:20px;bottom:16px;z-index:4;box-shadow:0 3px 16px #27153d22;background:var(--card-bg,#fff)!important;min-height:44px;}
- .import-guide-content {padding-bottom:90px;}
- .import-guide-source-scroll {padding-bottom:90px;}
+ .import-guide-source-toggle {grid-row:2;display:flex!important;justify-content:center;align-items:center;gap:8px;min-height:44px;margin:8px 16px 0;}
+ .import-guide-source-back {display:flex!important;align-items:center;justify-content:center;gap:8px;width:100%;}
+ .import-guide-source-head {padding:12px;gap:8px;}
+ .import-guide-source-scroll {padding:12px;}
+ .import-guide-step {padding:16px;}
+ .import-guide-step-nav {margin:16px 0;gap:6px;}
+ .import-guide-step-nav>.project-button {padding:10px;}
+ .import-guide-content textarea {max-height:35dvh;}
+ .import-guide-dialog>footer {padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));}
+ .import-guide-footer {display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+ .import-guide-footer>span {display:none;}
+ .import-guide-footer>.project-button {min-width:0;padding:10px 12px;white-space:normal;}
+ .import-guide-footer>.project-button:last-child {grid-column:2;}
 }
 @media(max-width:600px) {
- .import-guide-dialog {width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;margin:0!important;}
- .import-guide {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
- .import-guide-stages {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;gap:5px;border-right:0;border-bottom:1px solid var(--border);}
- .import-guide-stages .project-button {padding:8px 4px;font-size:.78rem;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;}
- .import-guide-stages .import-guide-advanced {grid-column:1/-1;min-height:40px;margin:0;flex-direction:row;}
- .import-guide-content {padding:20px 16px 90px;}
- .import-guide-content>h3 {font-size:1.4rem;}
- .import-guide-step {padding:16px;}
- .import-guide-source {inset:0;}
- .import-guide-source-head {padding:14px;}
- .import-guide-source-scroll {padding:12px 12px 90px;}
- .import-guide-source-toggle {right:12px;bottom:12px;}
- .import-guide-dialog>footer {padding:12px;flex-wrap:wrap;}
- .import-guide-footer {gap:8px;flex-wrap:wrap;}
- .import-guide-footer>span {font-size:.8rem;}
- .import-guide-footer>.project-button:last-child {margin-left:auto;}
- .import-guide-step-nav {gap:6px;}
- .import-guide-step-nav>.project-button {padding:10px;}
+ .import-guide-content {padding-inline:16px;}
 }

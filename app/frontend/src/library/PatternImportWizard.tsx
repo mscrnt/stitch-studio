@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,BookOpen,Check,ImagePlus,PanelRightClose,PanelRightOpen,Pencil} from 'lucide-react';
+import {ArrowLeft,ArrowRight,BookOpen,Check,ImagePlus,PanelRightOpen,Pencil,Ellipsis,ZoomIn,ZoomOut} from 'lucide-react';
 import {ApiError,newId} from '../projects/api.ts';
 import {useApp} from '../projects/app.ts';
 import {isCurrent} from '../offline/visit.ts';
@@ -41,6 +41,9 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
   const alive=useRef(true),last=useRef(''),operations=useRef(new Map<string,string>());
   const heading=useRef<HTMLHeadingElement>(null);
   const content=useRef<HTMLElement>(null),rail=useRef<HTMLElement>(null),sourceToggle=useRef<HTMLButtonElement>(null);
+  const options=useRef<HTMLDetailsElement>(null);
+  const sourceBack=useRef<HTMLButtonElement>(null);
+  const closeSource=()=>{setSourceOpen(false);requestAnimationFrame(()=>sourceToggle.current?.focus());};
   const operation=(key:string)=>operations.current.get(key)??operations.current.set(key,newId()).get(key)!;
   const current=()=>alive.current&&isCurrent(visit);
   const reportError=(reason:unknown)=>{
@@ -59,11 +62,16 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
   useEffect(()=>{alive.current=true;void load().catch(reportError);return()=>{alive.current=false;};},[id,visit]);
   useEffect(()=>{heading.current?.focus({preventScroll:true});},[stage]);
   useEffect(()=>{
-    const media=window.matchMedia('(max-width:1099px)');
-    const apply=()=>{for(const element of [content.current,rail.current])if(element)element.inert=sourceOpen&&media.matches;};
-    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&sourceOpen&&media.matches){event.preventDefault();event.stopImmediatePropagation();setSourceOpen(false);sourceToggle.current?.focus();}};
-    apply();media.addEventListener('change',apply);document.addEventListener('keydown',escape,true);
-    return()=>{media.removeEventListener('change',apply);document.removeEventListener('keydown',escape,true);for(const element of [content.current,rail.current])if(element)element.inert=false;};
+    const media=window.matchMedia('(max-width:899px)');
+    const apply=()=>{for(const element of [content.current,rail.current,sourceToggle.current])if(element)element.inert=sourceOpen&&media.matches;};
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape')return;
+      if(options.current?.open){event.preventDefault();event.stopImmediatePropagation();options.current.open=false;options.current.querySelector('summary')?.focus();return;}
+      if(sourceOpen&&media.matches){event.preventDefault();event.stopImmediatePropagation();closeSource();}
+    };
+    const outside=(event:PointerEvent)=>{if(options.current?.open&&!options.current.contains(event.target as globalThis.Node))options.current.open=false;};
+    apply();if(sourceOpen&&media.matches)sourceBack.current?.focus();media.addEventListener('change',apply);document.addEventListener('keydown',escape,true);document.addEventListener('pointerdown',outside,true);
+    return()=>{media.removeEventListener('change',apply);document.removeEventListener('keydown',escape,true);document.removeEventListener('pointerdown',outside,true);for(const element of [content.current,rail.current,sourceToggle.current])if(element)element.inert=false;};
   },[sourceOpen,answer]);
   const steps=answer?guideSteps(answer.document):[];
   const chosen=steps[Math.min(at,Math.max(0,steps.length-1))];
@@ -159,13 +167,16 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
     {stage<3?<button type="button" className="project-button project-button--main" data-guide-next disabled={busy||!guide.title.trim()||editing&&!body.trim()} onClick={()=>void navigate(stage+1)}>{t(STAGES[stage+1]!)}<ArrowRight size={18}/></button>:
       <button type="button" className="project-button project-button--main" data-guide-finish disabled={busy||!canFinish} onClick={()=>void finish()}><Check size={18}/>{t('guideUsePattern')}</button>}
   </div>;
-  return <FormDialog className="import-guide-dialog" title={t('guideTitle')} t={t} busy={busy} dirty={dirty} error={error} onClose={onClose} footer={footer}>
+  return <FormDialog className="import-guide-dialog" title={t('guideTitle')} t={t} busy={busy} dirty={dirty} error={error} onClose={onClose} footer={footer}
+    headerActions={<details ref={options} className="import-guide-options"><summary aria-label={t('headerMoreOptions')} onClick={event=>{if(busy)event.preventDefault();}}><Ellipsis size={20}/></summary>
+      <button type="button" className="project-button" data-native-mode="guided" onClick={()=>void advanced()} disabled={busy||!answer}>{t('nativeAdvancedMode')}</button>
+    </details>}>
     {!answer||!guide?<div className="import-guide-loading"><p role="status">{t('loading')}</p><button type="button" className="project-button" onClick={onAdvanced}>{t('nativeAdvancedMode')}</button></div>:
     <div className="import-guide" data-guided-import data-guide-stage={stage}>
       <nav ref={rail} className="import-guide-stages" aria-label={t('guideProgressLabel')}>
         {STAGES.map((key,index)=><button type="button" className="project-button" key={key} data-guide-stage-button={index} aria-current={stage===index?'step':undefined} disabled={busy||index>stage+1} onClick={()=>void navigate(index)}><span>{index+1}</span>{t(key)}</button>)}
-        <button type="button" className="project-button import-guide-advanced" data-native-mode="guided" onClick={()=>void advanced()} disabled={busy}>{t('nativeAdvancedMode')}</button>
       </nav>
+      <button ref={sourceToggle} type="button" className="project-button import-guide-source-toggle" aria-expanded={sourceOpen} onClick={()=>setSourceOpen(true)}><PanelRightOpen size={18}/> {t('guideSeeOriginal')}</button>
       <main ref={content} className="import-guide-content" data-guide-content>
         {conflict&&<div className="project-note"><p>{t('guideReloadHint')}</p><button type="button" className="project-button" onClick={()=>{setBusy(true);void load(true).catch(reportError).finally(()=>{if(current())setBusy(false);});}}>{t('guideReload')}</button></div>}
         <h3 tabIndex={-1} ref={heading}>{t(STAGES[stage]!)}</h3>
@@ -214,9 +225,9 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
           {!canFinish&&<div className="project-note"><p>{t('guideNeedsEdit')}</p><button type="button" className="project-button" onClick={()=>void advanced()}>{t('nativeAdvancedMode')}</button></div>}
         </div>}
       </main>
-      <button ref={sourceToggle} type="button" className="project-button import-guide-source-toggle" aria-expanded={sourceOpen} onClick={()=>setSourceOpen(value=>!value)}>{sourceOpen?<PanelRightClose size={18}/>:<PanelRightOpen size={18}/>} {t(sourceOpen?'guideBackToPattern':'guideSeeOriginal')}</button>
       <aside className={`import-guide-source ${sourceOpen?'is-open':''}`} aria-label={t('extractOriginal')}>
-        <div className="import-guide-source-head"><h3><BookOpen size={18}/>{t('extractOriginal')}</h3><select aria-label={t('extractGoTo')} value={page} onChange={event=>setPage(Number(event.target.value))}>{answer.document.source.pages.map(item=><option key={item.number} value={item.number}>{fill(t('guidePage'),{n:item.number,total:answer.document.source.pages.length})}</option>)}</select>
+        <div className="import-guide-source-head"><button ref={sourceBack} type="button" className="project-button import-guide-source-back" onClick={closeSource}><ArrowLeft size={18}/>{t('guideBackToPattern')}</button>
+          <h3><BookOpen size={18}/>{t('extractOriginal')}</h3><select aria-label={t('extractGoTo')} value={page} onChange={event=>setPage(Number(event.target.value))}>{answer.document.source.pages.map(item=><option key={item.number} value={item.number}>{fill(t('guidePage'),{n:item.number,total:answer.document.source.pages.length})}</option>)}</select>
           {answer.draft.kind==='pdf'&&<div className="projects-filter"><button type="button" aria-pressed={sourceView==='page'} onClick={()=>setSourceView('page')}>{t('guidePageView')}</button><button type="button" aria-pressed={sourceView==='text'} onClick={()=>setSourceView('text')}>{t('guideTextView')}</button></div>}
         </div>
         <GuideSource id={id} answer={answer} page={page} view={sourceView} highlight={chosen&&stage===2?spansOf(chosen.node):new Map()} t={t}/>
@@ -230,11 +241,17 @@ function WorkingWords({text}:{text:string}){
 }
 function GuideSource({id,answer,page,view,highlight,t}:{id:string;answer:DocumentAnswer;page:number;view:'page'|'text';highlight:Map<string,[number,number][]>;t:Translate}){
   const [picture,setPicture]=useState<string|null>(null),[failed,setFailed]=useState(false);
+  const [zoom,setZoom]=useState(1);
+  useEffect(()=>setZoom(1),[page,id]);
   useEffect(()=>{let active=true,url='';setPicture(null);setFailed(false);if(answer.draft.kind!=='pdf')return;
     void draftPicture(id,page).then(({data})=>{url=URL.createObjectURL(data);if(active)setPicture(url);else URL.revokeObjectURL(url);},()=>{if(active)setFailed(true);});
     return()=>{active=false;if(url)URL.revokeObjectURL(url);};},[id,page,answer.draft.kind]);
-  return <div className="import-guide-source-scroll">
-    {answer.draft.kind==='pdf'&&view==='page'?(picture?<img src={picture} alt={fill(t('guidePage'),{n:page,total:answer.document.source.pages.length})}/>:<p role="status">{t(failed?'extractNoPicture':'loading')}</p>):
+  return <>{answer.draft.kind==='pdf'&&view==='page'&&<div className="import-guide-zoom">
+    <button type="button" className="project-button" aria-label={t('projectZoomOut')} disabled={zoom<=1} onClick={()=>setZoom(value=>Math.max(1,value-.5))}><ZoomOut size={18}/></button>
+    <button type="button" className="project-button" onClick={()=>setZoom(1)}>{t('nativeFigureFit')}</button>
+    <button type="button" className="project-button" aria-label={t('projectZoomIn')} disabled={zoom>=3} onClick={()=>setZoom(value=>Math.min(3,value+.5))}><ZoomIn size={18}/></button>
+  </div>}<div className="import-guide-source-scroll">
+    {answer.draft.kind==='pdf'&&view==='page'?(picture?<img style={{width:`${zoom*100}%`,maxWidth:'none'}} src={picture} alt={fill(t('guidePage'),{n:page,total:answer.document.source.pages.length})}/>:<p role="status">{t(failed?'extractNoPicture':'loading')}</p>):
       answer.document.source.regions.filter(region=>region.page===page).map(region=><p key={region.id} data-source-region={region.id}>{marked(region.text,highlight.get(region.id)??[]).map((part,index)=>part.marked?<mark key={index}>{part.text}</mark>:part.text)}</p>)}
-  </div>;
+  </div></>;
 }

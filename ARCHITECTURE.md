@@ -2194,3 +2194,9 @@ in the existing supervised child, after full document/source validation. The
 owner-only response names eligible nodes and is bound to the draft's hash and
 version, checked again after the child finishes. The browser never substitutes
 its own approximation for the parser's definition of a reference note.
+
+The phone layout keeps compact stage navigation and a separate original button
+above the editor; controls never float over working text. A focused original
+panel has zoom/pan and an explicit return action. iPad landscape uses two panes
+under a horizontal stage bar. These are responsive presentation changes with
+no offline-store, source, job, consent or approval contract change.

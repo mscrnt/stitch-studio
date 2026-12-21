@@ -90,14 +90,14 @@ export function BasisSelect({ value, onChange, t }: { value: Basis; onChange: (b
  * A dialog with one form. While nobody knows whether a change arrived, its fields stay as they were sent, because
  * only the same change again is sure to count once. `dirty`: something was typed or chosen that closing would lose.
  */
-export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, why = '', wide = false, done = false, local = false, onSubmit, onClose, children, footer, className='' }: {
+export function FormDialog({ title, action, t, busy = false, unsure = false, dirty = false, error, disabled = false, why = '', wide = false, done = false, local = false, onSubmit, onClose, children, footer, className='', headerActions }: {
   /** Why the main button cannot be pressed yet, said beside it rather than left to a grey button. */
   why?: string;
   /** There is nothing to cancel any more, although there is still a button to press. */
   done?: boolean;
   /** It is stored in this browser first, so it needs no connection. */
   local?: boolean; title: string; action?: string; t: Translate; busy?: boolean; unsure?: boolean; dirty?: boolean; error?: string; disabled?: boolean; wide?: boolean;
-  onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode; className?:string;
+  onSubmit?: () => void; onClose: () => void; children: ReactNode; footer?: ReactNode; className?:string;headerActions?:ReactNode;
 }) {
   const id = useId();
   const { online } = useStatus();
@@ -115,6 +115,7 @@ export function FormDialog({ title, action, t, busy = false, unsure = false, dir
         <EndedNotice />
         <header>
           <h2 id={`${id}-title`}>{title}</h2>
+          {headerActions}
           <button type="button" className="project-icon-button" onClick={request} disabled={busy} aria-label={t('close')}><X size={20} /></button>
         </header>
         <fieldset className="stash-fieldset" disabled={busy || unsure}><div className="project-dialog-body stash-fields">{children}</div></fieldset>
