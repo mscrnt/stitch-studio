@@ -906,7 +906,7 @@
    "blob": "e6e13743dd0e6d4b25c84135f0c2db3431de222b",
    "destination": "app/frontend/scripts/test-mobile-navigation-browser.cjs",
    "source_sha256": "c978704ce24957e850cb7ecc63c2ddbde9dcc5fa6f138afc0814ea9ed35a440b",
-   "local_sha256": "3be8999c8191685035c60669fdbdd148fb7553b98c7d0684a5877ac32cea47a0",
+   "local_sha256": "1a24ce27810575c7d7bdf65191c989b18f7709b43987b6f85f61517d20be5bc5",
    "status": "modified"
   },
   {
@@ -946,7 +946,7 @@
    "blob": "1cf4200b3442a1b092e9864769ebe32f3e4f3991",
    "destination": "app/frontend/src/App.jsx",
    "source_sha256": "fbf80b317b20e42ebabeb9003149b6bc7a792077d5c8b0e61624b7d917453c42",
-   "local_sha256": "2ec78fc0a0fa43c425057816179b04ff8907eaaaa28c5478b30ca7ecf2cfe1f5",
+   "local_sha256": "30a8f8457fe671ea7f4a3929f56bf36f4a88eed4d31b91a86dafb9c432c6e7f5",
    "status": "modified"
   },
   {
@@ -1018,7 +1018,7 @@
    "blob": "3c7e8f68401911e271d0594d4b57f7160d55074b",
    "destination": "app/frontend/src/components/AppShell.css",
    "source_sha256": "d9a02f457a5a3390496f37f44bacf3ca6919aba64998cb7b58c46804c542fee3",
-   "local_sha256": "11391550054c4ed9822374e0b8ddbca1825f127347b43732112601560659214c",
+   "local_sha256": "9d7c584364568c4026fdd85f76a55abf8a329ebaa322c41379600a804a176c03",
    "status": "modified"
   },
   {
@@ -1522,7 +1522,7 @@
    "blob": "05a3985328629387c3a4a58605a54644c0fc43db",
    "destination": "app/frontend/src/pages/SettingsPage.jsx",
    "source_sha256": "68f5abb28ceeb1b02e51b40ad093f3ce040f8f299c616d4851484b56e4bb292f",
-   "local_sha256": "dcada2d5bbe5cee515db4e02b17e55030a02d142bd9a9578c3e5e163a8ca8097",
+   "local_sha256": "fb296e9b75933bf3b2b7987d94e2702398c1550b37a67aa93d9861c40adc8e41",
    "status": "modified"
   },
   {

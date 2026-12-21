@@ -94,7 +94,9 @@ export default function ConsentDialog({recipe,extraction,craft='',terms='unknown
     </>:settings?<>
       <p>{t('importAiPrepareHint')}</p>
       <Field label={t('importAiConnection')}><select name="ai-connection" value={connection} onChange={e=>{setConnection(e.target.value);change();}}><option value="">{t('importAiChooseConnection')}</option>
-        {offered.map(c=><option key={c.id} value={c.id} disabled={Boolean(c.needs)}>{c.config.name} · {c.config.model}{c.needs?` · ${t(`importAiNeeds_${c.needs}`)}`:''}</option>)}</select></Field>
+        {(['personal','server'] as const).map(scope=><optgroup key={scope} label={t(scope==='personal'?'importAiMine':'importAiServer')}>
+          {offered.filter(c=>c.scope===scope).map(c=><option key={c.id} value={c.id} disabled={Boolean(c.needs)}>{c.config.name} · {c.config.model}{c.id===settings.default.connection_id?` · ${t('importAiDefault')}`:''}{c.needs?` · ${t(`importAiNeeds_${c.needs}`)}`:''}</option>)}
+        </optgroup>)}</select></Field>
       {!offered.some(c=>!c.needs)&&<p>{t('importAiSetupFirst')}</p>}
       <details className="iw-details" data-ai-more-options open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}>
       <summary>{t('importAiMoreOptions')}</summary>

@@ -565,6 +565,8 @@
   font-size: 12px;
   line-height: 1.15;
 }
+.mobile-nav:not(.mobile-nav--recipe) .mobile-nav-item-main { gap: 2px; }
+.mobile-nav:not(.mobile-nav--recipe) .mobile-nav-item-main span { white-space: normal; text-overflow: clip; line-height: 1; }
 
 .mobile-nav .mobile-nav-item-main.active,
 .mobile-nav .mobile-nav-back {

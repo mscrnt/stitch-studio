@@ -42,11 +42,11 @@ import ImportAISettings from '../ai-import/ImportAISettings.tsx';
 import OcrSettings from '../ocr/OcrSettings.tsx';
 import ServerSettings from '../operator/ServerSettings.tsx';
 
-export default function SettingsPage({ onBack, initialSection = 'appearance' }) {
+export default function SettingsPage({ onBack, initialSection = 'appearance', refreshKey = 0 }) {
   const { user, t, branding } = useApp();
   const [activeSection, setActiveSection] = useState(initialSection);
   const [mobileSectionOpen, setMobileSectionOpen] = useState(initialSection === 'account');
-  useEffect(() => { setActiveSection(initialSection); setMobileSectionOpen(initialSection === 'account'); }, [initialSection]);
+  useEffect(() => { setActiveSection(initialSection); setMobileSectionOpen(initialSection === 'account'); }, [initialSection, refreshKey]);
   const [applicants, setApplicants] = useState(user?.applicants_waiting || 0);
 
   const navItems = [
@@ -135,8 +135,8 @@ export default function SettingsPage({ onBack, initialSection = 'appearance' }) 
 
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
-          {activeSection === 'account'    && <AccountSection onServerSettings={() => openSection('server')} />}
-          {user?.is_admin && activeSection === 'import-ai' && <ImportAISettings mode="server" onServerSettings={() => openSection('server')} />}
+          {activeSection === 'account'    && <AccountSection refreshKey={refreshKey} onServerSettings={() => openSection('server')} />}
+          {user?.is_admin && activeSection === 'import-ai' && <ImportAISettings mode="server" refreshKey={refreshKey} onServerSettings={() => openSection('server')} />}
           {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
           {user?.is_admin && activeSection === 'access'        && <AccessSection />}
@@ -690,7 +690,7 @@ function AppearanceSection() {
 }
 
 /* ─── Account Section ─────────────────────────────────────────────────────── */
-function AccountSection({onServerSettings}) {
+function AccountSection({onServerSettings,refreshKey=0}) {
   const { user, t, logout } = useApp();
   const [oldPw, setOldPw]       = useState('');
   const fresh = useNewPassword();
@@ -778,7 +778,7 @@ function AccountSection({onServerSettings}) {
       </div>
 
       <EmailPanel />
-      <ImportAISettings mode="personal" onServerSettings={onServerSettings} />
+      <ImportAISettings mode="personal" refreshKey={refreshKey} onServerSettings={onServerSettings} />
 
 
       <ProfileSection />

@@ -28,13 +28,17 @@ let browser;
       import {AppProvider,useApp} from '${contextPath}';
       import AppShell from '/src/components/AppShell.jsx';
       import Library from '/src/pages/Library.jsx';
+      import WorkshopNav from '/src/projects/WorkshopNav.tsx';
+      import {primarySection} from '/src/projects/navigationModel.ts';
       function Fixture() {
         const {user}=useApp();
         const [view,setView]=React.useState('home'), [tools,setTools]=React.useState(false), [action,setAction]=React.useState(''), [uploads,setUploads]=React.useState(0);
         return React.createElement(AppShell,{activeView:view,onNavigate:setView,toolsOpen:tools,onOpenTools:()=>setTools(true),
           onImportRecipe:()=>setAction('import'),onAddYarn:()=>setAction('yarn'),onAddTool:()=>setAction('tool')},
           React.createElement('div',{className:'surface-view','data-view':view,'data-action':action,'data-uploads':uploads,'data-user':user?.username,style:{padding:view==='recipes'?0:'80px 20px'}},
+            primarySection(view)==='workshop'&&React.createElement(WorkshopNav,{view,onNavigate:setView}),
             view==='recipes'?React.createElement(Library,{onRecipeClick:()=>{},onUploadClick:()=>{setAction('recipe');setUploads(n=>n+1);}}):React.createElement('h1',null,view),
+            view==='calculators'&&React.createElement('button',{className:'surface-tools-open',onClick:()=>setTools(true)},'Open tools'),
             tools&&React.createElement('button',{className:'surface-tools-close',onClick:()=>setTools(false)},'Close tools')));
       }
       export default function App(){return React.createElement(AppProvider,null,React.createElement(Fixture));}
@@ -65,7 +69,7 @@ let browser;
       return { buttons, left: rect.left, right: rect.right, height: rect.height, contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
     });
     assert.equal(result.height, 64);
-    assert.equal(result.buttons.length, 6);
+    assert.equal(result.buttons.length, 4);
     assert(result.contrast >= 4.5, 'selected tab contrast ' + result.contrast);
     assert.equal(result.buttons.filter(button => button.active).length, 1);
     assert(result.buttons[selectedIndex].active);
@@ -83,7 +87,7 @@ let browser;
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('.surface-view[data-user="QA"]'), theme);
       for (const width of [320, 390, 768, 844]) {
         await page.setViewportSize({ width, height: width > 768 ? 430 : 844 });
-        for (const [index, view, selected] of [[0, 'home', 0], [1, 'projects', 1], [2, 'recipes', 2], [3, 'inventory', 4]]) {
+        for (const [index, view, selected] of [[0, 'home', 0], [1, 'projects', 1], [2, 'account', 2]]) {
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
@@ -96,13 +100,19 @@ let browser;
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [index, view] of [[0, 'community'], [1, 'shared'], [2, 'timeline'], [3, 'stats'], [4, 'help'], [5, 'settings']]) {
+  for (const [index, view] of [[0, 'stats'], [1, 'help'], [2, 'settings']]) {
     await main.last().click();
     await page.locator('.app-menu-item').nth(index).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
-    await verify(5);
+    await verify(view==='settings'?2:3);
   }
-  await main.nth(2).click();
+  await main.nth(1).click();
+  for(const route of ['recipes','inventory','calculators']){
+    await page.locator(`[data-workshop-section="${route}"]`).click();await page.locator(`.surface-view[data-view="${route}"]`).waitFor();await verify(1);
+  }
+  await page.locator('[data-workshop-section=recipes]').click();
+  await page.locator('[data-pattern-tab=community]').click();await page.locator('.surface-view[data-view=community]').waitFor();await verify(1);
+  await page.locator('[data-pattern-tab=mine]').click();
   const headerAdd=page.locator('.collection-toolbar-heading .collection-primary-action');
   await headerAdd.waitFor();
   assert(await headerAdd.evaluate(el=>el.getBoundingClientRect().width>=44 && el.getBoundingClientRect().height>=44));
@@ -127,15 +137,16 @@ let browser;
     await page.locator(`.surface-view[data-action="${action}"]`).waitFor();
     await page.locator('.add-menu').waitFor({ state: 'detached' });
   }
-  await nav.locator('.mobile-nav-main-split-btn--tools').click();
+  await page.locator('[data-workshop-section=calculators]').click();
+  await page.locator('.surface-tools-open').click();
   await nav.waitFor({ state: 'hidden' });   // kept, so that the keyboard can return to its button
   await page.locator('.surface-tools-close').click();
   await nav.waitFor();
   await nav.locator('.mobile-nav-collapse').click();
   await page.locator('.mobile-nav-peek').click();
-  await verify(2);
+  await verify(1);
   assert.deepEqual(errors, []);
-  console.log('PASS contextual Add recipe in header and compact search, six consistent navigation actions, six locales, light/dark themes, global Add menu, Tools and collapse');
+  console.log('PASS Home, Workshop and Account navigation, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await browser?.close(); server.kill();
 });

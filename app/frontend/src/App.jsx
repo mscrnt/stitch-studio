@@ -94,6 +94,7 @@ function AppInner() {
   const [importOpen, setImportOpen]           = useState(false);
   const [importCount, setImportCount]         = useState(0);
   const [settingsSection, setSettingsSection] = useState('appearance');
+  const [settingsRevision, setSettingsRevision] = useState(0);
   const [showSettings, setShowSettings]       = useState(false);
   const [showStats, setShowStats]             = useState(false);
   const [showHelp, setShowHelp]               = useState(false);
@@ -194,6 +195,7 @@ function AppInner() {
 
   const navigateApp = (view) => {
     if (view === 'settings' || view === 'account') {
+      setSettingsRevision(value=>value+1);
       setSettingsSection(view === 'account' ? 'account' : 'appearance');
       setShowSettings(true);
       setShowStats(false);
@@ -393,7 +395,7 @@ function AppInner() {
     <div className="app">
       <AppShell key={user.library} activeView="settings" {...shellProps}>
         {notices}
-        <SettingsPage initialSection={settingsSection} onBack={() => setShowSettings(false)} />
+        <SettingsPage initialSection={settingsSection} refreshKey={settingsRevision} onBack={() => setShowSettings(false)} />
       </AppShell>
       {globalToolsPanel}
       {dialogs}

@@ -470,8 +470,8 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={choose} />
         </details>}
       </section>
-      <div className="extract-downloads" hidden={!advanced}>{back}
-        <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>{t('nativeDownloadDraft')}</button>
+      <div className="extract-downloads">{back}
+        {advanced&&<button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>{t('nativeDownloadDraft')}</button>}
       </div>
       {advanced && decisions > 0 && (
         <section aria-labelledby="native-decisions">

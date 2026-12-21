@@ -99,7 +99,7 @@ function PolicyForm({value,onClose,onSaved}:{value:api.Policy;onClose:()=>void;o
   })()}><Field label={t('importAiLocalServers')} hint={t('importAiLocalServersHint')}><textarea name="origins" rows={5} value={text} maxLength={9000} onChange={e=>{setText(e.target.value);operation.current=newId();}}/></Field></FormDialog>;
 }
 
-export default function ImportAISettings({mode='personal',onServerSettings}:{mode?:'personal'|'server';onServerSettings?:()=>void}) {
+export default function ImportAISettings({mode='personal',onServerSettings,refreshKey=0}:{mode?:'personal'|'server';onServerSettings?:()=>void;refreshKey?:number}) {
   const {t,visit,language,branding}=useApp();const [data,setData]=useState<api.Settings|null>(null),[error,setError]=useState('');
   const [edit,setEdit]=useState<{scope:api.Connection['scope'];item?:api.Connection}|null>(null),[budget,setBudget]=useState(false),[policy,setPolicy]=useState(false),[removal,setRemoval]=useState<api.Connection|null>(null);
   const [busy,setBusy]=useState(false);const sequence=useRef(0);const removeOp=useRef(newId());
@@ -109,7 +109,12 @@ export default function ImportAISettings({mode='personal',onServerSettings}:{mod
   const load=useCallback(async()=>{const ticket=++sequence.current;try{const next=await api.read();if(isCurrent(visit)&&ticket===sequence.current){setData(next);setError('');}}
     catch(problem){if(isCurrent(visit)&&ticket===sequence.current)setError(errorText(t,problem));}},[visit,language]);
   useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);setPendingPersonal(null);},[visit]);
-  useEffect(()=>{void load();return()=>{sequence.current++;};},[load]);
+  useEffect(()=>{void load();return()=>{sequence.current++;};},[load,refreshKey]);
+  useEffect(()=>{
+    const visible=()=>{if(document.visibilityState==='visible')void load();};
+    window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
+    return()=>{window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
+  },[load]);
   const chooseDefault=async(target:string|null)=>{
     if(!data)return;const key=`${target}:${data.default.version}`;
     if(defaultOp.current.key!==key)defaultOp.current={key,operation:newId()};
