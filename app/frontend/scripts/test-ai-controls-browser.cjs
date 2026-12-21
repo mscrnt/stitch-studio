@@ -21,9 +21,11 @@ async function pattern(page,recipe){
   await page.reload();await page.locator('.viewer').waitFor();
 }
 async function askAi(page){
+  const review=box(page);
+  if(await review.locator('[data-guided-import]').count())await review.getByRole('button',{name:'Close',exact:true}).click();
   const help=page.locator('[data-import-help]');
   if(await help.count()&&await help.getAttribute('open')===null)await help.locator('summary').first().click();
-  await page.locator('[data-ai-assist]').click();
+  await page.locator('[data-ai-assist-more]').click();
 }
 async function options(form){
   const more=form.locator('[data-ai-more-options]');
@@ -86,6 +88,23 @@ async function earlier(browser){await step('previous image: private source, proj
   }
 });}
 async function before(browser){const page=await open(browser,ana),admin=await open(browser,owner);
+  // These retained scenarios exercise explicit reruns, now under More import tools.
+  // Default background assistance is covered separately by the execution scenarios.
+  await step('a member chooses automatic AI and OCR in My Account and the choice survives reload',async()=>{
+    await settings(page);const controls=page.locator('[data-import-preferences]');
+    assert.equal(await controls.locator('[data-auto-ai]').isChecked(),true);
+    await controls.locator('[data-auto-ai]').uncheck();
+    await poll(async()=>!(await state(page)).preferences.enabled);
+    await controls.locator('[data-auto-ocr]').uncheck();
+    await poll(async()=>!(await state(page)).preferences.ocr_enabled);
+    await page.reload();await settings(page);
+    assert.equal(await controls.locator('[data-auto-ai]').isChecked(),false);
+    assert.equal(await controls.locator('[data-auto-ocr]').isChecked(),false);
+    await controls.locator('[data-auto-ocr]').check();
+    await poll(async()=>(await state(page)).preferences.ocr_enabled);
+    const preferences=(await state(admin)).preferences;
+    await api(admin,'PUT','/api/import-ai/preferences',{...preferences,enabled:false});
+  });
   await step('the operator changes assistance and timezone in the app without a restart',async()=>{
     await admin.locator('.desktop-nav-item:has(svg.lucide-settings)').click();
     await admin.locator('[data-settings-section="server"]:visible').click();

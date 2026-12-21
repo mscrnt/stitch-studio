@@ -105,6 +105,7 @@ def _view(conn,row):
 
 
 def read(user:dict=Depends(get_current_user)):
+    from app.ai_import import preferences
     with database() as conn:
         admin=_admin(conn,user)
         own=conn.execute("SELECT * FROM ai_import_connections WHERE owner_id=? AND archived_at IS NULL ORDER BY created_at,id",(user['id'],)).fetchall()
@@ -117,7 +118,7 @@ def read(user:dict=Depends(get_current_user)):
         default=default_value(conn)
         if not admin and default['connection_id'] not in {item['id'] for item in offered}:
             default={'connection_id':None,'version':0}
-        return {'personal':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))],'server':offered,'default':default,
+        return {'personal':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))],'server':offered,'default':default,'preferences':preferences.read(conn,user['id']),
                 'limits':_limits(conn,user['id']),'local_policy':_policy(conn) if admin else {'origins':[],'version':0,'allow_personal':local_policy.personal_allowed(conn)},'can_manage_server':admin}
 
 
@@ -253,10 +254,11 @@ def policy(data:dict=Body(...),user:dict=Depends(get_current_user)):
 
 
 def export(user:dict=Depends(get_current_user)):
+    from app.ai_import import preferences
     with database() as conn:
         admin=_admin(conn,user)
         own=conn.execute('SELECT * FROM ai_import_connections WHERE owner_id=? AND archived_at IS NULL ORDER BY created_at,id',(user['id'],)).fetchall()
-        return JSONResponse({'schema':'stitch-ai-import-settings','version':1,'limits':_limits(conn,user['id']),
+        return JSONResponse({'schema':'stitch-ai-import-settings','version':1,'limits':_limits(conn,user['id']),'preferences':preferences.read(conn,user['id']),
                              'connections':[_view(conn,row) for row in own if admin or not local_policy.local(conn,json.loads(row['config_json']))]},headers={'Content-Disposition':'attachment; filename="import-ai-settings.json"','Cache-Control':'no-store'})
 
 

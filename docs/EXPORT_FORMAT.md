@@ -586,6 +586,10 @@ remains separate.
 
 ## Your product suggestions
 
+Catalog facts may include `image_url`, an approved product-photo address. It is
+separate from a member's private photo. When adding a yarn or lot, the server
+copies and redraws an available catalog photo into the member's own files.
+
 **Download my suggestions** under **My product suggestions** in the stash gives `product-suggestions.json`: everything you suggested for the
 shared product catalog, and nothing of the catalog itself or of anybody else. `schema` is `"stitch-studio-catalog-suggestions"` and `version` is `1`;
 the same rule about new fields applies.

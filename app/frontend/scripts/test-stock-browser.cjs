@@ -186,10 +186,27 @@ async function before(browser) {
   };
 
   await step('a new yarn label with skeins is counted once, also when the answer is lost', async () => {
-    await button(page, 'Add yarn/thread').click();
+    const barcode='012345678905';
+    const submitted=await api(page,'POST','/api/catalog/submissions',{op_id:'stock-catalog-photo',kind:'new',barcode,barcode_type:'upca',
+      fields:{kind:'yarn',name:'Catalog moss yarn',brand:'Invented mill',fibre:'wool',package_weight_g:'100',package_length_m:'200',image_url:'https://images.example.test/moss.png'},confirm:true});
+    const review=await api(page,'GET',`/api/admin/catalog/submissions/${submitted.submission.id}`);
+    await api(page,'POST',`/api/admin/catalog/submissions/${review.id}/decision`,{op_id:'stock-catalog-approve',version:review.version,round:review.round,expect_revision:0,action:'approve',feedback:''});
+    const csrf=decodeURIComponent((await page.context().cookies()).find(cookie=>cookie.name==='knitting_csrf').value);
+    const upload=await page.request.post(base+'/api/inventory/pictures',{headers:{'X-CSRF-Token':csrf},multipart:{file:{name:'invented.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAFklEQVR4nGNkaGhgIASYCKoYVTQAigDQGwEYPEgi1AAAAABJRU5ErkJggg==','base64')}}});
+    assert(upload.ok(),await upload.text());const photo=(await upload.json()).picture;
+    // Transport/content checks are backend scenarios. This checks private photo prefill in the actual menu flow.
+    await page.route('**/api/catalog/entries/*/picture',route=>route.fulfill({json:{picture:photo}}));
+    await page.locator('.desktop-add-btn').click();
+    await page.locator('.add-menu').getByRole('button',{name:/Add yarn\/thread/}).click();
     const form = page.locator('.yum-modal');
     await form.locator('.yum-field', { hasText: 'Yarn name' }).locator('input').fill('Moss Wool');
     await form.locator('input[type=number]').last().fill('3');
+    await form.locator('[data-lot-barcode] input').fill(barcode);
+    await form.locator('[data-lookup-barcode]').click();
+    await page.locator('[data-use-reference]').click();
+    await form.locator('.yum-image-preview').waitFor();
+    assert.equal(await form.locator('.yum-field',{hasText:'Yarn name'}).locator('input').inputValue(),'Moss Wool');
+    assert.equal(await form.locator('input[type=number]').last().inputValue(),'3');
     let lost = 0;
     await page.route('**/api/inventory', async route => {
       if (route.request().method() !== 'POST') { await route.continue(); return; }
@@ -205,6 +222,8 @@ async function before(browser) {
     const yarns = (await api(page, 'GET', '/api/yarns')).filter(yarn => yarn.name === 'Moss Wool');
     const lots = (await api(page, 'GET', '/api/inventory')).filter(lot => lot.name === 'Moss Wool');
     assert.deepEqual([lost, yarns.length, lots.map(lot => lot.on_hand)], [2, 1, ['3']]);
+    assert.equal(lots[0].barcode,barcode);assert.equal(lots[0].picture,photo);assert.equal(lots[0].brand,'Invented mill');
+    await page.unroute('**/api/catalog/entries/*/picture');
     ids.label = yarns[0].id;
     // The label is used by the stash, so it cannot be deleted, and the person is told why.
     await stash(page);

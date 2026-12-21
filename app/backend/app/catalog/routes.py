@@ -12,6 +12,7 @@ router.add_api_route("/api/catalog/submissions/{suggestion_id}", service.edit, m
 router.add_api_route("/api/catalog/submissions/{suggestion_id}", service.forget, methods=["DELETE"])
 router.add_api_route("/api/catalog/submissions/{suggestion_id}/withdraw", service.withdraw, methods=["POST"])
 router.add_api_route("/api/catalog/entries/{product_id}", service.entry_for_member, methods=["GET"])
+router.add_api_route("/api/catalog/entries/{product_id}/picture", service.product_picture, methods=["POST"])
 router.add_api_route("/api/admin/catalog/submissions", service.queue, methods=["GET"])
 router.add_api_route("/api/admin/catalog/submissions/{submission_id}", service.detail, methods=["GET"])
 router.add_api_route("/api/admin/catalog/submissions/{submission_id}/decision", service.decide, methods=["POST"])

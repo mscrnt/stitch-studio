@@ -23,7 +23,7 @@ export const productLine = (fields: Partial<Reference>, t: (key: string) => stri
  * nothing: each way to add stock, and suggesting a product for everyone, is a separate, confirmed step.
  */
 export default function FoundDialog({ barcode, onClose, onOpen, onAdd, onScanAgain }: {
-  barcode: Barcode; onClose: () => void; onOpen: (id: string) => void; onAdd: (like?: Lot, suggestion?: Reference) => void; onScanAgain: () => void;
+  barcode: Barcode; onClose: () => void; onOpen?: (id: string) => void; onAdd: (like?: Lot, suggestion?: Reference) => void; onScanAgain: () => void;
 }) {
   const { t, language } = useApp();
   const [found, setFound] = useState<Found | null>(null);
@@ -59,7 +59,7 @@ export default function FoundDialog({ barcode, onClose, onOpen, onAdd, onScanAga
                 <strong>{describe(lot, t)}</strong>
                 <span>{lot.archived_at ? t('stashState_archived') : `${t('stockAvailable')}: ${amount(lot.available, lot.unit, t, language)}`}{lot.location && ` · ${lot.location}`}</span>
                 <div className="lot-actions">
-                  <button type="button" className="project-button" onClick={() => onOpen(lot.id)}>{t('foundOpen')}</button>
+                  {onOpen&&<button type="button" className="project-button" onClick={() => onOpen(lot.id)}>{t('foundOpen')}</button>}
                   {!lot.archived_at && <button type="button" className="project-button" onClick={() => setBuying(lot)}><Plus size={16} /> {t('stockBought')}</button>}
                 </div>
               </div>
@@ -112,7 +112,7 @@ export default function FoundDialog({ barcode, onClose, onOpen, onAdd, onScanAga
           </section>
         )}
       </FormDialog>
-      {buying && <StockDialog lot={buying} kind="purchase" onClose={() => { setBuying(null); void load(); }} onSaved={lot => onOpen(lot.id)} />}
+      {buying && <StockDialog lot={buying} kind="purchase" onClose={() => { setBuying(null); void load(); }} onSaved={lot => {setBuying(null);if(onOpen)onOpen(lot.id);else void load();}} />}
       {suggesting && <SuggestDialog barcode={barcode} base={suggesting.editing?.kind === 'new' ? undefined : suggesting.base} editing={suggesting.editing}
         lot={lots?.[0]} onClose={() => setSuggesting(null)} onSent={() => { setSuggesting(null); setSent(true); void load(); }} />}
     </>

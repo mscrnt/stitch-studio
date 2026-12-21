@@ -87,6 +87,24 @@ class Conversion(Household):
         project = self.ok(self.ana.post('/api/projects', json={'creation_key': new_id(), 'recipe_id': ready_recipe, 'revision_id': approved['revision']['id']}))
         self.assertEqual(project['revision']['native']['sha256'], doc['document_sha256'])
 
+    def test_ocr_opt_out_keeps_image_originals_without_starting_a_reader(self):
+        from PIL import Image
+        preferences=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']
+        self.ok(self.ana.put('/api/import-ai/preferences',json={**preferences,'ocr_enabled':False}))
+        def restore():
+            current=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']
+            self.ok(self.ana.put('/api/import-ai/preferences',json={**preferences,'version':current['version']}))
+        self.addCleanup(restore)
+        image=io.BytesIO();Image.new('RGB',(12,12),'white').save(image,'PNG')
+        recipe=self.pattern(('scan.png',image.getvalue(),'image/png'),client=self.ana)
+        with mock.patch.object(service.readings,'prepare',side_effect=AssertionError('OCR was turned off')) as reader:
+            self.ok(self.ana.post(f'/api/recipes/{recipe}/native-import/start',json={'operation_id':new_id()}))
+            run=self.wait(recipe)
+            reader.assert_not_called()
+        self.assertEqual((run['state'],run['failure_code']),('needs_source','ocr_disabled'))
+        self.assertIsNone(run['extraction_id'])
+        self.assertEqual(self.ana.get(f'/api/recipes/{recipe}').status_code,200)
+
     def test_ambiguous_craft_needs_a_choice_and_replays_do_not_create_more_work(self):
         recipe = self.import_text('An invented pattern.\n\nUse the specified tools and work each instruction carefully.\n')
         run = self.wait(recipe)

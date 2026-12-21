@@ -4263,6 +4263,22 @@ const hu = {
     nativeGuidedPageHint: "Válaszd ki, hogyan tartozik ez az oldal a mintához. A képek megmaradnak az eredetiben.",
     nativeGuidedAiChoice: "Segítsen az MI a minta rendezésében? Küldés előtt látod a forrást és a szolgáltatót. A javaslatokat szerkesztheted.",
     nativeGuidedManual: "Magam szerkesztem",
+    barcodeLookUp: "Vonalkód keresése",
+    catalogImageUrl: "A termékfotó címe",
+    catalogImageUnavailable: "Ezt a képet nem sikerült letölteni. Hozzáadhatsz sajátot, vagy kép nélkül is mentheted a fonalat.",
+    importAutoTitle: "Új minta hozzáadásakor",
+    importAutoAi: "MI-segítség az importok rendezéséhez",
+    importAutoHint: "Az új importok a választott kapcsolattal szerkeszthető lépéseket javasolnak. Használat előtt összehasonlíthatod őket az eredetivel. A költési korlátok továbbra is érvényesek.",
+    importAutoConnection: "Kapcsolat az új importokhoz",
+    importAutoDefault: "A műhely alapértelmezettje, ennek hiányában a sajátom",
+    importAutoOcr: "Szükség esetén szkennelt oldalak szövegének olvasása (OCR)",
+    importAutoOcrHint: "Az OCR ezen a szerveren fut, ha van telepített, támogatott szövegfelismerő. Az eredeti a mintával marad.",
+    importAutoWorking: "A minta rendezése MI-vel…",
+    importAutoWorkingHint: "Javaslatokat állítunk össze a vázlathoz. Bármikor folytathatod kézzel.",
+    importAutoManual: "Folytatás MI nélkül",
+    importAutoFailed: "Az MI-segítség most nem ért a végére. A vázlat és az eredeti készen áll a szerkesztésre.",
+    importAdvancedTools: "További importeszközök",
+    importAdvancedHint: "Próbálj új MI-kört, vagy olvasd be újra a szkennelt oldalakat. Az eszközök az eredetit használják.",
 };
 
 export default hu;

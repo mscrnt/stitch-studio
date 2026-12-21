@@ -2,6 +2,8 @@
 Invented products, barcodes and accounts only."""
 import json
 import sqlite3
+import io
+from unittest import mock
 import unittest
 from contextlib import closing
 
@@ -85,6 +87,31 @@ class Catalog(Household):
             "op_id": op or new_id(), "preview_sha256": seen["preview_sha256"], "skip_problem_rows": skip, "replace": list(replace)})
 
     # ── who may do what ──
+    def test_catalog_photo_is_copied_privately_only_from_the_current_approved_product(self):
+        from PIL import Image
+        from app.core import outbound
+        from app.inventory import products
+        number=fresh();url='https://images.example.test/yarn.png'
+        made=self.ok(self.suggest(number,facts(image_url=url)))['submission']
+        approved=self.ok(self.decide(made))
+        reference=self.find(number)['references'][0]
+        self.assertEqual(reference['image_url'],url)
+        endpoint=f"/api/catalog/entries/{reference['entry_id']}/picture"
+        picture=io.BytesIO();Image.new('RGB',(12,12),'teal').save(picture,format='PNG')
+        with mock.patch.object(products,'fetch',return_value=outbound.Answer(url,200,'image/png',body=picture.getvalue())) as fetch:
+            self.refused(self.ana.post(endpoint,json={'revision':2}),409,'catalog_changed');fetch.assert_not_called()
+            photo=self.ok(self.ana.post(endpoint,json={'revision':reference['revision']}))['picture']
+            self.assertTrue(photo.endswith('.jpg'))
+            self.assertEqual(fetch.call_args.args[0],url)
+        lot=self.lot(picture=photo,barcode=number)
+        self.assertEqual(lot['picture'],photo)
+        self.assertEqual(self.ben.get('/api/inventory/pictures/'+photo).status_code,404)
+        with mock.patch.object(products,'fetch',side_effect=outbound.OutboundError('unavailable','fixture')):
+            self.refused(self.ana.post(endpoint,json={'revision':reference['revision']}),422,'picture_unavailable')
+        self.assertEqual(self.ok(self.ana.get('/api/inventory/'+lot['id']))['picture'],photo)
+        invalid=self.suggest(fresh(),facts(image_url='file:///tmp/private.png'))
+        self.assertEqual(invalid.status_code,400)
+
     def test_guests_get_nothing_and_members_are_not_reviewers(self):
         from fastapi.testclient import TestClient
         from app.main import app

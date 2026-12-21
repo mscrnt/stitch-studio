@@ -4252,6 +4252,22 @@ const no = {
     nativeGuidedPageHint: "Velg hvordan siden hører til oppskriften. Bildene beholdes i originalen.",
     nativeGuidedAiChoice: "Vil du ha KI-hjelp til å ordne oppskriften? Du ser kilde og leverandør før noe sendes. Forslagene kan redigeres.",
     nativeGuidedManual: "Rediger selv",
+    barcodeLookUp: "Søk etter strekkode",
+    catalogImageUrl: "Adresse til produktbildet",
+    catalogImageUnavailable: "Vi fikk ikke hentet bildet. Du kan legge til ditt eget eller lagre garnet uten bilde.",
+    importAutoTitle: "Når du legger til en oppskrift",
+    importAutoAi: "Hjelp meg å ordne importer med KI",
+    importAutoHint: "Nye importer bruker forbindelsen du har valgt for å foreslå trinn du kan redigere. Du kan sammenligne med originalen før du bruker oppskriften. Forbruksgrensene dine gjelder fortsatt.",
+    importAutoConnection: "Forbindelse for nye importer",
+    importAutoDefault: "Bruk studioets standard, ellers min forbindelse",
+    importAutoOcr: "Les tekst fra skannede sider ved behov (OCR)",
+    importAutoOcrHint: "OCR kjører på denne serveren når en støttet tekstleser er installert. Originalen blir med oppskriften.",
+    importAutoWorking: "Ordner oppskriften din med KI…",
+    importAutoWorkingHint: "Vi setter sammen forslag til utkastet. Du kan fortsette på egen hånd når du vil.",
+    importAutoManual: "Fortsett uten KI",
+    importAutoFailed: "KI-hjelpen ble ikke ferdig denne gangen. Utkastet og originalen er klare til å redigeres.",
+    importAdvancedTools: "Flere importverktøy",
+    importAdvancedHint: "Prøv en ny KI-runde eller les skannede sider på nytt. Verktøyene bruker originalen din.",
 };
 
 export default no;

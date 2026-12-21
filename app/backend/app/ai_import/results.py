@@ -115,7 +115,7 @@ def apply(attempt_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)
     pending={};pending_work={};work_choices=[]
     for unit_target in chosen:
         item=found[unit_target];source=units[unit_target];ident='ai-'+ledger.digest([attempt_id,unit_target])[:40]
-        note=(('Source legend reading chosen. ' if item.get('origin')=='source_legend' else 'AI suggestion accepted. ')
+        note=(('Source legend reading chosen. ' if item.get('origin')=='source_legend' else 'AI suggestion added to draft. ')
               +('Uncertainty: '+item['uncertainty']+'. ' if item['uncertainty'] else '')+item['explanation'])[:500]
         if item['action']=='keep':continue
         if item['action'] in ('keep_work','keep_reference','keep_heading'):

@@ -10,14 +10,13 @@ import NewProjectDialog from '../projects/NewProjectDialog.tsx';
 import { fill } from '../projects/text.ts';
 import { DraftReview } from './NativeDraftDialog.tsx';
 import { loadDraft, type Approved, type Craft, type Terms } from './native.ts';
-import { chooseConversion, finishConversion, getConversion, startConversion, stopConversion, type Conversion } from './conversion.ts';
+import { chooseConversion, finishConversion, getConversion, startConversion, stopConversion, stopImportHelp, type Conversion } from './conversion.ts';
 import ChartView from './ChartView.tsx';
 import { acceptsConversion } from './conversionState.ts';
 import ConsentDialog from '../ai-import/ConsentDialog.tsx';
 import SuggestionDialog from '../ai-import/SuggestionDialog.tsx';
 import {receiptKey,storedReceipt,rememberReceipt} from '../ai-import/receipt.ts';
 import ExtractionDialog from './ExtractionDialog.tsx';
-import {read as readConnections} from '../ai-import/api.ts';
 
 export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
   recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
@@ -27,7 +26,6 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const [run, setRun] = useState(initial);
   const [reviewing, setReviewing] = useState(false);
   const [assisting,setAssisting]=useState(false);
-  const [aiReady,setAiReady]=useState(false);
   const [ocrHelp,setOcrHelp]=useState(false),[showSuggestions,setShowSuggestions]=useState(false);
   const [nextPart,setNextPart]=useState(1),[aiDraft,setAiDraft]=useState<string|null>(null);
   const helpKey=receiptKey(visit,recipe.id,run.extraction_id);
@@ -39,13 +37,6 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const [terms, setTerms] = useState<Terms>('unknown');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [pendingRevision, setPendingRevision] = useState<string | null>(null);
-  useEffect(()=>{
-    let alive=true;setAiReady(false);
-    if(branding.features?.ai)void readConnections().then(settings=>{
-      if(alive&&isCurrent(visit))setAiReady([...settings.personal,...settings.server].some(connection=>!connection.needs));
-    },()=>{});
-    return()=>{alive=false;};
-  },[branding.features?.ai,visit]);
   const operations = useRef(new Map<string,string>());
   const operation = (key:string) => operations.current.get(key) ?? operations.current.set(key,newId()).get(key)!;
   const current = useRef(true);
@@ -90,9 +81,16 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
     } catch { if (current.current && isCurrent(visit)) setError(t('nativeImportFailed')); }
   };
   const working = ['queued','extracting','reading'].includes(run.state);
+  const autoHelp=run.assistance&&['waiting','preparing','sending'].includes(run.assistance.state);
+  const opened=useRef(new Set<string>());
+  useEffect(()=>{
+    if(run.state==='review'&&run.draft_id&&!opened.current.has(run.id)){
+      opened.current.add(run.id);void review();
+    }
+  },[run.id,run.state,run.draft_id]);
   const help=<>
     {!working&&<details className="iw-details" data-import-help>
-      <summary>{t('importHelpTitle')}</summary><p className="project-hint">{t('importHelpHint')}</p>
+      <summary>{t('importAdvancedTools')}</summary><p className="project-hint">{t('importAdvancedHint')}</p>
       {branding.features?.ai&&run.extraction_id&&<>
         {attempt&&<button type="button" className="project-button" data-ai-resume onClick={()=>setShowSuggestions(true)}>{t('importAiResume')}</button>}
         <button type="button" className="project-button" data-ai-assist-more onClick={()=>{setNextPart(1);setAiDraft(run.draft_id);setAssisting(true);}}>{t('importAiStartHelp')}</button>
@@ -116,10 +114,13 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
 
   return <section className="native-reader" data-native-import={run.state}>
     <h2>{t('nativeImportTitle')}</h2>
-    <p role="status">{t(working ? 'nativeImportReading' : run.state === 'review' ? 'nativeImportReady'
+    <p role="status">{t(working ? autoHelp&&run.state==='reading'?'importAutoWorking':'nativeImportReading' : run.state === 'review' ? 'nativeImportReady'
       : run.state === 'choices' ? 'nativeImportChoose' : run.state === 'needs_source'
         ? run.failure_code === 'needs_ocr' ? 'nativeImportNeedsOcr' : 'nativeImportNeedsSource' : 'nativeImportStopped')}</p>
     <p className="project-hint">{t('nativeImportHow')}</p>
+    {working&&autoHelp&&<div data-import-auto-help><p className="project-hint">{t('importAutoWorkingHint')}</p>
+      <button type="button" className="project-button" disabled={busy} data-import-manual onClick={()=>void act(()=>stopImportHelp(recipe.id,run))}>{t('importAutoManual')}</button></div>}
+    {run.assistance?.state==='failed'&&<p className="project-note" data-import-ai-unavailable>{t('importAutoFailed')}</p>}
     {run.state === 'choices' && <fieldset className="shared-choices"><legend>{t('nativeImportCraft')}</legend>
       {(['knitting','crochet'] as const).map(value => <label key={value} className="project-check"><input type="radio" name="import-craft" checked={craft===value} onChange={() => setCraft(value)} />{t(`nativeCraft_${value}`)}</label>)}
       <label className="project-field"><span>{t('nativeImportTerms')}</span><select value={terms} onChange={event=>setTerms(event.target.value as Terms)}>
@@ -129,8 +130,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
       <button type="button" className="project-button" disabled={busy || !craft} onClick={()=>{ if(craft)void act(()=>chooseConversion(recipe.id,operation(`choose:${run.id}:${run.version}:${craft}:${terms}`),run,{craft,terminology:terms,language:'en'})); }}>{t('nativeImportContinue')}</button>
     </fieldset>}
     {run.state === 'review' && <div data-import-start-choices>
-      {aiReady&&<><p>{t('nativeGuidedAiChoice')}</p><button type="button" className="project-button project-button--main" disabled={busy} data-ai-assist onClick={()=>{setNextPart(1);setAiDraft(run.draft_id);setAssisting(true);}}>{t('importAiStartHelp')}</button></>}
-      <button type="button" className="project-button" disabled={busy} data-review-import onClick={()=>void review()}>{t(aiReady?'nativeGuidedManual':'nativeImportReview')}</button>
+      <button type="button" className="project-button" disabled={busy} data-review-import onClick={()=>void review()}>{t('nativeImportReview')}</button>
     </div>}
     {help}
     {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}

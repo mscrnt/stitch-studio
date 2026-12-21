@@ -20,6 +20,8 @@ def after():
 
 def interrupt(conn):
     if ready(conn):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_import_assistance'").fetchone():
+            conn.execute("UPDATE native_import_assistance SET state='cancelled',updated_at=? WHERE state IN ('waiting','preparing','sending')",(stamp(),))
         conn.execute("UPDATE native_import_runs SET state='interrupted',failure_code='interrupted',finished_at=?,updated_at=?,expires_at=?,version=version+1 "
                      "WHERE state IN ('queued','extracting','reading')", (stamp(), stamp(), after()))
 

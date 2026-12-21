@@ -84,6 +84,13 @@
 .page-link .project-button, .stash-scan .project-icon-button { margin-top: 31px; }
 .stash-scan { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
 .stash-scan .project-icon-button { border-color: var(--border); }
+.stash-scan[data-lot-barcode] { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 8px; margin: 16px 0; }
+.stash-scan[data-lot-barcode] .project-button { min-height: 44px; margin-bottom: 2px; }
+.stash-scan[data-lot-barcode] .project-field { min-width: 0; }
+@media(max-width:600px) {
+  .stash-scan[data-lot-barcode] { grid-template-columns: 1fr 1fr; }
+  .stash-scan[data-lot-barcode] > :first-child { grid-column: 1 / -1; }
+}
 .lot-photo { display: flex; align-items: center; gap: 14px; }
 .lot-photo > div { display: grid; gap: 6px; min-width: 0; }
 .lot-photo img { width: 96px; height: 96px; border-radius: var(--radius-sm); object-fit: cover; }

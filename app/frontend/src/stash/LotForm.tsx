@@ -1,5 +1,5 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
-import { ImagePlus, ScanBarcode, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { ImagePlus, Trash2 } from 'lucide-react';
 import { useDirty } from '../components/dialog.tsx';
 import { useApp } from '../projects/app.ts';
 import { ApiError } from '../projects/api.ts';
@@ -9,9 +9,9 @@ import {
   CURRENCIES, createLot, explain, pictureUrl, sendPicture, updateLot, useSaving, type Choice, type Lot, type LotType, type Page, type Unit,
 } from './api.ts';
 import { TYPE_NAMES, readings, type Barcode, type BarcodeType } from './barcode.ts';
-import type { Reference } from './catalog.ts';
+import { catalogPicture, type Reference } from './catalog.ts';
 import PageImport from './PageImport.tsx';
-import ScanDialog from './ScanDialog.tsx';
+import BarcodeLookup from './BarcodeLookup.tsx';
 import { AmountInput, CATEGORIES, Field, FormDialog, PHOTO_TYPES, UnitSelect, isAmount, plain } from './parts.tsx';
 
 interface Label { id: string; name: string; colours: { id: string; name: string }[] }
@@ -51,10 +51,35 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
   const [picture, setPicture] = useState(lot?.picture ?? '');
   const [pagePicture, setPagePicture] = useState('');
   const [pictureNote, setPictureNote] = useState('');
-  const [scanning, setScanning] = useState(false);
+  const [readingPhoto,setReadingPhoto]=useState(false);
+  const photoTurn=useRef(0),alive=useRef(true);
+  const touched=useRef(new Set<string>());
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;photoTurn.current++;};},[]);
+  const loadCatalogPhoto=(reference:Reference)=>{
+    if(!reference.image_url||lot)return;
+    const ticket=++photoTurn.current;setReadingPhoto(true);setPictureNote(t('loading'));
+    void catalogPicture(reference).then(answer=>{
+      if(alive.current&&ticket===photoTurn.current){setPicture(now=>now||answer.picture);setPictureNote(t('catalogSuggested'));}
+    },()=>{if(alive.current&&ticket===photoTurn.current)setPictureNote(t('catalogImageUnavailable'));})
+      .finally(()=>{if(alive.current&&ticket===photoTurn.current)setReadingPhoto(false);});
+  };
+  useEffect(()=>{if(suggestion)loadCatalogPhoto(suggestion);},[suggestion?.entry_id,suggestion?.revision]);
+  const applyBarcode=(like?:Lot,reference?:Reference)=>{
+    const source:Record<string,unknown>=reference?.lot??{...like};
+    setForm(current=>{
+      const filled=SHARED.filter(key=>!current.values[key]&&!touched.current.has(key)&&source[key]);
+      return {values:{...current.values,...Object.fromEntries(filled.map(key=>[key,String(source[key])]))},taken:[...new Set([...current.taken,...(reference?filled:[])])]};
+    });
+    if(!lot&&typeof source.type==='string'&&['yarn','tool','supply'].includes(source.type)&&source.type!==type){setType(source.type as LotType);setUnit(source.type==='yarn'?'skein':'each');}
+    if(reference)setOrigin('catalog');
+    if(like?.picture)setPicture(now=>now||like.picture);
+    if(reference)loadCatalogPhoto(reference);
+  };
   const [labels, setLabels] = useState<Label[]>([]);
-  const write = (changes: Record<string, string>) => setForm(current => ({
-    values: { ...current.values, ...changes }, taken: current.taken.filter(key => !(key in changes)) }));
+  const write = (changes: Record<string, string>) => {
+    Object.keys(changes).forEach(key=>touched.current.add(key));
+    setForm(current => ({values: { ...current.values, ...changes }, taken: current.taken.filter(key => !(key in changes)) }));
+  };
   const set = (key: string) => (value: string) => write({ [key]: value });
 
   useEffect(() => {
@@ -92,8 +117,9 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    const ticket=++photoTurn.current;setReadingPhoto(false);
     setPictureNote(t('loading'));
-    sendPicture(file).then(answer => { setPicture(answer.picture); setPictureNote(''); }, reason => setPictureNote(explain(reason, t, 'pageNoAnswer')));
+    sendPicture(file).then(answer => { if(alive.current&&ticket===photoTurn.current){setPicture(answer.picture);setPictureNote('');} }, reason => {if(alive.current&&ticket===photoTurn.current)setPictureNote(explain(reason, t, 'pageNoAnswer'));});
   };
   /** Says that a value is only suggested, or what the page says instead. */
   const hint = (key: string) => {
@@ -137,7 +163,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
 
   return (
     <FormDialog title={t(lot ? 'stashEdit' : 'stashAdd')} action={t('save')} t={t} busy={busy} unsure={unsure} dirty={dirty} error={error} wide
-      disabled={!values.name!.trim() || Boolean(wrong)} onSubmit={() => void submit()} onClose={onClose}>
+      disabled={!values.name!.trim() || Boolean(wrong) || readingPhoto} onSubmit={() => void submit()} onClose={onClose}>
       {!lot && (
         <div className="projects-filter stash-types" role="group" aria-label={t('stashType')}>
           {(['yarn', 'tool', 'supply'] as const).map(item => (
@@ -145,9 +171,10 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
           ))}
         </div>
       )}
+      <BarcodeLookup value={values.barcode!} type={values.barcode_type} onChange={(barcode,barcode_type)=>write({barcode,barcode_type})} onAdd={applyBarcode} onOpen={onOpen}/>
       <div className="stash-form">
         <PageImport url={link} page={page} choice={choice} onUrl={url => { setLink(url); setPage(null); setChoice(null); }} onPage={pageRead}
-          onChoice={next => choose(next, page!)} onPicture={name => { setPagePicture(name); setPicture(current => current || name); }}
+          onChoice={next => choose(next, page!)} onPicture={name => {photoTurn.current++;setReadingPhoto(false);setPictureNote('');setPagePicture(name);setPicture(current=>current||name);}}
           onName={set('name')} onOpen={onOpen} />
         {type === 'yarn' && labels.length > 0 && (
           <Field label={t('stashLabel')} hint={t('stashLabelHint')}>
@@ -214,11 +241,6 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
           </span>
         </Field>
         {text('location', 'stashLocation')}
-        <div className="stash-scan">
-          {text('barcode', 'stashBarcode', {
-            onChange: (event: ChangeEvent<HTMLInputElement>) => write({ barcode: event.target.value, barcode_type: '' }) })}
-          <button type="button" className="project-icon-button" aria-label={t('scanTitle')} onClick={() => setScanning(true)}><ScanBarcode size={22} /></button>
-        </div>
         {text('purchase_date', 'purchaseDate', { type: 'date' })}
         <div className="stash-wide lot-photo">
           {picture && <img src={pictureUrl(picture)} alt={t('stashPicture')} />}
@@ -227,7 +249,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
             {(pictureNote || (picture && picture === pagePicture)) && <small role="status">{pictureNote || t('pageSuggested')}</small>}
             <div className="lot-actions">
               <label className="project-button scan-file"><ImagePlus size={16} /> {t('stashPhoto')}<input type="file" accept={PHOTO_TYPES} onChange={addPhoto} /></label>
-              {picture && <button type="button" className="project-button" onClick={() => setPicture('')}><Trash2 size={16} /> {t('stashPhotoRemove')}</button>}
+              {picture && <button type="button" className="project-button" onClick={() => {photoTurn.current++;setReadingPhoto(false);setPictureNote('');setPicture('');}}><Trash2 size={16} /> {t('stashPhotoRemove')}</button>}
             </div>
           </div>
         </div>
@@ -236,10 +258,6 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
         </div>
       </div>
       <p className="project-hint">{t('stashUnknownHint')}</p>
-      {scanning && <ScanDialog onClose={() => setScanning(false)} onFound={found => {
-        setScanning(false);
-        write({ barcode: found.digits, barcode_type: found.type });
-      }} />}
     </FormDialog>
   );
 }

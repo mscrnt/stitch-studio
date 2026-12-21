@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from fastapi import Body, Depends, HTTPException
 
 from app.auth.service import get_current_user
+from app.ai_import import automatic
 from app.conversion import stored
 from app.core import visibility
 from app.core.database import database
@@ -64,7 +65,8 @@ def described(row):
 def one(recipe_id: str, current_user: dict = Depends(get_current_user)):
     with database() as conn:
         _owned(conn, current_user, recipe_id)
-        return {'run': described(stored.latest(conn, recipe_id, current_user['id']))}
+        row=stored.latest(conn, recipe_id, current_user['id'])
+        return {'run': {**described(row), 'assistance':automatic.describe(conn,row['id'])} if row else None}
 
 
 def enqueue(conn, user, recipe_id, revision_id, chosen=None):
@@ -91,6 +93,7 @@ def enqueue(conn, user, recipe_id, revision_id, chosen=None):
     conn.execute('INSERT INTO native_import_runs (id,owner_id,recipe_id,revision_id,asset_id,state,settings_json,failure_code,created_at,updated_at,expires_at) '
                  'VALUES (?,?,?,?,?,?,?,?,?,?,?)', (run_id, user['id'], recipe_id, revision_id, asset['id'] if asset else None, state,
                  json.dumps(settings(chosen), sort_keys=True), reason, stamp, stamp, None if state == 'queued' else stored.after()))
+    automatic.enrol(conn,run_id,user)
     return conn.execute('SELECT * FROM native_import_runs WHERE id=?', (run_id,)).fetchone()
 
 
@@ -159,17 +162,28 @@ def cancel(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(
     _fields(data, {'operation_id', 'run'})
     operation = _identifier(data.get('operation_id'), 'operation_id')
     asked = _digest([recipe_id, data.get('run')])
-    with database(write=True) as conn:
+    with revisions.SOURCE_LOCK, database(write=True) as conn:
         _owned(conn, current_user, recipe_id)
         if prior := _request(conn, current_user, recipe_id, operation, 'cancel', asked):
             return {'run': described(prior)}
         row = _row(conn, current_user, recipe_id, data.get('run'))
         if row['state'] != 'approved':
             _update(conn, row['id'], state='cancelled', finished_at=stored.stamp(), expires_at=stored.after())
+        automatic.cancel(conn,row['id'],current_user)
         _remember(conn, current_user, operation, 'cancel', asked, row['id'])
         answer = described(conn.execute('SELECT * FROM native_import_runs WHERE id=?', (row['id'],)).fetchone())
     _stop_jobs(row, current_user)
     return {'run': answer}
+
+
+def cancel_assistance(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    """Continue with the editable draft; cancelling help never discards the original import."""
+    _fields(data,{'run'})
+    with revisions.SOURCE_LOCK, database(write=True) as conn:
+        row=_row(conn,current_user,recipe_id,data.get('run'))
+        automatic.cancel(conn,row['id'],current_user)
+    wake()
+    return one(recipe_id,current_user)
 
 
 def finish(recipe_id: str, data: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -210,6 +224,8 @@ def _update(conn, run_id, **fields):
 
 
 def _stop_jobs(row, user):
+    with revisions.SOURCE_LOCK, database(write=True) as conn:
+        automatic.cancel(conn,row['id'],user)
     for key, worker in (('extraction_id', extraction), ('draft_id', native)):
         if not row[key]:
             continue
@@ -259,11 +275,22 @@ def step(run_id):
     if row is None:
         return
     if row['started_at'] and (datetime.now(timezone.utc) - datetime.fromisoformat(row['started_at'])).total_seconds() > 600:
+        if row['state']=='reading' and row['draft_id'] and native.one(row['draft_id'],user)['status']=='open':
+            with revisions.SOURCE_LOCK, database(write=True) as conn:
+                automatic.cancel(conn,run_id,user)
+            _land(run_id,user,state='review',failure_code=None,finished_at=stored.stamp(),expires_at=stored.after())
+            return
         _land(run_id, user, state='failed', failure_code='conversion_timeout', finished_at=stored.stamp(), expires_at=stored.after())
         _stop_jobs(row, user)
         return
     if row['state'] == 'queued':
+        with database() as conn:
+            assist=conn.execute('SELECT ocr_enabled FROM native_import_assistance WHERE run_id=?',(run_id,)).fetchone() if automatic.ready(conn) else None
+        ocr_enabled=assist is None or bool(assist[0])
         if row['asset_id'] is None:
+            if not ocr_enabled:
+                _land(run_id,user,state='needs_source',failure_code='ocr_disabled',finished_at=stored.stamp(),expires_at=stored.after())
+                return
             def stopped():
                 with database() as conn:
                     return conn.execute("SELECT 1 FROM native_import_runs WHERE id=? AND state='queued'", (run_id,)).fetchone() is None
@@ -272,7 +299,7 @@ def step(run_id):
         made = extraction.create(row['recipe_id'], {'operation_id': str(uuid.uuid5(uuid.UUID(run_id), 'extract')),
                                   'revision_id': row['revision_id'], 'asset_id': row['asset_id'],
                                   'profile': ocr_models.profile(json.loads(row['settings_json'])['language'])
-                                  if row['media_type'] == 'application/pdf' and json.loads(row['settings_json'])['language'] in ocr_models.PACKS
+                                  if ocr_enabled and row['media_type'] == 'application/pdf' and json.loads(row['settings_json'])['language'] in ocr_models.PACKS
                                   else manifest.CURRENT_LAYOUT_PROFILE}, user)
         if not _land(run_id, user, extraction_id=made['id'], state='extracting', started_at=stored.stamp()):
             _stop_jobs({**row, 'extraction_id': made['id']}, user)
@@ -301,6 +328,8 @@ def step(run_id):
         found = native.one(row['draft_id'], user)
         if found['status'] in ('queued', 'running'):
             return
+        if found['status']=='open' and automatic.advance(row,user):
+            return
         _land(run_id, user, state='review' if found['status'] in ('open', 'approved') else 'failed',
               failure_code=found['failure_code'], finished_at=stored.stamp(), expires_at=stored.after())
 
@@ -315,23 +344,27 @@ def _loop():
             if not stored.ready(conn):
                 continue
             stored.expire(conn)
-            row = conn.execute(f'SELECT id FROM native_import_runs WHERE state IN {_WORK} ORDER BY created_at,id LIMIT 1').fetchone()
-        if row is None:
-            continue
-        try:
-            step(row['id'])
-        except Exception as exc:
-            detail = exc.detail if isinstance(exc, HTTPException) else {}
-            code = detail.get('code', 'conversion_failed') if isinstance(detail, dict) else 'conversion_failed'
-            code = code if isinstance(code, str) and re.fullmatch('[a-z_]{1,64}', code) else 'conversion_failed'
-            with database(write=True) as conn:
-                current = conn.execute(f'SELECT * FROM native_import_runs WHERE id=? AND state IN {_WORK}', (row['id'],)).fetchone()
-                if current:
-                    if isinstance(exc, HTTPException) and exc.status_code == 429 and current['attempts'] < 3:
-                        _update(conn, row['id'], attempts=current['attempts']+1)
-                    else:
-                        _update(conn, row['id'], state='failed', failure_code=code, finished_at=stored.stamp(), expires_at=stored.after())
-            _log.info('native import %s stopped (%s)', row['id'], code)
+            rows = conn.execute(f'SELECT id FROM native_import_runs WHERE state IN {_WORK} ORDER BY created_at,id LIMIT 16').fetchall()
+        for row in rows:
+            _advance_safely(row['id'])
+
+
+def _advance_safely(run_id):
+    try:
+        step(run_id)
+    except Exception as exc:
+        detail = exc.detail if isinstance(exc, HTTPException) else {}
+        code = detail.get('code', 'conversion_failed') if isinstance(detail, dict) else 'conversion_failed'
+        code = code if isinstance(code, str) and re.fullmatch('[a-z_]{1,64}', code) else 'conversion_failed'
+        with database(write=True) as conn:
+            current = conn.execute(f'SELECT * FROM native_import_runs WHERE id=? AND state IN {_WORK}', (run_id,)).fetchone()
+            if current:
+                if isinstance(exc, HTTPException) and exc.status_code == 429 and current['attempts'] < 3:
+                    _update(conn, run_id, attempts=current['attempts']+1)
+                else:
+                    _update(conn, run_id, state='failed', failure_code=code, finished_at=stored.stamp(), expires_at=stored.after())
+                    automatic.cancel(conn,run_id,{'id':current['owner_id']})
+        _log.info('native import %s stopped (%s)', run_id, code)
 
 
 def wake():

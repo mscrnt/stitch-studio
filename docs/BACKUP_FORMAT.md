@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 33 adds personal import-assistance choices and a sidecar for
+new imports using background AI help. Earlier imports remain unchanged. Backup
+and restore interrupt queued help and never restart provider requests. Connection
+keys and request content follow the existing exclusion rules. Personal opt-out
+choices and completed draft suggestions are retained.
+
 Schema version 32 adds each person's chosen start page to `user_preferences`.
 Existing accounts keep the previous resume behavior. The choice travels with
 managed backups and restores; it grants no access to hidden or unavailable data.

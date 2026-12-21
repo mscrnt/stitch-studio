@@ -30,9 +30,10 @@ def expire():
 
 
 def _kept(conn,user,consent_id):
+    from app.ai_import import automatic
     access.member_now(conn,user)
     row=conn.execute('SELECT * FROM ai_import_consents WHERE id=? AND owner_id=? AND expires_at>?',(consent_id,user['id'],ledger.stamp())).fetchone()
-    if row is None:
+    if row is None or not automatic.allowed(conn,consent_id):
         fail(404,'ai_consent_gone','Please review a fresh request before continuing')
     visibility.require_confirmed(conn,[row['recipe_id']],user)
     source=extraction._job(conn,user,row['extraction_id'])

@@ -50,10 +50,12 @@ test('differences name exactly the facts that changed', () => {
 
 test('CSV suggestions use known aliases and template units without guessing an ambiguous size or weight',()=>{
   assert.deepEqual(catalogColumnSetup(['barcode','brand','title','color','size','weight','mpn','image_url','more_images']),
-    {mapping:{barcode:0,brand:1,name:2,colour:3,product_code:6},units:{}});
+    {mapping:{barcode:0,brand:1,name:2,colour:3,product_code:6,image_url:7},units:{}});
   const csv=catalogCsvTemplate();assert(csv.startsWith('\uFEFF'));assert(csv.includes('012345678905'));
   const [header,row]=csv.replace(/^\uFEFF/,'').trimEnd().split('\r\n').map(line=>line.split(','));
   const setup=catalogColumnSetup(header);assert.equal(row[setup.mapping.barcode],'012345678905');
   assert.equal(row[setup.mapping.kind],'yarn');assert.equal(setup.units.package_weight_g,'g');assert.equal(setup.units.package_length_m,'m');
+  assert.equal(row[setup.mapping.image_url],'');
+  assert.deepEqual(catalogColumnSetup(['barcode','main_image']).mapping,{barcode:0,image_url:1});
   assert.deepEqual(catalogColumnSetup(['title','name']).mapping,{name:1},'an exact column takes priority over an alias');
 });

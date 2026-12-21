@@ -4218,6 +4218,22 @@ const es = {
     nativeGuidedPageHint: "Elige cómo incluir esta página. Las imágenes siguen en el original.",
     nativeGuidedAiChoice: "¿Quieres que la IA te ayude a organizar el patrón? Verás la fuente y el proveedor antes de enviar nada. Podrás editar las sugerencias.",
     nativeGuidedManual: "Editar por mi cuenta",
+    barcodeLookUp: "Buscar código",
+    catalogImageUrl: "Dirección de la foto del producto",
+    catalogImageUnavailable: "No pudimos obtener esta foto. Puedes añadir la tuya o guardar el hilo sin ella.",
+    importAutoTitle: "Al añadir un patrón",
+    importAutoAi: "Organizar mis importaciones con IA",
+    importAutoHint: "Las nuevas importaciones usan tu conexión elegida para sugerir pasos editables. Puedes compararlos con el original antes de usar el patrón. Se siguen aplicando tus límites de gasto.",
+    importAutoConnection: "Conexión para nuevas importaciones",
+    importAutoDefault: "Usar la conexión del taller o la mía si no hay una predeterminada",
+    importAutoOcr: "Leer texto de páginas escaneadas cuando haga falta (OCR)",
+    importAutoOcrHint: "El OCR funciona en este servidor si hay un lector compatible instalado. El original se conserva con el patrón.",
+    importAutoWorking: "Organizando tu patrón con IA…",
+    importAutoWorkingHint: "Estamos preparando sugerencias para tu borrador. Puedes seguir por tu cuenta cuando quieras.",
+    importAutoManual: "Continuar sin IA",
+    importAutoFailed: "La ayuda de IA no pudo terminar esta vez. Tu borrador y el original están listos para editar.",
+    importAdvancedTools: "Más herramientas de importación",
+    importAdvancedHint: "Prueba otra pasada con IA o vuelve a leer páginas escaneadas. Estas herramientas parten del original.",
 };
 
 export default es;

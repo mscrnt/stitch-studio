@@ -4218,6 +4218,22 @@ const de = {
     nativeGuidedPageHint: "Wählen Sie, wie diese Seite zur Anleitung gehört. Bilder bleiben im Original erhalten.",
     nativeGuidedAiChoice: "Soll KI beim Ordnen helfen? Vor dem Senden sehen Sie Quelle und Anbieter. Vorschläge können Sie bearbeiten.",
     nativeGuidedManual: "Selbst bearbeiten",
+    barcodeLookUp: "Barcode suchen",
+    catalogImageUrl: "Adresse des Produktfotos",
+    catalogImageUnavailable: "Dieses Foto konnte nicht geladen werden. Du kannst ein eigenes hinzufügen oder das Garn ohne Foto speichern.",
+    importAutoTitle: "Wenn du eine Anleitung hinzufügst",
+    importAutoAi: "Meine Importe mit KI ordnen",
+    importAutoHint: "Neue Importe nutzen deine gewählte Verbindung, um bearbeitbare Schritte vorzuschlagen. Vor dem Verwenden kannst du sie mit dem Original vergleichen. Deine Ausgabenlimits gelten weiterhin.",
+    importAutoConnection: "Verbindung für neue Importe",
+    importAutoDefault: "Studio-Standard verwenden, sonst meine Verbindung",
+    importAutoOcr: "Bei Bedarf Text aus gescannten Seiten lesen (OCR)",
+    importAutoOcrHint: "OCR läuft auf diesem Server, wenn eine passende Texterkennung installiert ist. Das Original bleibt bei der Anleitung.",
+    importAutoWorking: "Deine Anleitung wird mit KI geordnet…",
+    importAutoWorkingHint: "Wir stellen Vorschläge für deinen Entwurf zusammen. Du kannst jederzeit selbst weitermachen.",
+    importAutoManual: "Ohne KI weitermachen",
+    importAutoFailed: "Die KI-Hilfe konnte diesmal nicht fertig werden. Entwurf und Original sind zum Bearbeiten da.",
+    importAdvancedTools: "Weitere Importwerkzeuge",
+    importAdvancedHint: "Einen weiteren KI-Durchgang versuchen oder gescannte Seiten erneut lesen. Diese Werkzeuge nutzen dein Original.",
 };
 
 export default de;

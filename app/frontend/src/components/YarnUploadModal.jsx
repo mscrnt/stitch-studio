@@ -12,6 +12,9 @@ import CurrencyInput from './CurrencyInput';
 import { explain } from '../stash/api.ts';
 import { Dialog, useDirty } from './dialog.tsx';
 import { isCurrent } from '../offline/visit.ts';
+import BarcodeLookup from '../stash/BarcodeLookup.tsx';
+import {catalogPicture} from '../stash/catalog.ts';
+import {fetchFile} from '../projects/api.ts';
 import './YarnUploadModal.css';
 
 const EMPTY = {
@@ -26,11 +29,40 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
   const [fields, setFields]       = useState(isEdit ? { ...editYarn } : { ...EMPTY });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(isEdit && editYarn.image_path ? yarnImageUrl(editYarn.id) : null);
+  const [imageObjectURL,setImageObjectURL]=useState(null);
+  useEffect(()=>{if(!imageFile){setImageObjectURL(null);return;}const url=URL.createObjectURL(imageFile);setImageObjectURL(url);return()=>URL.revokeObjectURL(url);},[imageFile]);
   const [saving, setSaving]       = useState(false);
   const [error, setError]         = useState('');
   const [dragOver, setDragOver]   = useState(false);
   const [stockQuantity, setStockQuantity] = useState(0);
   const created = useRef('');
+  const [barcode,setBarcode]=useState({digits:'',type:''});
+  const [catalogLot,setCatalogLot]=useState(null);
+  const [photoLoading,setPhotoLoading]=useState(false),[catalogNote,setCatalogNote]=useState('');
+  const photoTurn=useRef(0),touched=useRef(new Set());
+  useEffect(()=>()=>{photoTurn.current++;},[]);
+  const fromBarcode=async(like,reference)=>{
+    const source=reference?.lot??like??{};
+    const lot=Object.fromEntries(['brand','colour','fibre','weight_class','skein_weight','skein_length','gauge_stitches','gauge_rows','picture'].filter(key=>source[key]).map(key=>[key,source[key]]));
+    setCatalogLot(lot);
+    const suggested={name:source.name,wool_type:lot.fibre,yardage:lot.skein_length?`${lot.skein_length} m`:'',
+      tension:[lot.gauge_stitches&&`${t('stashGaugeStitches')}: ${lot.gauge_stitches}`,lot.gauge_rows&&`${t('stashGaugeRows')}: ${lot.gauge_rows}`].filter(Boolean).join(' / '),
+      product_info:[lot.brand,reference?.line,lot.colour,lot.skein_weight&&`${lot.skein_weight} g`,reference?.product_code].filter(Boolean).join('\n')};
+    setFields(now=>({...now,...Object.fromEntries(Object.entries(suggested).filter(([key,value])=>value&&!now[key]&&!touched.current.has(key)))}));
+    setCatalogNote(t('catalogSuggested'));
+    if(imageFile||(!reference?.image_url&&!like?.picture))return;
+    const ticket=++photoTurn.current;setPhotoLoading(true);
+    try{
+      const photo=reference?await catalogPicture(reference):{picture:like.picture};
+      const {data}=await fetchFile(`/inventory/pictures/${encodeURIComponent(photo.picture)}`);
+      if(ticket===photoTurn.current&&isCurrent(visit)){
+        setImageFile(new File([data],'catalog-yarn.jpg',{type:'image/jpeg'}));
+        setImagePreview('catalog-yarn.jpg');
+        setCatalogLot(now=>({...now,picture:photo.picture}));
+      }
+    }catch{if(ticket===photoTurn.current&&isCurrent(visit))setCatalogNote(t('catalogImageUnavailable'));}
+    finally{if(ticket===photoTurn.current&&isCurrent(visit))setPhotoLoading(false);}
+  };
 
   // URL import state
   const [urlInput, setUrlInput]     = useState('');
@@ -38,13 +70,14 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
   const [urlError, setUrlError]     = useState('');
   const [urlSuccess, setUrlSuccess] = useState(false);
 
-  const dirty = useDirty([fields, stockQuantity, urlInput, imageFile?.name]);
+  const dirty = useDirty([fields, stockQuantity, urlInput, imageFile?.name,barcode]);
   const hasExistingImage = isEdit && !!editYarn.image_path && !imageFile;
 
-  const set = (k, v) => setFields(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {touched.current.add(k);setFields(f => ({ ...f, [k]: v }));};
 
   const handleImage = (file) => {
     if (!file) return;
+    photoTurn.current++;setPhotoLoading(false);setCatalogLot(now=>now?{...now,picture:''}:now);
     if (!file.type?.startsWith('image/')) {
       setError(t('invalidImageFile'));
       return;
@@ -75,13 +108,15 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
       if (!isEdit) created.current = result.id;
       let stockItem = null;
       const quantity = Math.max(0, Number(stockQuantity) || 0);
-      if (!isEdit && allowStockQuantity && quantity > 0) {
+      if (!isEdit && allowStockQuantity && (quantity > 0 || barcode.digits)) {
         stockItem = await createInventoryItem({
+          ...(catalogLot??{}),
           type: 'yarn',
           name: result.name,
           unit: 'skein',
           quantity: String(quantity),
           yarn_id: result.id,
+          barcode:barcode.digits,barcode_type:barcode.type,
           operation_id: `label-${result.id}`,   // once per label, however often it is sent
         });
       }
@@ -156,6 +191,8 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
         </div>
 
         <div className="yum-body">
+          {!isEdit&&<><BarcodeLookup value={barcode.digits} type={barcode.type} onChange={(digits,type)=>setBarcode({digits,type})} onAdd={(lot,reference)=>void fromBarcode(lot,reference)}/>
+            {catalogNote&&<p className="yum-field-hint" role="status">{catalogNote}</p>}</>}
           {/* Image upload */}
           <label
             className={`yum-image-drop ${dragOver ? 'dragover' : ''}`}
@@ -165,7 +202,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
           >
             {hasExistingImage ? (
               <img src={yarnImageUrl(editYarn.id)} alt={editYarn.name} className="yum-image-preview" />
-            ) : imagePreview ? (
+            ) : imageObjectURL ? <img src={imageObjectURL} alt={fields.name||t('stashPicture')} className="yum-image-preview"/> : imagePreview ? (
               <div className="yum-image-placeholder">
                 <ImagePlus size={32} />
                 <span>{t('uploadImage')}</span>
@@ -326,7 +363,7 @@ export default function YarnUploadModal({ onClose, onSuccess, editYarn, allowSto
           <button className="yum-btn-cancel" onClick={close} disabled={saving}>
             {t('cancel')}
           </button>
-          <button className="yum-btn-save" onClick={handleSubmit} disabled={saving}>
+          <button className="yum-btn-save" onClick={handleSubmit} disabled={saving||photoLoading}>
             {saving ? '…' : isEdit ? t('save') : t('addYarn')}
           </button>
         </div>

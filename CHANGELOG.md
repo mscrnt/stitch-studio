@@ -2,6 +2,13 @@
 
 ## 0.1.0 candidate preparation
 
+- New pattern imports use available AI help in the background, with personal
+  AI/OCR choices and connection selection in My Account. Suggestions open in the
+  editable draft beside the original; choosing to use the pattern stays explicit.
+  Failed or stopped help keeps the draft, and existing imports are not sent again.
+- Add yarn and stash forms offer scanning and typed barcode lookup at the top.
+  Catalog CSV imports now accept a product photo address. When available, that
+  photo is copied into the new yarn or lot; missing photos do not block saving.
 - Separated personal AI connections in My Account from operator settings under
   Server AI. Operators can allow personal hosted providers and offer an approved
   local server default to all members. Saved personal connections are retained

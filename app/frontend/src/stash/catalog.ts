@@ -17,6 +17,7 @@ export interface Reference extends Described {
   /** The fields of a new lot that it fills in. */
   lot?: Partial<Record<keyof Lot, string>>;
 }
+export const catalogPicture = (item: Reference) => request<{picture:string}>('POST',`/catalog/entries/${encodeURIComponent(item.entry_id)}/picture`,{revision:item.revision});
 export type SuggestionState = 'pending' | 'approved' | 'rejected' | 'withdrawn';
 export interface Suggestion {
   id: string; kind: 'new' | 'correction'; state: SuggestionState; round: number; version: number; entry_id: string | null;

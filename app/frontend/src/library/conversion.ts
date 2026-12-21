@@ -6,9 +6,11 @@ export interface Conversion {
   id: string; recipe_id: string; revision_id: string; extraction_id: string | null; draft_id: string | null; approved_revision_id: string | null;
   state: 'queued' | 'extracting' | 'choices' | 'reading' | 'review' | 'approved' | 'needs_source' | 'failed' | 'interrupted' | 'cancelled';
   failure_code: string | null; version: number; created_at: string; settings: ImportSettings;
+  assistance?:{state:'waiting'|'preparing'|'sending'|'review'|'skipped'|'failed'|'cancelled';attempt_id:string|null;first_passage:number;total:number|null;batches:number;failure_code:string|null}|null;
 }
 const at = (recipe: string) => `/recipes/${encodeURIComponent(recipe)}/native-import`;
 export const getConversion = (recipe: string) => request<{ run: Conversion | null }>('GET', at(recipe));
+export const stopImportHelp=(recipe:string,run:Conversion)=>request<{run:Conversion}>('POST',at(recipe)+'/assistance/cancel',{run:run.id});
 export const startConversion = (recipe: string, operation_id: string, settings?: ImportSettings) =>
   request<{ run: Conversion }>('POST', at(recipe) + '/start', { operation_id, ...(settings ? { settings } : {}) });
 export const chooseConversion = (recipe: string, operation_id: string, run: Conversion, settings: ImportSettings) =>

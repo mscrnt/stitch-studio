@@ -70,7 +70,7 @@ export default function SuggestDialog({ barcode, base: first, editing, lot, onCl
 
   const text = (key: Fact) => (
     <Field key={key} label={t(FACT_LABELS[key])}>
-      <input value={facts[key] ?? ''} maxLength={key === 'product_code' ? 100 : 200} required={key === 'name'} data-fact={key}
+      <input value={facts[key] ?? ''} maxLength={key==='image_url'?2000:key === 'product_code' ? 100 : 200} required={key === 'name'} data-fact={key}
         inputMode={measures.includes(key) ? 'decimal' : undefined} onChange={event => set(key)(event.target.value)} />
     </Field>
   );
@@ -105,6 +105,7 @@ export default function SuggestDialog({ barcode, base: first, editing, lot, onCl
         {text('line')}
         {kind !== 'tool' && text('colour')}
         {text('product_code')}
+        {text('image_url')}
         {kind !== 'yarn' && choice('category', 'inventoryCategory', CATEGORIES[kind as 'tool' | 'supply'] ?? [], value => t(`lotCategory_${value}`))}
         {kind === 'yarn' && text('fibre')}
         {kind === 'yarn' && choice('weight_class', 'stashWeightClass', WEIGHT_CLASSES, value => t(`weightClass_${value}`))}

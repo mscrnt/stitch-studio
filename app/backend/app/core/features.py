@@ -19,7 +19,7 @@ def is_ai_setup_path(method: str, path: str) -> bool:
     """Local configuration/ledger only. Provider execution never belongs here."""
     exact = {
         'GET': {'/api/import-ai/settings', '/api/import-ai/export', '/api/import-ai/usage', '/api/import-ai/usage/export', '/api/admin/import-ai/usage'},
-        'PUT': {'/api/import-ai/limits', '/api/import-ai/local-policy', '/api/import-ai/default'},
+        'PUT': {'/api/import-ai/limits', '/api/import-ai/local-policy', '/api/import-ai/default', '/api/import-ai/preferences'},
         'POST': {'/api/import-ai/connections'},
     }
     return path in exact.get(method, set()) or bool(

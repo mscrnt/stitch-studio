@@ -87,6 +87,104 @@ class Execution(Household):
         self.assertNotEqual(approved['revision']['id'],pinned['revision_id'])
         self.assertEqual(self.ok(self.ana.get('/api/projects/'+pinned['id']))['revision_id'],pinned['revision_id'])
 
+    def test_new_imports_get_editable_ai_suggestions_without_a_browser_and_respect_opt_out(self):
+        connection=self.local('structured',response_mode='json_schema')
+        shared=self.make_connection(self.ana,server=True,billing='local',provider='openai_compatible',base_url=connection['config']['base_url'],
+                                    model='structured',response_mode='json_schema',input_rate=None,output_rate=None,rate_date=None)
+        default=self.ok(self.ana.get('/api/import-ai/settings'))['default']
+        self.ok(self.ana.put('/api/import-ai/default',json={'operation_id':new_id(),'version':default['version'],'connection_id':shared['id']}))
+        # The operator offers one local default; the importer is an ordinary member.
+        with database(write=True) as conn:
+            conn.execute('UPDATE users SET is_admin=0 WHERE id=?',(self.ana_user['id'],))
+        preferences=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']
+        self.ok(self.ana.put('/api/import-ai/preferences',json={**preferences,'enabled':True,'connection_id':None}))
+        def imported():
+            words='Cast on 4 sts.\n\n'+'\n\n'.join(f'Row {n}: Knit four stitches (4 sts).' for n in range(1,14))
+            staged=self.ok(self.ana.post('/api/import/text',json={'text':words, 'title':'Automatic suggestions','format':'plain'}))
+            url=f"/api/import/confirm/{staged['recipe_id']}"
+            body={'title':'Automatic suggestions','native_import':True,'details':{}}
+            identity=self.ok(self.ana.post(url,json=body))['recipe_id']
+            request={'operation_id':new_id()}
+            first=self.ok(self.ana.post(f'/api/recipes/{identity}/native-import/start',json=request))['run']
+            self.assertEqual(self.ok(self.ana.post(f'/api/recipes/{identity}/native-import/start',json=request))['run']['id'],first['id'])
+            return identity
+        def completed(identity):
+            with database() as conn:
+                row=conn.execute('SELECT * FROM native_import_runs WHERE recipe_id=?',(identity,)).fetchone()
+                return dict(row) if row and row['state'] in ('review','failed') else None
+        seen=len(Provider.seen)
+        with mock.patch.object(execution,'handler',worker.Executor()):
+            identity=imported()
+            row=self.wait(lambda:completed(identity))
+        shown=self.ok(self.ana.get(f'/api/recipes/{identity}/native-import'))['run']
+        self.assertEqual(shown['state'],'review',shown)
+        self.assertEqual(shown['assistance']['state'],'review',shown)
+        self.assertEqual(len(Provider.seen)-seen,2)
+        self.assertIsNone(shown['approved_revision_id'])
+        doc=self.ok(self.ana.get('/api/native-drafts/'+row['draft_id']+'/document'))
+        self.assertEqual(doc['version'],3)
+        self.assertTrue(doc['document']['review']['corrections'])
+        self.assertEqual([p for p in self.ok(self.ana.get('/api/projects'))['projects'] if p['recipe_id']==identity],[])
+        settings=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']
+        asked={**settings,'enabled':False,'ocr_enabled':False}
+        saved=self.ok(self.ana.put('/api/import-ai/preferences',json=asked))
+        self.assertEqual(self.ok(self.ana.put('/api/import-ai/preferences',json=asked)),saved)
+        with mock.patch.object(execution,'handler',worker.Executor()):
+            manual=imported();self.wait(lambda:completed(manual))
+        self.assertEqual(len(Provider.seen)-seen,2,'opting out must prevent any further provider calls')
+        manual_run=self.ok(self.ana.get(f'/api/recipes/{manual}/native-import'))['run']
+        self.assertEqual(manual_run['assistance']['state'],'skipped')
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+manual_run['draft_id']+'/document'))['version'],1)
+        self.assertFalse(self.ok(self.ana.get('/api/import-ai/export'))['preferences']['ocr_enabled'])
+
+    def test_a_provider_failure_leaves_an_editable_import_without_retrying(self):
+        connection=self.local('reject',response_mode='json_schema')
+        preferences=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']
+        self.ok(self.ana.put('/api/import-ai/preferences',json={**preferences,'enabled':True,'connection_id':connection['id']}))
+        before=len(Provider.seen)
+        staged=self.ok(self.ana.post('/api/import/text',json={'text':'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).','title':'Provider unavailable','format':'plain'}))
+        with mock.patch.object(execution,'handler',worker.Executor()):
+            identity=self.ok(self.ana.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Provider unavailable','native_import':True}))['recipe_id']
+            def ready():
+                answer=self.ok(self.ana.get(f'/api/recipes/{identity}/native-import'))['run']
+                return answer if answer and answer['state']=='review' else None
+            run=self.wait(ready)
+        self.assertEqual(run['assistance']['state'],'failed',run)
+        self.assertEqual(len(Provider.seen)-before,1)
+        self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+run['draft_id']+'/document'))['version'],1)
+        self.assertIsNone(run['approved_revision_id'])
+
+    def test_stopping_automatic_help_keeps_the_draft_and_prevents_a_late_reply(self):
+        connection=self.local('stall',response_mode='json_schema')
+        preferences=self.ok(self.ana.get('/api/import-ai/settings'))['preferences']
+        self.ok(self.ana.put('/api/import-ai/preferences',json={**preferences,'enabled':True,'connection_id':connection['id']}))
+        staged=self.ok(self.ana.post('/api/import/text',json={'text':'Cast on 4 sts.\nRow 1: Knit four stitches (4 sts).','title':'Stopped assistance','format':'plain'}))
+        with mock.patch.object(execution,'handler',worker.Executor()):
+            identity=self.ok(self.ana.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Stopped assistance','native_import':True}))['recipe_id']
+            def sending():
+                answer=self.ok(self.ana.get(f'/api/recipes/{identity}/native-import'))['run']
+                return answer if answer and answer['assistance']['attempt_id'] and self.ok(self.ana.get('/api/import-ai/attempts/'+answer['assistance']['attempt_id']))['attempt']['state']=='sending' else None
+            run=self.wait(sending)
+            import sqlite3
+            from app.backups import archive
+            copy=sqlite3.connect(':memory:')
+            try:
+                with database() as conn:conn.backup(copy)
+                archive.forget_sign_ins(copy)
+                self.assertIsNone(copy.execute('PRAGMA foreign_key_check').fetchone())
+                self.assertEqual(copy.execute('SELECT state,consent_id FROM native_import_assistance WHERE run_id=?',(run['id'],)).fetchone(),('cancelled',None))
+            finally:copy.close()
+            path=f'/api/recipes/{identity}/native-import/assistance/cancel'
+            self.assertEqual(self.ben.post(path,json={'run':run['id']}).status_code,404)
+            self.ok(self.ana.post(path,json={'run':run['id']}));self.ok(self.ana.post(path,json={'run':run['id']}))
+            self.wait(lambda:self.ok(self.ana.get(f'/api/recipes/{identity}/native-import'))['run']['state']=='review')
+            # A provider result that arrives after stopping is not published or applied.
+            from app.ai_import import results,consent
+            with database(write=True) as conn:
+                self.assertFalse(results.publish(conn,run['assistance']['attempt_id'],{}))
+            self.assertEqual(self.ok(self.ana.get('/api/native-drafts/'+run['draft_id']+'/document'))['version'],1)
+            self.assertEqual(self.ok(self.ana.get(f'/api/recipes/{identity}/native-import'))['run']['assistance']['state'],'cancelled')
+
     def test_consented_source_images_reach_the_provider_and_choices_still_enter_native_review(self):
         controls.Consent.pdf_source(self)
         connection=self.local('structured',response_mode='json_schema')

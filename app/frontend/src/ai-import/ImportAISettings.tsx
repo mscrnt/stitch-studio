@@ -106,9 +106,10 @@ export default function ImportAISettings({mode='personal',onServerSettings,refre
   const defaultOp=useRef({key:'',operation:newId()});
   const personalOp=useRef({key:'',operation:newId()});
   const [pendingPersonal,setPendingPersonal]=useState<boolean|null>(null);
+  const [pendingPreferences,setPendingPreferences]=useState<api.ImportPreferences|null>(null);
   const load=useCallback(async()=>{const ticket=++sequence.current;try{const next=await api.read();if(isCurrent(visit)&&ticket===sequence.current){setData(next);setError('');}}
     catch(problem){if(isCurrent(visit)&&ticket===sequence.current)setError(errorText(t,problem));}},[visit,language]);
-  useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);setPendingPersonal(null);},[visit]);
+  useEffect(()=>{setData(null);setEdit(null);setBudget(false);setPolicy(false);setRemoval(null);setPendingPersonal(null);setPendingPreferences(null);setBusy(false);},[visit]);
   useEffect(()=>{void load();return()=>{sequence.current++;};},[load,refreshKey]);
   useEffect(()=>{
     const visible=()=>{if(document.visibilityState==='visible')void load();};
@@ -122,6 +123,14 @@ export default function ImportAISettings({mode='personal',onServerSettings,refre
     catch(problem){if(isCurrent(visit))setError(errorText(t,problem));}finally{setBusy(false);}
   };
   const allowPersonal=pendingPersonal??(data?.local_policy.allow_personal!==false);
+  const importPreferences=pendingPreferences??data?.preferences;
+  const changePreferences=async(change:Partial<api.ImportPreferences>)=>{
+    if(!data||!importPreferences)return;
+    const wanted={...importPreferences,...change};setPendingPreferences(wanted);setBusy(true);setError('');
+    try{await api.savePreferences(wanted);if(isCurrent(visit))await load();}
+    catch(problem){if(isCurrent(visit)){await load();if(isCurrent(visit))setError(errorText(t,problem));}}
+    finally{if(isCurrent(visit)){setPendingPreferences(null);setBusy(false);}}
+  };
   const personalPolicy=async(allowed:boolean)=>{
     if(!data)return;
     const key=`${data.local_policy.version}:${allowed}`;
@@ -148,6 +157,17 @@ export default function ImportAISettings({mode='personal',onServerSettings,refre
       {t('serverAiOffSetup')} {data?.can_manage_server&&onServerSettings&&<button type="button" className="project-button" onClick={onServerSettings}>{t('serverSettings')}</button>}</p>}
     {error&&<p className="project-error" role="alert">{error} <button type="button" className="project-button" onClick={()=>void load()}>{t('saveRetryNow')}</button></p>}
     {!data?<p>{t('loading')}</p>:<>
+      {!server&&importPreferences&&<section data-import-preferences>
+        <h4>{t('importAutoTitle')}</h4>
+        <label className="import-ai-check"><input type="checkbox" data-auto-ai checked={importPreferences.enabled} disabled={busy} onChange={event=>void changePreferences({enabled:event.target.checked})}/>{t('importAutoAi')}</label>
+        <p className="project-hint">{t('importAutoHint')}</p>
+        <Field label={t('importAutoConnection')}><select data-auto-connection value={importPreferences.connection_id??''} disabled={busy} onChange={event=>void changePreferences({connection_id:event.target.value||null})}>
+          <option value="">{t('importAutoDefault')}</option>
+          {[...data.server,...(allowPersonal?data.personal:[])].filter(item=>!item.needs||item.id===importPreferences.connection_id).map(item=><option key={item.id} value={item.id}>{item.config.name}{item.needs?` (${t(`importAiNeeds_${item.needs}`)})`:''}</option>)}
+        </select></Field>
+        <label className="import-ai-check"><input type="checkbox" data-auto-ocr checked={importPreferences.ocr_enabled} disabled={busy} onChange={event=>void changePreferences({ocr_enabled:event.target.checked})}/>{t('importAutoOcr')}</label>
+        <p className="project-hint">{t('importAutoOcrHint')}</p>
+      </section>}
       {server&&data.can_manage_server&&<><label className="import-ai-check"><input type="checkbox" data-allow-personal-ai checked={allowPersonal} disabled={busy}
         aria-describedby="personal-ai-policy-hint" onChange={event=>void personalPolicy(event.target.checked)}/>{t('serverAiPersonalAllowed')}</label>
         <p id="personal-ai-policy-hint" className="project-hint">{t('serverAiPersonalHint')}</p></>}

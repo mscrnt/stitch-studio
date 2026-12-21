@@ -4253,6 +4253,22 @@ const en = {
     nativeGuidedPageHint: "Choose how this page belongs in your pattern. Pictures can stay with the original.",
     nativeGuidedAiChoice: "Would you like AI to help organise your pattern? You’ll see the source and provider before anything is sent, and suggestions are yours to edit.",
     nativeGuidedManual: "Edit it myself",
+    barcodeLookUp: "Look up barcode",
+    catalogImageUrl: "Product photo address",
+    catalogImageUnavailable: "We couldn’t get this photo. You can add one of your own or save the yarn without it.",
+    importAutoTitle: "When you add a pattern",
+    importAutoAi: "Help organise my imports with AI",
+    importAutoHint: "New imports use your chosen connection to suggest editable steps. You can compare them with the original before using the pattern. Your spending limits still apply.",
+    importAutoConnection: "Connection for new imports",
+    importAutoDefault: "Use the studio default, or my connection if none is set",
+    importAutoOcr: "Read text from scanned pages when needed (OCR)",
+    importAutoOcrHint: "OCR runs on this server when a supported reader is installed. Your original stays with the pattern.",
+    importAutoWorking: "Organising your pattern with AI…",
+    importAutoWorkingHint: "We’re putting together suggestions for your draft. You can carry on by hand whenever you like.",
+    importAutoManual: "Continue without AI",
+    importAutoFailed: "AI help couldn’t finish this time. Your draft and original are here, ready to edit.",
+    importAdvancedTools: "More import tools",
+    importAdvancedHint: "Try another AI pass or read scanned pages again. These tools work from your original.",
 };
 
 export default en;

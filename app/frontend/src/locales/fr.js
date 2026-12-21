@@ -4218,6 +4218,22 @@ const fr = {
     nativeGuidedPageHint: "Choisissez la place de cette page dans le modèle. Les images restent dans l’original.",
     nativeGuidedAiChoice: "Souhaitez-vous l’aide de l’IA pour organiser le modèle ? Vous verrez la source et le fournisseur avant l’envoi. Les suggestions restent modifiables.",
     nativeGuidedManual: "Modifier moi-même",
+    barcodeLookUp: "Chercher le code-barres",
+    catalogImageUrl: "Adresse de la photo du produit",
+    catalogImageUnavailable: "Cette photo n’a pas pu être récupérée. Tu peux ajouter la tienne ou enregistrer le fil sans photo.",
+    importAutoTitle: "Quand tu ajoutes un modèle",
+    importAutoAi: "Organiser mes imports avec l’IA",
+    importAutoHint: "Les nouveaux imports utilisent la connexion choisie pour proposer des étapes modifiables. Tu peux les comparer à l’original avant d’utiliser le modèle. Tes limites de dépenses s’appliquent toujours.",
+    importAutoConnection: "Connexion pour les nouveaux imports",
+    importAutoDefault: "Utiliser la connexion de l’atelier, sinon la mienne",
+    importAutoOcr: "Lire le texte des pages numérisées si besoin (OCR)",
+    importAutoOcrHint: "L’OCR fonctionne sur ce serveur si un lecteur compatible est installé. L’original reste avec le modèle.",
+    importAutoWorking: "Organisation du modèle avec l’IA…",
+    importAutoWorkingHint: "Nous préparons des suggestions pour ton brouillon. Tu peux continuer à la main quand tu veux.",
+    importAutoManual: "Continuer sans IA",
+    importAutoFailed: "L’aide IA n’a pas pu finir cette fois. Ton brouillon et l’original sont prêts à être modifiés.",
+    importAdvancedTools: "Autres outils d’import",
+    importAdvancedHint: "Essayer un autre passage IA ou relire les pages numérisées. Ces outils partent de l’original.",
 };
 
 export default fr;

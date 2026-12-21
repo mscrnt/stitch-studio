@@ -7,6 +7,33 @@ from test_admission import BACK_UP
 
 
 class Conversion(StorageCase):
+    def test_v32_upgrade_preserves_imports_and_adds_no_automatic_requests(self):
+        seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:32]\n'+PRELUDE+"""
+owner=setup()
+from app.conversion import service
+from app.core.database import database
+service._paused.set()
+staged=owner.post('/api/import/text',json={'text':'Cast on 4 sts.\\nRow 1: k4 (4 sts).','title':'Earlier import','format':'plain'}).json()
+made=owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier import','native_import':True})
+assert made.status_code==200,made.text
+with database(write=True) as conn:
+    conn.execute("UPDATE native_import_runs SET state='interrupted',failure_code='interrupted'")
+    conn.execute('DELETE FROM sessions')
+""")
+        self.assertEqual(seeded.returncode,0,seeded.stdout+seeded.stderr)
+        before,files=self.everything(),self.library_files()
+        for failure in ('migration','crash'):
+            self.fail_to_start(failure,'v0033_automatic_import')
+            self.assertEqual(self.everything(),before)
+        self.start()
+        after=self.dump()
+        for table,rows in before[1].items():
+            if table!='schema_migrations':self.assertEqual(after[table],rows,table)
+        self.assertEqual(after['schema_migrations'][:32],before[1]['schema_migrations'])
+        self.assertEqual(after['import_assistance_preferences'],[])
+        self.assertEqual(after['native_import_assistance'],[])
+        self.assertEqual(self.library_files(),files)
+
     def test_v28_upgrade_keeps_originals_and_existing_project_pins(self):
         previous = BACKEND / 'app/db/versions/v0028_ai_import_results'
         self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),

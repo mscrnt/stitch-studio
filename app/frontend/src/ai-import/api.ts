@@ -11,7 +11,9 @@ export interface Config {
 export interface Connection { id: string; scope: 'personal'|'server'; version: number; enabled: boolean; config: Config; key_set: boolean; needs: string|null; tested: boolean }
 export interface Limits { currency: string; monthly_limit: string; job_limit: string; version: number }
 export interface Policy { origins: string[]; version: number; allow_personal?:boolean }
-export interface Settings { personal: Connection[]; server: Connection[]; limits: Limits; local_policy: Policy; can_manage_server: boolean; default:{connection_id:string|null;version:number} }
+export interface ImportPreferences { enabled:boolean; ocr_enabled:boolean; connection_id:string|null; version:number }
+export interface Settings { personal: Connection[]; server: Connection[]; limits: Limits; local_policy: Policy; preferences:ImportPreferences; can_manage_server: boolean; default:{connection_id:string|null;version:number} }
+export const savePreferences=(value:ImportPreferences)=>request<ImportPreferences>('PUT','/import-ai/preferences',value);
 export const read = () => request<Settings>('GET','/import-ai/settings');
 export const create = (operation_id: string, scope: Connection['scope'], config: Config & { enabled: boolean }, secret: { api_key?: string|null }) =>
   request<Connection>('POST','/import-ai/connections',{operation_id,scope,config,...secret});

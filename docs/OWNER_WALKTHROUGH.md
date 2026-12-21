@@ -1,5 +1,18 @@
 # Try your Stitch Studio
 
+Barcode and import follow-up: open Add something > Add yarn/thread and scan or
+type a barcode near the top. Catalog details and its available photo fill the
+form; check them and choose the amount you own before saving. Older CSV imports
+that omitted `image_url` need a fresh preview and confirmation with that column.
+The downloadable template includes it. Existing stock is never updated by a
+catalog reimport.
+
+New pattern imports use available AI help automatically. My Account > Import
+assistance lets each person turn it off, choose a connection or disable OCR.
+The import opens the editable draft beside the original when ready. Continue
+without AI stops background help while keeping the draft. More import tools
+holds optional reruns. Using a finished pattern is still the person's choice.
+
 Use a fresh, private installation and a few invented accounts for this walk.
 Bring a pattern you're allowed to use, or start with one from Community. Keep
 [release readiness](RELEASE_READINESS.md) nearby for the current candidate and remaining checks.

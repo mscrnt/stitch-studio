@@ -40,6 +40,44 @@ OPEN = ("pending",)
 _ENTRY_ID = _EVENT_ID
 
 
+def product_picture(product_id: str, data: dict = Body(...), user: dict = Depends(get_current_user)):
+    """Copy an approved product image into the caller's private, ordinary lot-photo draft."""
+    from app.core import outbound
+    from app.inventory import pictures, products
+    _fields(data, {'revision'})
+    version = _integer(data.get('revision'), 'revision', 1, 2**53)
+    def address(conn):
+        access.member_now(conn, user)
+        row = _current(conn, product_id)
+        if row is None or row['state'] != 'active':
+            fail(404, 'catalog_entry_not_found', 'This product is no longer available')
+        if row['revision'] != version:
+            fail(409, 'catalog_changed', 'The product details changed. Look up the barcode again')
+        value = json.loads(row['fields_json']).get('image_url', '')
+        if not value:
+            fail(404, 'picture_not_found', 'This product has no photo')
+        return value
+    with database() as conn:
+        url = address(conn)
+        if conn.execute("SELECT COUNT(*) FROM product_drafts WHERE user_id=? AND created_at>?", (user['id'], (datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat())).fetchone()[0] >= products.PER_MINUTE:
+            fail(429, 'too_many', 'Please wait a moment before adding another picture')
+    try:
+        fetched = products.fetch(url, products.PICTURE_TYPES, pictures.MAX_BYTES)
+        if fetched.status != 200:
+            fail(422, 'picture_unavailable', 'The product photo could not be copied')
+    except outbound.OutboundError:
+        fail(422, 'picture_unavailable', 'The product photo could not be copied')
+    try:
+        name=pictures.store(fetched.body)
+    except ValueError:
+        fail(422,'picture_unavailable','The product photo could not be read')
+    with database(write=True) as conn:
+        if address(conn) != url:
+            fail(409, 'catalog_changed', 'The product details changed. Look up the barcode again')
+        products._add_draft(conn,user,names={'':name})
+    return {'picture':name}
+
+
 def ready(conn) -> bool:
     """False only for a database from before v0016."""
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_entries'").fetchone() is not None

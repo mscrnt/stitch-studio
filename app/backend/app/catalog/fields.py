@@ -1,7 +1,8 @@
 """What the shared catalog can say about a product, and nothing else (ARCHITECTURE.md, ADR-016).
 
 A short list of descriptive facts as printed on the label. Anything a person has, did or paid stays out: amounts and units
-of stock, prices and dates, dye lots, notes, photos, places, product pages, project links and which lot it came from. A fact
+of stock, prices and dates, dye lots, notes, private photos, places, product pages, project links and which lot it came from.
+An approved public product-photo address may be copied into a member's own lot on request. A fact
 that is not known stays empty; nothing is guessed, measured or worked out from something else. Measurements say their unit in
 their name and are kept as written, in whole thousandths like stock (stock.parse), never rounded.
 
@@ -16,7 +17,7 @@ from app.core.errors import fail
 from app.inventory import barcodes, stock
 from app.inventory.service import CATEGORIES, HOOK_TYPES, TYPES, WEIGHT_CLASSES
 
-TEXTS = {"name": 200, "brand": 200, "line": 200, "colour": 200, "product_code": 100, "fibre": 200}
+TEXTS = {"name": 200, "brand": 200, "line": 200, "colour": 200, "product_code": 100, "fibre": 200, "image_url": 2000}
 CHOICES = {"kind": TYPES, "category": CATEGORIES, "weight_class": WEIGHT_CLASSES, "hook_type": HOOK_TYPES}
 MEASURES = ("package_weight_g", "package_length_m", "hook_size_mm", "gauge_stitches_10cm", "gauge_rows_10cm")
 FIELDS = (*CHOICES, *TEXTS, *MEASURES)
@@ -64,6 +65,15 @@ def read(raw: dict, units: dict | None = None) -> tuple[dict, list[dict]]:
             issues.append({"field": name, "code": "not_text"})
             continue
         value = value.strip()
+        if name == 'image_url':
+            if not value:
+                continue  # Preserve the canonical bytes/digest of older descriptions without an image.
+            from app.core import outbound
+            try:
+                outbound.web_address(value)
+            except outbound.OutboundError:
+                issues.append({'field': name, 'code': 'invalid_url'})
+                continue
         if name in TEXTS:
             if len(value) > TEXTS[name] or _CONTROL.search(value):
                 issues.append({"field": name, "code": "too_long" if len(value) > TEXTS[name] else "not_text"})
