@@ -1506,7 +1506,7 @@
    "blob": "19defee8426308482625829dd1507b04f8d3053a",
    "destination": "app/frontend/src/pages/RecipeViewer.jsx",
    "source_sha256": "663f5d329677939204ff632a572fe644a83c9ddf34847915a960d2a5a7764a24",
-   "local_sha256": "763a5c0a08d9ed4381a26b27cab99a5156681143b0cfb983a63540616439c96b",
+   "local_sha256": "76ac1d85102f4b76cbc06165002166dae02e294693d9a065aaaabed1ddc2c72c",
    "status": "modified"
   },
   {
