@@ -298,7 +298,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
     await form.getByRole('button',{name:'Back',exact:true}).click();await form.getByRole('button',{name:'Preview next part',exact:true}).click();
     form=box(admin);await form.locator('[name=ai-first-passage]').waitFor();assert.equal(await form.locator('[name=ai-first-passage]').inputValue(),'13');
-    await form.getByRole('button',{name:'Preview the request',exact:true}).click();assert((await form.locator('[data-ai-passage-range]').innerText()).includes('13â€“15 / 15'));
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();assert((await form.locator('[data-ai-passage-range]').innerText()).includes('13–15 / 15'));
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
     await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
     form=box(admin);await form.locator('[data-ai-suggestion]').first().waitFor();assert.equal(await form.locator('[data-ai-suggestion]').count(),3);
@@ -316,7 +316,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.locator('[data-native-mode=guided]').click();
     await form.locator('[data-native-mode=advanced]').waitFor();
     await admin.screenshot({path:path.join(output,'assisted-native-review.png')});
-    await form.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();
+    await form.getByRole('button',{name:'Use this pattern…',exact:true}).click();
     await box(admin).locator('footer button[type=submit]').click();
     await admin.locator('[data-native-result] [data-native-reader]').waitFor();
     const finished=(await api(admin,'GET',`/api/recipes/${facts.assistedRecipe}/native-import`)).run;
@@ -546,7 +546,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert(after.document.diagnostics.some(d=>d.code==='count_mismatch'));facts.orderedDraft=chosen;facts.orderedSource=after.document.source;
     await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();await admin.setViewportSize({width:1280,height:860});
   });
-  await step('a held settings body cannot show the previous personâ€™s private connection',async()=>{
+  await step('a held settings body cannot show the previous person’s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);
     await poll(()=>rule.times===0);
