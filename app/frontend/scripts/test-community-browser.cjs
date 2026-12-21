@@ -259,7 +259,7 @@ async function before(browser) {
     await submit(page).click();
     await page.locator('.viewer').waitFor();
     const origin = page.locator('.copy-origin:visible').first();
-    await origin.getByText('Only you can see this copy').waitFor();
+    await origin.getByText('In My patterns',{exact:true}).waitFor();
     await origin.getByText('version 1').waitFor();
     await origin.getByText('Not physically tested').waitFor();
     await measured(page, 'the copy', false, 'headings');

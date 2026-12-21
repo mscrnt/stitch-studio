@@ -35,8 +35,8 @@ module.exports=async function preview({page,api,step,shot,library,open,browser,m
   await tab.locator('[data-workshop-section=recipes]:visible').click();
   await tab.locator('.recipe-card-title',{hasText:privatePattern.title}).click();
   await tab.locator('[data-native-source]').click();
-  await tab.locator('.recipe-reader-document img').first().waitFor();
-  await tab.waitForFunction(()=>[...document.querySelectorAll('.recipe-reader-document img')].some(img=>img.complete&&img.naturalWidth>0));
+  await tab.locator('.pdf-pages-wrap img').first().waitFor();
+  await tab.waitForFunction(()=>[...document.querySelectorAll('.pdf-pages-wrap img')].some(img=>img.complete&&img.naturalWidth>0));
   await shot(tab,'phone-admin-preview');
   assert.equal(await snapshot(),before,'preview must not read target work into the normal admin database');
   assert.equal(await page.evaluate(()=>localStorage.getItem('preview-preserved-check')),'ordinary tab');

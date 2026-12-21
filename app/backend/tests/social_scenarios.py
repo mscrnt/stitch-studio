@@ -37,10 +37,11 @@ class Social(Household):
         self.guests(True,False)
         from test_stitch_foundation import tiny_pdf
         recipe=self.pattern(('gift.pdf',tiny_pdf('Cast on 4 sts.'),'application/pdf'),client=self.ana)
+        second=self.pattern(('second.pdf',tiny_pdf('A second invented pattern.'),'application/pdf'),client=self.ana)
         hidden=self.pattern(('private.pdf',tiny_pdf('Private unselected pattern.'),'application/pdf'),client=self.ana)
         folder=self.ok(self.ana.post('/api/pattern-folders',json={'id':new_id(),'name':'Private surprise folder'}))
         self.ok(self.ana.post('/api/pattern-folders/move',json={'folder_id':folder['id'],'recipe_ids':[recipe,hidden]}))
-        choices=[{'recipe_id':recipe,'basis':'own_work'}]
+        choices=[{'recipe_id':recipe,'basis':'own_work'},{'recipe_id':second,'basis':'own_work'}]
         asked={'patterns':choices,'audience':'followers'}
         preview=self.ok(self.ana.post('/api/social/pattern-preview',json=asked))
         # A source change invalidates the preview and creates nothing.
@@ -55,7 +56,7 @@ class Social(Household):
         route=f"/api/social/posts/{post['id']}/patterns/{attachment['id']}/files/{file['id']}"
         seen=self.ok(self.ben.get('/api/social/posts/'+post['id']))
         projected=json.dumps(seen)
-        for secret in (recipe,hidden,folder['id'],folder['name']):self.assertNotIn(secret,projected)
+        for secret in (recipe,second,hidden,folder['id'],folder['name']):self.assertNotIn(secret,projected)
         self.assertEqual(self.ben.get(route).status_code,200)
         tag=self.ben.get(route).headers['etag'];self.assertEqual(self.ben.get(route,headers={'If-None-Match':tag}).status_code,304)
         for client in (self.admin,self.cara,self.eve):self.assertEqual(client.get(route,headers={'If-None-Match':tag}).status_code,404)
@@ -65,7 +66,15 @@ class Social(Household):
         self.assertEqual(self.ben.get(route,headers={'If-None-Match':tag}).status_code,404)
         self.assertEqual(self.ana.get(route).status_code,200)
         # Report files stay independently retained when the original pattern and post disappear.
-        self.ok(self.ana.request('DELETE',f'/api/recipes/{recipe}'))
+        project=self.project(recipe,client=self.ana,creation_key=new_id())
+        original=self.ana.get(f"/api/projects/{project['id']}/export?format=original")
+        self.assertEqual(original.status_code,200)
+        self.ok(self.ana.request('DELETE',f'/api/recipes/{recipe}',json={'keep_projects':True}))
+        remaining=self.ok(self.ana.get('/api/social/posts/'+post['id']))['patterns']
+        self.assertEqual(len(remaining),1,'keeping a project must not keep its deleted source shared in a post')
+        self.assertEqual(self.ana.get(route,headers={'If-None-Match':tag}).status_code,404)
+        self.assertEqual(self.ana.get(f"/api/projects/{project['id']}/export?format=original").content,original.content)
+        self.ok(self.ana.request('DELETE',f'/api/recipes/{second}'))
         self.assertNotIn('patterns',self.ok(self.ana.get('/api/social/posts/'+post['id'])))
         self.ok(self.ana.request('DELETE','/api/social/posts/'+post['id']))
         with database() as conn:

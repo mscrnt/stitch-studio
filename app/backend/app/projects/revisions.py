@@ -210,6 +210,10 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     From the time when patterns were shared, other people's projects can still be pinned to it. They keep the revisions
     that they use and what those people wrote down, and the owner is not told. An empty row holds that together until
     the last of these projects goes."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_post_patterns'").fetchone():
+        # A private project's pin may retain this revision after library deletion.
+        # Keeping that work must not keep outward post access to the deleted source.
+        conn.execute('DELETE FROM social_post_patterns WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)',(recipe_id,))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_folder_members'").fetchone():
         conn.execute('DELETE FROM pattern_folder_members WHERE recipe_id=?', (recipe_id,))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_authoring_requests'").fetchone():

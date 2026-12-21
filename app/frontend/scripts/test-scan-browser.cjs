@@ -59,7 +59,13 @@ async function phone({ film, allow = true, address = base, args = [], prepare, w
   await page.goto(address);
   return page;
 }
-const menu = (page, label) => page.locator('.desktop-nav-item:visible', { hasText: label }).or(page.locator(`.mobile-nav-item-main[aria-label="${label}"]:visible`)).first();
+const menu = (page, label) => ({click:async()=>{
+  const previous=page.locator('.desktop-nav-item:visible',{hasText:label}).or(page.locator(`.mobile-nav-item-main[aria-label="${label}"]:visible`)).first();
+  if(await previous.count()){await previous.click();return;}
+  assert.equal(label,'Stash');
+  await page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first().click();
+  await page.locator('[data-workshop-section=inventory]').click();
+}});
 const dialog = (page, title) => page.getByRole('dialog', { name: title, exact: true });
 const button = (box, name) => box.getByRole('button', { name, exact: typeof name === 'string' });
 const shot = async (page, name) => { await page.waitForTimeout(350); await page.screenshot({ path: path.join(output, `scan-${name}.png`), animations: 'disabled' }); };

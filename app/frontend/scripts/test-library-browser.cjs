@@ -559,8 +559,10 @@ async function before(browser) {
     await button(wizard(page), 'Paste text').click();
     await wizard(page).getByLabel('Pattern name').fill('Unfinished');
     await wizard(page).getByLabel('Pattern text').fill('Rnd 1: 6 sc\n');
+    const staged=page.waitForResponse(answer=>answer.url().endsWith('/api/import/text')&&answer.request().method()==='POST',{timeout:60000});
     await button(wizard(page), 'Look at it first').click();
-    await title(page).waitFor();
+    const answer=await staged;assert(answer.ok(),`staging an unfinished import: ${answer.status()} ${await answer.text()}`);
+    await title(page).waitFor({timeout:20000});
   });
   facts.originals = {};
   for (const name of ['Tiny whale', 'Stocking', 'Square', 'Old scan', 'Photo shawl', 'Sunburst square', 'Cowl']) {

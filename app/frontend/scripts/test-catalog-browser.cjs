@@ -36,7 +36,7 @@ const DOUBLE = '00000055';   // valid as EAN-8 and as UPC-E: the person chooses
 // What only Ana's stash and the people who review may know.
 const PLACE = 'pantry shelf invented-private', DYE_LOT = 'A17-invented-private', FEEDBACK = 'invented reviewer feedback: the label is missing';
 const ALLOWED = ['kind', 'name', 'brand', 'line', 'colour', 'product_code', 'category', 'fibre', 'weight_class', 'hook_type',
-  'package_weight_g', 'package_length_m', 'hook_size_mm', 'gauge_stitches_10cm', 'gauge_rows_10cm'];
+  'package_weight_g', 'package_length_m', 'hook_size_mm', 'gauge_stitches_10cm', 'gauge_rows_10cm', 'image_url'];
 const STOCK = ['inventory_items', 'stock_balances', 'stock_operations', 'stock_movements', 'stock_reservations'];
 
 const sleep = ms => new Promise(resolve => { setTimeout(resolve, ms); });
