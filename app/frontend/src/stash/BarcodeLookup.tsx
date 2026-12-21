@@ -9,8 +9,8 @@ import ScanDialog from './ScanDialog.tsx';
 import FoundDialog from './FoundDialog.tsx';
 
 /** One lookup for both yarn descriptions and stash lots. Looking never saves stock. */
-export default function BarcodeLookup({value,type='',onChange,onAdd,onOpen}: {
-  value:string;type?:string;onChange:(value:string,type:string)=>void;
+export default function BarcodeLookup({value,type='',hint,onChange,onAdd,onOpen}: {
+  value:string;type?:string;hint?:string;onChange:(value:string,type:string)=>void;
   onAdd:(like?:Lot,reference?:Reference)=>void;onOpen?:(id:string)=>void;
 }) {
   const {t}=useApp();
@@ -19,7 +19,7 @@ export default function BarcodeLookup({value,type='',onChange,onAdd,onOpen}: {
   const accept=(barcode:Barcode)=>{onChange(barcode.digits,barcode.type);setScanning(false);setLooking(barcode);};
   return <>
     <div className="stash-scan" data-lot-barcode>
-      <Field label={t('stashBarcode')} hint={found.length===1?TYPE_NAMES[found[0]!.type]:t('scanTypeHint')}>
+      <Field label={t('stashBarcode')} hint={hint??(found.length===1?TYPE_NAMES[found[0]!.type]:t('scanTypeHint'))}>
         <input inputMode="numeric" autoComplete="off" maxLength={64} value={value} onChange={event=>onChange(event.target.value,'')}/>
       </Field>
       <button type="button" className="project-button" onClick={()=>setScanning(true)}><ScanBarcode size={20}/>{t('scanTitle')}</button>

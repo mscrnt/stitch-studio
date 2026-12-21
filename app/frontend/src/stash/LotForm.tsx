@@ -171,7 +171,7 @@ export default function LotForm({ lot, type: first = 'yarn', like, barcode, sugg
           ))}
         </div>
       )}
-      <BarcodeLookup value={values.barcode!} type={values.barcode_type} onChange={(barcode,barcode_type)=>write({barcode,barcode_type})} onAdd={applyBarcode} onOpen={onOpen}/>
+      <BarcodeLookup value={values.barcode!} type={values.barcode_type} hint={barcodeHint} onChange={(barcode,barcode_type)=>write({barcode,barcode_type})} onAdd={applyBarcode} onOpen={onOpen}/>
       <div className="stash-form">
         <PageImport url={link} page={page} choice={choice} onUrl={url => { setLink(url); setPage(null); setChoice(null); }} onPage={pageRead}
           onChoice={next => choose(next, page!)} onPicture={name => {photoTurn.current++;setReadingPhoto(false);setPictureNote('');setPagePicture(name);setPicture(current=>current||name);}}

@@ -9,12 +9,15 @@ module.exports=async function creation({page,api,library,startImport,step,shot})
   const form=wizard.locator('.create-pattern');
   await form.getByLabel('Pattern name',{exact:true}).fill('My own soft square');
   await form.getByLabel('Creator (optional)',{exact:true}).fill('Invented maker');
-  await form.getByRole('button',{name:'Next',exact:true}).click();
+  await form.getByLabel('Creator (optional)',{exact:true}).press('Enter');
   await form.getByLabel(/^Sizes/).fill('S, M');
   await form.getByLabel('Yarn and other supplies',{exact:true}).fill('Soft blue cotton');
   await form.getByRole('button',{name:'Next',exact:true}).click();
   await form.getByLabel('Section name (optional)',{exact:true}).fill('The square');
   await form.getByLabel(/^Instructions/).fill('Make a ring and work into it.\nKeep the yarn loose.\n\nRepeat until it fits.');
+  await wizard.getByRole('button',{name:'Files',exact:true}).click();
+  await wizard.getByRole('button',{name:'Write your own',exact:true}).click();
+  assert.match(await form.getByLabel(/^Instructions/).inputValue(),/Keep the yarn loose/);
   await form.getByRole('button',{name:'Next',exact:true}).click();
   await form.getByRole('button',{name:'Back',exact:true}).click();
   assert.match(await form.getByLabel(/^Instructions/).inputValue(),/Keep the yarn loose/);

@@ -121,7 +121,13 @@ async function openGeneralCounter(page, mobile = false) {
 const generalCounterShows = (page, value) =>
   page.waitForFunction(number => parseInt(document.querySelector('.kt-panel--open .kt-counter-center')?.innerText, 10) === number, value);
 
-const menu = (page, label, mobile) => page.locator(mobile ? '.mobile-nav-item-main' : '.desktop-nav-item', { hasText: label });
+const menu = (page, label, mobile) => ({click:async()=>{
+  const direct=page.locator(mobile ? '.mobile-nav-item-main:visible' : '.desktop-nav-item:visible',{hasText:label});
+  if(await direct.count()){await direct.click();return;}
+  const section={Patterns:'recipes',Projects:'projects'}[label];assert(section,`Unknown workshop section: ${label}`);
+  await page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first().click();
+  await page.locator(`[data-workshop-section=${section}]`).click();
+}});
 
 async function openProject(page, name, mobile = false) {
   await menu(page, 'Projects', mobile).click();
@@ -227,7 +233,7 @@ async function before(browser) {
   await page.getByRole('button', { name: 'Start import' }).click();
   await page.locator('.iw-btn-primary', { hasText: 'Save' }).click();
   await page.locator('.viewer').waitFor();
-  await page.getByRole('button', { name: 'Original source', exact: true }).click();
+  await page.getByRole('button', { name: 'Read the original', exact: true }).click();
   await rendered(page);
 
   // First project, started from the pattern.

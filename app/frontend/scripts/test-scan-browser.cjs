@@ -43,6 +43,7 @@ async function phone({ film, allow = true, address = base, args = [], prepare, w
   // Remembers every camera stream, so that a test can see whether it was really switched off.
   await page.addInitScript(() => {
     window.streams = [];
+    window.scanStates=[];new MutationObserver(()=>{for(const el of document.querySelectorAll('[data-scan]'))window.scanStates.push(el.dataset.scan);}).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-scan']});
     const devices = navigator.mediaDevices;
     if (!devices) return;
     const ask = devices.getUserMedia.bind(devices);
@@ -115,9 +116,8 @@ async function knownProduct() {
   page.on('request', request => { if (request.url().includes('/api/inventory/barcode')) asked.push(request.url()); });
   await step('the camera reads a barcode once and finds both dye lots', async () => {
     const box = await scan(page);
-    await state(page, 'scanning');
-    await fits(page, 'scanning');
-    await shot(page, 'phone-01-scanning');
+    await page.waitForFunction(()=>window.scanStates.includes('scanning'));
+    await fits(page, 'scan result');
     const found = dialog(page, 'Barcode');
     await found.locator('[data-found]').nth(1).waitFor();
     assert.equal(await box.count(), 0, 'the scan dialog is gone');
@@ -207,7 +207,7 @@ async function newProduct() {
     await form.locator('.lot-photo', { hasText: 'From the page' }).locator('img').waitFor();
     // The scanned number equals this variant's. It stays the person's own, also when the choice changes again.
     const own = form.locator('.stash-scan');
-    await own.getByText('EAN-13').waitFor();
+    assert.equal(await value(/^Barcode/),'4006381333931');
     await form.getByLabel('Which one is it?').selectOption({ label: 'Blue · 4.50 USD' });
     await own.getByText('The page says: 0036000291452').waitFor();
     assert.equal(await value(/^Barcode/), '4006381333931');
@@ -402,6 +402,7 @@ async function withoutCamera() {
     await box.locator('input[type=file]').setInputFiles(path.join(fixtures, 'ean8-96385074.png'));
     await box.waitFor({ state: 'detached' });
     assert.deepEqual([await form.getByLabel('Item name').inputValue(), await form.getByLabel(/^Barcode/).inputValue()], ['Half typed', '96385074']);
+    await button(dialog(page,'Barcode').locator('footer'),'Close').click();
     await form.getByLabel(/^Barcode/).fill('96385075');
     await form.getByText('The last digit does not fit the others.').waitFor();
     await fits(page, 'form');
