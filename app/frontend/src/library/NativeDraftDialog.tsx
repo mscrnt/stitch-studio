@@ -410,8 +410,6 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       {blocking.length>0&&<div className="extract-actions">
         {isOpen&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<button type="button" className="project-button" disabled={dirty||busy}
           onClick={()=>void reshape(()=>keepOriginalWording(doc,review,t('nativeKeepOriginalNote'),draft.kind==='pdf'&&keepPictures,n=>fill(t('readerSourcePage'),{n}))) }>{t('nativeMakeRemainingSteps')}</button>}
-        {nextCheck&&<button type="button" className="project-button" data-native-review-next
-          onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
       </div>}
       <div className="native-compare-tabs" role="group" aria-label={t('nativeCompareViews')} onKeyDownCapture={compareKey}>
         <button type="button" className="project-button" aria-pressed={compareView==='edit'} onClick={showEditor}>{t(isOpen?'nativeEditView':'nativeOutline')}</button>
@@ -436,6 +434,8 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           </div>
         </div>
       </div>
+      {blocking.length>0&&nextCheck&&<button type="button" className="project-button" data-native-review-next
+        onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
       <section aria-labelledby="native-problems">
         <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
         {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<details className="iw-details" data-native-keep-original>
@@ -677,8 +677,8 @@ function Decide({ doc, review, selected, t, onChange,draftId,fields,onFields,onA
       <h3 id="native-decide">{t('nativeDecide')}</h3>
       {fields&&<button type="button" className="project-button" onClick={onReset}>{t('nativeUndoTyping')}</button>}
       {(review.profile==='source-cards/1'||review.profile==='community-en/12')&&statement&&top?.type&&!['sizes','meta'].includes(top.type)&&<div className="native-form" data-native-card-tools>
-        <h4>{t('nativeCardsMode')}</h4>
-        <p className="project-hint">{t(annotation?.span?'nativeCardsSaveHint':'nativeCardsModeHint')}</p>
+        {annotation?.span&&<><h4>{t('nativeCardsMode')}</h4>
+          <p className="project-hint">{t('nativeCardsSaveHint')}</p></>}
         {annotation?.span?<>
           <label className="project-field"><span>{t('nativeCardsLabel')}</span><input value={label} maxLength={120} onChange={event=>setLabel(event.target.value)}/></label>
           <button type="button" className="project-button" disabled={label===(annotation.label??'')} onClick={()=>{
