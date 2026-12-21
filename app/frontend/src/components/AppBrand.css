@@ -18,6 +18,36 @@
   overflow-wrap: anywhere;
 }
 
+/* The owner's artwork, drawn inline in the colours of the chosen theme. */
+.brand-art { display: block; flex-shrink: 0; }
+.brand-art-hook { fill: var(--logo-hook, var(--accent, #47654b)); }
+.brand-art-yarn { fill: var(--logo-yarn, var(--rose, #924d5f)); }
+.brand-art-wordmark { fill: var(--logo-wordmark, var(--text-primary, #2f3329)); }
+.brand-mark-logo { height: auto; aspect-ratio: 2040 / 595; }
+.brand-mark .brand-mark-icon--art { border-radius: 0; box-shadow: none; }
+
+/* The wide logo and the collapsed icon already show the name; it is still read out once. */
+.brand-mark-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.brand-mark--shell .brand-mark-logo { width: 156px; }
+.brand-mark--login.brand-mark--logo { align-self: stretch; }
+.brand-mark--login .brand-mark-logo { width: min(280px, 100%); }
+.brand-mark--header .brand-mark-logo { width: 140px; }
+.brand-mark--home .brand-mark-logo { width: clamp(220px, 60vw, 440px); }
+/* Beside the guest pages' sign-in button. */
+.guest-bar .brand-mark--logo { justify-content: flex-start; }
+.guest-bar .brand-mark-logo { width: min(150px, 100%); }
+
 .brand-mark--shell { gap: 10px; }
 .brand-mark--shell .brand-mark-icon {
   width: 44px;

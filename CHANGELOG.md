@@ -7,6 +7,10 @@
 
 ## 0.1.0 candidate preparation
 
+- New Stitch Studio artwork: the wordmark logo in the sidebar, menu and sign-in,
+  the square icon when the sidebar is collapsed and for the browser tab and home
+  screen. The artwork follows the app's light or dark setting. A custom name or
+  icon from Settings still replaces it, and Reset brings it back.
 - Your account is your social identity. Post, comment, like and follow with
   nothing to set up; members see your username, and a preferred name, a few
   words and a picture are optional in My Account. Nothing is posted for you and
