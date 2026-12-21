@@ -446,6 +446,141 @@ async function before(browser) {
     await shot(desk, 'projects-desktop-light');
     await desk.context().close();
   });
+
+  // Until now New project was only opened and closed here: nothing showed that an import started from it comes back to the form, chosen.
+  await step('a pattern imported from New project on a phone is the one chosen there; cancelling keeps the form; a batch chooses nothing by itself', async () => {
+    const form = page => page.locator('form.project-dialog');
+    const wizard = page => page.locator('.iw-modal');
+    const choice = (page, title) => form(page).locator('.project-choices label', { hasText: title }).locator('input');
+    const nameField = page => form(page).locator('.project-field input[maxlength="200"]');
+    const later = page => form(page).locator('.project-check input');
+    const started = async page => (await api(page, 'GET', '/api/projects')).projects;
+    async function newProject(page) {
+      const phone = page.viewportSize().width <= 600;
+      await (phone ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item')).nth(1).click();
+      await page.locator('[data-workshop]').waitFor();
+      if (phone) await page.locator('[data-workshop-select]').selectOption('projects');
+      else await page.locator('[data-workshop-section=projects]').click();
+      await page.locator('.projects-list .projects-head .project-button--main').click();
+      await choice(page, 'Invented mittens').waitFor();
+    }
+    async function onlyTheImporter(page) {
+      await wizard(page).waitFor();
+      assert.equal(await form(page).isVisible(), false, 'New project stays visible under the importer');
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('[aria-modal=true]')].filter(box => box.getClientRects().length && !box.closest('[inert]')).length), 1, 'two dialogs at once');
+    }
+    async function cameBack(page) {
+      await wizard(page).waitFor({ state: 'detached' });
+      await form(page).waitFor();
+      await page.waitForFunction(() => document.activeElement?.matches('[data-project-import]'));
+    }
+
+    // Cancelling, 390: the name, the plan and the pattern chosen before are all still there.
+    const page = await open(browser, ana, 'phone');
+    await looks(page, 'en', 'light');
+    await page.reload();
+    await page.locator('.app-shell').waitFor();
+    const before = (await started(page)).length;
+    await newProject(page);
+    const importButton = form(page).locator('[data-project-import]');
+    assert.equal((await importButton.innerText()).trim(), 'Import a pattern');
+    assert(await importButton.evaluate(button => button.getBoundingClientRect().height >= 44), 'Import a pattern is too small to press');
+    await choice(page, 'Invented mittens').check();
+    await nameField(page).fill('Invented winter set');
+    await later(page).check();
+    await measured(page, 'new project with an import, 390');
+    await shot(page, 'project-import-form-390');
+    await importButton.click();
+    await onlyTheImporter(page);
+    await shot(page, 'project-import-wizard-390');
+    await page.keyboard.press('Escape');   // nothing typed in the importer yet, so it goes at once
+    await cameBack(page);
+    assert.equal(await nameField(page).inputValue(), 'Invented winter set');
+    assert.equal(await later(page).isChecked(), true);
+    assert.equal(await choice(page, 'Invented mittens').isChecked(), true);
+
+    // Importing pasted words: saving the one pattern chooses it, and only Start project starts.
+    await importButton.click();
+    await onlyTheImporter(page);
+    await page.locator('[data-import-way-select] select').selectOption('text');
+    await wizard(page).getByLabel('Pattern name').fill('Invented pasted beanie');
+    await wizard(page).getByLabel('Pattern text').fill('Row 1: invented stitches all round.\nRow 2: invented stitches again.');
+    await wizard(page).getByRole('button', { name: 'Look at it first', exact: true }).click();
+    await page.locator('#iw-title').waitFor();
+    const save = wizard(page).getByRole('button', { name: 'Save and use for the project' });
+    await save.waitFor();
+    const confirmed = page.waitForResponse(response => response.url().includes('/api/import/confirm/') && response.request().method() === 'POST');
+    await save.click();
+    const recipe = (await (await confirmed).json()).recipe_id;
+    await cameBack(page);
+    assert.equal(await choice(page, 'Invented pasted beanie').isChecked(), true, 'the imported pattern is not the one chosen');
+    assert.equal(await choice(page, 'Invented mittens').isChecked(), false);
+    assert.equal(await nameField(page).inputValue(), 'Invented winter set');
+    assert.equal(await later(page).isChecked(), true);
+    assert.equal((await started(page)).length, before, 'a project was started without Start project');
+    await later(page).uncheck();
+    await shot(page, 'project-import-chosen-390');
+    await form(page).locator('button[type=submit]', { hasText: 'Start project' }).click();
+    await page.locator('.workbench').waitFor();
+    const made = (await started(page)).filter(project => project.name === 'Invented winter set');
+    assert.equal(made.length, 1, 'one project, once');
+    assert.equal(made[0].recipe_id, recipe);
+    assert.equal(made[0].status, 'active');
+    assert.equal(made[0].pattern_title, 'Invented pasted beanie');
+    await page.locator('.workbench', { hasText: 'Invented winter set' }).waitFor();
+
+    // 320 in German: the same action, and choosing a saved pattern still starts a project as before.
+    await page.setViewportSize(SIZES.narrow);
+    await looks(page, 'de', 'dark');
+    await page.reload();
+    await page.locator('.app-shell').waitFor();
+    await newProject(page);
+    assert.equal((await importButton.innerText()).trim(), 'Muster importieren');
+    await measured(page, 'new project with an import, 320, de');
+    await shot(page, 'project-import-form-320-de-dark');
+    await choice(page, 'Invented cowl').check();
+    await nameField(page).fill('Invented saved cowl');
+    await form(page).locator('button[type=submit]').click();
+    await page.locator('.workbench', { hasText: 'Invented saved cowl' }).waitFor();
+    const saved = (await started(page)).find(project => project.name === 'Invented saved cowl');
+    assert.equal(saved.pattern_title, 'Invented cowl');
+
+    // Two waiting imports: each saved one is offered, none is chosen for the person, and Close leaves the choice alone.
+    await looks(page, 'en', 'light');
+    for (const title of ['Invented queued scarf', 'Invented queued socks']) await api(page, 'POST', '/api/import/text', { title, text: `Row 1: ${title}.`, format: 'plain' });
+    await page.setViewportSize(SIZES.phone);
+    await page.reload();
+    await page.locator('.app-shell').waitFor();
+    await newProject(page);
+    await choice(page, 'Invented mittens').check();
+    await importButton.click();
+    await onlyTheImporter(page);
+    for (let left = 2; left > 0; left -= 1) {
+      await page.locator('#iw-title').waitFor();
+      assert.equal(await wizard(page).getByRole('button', { name: 'Save and use for the project' }).count(), 0, 'one of several is chosen without asking');
+      const next = page.waitForResponse(response => response.url().includes('/api/import/confirm/') && response.request().method() === 'POST');
+      await wizard(page).getByRole('button', { name: 'Save & next' }).click();
+      assert.equal((await next).status(), 200);
+    }
+    await wizard(page).locator('.iw-btn-primary', { hasText: 'Close' }).click();
+    await cameBack(page);
+    assert.equal(await choice(page, 'Invented mittens').isChecked(), true, 'a batch changed the choice');
+    for (const title of ['Invented queued scarf', 'Invented queued socks']) assert.equal(await choice(page, title).isChecked(), false, title);
+    await choice(page, 'Invented queued socks').check();
+    await shot(page, 'project-import-batch-390');
+    await page.keyboard.press('Escape');
+    await page.locator('.project-dialog.question .project-button--danger').click();
+    await form(page).waitFor({ state: 'detached' });
+    assert.equal((await started(page)).length, before + 2, 'closing the form started a project');
+    await page.context().close();
+
+    // A desktop: the same action beside the search, inside the dialog.
+    const desk = await open(browser, ana, 'desktop');
+    await newProject(desk);
+    await measured(desk, 'new project with an import, desktop');
+    await shot(desk, 'project-import-form-desktop');
+    await desk.context().close();
+  });
   fs.writeFileSync(factsFile, JSON.stringify(facts));
   for (const page of Object.values(pages)) await page.context().close().catch(() => undefined);
 }

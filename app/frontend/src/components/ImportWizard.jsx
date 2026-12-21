@@ -87,7 +87,7 @@ const firstDraft = item => ({
 
 // ── Phase 2: Wizard ───────────────────────────────────────────────────────────
 // `drafts` belongs to the window around it, so that nothing typed is lost by looking at another item or adding files.
-function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdded, onOpenRecipe, onImportedRecipe, t }) {
+function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdded, onOpenRecipe, onImportedRecipe, saveOpenLabel, t }) {
   const { visit } = useApp();
   const { ask } = useQuestions();
   const [cursor, setCursor]         = useState(0);
@@ -244,7 +244,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
         ...(item.text && draft.text !== item.text.content ? { text: draft.text } : {}),
       });
       if(!isCurrent(visit))return;
-      onRecipeAdded && onRecipeAdded();
+      onRecipeAdded && onRecipeAdded({ id: saved.recipe_id, title: draft.title.trim() });
       advance();
       if(singleImport)onImportedRecipe(saved.recipe_id);
     } catch (reason) { failed(reason); setSaving(false); }
@@ -547,7 +547,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
               <button className="iw-btn-ghost" onClick={onClose}><StopCircle size={15}/> {t('importStopForNow')}</button>
             </div>
             <button className="iw-btn-primary" onClick={handleSave} disabled={!draft.title.trim() || saving || (Boolean(currentItem.text) && !draft.text.trim())}>
-              {saving ? '…' : <>{t(singleImport?'importSaveOpen':'importSaveNext')} <ChevronRight size={15}/></>}
+              {saving ? '…' : <>{t(singleImport?saveOpenLabel:'importSaveNext')} <ChevronRight size={15}/></>}
             </button>
           </div>
         </>
@@ -557,7 +557,8 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
 }
 
 // ── Main orchestrator ─────────────────────────────────────────────────────────
-export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, initialWay='files' }) {
+/** purpose 'project': started from New project, so saving the one pattern chooses it there instead of opening it. */
+export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, initialWay='files', purpose='library' }) {
   const [addWay,setAddWay]=useState(initialWay);
   const { t } = useApp();
   const { ask } = useQuestions();
@@ -609,7 +610,8 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, ini
         {phase === 'wizard' && (
           <WizardErrorBoundary t={t}>
             <WizardPhase items={queueItems} setItems={setQueueItems} drafts={drafts} setDrafts={setDrafts}
-              onClose={close} onRecipeAdded={onRecipeAdded} onOpenRecipe={openKnown} onImportedRecipe={onOpenRecipe} t={t} />
+              onClose={close} onRecipeAdded={onRecipeAdded} onOpenRecipe={openKnown} onImportedRecipe={onOpenRecipe}
+              saveOpenLabel={purpose==='project'?'importSaveUse':'importSaveOpen'} t={t} />
           </WizardErrorBoundary>
         )}
       </>}
