@@ -11,7 +11,7 @@ def interrupt(conn):
     conn.execute("UPDATE ai_import_attempts SET state='unknown',cost_state=CASE billing WHEN 'local' THEN 'local' ELSE 'unknown' END,finished_at=? WHERE state='sending'", (now,))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_consents'").fetchone():
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_import_assistance'").fetchone():
-            conn.execute("UPDATE native_import_assistance SET consent_id=NULL,state=CASE WHEN state IN ('waiting','preparing','sending') THEN 'cancelled' ELSE state END,updated_at=?",(now,))
+            conn.execute("UPDATE native_import_assistance SET consent_id=NULL,state=CASE WHEN state IN ('waiting','preparing','sending') THEN 'cancelled' ELSE state END,updated_at=? WHERE consent_id IS NOT NULL OR state IN ('waiting','preparing','sending')",(now,))
         # Backup copies deliberately use connections without cascading FKs.
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_import_consent_images'").fetchone():
             conn.execute('DELETE FROM ai_import_consent_images')

@@ -173,6 +173,9 @@ class Execution(Household):
                 archive.forget_sign_ins(copy)
                 self.assertIsNone(copy.execute('PRAGMA foreign_key_check').fetchone())
                 self.assertEqual(copy.execute('SELECT state,consent_id FROM native_import_assistance WHERE run_id=?',(run['id'],)).fetchone(),('cancelled',None))
+                kept=copy.execute('SELECT * FROM native_import_assistance WHERE run_id=?',(run['id'],)).fetchone()
+                archive.forget_sign_ins(copy)
+                self.assertEqual(copy.execute('SELECT * FROM native_import_assistance WHERE run_id=?',(run['id'],)).fetchone(),kept)
             finally:copy.close()
             path=f'/api/recipes/{identity}/native-import/assistance/cancel'
             self.assertEqual(self.ben.post(path,json={'run':run['id']}).status_code,404)
