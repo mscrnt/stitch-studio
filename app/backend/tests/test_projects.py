@@ -124,6 +124,9 @@ FAILURES = {
 }
 
 
+# Tables that a later upgrade rebuilds on purpose, so that their definition is no longer the one an older test saw. Their
+# rows are still compared. v0038: a preferred name may be empty, since the account's username is the public name.
+REBUILT = {"social_profiles"}
 NEWEST = len(list((BACKEND / "app" / "db" / "versions").glob("v*.py")))
 
 
@@ -163,6 +166,23 @@ class StorageCase(unittest.TestCase):
     ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None, "admission": "active"}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},
              "yarns": {"owner_id": None}, "inventory_items": {"owner_id": None}, "shopping_items": {"owner_id": None}, "recipe_pdf_migration_jobs": {"user_id": ""},
              "project_positions": {"cue": "", "native": "", "chart": ""}}
+
+    def new_profiles(self, after, before):
+        """Schema 38 gives every account that had no profile its default one. Checked here; returned without those rows, so
+        that an older upgrade's test still compares everything it had, row by row."""
+        if "social_profiles" not in after:
+            return after
+        old = {row["user_id"] for row in before.get("social_profiles", [])}
+        made = [row for row in after["social_profiles"] if row["user_id"] not in old]
+        self.assertEqual(sorted(row["user_id"] for row in made), sorted(user["id"] for user in after["users"] if user["id"] not in old))
+        for row in made:
+            self.assertEqual((row["display_name"], row["bio"], row["avatar_sha256"], row["visibility"], row["state"], row["version"]),
+                             (None, "", None, "members", "on", 1), "a new default profile")
+        return {**after, "social_profiles": [row for row in after["social_profiles"] if row["user_id"] in old]}
+
+    def upgraded(self, before):
+        """The database after starting today's app, with schema 38's new default profiles checked and set aside."""
+        return self.new_profiles(self.dump(), before)
 
     def assert_kept(self, after, before, table):
         rows, old = ([row for row in content[table] if row.get("key") != "library_id"] for content in (after, before))   # every library gets a name

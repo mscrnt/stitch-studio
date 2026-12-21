@@ -97,7 +97,7 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
         for failure in ('migration','crash'):
             self.fail_to_start(failure,'v0035_pattern_folders')
             self.assertEqual(self.everything(),before)
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         for table in ('pattern_folders','pattern_folder_members','social_post_patterns'):self.assertEqual(after[table],[])

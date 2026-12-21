@@ -108,12 +108,21 @@ let browser;
     await verify(view==='settings'?2:3);
   }
   await main.nth(1).click();
+  // On a phone the Workshop's places are labelled selects: no row of buttons pushes the patterns down.
+  const usable=async selector=>{const box=await page.locator(selector).evaluate(el=>({h:el.getBoundingClientRect().height,font:parseFloat(getComputedStyle(el).fontSize),
+    label:el.closest('label')?.querySelector('span')?.textContent?.trim()}));assert(box.h>=44&&box.font>=16&&box.label,'a usable labelled select '+selector+' '+JSON.stringify(box));};
+  assert.equal(await page.locator('[data-workshop-section]:visible,[data-pattern-tab]:visible').count(),0,'phone shows tabs as well as selects');
+  await usable('[data-workshop-select]');
   for(const route of ['recipes','inventory','calculators']){
-    await page.locator(`[data-workshop-section="${route}"]`).click();await page.locator(`.surface-view[data-view="${route}"]`).waitFor();await verify(1);
+    await page.locator('[data-workshop-select]').selectOption(route);await page.locator(`.surface-view[data-view="${route}"]`).waitFor();await verify(1);
   }
-  await page.locator('[data-workshop-section=recipes]').click();
-  await page.locator('[data-pattern-tab=community]').click();await page.locator('.surface-view[data-view=community]').waitFor();await verify(1);
-  await page.locator('[data-pattern-tab=mine]').click();
+  await page.locator('[data-workshop-select]').selectOption('recipes');
+  await usable('[data-pattern-select]');
+  for(const collection of ['sharedPatterns','community'])
+  {await page.locator('[data-pattern-select]').selectOption(collection);await page.locator(`.surface-view[data-view=${collection}]`).waitFor();await verify(1);}
+  await page.locator('[data-pattern-select]').selectOption('recipes');
+  await page.locator('.recipe-grid .recipe-card').first().waitFor();
+  assert(await page.locator('.recipe-grid .recipe-card').first().evaluate(el=>el.getBoundingClientRect().top<innerHeight-120),'a real pattern card is in the first phone screen');
   const headerAdd=page.locator('.collection-toolbar-heading .collection-primary-action');
   await headerAdd.waitFor();
   assert(await headerAdd.evaluate(el=>el.getBoundingClientRect().width>=44 && el.getBoundingClientRect().height>=44));
@@ -138,7 +147,7 @@ let browser;
     await page.locator(`.surface-view[data-action="${action}"]`).waitFor();
     await page.locator('.add-menu').waitFor({ state: 'detached' });
   }
-  await page.locator('[data-workshop-section=calculators]').click();
+  await page.locator('[data-workshop-select]').selectOption('calculators');
   await page.locator('.surface-tools-open').click();
   await nav.waitFor({ state: 'hidden' });   // kept, so that the keyboard can return to its button
   await page.locator('.surface-tools-close').click();

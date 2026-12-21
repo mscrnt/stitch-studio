@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {Folder,Plus,Pencil,Trash2} from 'lucide-react';
+import {Folder,FolderCog,Plus,Pencil,Trash2} from 'lucide-react';
 import {useApp} from '../projects/app.ts';
 import {isCurrent} from '../offline/visit.ts';
 import {newId} from '../projects/api.ts';
@@ -16,7 +16,7 @@ export default function FolderTools({active,onOpen,selected,onSelection,onChange
 }){
  const {t,visit}=useApp(),{ask}=useQuestions();
  const [items,setItems]=useState<PatternFolder[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const [manage,setManage]=useState(false),[editing,setEditing]=useState<PatternFolder|null|undefined>(undefined),[moving,setMoving]=useState(false);
+ const [manage,setManage]=useState(false),[phoneTools,setPhoneTools]=useState(false),[editing,setEditing]=useState<PatternFolder|null|undefined>(undefined),[moving,setMoving]=useState(false);
  const [name,setName]=useState(''),[destination,setDestination]=useState(''),[members,setMembers]=useState<Record<string,string[]>>({});
  const operation=useRef(newId()),ticket=useRef(0);
  const reload=async()=>{const turn=++ticket.current;try{const result=await folders();if(isCurrent(visit)&&turn===ticket.current)setItems(result);}catch{if(isCurrent(visit))setError(t('projectActionFailed'));}};
@@ -34,18 +34,35 @@ export default function FolderTools({active,onOpen,selected,onSelection,onChange
    setMembers(current=>({...current,[folder.id]:ids}));onSelection(next);
   }catch{if(isCurrent(visit))setError(t('folderActionFailed'));}finally{if(isCurrent(visit))setBusy(false);}
  };
+ const folderRows=items.map(folder=><div className="pattern-folder" key={folder.id}>
+   <label><input type="checkbox" aria-label={fill(t('folderSelect'),{name:folder.name})} disabled={busy||folder.count===0}
+    checked={!!members[folder.id]?.length&&(members[folder.id]??[]).every(id=>selected.has(id))} onChange={()=>void select(folder)}/></label>
+   <button type="button" aria-pressed={active===folder.id} onClick={()=>{onOpen(folder.id);setPhoneTools(false);}}><Folder size={19}/><span>{folder.name}</span><small>{folder.count}</small></button>
+  </div>);
  return <section className="pattern-folders" aria-label={t('patternFolders')} data-pattern-folders>
-  <div className="pattern-folder-toolbar">
+  {/* A phone: which folder is shown is a labelled choice; making and managing folders is a separate action. */}
+  <div className="folder-phone" data-folder-phone>
+   <label><span>{t('folderChoose')}</span>
+    <select value={active} onChange={event=>onOpen(event.target.value)} data-folder-select>
+     <option value="">{t('folderAll')}</option><option value="@unfiled">{t('folderUnfiled')}</option>
+     {items.map(folder=><option key={folder.id} value={folder.id}>{fill(t('folderOption'),{name:folder.name,n:folder.count})}</option>)}
+    </select></label>
+   <button type="button" className="btn-secondary" onClick={()=>setPhoneTools(true)} data-folder-actions><FolderCog size={16}/>{t('folderActions')}</button>
+  </div>
+  <div className="pattern-folder-toolbar folder-wide">
    <button type="button" className="btn-secondary" aria-pressed={!active} onClick={()=>onOpen('')}>{t('folderAll')}</button>
    <button type="button" className="btn-secondary" aria-pressed={active==='@unfiled'} onClick={()=>onOpen('@unfiled')}>{t('folderUnfiled')}</button>
    <button type="button" className="btn-secondary" onClick={()=>edit(null)}><Plus size={16}/>{t('folderNew')}</button>
    {items.length>0&&<button type="button" className="btn-secondary" onClick={()=>setManage(true)}>{t('folderManage')}</button>}
   </div>
-  {items.length>0&&<div className="pattern-folder-list">{items.map(folder=><div className="pattern-folder" key={folder.id}>
-   <label><input type="checkbox" aria-label={fill(t('folderSelect'),{name:folder.name})} disabled={busy||folder.count===0}
-    checked={!!members[folder.id]?.length&&(members[folder.id]??[]).every(id=>selected.has(id))} onChange={()=>void select(folder)}/></label>
-   <button type="button" aria-pressed={active===folder.id} onClick={()=>onOpen(folder.id)}><Folder size={19}/><span>{folder.name}</span><small>{folder.count}</small></button>
-  </div>)}</div>}
+  {items.length>0&&<div className="pattern-folder-list folder-wide">{folderRows}</div>}
+  {phoneTools&&<FormDialog title={t('folderActions')} t={t} busy={busy} error={error} onClose={()=>setPhoneTools(false)}>
+   <div className="household-actions">
+    <button type="button" className="btn-secondary" onClick={()=>{setPhoneTools(false);edit(null);}}><Plus size={16}/>{t('folderNew')}</button>
+    {items.length>0&&<button type="button" className="btn-secondary" onClick={()=>{setPhoneTools(false);setManage(true);}}>{t('folderManage')}</button>}
+   </div>
+   {items.length>0&&<><p className="project-hint">{t('folderSelectHint')}</p><div className="pattern-folder-list pattern-folder-list--dialog">{folderRows}</div></>}
+  </FormDialog>}
   {selected.size>0&&<div className="pattern-folder-toolbar" data-pattern-selection>
    <span>{fill(t('folderSelected'),{n:selected.size})}</span>
    <button type="button" className="btn-secondary" onClick={()=>{setDestination(active==='@unfiled'?'':active);setMoving(true);}}>{t('folderMove')}</button>

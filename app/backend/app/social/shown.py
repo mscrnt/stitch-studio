@@ -7,7 +7,9 @@ import secrets
 from app.core.errors import fail
 from app.social import policy
 
-AUTHOR = "sp.public_id AS a_id, sp.display_name AS a_name, sp.version AS a_version, sp.avatar_sha256 IS NOT NULL AS a_avatar"
+# The account's username is the public identity (ST-135); the preferred name is optional. Never the address, id or role.
+AUTHOR = ("sp.public_id AS a_id, sp.display_name AS a_name, (SELECT u_.username FROM users u_ WHERE u_.id=sp.user_id) AS a_user, "
+          "sp.version AS a_version, sp.avatar_sha256 IS NOT NULL AS a_avatar")
 PAGE, MOST_PAGE = 20, 50
 
 
@@ -16,8 +18,10 @@ def new_id() -> str:
 
 
 def identity(row, prefix: str = "a_") -> dict:
-    """The name and picture somebody chose. Never the account's name, address or role."""
-    return {"id": row[f"{prefix}id"], "name": row[f"{prefix}name"], "avatar": row[f"{prefix}version"] if row[f"{prefix}avatar"] else None}
+    """Somebody's public identity: their username, the name they prefer if any, and their picture. Never their address or role."""
+    # name is always text, as apps opened before schema 38 expect: the preferred name, else the username.
+    return {"id": row[f"{prefix}id"], "username": row[f"{prefix}user"], "name": row[f"{prefix}name"] or row[f"{prefix}user"],
+            "avatar": row[f"{prefix}version"] if row[f"{prefix}avatar"] else None}
 
 
 def cursor(row) -> str:
@@ -67,8 +71,8 @@ def post(conn, row, seen: dict) -> dict:
     if seen["viewer"]:
         shown["liked"] = bool(conn.execute("SELECT 1 FROM social_likes WHERE post_id=? AND user_id=?", (row["id"], seen["viewer"])).fetchone())
     if mine:
-        people = conn.execute(f"SELECT sp.public_id AS a_id, sp.display_name AS a_name, sp.version AS a_version, sp.avatar_sha256 IS NOT NULL AS a_avatar "
-                              f"FROM social_post_people x JOIN social_profiles sp ON sp.user_id=x.user_id WHERE x.post_id=? ORDER BY sp.display_name",
+        people = conn.execute(f"SELECT {AUTHOR} FROM social_post_people x JOIN social_profiles sp ON sp.user_id=x.user_id WHERE x.post_id=? "
+                              f"ORDER BY a_user",
                               (row["id"],)).fetchall()
         shown.update({"state": row["state"], "version": row["version"], "people": [identity(person) for person in people],
                       "broadened_from": row["broadened_from"],

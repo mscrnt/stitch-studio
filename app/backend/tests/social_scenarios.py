@@ -16,6 +16,9 @@ from app.main import app
 from app.projects import revisions
 from project_scenarios import PASSWORD, Household, new_id, picture
 
+# Each account's own profile as schema 38 makes it: members can see it, it is on, and it has no name but the username.
+DEFAULT_PROFILES = ("INSERT INTO social_profiles (user_id, public_id, display_name, bio, visibility, state, created_at, updated_at) "
+                    "SELECT id, lower(hex(randomblob(11))), NULL, '', 'members', 'on', '2026-12-01T00:00:00+00:00', '2026-12-01T00:00:00+00:00' FROM users")
 TABLES = ("social_comments", "social_likes", "social_follows", "social_post_people", "social_media", "social_posts", "social_uploads", "social_profiles")
 
 
@@ -160,6 +163,7 @@ class Social(Household):
             for table in (*TABLES, "user_action_log"):
                 conn.execute(f"DELETE FROM {table}")
             conn.execute("UPDATE users SET disabled_at=NULL, admission='active', temporary_until=NULL")
+            conn.execute(DEFAULT_PROFILES)   # as every account has from the moment it is made
 
     # ── helpers ──
     def guests(self, browse, community):
@@ -168,7 +172,8 @@ class Social(Household):
         self.ok(self.admin.put("/api/admin/access", json={**policy, "allow_guest_browsing": browse, "community_visible_to_guests": community}))
 
     def profile(self, client, name, visibility="members"):
-        return self.ok(client.put("/api/social/me", json={"version": 0, "name": name, "bio": f"{name} knits", "visibility": visibility}))["profile"]
+        version = self.ok(client.get("/api/social/me"))["profile"]["version"]
+        return self.ok(client.put("/api/social/me", json={"version": version, "preferred_name": name, "bio": f"{name} knits", "visibility": visibility}))["profile"]
 
     def post(self, audience, client=None, body="Invented post", **more):
         return self.ok((client or self.ana).post("/api/social/posts", json={"op_id": new_id(), "audience": audience, "body": body, **more}))
@@ -213,24 +218,66 @@ class Social(Household):
         return found
 
     # ── taking part ──
-    def test_nobody_takes_part_until_they_choose_to(self):
-        self.assertEqual(self.ok(self.ana.get("/api/social/me"))["profile"], None)
-        self.refused(self.ana.post("/api/social/posts", json={"op_id": new_id(), "audience": "public", "body": "x"}), 409, "social_profile_needed")
-        self.refused(self.ana.post("/api/social/uploads", data={"op_id": new_id()}, files={"file": ("p.png", picture("red"), "image/png")}), 409, "social_profile_needed")
-        self.ok(self.ana.put("/api/sharing/name", json={"name": "ana"}))   # a sharing name is not a profile
-        self.assertEqual(self.ok(self.ana.get("/api/social/me"))["profile"], None)
-        for wrong in ({"version": 0, "name": "Ana", "bio": ""}, {"version": 0, "name": " ", "bio": "", "visibility": "members"},
-                      {"version": 0, "name": "Ana", "visibility": "everybody"}, {"version": 0, "name": "x" * 61, "visibility": "public"}):
+    def test_an_account_takes_part_as_itself_with_nothing_to_set_up(self):
+        me = self.ok(self.ana.get("/api/social/me"))
+        self.assertEqual({key: value for key, value in me["profile"].items() if key != "id"},
+                         {"username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "members", "state": "on", "avatar": None,
+                          "version": 1})
+        self.assertEqual((len(me["profile"]["id"]), me["counts"]["posts"], me["held"]), (22, 0, False))   # nothing is posted for her
+        self.assertEqual(self.ok(self.ben.get("/api/social/timeline"))["posts"], [])
+        # She posts straight away, under her username: the same name she shares under.
+        upload = self.ok(self.ana.post("/api/social/uploads", data={"op_id": new_id()}, files={"file": ("p.png", picture("red"), "image/png")}))
+        first = self.post("public", pictures=[{"upload": upload["id"]}])
+        seen = self.ok(self.ben.get(f"/api/social/posts/{first['id']}"))["author"]
+        self.assertEqual(seen, {"id": me["profile"]["id"], "username": "ana", "name": "ana", "avatar": None})
+        # An app opened before schema 38 draws the first letter of every name it is given: a name is always text.
+        self.ok(self.ben.post(f"/api/social/posts/{first['id']}/comments", json={"op_id": new_id(), "body": "Invented reply"}))
+        thread = self.ok(self.ana.get(f"/api/social/posts/{first['id']}"))
+        everybody = [post["author"] for post in self.ok(self.ben.get("/api/social/timeline"))["posts"]] + [thread["author"]]
+        everybody += [comment["author"] for comment in thread["thread"]]
+        everybody.append(self.ok(self.ben.get(f"/api/social/people/{me['profile']['id']}"))["person"])
+        self.assertEqual({who["username"] for who in everybody}, {"ana", "ben"})
+        for who in everybody:
+            self.assertEqual(who["name"], who["username"])
+        for wrong in ({"version": 1, "preferred_name": "Ana", "bio": ""}, {"version": 1, "preferred_name": "Ana", "visibility": "everybody"},
+                      {"version": 1, "preferred_name": "x" * 61, "visibility": "public"}, {"version": 1, "bio": "x" * 501, "visibility": "public"},
+                      {"version": 1, "preferred_name": "Ana", "name": "Ana", "bio": "", "visibility": "members"},
+                      *({"version": 1, key: value, "bio": "", "visibility": "members"} for key in ("preferred_name", "name") for value in (7, False, 0, [], {}))):
             self.refused(self.ana.put("/api/social/me", json=wrong), 400, "invalid_request")
+        for blank in ({"preferred_name": " "}, {"preferred_name": ""}, {"preferred_name": None}, {}, {"name": "ana"}, {"name": ""}):
+            self.assertEqual(self.ok(self.ana.put("/api/social/me", json={"version": 1, **blank, "bio": "", "visibility": "members"}))["profile"],
+                             me["profile"], blank)   # no preferred name, or the username an earlier app showed: nothing changed
+        # An 80-character username in any script stays whole, and an earlier app sending it back as the name changes nothing.
+        long = ("Åsa-" + new_id()[:6] + "-").ljust(80, "ø")
+        self.ok(self.admin.post("/api/admin/users", json={"username": long, "password": PASSWORD}))
+        asa = self.sign_in("/api/auth/login", long)
+        own = self.ok(asa.get("/api/social/me"))["profile"]
+        self.assertEqual((own["username"], own["name"], own["preferred_name"], len(own["name"])), (long, long, None, 80))
+        kept = self.ok(asa.put("/api/social/me", json={"version": 1, "name": long, "bio": "", "visibility": "members"}))["profile"]
+        self.assertEqual((kept["name"], kept["preferred_name"], kept["version"]), (long, None, 1))
+        self.assertEqual(self.post("followers", client=asa)["author"]["name"], long)
         made = self.profile(self.ana, "Invented Name", "private")
-        self.assertEqual(len(made["id"]), 22)
-        self.assertNotIn("ana", json.dumps(made).lower().replace("ana knits", ""))
+        self.assertEqual((made["id"], made["username"], made["name"], made["preferred_name"], made["version"]),
+                         (me["profile"]["id"], "ana", "Invented Name", "Invented Name", 2))
+        self.assertNotIn(self.ana_user["id"], json.dumps(made))
         with database() as conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM social_profiles").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM social_profiles").fetchone()[0], conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+        # A preferred name can be taken away again; the username stays.
+        plain = self.ok(self.ana.put("/api/social/me", json={"version": 2, "preferred_name": None, "bio": "Invented Name knits", "visibility": "private"}))["profile"]
+        self.assertEqual((plain["username"], plain["name"], plain["preferred_name"], plain["version"]), ("ana", "ana", None, 3))
         # Retrying the same change is fine; an old version is not.
-        again = {"version": 0, "name": "Invented Name", "bio": "Invented Name knits", "visibility": "private"}
-        self.assertEqual(self.ok(self.ana.put("/api/social/me", json=again))["profile"]["version"], 1)
+        again = {"version": 2, "preferred_name": None, "bio": "Invented Name knits", "visibility": "private"}
+        self.assertEqual(self.ok(self.ana.put("/api/social/me", json=again))["profile"]["version"], 3)
         self.refused(self.ana.put("/api/social/me", json={**again, "bio": "other"}), 409, "stale")
+        # An account that somehow has no profile row is not given one by reading; turning it on is asking for the default one.
+        with database(write=True) as conn:
+            conn.execute("DELETE FROM social_profiles WHERE user_id=(SELECT id FROM users WHERE username='eve')")
+        self.assertIsNone(self.ok(self.eve.get("/api/social/me"))["profile"])
+        self.refused(self.eve.post("/api/social/posts", json={"op_id": new_id(), "audience": "public", "body": "x"}), 409, "social_profile_needed")
+        self.assertIsNone(self.ok(self.eve.put("/api/social/me/state", json={"state": "off"}))["profile"])
+        turned = self.ok(self.eve.put("/api/social/me/state", json={"state": "on"}))["profile"]
+        self.assertEqual((turned["username"], turned["name"], turned["preferred_name"], turned["visibility"], turned["state"]), ("eve", "eve", None, "members", "on"))
+        self.post("followers", client=self.eve)
         # Guests, and anybody without an account, cannot take part.
         self.assertEqual(self.guest.put("/api/social/me", json=again).status_code, 401)
 
@@ -240,9 +287,9 @@ class Social(Household):
         post = self.post("public", pictures=[{"upload": self.upload()["id"]}])
         seen = self.ok(self.ben.get(f"/api/social/posts/{post['id']}"))
         self.assertEqual(set(seen), {"id", "author", "body", "audience", "created_at", "edited_at", "media", "likes", "comments", "mine", "liked", "thread"})
-        self.assertEqual(seen["author"], {"id": self.ana_id, "name": "Invented Author", "avatar": None})
+        self.assertEqual(seen["author"], {"id": self.ana_id, "username": "ana", "name": "Invented Author", "avatar": None})
         text = json.dumps(seen)
-        for private in (self.ana_user["id"], self.ana_user["username"], "Invented Author knits"):
+        for private in (self.ana_user["id"], "Invented Author knits", "members", "private"):
             self.assertNotIn(private, text)
         # Her page is private, but the name she posts under is not: whoever sees the post sees that, and her posts.
         person = self.ok(self.ben.get(f"/api/social/people/{self.ana_id}"))
@@ -309,7 +356,7 @@ class Social(Household):
 
     def test_a_profile_picture_is_drawn_anew_and_shown_only_with_the_name(self):
         avatar = {"file": ("a.jpg", photo_with_secrets(), "image/jpeg")}
-        self.refused(self.ana.post("/api/social/me/avatar", files=avatar), 409, "social_profile_needed")
+        self.assertIsNone(self.ok(self.ana.get("/api/social/me"))["profile"]["avatar"])   # none until she chooses one
         self.ana_id = self.profile(self.ana, "Ana", "private")["id"]
         self.profile(self.ben, "Ben")
         self.assertEqual(self.ok(self.ana.post("/api/social/me/avatar", files=avatar))["profile"]["avatar"] is not None, True)
@@ -417,7 +464,9 @@ class Social(Household):
         self.assertEqual(self.ok(self.cara.put(f"/api/social/posts/{public}/like", json={"liked": True}))["likes"], 2)
         self.assertEqual(self.ok(self.ben.put(f"/api/social/posts/{public}/like", json={"liked": False}))["likes"], 1)
         self.refused(self.cara.put(f"/api/social/posts/{posts['followers']}/like", json={"liked": True}), 404, "social_post_not_found")   # waiting
-        self.refused(self.eve.put(f"/api/social/posts/{public}/like", json={"liked": True}), 409, "social_profile_needed")
+        self.ok(self.eve.put("/api/social/me/state", json={"state": "off"}))
+        self.refused(self.eve.put(f"/api/social/posts/{public}/like", json={"liked": True}), 409, "social_profile_needed")   # hers is off
+        self.ok(self.eve.put("/api/social/me/state", json={"state": "on"}))
         self.assertEqual(self.guest.put(f"/api/social/posts/{public}/like", json={"liked": True}).status_code, 401)
         # One comment, sent twice; the same id for other words is refused.
         op = new_id()
@@ -579,14 +628,24 @@ class Social(Household):
         with database() as conn:
             files = [sha for row in conn.execute("SELECT sha256, thumb_sha256 FROM social_media") for sha in row]
         self.refused(self.ana.post("/api/social/me/delete", json={"id": "x" * 22}), 409, "stale")
-        self.assertEqual(self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"], None)
-        self.assertEqual(self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"], None)
+        closed = {"id": self.ana_id, "username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "private", "state": "off", "avatar": None}
+        left = self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"]
+        self.assertEqual({key: value for key, value in left.items() if key != "version"}, closed)
+        self.assertEqual(self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"], left)   # the same answer again
+        # Leaving is never undone by itself: not by posting, and not by anything else she does.
+        self.refused(self.ana.post("/api/social/posts", json={"op_id": new_id(), "audience": "public", "body": "x"}), 409, "social_profile_needed")
+        self.refused(self.eve.get(f"/api/social/people/{self.ana_id}"), 404, "social_person_not_found")
+        self.assertEqual(self.ok(self.ana.get("/api/social/me"))["profile"], left)
         with database() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM social_posts").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM social_follows WHERE author_id=?", (self.ana_user["id"],)).fetchone()[0], 0)
         self.assertFalse(any(revisions.blob_path(sha).exists() for sha in files))
         self.assertEqual(self.ben.get(f"/api/social/media/{media}/full").status_code, 404)
         self.ok(self.ana.get(f"/api/recipes/{recipe}"))
+        # Only she brings it back, on purpose: empty, and still private until she says otherwise.
+        back = self.ok(self.ana.put("/api/social/me/state", json={"state": "on"}))["profile"]
+        self.assertEqual((back["id"], back["state"], back["visibility"], back["name"], back["preferred_name"]), (self.ana_id, "on", "private", "ana", None))
+        self.refused(self.eve.get(f"/api/social/people/{self.ana_id}"), 404, "social_person_not_found")   # private, and nothing posted
 
     def test_an_account_that_is_turned_off_or_deleted_takes_its_posts_along(self):
         posts = self.world()
@@ -599,8 +658,7 @@ class Social(Household):
         # Zed comments, likes and posts with a picture, and then his account is deleted: all of it goes, and the file.
         name = f"zed-{new_id()[:6]}"
         zed_id = self.ok(self.admin.post("/api/admin/users", json={"username": name, "password": PASSWORD}))["id"]
-        zed = self.sign_in("/api/auth/login", name)
-        self.profile(zed, "Zed")
+        zed = self.sign_in("/api/auth/login", name)   # and takes part with nothing to set up
         self.ok(zed.post(f"/api/social/posts/{posts['public']}/comments", json={"op_id": new_id(), "body": "Bye"}))
         self.ok(zed.put(f"/api/social/posts/{posts['public']}/like", json={"liked": True}))
         own = self.post("public", client=zed, pictures=[{"upload": self.upload(picture("navy", size=(70, 70)), client=zed)["id"]}])
@@ -631,10 +689,13 @@ class Social(Household):
         selected = next(post for post in data["posts"] if post["audience"] == "selected")
         self.assertEqual(selected["chosen_people"], 1)
         text = archive.read("social.json").decode()
-        for other in ("Ben's private words", "Dan", "Cara", self.ana_user["username"]):
+        self.assertEqual(data["profile"]["username"], self.ana_user["username"])   # her own
+        for other in ("Ben's private words", "Dan", "Cara", '"ben"', '"cara"', '"dan"', self.ana_user["id"]):
             self.assertNotIn(other, text)
         self.assertEqual(sorted(name for name in archive.namelist() if name.startswith("media/")), sorted(post["pictures"][0]["file"] for post in data["posts"]))
-        self.refused(self.eve.get("/api/social/me/export"), 404, "social_profile_needed")
+        eve = json.loads(zipfile.ZipFile(io.BytesIO(self.eve.get("/api/social/me/export").content)).read("social.json"))
+        self.assertEqual((eve["profile"]["username"], eve["profile"]["name"], eve["profile"]["preferred_name"], eve["posts"], eve["comments"], eve["likes"]),
+                         ("eve", "eve", None, [], [], []))
 
 
 if __name__ == "__main__":

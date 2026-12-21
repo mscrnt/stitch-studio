@@ -127,7 +127,8 @@ const menu = (page, label, mobile) => ({click:async()=>{
   if(await direct.count()){await direct.click();return;}
   const section={Patterns:'recipes',Projects:'projects'}[label];assert(section,`Unknown workshop section: ${label}`);
   await page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first().click();
-  await page.locator(`[data-workshop-section=${section}]`).click();
+  // ST-135: a phone chooses the section from a labelled list.
+  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption(section);else await page.locator(`[data-workshop-section=${section}]`).click();}
 }});
 
 async function openProject(page, name, mobile = false) {

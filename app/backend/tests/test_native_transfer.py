@@ -11,7 +11,7 @@ import native_fixtures as nf
 import reading_examples as rx
 from app.native import document, transfer
 from app.extraction import manifest as extracted
-from test_projects import BACKEND, NEWEST, StorageCase
+from test_projects import BACKEND, NEWEST, REBUILT, StorageCase
 from test_reading import RELEASED as RELEASED_18
 
 RELEASED = {**RELEASED_18, "v0019_reading": "7f86c67c9104f9a74b2d4df807492b4a8364e7f8da50e035790065128d7cb423"}   # as committed in f9b8a3f
@@ -245,16 +245,16 @@ class TransferScenarios(StorageCase):
             self.fail_to_start(failure, "v0020_native_transfer")
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         with closing(sqlite3.connect(self.db)) as conn:
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
-        later = ("chart_", "pattern_revision_chart", 'share_charts', 'submission_round_charts', 'community_version_charts',
+        later = ("new_account_has_a_profile", "chart_", "pattern_revision_chart", 'share_charts', 'submission_round_charts', 'community_version_charts',
                  'received_charts', 'submission_charts', 'community_charts', 'native_import_', 'ai_import_', 'image_readings', 'native_formats')   # later additive sidecars
         schema_before, kept = {row[1]: row[3] for row in before[0]}, {name: sql for name, sql in schema_after.items()
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))
         for name, sql in schema_before.items():   # every other table, index and trigger as it was
-            if name not in ("project_positions", "project_cues", "project_bookmarks"):  # v22 chart places
+            if name not in ("project_positions", "project_cues", "project_bookmarks", *REBUILT):  # v22 chart places; v38
                 self.assertEqual(kept[name], sql, name)
         self.assertEqual({name for name in schema_after if name in ADDED}, set(ADDED))
         for table in set(before[1]) - {"schema_migrations", "sessions", "pattern_search"}:

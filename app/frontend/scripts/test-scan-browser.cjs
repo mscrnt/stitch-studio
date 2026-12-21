@@ -65,7 +65,7 @@ const menu = (page, label) => ({click:async()=>{
   if(await previous.count()){await previous.click();return;}
   assert.equal(label,'Stash');
   await page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first().click();
-  await page.locator('[data-workshop-section=inventory]').click();
+  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption('inventory');else await page.locator(`[data-workshop-section=inventory]`).click();}   // ST-135: a list on a phone
 }});
 const dialog = (page, title) => page.getByRole('dialog', { name: title, exact: true });
 const button = (box, name) => box.getByRole('button', { name, exact: typeof name === 'string' });

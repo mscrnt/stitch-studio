@@ -11,7 +11,8 @@ import {
   changeComment, changeWords, comment, explain, follows as listFollows, guestPost, isUnsure, like, narrow, post as loadPost, remove, removeComment, withdraw,
   type Audience, type Comment, type Full, type Mine, type Person,
 } from './api.ts';
-import { AudienceBadge, Avatar, Pictures, when } from './parts.tsx';
+import { AudienceBadge, Avatar, Name, Pictures, when } from './parts.tsx';
+import { named } from './api.ts';
 import PostPatterns from './PostPatterns.tsx';
 import { ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import type { ReportKind } from '../moderation/api.ts';
@@ -19,7 +20,7 @@ import type { ReportKind } from '../moderation/api.ts';
 /** What a comment is written for: the audience of the post now. */
 function CommentNote({ shown, me }: { shown: Full; me: Mine | null }) {
   const { t } = useApp();
-  return <p className="project-hint" data-comment-note>{fill(t('socialCommentAs'), { name: me?.profile?.name ?? '' })} {t(`socialCommentFor_${shown.audience}`)}</p>;
+  return <p className="project-hint" data-comment-note>{fill(t('socialCommentAs'), { name: me?.profile ? named(me.profile) : '' })} {t(`socialCommentFor_${shown.audience}`)}</p>;
 }
 
 /** The narrower audiences a post can have in place. A wider one is a new post. */
@@ -60,7 +61,7 @@ function Narrow({ shown, onDone, onClose }: { shown: Full; onDone: (post: Full) 
           <legend>{t(shown.audience === 'selected' ? 'socialNarrowPeople' : 'socialChooseFollowers')}</legend>
           {people.length ? people.map(item => (
             <label key={item.id}><input type="checkbox" checked={chosen.includes(item.id)}
-              onChange={event => setChosen(now => event.target.checked ? [...now, item.id] : now.filter(id => id !== item.id))} /> {item.name}</label>
+              onChange={event => setChosen(now => event.target.checked ? [...now, item.id] : now.filter(id => id !== item.id))} /> {named(item)}</label>
           )) : <p className="project-hint">{t('socialNobodyToChoose')}</p>}
         </fieldset>
       )}
@@ -173,7 +174,7 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
     );
   }
   return (
-    <FormDialog title={shown ? fill(t('socialPostBy'), { name: shown.author.name }) : t('socialPost')} t={t} wide local={guest} busy={busy}
+    <FormDialog title={shown ? fill(t('socialPostBy'), { name: named(shown.author) }) : t('socialPost')} t={t} wide local={guest} busy={busy}
       error={!online && !guest ? t('socialNeedsConnection') : error} onClose={onClose}
       action={guest ? t('signIn') : undefined} onSubmit={guest ? onSignIn : undefined}
       footer={shown?.mine && !guest ? <div className="household-actions" data-author-actions>
@@ -188,13 +189,13 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
       {!shown ? (!error && <p role="status">{t('loading')}</p>) : <div className="social-full" data-full={shown.id}>
         <header className="social-post-head">
           <button type="button" className="social-who" onClick={() => onPerson?.(shown.author)} disabled={!onPerson} data-person={shown.author.id}>
-            <Avatar who={shown.author} guest={guest} size={44} /> <strong>{shown.author.name}</strong>
+            <Avatar who={shown.author} guest={guest} size={44} /> <Name who={shown.author} />
           </button>
           <span className="social-meta">{when(shown.created_at, language)} · <AudienceBadge audience={shown.audience} />{shown.edited_at && <> · <span data-edited>{t('socialEdited')}</span></>}</span>
         </header>
         {shown.state === 'withdrawn' && <p className="project-note" data-withdrawn>{t('socialWithdrawnText')}</p>}
         {shown.held && <p className="project-note" data-held>{t('heldPost')}</p>}
-        {shown.mine && shown.audience === 'selected' && <p className="project-hint" data-chosen>{fill(t('socialChosenPeople'), { names: (shown.people ?? []).map(item => item.name).join(', ') })}</p>}
+        {shown.mine && shown.audience === 'selected' && <p className="project-hint" data-chosen>{fill(t('socialChosenPeople'), { names: (shown.people ?? []).map(named).join(', ') })}</p>}
         {shown.body && <p className="social-body">{shown.body}</p>}
         <Pictures media={shown.media} guest={guest} full />
         <PostPatterns post={shown.id} patterns={shown.patterns} guest={guest}/>
@@ -207,7 +208,7 @@ export default function PostView({ id, me, guest = false, onClose, onChanged, on
           <h3>{fill(t('socialCommentsCount'), { count: shown.thread.length })}</h3>
           {shown.thread.map(item => (
             <div key={item.id} className="social-comment" data-comment={item.id}>
-              <button type="button" className="social-who" onClick={() => onPerson?.(item.author)} disabled={!onPerson}><Avatar who={item.author} guest={guest} size={28} /> <strong>{item.author.name}</strong></button>
+              <button type="button" className="social-who" onClick={() => onPerson?.(item.author)} disabled={!onPerson}><Avatar who={item.author} guest={guest} size={28} /> <Name who={item.author} /></button>
               <span className="social-meta">{when(item.created_at, language)}{item.updated_at !== item.created_at && ` · ${t('socialEdited')}`}</span>
               {item.held && <p className="project-note" data-held-comment>{t('heldComment')}</p>}
               {editing?.id === item.id ? <EditComment item={item} busy={busy} onSave={body => void save(item, body)} onCancel={() => setEditing(null)} />

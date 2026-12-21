@@ -18,7 +18,13 @@ let quiet: Element[] = [];
 let pressed: HTMLElement | null = null;
 
 const CONTROLS = 'a[href], button, input, select, textarea, summary, iframe, [contenteditable="true"], [tabindex]';
-const shown = (element: Element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden' && !element.closest('[inert]');
+/** Inside a closed details only its own summary can be reached, though browsers may still give the rest a box. */
+function folded(element: Element): boolean {
+  let closed = element.closest('details:not([open])');
+  if (closed && element.matches('summary') && element.parentElement === closed) closed = closed.parentElement?.closest('details:not([open])') ?? null;
+  return closed !== null;
+}
+const shown = (element: Element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden' && !element.closest('[inert]') && !folded(element);
 
 /** What Tab reaches, in order. Of a group of radio buttons that is only one. */
 export function tabStops(box: HTMLElement): HTMLElement[] {

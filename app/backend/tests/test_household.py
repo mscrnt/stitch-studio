@@ -37,7 +37,7 @@ assert owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Ea
         for failure in ('migration','crash'):
             self.fail_to_start(failure,'v0037_admin_preview')
             self.assertEqual((self.everything(),self.library_files()),(before,files))
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         self.assertEqual(after['admin_previews'],[])

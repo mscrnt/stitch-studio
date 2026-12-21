@@ -32,7 +32,7 @@ module.exports=async function preview({page,api,step,shot,library,open,browser,m
   assert.equal(refused,403);assert.equal((await api(other,'GET','/api/auth/me')).theme,'dark');
   await tab.setViewportSize({width:390,height:844});
   await tab.locator('[data-workshop-section=recipes]').count()||await tab.locator('.mobile-nav-item-main').nth(1).click();
-  await tab.locator('[data-workshop-section=recipes]:visible').click();
+  await tab.locator('[data-workshop-select]').selectOption('recipes');   // ST-135: a phone chooses the section from a labelled list
   await tab.locator('.recipe-card-title',{hasText:privatePattern.title}).click();
   await tab.locator('[data-native-source]').click();
   await tab.locator('.pdf-pages-wrap canvas').first().waitFor();

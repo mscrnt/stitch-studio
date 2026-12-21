@@ -5,3 +5,12 @@
 .workshop-tabs [aria-current="page"], .pattern-tabs [aria-current="page"] { border-color: var(--accent); background: var(--accent-muted); color: var(--text-primary); }
 .pattern-tabs { border-bottom: 1px solid var(--border); }
 @media(max-width:600px) { .workshop-navigation { padding: 12px 12px 0; } .workshop-tabs .project-button { flex: 1 1 42%; } }
+/* ST-135: on a phone the same choices are labelled selects, so pattern cards come into the first screen. */
+.workshop-selects { display: none; }
+.workshop-selects label { display: grid; gap: 4px; min-width: 0; font-weight: 600; font-size: 14px; }
+.workshop-selects select { width: 100%; min-height: 44px; font-size: 16px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
+.pattern-tabs .project-button { min-height: 44px; }
+@media(max-width:600px) {
+  .workshop-kicker, .workshop-tabs, .pattern-tabs { display: none; }
+  .workshop-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; padding-bottom: 8px; }
+}

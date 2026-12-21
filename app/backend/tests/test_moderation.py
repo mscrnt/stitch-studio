@@ -9,7 +9,7 @@ from test_admission import BACK_UP
 from test_mail import RELEASED
 from test_projects import BACKEND, NEWEST, StorageCase
 from test_sharing import SHARED
-from test_social import SOCIAL
+from test_social import SOCIAL, assert_profiles_upgraded
 from test_stitch_foundation import PRELUDE
 
 RELEASED = {**RELEASED,
@@ -83,9 +83,11 @@ class ModerationTests(StorageCase):
         after = self.dump()
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual(json.loads(after["schema_migrations"][12]["report_json"]), {"blocks": 0, "reports": 0, "holds": 0, "shares_kept": 2, "posts_kept": 1})
-        for table in ("shares", "share_names", "pattern_copies", "users", "recipes", "social_profiles", "social_posts", "social_media",
+        for table in ("shares", "share_names", "pattern_copies", "users", "recipes", "social_posts", "social_media",
                       "social_follows", "social_comments"):
             self.assertEqual(after[table], before[table], table)
+        self.assertEqual(len(before["social_profiles"]), 2)   # Ana's and Ben's, kept; the others are given theirs
+        self.assertEqual(len(assert_profiles_upgraded(self, after, before)), len(after["users"]) - 2)
         for table in ("blocks", "share_endings", "reports", "report_media", "social_holds"):
             self.assertEqual(after[table], [], table)
 

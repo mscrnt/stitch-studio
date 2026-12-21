@@ -29,7 +29,7 @@ export default function GuestTimeline({ onSignIn }: { onSignIn: () => void }) {
   const [closed, setClosed] = useState(false);
   const [failed, setFailed] = useState('');
   const [open, setOpen] = useState<string | null>(first.post ?? null);
-  const [who, setWho] = useState<Person | null>(first.person ? { id: first.person, name: '', avatar: null } : null);
+  const [who, setWho] = useState<Person | null>(first.person ? { id: first.person, username: '', name: '', avatar: null } : null);
   const turn = useRef(0);
   const load = useCallback(async (before?: string | null) => {
     const mine = ++turn.current;

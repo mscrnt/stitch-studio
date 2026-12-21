@@ -153,7 +153,8 @@ async function before(browser) {
     pages.cara = await open(browser, cara);
     for (const who of ['admin', 'ana', 'ben', 'cara']) facts[who] = await myId(pages[who]);
     for (const [who, visibility] of [[ana, 'public'], [ben, 'members'], [cara, 'members']]) {
-      facts[`${who.username}Public`] = (await api(pages[who.username], 'PUT', '/api/social/me', { version: 0, name: who.name, bio: `${who.name} bio`, visibility })).profile.id;
+      const { version } = (await api(pages[who.username], 'GET', '/api/social/me')).profile;   // every account has its own from the start
+      facts[`${who.username}Public`] = (await api(pages[who.username], 'PUT', '/api/social/me', { version, name: who.name, bio: `${who.name} bio`, visibility })).profile.id;
     }
     const upload = await pages.ana.request.post(`${base}/api/social/uploads`, { headers: await token(pages.ana.context()), multipart: { op_id: id(), file: await picture(pages.ana, 'orange') } });
     assert(upload.ok(), await upload.text());

@@ -781,3 +781,12 @@
 .home-share-card > span { color: var(--text-secondary); }
 @media(max-width:1000px) { .home-social-layout { grid-template-columns: minmax(0, 1fr); } }
 @media(max-width:600px) { .home-social { padding: 16px 12px; } }
+/* ST-135: the feed first. One heading; the workshop summary is short and comes after the feed on narrow screens. */
+.home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.home-head h1 { margin: 0; }
+.home-head [data-home-import] { min-height: 44px; }
+.home-social > .shared-tabs .project-button { min-height: 44px; }
+@media(max-width:600px) {
+  .home-social > .shared-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .home-workshop-summary { gap: 10px; }
+}

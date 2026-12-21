@@ -44,8 +44,10 @@ picture and conditional read, so pages are counted after hidden posts. Somebody 
 everybody else's posts, comments and likes are left out as if they did not exist. A post is the author's alone, or for the people chosen, the approved
 followers, or everybody; for guests only the last and only while guests may browse. Pictures are answered after that check, never "not modified" before it,
 with `Cache-Control: private` and `Vary: Cookie`; guest answers are not stored. Uploads are drawn again without metadata, and project photos are copied, so a
-post never points at a project. A retried post or comment is answered from its first result only when a hash of everything it asked for matches. A profile
-shows only the name and picture its owner chose and an opaque id. Only its author can change a post's words, against the version that was looked at, and
+post never points at a project. A retried post or comment is answered from its first result only when a hash of everything it asked for matches. An account
+is its social identity: every account has a profile, on and seen by members, and its username is its public name. A preferred name, a few words and a
+picture are optional. A profile shows the username, the preferred name if any, the picture if any and an opaque id, never the email address, the
+internal account id or the role. Nothing is posted or published for anybody, and no file of theirs, by having a profile. Only its author can change a post's words, against the version that was looked at, and
 nothing else of it; its audience can only narrow in place. The photo chooser names a project by its own name or the pinned version, never by a pattern as it is now.
 Administrators have no other way in.
 

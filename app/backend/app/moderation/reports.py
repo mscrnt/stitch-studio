@@ -67,7 +67,7 @@ def _post(conn, seen: dict, post_id: str):
     if not row:
         _unknown()
     pictures = conn.execute("SELECT sha256, size, alt, width, height FROM social_media WHERE post_id=? ORDER BY position", (post_id,)).fetchall()
-    evidence = {"author": row["a_name"], "body": row["body"], "audience": row["audience"], "created_at": row["created_at"], "edited_at": row["edited_at"],
+    evidence = {"author": row["a_name"] or row["a_user"], "author_username": row["a_user"], "body": row["body"], "audience": row["audience"], "created_at": row["created_at"], "edited_at": row["edited_at"],
                 "pictures": [{"alt": item["alt"], "width": item["width"], "height": item["height"]} for item in pictures]}
     from app.social import patterns
     attached, bundles = patterns.evidence(conn, post_id)
@@ -77,25 +77,25 @@ def _post(conn, seen: dict, post_id: str):
 
 
 def _comment(conn, seen: dict, comment_id: str):
-    row = conn.execute(f"SELECT c.*, sp.display_name FROM social_comments c JOIN social_profiles sp ON sp.user_id=c.author_id "
+    row = conn.execute(f"SELECT c.*, sp.display_name, u.username FROM social_comments c JOIN social_profiles sp ON sp.user_id=c.author_id JOIN users u ON u.id=c.author_id "
                        f"WHERE c.id=:comment AND c.author_id <> :viewer AND {policy.comment_seen()}", {**seen, "comment": comment_id}).fetchone()
     if not row:
         _unknown()
     parent = conn.execute(f"{shown.POST_ROWS} WHERE p.id=:post AND {policy.post_seen()}", {**seen, "post": row["post_id"]}).fetchone()
     # Only the comment, and the words of the post it answers: not the rest of the thread, not the post's pictures.
-    evidence = {"author": row["display_name"], "body": row["body"], "created_at": row["created_at"], "updated_at": row["updated_at"],
-                "post": {"author": parent["a_name"], "body": parent["body"]}}
+    evidence = {"author": row["display_name"] or row["username"], "author_username": row["username"], "body": row["body"], "created_at": row["created_at"],
+                "updated_at": row["updated_at"], "post": {"author": parent["a_name"] or parent["a_user"], "body": parent["body"]}}
     return evidence, [], row["author_id"], row["version"], None
 
 
 def _profile(conn, seen: dict, public_id: str):
-    row = conn.execute(f"SELECT sp.* FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer AND {policy.identity_seen('sp.user_id')}",
+    row = conn.execute(f"SELECT sp.*, (SELECT username FROM users WHERE id=sp.user_id) AS username FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer AND {policy.identity_seen('sp.user_id')}",
                        {**seen, "person": public_id}).fetchone()
     if not row:
         _unknown()
     page_open = conn.execute(f"SELECT {policy.profile_seen('sp')} FROM social_profiles sp WHERE sp.user_id=:person", {**seen, "person": row["user_id"]}).fetchone()[0]
     # The bio only where the reporter could read it: a private page shows just the name and picture.
-    evidence = {"name": row["display_name"], "page_open": bool(page_open), **({"bio": row["bio"]} if page_open else {}), "avatar": bool(row["avatar_sha256"])}
+    evidence = {"name": row["display_name"] or row["username"], "username": row["username"], "page_open": bool(page_open), **({"bio": row["bio"]} if page_open else {}), "avatar": bool(row["avatar_sha256"])}
     files = [("avatar", row["avatar_sha256"], row["avatar_size"], "image/jpeg", "", None)] if row["avatar_sha256"] else []
     return evidence, files, row["user_id"], row["version"], None
 

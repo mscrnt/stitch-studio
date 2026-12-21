@@ -10,6 +10,7 @@ import './library.css';
 import CreatePattern from './CreatePattern.tsx';
 
 type Way = 'files' | 'text' | 'link' | 'create';
+const WAYS = [['files', Upload, 'importWayFiles'], ['text', ClipboardPaste, 'importWayText'], ['link', Link2, 'importWayLink'], ['create', FileText, 'authorTitle']] as const;
 
 /** The first step of an import: files, pasted text or the address of a page. Everything then waits to be looked through. */
 export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCreated, initialWay='files',onWay }: { waiting: number; onReady: () => void; onWaiting: () => void; onTyped: (typed: boolean) => void; onCreated:(id:string)=>void;initialWay?:Way;onWay?:(way:Way)=>void }) {
@@ -90,11 +91,18 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCr
   return (
     <div className="add-patterns">
       {waiting > 0 && <p className="project-note">{fill(t('importWaiting'), { n: waiting })} <button type="button" className="project-button" onClick={onWaiting}>{t('importContinue')}</button></p>}
-      <div className="projects-filter" role="group" aria-label={t('importWizardTitle')}>
-        {([['files', Upload, 'importWayFiles'], ['text', ClipboardPaste, 'importWayText'], ['link', Link2, 'importWayLink'], ['create',FileText,'authorTitle']] as const).map(([key, Icon, label]) => (
+      {/* Wide screens: one button for each way. Small ones: a labelled choice, so nothing is cut off or left to an icon. */}
+      <div className="projects-filter import-way-tabs" role="group" aria-label={t('importHow')}>
+        {WAYS.map(([key, Icon, label]) => (
           <button type="button" key={key} aria-pressed={way === key} onClick={() => go(key)}><Icon size={16} /> {t(label)}</button>
         ))}
       </div>
+      <label className="import-way-select" data-import-way-select>
+        <span>{t('importHow')}</span>
+        <select value={way} onChange={event => go(event.target.value as Way)}>
+          {WAYS.map(([key, , label]) => <option key={key} value={key}>{t(label)}</option>)}
+        </select>
+      </label>
 
       {authorStarted&&<div hidden={way!=='create'}><CreatePattern onCreated={onCreated} onTyped={setAuthorDirty}/></div>}
 
@@ -107,20 +115,25 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCr
           </div>
         )}
         <div className={`add-drop ${over ? 'add-drop--over' : ''}`} onDragOver={event => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-          <p>{t('importDropHint')}</p>
-          <div className="lot-actions">
-            <button type="button" className="project-button project-button--main" onClick={() => fileInput.current?.click()}><Upload size={16} /> {t('importSelectFiles')}</button>
-            <button type="button" className="project-button" onClick={() => folderInput.current?.click()}><FolderOpen size={16} /> {t('importSelectFolder')}</button>
-          </div>
-          <p className="project-hint">{t('importTypes')}</p>
+          <p>{t('importDropShort')}</p>
+          <button type="button" className="project-button project-button--main" onClick={() => fileInput.current?.click()} data-select-files><Upload size={16} /> {t('importSelectFiles')}</button>
+          <details className="import-details" data-import-details>
+            <summary>{t('importDetails')}</summary>
+            <p>{t('importDropHint')}</p>
+            <p className="project-hint">{t('importTypes')}</p>
+          </details>
+          <details className="import-details" data-import-more>
+            <summary>{t('importMoreOptions')}</summary>
+            <button type="button" className="project-button" onClick={() => folderInput.current?.click()} data-select-folder><FolderOpen size={16} /> {t('importSelectFolder')}</button>
+          </details>
           <input ref={fileInput} type="file" hidden multiple accept={ACCEPT} aria-label={t('importSelectFiles')} onChange={event => { choose(event.target.files); event.target.value = ''; }} />
           <input ref={folderInput} type="file" hidden multiple {...{ webkitdirectory: '' }} aria-label={t('importSelectFolder')} onChange={event => { choose(event.target.files); event.target.value = ''; }} />
         </div>
         {left.length > 0 && <p className="project-error" role="alert">{t('importLeftOut')} {left.slice(0, 10).map(file => file.name).join(', ')}{left.length > 10 && ` +${left.length - 10}`}</p>}
-        {groups.length > 0 && (
+        {groups.length > 0 && <>
           <section aria-label={t('importFound')}>
             <h3>{t('importFound')}: {groups.length}</h3>
-            <ul className="history-list">
+            <ul className="history-list import-found">
               {groups.map((group, index) => (
                 <li key={index}>
                   <strong>{group.kind === 'images' ? <Image size={16} /> : <FileText size={16} />} {group.name}</strong>
@@ -128,9 +141,10 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCr
                 </li>
               ))}
             </ul>
-            <button type="button" className="project-button project-button--main" onClick={() => void sendFiles()}>{t('importStartWizard')} <ChevronRight size={16} /></button>
           </section>
-        )}
+          {/* Outside the list, so it can stay at the foot of the scrolling area however long the list is. */}
+          <div className="import-start"><button type="button" className="project-button project-button--main" onClick={() => void sendFiles()} data-start-import>{t('importStartWizard')} <ChevronRight size={16} /></button></div>
+        </>}
       </>}
 
       {way === 'text' && (

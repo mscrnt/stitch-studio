@@ -27,9 +27,9 @@ export default function HomePage({ view='home', onOpenRecipe, onOpenProject, onN
   }, [visit, online]);
   const latest = projects?.find(project => !isEnded(project.status));
   return <div className="home-page home-social" data-social-home>
-    <header className="projects-head">
-      <div><h1>{t('navHome')}</h1><p>{t('homeSocialIntro')}</p></div>
-      <button type="button" className="project-button" onClick={onAddRecipe}><Plus size={18}/>{t('importRecipe')}</button>
+    <header className="projects-head home-head">
+      <h1>{t('navHome')}</h1>
+      <button type="button" className="project-button" onClick={onAddRecipe} data-home-import><Plus size={18}/>{t('importRecipe')}</button>
     </header>
     {workQueueDock}
     <nav className="shared-tabs" aria-label={t('navHome')}>
@@ -47,7 +47,7 @@ export default function HomePage({ view='home', onOpenRecipe, onOpenProject, onN
         {failed && <p className="project-hint">{t('projectsLoadFailed')}</p>}
         <button type="button" className="project-button" onClick={()=>onNavigate('projects')}>{t('homeOpenWorkshop')}</button>
         <Upcoming onOpen={onOpenProject}/>
-        <ShoppingSummary onOpen={()=>onNavigate('shopping')}/>
+        <ShoppingSummary quiet onOpen={()=>onNavigate('shopping')}/>
       </aside>
     </div>
   </div>;

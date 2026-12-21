@@ -88,7 +88,7 @@ class WorkbenchTests(StorageCase):
             self.fail_to_start(failure, "v0015_workbench")
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions"}:
             self.assert_kept(after, before[1], table)
         self.assertEqual(after["sqlite_sequence"][:len(before[1]["sqlite_sequence"])], before[1]["sqlite_sequence"])

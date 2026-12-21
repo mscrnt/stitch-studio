@@ -55,7 +55,7 @@ with database(write=True) as conn:
             self.fail_to_start(failure,'v0025_ai_import_controls')
             self.assertEqual(self.everything(),before)
         self.start()
-        after=self.dump()
+        after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':
                 self.assertEqual(after[table],rows,table)

@@ -11,7 +11,7 @@ import native_fixtures as nf
 import reading_examples
 from app.native import document, grammar, places
 from test_native import RELEASED as RELEASED_17
-from test_projects import BACKEND, NEWEST, PRELUDE, StorageCase
+from test_projects import BACKEND, NEWEST, PRELUDE, REBUILT, StorageCase
 
 RELEASED = {**RELEASED_17, "v0018_native": "7c7e6ddd4f055815c8ae5dd67ec1c59e96569c54ffa4393b6396d753f8dc4071"}   # as committed in 3f1f48b
 PLACES = ("project_positions", "project_cues", "project_bookmarks")
@@ -313,12 +313,12 @@ class ReadingTests(StorageCase):
             self.fail_to_start(failure, "v0019_reading")
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         schema_before = {row[1]: row[3] for row in before[0]}
         with closing(sqlite3.connect(self.db)) as conn:
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
         for name, sql in schema_before.items():   # every other table, index and trigger as it was
-            if name not in PLACES:
+            if name not in PLACES and name not in REBUILT:
                 if name=='user_preferences':   # the later v0032 adds the existing start-page choice
                     sql=sql[:-1]+", start_page TEXT NOT NULL DEFAULT 'resume'\nCHECK (start_page IN ('resume','home','projects','recipes','community','inventory','shared','timeline','stats','help')))"
                 self.assertEqual(schema_after.get(name), sql, name)

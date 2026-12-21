@@ -174,8 +174,8 @@ Check the source file and the explanations you'll send. Private conversion
 notes should stay with you. Try a permitted remix or Community submission,
 review its snapshot as an administrator, and look at the published result.
 
-If you want to try Timeline, make a profile with a chosen display name and
-audience. Check a follower request, a selected audience and a public post.
+If you want to try Timeline, post as a new member with nothing to set up, then
+add a preferred name and choose an audience in My Account. Check a follower request, a selected audience and a public post.
 Turn the profile off, then back on. Try blocking and reporting with invented
 content. Review a report, check its retained evidence, and lift or keep a hold
 as appropriate. Guest access follows the server's chosen guest settings.

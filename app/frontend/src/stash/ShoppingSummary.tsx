@@ -10,7 +10,8 @@ import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { listShopping, type Entry } from './api.ts';
 
-export default function ShoppingSummary({ onOpen }: { onOpen: () => void }) {
+/** `quiet`: shown only while something is still to buy, as on Home, where an empty panel would only push the feed away. */
+export default function ShoppingSummary({ onOpen, quiet = false }: { onOpen: () => void; quiet?: boolean }) {
   const { t, visit } = useApp();
   const { online } = useStatus();
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -25,6 +26,7 @@ export default function ShoppingSummary({ onOpen }: { onOpen: () => void }) {
   }, [online, visit]);
 
   const open = entries?.filter(entry => !entry.checked && !entry.received) ?? [];
+  if (quiet && (!entries || !open.length)) return null;
   return (
     <section className="home-shopping" aria-label={t('homeShopping')} data-home-shopping={!online ? 'offline' : entries ? 'ready' : failed ? 'failed' : 'loading'}>
       <ShoppingCart size={22} aria-hidden="true" />

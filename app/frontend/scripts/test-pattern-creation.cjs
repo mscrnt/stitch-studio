@@ -5,7 +5,10 @@ module.exports=async function creation({page,api,library,startImport,step,shot})
  await step('write a private pattern on a phone, keep fields between stages, and retry a lost creation answer once',async()=>{
   await library(page);await page.setViewportSize({width:390,height:844});
   await startImport(page);
-  const wizard=page.locator('.iw-modal');await wizard.getByRole('button',{name:'Write your own',exact:true}).click();
+  const wizard=page.locator('.iw-modal');
+  // A phone chooses the way from a labelled list (ST-135); a wide screen has a button for each.
+  const way=async label=>{const choice=wizard.locator('[data-import-way-select] select');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption({label});else await wizard.getByRole('button',{name:label,exact:true}).click();};
+  await way('Write your own');
   const form=wizard.locator('.create-pattern');
   await form.getByLabel('Pattern name',{exact:true}).fill('My own soft square');
   await form.getByLabel('Creator (optional)',{exact:true}).fill('Invented maker');
@@ -15,8 +18,8 @@ module.exports=async function creation({page,api,library,startImport,step,shot})
   await form.getByRole('button',{name:'Next',exact:true}).click();
   await form.getByLabel('Section name (optional)',{exact:true}).fill('The square');
   await form.getByLabel(/^Instructions/).fill('Make a ring and work into it.\nKeep the yarn loose.\n\nRepeat until it fits.');
-  await wizard.getByRole('button',{name:'Files',exact:true}).click();
-  await wizard.getByRole('button',{name:'Write your own',exact:true}).click();
+  await way('Files');
+  await way('Write your own');
   assert.match(await form.getByLabel(/^Instructions/).inputValue(),/Keep the yarn loose/);
   await form.getByRole('button',{name:'Next',exact:true}).click();
   await form.getByRole('button',{name:'Back',exact:true}).click();

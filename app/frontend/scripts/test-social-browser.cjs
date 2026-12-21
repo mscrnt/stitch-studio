@@ -1,4 +1,4 @@
-// Opt-in profiles and the crafting timeline: nobody takes part until they choose, and each post reaches exactly the people it is for.
+// Account profiles and the crafting timeline: every account is its own identity from the start, and each post reaches exactly the people it is for.
 // Started by scripts/smoke_compose.py --suite social, which owns the disposable server and recreates its container between the two phases.
 //   node scripts/test-social-browser.cjs <before|after> <base url> <fixture.pdf> <output dir>
 // Every account, word and picture here is invented.
@@ -152,7 +152,7 @@ async function post(page, audience, more = {}) {
 async function before(browser) {
   const facts = {};
   const pages = {};
-  await step('four accounts, and nobody takes part until they choose', async () => {
+  await step('four accounts, each its own social identity from the start: on, seen by members, nothing posted', async () => {
     const first = await open(browser);
     await setUp(first, admin);
     await first.locator('.login-btn').click();
@@ -164,37 +164,44 @@ async function before(browser) {
     pages.cara = await open(browser, cara);
     for (const who of ['admin', 'ana', 'ben', 'cara']) {
       facts[who] = await myId(pages[who]);
-      assert.equal((await api(pages[who], 'GET', '/api/social/me')).profile, null, `${who} has a profile without choosing one`);
+      const own = await api(pages[who], 'GET', '/api/social/me');
+      const username = who === 'admin' ? admin.username : who;   // the name is the username until a preferred one is chosen
+      assert.deepEqual([own.profile.username, own.profile.name, own.profile.preferred_name, own.profile.state, own.profile.visibility, own.counts.posts], [username, username, null, 'on', 'members', 0], `${who}'s own profile`);
     }
     await show(pages.ana, facts.ana, 'timeline');
-    await pages.ana.locator('.social-page [data-no-profile]').waitFor();
-    assert.equal(await pages.ana.locator('[data-new-post]').count(), 0);
-    await refused(pages.ana, 'POST', '/api/social/posts', 409, 'social_profile_needed', { op_id: id(), audience: 'public', body: 'x', pictures: [] });
+    await pages.ana.locator('[data-new-post]').waitFor();   // nothing to set up first
+    assert.equal(await pages.ana.locator('.social-page [data-no-profile], .social-page [data-profile-off]').count(), 0);
+    assert.deepEqual((await api(pages.ben, 'GET', '/api/social/timeline?view=all')).posts, [], 'something was posted by itself');
     await refused(pages.ana, 'GET', '/api/public/social/timeline', 403, 'social_not_public');
-    await measured(pages.ana, 'timeline without a profile');
+    await measured(pages.ana, 'timeline of a new member');
   });
 
-  await step('ana makes her profile in the settings; nothing of her account goes into it by itself', async () => {
+  await step('ana edits her profile in My Account: her username stays, a preferred name is her choice', async () => {
     const page = pages.ana;
     await settingsProfile(page);
-    await page.locator('[data-profile-make]').click();
+    await page.locator('[data-social-profile] [data-profile-name]', { hasText: /^ana$/ }).waitFor();
+    assert.equal(await page.locator('[data-social-profile] [data-profile-username]').count(), 0, 'the username is shown twice');
+    await page.locator('[data-profile-edit]').click();
     const box = dialog(page);
-    assert.equal(await box.locator('[data-profile-name-input]').inputValue(), '', 'the name is filled in from the account');
-    assert(await box.locator('footer button[type=submit]').isDisabled(), 'a profile can be made without choosing who sees it');
+    assert.equal(await box.locator('[data-profile-name-input]').inputValue(), '', 'a preferred name is filled in from the account');
+    assert(!(await box.locator('footer button[type=submit]').isDisabled()), 'a preferred name is needed');
     await box.locator('[data-profile-name-input]').fill(ana.name);
     await box.locator('[data-profile-bio]').fill('I knit by the harbour');
     await box.locator('[data-visibility-choice] input[value=public]').check();
     await shot(page, 'profile-make');
     await submit(page);
     await page.locator('[data-social-profile] [data-profile-name]', { hasText: ana.name }).waitFor();
+    await page.locator('[data-social-profile] [data-profile-username]', { hasText: '@ana' }).waitFor();
     await page.locator('[data-social-profile] [data-visibility=public]').waitFor();
-    await measured(page, 'profile made');
+    await measured(page, 'profile edited');
     for (const [who, visibility] of [[ben, 'members'], [cara, 'private']]) {
-      await api(pages[who.username], 'PUT', '/api/social/me', { version: 0, name: who.name, bio: '', visibility });
+      const { version } = (await api(pages[who.username], 'GET', '/api/social/me')).profile;
+      await api(pages[who.username], 'PUT', '/api/social/me', { version, preferred_name: who.name, bio: '', visibility });
     }
     const mine = await api(page, 'GET', '/api/social/me');
     facts.anaPublic = mine.profile.id;
-    assert(!JSON.stringify(mine).includes(facts.ana) && !JSON.stringify(mine).includes('"ana"'), 'the profile tells the account');
+    assert(!JSON.stringify(mine).includes(facts.ana), 'the profile tells the account id');
+    assert.equal(mine.profile.username, 'ana');
   });
 
   await step('ana posts an uploaded picture and a project photo, choosing the audience herself', async () => {
@@ -225,8 +232,12 @@ async function before(browser) {
     await full.waitFor();
     facts.public = await full.getAttribute('data-full');
     await poll(async () => (await full.locator('[data-media]').count()) === 2, 'the post shows both pictures');
-    const said = await text(page);
-    assert(!said.includes('A private caption') && !said.includes(facts.project), 'the post tells the project');
+    // The post itself, as its dialog shows it. Her own Home under it may show her own project: that is hers to see.
+    const said = await dialog(page).evaluate(post => `${post.innerText}\n${[...post.querySelectorAll('input,textarea,[aria-label],[title],img')].map(item => [item.value, item.getAttribute('aria-label'), item.title, item.alt, item.src].join(' ')).join('\n')}`);
+    for (const secret of ['A private caption', facts.project]) {
+      const at = said.indexOf(secret);
+      assert(at < 0, `the post tells the project: …${said.slice(Math.max(0, at - 120), at + 80)}…`);
+    }
     await shot(page, 'post');
     await page.keyboard.press('Escape');
     await page.locator(`[data-post="${facts.public}"]`).waitFor();
@@ -568,7 +579,9 @@ async function before(browser) {
     await page.locator('[data-profile-delete]').click();
     await dialog(page).locator('[data-preview=delete]').waitFor();
     await submit(page);
-    await page.locator('[data-social-profile] [data-profile-make]').waitFor();
+    await page.locator('[data-social-profile] [data-profile-state=off] [data-profile-name]', { hasText: /^cara$/ }).waitFor();   // left: off, under her username, and only she turns it on
+    await page.locator('[data-social-profile] [data-profile-on]').waitFor();
+    await refused(page, 'POST', `/api/social/posts/${facts.public}/comments`, 409, 'social_profile_needed', { op_id: id(), body: 'Back by itself?' });
     assert.deepEqual((await api(pages.ben, 'GET', `/api/social/posts/${facts.public}`)).thread.map(item => item.body), ['Lovely colour, and the stitches']);
   });
   fs.writeFileSync(factsFile, JSON.stringify(facts));

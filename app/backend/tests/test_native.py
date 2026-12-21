@@ -904,7 +904,7 @@ class NativeTests(StorageCase):
             self.fail_to_start(failure, "v0018_native")
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions", "extraction_jobs"}:
             # the columns that version 17 had: later upgrades (v0019) may add one with its default
             old = [{key: row[key] for key in (before[1][table][0] if before[1][table] else row)} for row in after[table]]

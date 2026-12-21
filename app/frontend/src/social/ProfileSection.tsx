@@ -1,13 +1,14 @@
-/** Settings: one's social profile. Nobody has one until they make it, and nothing of the account goes into it by itself.
- * Turning it off hides everything social of the person until it is on again; deleting it removes all of that for good.
- * Neither touches patterns, stash or projects. */
+/** My Account: one's social profile. Every account has one from the start: the username is the public name, members can see
+ * it, and nothing is posted. A preferred name, a few words and a picture are optional; the email address is never shown.
+ * Turning it off hides everything social of the person until it is on again; deleting it removes all of that for good and
+ * leaves it off. Neither touches patterns, stash or projects. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { fetchFile } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
-import { explain, leave, mine as loadMine, removeAvatar, saveProfile, setAvatar, setState, VISIBILITIES, type Mine, type Visibility } from './api.ts';
+import { explain, leave, mine as loadMine, named, nicknamed, removeAvatar, saveProfile, setAvatar, setState, VISIBILITIES, type Mine, type Visibility } from './api.ts';
 import { Avatar } from './parts.tsx';
 import './social.css';
 
@@ -31,7 +32,7 @@ export default function ProfileSection() {
   const begin = (next: Open) => {
     setOpen(next);
     setError('');
-    if (next === 'edit') { setName(profile?.name ?? ''); setBio(profile?.bio ?? ''); setVisibility(profile?.visibility ?? ''); }
+    if (next === 'edit') { setName(profile?.preferred_name ?? ''); setBio(profile?.bio ?? ''); setVisibility(profile?.visibility ?? ''); }
   };
   const run = async (work: () => Promise<Mine>, close = true) => {
     setBusy(true);
@@ -40,7 +41,7 @@ export default function ProfileSection() {
     setBusy(false);
   };
   const submit = () => {
-    if (open === 'edit' && visibility) void run(() => saveProfile({ version: profile?.version ?? 0, name: name.trim(), bio: bio.trim(), visibility }));
+    if (open === 'edit' && visibility) void run(() => saveProfile({ version: profile?.version ?? 0, preferred_name: name.trim() || null, bio: bio.trim(), visibility }));
     if (open === 'off') void run(() => setState('off'));
     if (open === 'delete' && profile) void run(() => leave(profile.id));
   };
@@ -62,7 +63,7 @@ export default function ProfileSection() {
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button></p>}
       {own && (profile ? <>
         <div className="social-who" data-profile-state={profile.state}>
-          <Avatar who={profile} size={48} /> <strong data-profile-name>{profile.name}</strong>
+          <Avatar who={profile} size={48} /> <span className="social-name"><strong data-profile-name>{named(profile)}</strong>{nicknamed(profile) && <small className="social-username" data-profile-username>@{profile.username}</small>}</span>
           <span className={`project-badge ${profile.state === 'on' ? 'project-badge--active' : ''}`}>{t(profile.state === 'on' ? 'socialProfileOn' : 'socialProfileOff')}</span>
         </div>
         {own.held && <p className="project-note" data-held-profile>{t('heldProfile')}</p>}
@@ -80,15 +81,15 @@ export default function ProfileSection() {
         </div>
       </> : <>
         <p className="project-hint" data-no-profile>{t('socialProfileNone')}</p>
-        <button type="button" className="project-button" onClick={() => begin('edit')} data-profile-make>{t('socialSetUp')}</button>
+        <button type="button" className="project-button" onClick={() => void run(() => setState('on'), false)} disabled={busy} data-profile-make>{t('socialTurnOn')}</button>
       </>)}
       {open && own && (
-        <FormDialog title={t(open === 'edit' ? (profile ? 'socialProfileEdit' : 'socialSetUp') : open === 'off' ? 'socialTurnOff' : 'socialProfileDelete')}
+        <FormDialog title={t(open === 'edit' ? 'socialProfileEdit' : open === 'off' ? 'socialTurnOff' : 'socialProfileDelete')}
           action={t(open === 'edit' ? 'save' : open === 'off' ? 'socialTurnOff' : 'socialProfileDeleteDo')} t={t} busy={busy} error={error}
-          dirty={open === 'edit' && (name !== (profile?.name ?? '') || bio !== (profile?.bio ?? '') || visibility !== (profile?.visibility ?? ''))}
-          disabled={open === 'edit' && (!name.trim() || !visibility)} onSubmit={submit} onClose={() => setOpen(null)}>
+          dirty={open === 'edit' && (name !== (profile?.preferred_name ?? '') || bio !== (profile?.bio ?? '') || visibility !== (profile?.visibility ?? ''))}
+          disabled={open === 'edit' && !visibility} onSubmit={submit} onClose={() => setOpen(null)}>
           {open === 'edit' ? <>
-            <p>{t('socialSetUpText')}</p>
+            <p>{fill(t('socialSetUpText'), { name: profile?.username ?? '' })}</p>
             <Field label={t('socialName')} hint={t('socialNameHint')}>
               <input value={name} maxLength={own.limits.name} autoComplete="off" onChange={event => setName(event.target.value)} data-profile-name-input />
             </Field>

@@ -109,7 +109,7 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
             self.fail_to_start(failure,'v0031_ai_source_images')
             self.assertEqual(self.everything(),before)
             self.assertEqual(self.library_files(),files)
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         self.assertEqual(after['schema_migrations'][:30],before[1]['schema_migrations'])

@@ -9,7 +9,7 @@ from contextlib import closing
 import chart_fixtures as F
 import chart_review as R
 from app.charts import document, places
-from test_projects import BACKEND, StorageCase
+from test_projects import BACKEND, REBUILT, StorageCase
 
 
 def example():
@@ -68,7 +68,7 @@ class Scenarios(StorageCase):
             self.fail_to_start(failure, 'v0022_chart_reading')
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         for table, old in before[1].items():
             if table in ('schema_migrations', 'sessions', 'pattern_search'):
                 continue
@@ -83,7 +83,7 @@ class Scenarios(StorageCase):
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
             changed = {name for name, sql in {row[1]: row[3] for row in before[0]}.items()
                        if sql != conn.execute('SELECT sql FROM sqlite_master WHERE name=?', (name,)).fetchone()[0]}
-            self.assertEqual(changed, {'project_positions', 'project_cues', 'project_bookmarks'})
+            self.assertEqual(changed - REBUILT, {'project_positions', 'project_cues', 'project_bookmarks'})
         self.assertEqual(self.library_files(), files)
 
     def test_released_schema_21_is_unchanged(self):

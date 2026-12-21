@@ -65,6 +65,12 @@ async function api(page, method, url, data) {
   return answer.json();
 }
 const button = (box, name) => box.getByRole('button', { name, exact: typeof name === 'string' });
+/** One way to add patterns: a button on a wide screen, a labelled choice on a phone (ST-135). */
+async function way(box, label) {
+  const choice = box.locator('[data-import-way-select] select');
+  await choice.waitFor({ state: 'attached' });   // both are drawn together; the screen's width decides which is shown
+  if (await choice.isVisible()) await choice.selectOption({ label }); else await button(box, label).click();
+}
 const dialog = (page, title) => page.getByRole('dialog', { name: title, exact: true });
 const menu = (page, label) => page.locator('.desktop-nav-item:visible', { hasText: label }).or(page.locator(`.mobile-nav-item-main[aria-label="${label}"]:visible`)).first();
 const card = (page, title) => page.locator('.recipe-card', { has: page.locator('.recipe-card-title', { hasText: new RegExp(`^${title}$`) }) });
@@ -84,7 +90,8 @@ async function library(page) {
 }
 async function workshop(page,section){
   await menu(page,'My Workshop').click();
-  await page.locator(`[data-workshop-section=${section}]`).click();
+  // ST-135: a phone chooses the section from a labelled list.
+  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption(section);else await page.locator(`[data-workshop-section=${section}]`).click();}
 }
 async function pattern(page, name) {
   await library(page);
@@ -222,7 +229,7 @@ async function before(browser) {
 
   await step('paste text: the same content again is noticed', async () => {
     await startImport(page);
-    await button(wizard(page), 'Paste text').click();
+    await way(wizard(page), 'Paste text');
     await wizard(page).getByLabel('Pattern name').fill('Pasted whale');
     await wizard(page).getByLabel('Pattern text').fill(WHALE);
     await shot(page, 'desktop-04-paste');
@@ -246,7 +253,7 @@ async function before(browser) {
 
   await step('web address: blocked, login, empty, missing and unsupported pages import nothing', async () => {
     await startImport(page);
-    await button(wizard(page), 'Web address').click();
+    await way(wizard(page), 'Web address');
     const address = wizard(page).getByLabel('Address of a pattern page or file');
     for (const [route, outcome] of [['robot', 'blocked'], ['members', 'login'], ['empty', 'no_text'], ['nothing', 'missing'], ['film.mp4', 'unsupported']]) {
       await address.fill(`http://patterns.test/${route}`);
@@ -302,7 +309,7 @@ async function before(browser) {
     await finish(page);
     // A direct file address takes the same path.
     await startImport(page);
-    await button(wizard(page), 'Web address').click();
+    await way(wizard(page), 'Web address');
     await wizard(page).getByLabel('Address of a pattern page or file').fill('http://patterns.test/files/cowl.pdf');
     await button(wizard(page), 'Look at it first').click();
     await title(page).waitFor();
@@ -556,7 +563,7 @@ async function before(browser) {
   // One import stays open on purpose: it must survive the new container.
   await step('an import that is not finished', async () => {
     await startImport(page);
-    await button(wizard(page), 'Paste text').click();
+    await way(wizard(page), 'Paste text');
     await wizard(page).getByLabel('Pattern name').fill('Unfinished');
     await wizard(page).getByLabel('Pattern text').fill('Rnd 1: 6 sc\n');
     const staged=page.waitForResponse(answer=>answer.url().endsWith('/api/import/text')&&answer.request().method()==='POST',{timeout:60000});
@@ -598,9 +605,9 @@ async function after(browser) {
     await startImport(page);
     await fits(page, 'phone files');
     await shot(page, 'phone-02-files');
-    await button(wizard(page), 'Paste text').click();
+    await way(wizard(page), 'Paste text');
     await fits(page, 'phone paste');
-    await button(wizard(page), 'Web address').click();
+    await way(wizard(page), 'Web address');
     await wizard(page).getByLabel('Address of a pattern page or file').fill('http://patterns.test/members');
     await button(wizard(page), 'Look at it first').click();
     await wizard(page).locator('[data-outcome=login]').waitFor();
@@ -712,7 +719,7 @@ async function after(browser) {
 async function languageTour(page, language) {
   await page.locator('.mobile-nav-item-main:visible, .mobile-nav-back:visible').first().waitFor();
   await leavePattern(page);
-  await page.locator('[data-workshop-section=recipes]').click();
+  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption('recipes');else await page.locator(`[data-workshop-section=recipes]`).click();}
   await page.locator('.recipe-card-title', { hasText: /^Tiny whale$/ }).click();
   await page.locator('.viewer').waitFor();
   const source = page.locator('[data-native-source]');

@@ -1,6 +1,9 @@
 """Profiles, posts and follows: the rules, the upgrade from version 11 with shares and copies, a restart and a backup."""
+import hashlib
 import json
+import sqlite3
 import unittest
+from contextlib import closing
 
 from test_admission import BACK_UP
 from test_projects import BACKEND, NEWEST, StorageCase
@@ -36,7 +39,8 @@ owner = sign_in(TestClient(app))
 ana, ben = (sign_in(TestClient(app), name) for name in ('ana', 'ben'))
 ids = {}
 for client, name in ((ana, 'Ana'), (ben, 'Ben')):
-    made = client.put('/api/social/me', json={'version': 0, 'name': name, 'bio': '', 'visibility': 'members'})
+    version = (client.get('/api/social/me').json()['profile'] or {}).get('version', 0)   # none before schema 38
+    made = client.put('/api/social/me', json={'version': version, 'name': name, 'bio': '', 'visibility': 'members'})
     assert made.status_code == 200, made.text
     ids[name] = made.json()['profile']['id']
 assert ben.put(f"/api/social/people/{ids['Ana']}/follow", json={'following': True}).json() == {'following': 'pending'}
@@ -64,6 +68,80 @@ again = ana.post('/api/social/posts', json={'op_id': 'op-post-0001', 'audience':
 assert again.status_code == 409, again.text
 """
 
+# A database of version 37: Ana chose a name, Ben turned his profile off, Cara deleted hers, Dan deleted his and made one
+# anew, and the owner and Eve never had one. Ben blocked Ana, and Ana's profile is hidden by a decision.
+THIRTY_SEVEN = """
+from app.db import upgrade
+earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sql'))][:37]
+upgrade.available = lambda: earlier
+""" + PRELUDE + """
+owner = setup()
+for name in ('ana', 'ben', 'cara', 'dan', 'eve'):
+    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200
+from app.core.database import database
+at = '2026-11-01T00:00:00+00:00'
+with database(write=True) as conn:
+    assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 38))
+    ids = dict(conn.execute('SELECT username, id FROM users').fetchall())
+    for name, public, shown, visibility, state in (('ana', 'A' * 22, 'Ana Invented', 'public', 'on'), ('ben', 'B' * 22, 'Ben', 'members', 'off'),
+                                                   ('dan', 'D' * 22, 'Dan Anew', 'private', 'on')):
+        conn.execute("INSERT INTO social_profiles (user_id, public_id, display_name, bio, visibility, state, version, created_at, updated_at) "
+                     "VALUES (?,?,?,'Invented bio',?,?,4,?,?)", (ids[name], public, shown, visibility, state, at, at))
+# Ana's picture and a post with a picture: files that the upgrade must keep.
+import io
+from PIL import Image
+def drawn(colour, size):
+    buffer = io.BytesIO()
+    Image.new('RGB', size, colour).save(buffer, 'PNG')
+    return buffer.getvalue()
+ana = sign_in(TestClient(app), 'ana')
+assert ana.post('/api/social/me/avatar', files={'file': ('a.png', drawn('olive', (40, 40)), 'image/png')}).status_code == 200
+upload = ana.post('/api/social/uploads', data={'op_id': 'op-upload-v37'}, files={'file': ('p.png', drawn('navy', (900, 700)), 'image/png')}).json()
+made = ana.post('/api/social/posts', json={'op_id': 'op-post-v37', 'audience': 'followers', 'body': 'Invented', 'pictures': [{'upload': upload['id']}]})
+assert made.status_code == 200, made.text
+with database(write=True) as conn:
+    for number, (name, action, when) in enumerate((('cara', 'social_profile_saved', '2026-10-01'), ('cara', 'social_profile_deleted', '2026-10-02'),
+                               ('dan', 'social_profile_deleted', '2026-10-01'), ('dan', 'social_profile_saved', '2026-10-02'),
+                               ('eve', 'social_profile_on', '2026-10-03'))):
+        conn.execute("INSERT INTO user_action_log (id, user_id, username, action, metadata_json, created_at) VALUES (?,?,?,?,'{}',?)",
+                     (f'invented-log-{number}', ids[name], name, action, when + 'T00:00:00'))
+    conn.execute('INSERT INTO blocks (blocker_id, blocked_id, handle, label, created_at) VALUES (?,?,?,?,?)', (ids['ben'], ids['ana'], 'H' * 22, 'ana', at))
+    conn.execute("INSERT INTO social_holds (id, kind, subject_id, subject_user_id, created_at) VALUES (?,'profile',?,?,?)", ('S' * 22, ids['ana'], ids['ana'], at))
+print(json.dumps(ids))
+"""
+# Today: a new account takes part with nothing to set up; Cara stays out until she turns hers on herself.
+AFTER_THIRTY_SEVEN = """
+owner = sign_in(TestClient(app))
+assert owner.post('/api/admin/users', json={'username': 'fay', 'password': PASSWORD}).status_code == 200
+fay, cara, eve = (sign_in(TestClient(app), name) for name in ('fay', 'cara', 'eve'))
+assert fay.get('/api/social/me').json()['profile']['state'] == 'on'
+made = fay.post('/api/social/posts', json={'op_id': 'op-post-fay1', 'audience': 'followers', 'body': 'Invented first post'})
+assert made.status_code == 200 and (made.json()['author']['username'], made.json()['author']['name']) == ('fay', 'fay'), made.text
+refused = cara.post('/api/social/posts', json={'op_id': 'op-post-cara', 'audience': 'followers', 'body': 'x'})
+assert refused.status_code == 409 and refused.json()['detail']['code'] == 'social_profile_needed', refused.text
+assert cara.put('/api/social/me/state', json={'state': 'on'}).json()['profile']['visibility'] == 'private'
+assert eve.post('/api/social/posts', json={'op_id': 'op-post-eve1', 'audience': 'followers', 'body': 'Invented'}).status_code == 200
+"""
+
+
+def every_file(case):
+    """Every file in the data folder but the database itself, its recovery snapshots and the logs."""
+    return {path.relative_to(case.data).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(case.data.rglob("*"))
+            if path.is_file() and path.relative_to(case.data).parts[0] not in ("backups", "logs") and not path.name.startswith(case.db.name)}
+
+
+def assert_profiles_upgraded(case, after, before, left=()):
+    """Every profile there was is kept as it was; every other account has the default one, closed for those who left."""
+    kept = {row["user_id"]: row for row in after["social_profiles"]}
+    for row in before["social_profiles"]:
+        case.assertEqual(kept.pop(row["user_id"]), row)
+    case.assertEqual(sorted(kept), sorted(user["id"] for user in after["users"] if user["id"] not in {row["user_id"] for row in before["social_profiles"]}))
+    for user_id, row in kept.items():
+        shut = user_id in left
+        case.assertEqual((row["display_name"], row["bio"], row["avatar_sha256"], row["visibility"], row["state"], row["version"], len(row["public_id"])),
+                         (None, "", None, "private" if shut else "members", "off" if shut else "on", 1, 22))
+    return kept
+
 
 class SocialTests(StorageCase):
     def test_social_scenarios(self):
@@ -71,17 +149,56 @@ class SocialTests(StorageCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Ran 0 tests", result.stderr)
 
-    def test_the_upgrade_makes_nobody_take_part(self):
+    def test_the_upgrade_gives_every_account_its_profile_and_posts_nothing(self):
         self.run_step(ELEVEN)
         before = self.dump()
         self.start()
         after = self.dump()
         self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
         self.assertEqual(json.loads(after["schema_migrations"][11]["report_json"]), {"profiles": 0, "posts": 0, "follows": 0, "shares_kept": 2})
+        accounts = len(after["users"])
+        self.assertEqual(json.loads(after["schema_migrations"][37]["report_json"]), {"accounts": accounts, "profiles": accounts, "made_open": accounts, "kept_closed": 0})
         for table in ("shares", "share_names", "share_requests", "pattern_copies", "users", "recipes", "inventory_items"):
             self.assertEqual(after[table], before[table], table)
-        for table in ("social_profiles", "social_posts", "social_follows", "social_likes", "social_comments", "social_media", "social_uploads"):
+        self.assertEqual(len(assert_profiles_upgraded(self, after, {"social_profiles": []})), accounts)
+        for table in ("social_posts", "social_follows", "social_likes", "social_comments", "social_media", "social_uploads"):
             self.assertEqual(after[table], [], table)
+
+    def test_schema_38_keeps_every_choice_and_brings_nobody_back_who_left(self):
+        ids = json.loads(self.run_step(THIRTY_SEVEN).strip().splitlines()[-1])
+        schema, before = self.everything()
+        files = every_file(self)
+        self.assertGreaterEqual(sum(path.startswith("revisions/") for path in files), 2, files)   # her picture and the post's
+        # v38 rebuilds social_profiles: if it fails, or the server stops in the middle, everything is as it was, every file too.
+        for failure in ("migration", "crash"):
+            self.fail_to_start(failure, "v0038_account_identity")
+            self.assertEqual((self.everything(), every_file(self)), ((schema, before), files), failure)
+        self.start()
+        after_schema, after = self.everything()
+        # Only the documented change: social_profiles again with the same columns, keys and checks, but a preferred name that may
+        # be missing, and the trigger that gives each new account its profile. Every other table, row and file is as it was.
+        self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)}),
+                         ({"social_profiles"}, {"social_profiles", "new_account_has_a_profile"}))
+        taken = sorted((self.data / "backups").glob("before-v0038-*.db"))   # one for each attempt
+        self.assertTrue(taken)
+        for snapshot in taken:
+            self.assertEqual(self.everything(snapshot), (schema, before), snapshot.name)
+        with closing(sqlite3.connect(snapshot)) as old, closing(sqlite3.connect(self.db)) as new:
+            shape = lambda conn, pragma: conn.execute(f"PRAGMA {pragma}(social_profiles)").fetchall()
+            self.assertEqual([row for row in shape(new, "table_info") if row[1] != "display_name"], [row for row in shape(old, "table_info") if row[1] != "display_name"])
+            for pragma in ("index_list", "foreign_key_list"):
+                self.assertEqual(shape(new, pragma), shape(old, pragma), pragma)
+            self.assertEqual((new.execute("PRAGMA foreign_key_check").fetchall(), new.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
+        for table in set(before) - {"schema_migrations", "social_profiles"}:
+            self.assertEqual(after[table], before[table], table)
+        self.assertEqual(after["schema_migrations"][:37], before["schema_migrations"])
+        self.assertEqual(every_file(self), files)
+        self.assertEqual([row["version"] for row in after["schema_migrations"]], list(range(1, NEWEST + 1)))
+        self.assertEqual(json.loads(after["schema_migrations"][37]["report_json"]), {"accounts": 6, "profiles": 6, "made_open": 2, "kept_closed": 1})
+        made = assert_profiles_upgraded(self, after, before, left={ids["cara"]})
+        self.assertEqual(sorted(made), sorted((ids["owner"], ids["cara"], ids["eve"])))
+        self.start(AFTER_THIRTY_SEVEN)
+        self.assertEqual(len(self.dump()["social_profiles"]), 7)
 
     def test_posts_outlast_a_restart_and_a_restore(self):
         self.start("owner = setup()\nfor name in ('ana', 'ben'):\n    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200\n")

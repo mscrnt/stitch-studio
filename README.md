@@ -204,10 +204,12 @@ with permission cannot be taken back. Deleting the pattern ends its share. An ar
 
 ### The timeline
 
-Choose whether to create a profile and join the conversation. You can also share privately using your account username.
+Your account is who you are here: other members see your username, and you can post, comment, like and follow with nothing to set up.
+Nothing is posted for you, and your email address is never shown. You can also share privately using your account username.
 
-1. **Settings → My Account → Profile → Set up a profile** makes one. You type the name that others see; nothing of your account is filled in. You also
-   choose who may open your profile page: only you, members, or everybody, including guests if the server lets guests browse.
+1. **My Account → Profile → Edit** adds a preferred name, which is shown with your username beside it, a few words and a picture, all
+   optional. You also choose who may open your profile page: only you, members (the start), or everybody, including guests if the server
+   lets guests browse.
 2. **Home → New post** takes some words and up to eight pictures, uploaded or chosen from your projects, and every time you choose
    who it is for: only you, people you pick, your followers, or everybody. Each picture is drawn again with no hidden details such as the place
    it was taken. A post is a copy of its own: changing or deleting the project or the photo later does not change it.
@@ -219,7 +221,7 @@ More people, also more chosen people, means a new post without the old comments 
 post away from everybody else at once, and **Delete** removes it.
 
 **Turn off** hides your profile, posts, comments and likes until you turn it on again. **Delete profile** removes all of them for good,
-after showing how many there are. **Export my posts** gives a ZIP with your own profile, posts, pictures, comments and likes, and whom
+after showing how many there are, and leaves your profile off and private until you turn it on yourself. **Export my posts** gives a ZIP with your own profile, posts, pictures, comments and likes, and whom
 you follow. None of it touches your patterns, stash or projects. An account that is turned off or deleted disappears from the timeline the same
 way. Administrators see no more of it than anybody else, except what somebody reports to them.
 

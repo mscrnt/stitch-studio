@@ -157,7 +157,8 @@ class Privacy(Household):
             accounting.begin(conn,made['user_id'],made['id'],lambda *a:True)
             accounting.settle(conn,made['user_id'],made['id'],'failed',None)
         own |= {key: new_id() for key in ("session_id", "page_id", "chart_id", "job_id", "draft_id", *SOCIAL_IDS)}
-        ok(client.put("/api/social/me", json={"version": 0, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
+        version = ok(client.get("/api/social/me"))["profile"]["version"]   # every account has its own from the start
+        ok(client.put("/api/social/me", json={"version": version, "name": f"{word} knits", "bio": f"{word} bio", "visibility": "private"}))
         # Something that somebody else shares with this person: what they see of it is theirs to read, and nobody else's.
         if not hasattr(type(self), "giver"):
             ok(self.admin.post("/api/admin/users", json={"username": "giver", "password": PASSWORD}))

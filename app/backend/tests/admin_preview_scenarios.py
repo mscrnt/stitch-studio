@@ -32,14 +32,22 @@ class Preview(Household):
         self.assertEqual(file.status_code,200);self.assertTrue(file.content.startswith(b'%PDF'))
         self.assertEqual(file.headers['cache-control'],'no-store')
         self.assertEqual(client.get('/api/auth/me',headers={'X-Stitch-User':'another'}).status_code,401)
+        # An account from before with no profile row: reading its social pages in a preview makes none.
+        with database(write=True) as conn:conn.execute('DELETE FROM social_profiles WHERE user_id=?',(target,))
         before=self.tables()
-        for method,path,body in [('PUT','/api/auth/settings',{'theme':'dark'}),('DELETE','/api/recipes/'+recipe,None),
+        self.assertIsNone(self.ok(client.get('/api/social/me'))['profile'])
+        self.ok(client.get('/api/social/timeline'))
+        for method,path,body in [('PUT','/api/social/me',{'version':0,'name':'x','bio':'','visibility':'members'}),
+            ('PUT','/api/social/me/state',{'state':'on'}),('POST','/api/social/me/delete',{'id':'x'*22}),('PUT','/api/auth/settings',{'theme':'dark'}),('DELETE','/api/recipes/'+recipe,None),
             ('POST','/api/pattern-authoring',{}),('POST','/api/import-ai/attempts',{}),('POST','/api/auth/login',{}),
             ('POST','/api/auth/logout',None),('POST','/api/social/posts',{}),('POST','/api/projects',{}),
             ('POST','/api/admin/users/'+target+'/preview',{}),('GET','/api/auth/2fa/setup',None)]:
             response=client.request(method,path,json=body)
             self.refused(response,403,'preview_read_only')
-        self.assertEqual(self.tables(),before,'a preview must not change account, pattern, project or AI data')
+        self.assertEqual(self.tables(),before,'a preview must not change account, pattern, project, social or AI data')
+        with database(write=True) as conn:
+            conn.execute("INSERT INTO social_profiles (user_id,public_id,display_name,bio,visibility,state,created_at,updated_at) "
+                         "VALUES (?,lower(hex(randomblob(11))),NULL,'','members','on','2026-12-01','2026-12-01')",(target,))
         self.ok(client.post('/api/auth/end-preview'))
         self.assertEqual(client.get('/api/auth/me').status_code,401)
         self.assertTrue(self.ok(self.admin.get('/api/auth/me'))['is_admin'])

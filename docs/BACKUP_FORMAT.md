@@ -6,6 +6,16 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 38 makes every account its person's social identity. Each account
+that had no profile gets one: on, seen by members, with no preferred name, words
+or picture, and nothing posted. Profiles that existed keep every choice, also
+names, visibility and being off. An account whose last recorded social choice
+was to delete its profile gets one that is off and private, so the choice stays
+made; a deletion from before the activity log has no record and cannot be told
+apart. Every account made from now on has its profile at once. A preferred name
+may now be empty: the username is the public name. The same happens when an
+older backup is restored.
+
 Schema version 37 adds short-lived administrator preview grants. These follow
 the active parent sign-in and both accounts. All preview grants are removed
 from backup copies, including copies made with foreign-key cascading disabled.
@@ -180,7 +190,8 @@ Since schema version 13 it has blocks, reports with the copies they kept, decisi
 restored backup starts is forgotten then, as it would have been. A backup from before has none of them, so nobody is blocked and nothing is hidden.
 
 Since schema version 12 it has the social profiles, posts with their own copies of pictures, follows, likes and comments, the same after a restore.
-Pictures that were sent for a post that was never posted are not restored. A backup from before has no profile in it, so nobody takes part.
+Pictures that were sent for a post that was never posted are not restored. A backup from before has no profile in it; restoring it gives
+each account its default profile as schema version 38 does, and posts nothing.
 
 Since schema version 11 it has the sharing names, every share including ended ones, and the copies that people made of shared patterns with where they came
 from. After a restore the same things are shared and every copy is still its owner's. A backup from before has no sharing name in it, so nothing is shared.

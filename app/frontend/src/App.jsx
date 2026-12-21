@@ -14,6 +14,7 @@ import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/
 import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
+import SharedPatterns from './library/SharedPatterns.tsx';
 import WorkshopNav from './projects/WorkshopNav.tsx';
 import { primarySection } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
@@ -502,6 +503,7 @@ function AppInner() {
         )}
 
         {activeView === 'community' && <CommunityPage onOpenRecipe={openRecipe} />}
+        {activeView === 'sharedPatterns' && <SharedPatterns onOpenRecipe={openRecipe} />}
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (

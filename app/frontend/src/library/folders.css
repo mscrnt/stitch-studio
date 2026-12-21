@@ -15,3 +15,14 @@
 .bulk-pattern-list>article,.post-patterns>article {border:1px solid var(--border);border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere;}
 .bulk-pattern-list header {display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .post-patterns button {white-space:normal;overflow-wrap:anywhere;min-height:44px;}
+/* ST-135: phones choose a folder from a labelled select; the folder actions are one button beside it. */
+.folder-phone {display:none;}
+.folder-phone label {display:grid;gap:4px;flex:1 1 160px;min-width:0;font-weight:600;font-size:14px;}
+.folder-phone select {width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1.5px solid var(--border);border-radius:var(--radius-sm);background:var(--card-bg);color:var(--text-primary);}
+.folder-phone button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;white-space:normal;}
+.pattern-folder-list--dialog {max-height:none;margin-top:8px;}
+@media(max-width:600px){
+ .pattern-folders {padding:6px 0;gap:8px;}
+ .folder-phone {display:flex;flex-wrap:wrap;align-items:end;gap:8px;}
+ .folder-wide {display:none;}
+}

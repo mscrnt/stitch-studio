@@ -56,7 +56,7 @@ def export(current_user: dict = Depends(get_current_user)):
                           **({'patterns': shared_patterns} if shared_patterns else {}),
                           **({"hidden_by_administrators": True} if conn.execute(f"SELECT {policy.held('post', '?')}", (post["id"],)).fetchone()[0] else {})})
         data = {"format": FORMAT, "exported_at": now(),
-                "profile": {"id": me["public_id"], "name": me["display_name"], "bio": me["bio"], "visibility": me["visibility"], "state": me["state"],
+                "profile": {"id": me["public_id"], "username": current_user["username"], "name": me["display_name"] or current_user["username"], "preferred_name": me["display_name"], "bio": me["bio"], "visibility": me["visibility"], "state": me["state"],
                             "avatar": "avatar.jpg" if me["avatar_sha256"] else None, "created_at": me["created_at"]},
                 "posts": posts,
                 "comments": [dict(row) for row in conn.execute("SELECT post_id AS post, body, created_at, updated_at FROM social_comments "

@@ -1,14 +1,19 @@
-/** Small pieces that every social page uses: a person's chosen name and picture, a post in a list, its pictures and audience. */
+/** Small pieces that every social page uses: a person's name and picture, a post in a list, its pictures and audience. */
 import { Globe2, Heart, Lock, MessageCircle, UserCheck, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import PostPatterns from './PostPatterns.tsx';
 import { fill } from '../projects/text.ts';
-import { avatarAddress, mediaAddress, type Audience, type Person, type Picture, type Post } from './api.ts';
+import { avatarAddress, mediaAddress, named, nicknamed, type Audience, type Person, type Picture, type Post } from './api.ts';
 
 export function Avatar({ who, guest = false, size = 36 }: { who: Person; guest?: boolean; size?: number }) {
   return who.avatar !== null
     ? <img className="social-avatar" src={avatarAddress(who, guest)} alt="" width={size} height={size} />
-    : <span className="social-avatar social-avatar--letter" style={{ width: size, height: size }} aria-hidden="true">{who.name.slice(0, 1).toUpperCase()}</span>;
+    : <span className="social-avatar social-avatar--letter" style={{ width: size, height: size }} aria-hidden="true">{[...named(who)][0]?.toUpperCase() ?? ''}</span>;
+}
+
+/** The name shown, and the username under it when a preferred name is shown instead. */
+export function Name({ who }: { who: Person }) {
+  return <span className="social-name"><strong>{named(who)}</strong>{nicknamed(who) && <small className="social-username">@{who.username}</small>}</span>;
 }
 
 const ICONS = { private: Lock, selected: UserCheck, followers: Users, public: Globe2 };
@@ -43,7 +48,7 @@ export function PostCard({ post, guest = false, onOpen, onPerson }: { post: Post
     <article className="social-post" data-post={post.id} data-state={post.state ?? 'published'}>
       <header className="social-post-head">
         <button type="button" className="social-who" onClick={onPerson} disabled={!onPerson} data-person={post.author.id}>
-          <Avatar who={post.author} guest={guest} /> <strong>{post.author.name}</strong>
+          <Avatar who={post.author} guest={guest} /> <Name who={post.author} />
         </button>
         <span className="social-meta">{when(post.created_at, language)} · <AudienceBadge audience={post.audience} />
           {post.edited_at && <> · <span data-edited>{t('socialEdited')}</span></>}

@@ -6,7 +6,8 @@ import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { decide, explain, follow, follows as listFollows, guestPerson, person as loadPerson, type Follows, type Mine, type Person, type PersonPage } from './api.ts';
-import { Avatar, PostCard } from './parts.tsx';
+import { Avatar, Name, PostCard } from './parts.tsx';
+import { named } from './api.ts';
 import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 
 export function PersonView({ who, me, guest = false, onClose, onOpen, onSignIn }: {
@@ -38,10 +39,10 @@ export function PersonView({ who, me, guest = false, onClose, onOpen, onSignIn }
   };
   const taking = Boolean(me?.profile && me.profile.state === 'on');
   return (
-    <FormDialog title={page?.person.name ?? who.name} t={t} wide local={guest} busy={busy} error={error} onClose={onClose}
+    <FormDialog title={named(page?.person ?? who)} t={t} wide local={guest} busy={busy} error={error} onClose={onClose}
       action={guest ? t('guestSignIn') : undefined} onSubmit={guest ? onSignIn : undefined}>
       <div className="social-person" data-person-page={who.id}>
-        <header className="social-post-head"><Avatar who={page?.person ?? who} guest={guest} size={56} /> <strong>{page?.person.name ?? who.name}</strong></header>
+        <header className="social-post-head"><Avatar who={page?.person ?? who} guest={guest} size={56} /> <Name who={page?.person ?? who} /></header>
         {page && (page.open ? (page.bio ? <p className="social-body" data-bio>{page.bio}</p> : null) : <p className="project-hint" data-closed-profile>{t('socialProfileClosed')}</p>)}
         {page && !guest && !page.mine && (taking ? (
           <div className="household-actions" data-follow-state={page.following}>
@@ -61,7 +62,7 @@ export function PersonView({ who, me, guest = false, onClose, onOpen, onSignIn }
         {page?.next && <button type="button" className="project-button" onClick={() => void load(page.next)} data-more>{t('socialMore')}</button>}
       </div>
       {safety === 'report' && <ReportDialog kind="profile" subject={who.id} onClose={() => setSafety(null)} />}
-      {safety === 'block' && <BlockDialog target={{ person: who.id }} name={page?.person.name ?? who.name} onDone={() => setBlocked(true)}
+      {safety === 'block' && <BlockDialog target={{ person: who.id }} name={named(page?.person ?? who)} onDone={() => setBlocked(true)}
         onClose={() => { setSafety(null); if (blocked) onClose(); }} />}
     </FormDialog>
   );
@@ -83,7 +84,7 @@ export function FollowsPanel({ onPerson }: { onPerson: (who: Person) => void }) 
   };
   const row = (item: Follows['requests'][number], actions: ReactNode) => (
     <li key={item.request} className="social-follow" data-follow-row={item.person.id}>
-      <button type="button" className="social-who" onClick={() => onPerson(item.person)}><Avatar who={item.person} size={32} /> <strong>{item.person.name}</strong></button>
+      <button type="button" className="social-who" onClick={() => onPerson(item.person)}><Avatar who={item.person} size={32} /> <Name who={item.person} /></button>
       <div className="household-actions">{actions}</div>
     </li>
   );

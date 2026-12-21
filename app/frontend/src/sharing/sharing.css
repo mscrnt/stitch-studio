@@ -24,3 +24,7 @@
 .shared-history-title { margin: 0; font-weight: 600; }
 .shared-step p { margin: 0 0 2px; overflow-wrap: anywhere; }
 .shared-terms-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
+/* Patterns > Shared with me: a collection, like one's own patterns, on any width. */
+.shared-pattern-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.shared-pattern-list .shared-entry { width: 100%; min-height: 88px; text-align: left; }
+.shared-patterns .projects-head .project-button { min-height: 44px; }

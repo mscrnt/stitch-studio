@@ -1,6 +1,6 @@
 """End-to-end check of the real container, using only disposable state.
 
-    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission|mail|sharing|crafting|catalog|extraction|native|reader|transfer|charts]
+    python scripts/smoke_compose.py [--suite everyday|stock|scan|offline|library|household|access|community|progress|privacy|version|admission|mail|sharing|crafting|catalog|extraction|native|reader|transfer|charts|phone]
                                     [--part NAME] [--port 18188] [--image NAME] [--no-build]
                                     [--upgrade-from IMAGE] [--next IMAGE] [--output DIR] [--keep]
 
@@ -57,7 +57,10 @@ languages on a phone; with --upgrade-from it begins on an older image, and a res
 "charts" drags a region on a page of an invented PDF, reads it into a chart draft, reviews its grid, settings, legend words
 and rows beside the source, approves it into a new version that the project does not take, reads and downloads it from
 History, refuses it to others, six languages on a phone; with --upgrade-from it begins on an older image, and a restored
-library keeps the draft and the approved chart.
+library keeps the draft and the approved chart. "phone" adds patterns, reads Home, the Workshop's patterns and Shared with me
+and writes a first post on a touch phone of 390 and 320 pixels, a tablet and a desktop, light and dark, in English and
+German: a new member with nothing to set up, an account from before without a profile, a profile that is off, an ended share
+and an answer that arrives after another person signed in.
 Needs Docker, `npm ci` in app/frontend and `npx playwright install chromium`.
 """
 import argparse
@@ -234,7 +237,7 @@ def run(*command, check=True, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation", "publishing", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer", "import", "ai-controls"), default="everyday")
+    parser.add_argument("--suite", choices=("everyday", "stock", "scan", "offline", "library", "household", "access", "community", "progress", "privacy", "version", "admission", "mail", "sharing", "social", "moderation", "publishing", "crafting", "catalog", "extraction", "native", "reader", "transfer", "charts", "chart-reader", "chart-transfer", "import", "ai-controls", "phone"), default="everyday")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part of the offline suite")
     parser.add_argument("--image", default=IMAGE)
     parser.add_argument("--no-build", action="store_true", help="test the existing --image")
@@ -301,7 +304,7 @@ def main():
                   "moderation": "test-moderation-browser.cjs", "publishing": "test-publishing-browser.cjs",
                   "crafting": "test-crafting-browser.cjs", "catalog": "test-catalog-browser.cjs",
                   "extraction": "test-extraction-browser.cjs", "native": "test-native-browser.cjs", "reader": "test-reader-browser.cjs",
-                  "transfer": "test-transfer-browser.cjs", "charts": "test-charts-browser.cjs", "chart-reader": "test-chart-reader-browser.cjs", "chart-transfer": "test-chart-transfer-browser.cjs", "import": "test-import-browser.cjs", "ai-controls": "test-ai-controls-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
+                  "transfer": "test-transfer-browser.cjs", "charts": "test-charts-browser.cjs", "chart-reader": "test-chart-reader-browser.cjs", "chart-transfer": "test-chart-transfer-browser.cjs", "import": "test-import-browser.cjs", "ai-controls": "test-ai-controls-browser.cjs", "phone": "test-phone-browser.cjs"}.get(options.suite, "smoke-studio-browser.cjs")
         line = run("node", f"scripts/{script}", phase, f"http://127.0.0.1:{port or options.port}",
                    str(work / {"library": "library", "progress": "photos"}.get(options.suite, "pattern.pdf")), str(output), name or container, cwd=ROOT / "app/frontend").splitlines()[-1]
         evidence[phase] = json.loads(line)

@@ -17,8 +17,9 @@ module.exports=async function organisation({page,api,send,library,pattern,step,s
   assert.deepEqual((await page.locator('.recipe-card-title').allTextContents()).sort(),['Square','Tiny whale']);
   await pattern(page,'Tiny whale');await library(page);await tile.waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.recipe-card').length===2);
-  await page.setViewportSize({width:390,height:844});await folder().getByRole('checkbox',{name:'Select Holiday plans',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('.pattern-folder input')?.checked);
+  // On a phone, whole folders are ticked in the Folders action (ST-135), not in a row of folder tiles.
+  await page.setViewportSize({width:390,height:844});await folder().locator('[data-folder-actions]').click();await box().getByRole('checkbox',{name:'Select Holiday plans',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pattern-folder input')?.checked);await page.keyboard.press('Escape');await box().waitFor({state:'hidden'});
   await folder().locator('[data-pattern-selection]').waitFor();assert.equal(await page.locator('.recipe-card-check input:checked').count(),2);
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await shot(page,'folders-selection-phone');
   await folder().getByRole('button',{name:'Share in a post',exact:true}).click();

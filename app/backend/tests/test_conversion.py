@@ -25,7 +25,7 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
         for failure in ('migration','crash'):
             self.fail_to_start(failure,'v0036_authored_patterns')
             self.assertEqual((self.everything(),self.library_files()),(before,files))
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         self.assertEqual(after['schema_migrations'][:35],before[1]['schema_migrations'])
@@ -47,7 +47,7 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
         for failure in ('migration','crash'):
             self.fail_to_start(failure,'v0034_import_guide')
             self.assertEqual(self.everything(),before)
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         self.assertEqual(after['native_import_guides'],[])
@@ -73,7 +73,7 @@ with database(write=True) as conn:
             self.fail_to_start(failure,'v0033_automatic_import')
             self.assertEqual(self.everything(),before)
         self.start()
-        after=self.dump()
+        after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         self.assertEqual(after['schema_migrations'][:32],before[1]['schema_migrations'])
@@ -101,7 +101,7 @@ with database(write=True) as conn: conn.execute('DELETE FROM sessions')
             self.fail_to_start(failure, 'v0030_native_formats')
             self.assertEqual(self.everything(), before)  # both additive upgrades roll back together
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         for table, rows in before[1].items():
             if table != 'schema_migrations':
                 self.assertEqual(after[table], rows, table)

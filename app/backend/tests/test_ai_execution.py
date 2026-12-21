@@ -27,7 +27,7 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
         before=self.everything();files=self.library_files()
         for failure in ('migration','crash'):
             self.fail_to_start(failure,'v0028_ai_import_results');self.assertEqual(self.everything(),before,failure)
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         for table in ('ai_import_outcomes','ai_import_results','ai_import_result_targets'):self.assertEqual(after[table],[])

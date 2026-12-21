@@ -12,6 +12,7 @@ import {
   previewPatterns,type PostPattern,type PatternChoice,type Audience, type Full, type Mine, type Person, type ProjectPhoto, type Source,
 } from './api.ts';
 import { AudienceBadge } from './parts.tsx';
+import { named } from './api.ts';
 
 interface Chosen { key: string; source: Source; address: string; alt: string }
 
@@ -40,7 +41,7 @@ export default function Composer({ me, from, onPosted, onClose,patternChoices,pa
     listFollows().then(found => {
       const seen = new Map<string, Person>((from?.people ?? []).map(item => [item.id, item]));
       for (const item of [...found.followers, ...found.following.filter(row => row.state === 'approved')]) seen.set(item.person.id, item.person);
-      setPeople([...seen.values()].sort((a, b) => a.name.localeCompare(b.name)));
+      setPeople([...seen.values()].sort((a, b) => named(a).localeCompare(named(b))));
     }, () => setPeople([]));
   }, []);
   // A new post for more people: more chosen people, or a wider kind of audience. Never the old post in place.
@@ -113,7 +114,7 @@ export default function Composer({ me, from, onPosted, onClose,patternChoices,pa
           {from?.audience === 'selected' && <p className="project-hint" data-add-people>{t('socialWidenAddPeople')}</p>}
           {people?.length ? people.map(item => (
             <label key={item.id}><input type="checkbox" checked={chosen.includes(item.id)}
-              onChange={event => { setChosen(now => event.target.checked ? [...now, item.id] : now.filter(id => id !== item.id)); changed(); }} /> {item.name}</label>
+              onChange={event => { setChosen(now => event.target.checked ? [...now, item.id] : now.filter(id => id !== item.id)); changed(); }} /> {named(item)}</label>
           )) : <p className="project-hint">{t('socialNobodyToChoose')}</p>}
         </fieldset>
       )}
@@ -149,7 +150,7 @@ export default function Composer({ me, from, onPosted, onClose,patternChoices,pa
         ))}</div> : <p className="project-hint">{t('socialNoProjectPhotos')}</p>}
         <button type="button" className="project-button" onClick={() => setPicking(false)}>{t('cancel')}</button>
       </div>}
-      {audience && <p className="project-note" data-posting-as>{fill(t('socialPostingAs'), { name: me.profile?.name ?? '' })} <AudienceBadge audience={audience} /></p>}
+      {audience && <p className="project-note" data-posting-as>{fill(t('socialPostingAs'), { name: me.profile ? named(me.profile) : '' })} <AudienceBadge audience={audience} /></p>}
     </FormDialog>
   );
 }

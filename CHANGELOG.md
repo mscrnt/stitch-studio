@@ -7,6 +7,22 @@
 
 ## 0.1.0 candidate preparation
 
+- Your account is your social identity. Post, comment, like and follow with
+  nothing to set up; members see your username, and a preferred name, a few
+  words and a picture are optional in My Account. Nothing is posted for you and
+  your email address is never shown. Existing names, choices, blocks and holds
+  stay; a deleted profile stays off until you turn it on. Database version 38.
+  An app that was already open keeps working: every name the server sends is
+  text, the preferred name or else the username.
+- Phones: adding patterns starts with a labelled choice and one short sentence,
+  with types, limits and grouping a tap away and Start import always in reach.
+  Home puts the feed first with one New post action. Workshop sections,
+  pattern collections, folders and views are labelled choices, so your patterns
+  are on the first screen.
+- Patterns › Shared with me lists the patterns others share with you now,
+  beside My patterns and Community. They stay read through the share: nothing
+  is copied, and an ended share is gone at once.
+
 - Administrators can open a separate, labelled read-only view of an active
   account for support. It expires with the administrator's sign-in or after
   20 minutes, blocks changes and AI requests, and keeps browser work isolated.
@@ -434,7 +450,7 @@ This will become 0.1.0. Until then the app calls itself 0.1.0-dev.1.
 ### Profiles and the timeline
 
 - **Nobody takes part until they choose to.** After an update nobody has a profile, a post or a follower. A sharing name is not a profile, and nothing
-  of an account is filled in.
+  of an account is filled in. (Changed by database version 38: every account now has its own profile from the start, and nothing is posted; see the top.)
 - **A profile** under **My Account**: a name and a few words that you type, a picture if you like, and who may open it: only you, members, or everybody.
 - **Timeline**: posts with words and up to eight pictures, uploaded or taken from your own projects as a copy, for only you, chosen people, followers or
   everybody, chosen each time. Pictures are drawn again without hidden details. A posted copy does not change when its project or photo does.

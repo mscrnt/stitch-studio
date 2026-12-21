@@ -3,7 +3,7 @@ import hashlib
 from contextlib import closing
 import sqlite3
 
-from test_projects import BACKEND, PRELUDE, StorageCase
+from test_projects import BACKEND, PRELUDE, REBUILT, StorageCase
 
 
 class Upgrade(StorageCase):
@@ -26,7 +26,7 @@ with database(write=True) as conn:
             self.fail_to_start(failure,'v0026_ai_import_accounting')
             self.assertEqual(self.everything(),before,failure)
         self.start()
-        after=self.dump()
+        after=self.upgraded(before[1])
         for name,rows in before[1].items():
             if name!='schema_migrations':
                 self.assertEqual(after[name],rows,name)
@@ -36,5 +36,5 @@ with database(write=True) as conn:
         with closing(sqlite3.connect(self.db)) as conn:
             kept={row[1]:row for row in before[0]}
             for row in conn.execute('SELECT type,name,tbl_name,sql FROM sqlite_master'):
-                if row[1] in kept:
+                if row[1] in kept and row[1] not in REBUILT:
                     self.assertEqual(row,kept[row[1]],row[1])

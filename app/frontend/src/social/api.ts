@@ -8,8 +8,13 @@ export const AUDIENCES: Audience[] = ['private', 'selected', 'followers', 'publi
 export type Visibility = 'private' | 'members' | 'public';
 export const VISIBILITIES: Visibility[] = ['private', 'members', 'public'];
 
-/** The name and picture somebody chose. `avatar` changes with every new picture. */
-export interface Person { id: string; name: string; avatar: number | null }
+/** Who somebody is to others: their account's username, a preferred name if they chose one, and their picture.
+ * `avatar` changes with every new picture. */
+export interface Person { id: string; username: string; name: string; avatar: number | null }
+/** The name to show: the preferred one, or else the username. */
+export const named = (who: { username: string; name: string | null }): string => who.name || who.username;
+/** Whether the name shown is a preferred one, so the username belongs beside it. The server sends the username as the name otherwise. */
+export const nicknamed = (who: { username: string; name: string | null }): boolean => !!who.username && named(who) !== who.username;
 export interface Picture { id: string; width: number; height: number; alt: string }
 export interface Comment { id: string; author: Person; body: string; created_at: string; updated_at: string; mine: boolean; version?: number; held?: boolean }
 export interface Post {
@@ -28,7 +33,7 @@ export type PatternChoice={recipe_id:string;basis?:string;statement?:string}|{po
 export const previewPatterns=(patterns:PatternChoice[],audience:Audience,people?:string[])=>request<{preview:string;patterns:PostPattern[]}>('POST','/social/pattern-preview',{patterns,audience,...(audience==='selected'?{people}: {})},60_000);
 export interface Full extends Post { thread: Comment[] }
 export interface Page { posts: Post[]; next: string | null }
-export interface Profile { id: string; name: string; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number }
+export interface Profile { id: string; username: string; name: string; preferred_name: string | null; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number }
 export interface Counts { posts: number; published: number; pictures: number; comments: number; likes: number; followers: number; following: number; requests: number; waiting: number }
 export interface Mine { profile: Profile | null; counts: Counts | null; held?: boolean; limits: { body: number; pictures: number; comment: number; bio: number; name: number } }
 export interface PersonPage extends Page { person: Person; open: boolean; mine: boolean; bio?: string; following?: 'none' | 'pending' | 'approved' }
@@ -41,7 +46,7 @@ export type Source = ({ upload: string } | { project_photo: [string, string] } |
 
 const at = encodeURIComponent;
 export const mine = () => request<Mine>('GET', '/social/me');
-export const saveProfile = (body: { version: number; name: string; bio: string; visibility: Visibility }) => request<Mine>('PUT', '/social/me', body);
+export const saveProfile = (body: { version: number; preferred_name: string | null; bio: string; visibility: Visibility }) => request<Mine>('PUT', '/social/me', body);
 export const setState = (state: 'on' | 'off') => request<Mine>('PUT', '/social/me/state', { state });
 export const leave = (id: string) => request<Mine>('POST', '/social/me/delete', { id });
 export function setAvatar(file: Blob): Promise<Mine> {

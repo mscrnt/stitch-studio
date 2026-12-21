@@ -139,8 +139,8 @@ class Moderation(social_scenarios.Social):
         copied = self.offer("pattern", recipe, self.ana, "ben", basis="own_work", statement="I made it", rights={"copy": True})
         copy = self.ok(self.ben.post(f"/api/shared/{copied['id']}/copy", json={"operation_id": new_id()}))
         returned = self.offer("pattern", self.pattern(title="Ben's ball", client=self.ben), self.ben, "ana")
-        # Ben blocks Ana through a share he can see; no profile of his own is needed.
-        self.assertEqual(self.ok(self.ben.get("/api/social/me"))["profile"], None)
+        # Ben blocks Ana through a share he can see; his own profile need not be on.
+        self.assertEqual(self.ok(self.ben.put("/api/social/me/state", json={"state": "off"}))["profile"]["state"], "off")
         made = self.block(self.ben, share=given["id"])
         self.assertEqual(made["block"]["label"], "ana")
         self.assertEqual(self.block(self.ben, share=given["id"])["block"], made["block"])   # also after the share ended
@@ -164,20 +164,22 @@ class Moderation(social_scenarios.Social):
     def test_a_report_keeps_exactly_what_its_reporter_saw(self):
         posts = self.world()
         public, followers = posts["public"], posts["followers"]
-        self.ok(self.ana.put("/api/social/me", json={"version": 1, "name": "Ana Invented", "bio": "Invented private bio", "visibility": "private"}))
+        version = self.ok(self.ana.get("/api/social/me"))["profile"]["version"]
+        self.ok(self.ana.put("/api/social/me", json={"version": version, "name": "Ana Invented", "bio": "Invented private bio", "visibility": "private"}))
         ben_says = self.comment(self.ben, public, "Ben's invented words")["thread"][-1]["id"]
         made = self.ok(self.report(self.dan, "comment", ben_says, "Invented comment reason"))
         self.assertTrue(made["created"])
         self.assertEqual(set(made["report"]), {"id", "kind", "reason", "created_at", "disposition", "decided_at"})
         evidence = self.detail(made["report"]["id"])["evidence"]
         self.assertEqual((evidence["author"], evidence["body"], evidence["post"]), ("Ben", "Ben's invented words", {"author": "Ana Invented", "body": "For public"}))
+        self.assertEqual(evidence["author_username"], "ben")   # the public identity it was said under
         post = self.detail(self.ok(self.report(self.ben, "post", followers))["report"]["id"])
         self.assertEqual((post["evidence"]["body"], post["evidence"]["audience"], [item["role"] for item in post["files"]]), ("For followers", "followers", ["picture"]))
         person = self.detail(self.ok(self.report(self.ben, "profile", self.ana_id))["report"]["id"])
         self.assertEqual((person["evidence"]["name"], person["evidence"]["page_open"], "bio" in person["evidence"]), ("Ana Invented", False, False))
         for report in (post, person):
             text = json.dumps(report)
-            for private in (self.ana_user["id"], self.ana_user["username"], self.ben_user["id"], "Invented private bio", "Ben's invented words", "For private"):
+            for private in (self.ana_user["id"], self.ben_user["id"], "Invented private bio", "Ben's invented words", "For private"):
                 self.assertNotIn(private, text)
         # Somebody who cannot see it, something that is not there, and one's own: the same answer, and nothing kept.
         with database() as conn:
@@ -451,10 +453,11 @@ class Moderation(social_scenarios.Social):
         self.refused(self.ben.get(f"/api/social/people/{self.ana_id}"), 404, "social_person_not_found")
         self.assertTrue(self.ok(self.ana.get("/api/social/me"))["held"])
         self.ok(self.ana.get("/api/recipes"))   # her account works as before
-        # Turning it off and on, or leaving and starting anew, does not end the hold.
+        # Turning it off and on, or leaving and turning it on anew, does not end the hold.
         self.ok(self.ana.put("/api/social/me/state", json={"state": "off"}))
         self.ok(self.ana.put("/api/social/me/state", json={"state": "on"}))
         self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))
+        self.ok(self.ana.put("/api/social/me/state", json={"state": "on"}))
         fresh = self.profile(self.ana, "Ana Anew", "public")["id"]
         post = self.post("public")["id"]
         self.refused(self.ben.get(f"/api/social/people/{fresh}"), 404, "social_person_not_found")

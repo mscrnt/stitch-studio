@@ -12,7 +12,7 @@ import Composer from '../social/Composer.tsx';
 
 interface Picked {id:string;title:string;basis:'unknown'|'own_work'|'permitted';statement:string;inherited:boolean}
 export default function BulkPatternShare({ids,mode,onClose,onShared}:{ids:string[];mode:'post'|'direct';onClose:()=>void;onShared:()=>void}){
- const {t,visit,user}=useApp();
+ const {t,visit}=useApp();
  const [items,setItems]=useState<Picked[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [recipient,setRecipient]=useState(''),[copy,setCopy]=useState(false),[me,setMe]=useState<Mine|null>(null),[composing,setComposing]=useState(false);
  const [uncertain,setUncertain]=useState(false);
@@ -29,7 +29,7 @@ export default function BulkPatternShare({ids,mode,onClose,onShared}:{ids:string
   setBusy(true);setError('');
   try{
    if(mode==='post'){
-    let profile=me;if(!profile?.profile)profile=await saveProfile({version:0,name:user.username,bio:'',visibility:'members'});
+    let profile=me;if(!profile?.profile)profile=await saveProfile({version:0,preferred_name:null,bio:'',visibility:'members'});
     if(isCurrent(visit)){setMe(profile);setComposing(true);}return;
    }
    if(!looked){

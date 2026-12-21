@@ -36,7 +36,7 @@ with database(write=True) as conn:
         for failure in ('migration','crash'):
             self.fail_to_start(failure,'v0027_ai_import_consent')
             self.assertEqual(self.everything(),before,failure)
-        self.start();after=self.dump()
+        self.start();after=self.upgraded(before[1])
         for table,rows in before[1].items():
             if table!='schema_migrations':self.assertEqual(after[table],rows,table)
         self.assertEqual(after['schema_migrations'][:26],before[1]['schema_migrations'])

@@ -1291,3 +1291,24 @@
   .iw-help-footer { justify-content: stretch; }
   .iw-help-footer .iw-btn-primary { width: 100%; justify-content: center; }
 }
+
+/* ── Adding patterns (ST-135): phone first ── */
+.import-way-select { display: none; }
+.import-way-select span { display: block; margin-bottom: 6px; font-weight: 600; }
+.import-way-select select { width: 100%; min-height: 44px; font-size: 16px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
+.add-patterns .add-drop { justify-items: start; text-align: left; }
+.add-patterns .add-drop .project-button--main { min-height: 48px; }
+.import-details { width: 100%; max-width: 60ch; }
+.import-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.import-details[open] summary { margin-bottom: 6px; }
+.import-details > p, .import-details > button { margin: 0 0 10px; }
+.import-found li strong, .import-found li span { overflow-wrap: anywhere; min-width: 0; }
+.import-start { position: sticky; bottom: 0; padding: 10px 0; background: var(--card-bg); }
+.import-start .project-button--main { min-height: 48px; }
+@media (max-width: 640px) {
+  .add-patterns { padding: 14px 12px; }
+  .add-patterns .import-way-tabs { display: none; }
+  .import-way-select { display: block; margin: 0 0 14px; }
+  .add-patterns .add-drop { padding: 16px 12px; }
+  .import-start .project-button--main { width: 100%; justify-content: center; }
+}

@@ -664,10 +664,12 @@ class Publishing(sharing_scenarios.Sharing):
                 conn.execute("UPDATE users SET disabled_at=NULL, admission='active', temporary_until=NULL WHERE username='ben'")
         self.assertEqual(self.ok(self.ben.get(f"/api/publishing/submissions/{sent['id']}"))["state"], "pending")   # nothing was withdrawn
         self.assertIn(entry, self.offered())
-        # A member without a profile of their own is an ordinary member here: no profile is needed.
+        # A member whose profile is off is an ordinary member here: no profile needs to be on.
+        self.ok(self.cara.put("/api/social/me/state", json={"state": "off"}))
         with database() as conn:
             self.assertIsNone(conn.execute("SELECT 1 FROM social_profiles p JOIN users u ON u.id=p.user_id WHERE u.username='cara' AND p.state='on'").fetchone())
         self.assertTrue(self.ok(self.remix(self.cara, {"community": BALL, "version": 1}))["created"])
+        self.ok(self.cara.put("/api/social/me/state", json={"state": "on"}))
 
     def test_files_keep_their_names_in_any_script(self):
         from urllib.parse import quote

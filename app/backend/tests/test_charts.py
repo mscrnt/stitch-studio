@@ -13,7 +13,7 @@ import chart_fixtures as F
 import chart_review as R
 from app.charts import colour, detect, document
 from test_native_transfer import RELEASED as RELEASED_19
-from test_projects import BACKEND, NEWEST, StorageCase
+from test_projects import BACKEND, NEWEST, REBUILT, StorageCase
 
 RELEASED = {**RELEASED_19, "v0020_native_transfer": "9fdd53562150814fb1c9aaa0cbd922e3392fbd2833cbe50d0134e669701393fd"}   # as committed in eff34cd
 ADDED = ("chart_drafts", "chart_draft_versions", "chart_requests", "pattern_revision_chart")
@@ -488,7 +488,7 @@ class Scenarios(StorageCase):
             self.fail_to_start(failure, "v0021_charts")
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         with closing(sqlite3.connect(self.db)) as conn:
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
         schema_before = {row[1]: row[3] for row in before[0]}
@@ -497,7 +497,7 @@ class Scenarios(StorageCase):
         kept = {name: sql for name, sql in schema_after.items() if name in schema_before}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))
         for name, sql in schema_before.items():   # v22 deliberately adds chart places to these three tables
-            if name not in ("project_positions", "project_cues", "project_bookmarks"):
+            if name not in ("project_positions", "project_cues", "project_bookmarks", *REBUILT):
                 self.assertEqual(kept[name], sql, name)
         self.assertEqual({name for name in schema_after if name in ADDED}, set(ADDED))
         for table in set(before[1]) - {"schema_migrations", "sessions", "pattern_search"}:

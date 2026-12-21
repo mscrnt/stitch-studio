@@ -43,7 +43,7 @@ def _target(conn, user: dict, target: dict) -> tuple[str, str]:
         own = conn.execute("SELECT 1 FROM social_profiles WHERE user_id=? AND public_id=?", (user["id"], target["person"])).fetchone()
         if own:
             fail(409, "block_self", "You cannot block yourself")
-        row = conn.execute(f"SELECT sp.user_id, sp.display_name FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer "
+        row = conn.execute(f"SELECT sp.user_id, COALESCE(sp.display_name, (SELECT username FROM users WHERE id=sp.user_id)) AS display_name FROM social_profiles sp WHERE sp.public_id=:person AND sp.user_id <> :viewer "
                            f"AND {policy.identity_seen('sp.user_id')}", {**seen, "person": target["person"]}).fetchone()
         if row:
             return row["user_id"], row["display_name"]

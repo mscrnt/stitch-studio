@@ -65,3 +65,20 @@
   .social-post-foot .project-button { margin-left: 0; }
   .social-pictures { grid-template-columns: minmax(0, 1fr); }
 }
+/* ST-135: who somebody is, and a compact way to choose what the feed shows on a phone. */
+.social-name { display: inline-flex; flex-direction: column; min-width: 0; line-height: 1.2; text-align: left; }
+.social-name strong, .social-username { overflow-wrap: anywhere; }
+.social-username { color: var(--text-secondary); font-size: 13px; font-weight: 400; }
+.social-filter-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.social-filter-row .shared-tabs { margin: 0; }
+.social-filter-row [data-new-post] { min-height: 44px; }
+.social-tab-select { display: none; }
+.social-tab-select span { display: block; margin-bottom: 4px; font-weight: 600; font-size: 14px; }
+.social-tab-select select { min-height: 44px; font-size: 16px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
+.social-page--embedded { padding-top: 0; }
+@media (max-width: 600px) {
+  .social-filter-row .social-tabs { display: none; }
+  .social-tab-select { display: block; flex: 1 1 140px; }
+  .social-tab-select select { width: 100%; }
+  .social-filter-row [data-new-post] { flex: 1 1 140px; justify-content: center; }
+}

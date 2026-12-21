@@ -149,6 +149,8 @@ async function windows(browser, facts) {
     const small = size === 'phone';
     const press = label => page => page.getByRole('button', { name: label }).filter({ visible: true }).first().click();
     const tap = selector => page => page.locator(selector).first().click();
+    // A way to add patterns: a labelled choice on a phone (ST-135), a button on a wide screen.
+    const way = label => async page => { const choice = page.locator('.iw-modal [data-import-way-select] select'); await choice.waitFor({ state: 'attached' }); if (await choice.isVisible()) await choice.selectOption({ label }); else await press(label)(page); };
     const tab = name => async page => { if (small) await page.locator('.workbench-tabs button', { hasText: name }).click(); };
     const more = async page => { if (small) await tap('.workbench-more')(page); };
     const tools = small ? tap('.mobile-nav-main-split-btn--tools') : press('Tools');
@@ -161,8 +163,8 @@ async function windows(browser, facts) {
       ['received', 'shopping', {}, press('Received')],
       ['filters', 'recipes', {}, press('Filters')],
       ['chosen patterns', 'recipes', {}, press('Select'), tap('.recipe-card')],
-      ['paste text', 'recipes', {}, press('Add pattern'), press('Paste text')],
-      ['web address', 'recipes', {}, press('Add pattern'), press('Web address')],
+      ['paste text', 'recipes', {}, press('Add pattern'), way('Paste text')],
+      ['web address', 'recipes', {}, press('Add pattern'), way('Web address')],
       ['new counter', 'workbench', project, tab('Counters'), press('New counter')],
       ['notes', 'workbench', project, tab('Notes')],
       ['keep offline', 'workbench', project, more, press('Keep offline')],
@@ -435,7 +437,7 @@ async function phone(browser, facts) {
       note('first account', await page.evaluate(measure, {}));
       await setUp(page, owner);
       await page.locator('.login-btn').click();
-      await page.locator('.home-first').waitFor();
+      await page.locator('[data-social-home]').waitFor();   // .home-first has not been drawn since 03051e5
       await settled(page);
       note('empty home', await page.evaluate(measure, {}));
       await shot(page, 'empty-home');

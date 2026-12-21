@@ -147,6 +147,14 @@ export default function CollectionToolbar({
           {middleControls}
 
           {viewOptions.length > 0 && (
+            <label className="collection-view-select" data-view-select>
+              <span>{t('viewAs')}</span>
+              <select value={viewValue} onChange={event => onViewChange(event.target.value)}>
+                {viewOptions.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+              </select>
+            </label>
+          )}
+          {viewOptions.length > 0 && (
             <div className="collection-view-switcher">
               {viewOptions.map(option => (
                 <button

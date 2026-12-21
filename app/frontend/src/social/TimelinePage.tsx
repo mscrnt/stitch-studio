@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PenSquare } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
-import { explain, mine as loadMine, timeline, type Full, type Mine, type Person, type Post } from './api.ts';
+import { explain, mine as loadMine, setState, timeline, type Full, type Mine, type Person, type Post } from './api.ts';
 import Composer from './Composer.tsx';
 import { guestTarget } from './GuestTimeline.tsx';
 import { FollowsPanel, PersonView } from './People.tsx';
@@ -31,7 +31,7 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
   const waiting = useRef(new Map<string,string>());
   // Opened from a link: the post or person in the address, which is taken out of it at once.
   const [open, setOpen] = useState<string | null>(() => guestTarget(window.location.hash)?.post ?? null);
-  const [who, setWho] = useState<Person | null>(() => { const id = guestTarget(window.location.hash)?.person; return id ? { id, name: '', avatar: null } : null; });
+  const [who, setWho] = useState<Person | null>(() => { const id = guestTarget(window.location.hash)?.person; return id ? { id, username: '', name: '', avatar: null } : null; });
   useEffect(() => { if (guestTarget(window.location.hash)) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); }, []);
   const [writing, setWriting] = useState<{ from?: Full } | null>(null);
   const turn = useRef(0);
@@ -63,19 +63,42 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
     .sort((a,b)=>b.at.localeCompare(a.at)||b.item.id.localeCompare(a.item.id));
 
   const taking = Boolean(me?.profile && me.profile.state === 'on');
+  const [turning, setTurning] = useState(false);
+  // Only one's own choice turns a profile on: here, as in My Account.
+  const turnOn = async () => {
+    setTurning(true);
+    try { setMe(await setState('on')); setFailed(''); } catch (problem) { setFailed(explain(problem, t)); }
+    setTurning(false);
+  };
+  const choose = (value: Tab) => { setTab(value); setPosts(null); };
+  const newPost = taking && <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>;
   return (
-    <div className="projects-page social-page">
-      <header className="projects-head">
-        <div><Heading>{t('socialTitle')}</Heading><p>{t('socialIntro')}</p></div>
-        {taking && <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>}
-      </header>
-      {me && !me.profile && <p className="project-note" data-no-profile>{t('socialNoProfile')} <button type="button" className="project-button" onClick={onSettings}>{t('socialSetUp')}</button></p>}
-      {me?.profile?.state === 'off' && <p className="project-note" data-profile-off>{t('socialProfileIsOff')} <button type="button" className="project-button" onClick={onSettings}>{t('shareToSettings')}</button></p>}
-      <div className="shared-tabs" role="tablist">
-        {(['all', 'following', 'people'] as const).map(value => (
-          <button key={value} type="button" role="tab" aria-selected={tab === value} className={`project-button ${tab === value ? 'project-button--main' : ''}`} data-tab={value}
-            onClick={() => { setTab(value); setPosts(null); }}>{t(`socialTab_${value}`)}</button>
-        ))}
+    <div className={`projects-page social-page${embedded ? ' social-page--embedded' : ''}`}>
+      {/* On Home the page has its own heading: the feed comes first, with one way to write a post. */}
+      {embedded ? <h2 className="visually-hidden">{t('socialTitle')}</h2> : (
+        <header className="projects-head">
+          <div><Heading>{t('socialTitle')}</Heading><p>{t('socialIntro')}</p></div>
+          {newPost}
+        </header>
+      )}
+      {(!me?.profile || me.profile.state === 'off') && me && <p className="project-note" data-profile-off={me.profile ? '' : undefined} data-no-profile={me.profile ? undefined : ''}>
+        {t(me.profile ? 'socialProfileIsOff' : 'socialProfileNone')}{' '}
+        <button type="button" className="project-button" onClick={() => void turnOn()} disabled={turning || !online} data-turn-on>{t('socialTurnOn')}</button>{' '}
+        <button type="button" className="project-button" onClick={onSettings}>{t('shareToSettings')}</button></p>}
+      <div className="social-filter-row">
+        <div className="shared-tabs social-tabs" role="tablist" aria-label={t('socialShow')}>
+          {(['all', 'following', 'people'] as const).map(value => (
+            <button key={value} type="button" role="tab" aria-selected={tab === value} className={`project-button ${tab === value ? 'project-button--main' : ''}`} data-tab={value}
+              onClick={() => choose(value)}>{t(`socialTab_${value}`)}</button>
+          ))}
+        </div>
+        <label className="social-tab-select" data-tab-select>
+          <span>{t('socialShow')}</span>
+          <select value={tab} onChange={event => choose(event.target.value as Tab)}>
+            {(['all', 'following', 'people'] as const).map(value => <option key={value} value={value}>{t(`socialTab_${value}`)}</option>)}
+          </select>
+        </label>
+        {embedded && newPost}
       </div>
       {!online && <p className="project-hint">{t('socialNeedsConnection')}</p>}
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={() => void load(tab)}>{t('saveRetryNow')}</button></p>}

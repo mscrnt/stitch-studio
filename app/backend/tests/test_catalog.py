@@ -66,7 +66,7 @@ class CatalogTests(StorageCase):
             self.fail_to_start(failure, "v0016_catalog")
             self.assertEqual(self.everything(), before, failure)
         self.start()
-        after = self.dump()
+        after = self.upgraded(before[1])
         for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions"}:
             self.assertEqual(after[table], before[1][table], table)
         self.assertEqual(after["schema_migrations"][:15], before[1]["schema_migrations"])

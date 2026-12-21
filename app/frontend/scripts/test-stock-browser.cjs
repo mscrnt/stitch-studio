@@ -62,7 +62,7 @@ const menu = (page, label) => ({click:async()=>{
   const section={Stash:'inventory',Projects:'projects'}[label];assert(section,`Unknown workshop section: ${label}`);
   const workshop=page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first();
   if(!await workshop.count())await page.locator('.mobile-nav-back:visible').first().click();
-  await workshop.click();await page.locator(`[data-workshop-section=${section}]`).click();
+  await workshop.click();{const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption(section);else await page.locator(`[data-workshop-section=${section}]`).click();}   // ST-135: a list on a phone
 }});
 const tab = (page, label) => page.locator('.stash-tabs button', { hasText: label });
 const dialog = (page, title) => page.getByRole('dialog', { name: title, exact: true });
