@@ -14,6 +14,7 @@ router.add_api_route("/api/native-drafts/{native_draft_id}/versions", service.ve
 router.add_api_route("/api/native-drafts/{native_draft_id}/document", service.read_document, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/guide", guide.one, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/guide", guide.save, methods=["PUT"])
+router.add_api_route("/api/native-drafts/{native_draft_id}/guide/roles", guide.roles, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/download", service.download, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/pages/{number}/picture", service.picture, methods=["GET"])
 router.add_api_route("/api/native-drafts/{native_draft_id}/figures/pages/{number}/picture", service.figure_picture, methods=["GET"])

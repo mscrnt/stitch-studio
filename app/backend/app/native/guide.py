@@ -1,6 +1,7 @@
 """Private import-guide metadata. Only final native approval changes the pattern."""
 import hashlib
 import json
+import shutil
 from fastapi import Body, Depends
 from app.auth.service import get_current_user
 from app.core.database import database
@@ -34,6 +35,32 @@ def one(native_draft_id:str, user:dict=Depends(get_current_user)):
     with database() as conn:
         access.member_now(conn,user)
         return _view(conn,service._draft(conn,user,native_draft_id))
+
+
+def roles(native_draft_id:str,user:dict=Depends(get_current_user)):
+    from app.native import service
+    with database() as conn:
+        access.member_now(conn,user)
+        row=service._draft(conn,user,native_draft_id)
+        if not row['version']:fail(404,'version_not_found','This draft is still being read')
+        stored=service._stored(conn,native_draft_id,row['version'])
+        request=service._request(row,'native_guidance',stored=stored)
+    said,folder=service._checked(request)
+    try:
+        path=folder/'result.json'
+        if path.stat().st_size!=said['size'] or said['size']>4*1024*1024:
+            fail(409,'source_changed','The saved guidance changed before it could be read')
+        data=path.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=said['guidance_sha256']:
+            fail(409,'source_changed','The saved guidance changed before it could be read')
+        with database() as conn:
+            access.member_now(conn,user)
+            current=service._draft(conn,user,native_draft_id)
+            if current['version']!=row['version'] or said['result']!=current['document_sha256']:
+                fail(409,'stale_draft','This import changed in another window')
+        return {'version':row['version'],'document_sha256':said['result'],'references':json.loads(data)}
+    finally:
+        if folder:shutil.rmtree(folder,ignore_errors=True)
 
 
 def save(native_draft_id:str,data:dict=Body(...),user:dict=Depends(get_current_user)):

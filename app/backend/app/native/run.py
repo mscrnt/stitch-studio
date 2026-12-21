@@ -112,6 +112,18 @@ def check(request: dict, say) -> None:
     _say_document(say, doc, data)
 
 
+def guidance(request: dict, say) -> None:
+    """Use the actual bounded native rules when suggesting reference placement."""
+    from app.native.roles import reference
+    doc,data=checked_document(request)
+    references=[node['id'] for section in doc['sections'] for node in section['items']
+                if node['type']=='prose' and reference(node['text'],section['title'])]
+    output=json.dumps(references,separators=(',',':')).encode()
+    if len(output)>4*1024*1024:raise Failed('too_large')
+    (Path(request['folder'])/'result.json').write_bytes(output)
+    say(result=hashlib.sha256(data).hexdigest(),size=len(output),guidance_sha256=hashlib.sha256(output).hexdigest())
+
+
 def transfer_of(request: dict, say) -> None:
     """A written pattern as it is passed on (app/native/transfer.py), from an approved document checked in full against its
     source, or from a passed-on one checked in full on its own. Writes result.json; says its hash and what it was read from."""
@@ -159,7 +171,7 @@ def main(request: dict, say) -> int:
             from app.native.source_readings import build
             build(request,say)
         else:
-            {"native_parse": parse, "native_transfer": transfer_of}.get(request["mode"], check)(request, say)
+            {"native_parse": parse, "native_transfer": transfer_of, "native_guidance":guidance}.get(request["mode"], check)(request, say)
     except Failed as exc:
         say(failure=exc.code, **({"path": exc.path[:200]} if exc.path else {}))
     except MemoryError:

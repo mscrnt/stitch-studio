@@ -2188,3 +2188,9 @@ Image-reading sidecars can inherit the same stored PDF for the identical images;
 their asset references are rebound, never re-rendered. The selected revision's
 charts keep their original approvals. Guide rows follow draft expiry/deletion
 and managed backup, and never become part of a public transfer.
+
+Reference placement suggestions reuse the native grammar's eligibility rules
+in the existing supervised child, after full document/source validation. The
+owner-only response names eligible nodes and is bound to the draft's hash and
+version, checked again after the child finishes. The browser never substitutes
+its own approximation for the parser's definition of a reference note.

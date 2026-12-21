@@ -366,10 +366,13 @@ class Native(Household):
         original=self.ok(self.ana.get(f'/api/recipes/{recipe}'))
         project=self.ok(self.ana.post('/api/projects',json={'recipe_id':recipe,'creation_key':new_id()}))
         guide=self.ok(self.ana.get(path));self.assertEqual((guide['version'],guide['stage']),(0,0))
+        roles=self.ok(self.ana.get(path+'/roles'))
+        self.assertEqual((roles['document_sha256'],roles['version']),(draft['document_sha256'],draft['version']))
         fields={key:guide[key] for key in ('version','stage','title','details','base')}
         fields.update(title='Weekend mittens',stage=1,details={**fields['details'],'designer':'A friendly maker','materials':'Soft wool','terminology':'uk'})
         for client in (self.ben,self.admin):
             self.refused(client.get(path),404,'native_draft_not_found')
+            self.refused(client.get(path+'/roles'),404,'native_draft_not_found')
             self.refused(client.put(path,json=fields),404,'native_draft_not_found')
         self.assertIn(self.guest.get(path).status_code,(401,403))
         first=self.ok(self.ana.put(path,json=fields));self.assertEqual(first['version'],1)
@@ -393,7 +396,14 @@ class Native(Household):
         self.assertEqual(sorted(row[0] for row in self.rows('SELECT sha256 FROM pattern_revision_assets WHERE revision_id=?',revision)),
                          sorted(row[0] for row in self.rows('SELECT sha256 FROM pattern_revision_assets WHERE revision_id=?',approved['revision']['id'])))
         # A saved guide never overwrites a newer edit to the pattern itself.
-        another,_,_,other=self.drafted(nf.ROUNDS,craft='crochet');other_path=f"/api/native-drafts/{other['id']}/guide"
+        another,_,_,other=self.drafted('A weekend gift for a friend.\n\n'+nf.ROUNDS,craft='crochet',profile='community-en/12');other_path=f"/api/native-drafts/{other['id']}/guide"
+        doc=self.document(other['id'])['document'];note=next(node for section in doc['sections'] for node in section['items'] if node['type']=='prose')
+        eligible=self.ok(self.ana.get(other_path+'/roles'))['references']
+        self.assertIn(note['id'],eligible)
+        self.assertTrue(all(node['id'] not in eligible for section in doc['sections'] for node in section['items'] if node['type'] in ('setup','row')))
+        review=doc['review'];review['classifications'].append({'id':'background','target':note['id'],
+            'target_sha256':hashlib.sha256(note['text'].encode()).hexdigest(),'as':'reference','reason':None,'note':'Keep this with the notes.'})
+        other=self.ok(self.save(other,review));self.assertEqual(other['blocking'],0)
         seen=self.ok(self.ana.get(other_path));body={key:seen[key] for key in ('version','stage','title','details','base')};body['stage']=3
         saved=self.ok(self.ana.put(other_path,json=body))
         with database(write=True) as conn:conn.execute('UPDATE recipes SET title=? WHERE id=?',('Changed in another window',another))

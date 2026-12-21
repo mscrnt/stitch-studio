@@ -7,7 +7,7 @@ import {fill,type Translate} from '../projects/text.ts';
 import {FormDialog,Field} from '../stash/parts.tsx';
 import {explain,type DetailKey} from './api.ts';
 import {guideSuggestions,guideSteps,guideStart,instructionBlocks,organiseGuide,type ImportGuide} from './importGuide.ts';
-import {readGuide,saveGuide} from './importGuideApi.ts';
+import {readGuide,readGuideRoles,saveGuide} from './importGuideApi.ts';
 import {figureAddress} from '../projects/NativeFigures.tsx';
 import {approveDraft,readDraft,saveDraft,draftPicture,marked,spansOf,statementOf,fresh,sha256,withEntry,sameReview,
   type Approved,type DocumentAnswer,type Node,type Review} from './native.ts';
@@ -104,7 +104,9 @@ export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onAp
       }
       if(to>=2&&doc&&['community-en/12','source-cards/1'].includes(doc.document.review.profile??'')){
         const suggestions=guideSuggestions(doc.document,guide.title,guide.details);
-        const next=await organiseGuide(doc.document,doc.document.review,suggestions.about,t('guideOrganiseNote'));
+        const roles=await readGuideRoles(id);
+        if(roles.document_sha256!==doc.document_sha256){setConflict(true);setError(t('guideChanged'));return;}
+        const next=await organiseGuide(doc.document,doc.document.review,suggestions.about,t('guideOrganiseNote'),new Set(roles.references));
         if(!sameReview(next,doc.document.review))doc=await saveReview(next);
       }
       const saved=await saveGuide(id,{...guide,stage:to});

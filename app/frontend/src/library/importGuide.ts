@@ -62,7 +62,7 @@ export function guideStart(doc:NativeDocument):number {
   return Math.max(0,index);
 }
 
-export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<string>,note:string):Promise<Review> {
+export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<string>,note:string,references:Set<string>=new Set()):Promise<Review> {
   if(!['community-en/12','source-cards/1'].includes(review.profile??''))return review;
   let next:Review={...review,profile:'source-cards/1'};
   const index=nodes(doc),wanted=new Set<string>();
@@ -76,7 +76,7 @@ export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<s
   const start=items.findIndex(({node})=>['setup','row','ref','work'].includes(node.type??'')||INSTRUCTION.test(statementOf(doc,node.id)?.text??''));
   const names=new Set(items.filter(({node})=>about.has(node.id)).map(({node})=>normalized(statementOf(doc,node.id)?.text??'').toLowerCase()));
   const pending:{region:NativeDocument['source']['regions'][number];start:number;end:number;corrected:boolean}[]=[];
-  for(const [position,{node,section}] of items.entries()){
+  for(const [position,{node}] of items.entries()){
     if(!wanted.has(node.id)&&!about.has(node.id))continue;
     const source=statementOf(doc,node.id);if(!source)continue;
     const target=`prose:${source.region.id}:${source.start}`;
@@ -91,9 +91,7 @@ export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<s
       if(node.heading_candidate&&!ACTION.test(text)&&!INSTRUCTION.test(text)){
         next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'heading',reason:null,note}});continue;
       }
-      const glossary=/abbreviations|glossary|terms/iu.test(section.title??'');
-      const workingTerms=/\b(?:rows?|rounds?|rep(?:eat)?|working|work|stitches|sts)\b/iu.test(text);
-      if((before&&!ACTION.test(text)&&(!workingTerms||glossary))||/^(?:©|copyright\b|https?:\/\/|www\.)/iu.test(text)){
+      if(references.has(node.id)&&(before||/^(?:©|copyright\b|https?:\/\/|www\.)/iu.test(text))){
         next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'reference',reason:null,note}});continue;
       }
     }
