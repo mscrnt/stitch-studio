@@ -285,8 +285,8 @@ async function before(browser) {
     await nothingOf(page, [WORDS.followers, WORDS.public, ana.name], 'ben after blocking ana');
     await account(page);
     await page.locator('[data-block-list] [data-blocked-row]', { hasText: ana.name }).waitFor();
-    // Ben changes his sharing name: Ana's history of what she shared with him says neither name, and says so in words.
-    await api(page, 'PUT', '/api/sharing/name', { name: 'ben.later' });
+    // The old alias endpoint cannot change a username; blocked history still hides the account identity.
+    await refused(page, 'PUT', '/api/sharing/name', 409, 'share_account_username', { name: 'ben.later' });
     await show(pages.ana, facts.ana, 'shared');
     await pages.ana.locator('[data-tab="by"]').click();
     await pages.ana.locator('details:has([data-to-hidden]) summary').click();
@@ -294,7 +294,7 @@ async function before(browser) {
     await hidden.waitFor();
     assert((await hidden.innerText()).trim().length > 0, 'the hidden name is said in words');
     const history = await pages.ana.locator('details:has([data-to-hidden])').innerText();
-    for (const name of ['ben.later', 'ben']) assert(!history.includes(name), `the share history tells ana: ${name}`);
+    assert(!history.includes('ben'), 'the share history must not reveal the blocked username');
     await measured(pages.ana, 'share history without a blocked name');
     await api(page, 'PUT', '/api/sharing/name', { name: 'ben' });
   });
