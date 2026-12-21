@@ -189,7 +189,7 @@ class Kept:
         return self.hashes
 
     def discard(self):
-        with SOURCE_LOCK, database() as conn:
+        with SOURCE_LOCK, database(write=True) as conn:
             revisions.discard_unused(conn, self.hashes)
 
 

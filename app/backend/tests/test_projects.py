@@ -127,6 +127,12 @@ FAILURES = {
 # Tables that a later upgrade rebuilds on purpose, so that their definition is no longer the one an older test saw. Their
 # rows are still compared. v0038: a preferred name may be empty, since the account's username is the public name.
 REBUILT = {"social_profiles"}
+START_PAGE = ", start_page TEXT NOT NULL DEFAULT 'resume'\nCHECK (start_page IN ('resume','home','projects','recipes','community','inventory','shared','timeline','stats','help')))"
+
+
+def as_upgraded(name, sql):
+    """An older schema object's definition once later released upgrades ran: v0032 adds the start-page choice."""
+    return sql[:-1] + START_PAGE if name == "user_preferences" else sql
 NEWEST = len(list((BACKEND / "app" / "db" / "versions").glob("v*.py")))
 
 

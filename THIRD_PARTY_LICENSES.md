@@ -74,7 +74,9 @@ a registry or as a file, does. State on 2026-12-16, after PUBLICATION-PREP-001:
 `python scripts/third_party.py INVENTORY --cache DIR` reads public archives from a fixed list of addresses and accepts a
 file only with the checksum that its distributor recorded: in the Alpine recipe, on PyPI, in `Cargo.lock`, or in the
 inventory. GNU publishes only a signature for GCC 12.4.0. It was checked once, with the key that gcc.gnu.org names, and
-the checksum of that file is in the script. Nothing that was downloaded is run. For the image of 2026-12-16 the result is one
+the checksum of that file is in the script. Alpine's archives come from its distfiles. When an archive is not there yet,
+the script names the address that its recipe gives, bound to the file's name and the recipe's checksum, and asks there after
+the distfiles. Today that is apk-tools 3.0.14. Nothing that was downloaded is run. For the image of 2026-12-16 the result is one
 archive of 1.6 GB, `corresponding-source-1.tar` in DIR, with 1077 files and 6 links. Above 1.9 GB there would be a second one, because a file in a
 release of GitHub has to be smaller than 2 GiB. The same sources always make the same archives.
 

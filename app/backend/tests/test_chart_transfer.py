@@ -8,7 +8,7 @@ from contextlib import closing
 
 from app.charts import document, transfer
 from test_chart_reading import example
-from test_projects import BACKEND, REBUILT, StorageCase
+from test_projects import BACKEND, REBUILT, StorageCase, as_upgraded
 
 
 class Contract(unittest.TestCase):
@@ -91,7 +91,7 @@ class Scenarios(StorageCase):
         with closing(sqlite3.connect(self.db)) as conn:
             for row in before[0]:
                 if row[1] not in REBUILT:
-                    self.assertEqual(conn.execute('SELECT sql FROM sqlite_master WHERE name=?', (row[1],)).fetchone()[0], row[3], row[1])
+                    self.assertEqual(conn.execute('SELECT sql FROM sqlite_master WHERE name=?', (row[1],)).fetchone()[0], as_upgraded(row[1], row[3]), row[1])
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
         for table in ('chart_projections', 'share_charts', 'pattern_revision_chart_received', 'submission_round_charts', 'community_version_charts'):
             self.assertEqual(after[table], [], table)

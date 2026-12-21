@@ -183,7 +183,7 @@ class Kept:
         """After the transaction, kept or not: the file goes if nothing refers to it (a refusal, a late change)."""
         from app.core.database import database
 
-        with SOURCE_LOCK, database() as conn:
+        with SOURCE_LOCK, database(write=True) as conn:
             revisions.discard_unused(conn, [self.sha256])
 
 

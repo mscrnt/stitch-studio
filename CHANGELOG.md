@@ -1,11 +1,74 @@
 # Changelog
 
+## 0.1.0, the first release
+
+**Prepared, not published yet.** On 2026-12-21 the owner decided that 0.1.0 is
+ready to release. It becomes a release only when GitHub has built and tested the
+image of the reviewed commit and the release workflow has named it `v0.1.0`.
+The images published before under `sha-COMMIT` names stay interim builds of one
+commit and do not become 0.1.0. Database version 38.
+
+Stitch Studio keeps each person's patterns, projects, stash, tools and shopping
+list private. Others see only what someone shares with them on purpose, posts,
+or publishes to Community.
+
+### Most recent changes
+
+- **New project** can import a pattern on the spot. The import opens beside the
+  form, and the saved pattern is chosen for the new project. Cancelling keeps
+  the form as it was.
+- **My Account** is organised into Profile, Sign-in and security, Privacy and
+  safety, Import assistance, and Usage and costs. Phones show a short list
+  that opens one section at a time, with a way back. Wider screens list the
+  sections in the Settings sidebar.
+- On desktop, the logo now lines up with the sidebar's close button.
+- Removing files that nothing uses any more, after a draft expires or a photo
+  or project is deleted, no longer fails when another change is saved at the
+  same moment. Before, such files could stay on disk.
+- Earlier in this release: phone layouts with labelled choices, the new
+  artwork, your account as your social identity, Patterns > Shared with me,
+  private folders, writing a pattern from scratch, and imported PDFs and
+  pictures that open for reading first. The full list is below.
+
+### Install, back up and update
+
+- Install with the image's digest, as in [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+  The image is for linux/amd64. Unraid has a template.
+- Before updating an existing server, make a backup in **Settings > Backups** and
+  download it. The update raises the database to version 38 at the first start,
+  completely or not at all. An older image refuses to start on an updated
+  folder, so going back means restoring that backup with the older image.
+  [DEPLOYMENT.md](docs/DEPLOYMENT.md#3-update-and-go-back) has the steps,
+  including servers from before backups existed.
+- Only one container may use a data folder.
+
+### AI and OCR are optional
+
+- Everything works without a model. AI help is off until an administrator turns
+  it on and sets up a connection. After that, new imports use it in the
+  background by default, and each member can turn this off under **My Account >
+  Import assistance**. Suggestions open as an editable draft beside the original.
+  AI can miss a step, size, repeat or stitch.
+- Scanned pages can be read with local Tesseract OCR on the server. The image
+  has no language data: an operator installs the languages they want, as in
+  [OCR.md](docs/OCR.md). OCR can misread stitch names and numbers.
+- As-written steps keep the author's wording. Stitch counts are not checked, and
+  pictures are not turned into charts.
+
+### Known limits
+
+- Tested in containers on one computer, in desktop Chromium and WebKit at phone,
+  tablet and desktop sizes. Real phones and tablets, the installed app, a real
+  camera, wake lock, remote input, Unraid and a real proxy have not been tried.
+- The texts in languages other than English were not read by native speakers.
+- More limits are in the [README](README.md#current-limitations).
+
+### All changes in 0.1.0
+
 - Write a private pattern from scratch with a short guided form for details,
   supplies, instructions and a preview. Blank lines become readable steps,
   without AI or calculated stitch counts. Interrupted creation can be retried
   without making another pattern. Existing project versions stay intact.
-
-## 0.1.0 candidate preparation
 
 - New Stitch Studio artwork: the wordmark logo in the sidebar, menu and sign-in,
   the square icon when the sidebar is collapsed and for the browser tab and home
@@ -81,8 +144,8 @@
 - Explain a full device during an offline download and clear the partial copy
   even when storage cannot save a failure record. Unsent work stays separate.
 
-The first release is being checked locally. Publication, production installation
-and the owner’s device walkthrough are still pending.
+The owner chose to release this version on 2026-12-21. The device and
+home-server checks under Known limits have still not been done.
 
 Release preparation includes maintenance fixes for the build tools and the
 HTML selector library used when reading web pages.

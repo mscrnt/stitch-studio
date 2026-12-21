@@ -3,7 +3,7 @@ import hashlib
 from contextlib import closing
 import sqlite3
 
-from test_projects import BACKEND, PRELUDE, REBUILT, StorageCase
+from test_projects import BACKEND, PRELUDE, REBUILT, StorageCase, as_upgraded
 
 
 class Upgrade(StorageCase):
@@ -37,4 +37,4 @@ with database(write=True) as conn:
             kept={row[1]:row for row in before[0]}
             for row in conn.execute('SELECT type,name,tbl_name,sql FROM sqlite_master'):
                 if row[1] in kept and row[1] not in REBUILT:
-                    self.assertEqual(row,kept[row[1]],row[1])
+                    self.assertEqual(row,(*kept[row[1]][:3],as_upgraded(row[1],kept[row[1]][3])),row[1])

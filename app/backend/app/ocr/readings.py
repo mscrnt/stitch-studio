@@ -102,7 +102,7 @@ def prepare(recipe_id, revision_id, user, stop):
     finally:
         shutil.rmtree(folder, ignore_errors=True)
         if stored:
-            with SOURCE_LOCK, database() as conn:
+            with SOURCE_LOCK, database(write=True) as conn:
                 revisions.discard_unused(conn, [stored[0]])
 
 

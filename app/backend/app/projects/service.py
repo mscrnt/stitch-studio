@@ -458,7 +458,7 @@ def delete_project(project_id: str, current_user: dict = Depends(get_current_use
             stored = photos.hashes_of(conn, [project_id]) + delete_rows(conn, [project])
             _log_user_action(conn, current_user, "project_session_deleted", recipe_id=project["recipe_id"], recipe_title=title,
                              metadata={"session_id": project_id})
-        with database() as conn:
+        with database(write=True) as conn:
             revisions.discard_unused(conn, stored)
     return {"deleted": project_id}
 

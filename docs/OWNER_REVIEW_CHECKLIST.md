@@ -77,6 +77,9 @@ approval or physical-device acceptance. See OWNER_REVIEW_NOTES.md for limits.
   walkthrough. Keep private patterns, keys and recovery files out of Git.
 - [x] Distinguish local readiness from physical-device checks, owner acceptance
   and production publication. Do not push, tag or publish as part of this goal.
+- [x] 2026-12-21: you decided that 0.1.0 is ready to release. The release
+  checks passed on a local candidate; GitHub repeats most of them on its own
+  image before anything is published. Device and home-server checks stay open.
 
 Latest local delivery verified on2026-12-21: schema37 to38 rehearsed and applied;
 159 tables compared with only the documented profile/migration additions;

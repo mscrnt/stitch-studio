@@ -13,7 +13,7 @@ import chart_fixtures as F
 import chart_review as R
 from app.charts import colour, detect, document
 from test_native_transfer import RELEASED as RELEASED_19
-from test_projects import BACKEND, NEWEST, REBUILT, StorageCase
+from test_projects import BACKEND, NEWEST, REBUILT, StorageCase, as_upgraded
 
 RELEASED = {**RELEASED_19, "v0020_native_transfer": "9fdd53562150814fb1c9aaa0cbd922e3392fbd2833cbe50d0134e669701393fd"}   # as committed in eff34cd
 ADDED = ("chart_drafts", "chart_draft_versions", "chart_requests", "pattern_revision_chart")
@@ -498,7 +498,7 @@ class Scenarios(StorageCase):
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))
         for name, sql in schema_before.items():   # v22 deliberately adds chart places to these three tables
             if name not in ("project_positions", "project_cues", "project_bookmarks", *REBUILT):
-                self.assertEqual(kept[name], sql, name)
+                self.assertEqual(kept[name], as_upgraded(name, sql), name)
         self.assertEqual({name for name in schema_after if name in ADDED}, set(ADDED))
         for table in set(before[1]) - {"schema_migrations", "sessions", "pattern_search"}:
             old_columns = before[1][table][0].keys() if before[1][table] else ()

@@ -71,6 +71,7 @@ class World:
     def __init__(self):
         self.recipes = {name: dict(files) for name, files in RECIPES.items()}
         self.archives = dict(ARCHIVES)
+        self.upstream, self.asked = {}, []   # archives only at the address of their recipe; every address asked
 
     def blobs(self):
         for name, files in self.recipes.items():
@@ -89,6 +90,9 @@ class World:
 
     def read(self, net, url, limit=0):
         parts = urllib.parse.urlsplit(url)
+        self.asked.append(url)
+        if url in self.upstream:
+            return self.upstream[url]
         if parts.path.endswith("/tree"):
             area, name = urllib.parse.parse_qs(parts.query)["path"][0].split("/")
             if area == "main" and name in self.recipes:
@@ -235,6 +239,31 @@ class Sources(unittest.TestCase):
                 code, said, archives, output = self.collect(what.replace(" ", "-"))
                 self.assertEqual((code, archives, list(output.iterdir())), (1, [], []), said)
                 self.assertIn(words, said)
+
+    def test_an_archive_that_only_its_recipe_address_has(self):
+        """Not on the distfiles yet: the one address bound to its name and checksum, asked after them, and only with that checksum."""
+        upstream = "https://gitlab.alpinelinux.org/alpine/loop/-/archive/v1/loop-1.tar.gz"
+        bound = mock.patch.object(third_party, "UPSTREAM", {("loop-1.tar.gz", hashlib.sha512(SOURCE).hexdigest()): upstream})
+        bound.start()
+        self.addCleanup(bound.stop)
+        self.world.archives.pop("loop-1.tar.gz")
+        self.world.upstream[upstream] = SOURCE
+        code, said, archives, output = self.collect()
+        self.assertEqual((code, len(archives)), (0, 1), said)
+        self.assertEqual(self.problems(archives, self.inventory, output), [])
+        self.assertEqual([url for url in self.world.asked if url.endswith("/loop-1.tar.gz")],
+                         ["https://distfiles.alpinelinux.org/distfiles/v9.9/loop-1.tar.gz", "https://distfiles.alpinelinux.org/distfiles/edge/loop-1.tar.gz", upstream])
+        row = next(row for row in third_party.table((output / "sources.tsv").read_bytes()) if row["name"] == "loop-1.tar.gz")
+        self.assertEqual((row["item"], row["address"]), ("alpine/loop", upstream))
+        self.assertIn("alpine/loop: loop-1.tar.gz is from the address of its recipe, because Alpine's distfiles did not have it", said)
+        self.assertEqual((output / "alpine/loop/LICENSE").read_bytes(), LICENSE)
+
+        self.world = World()
+        self.world.archives.pop("loop-1.tar.gz")
+        self.world.upstream[upstream] = SOURCE + b"changed"
+        code, said, archives, output = self.collect("wrong")
+        self.assertEqual((code, archives, list(output.iterdir())), (1, [], []), said)
+        self.assertIn(f"wrong sha512 from {upstream}", said)
 
     def test_addresses(self):
         net = third_party.Net(self.folder)

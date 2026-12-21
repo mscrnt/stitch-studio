@@ -74,6 +74,13 @@ LIBGCC = (("13.2.1_git20240309", "3.20"), ("14.2.0", "3.21"), ("12.4.0", ""))
 # GNU publishes no list of checksums for this one, only a signature. It was good on 2026-12-16 (gpgv, with ftp.gnu.org/gnu/gnu-keyring.gpg),
 # from the key D3A9 3CAD 751C 2AF4 F8C7 AD51 6C35 B993 09B5 FA62, which gcc.gnu.org/mirrors.html names for releases.
 GNU_SHA512 = {"12.4.0": "5bd29402cad2deb5d9388d0236c7146414d77e5b8d5f1c6c941c7a1f47691c3389f08656d5f6e8e2d6717bf2c81f018d326f632fb468f42925b40bd217fc4853"}
+# Archives that Alpine's distfiles did not have yet, at the address that their recipe names. Each is bound to its name and to the
+# sha512 that its recipe records, which is checked again like any other; the distfiles are asked first. A recipe's addresses are
+# never read from the recipe itself. apk-tools 3.0.14: main/apk-tools/APKBUILD at aports 4454b54876e1cccc7c6a462253931d0dd5e16008
+# says source="https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v$pkgver/apk-tools-v$pkgver.tar.gz"; distfiles v3.24 and
+# edge answered 404 for it on 2026-12-21.
+UPSTREAM = {("apk-tools-v3.0.14.tar.gz", "a2d43c36597bdb923f6ef0b911b839c8ba093c6d7553aab7b519582f7430ca4ae84e1c84b93415fb266e128b582aa14521cd6beaa118ad53c6daaa36f5d66435"):
+            "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.14/apk-tools-v3.0.14.tar.gz"}
 
 
 class Refused(Exception):
@@ -339,7 +346,11 @@ class Collection:
                     raise Refused(f"{name} of {origin} differs from its recipe")
                 continue
             urls = [f"{DISTFILES}/{folder}/{urllib.parse.quote(name)}" for folder in (f"v{release or self.release}", "edge")]
+            if upstream := UPSTREAM.get((name, checksum)):
+                urls.append(upstream)
             path, url = self.net.verified(urls, "sha512", checksum)
+            if url == upstream:
+                self.remarks.append(f"{item}: {name} is from the address of its recipe, because Alpine's distfiles did not have it")
             self.add(item, name, path, "sha512", checksum, url)
             if not item.startswith("build/"):
                 found.update(notices(path, origin))

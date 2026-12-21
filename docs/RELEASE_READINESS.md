@@ -1,32 +1,41 @@
 # Release readiness
 
-**Local owner review, 21 December 2026.** The current work prepares 0.1.0 for
-hands-on feedback. Original PDFs/pictures open directly, editable copies save
-separately, and optional native steps and AI help remain available. Private
-folders, selection, full-pattern feed attachments, bulk direct sharing, a simple
-creation wizard and a labelled read-only admin preview are implemented.
+**Release preparation, 21 December 2026.** On 2026-12-21 the owner decided
+that 0.1.0 is ready to release. Its notes are in [CHANGELOG.md](../CHANGELOG.md).
+Publishing follows [RELEASING.md](RELEASING.md): GitHub builds and tests the
+image of the reviewed commit, then the release workflow names that exact image.
+Nothing is published before that, and no image built on this computer is
+published.
 
-Use [Owner review notes](OWNER_REVIEW_NOTES.md) for the consolidated request list,
-short test drive, limits and current local URL. The running app's About screen
-and the retained local build record identify its exact source and image. The
-[review checklist](OWNER_REVIEW_CHECKLIST.md) distinguishes implementation and
-local verification from owner acceptance.
+Checks of the local release candidate, built from the reviewed source before
+its commit, all on one computer:
 
-The current pass runs affected backend/frontend checks and focused browser
-journeys, with candidate identities retained for every run. Earlier passing
-checks keep their original image identity. This is not a fresh execution of the
-whole release matrix. See [Test suite review](TEST_SUITE_REVIEW.md) for actual CI
-selection, local coverage, skips and recommendations. No test pruning or CI
-selection changes were made.
+| Check | Result |
+|---|---|
+| Version, upstream manifest, publication and release tools | Pass |
+| Locales, TypeScript and the frontend unit tests | Pass |
+| All 49 backend test modules in the image, real OCR included, none skipped | Pass |
+| Package check: contents and notices, start, stop, upgrades from two older versions, restore, proxy | Pass on a fresh build with the collected notices built in, as GitHub does |
+| The everyday browser journey on desktop and phone sizes | Pass |
+| Image scan of a fresh build | No known vulnerabilities on 2026-12-21. A build that reused older package layers had glib 2.88.4-r0 with one critical entry, which glib 2.88.4-r1 fixes |
+| Corresponding sources | Complete for a fresh build: 172 recipes and their build inputs, checked against the image. Alpine's distfiles did not have apk-tools 3.0.14 yet, so its archive came from the address in its recipe, with the recipe's checksum |
 
-Before refreshing the localhost app, take a new cold recovery snapshot, check
-its database, preserve the volume/environment/port and compare every existing
-table and retained source file. The refresh receipt records the outcome. No
-production installation, push, Git release tag or public publication is included.
+GitHub's build repeats the tool, source, backend, package and everyday checks on
+its own image and stops when one fails, including an incomplete source
+collection. It does not scan the image.
 
-Physical phone/iPad/PWA use, camera and device tools, the home server/proxy,
-owner acceptance and final publication/package/dependency checks remain release
-gates. Ravelry integration, 3D and a packaged iPhone client remain deferred.
+Earlier focused passes are in [Owner review notes](OWNER_REVIEW_NOTES.md) and the
+[review checklist](OWNER_REVIEW_CHECKLIST.md). See
+[Test suite review](TEST_SUITE_REVIEW.md) for CI selection, local coverage and
+skips. Some older browser suites outside the release checks still expect the
+removed Projects menu entry; they were not changed. Before refreshing the
+localhost app, take a new cold recovery snapshot, check its database, keep the
+volume, environment and port, and compare every existing table and kept file.
+
+Physical phone/iPad/PWA use, camera and device tools, and the home server and
+proxy have not been tested. They are listed as limits of this release, and the
+owner's decision does not replace them. Ravelry integration, 3D and a packaged
+iPhone client remain deferred.
 
 ## Historical candidate evidence
 

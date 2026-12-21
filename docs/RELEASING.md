@@ -1,8 +1,9 @@
 # Versions and releases
 
-**No version has been released yet.** The first one will be 0.1.0, and only when everything in the [release plan](RELEASE_PLAN.md) is built,
-reviewed and accepted by the owner. Until then every build is a development version such as `0.1.0-dev.1`. The images that GitHub built before
-there was a version are interim builds of one commit. They stay as they are and do not become 0.1.0.
+**No version has been released yet.** The first one is 0.1.0: on 2026-12-21 the owner decided that it is ready to release. It is released
+once the steps [below](#from-a-commit-to-a-name) have run for the reviewed commit, so that GitHub has built and tested its image and the release
+workflow has named it. The images that GitHub built before there was a version are interim builds of one commit. They stay as they are and do
+not become 0.1.0.
 
 ## The version
 

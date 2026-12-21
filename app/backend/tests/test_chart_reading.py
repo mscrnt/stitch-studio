@@ -9,7 +9,7 @@ from contextlib import closing
 import chart_fixtures as F
 import chart_review as R
 from app.charts import document, places
-from test_projects import BACKEND, REBUILT, StorageCase
+from test_projects import BACKEND, REBUILT, StorageCase, as_upgraded
 
 
 def example():
@@ -82,7 +82,7 @@ class Scenarios(StorageCase):
         with closing(sqlite3.connect(self.db)) as conn:
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
             changed = {name for name, sql in {row[1]: row[3] for row in before[0]}.items()
-                       if sql != conn.execute('SELECT sql FROM sqlite_master WHERE name=?', (name,)).fetchone()[0]}
+                       if as_upgraded(name, sql) != conn.execute('SELECT sql FROM sqlite_master WHERE name=?', (name,)).fetchone()[0]}
             self.assertEqual(changed - REBUILT, {'project_positions', 'project_cues', 'project_bookmarks'})
         self.assertEqual(self.library_files(), files)
 

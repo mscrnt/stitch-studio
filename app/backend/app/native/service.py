@@ -677,7 +677,7 @@ def _publish(row, said: dict, folder) -> None:
 def _discard(hashes: list[str]) -> None:
     """Hold SOURCE_LOCK, after the commit that let go of them."""
     if hashes:
-        with database() as conn:
+        with database(write=True) as conn:
             revisions.discard_unused(conn, hashes)
 
 

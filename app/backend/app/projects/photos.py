@@ -91,7 +91,7 @@ def add(project_id: str, file: UploadFile = File(...), photo_id: str = Form(...)
                     records.write_down(conn, project_id, photo_id, "photo", photo_id, content, 1, {})
                 return records.state(conn, project_id)
         finally:   # without a record that needs them, the files go again
-            with database() as conn:
+            with database(write=True) as conn:
                 revisions.discard_unused(conn, [sha for sha, _ in stored])
 
 
@@ -127,7 +127,7 @@ def remove(project_id: str, photo_id: str, current_user: dict = Depends(get_curr
                 conn.execute("DELETE FROM project_photos WHERE project_id=? AND id=?", (project_id, photo_id))
                 records.write_down(conn, project_id, op_id, "photo", photo_id, content, row["version"], {})
             answer = records.state(conn, project_id)
-        with database() as conn:
+        with database(write=True) as conn:
             revisions.discard_unused(conn, gone)
     return answer
 

@@ -103,8 +103,8 @@ include AI availability, timezone and network options. Saved mail choices can
 override environment defaults. These changes passed the live-save, restart and
 managed-restore checks.
 The maintained browser regression completed on the recorded implementation
-candidates. Final packaging metadata and image checks are recorded separately;
-the owner walkthrough and acceptance remain pending.
+candidates. Final packaging metadata and image checks are recorded separately.
+On 2026-12-21 the owner decided that 0.1.0 is ready to release.
 
 ## Candidate verification
 
@@ -127,10 +127,12 @@ own identity and image checks; earlier evidence keeps its original digest.
 
 ## Final checks with the owner
 
-Real phone/tablet/PWA use, camera scanning, wake lock/remote input, the home
-server/proxy environment and the owner walkthrough still need actual-device
-evidence. Final acceptance, publication and production deployment retain their
-existing owner gates. Preparing this candidate does not authorize those actions.
+Real phone/tablet/PWA use, camera scanning, wake lock/remote input and the home
+server/proxy environment still need actual-device evidence. The 0.1.0 notes
+list them as untested. The owner's release decision of 2026-12-21 covers
+publishing 0.1.0 through the release workflow, after GitHub has built and tested
+the image of the reviewed commit. Production installation and public proxy
+routing are separate decisions.
 
 3D, a packaged iPhone client, an MCP server and Ravelry integration remain in the
 owner-deferred/later scope described in [Release plan](RELEASE_PLAN.md).

@@ -2,18 +2,26 @@
 
 Open the local app at [127.0.0.1:18088](http://127.0.0.1:18088). The review
 checklist is in [OWNER_REVIEW_CHECKLIST.md](OWNER_REVIEW_CHECKLIST.md). This is
-a local test build; owner acceptance and production publication remain separate.
-About shows the exact source revision of the running image.
+a local test build. On 2026-12-21 you decided that 0.1.0 is ready to release.
+Publishing it is a separate step on GitHub, and the device checks under
+[Limits to keep visible](#limits-to-keep-visible) are still open. About shows
+the exact source revision of the running image.
 
 ## Verified local delivery
 
-The localhost app now runs `stitch-studio:st136-local-rc1`, version 0.1.0,
-source `aa899c1acd42cc8f96b38de9a431a379c7afa08b`, image
-`sha256:6ac603b65df329e40f3bfbef7e807476d0d026e16dcc9b366ffb746b4ae49e9c`.
-Later review-note commits do not change that built source. If an existing tab
-still shows the earlier screens, use Update now when offered and reload.
+The localhost app now runs `stitch-studio:st139-local-rc1`, version 0.1.0,
+source `6c2d717c7876440ff7f4f9f059fdda5fb3631788`, image
+`sha256:58d9f9481f70aa99d3b7596aab9237f57b0a39524619e30543918343bcd1fc04`.
+If an existing tab still shows the earlier screens, use Update now when offered
+and reload. Since the ST-136 build it adds a simpler Projects list on phones,
+importing a pattern from New project, My Account in sections, and the desktop
+logo lined up with the sidebar's close button. Its refresh compared all 159
+tables (schema 38, integrity ok) and the kept files on a disposable copy first,
+then on the app. The receipt is `ST-139-LOCAL/local-refresh.json` under the
+local Codex review folder. The paragraphs below describe the ST-136 delivery
+and keep its image identity.
 
-This update includes compact phone import and collection menus, a simpler Home,
+The ST-136 update included compact phone import and collection menus, a simpler Home,
 posting through the existing account, Patterns > Shared with me, and the supplied
 SVG icon and logo. Optional preferred names and profile visibility are in My
 Account. Existing off/private choices remain respected. A shared pattern is read
@@ -45,8 +53,8 @@ keeps its tested source/image identity rather than being relabelled as a fresh
 full regression. Build inputs, builder outputs and service-worker hashes bind
 the final image to its committed source. Upstream import-manifest check passes.
 
-Known automated-suite limits remain disclosed in ST-135/r1/INDEX.md: five older
-schema-comparison tests fail at the same baseline assertions; sharing/publishing
+Known automated-suite limits were disclosed in ST-135/r1/INDEX.md. Its five
+older schema-comparison failures are fixed in the tests for 0.1.0; sharing/publishing
 browser runs have baseline stalls; access stops at its old Tools expectation;
 and the older viewer interaction test is unstable. These were not counted as
 passes. A prior one-off authored-pattern deletion500 did not recur in three
@@ -134,9 +142,10 @@ pattern feels easy on your usual device.
 - Browser checks include Chromium, WebKit and phone/tablet viewport layouts.
   Real iPhone/iPad/PWA use, physical camera, wake lock, remote input and your
   home-server/proxy installation still need hands-on testing.
-- This pass uses focused regression evidence across identified candidates. It
-  does not claim a fresh complete release matrix, vulnerability scan or final
-  corresponding-source publication check. Those remain production-release gates.
+- The 0.1.0 release checks ran on a local candidate: every backend test module,
+  the package check, the everyday browser journey, an image scan and the source
+  check. [Release readiness](RELEASE_READINESS.md) has the results. GitHub
+  repeats most of them on the image it builds, and only that image is published.
 
 No Git release tag, push, public publication or production/Unraid change is part
 of this review build. Local recovery files, test screenshots and private fixture

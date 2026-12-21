@@ -10,8 +10,10 @@ The owner walkthrough reopened local preparation. It found unclear import
 guidance, hidden AI setup, CSV restrictions and awkward pattern actions.
 These findings need working corrections and a fresh visual review before the
 candidate can be considered ready again. Earlier checks remain historical evidence.
-The current finish list is [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md). Real-device
-and home-environment checks, owner acceptance and publication remain pending.
+The current finish list is [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md). On
+2026-12-21 the owner decided that 0.1.0 is ready to release; publication follows
+[RELEASING.md](RELEASING.md). Real-device and home-environment checks have not
+been done and are listed as limits of this release.
 
 Current owner priority (2026-12-20): **the import experience comes first; AI is
 optional help afterwards.** People must be able to bring in a pattern, arrange
