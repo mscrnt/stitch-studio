@@ -231,7 +231,7 @@ class Workbench(Household):
     # ── preferences ──
     def test_preferences_are_personal_and_versioned(self):
         fresh = self.ok(self.ben.get("/api/me/preferences"))
-        self.assertEqual((fresh["schema"], fresh["version"], fresh["hidden"], fresh["reading_scale"]), (1, 0, [], 1.0))
+        self.assertEqual((fresh["schema"], fresh["version"], fresh["hidden"], fresh["reading_scale"], fresh['start_page']), (1, 0, [], 1.0, 'resume'))
         self.assertNotIn("home", fresh["hideable"])
         self.assertNotIn("settings", fresh["hideable"])
         saved = self.ok(self.ben.put("/api/me/preferences", json={"base_version": 0, "hidden": ["timeline", "stats", "timeline"]}))
@@ -244,13 +244,14 @@ class Workbench(Household):
                         {"base_version": 1, "reading_scale": 9}, {"base_version": 1}, {"base_version": 1, "hidden": [], "menu": []}):
             self.refused(self.ben.put("/api/me/preferences", json=refused), 400, "invalid_request")
         self.refused(self.ben.put("/api/me/preferences", json={"schema": 2, "base_version": 1, "hidden": []}), 400, "preferences_schema")
-        self.ok(self.ben.put("/api/me/preferences", json={"base_version": 1, "reading_scale": 1.5}))
+        self.ok(self.ben.put("/api/me/preferences", json={"base_version": 1, "reading_scale": 1.5, 'start_page': 'projects'}))
+        self.refused(self.ben.put('/api/me/preferences', json={'base_version': 2, 'start_page': 'admin'}), 400, 'invalid_request')
         # Other settings and moving around the app write nothing here.
         self.ok(self.ben.put("/api/auth/settings", json={"theme": "dark"}))
         self.ok(self.ben.put("/api/auth/settings", json={"theme": "light"}))
         self.ok(self.ben.put("/api/auth/navigation-progress", json={"activeView": "inventory"}))
         now = self.ok(self.ben.get("/api/me/preferences"))
-        self.assertEqual((now["version"], now["hidden"], now["reading_scale"]), (2, ["timeline", "stats"], 1.5))
+        self.assertEqual((now["version"], now["hidden"], now["reading_scale"], now['start_page']), (2, ["timeline", "stats"], 1.5, 'projects'))
         # Nobody else reads or changes them.
         self.assertEqual(self.ok(self.ana.get("/api/me/preferences"))["hidden"], [])
         self.assertEqual(self.ok(self.admin.get("/api/me/preferences"))["hidden"], [])

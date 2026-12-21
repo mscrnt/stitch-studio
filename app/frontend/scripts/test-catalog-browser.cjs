@@ -427,6 +427,9 @@ async function before(browser) {
       `${TWICE},First,Mill,,`, `${TWICE},Second,Mill,,`, `${DOUBLE},Two readings,Mill,,`, 'not-a-barcode,Broken,Mill,,', `${WAITING},Short row`];
     await settings(admin);
     await catalogTab(admin, 2);
+    const downloading=admin.waitForEvent('download');await admin.locator('[data-catalog-template]').click();
+    const template=await downloading;const templateFile=path.join(output,'catalog-template.csv');await template.saveAs(templateFile);
+    const templateText=fs.readFileSync(templateFile,'utf8');assert(templateText.includes('012345678905'));assert(templateText.includes('package_weight_g'));
     await admin.locator('[data-catalog-imports] [data-upload]').setInputFiles({ name: 'invented-products.csv', mimeType: 'text/csv', buffer: csv(rows) });
     const box = dialog(admin);
     await box.locator('[data-sample] td', { hasText: ZEROS }).waitFor();   // leading zeros stay

@@ -12,8 +12,10 @@ import { isCurrent, type Visit, visitHeaders } from '../offline/visit.ts';
 
 export const HIDEABLE = ['projects', 'recipes', 'community', 'inventory', 'shared', 'timeline', 'stats', 'help'] as const;
 export type Section = typeof HIDEABLE[number];
-export interface Preferences { schema: 1; version: number; hidden: Section[]; reading_scale: number }
-export const DEFAULTS: Preferences = { schema: 1, version: 0, hidden: [], reading_scale: 1 };
+export const START_PAGES = ['resume', 'home', ...HIDEABLE] as const;
+export type StartPage = typeof START_PAGES[number];
+export interface Preferences { schema: 1; version: number; hidden: Section[]; reading_scale: number; start_page?: StartPage }
+export const DEFAULTS: Preferences = { schema: 1, version: 0, hidden: [], reading_scale: 1, start_page: 'resume' };
 export const SCALES = [0.8, 1, 1.25, 1.5, 2, 2.5];
 
 const cacheKey = (user: string, library: string | null) => `stitch_project_v1:${encodeURIComponent(user)}:preferences:${library ?? ''}`;
@@ -21,7 +23,8 @@ const cacheKey = (user: string, library: string | null) => `stitch_project_v1:${
 function valid(value: unknown): value is Preferences {
   const item = value as Preferences | null;
   return Boolean(item) && item!.schema === 1 && Number.isInteger(item!.version) && Array.isArray(item!.hidden)
-    && item!.hidden.every(key => (HIDEABLE as readonly string[]).includes(key)) && typeof item!.reading_scale === 'number';
+    && item!.hidden.every(key => (HIDEABLE as readonly string[]).includes(key)) && typeof item!.reading_scale === 'number'
+    && (item!.start_page === undefined || START_PAGES.includes(item!.start_page));
 }
 
 function cached(user: string, library: string | null): Preferences | null {
@@ -59,7 +62,7 @@ async function call(visit: Visit, init: RequestInit = {}): Promise<Preferences> 
   if (!isCurrent(visit)) throw new PreferenceError('visit_over');
   if (!response.ok) throw new PreferenceError(body?.detail?.code ?? `http_${response.status}`, body?.detail?.current);
   if (!valid(body)) throw new PreferenceError('invalid_answer');
-  return { schema: 1, version: body.version, hidden: body.hidden, reading_scale: body.reading_scale };
+  return { schema: 1, version: body.version, hidden: body.hidden, reading_scale: body.reading_scale, start_page: body.start_page ?? 'resume' };
 }
 
 /**
@@ -88,7 +91,7 @@ export function followPreferences(visit: Visit): void {
 export const preferencesNow = (visit: Visit): Preferences => (state.visit === visit ? state.value : DEFAULTS);
 
 /** Saved when the server says so. A change made elsewhere since is reported, with what it is now. */
-export async function savePreferences(visit: Visit, change: Partial<Pick<Preferences, 'hidden' | 'reading_scale'>>): Promise<Preferences> {
+export async function savePreferences(visit: Visit, change: Partial<Pick<Preferences, 'hidden' | 'reading_scale' | 'start_page'>>): Promise<Preferences> {
   if (!visit.user) throw new PreferenceError('signed_out');
   const next = await call(visit, { method: 'PUT', body: JSON.stringify({ schema: 1, base_version: state.visit === visit ? state.value.version : 0, ...change }) })
     .catch((error: unknown) => {
@@ -103,10 +106,17 @@ export function usePreferences(visit: Visit) {
   useEffect(() => { followPreferences(visit); }, [visit]);
   const current = useSyncExternalStore(subscribe, () => state);
   const value = current.visit === visit ? current.value : DEFAULTS;
-  const save = useCallback((change: Partial<Pick<Preferences, 'hidden' | 'reading_scale'>>) => savePreferences(visit, change), [visit]);
+  const save = useCallback((change: Partial<Pick<Preferences, 'hidden' | 'reading_scale' | 'start_page'>>) => savePreferences(visit, change), [visit]);
 
   return { preferences: value, known: current.visit === visit && current.known, save };
 }
 
 /** A section is shown unless the person hid it. Hiding is all this can do: what the person may not use stays away regardless. */
 export const isShown = (preferences: Preferences, key: string): boolean => !(preferences.hidden as string[]).includes(key);
+
+/** Offline, use only this person's cached choice. A late login result never navigates by itself. */
+export async function loginStartPage(visit: Visit): Promise<StartPage> {
+  try { const value = await call(visit); accept(visit, value); return value.start_page ?? 'resume'; } catch { /* offline copy/defaults remain */ }
+  if (!isCurrent(visit)) return 'resume';
+  return (state.visit === visit ? state.value : visit.user ? cached(visit.user, visit.library) : null)?.start_page ?? 'resume';
+}

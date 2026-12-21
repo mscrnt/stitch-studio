@@ -207,6 +207,23 @@ class FoundationTests(unittest.TestCase):
             assert owner.get('/api/branding').json()['features'] == {'ai': False}
             assert owner.get('/api/admin/ai').status_code == 404
             assert owner.put('/api/admin/ai', json={'ai_enabled': 'true'}).status_code == 404
+            config = owner.get('/api/import-ai/settings')
+            assert config.status_code == 200, config.text
+            assert config.json()['can_manage_server'] is True
+            connection = owner.post('/api/import-ai/connections', json={
+                'operation_id': 'owner-off-configuration-1234', 'scope': 'server', 'api_key': 'invented-owner-setup-key',
+                'config': {'name': 'Setup before enabling', 'provider': 'openai_compatible', 'base_url': 'https://api.example.test/v1',
+                           'model': 'invented-model', 'billing': 'hosted', 'currency': 'USD', 'input_rate': '0.1', 'output_rate': '0.2',
+                           'rate_date': '2026-12-20', 'output_limit': 4096, 'enabled': False,
+                           'monthly_limit': '10', 'member_limit': '5', 'job_limit': '1'}})
+            assert connection.status_code == 200, connection.text
+            assert owner.get('/api/import-ai/usage').status_code == 200
+            assert owner.post('/api/recipes/x/import-ai/preview', json={}).status_code == 404
+            owner.post('/api/admin/users', json={'username': 'member', 'password': PASSWORD})
+            member = TestClient(app)
+            assert member.post('/api/auth/login', json={'username': 'member', 'password': PASSWORD}).status_code == 200
+            assert member.get('/api/import-ai/settings').status_code == 404
+            assert TestClient(app).get('/api/import-ai/settings').status_code == 404
             assert owner.post('/api/recipes/x/text-version/generate', json={}).status_code == 404
             assert owner.get('/api/releases').status_code == 404
             opened = owner.get('/api/admin/server-settings')

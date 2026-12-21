@@ -34,6 +34,7 @@ import KnittingToolbar from './components/KnittingToolbar';
 import WorkQueueDock from './components/WorkQueueDock';
 import { getImportQueue, fetchWorkQueue, cancelAIJob, dismissAIJob, fetchNavigationProgress, saveNavigationProgress } from './utils/api';
 import { status as offlineStatus } from './offline/session';
+import { loginStartPage } from './projects/preferences.ts';
 import { isCurrent } from './offline/visit.ts';
 import { fill } from './projects/text.ts';
 import { FormDialog } from './stash/parts.tsx';
@@ -307,8 +308,8 @@ function AppInner() {
     };
     const here = readAppResume(user);
     if (here?.unsent) applySaved(here);
-    else fetchNavigationProgress()
-      .then(saved => applySaved(saved?.exists ? saved : here))
+    else Promise.all([fetchNavigationProgress().catch(() => null), loginStartPage(visit)])
+      .then(([saved, start]) => applySaved(start === 'resume' ? (saved?.exists ? saved : here) : { activeView: start }))
       .catch(() => applySaved(here));
     return () => { cancelled = true; };
   }, [user]);

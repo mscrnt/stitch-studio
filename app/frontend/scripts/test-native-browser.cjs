@@ -126,6 +126,8 @@ const dialog = page => page.locator('.project-dialog[role=dialog]:not([inert])')
 const submit = page => dialog(page).locator('footer button[type=submit]');
 /** The drafts of the extraction that Ana made earlier: the source text dialog, then "Make a written draft". */
 async function drafts(page) {
+  const menu=page.locator('[data-viewer-action-menu]');
+  if(await menu.isVisible()&&await menu.getAttribute('open')===null)await menu.locator('summary').click();
   const direct = page.locator('.viewer-action-btn:has(svg.lucide-scan-text):visible');
   if (await direct.count()) await direct.first().click();
   else {
@@ -462,6 +464,10 @@ async function longReview(browser){
     assert(top&&top.y+top.height<750,'the editor controls must not sit below a wall of warnings');
     const checks=box.locator('[data-native-review-checks]');assert.equal(await checks.getAttribute('open'),null);
     assert.equal(await checks.locator('.native-problems li').count(),expected.length,'all diagnostics remain available');
+    const excerpts=await checks.locator('[data-native-passage-excerpt]').allTextContents();
+    assert(excerpts.length>=12,'review notes show actual passages before choosing one');
+    assert(new Set(excerpts).size>=12,'different passages have different source wording');
+    assert(excerpts.some(text=>text.includes('panel 12')));
     assert.equal(await box.getByRole('button',{name:'Use this pattern…',exact:true}).isDisabled(),true);
     await box.getByRole('button',{name:'Show me a passage',exact:true}).click();
     const decide=box.locator('.native-decide');await poll(async()=>decide.evaluate(el=>document.activeElement===el),'check receives keyboard focus');

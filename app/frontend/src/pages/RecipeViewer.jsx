@@ -901,11 +901,15 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     try {
       // Known before the question is asked, so that nobody agrees to something that is refused afterwards.
       const use = await projectUse(recipeId);
-      if (use.own) { await inUse(use); return; }
+      let removeProjects = false;
       if (!await ask({
-        title: t('deleteConfirmTitle'), text: `${t('deleteConfirmText')} “${recipe.title}” ${t('deleteConfirmText2')}`, confirm: t('deleteRecipe'), danger: true,
+        title: t('deleteConfirmTitle'), text: `${t('deleteConfirmText')} “${recipe.title}” ${t('deleteConfirmText2')}`
+          + (use.own ? '\n' + fill(t('patternKeepProjects'), { n: use.own }) : ''),
+        ...(use.own ? { choice: { label: t('patternDeleteAlsoProjects'), hint: fill(t('patternDeleteProjectsWarning'), { n: use.own }),
+          confirmWhenChecked: t('patternDeleteTogether'), onConfirm: checked => { removeProjects = checked; } } } : {}),
+        confirm: t('deleteRecipe'), cancel: t('cancel'), danger: true,
       })) return;
-      await deletePattern(recipeId);
+      await deletePattern(recipeId, removeProjects ? use.project_ids : undefined, Boolean(use.own && !removeProjects));
       onDeleted();
     } catch (e) { await (e.detail?.projects ? inUse(e.detail.projects) : tell(explain(e, t))); }
   };
@@ -960,6 +964,27 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             </div>
           )}
           <div className="viewer-actions">
+            <button className="viewer-action-btn viewer-action-labelled" data-native-convert onClick={() => void convertNative()} title={t('nativeImportAction')} aria-label={t('nativeImportAction')}>
+              <BookOpenCheck size={18} /><span>{t('nativeImportAction')}</span>
+            </button>
+            <button
+              className="viewer-action-btn viewer-action-labelled"
+              onClick={onOpenTools}
+              title={t('toolbarTitle')}
+              aria-label={t('toolbarTitle')}
+            >
+              <Wrench size={18} /><span>{t('toolbarTitle')}</span>
+            </button>
+            <details className="viewer-action-menu" data-viewer-action-menu onKeyDown={event => {
+              if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
+            }}>
+              <summary className="viewer-action-btn viewer-action-labelled">{t('viewerMoreActions')} <ChevronDown size={16} /></summary>
+              <div className="viewer-action-menu-list" onClick={event => {
+                if (event.target.closest('button')) {
+                  const menu = event.currentTarget.closest('details'); menu.open = false; menu.querySelector('summary')?.focus({ preventScroll: true });
+                }
+              }}>
+
             <button
               className="viewer-action-btn viewer-info-toggle"
               onClick={() => setDesktopInfoOpen(open => !open)}
@@ -967,51 +992,44 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               aria-label={desktopInfoOpen ? t('hideInfo') : t('showInfo')}
               aria-pressed={!desktopInfoOpen}
             >
-              {desktopInfoOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+              {desktopInfoOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}<span>{t(desktopInfoOpen ? 'hideInfo' : 'showInfo')}</span>
             </button>
-            <button
-              className="viewer-action-btn"
-              onClick={onOpenTools}
-              title={t('toolbarTitle')}
-              aria-label={t('toolbarTitle')}
-            >
-              <Wrench size={18} />
-            </button>
+
             <button className={`viewer-action-btn ${recipe.favorite ? 'viewer-action-btn--favorite' : ''}`} onClick={toggleFavorite} aria-pressed={!!recipe.favorite} title={t('favorite')} aria-label={t('favorite')}>
-              <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} />
+              <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} /><span>{t('favorite')}</span>
             </button>
             <button className="viewer-action-btn" onClick={() => setHistoryOpen(true)} title={t('historyTitle')} aria-label={t('historyTitle')}>
-              <History size={18} />
+              <History size={18} /><span>{t('historyTitle')}</span>
             </button>
-            <button className="viewer-action-btn" data-native-convert onClick={() => void convertNative()} title={t('nativeImportAction')} aria-label={t('nativeImportAction')}>
-              <BookOpenCheck size={18} />
-            </button>
+
             <button className="viewer-action-btn" onClick={() => setExtractOpen(true)} title={t('extractAction')} aria-label={t('extractAction')}>
-              <ScanText size={18} />
+              <ScanText size={18} /><span>{t('extractAction')}</span>
             </button>
             <button className="viewer-action-btn" onClick={() => setChartOpen(true)} title={t('chartAction')} aria-label={t('chartAction')} data-read-chart>
-              <LayoutGrid size={18} />
+              <LayoutGrid size={18} /><span>{t('chartAction')}</span>
             </button>
             <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
-              <Download size={18} />
+              <Download size={18} /><span>{t('exportAction')}</span>
             </button>
             <button className="viewer-action-btn" onClick={() => setSharing(true)} title={t('shareAction')} aria-label={t('shareAction')} data-share-pattern>
-              <Share2 size={18} />
+              <Share2 size={18} /><span>{t('shareAction')}</span>
             </button>
             {remixable && (
               <button className="viewer-action-btn" onClick={() => setRemixing(true)} title={t('remixAction')} aria-label={t('remixAction')} data-remix-pattern>
-                <GitFork size={18} />
+                <GitFork size={18} /><span>{t('remixAction')}</span>
               </button>
             )}
             <button className="viewer-action-btn" onClick={() => setOffering(true)} title={t('publishAction')} aria-label={t('publishAction')} data-offer-pattern>
-              <Send size={18} />
+              <Send size={18} /><span>{t('publishAction')}</span>
             </button>
             <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')} aria-label={t('editRecipe')}>
-              <Pencil size={18} />
+              <Pencil size={18} /><span>{t('editRecipe')}</span>
             </button>
             <button className="viewer-action-btn danger" onClick={handleDelete} title={t('deleteRecipe')} aria-label={t('deleteRecipe')}>
-              <Trash2 size={18} />
+              <Trash2 size={18} /><span>{t('deleteRecipe')}</span>
             </button>
+              </div>
+            </details>
           </div>
         </div>
       </div>

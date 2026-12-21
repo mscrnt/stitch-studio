@@ -16,6 +16,7 @@ import {
   type Relation, type Reviewed,
 } from './catalog.ts';
 import { Field, FormDialog } from './parts.tsx';
+import { catalogColumnSetup, catalogCsvTemplate } from './catalogFacts.ts';
 import '../publishing/publishing.css';
 
 type Tab = 'review' | 'products' | 'import';
@@ -266,8 +267,8 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
   const { t, language } = useApp();
   const { online } = useStatus();
   const [found, setFound] = useState<Import>(first);
-  const [mapping, setMapping] = useState<Record<string, number>>(first.mapping?.mapping ?? {});
-  const [units, setUnits] = useState<Record<string, string>>(first.mapping?.units ?? {});
+  const [mapping, setMapping] = useState<Record<string, number>>(first.mapping?.mapping ?? catalogColumnSetup(first.columns ?? []).mapping);
+  const [units, setUnits] = useState<Record<string, string>>(first.mapping?.units ?? catalogColumnSetup(first.columns ?? []).units);
   const [kind, setKind] = useState(first.mapping?.kind || 'yarn');
   // The choices and the page shown belong to one preview: another preview starts with none of them.
   const [chosen, setChosen] = useState({ preview: first.preview_sha256, skip: false, replace: [] as number[] });
@@ -358,6 +359,8 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
         <fieldset className="catalog-mapping" data-mapping disabled={busy}>
           <legend>{t('catalogMapping')}</legend>
           <p className="project-hint">{t('catalogMappingHint')}</p>
+          {columns.some((_, index) => !Object.values(mapping).includes(index)) && <p className="project-hint" data-catalog-unmapped>
+            {fill(t('catalogUnusedColumns'), { columns: columns.filter((_, index) => !Object.values(mapping).includes(index)).join(', ') })}</p>}
           <div className="stash-form">
             {(['barcode', 'barcode_type', ...FACTS] as string[]).filter(field => known.fields.includes(field)).map(field => (
               <Field key={field} label={field === 'barcode_type' ? t('catalogBarcodeType') : t(FACT_LABELS[field as Fact | 'barcode'])}>
@@ -378,7 +381,7 @@ function ImportDialog({ first, known, onChanged, onClose }: { first: Import; kno
               <Field key={`unit-${field}`} label={fill(t('catalogUnitOf'), { field: t(FACT_LABELS[field]) })}>
                 <select value={units[field] ?? ''} data-unit={field} onChange={event => change(() => setUnits(current => ({ ...current, [field]: event.target.value })))}>
                   <option value="">{t('catalogChooseUnit')}</option>
-                  {(known.units[field] ?? []).map(unit => <option key={unit} value={unit}>{unit}</option>)}
+                  {(known.units[field] ?? []).map(unit => <option key={unit} value={unit}>{unit === 'label' ? t('catalogUnitFromCell') : unit}</option>)}
                 </select>
               </Field>
             ))}
@@ -476,6 +479,12 @@ function ImportTab() {
   return (
     <div data-catalog-imports>
       <p className="project-hint">{found && fill(t('catalogImportHint'), { mb: Math.round(found.limits.bytes / 1024 / 1024), rows: found.limits.rows, columns: found.limits.columns })}</p>
+      <p><button type="button" className="project-button" data-catalog-template onClick={() => {
+        const url = URL.createObjectURL(new Blob([catalogCsvTemplate()], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a'); link.href = url; link.download = 'stitch-studio-catalog-template.csv'; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }}>{t('catalogDownloadTemplate')}</button></p>
+      <p className="project-hint">{t('catalogTemplateHint')}</p>
       <label className={`project-button scan-file ${busy || !online ? 'is-disabled' : ''}`}><FileUp size={16} /> {t('catalogUpload')}
         <input type="file" accept=".csv,text/csv" data-upload disabled={busy || !online} onChange={event => void send(event)} /></label>
       {failed && <p className="project-error" role="alert">{failed}</p>}

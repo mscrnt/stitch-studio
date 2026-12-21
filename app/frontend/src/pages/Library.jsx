@@ -14,7 +14,7 @@ import { fetchRecipes, fetchCategories, fetchTags } from '../utils/api';
 import { useDialog, useQuestions } from '../components/dialog.tsx';
 import { isCurrent } from '../offline/visit.ts';
 import { STATUSES } from '../projects/types.ts';
-import { deletePattern, explain, labelPatterns } from '../library/api.ts';
+import { deletePattern, explain, labelPatterns, projectUse } from '../library/api.ts';
 import { fill } from '../projects/text.ts';
 import './Library.css';
 
@@ -394,14 +394,26 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   // ── Mass delete ───────────────────────────────────────────────────────────
   const handleDeleteSelected = async () => {
     const ids = Array.from(selectedIds);
+    const uses = new Map();
+    try {
+      for (const id of ids) {
+        uses.set(id, await projectUse(id));
+        if (!isCurrent(visit)) return;
+      }
+    } catch (error) { await tell(explain(error, t)); return; }
+    const projects = [...uses.values()].reduce((total, use) => total + use.own, 0);
+    let removeProjects = false;
     if (!await ask({
-      title: t('deleteConfirmTitle'), text: fill(t('bulkDeleteText'), { n: ids.length }), confirm: `${t('delete')} (${ids.length})`, danger: true,
+      title: t('deleteConfirmTitle'), text: fill(t('bulkDeleteText'), { n: ids.length }) + (projects ? '\n' + fill(t('patternKeepProjects'), { n: projects }) : ''),
+      ...(projects ? { choice: { label: t('patternDeleteAlsoProjects'), hint: fill(t('patternDeleteProjectsWarning'), { n: projects }),
+        confirmWhenChecked: t('patternDeleteTogether'), onConfirm: checked => { removeProjects = checked; } } } : {}),
+      confirm: `${t('delete')} (${ids.length})`, danger: true,
     })) return;
     setDeleting(true);
     let used = 0;
     let failed = null;
     for (const id of ids) {
-      try { await deletePattern(id); } catch (e) { if (e.code === 'pattern_in_use') used += 1; else failed = e; }
+      try { await deletePattern(id, removeProjects && uses.get(id).own ? uses.get(id).project_ids : undefined, Boolean(uses.get(id).own && !removeProjects)); } catch (e) { if (e.code === 'pattern_in_use') used += 1; else failed = e; }
       if (!isCurrent(visit)) { setDeleting(false); return; }   // nobody who is here now agreed to the next ones
     }
     setDeleting(false);

@@ -26,7 +26,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
   const { online } = useStatus();
   const [found, setFound] = useState<Checked | null>(null);
   const [mine, setMine] = useState<Contributed[]>([]);
-  const [basis, setBasis] = useState<'own_work' | 'permitted'>('own_work');
+  const [basis, setBasis] = useState<'' | 'own_work' | 'permitted'>('');
   const [statement, setStatement] = useState('');
   const [credit, setCredit] = useState('');
   const [summary, setSummary] = useState('');
@@ -45,6 +45,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
   const [busy, setBusy] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [error, setError] = useState('');
+  const [loadVersion, setLoadVersion] = useState(0);
   const operation = useRef<string | null>(null);
 
   useEffect(() => {
@@ -53,7 +54,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
     check({ recipe }).then(answer => { if (current) setFound(answer); }, problem => { if (current) setError(explain(problem, t, 'publishLoadFailed')); });
     contributed().then(entries => { if (current) setMine(entries); }, () => undefined);
     return () => { current = false; };
-  }, [online, found]);
+  }, [online, found, loadVersion]);
 
   const unknown = found?.basis === 'unknown';
   const allowed = Boolean(found && (unknown || found.publish));
@@ -61,7 +62,7 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
   const choices = (): Choices => ({
     recipe, credit: credit.trim(), summary: summary.trim(), craft, language: lang, terms_name: termsName.trim(), terms: terms.trim(),
     others_may: { remix: remixes, publish: remixes && publishes }, ...(target ? { target_entry: target } : {}),
-    ...(unknown ? { basis, ...(basis === 'permitted' ? { statement: statement.trim() } : {}) } : {}),
+    ...(unknown && basis ? { basis, ...(basis === 'permitted' ? { statement: statement.trim() } : {}) } : {}),
     ...(native ? { native: nativeBody(native) } : {}), charts,
   });
   const look = async () => {
@@ -97,7 +98,9 @@ export default function SubmitDialog({ recipe, title, again, onClose, onSent }: 
     <FormDialog title={`${t(again ? 'publishAgainTitle' : 'publishTitle')}: ${title}`} action={action} t={t} wide busy={busy} unsure={unsure} done={sent}
       dirty={Boolean(credit.trim() || summary.trim()) && !sent} error={error} disabled={!sent && (looked ? !confirmed : !ready)}
       onSubmit={() => { if (sent) onClose(); else if (looked) void send(); else void look(); }} onClose={onClose}>
-      {sent ? <p className="project-note" role="status" data-submitted><Check size={18} aria-hidden="true" /> {t('publishDone')}</p> : !found ? (!error && <p role="status">{t('loading')}</p>) : <>
+      {sent ? <p className="project-note" role="status" data-submitted><Check size={18} aria-hidden="true" /> {t('publishDone')}</p> : !found ? (error
+        ? <button type="button" className="project-button" onClick={() => { setError(''); setLoadVersion(value => value + 1); }}>{t('saveRetryNow')}</button>
+        : <p role="status">{t('loading')}</p>) : <>
         <p className="project-hint">{t('publishIntro')}</p>
         {!allowed && <p className="project-note" data-publish-refused><TriangleAlert size={18} aria-hidden="true" /> <span>{t('publishError_publication_not_permitted')}</span></p>}
         {allowed && <>

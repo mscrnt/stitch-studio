@@ -95,6 +95,12 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await panel.getByRole('status').waitFor();
     assert.equal((await api(admin,'GET','/api/branding')).features.ai,false);
     assert.equal((await page.request.get(target+'/api/import-ai/settings',{headers:await token(page.context())})).status(),404);
+    await panel.getByRole('button',{name:'Set up AI connections',exact:true}).click();
+    await admin.locator('[data-ai-setup-off]').waitFor();
+    await admin.locator('[data-import-ai-settings]').getByRole('button',{name:'Add shared connection',exact:true}).click();
+    await admin.locator('.project-dialog[role=dialog]:not([inert])').last().locator('[name=name]').fill('Configuration while assistance is off');
+    await admin.locator('.project-dialog[role=dialog]:not([inert])').last().getByRole('button',{name:'Cancel',exact:true}).click();
+    assert.equal((await api(admin,'GET','/api/branding')).features.ai,false);
     await admin.reload();await admin.locator('.app-shell').waitFor();
     await admin.locator('[data-settings-section="server"]:visible').click();
     assert.equal(await panel.locator('[name=server_timezone]').inputValue(),'Asia/Tokyo');

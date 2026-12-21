@@ -123,6 +123,8 @@ async function curatorTab(page, me, name) {
 /** Fills the submit dialog that is open, and looks at the preview. */
 async function offer(page, summary) {
   const box = dialog(page);
+  const basis=box.locator('[data-publish-basis] input[value=own_work]');
+  if(await basis.count())await basis.check();
   await box.locator('[data-publish-credit]').fill('Ana Invented Designs');
   await box.locator('[data-publish-summary]').fill(summary);
   await box.locator('[data-publish-terms-name]').fill('Invented terms');
@@ -180,6 +182,7 @@ async function before(browser) {
     facts.recipe = made.id;
     await api(page, 'PUT', `/api/recipes/${facts.recipe}`, undefined, { multipart: { title: WAITING, description: PRIVATE[0] } });
     await show(page, facts.ana, 'recipes', { recipeId: facts.recipe });
+    await page.locator('[data-viewer-action-menu] > summary').click();
     await page.locator('[data-offer-pattern]').first().click();
     await offer(page, 'An invented lace summary');
     const preview = dialog(page).locator('[data-publish-preview]');
@@ -328,6 +331,7 @@ async function before(browser) {
       const theme = index % 2 ? 'dark' : 'light';
       for (const who of ['ana', 'admin', 'ben']) await language(pages[who], value, theme);
       await show(pages.ana, facts.ana, 'recipes', { recipeId: facts.recipe });
+      await pages.ana.locator('[data-viewer-action-menu] > summary').click();
       await pages.ana.locator('[data-offer-pattern]').first().click();
       await dialog(pages.ana).locator('[data-publish-credit]').waitFor();
       await sizes(pages.ana, `${value} submit dialog`);

@@ -111,6 +111,16 @@ def create_app() -> FastAPI:
     @app.middleware('http')
     async def optional_assistance(request, call_next):
         if features.is_ai_path(request.url.path) and not features.ai_enabled():
+            if features.is_ai_setup_path(request.method, request.url.path):
+                from app.auth.service import get_current_user
+                from fastapi import HTTPException
+                from starlette.concurrency import run_in_threadpool
+                try:
+                    user = await run_in_threadpool(get_current_user, request)
+                except HTTPException:
+                    user = None
+                if user and user['is_admin']:
+                    return await call_next(request)
             from starlette.responses import JSONResponse
             return JSONResponse({'detail': 'Not found'}, status_code=404, headers={'Cache-Control': 'no-store'})
         return await call_next(request)

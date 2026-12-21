@@ -20,7 +20,8 @@ from app.sharing import access
 
 SCHEMA = 1
 HIDEABLE = ("projects", "recipes", "community", "inventory", "shared", "timeline", "stats", "help")
-DEFAULT = {"schema": SCHEMA, "version": 0, "hidden": [], "reading_scale": 1.0}
+START_PAGES = ('resume', 'home', *HIDEABLE)
+DEFAULT = {"schema": SCHEMA, "version": 0, "hidden": [], "reading_scale": 1.0, "start_page": 'resume'}
 
 
 def _read(conn, user_id: str) -> dict:
@@ -28,7 +29,7 @@ def _read(conn, user_id: str) -> dict:
     if not row:
         return dict(DEFAULT)
     hidden = [key for key in json.loads(row["hidden_json"]) if key in HIDEABLE]
-    return {"schema": row["schema"], "version": row["version"], "hidden": hidden, "reading_scale": row["reading_scale"]}
+    return {"schema": row["schema"], "version": row["version"], "hidden": hidden, "reading_scale": row["reading_scale"], "start_page": row['start_page']}
 
 
 def get_preferences(current_user: dict = Depends(get_current_user)):
@@ -39,11 +40,15 @@ def get_preferences(current_user: dict = Depends(get_current_user)):
 
 def save_preferences(data: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body: base_version (0 the first time), and hidden and/or reading_scale. 409 "stale" comes with what is saved."""
-    _fields(data, {"schema", "base_version", "hidden", "reading_scale"})
+    _fields(data, {"schema", "base_version", "hidden", "reading_scale", "start_page"})
     if data.get("schema", SCHEMA) != SCHEMA:
         fail(400, "preferences_schema", "These preferences are from another version of the app")
     base = _integer(data.get("base_version"), "base_version", 0, 2**53)
     wanted = {}
+    if 'start_page' in data:
+        if not isinstance(data['start_page'], str) or data['start_page'] not in START_PAGES:
+            fail(400, 'invalid_request', 'Choose a start page from your menu')
+        wanted['start_page'] = data['start_page']
     if "hidden" in data:
         hidden = data["hidden"]
         if not isinstance(hidden, list) or any(not isinstance(key, str) or key not in HIDEABLE for key in hidden):
@@ -61,8 +66,8 @@ def save_preferences(data: dict = Body(...), current_user: dict = Depends(get_cu
         if base != current["version"]:
             fail(409, "stale", "These preferences were changed somewhere else", current={**current, "hideable": list(HIDEABLE)})
         after = {**current, **wanted}
-        conn.execute("INSERT INTO user_preferences (user_id, schema, version, hidden_json, reading_scale, updated_at) VALUES (?,?,?,?,?,?) "
+        conn.execute("INSERT INTO user_preferences (user_id, schema, version, hidden_json, reading_scale, updated_at, start_page) VALUES (?,?,?,?,?,?,?) "
                      "ON CONFLICT (user_id) DO UPDATE SET version=excluded.version, hidden_json=excluded.hidden_json, "
-                     "reading_scale=excluded.reading_scale, updated_at=excluded.updated_at",
-                     (current_user["id"], SCHEMA, current["version"] + 1, json.dumps(after["hidden"]), after["reading_scale"], now()))
+                     "reading_scale=excluded.reading_scale, updated_at=excluded.updated_at, start_page=excluded.start_page",
+                     (current_user["id"], SCHEMA, current["version"] + 1, json.dumps(after["hidden"]), after["reading_scale"], now(), after['start_page']))
         return {**_read(conn, current_user["id"]), "hideable": list(HIDEABLE)}

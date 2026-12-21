@@ -631,7 +631,8 @@ class ProjectScenarios(Household):
         self.ok(self.count(gone["id"]))
         stored = revisions.blob_path(sha(data))
         refused = self.refused(self.ana.delete(f"/api/recipes/{first}"), 409, "pattern_in_use")
-        self.assertEqual((refused["projects"], self.ok(self.ana.get(f"/api/recipes/{first}/project-use"))), ({"own": 1}, {"own": 1}))
+        expected_use = {"own": 1, "project_ids": [gone['id']]}
+        self.assertEqual((refused["projects"], self.ok(self.ana.get(f"/api/recipes/{first}/project-use"))), (expected_use, expected_use))
         for client in (self.ben, self.admin):
             for path in ("", "/project-use"):
                 method = "GET" if path else "DELETE"
@@ -646,6 +647,21 @@ class ProjectScenarios(Household):
         self.assertEqual(self.rows("SELECT 1 FROM pattern_revisions WHERE recipe_id=?", first), [])
         self.assertTrue(stored.is_file())
         self.assertEqual(self.read(kept["id"])["id"], kept["id"])
+        together = self.pattern(('together.pdf', data, 'application/pdf'))
+        chosen = self.project(together)
+        extra = self.project(together)
+        self.refused(self.ana.request('DELETE', f'/api/recipes/{together}', json={'project_ids': [chosen['id']]}), 409, 'pattern_in_use')
+        self.assertEqual(self.read(chosen['id'])['id'], chosen['id'])
+        self.refused(self.ben.request('DELETE', f'/api/recipes/{together}', json={'project_ids': [chosen['id'], extra['id']]}), 404, 'pattern_not_found')
+        self.ok(self.ana.request('DELETE', f'/api/recipes/{together}', json={'project_ids': [chosen['id'], extra['id']]}))
+        self.assertEqual(self.rows('SELECT id FROM project_sessions WHERE recipe_id=?', together), [])
+        self.assertEqual(self.read(kept['id'])['id'], kept['id'])
+        self.assertTrue(stored.exists())
+        retain = self.pattern(('retained.pdf', data, 'application/pdf'))
+        pinned = self.project(retain)
+        self.ok(self.ana.request('DELETE', f'/api/recipes/{retain}', json={'keep_projects': True}))
+        self.assertEqual(self.read(pinned['id'])['revision']['id'], pinned['revision']['id'])
+        self.ok(self.ana.delete(f"/api/projects/{pinned['id']}"))
         self.ok(self.ana.delete(f"/api/recipes/{second}/sessions"))
         self.ok(self.ana.delete(f"/api/recipes/{second}"))
         self.assertFalse(stored.exists())

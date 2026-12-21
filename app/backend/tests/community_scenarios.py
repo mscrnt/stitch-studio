@@ -245,7 +245,7 @@ class Community(Household):
         self.assertEqual(self.library(favorites=True), {recipe})
         self.assertEqual(self.library(search="counted rows"), {recipe})
         # It cannot go while the project is there.
-        self.assertEqual(self.refused(self.ana.delete(f"/api/recipes/{recipe}"), 409, "pattern_in_use")["projects"], {"own": 1})
+        self.assertEqual(self.refused(self.ana.delete(f"/api/recipes/{recipe}"), 409, "pattern_in_use")["projects"], {"own": 1, "project_ids": [project['id']]})
         # Somebody else's copy of the same entry has nothing to do with it.
         bens = self.add(client=self.ben)
         self.assertNotEqual(bens, recipe)

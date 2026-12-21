@@ -1,5 +1,11 @@
 # Getting 0.1.0 ready to try
 
+Owner walkthrough findings have reopened the local candidate review: make import
+passages and actions clear, expose AI setup, accept useful catalog CSVs with a
+template, offer a safe project-deletion choice, simplify pattern actions and save
+each person's start page. Check the actual screens and their actions before
+calling these corrections ready. The earlier candidate has not been accepted.
+
 This is the current finish list, as of 2026-12-20. The older candidate history in
 [Release readiness](RELEASE_READINESS.md) keeps its original evidence. Current
 verification records identify each tested image. Production readiness also needs

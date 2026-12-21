@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { countFor, fresh, marked, nodes, outline, rebase, sha256, spansOf, statementOf, withEntry, withoutEntry } from './nativeReview.ts';
+import { countFor, diagnosticContext, fresh, marked, nodes, outline, rebase, sha256, spansOf, statementOf, withEntry, withoutEntry } from './nativeReview.ts';
 import { sliceCodePoints } from './sourceText.ts';
 import { acceptsConversion } from './conversionState.ts';
 import { withSourceReadings } from './sourceReadings.ts';
@@ -20,6 +20,18 @@ function cardDocument(){
   doc.sections=[{id:'section:0',title:null,source:[],items:[{id:'prose:p1r1:0',type:'prose',text,status:'unresolved',class:null,source:[[0,Array.from(text).length]]}]}];
   return doc;
 }
+
+test('review notes identify their own original passage, page and section instead of repeating only a generic message',()=>{
+  const doc=cardDocument();doc.sections[0].title='Assembly';
+  doc.source.regions.push({id:'p2r1',page:2,kind:'body',text:'Fasten the shoulder seam.',length:25,sha256:''});
+  doc.sections[0].items.push({id:'prose:p2r1:0',type:'prose',text:'Fasten the shoulder seam.',source:[[0,25]]});
+  const first=diagnosticContext(doc,{id:'a',code:'unresolved_text',severity:'blocking',node:'prose:p1r1:0'});
+  const second=diagnosticContext(doc,{id:'b',code:'unresolved_text',severity:'blocking',node:'prose:p2r1:0'});
+  assert.match(first.excerpt,/Fold the two pieces/);assert.equal(first.page,1);
+  assert.equal(second.excerpt,'Fasten the shoulder seam.');assert.equal(second.page,2);assert.equal(second.section,'Assembly');
+  assert.notEqual(first.excerpt,second.excerpt);
+  assert.deepEqual(diagnosticContext(doc,{id:'c',code:'graphics_not_interpreted',severity:'blocking',page:2}),{excerpt:'',page:2,section:undefined});
+});
 
 test('source cards split and join original Unicode words without silently discarding edits',async()=>{
   const doc=cardDocument();doc.review.profile='community-en/12';let made=await makeSourceCard(doc,doc.review,'prose:p1r1:0','Please check these steps.');

@@ -727,7 +727,8 @@ async def update_recipe(
 
 def _project_use(conn, recipe_id: str, user: dict) -> dict:
     """How many of the person's own projects keep this pattern from being deleted."""
-    return {"own": conn.execute("SELECT COUNT(*) FROM project_sessions WHERE recipe_id=? AND user_id=?", (recipe_id, user["id"])).fetchone()[0]}
+    ids = [row[0] for row in conn.execute("SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=? ORDER BY id", (recipe_id, user["id"]))]
+    return {"own": len(ids), "project_ids": ids}
 
 
 def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_user)):
@@ -739,20 +740,41 @@ def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_use
         return _project_use(conn, recipe_id, current_user)
 
 
-def delete_recipe(recipe_id: str, current_user: dict = Depends(get_current_user)):
+def delete_recipe(recipe_id: str, data: dict | None = Body(None), current_user: dict = Depends(get_current_user)):
     from app.projects import revisions
+    from app.projects import photos, service as projects
+    chosen = None
+    keep_projects = False
+    if data is not None:
+        projects._fields(data, {'project_ids', 'keep_projects'})
+        keep_projects = data.get('keep_projects') is True
+        if keep_projects:
+            if set(data) != {'keep_projects'}:
+                revisions.fail(400, 'invalid_request', 'Choose whether to keep or delete the projects')
+        else:
+            chosen = data.get('project_ids')
+            if not isinstance(chosen, list) or any(not isinstance(item, str) for item in chosen) or len(set(chosen)) != len(chosen):
+                revisions.fail(400, 'invalid_request', 'Choose the projects to delete with this pattern')
 
     with revisions.SOURCE_LOCK:
         conn = get_db()
         try:
             conn.execute("BEGIN IMMEDIATE")   # no project may start between the check and the delete
-            found = conn.execute("SELECT title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+            found = conn.execute("SELECT r.title FROM recipes r JOIN pattern_owners o ON o.recipe_id=r.id WHERE r.id=? AND o.user_id=?", (recipe_id, current_user['id'])).fetchone()
             if not found:
                 raise HTTPException(status_code=404, detail="Recipe not found")
             use = _project_use(conn, recipe_id, current_user)
-            if use["own"]:
+            if chosen is not None and sorted(chosen) != use['project_ids']:
+                revisions.fail(409, 'pattern_in_use', 'The projects have changed. Please choose again.', projects=use)
+            if use["own"] and chosen is None and not keep_projects:
                 revisions.fail(409, "pattern_in_use", "This pattern still has projects. Delete those projects first.", projects=use)
-            stored = revisions.delete_pattern(conn, recipe_id, current_user["id"])
+            stored = []
+            if chosen:
+                owned = conn.execute('SELECT id, recipe_id FROM project_sessions WHERE recipe_id=? AND user_id=?', (recipe_id, current_user['id'])).fetchall()
+                stored += photos.hashes_of(conn, chosen) + projects.delete_rows(conn, owned)
+                for project_id in chosen:
+                    _log_user_action(conn, current_user, 'project_session_deleted', recipe_id=recipe_id, recipe_title=found['title'], metadata={'session_id': project_id})
+            stored += revisions.delete_pattern(conn, recipe_id, current_user["id"])
             _log_user_action(conn, current_user, "recipe_deleted", recipe_id=recipe_id, recipe_title=found["title"])
             _prune_orphan_categories(conn)
             conn.commit()

@@ -86,6 +86,18 @@ export function statementOf(doc: NativeDocument, nodeId: string): { target: stri
   return { target: `${regionId}:${start}`, region, start, end: start + Array.from(text).length, text };
 }
 
+/** Show which passage a review note refers to before asking someone to open it. */
+export function diagnosticContext(doc: NativeDocument, item: Diagnostic, index = nodes(doc)): { excerpt: string; page?: number; section?: string } {
+  const found = item.node ? index.get(item.node) : undefined;
+  const statement = found ? statementOf(doc, found.top.id) : null;
+  const region = statement?.region ?? (found ? doc.source.regions.find(region => spansOf(found.top).has(region.id)) : undefined);
+  const section = found ? doc.sections.find(section => section.id === found.top.id || section.items.some(node => node.id === found.top.id)) : undefined;
+  const text = (statement?.text || (found?.top as Node | undefined)?.text || '').replace(/\s+/gu, ' ').trim();
+  const points = Array.from(text);
+  return { excerpt: points.length > 180 ? points.slice(0, 177).join('') + '…' : text,
+    page: item.page ?? region?.page, section: section?.title || undefined };
+}
+
 /** A count for one size: a number, or null when it is not known. */
 export function countFor(quantity: Quantity | undefined, size: number): number | null {
   if (!quantity) return null;

@@ -558,7 +558,7 @@ class Privacy(Household):
         self.assertEqual((seen["pattern_available"], seen["name"]), (False, "Bens thing"))
         asset = seen["revision"]["sources"][0]["pages"][0]["id"]
         self.assertEqual(self.ben.get(f"/api/recipes/{pattern}").status_code, 404)
-        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{pattern}/project-use")), {"own": 0})   # she is not told that somebody uses it
+        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{pattern}/project-use")), {"own": 0, "project_ids": []})   # she is not told that somebody uses it
         self.ok(self.ana.delete(f"/api/recipes/{pattern}"))
         self.assertEqual(self.ana.get(f"/api/recipes/{pattern}").status_code, 404)
         self.assertNotIn("Once shared", self.ana.get("/api/recipes", params={"per_page": 200}).text)

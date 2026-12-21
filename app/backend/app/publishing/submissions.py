@@ -75,7 +75,7 @@ def _choices(body: dict) -> dict:
         fail(400, "invalid_request", "Others can publish remixes only where they may remix")
     if body.get("craft") not in catalog.CRAFTS or body.get("language") not in catalog.LANGUAGES:
         fail(400, "invalid_request", "craft and language are needed")
-    return {"recipe": _text(body.get("recipe"), "recipe", 64, required=True),
+    return {"recipe": _text(body.get("recipe"), "recipe", 200, required=True),
             "basis": body.get("basis"), "statement": _text(body.get("statement", ""), "statement", STATEMENT).strip(),
             "credit": _text(body.get("credit"), "credit", CREDIT, required=True).strip(),
             "summary": _text(body.get("summary"), "summary", SUMMARY, required=True).strip(),

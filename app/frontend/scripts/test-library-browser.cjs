@@ -319,6 +319,7 @@ async function before(browser) {
     await search.fill('');
     await card(page, 'Tiny whale').click();
     await button(page.locator('.viewer-topbar'), 'Favorite').click();
+    await page.locator('[data-viewer-action-menu] > summary').click();
     await page.locator('.viewer-action-btn--favorite[aria-pressed=true]').waitFor();
     await library(page);
     await page.locator('.collection-filter-btn').click();

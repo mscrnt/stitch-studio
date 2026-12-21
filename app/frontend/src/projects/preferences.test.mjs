@@ -11,7 +11,7 @@ const answer = (status, body) => ({ ok: status < 300, status, json: async () => 
 const settle = () => new Promise(resolve => { setTimeout(resolve, 0); });
 
 const { beginVisit, changeLibrary, currentVisit } = await import('../offline/visit.ts');
-const { followPreferences, preferencesNow, savePreferences } = await import('./preferences.ts');
+const { followPreferences, preferencesNow, savePreferences, loginStartPage } = await import('./preferences.ts');
 const cache = library => JSON.parse(stored.get(`stitch_project_v1:ana:preferences:${library}`));
 
 test('a read that was sent before a save never brings the earlier choice back, here or in the kept copy', async () => {
@@ -20,16 +20,17 @@ test('a read that was sent before a save never brings the earlier choice back, h
   const visit = currentVisit();
   followPreferences(visit);
   assert.equal(held.length, 1, 'the read is on its way, and the kept copy can be changed meanwhile');
-  const saving = savePreferences(visit, { hidden: ['community'], reading_scale: 1.5 });
+  const saving = savePreferences(visit, { hidden: ['community'], reading_scale: 1.5, start_page: 'projects' });
   await settle();
   assert.equal(held[1].method, 'PUT');
-  held[1].answer(answer(200, { schema: 1, version: 1, hidden: ['community'], reading_scale: 1.5 }));
+  held[1].answer(answer(200, { schema: 1, version: 1, hidden: ['community'], reading_scale: 1.5, start_page: 'projects' }));
   await saving;
   // Only now does the server's answer to the first read arrive: from before the save.
   held[0].answer(answer(200, { schema: 1, version: 0, hidden: [], reading_scale: 1 }));
   await settle();
   assert.deepEqual([preferencesNow(visit).hidden, preferencesNow(visit).reading_scale, preferencesNow(visit).version], [['community'], 1.5, 1]);
   assert.deepEqual([cache('lib-1').hidden, cache('lib-1').version], [['community'], 1], 'and what is kept for next time, without a connection');
+  assert.equal(cache('lib-1').start_page,'projects');
   // A newer answer is still taken, for instance what another window saved since.
   const again = savePreferences(visit, { hidden: [] });
   await settle();
@@ -46,4 +47,15 @@ test('a restored library starts again from what its own server says, even with a
   held.at(-1).answer(answer(200, { schema: 1, version: 0, hidden: ['recipes'], reading_scale: 1 }));
   await settle();
   assert.deepEqual([preferencesNow(visit).hidden, cache('lib-2').hidden, cache('lib-1').hidden], [['recipes'], ['recipes'], ['timeline']]);
+});
+
+test('login uses the saved start page and rejects a late choice for a different visit',async()=>{
+  beginVisit('login-person','login-library');const visit=currentVisit();
+  let at=held.length;const loading=loginStartPage(visit);await settle();
+  held[at].answer(answer(200,{schema:1,version:2,hidden:[],reading_scale:1,start_page:'timeline'}));
+  assert.equal(await loading,'timeline');
+  at=held.length;const late=loginStartPage(visit);await settle();
+  beginVisit('another-person','login-library');
+  held[at].answer(answer(200,{schema:1,version:2,hidden:[],reading_scale:1,start_page:'projects'}));
+  assert.equal(await late,'resume');
 });

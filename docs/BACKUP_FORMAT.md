@@ -6,6 +6,10 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 32 adds each person's chosen start page to `user_preferences`.
+Existing accounts keep the previous resume behavior. The choice travels with
+managed backups and restores; it grants no access to hidden or unavailable data.
+
 Schema version 31 adds `ai_import_consent_images`, a short-lived sidecar for
 explicitly previewed source images in an AI request. The existing consent table
 and all earlier files stay unchanged. Image bodies and consent bodies are removed

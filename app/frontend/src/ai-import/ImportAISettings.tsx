@@ -99,8 +99,8 @@ function PolicyForm({value,onClose,onSaved}:{value:api.Policy;onClose:()=>void;o
   })()}><Field label={t('importAiLocalServers')} hint={t('importAiLocalServersHint')}><textarea name="origins" rows={5} value={text} maxLength={9000} onChange={e=>{setText(e.target.value);operation.current=newId();}}/></Field></FormDialog>;
 }
 
-export default function ImportAISettings() {
-  const {t,visit,language}=useApp();const [data,setData]=useState<api.Settings|null>(null),[error,setError]=useState('');
+export default function ImportAISettings({onServerSettings}:{onServerSettings:()=>void}) {
+  const {t,visit,language,branding}=useApp();const [data,setData]=useState<api.Settings|null>(null),[error,setError]=useState('');
   const [edit,setEdit]=useState<{scope:api.Connection['scope'];item?:api.Connection}|null>(null),[budget,setBudget]=useState(false),[policy,setPolicy]=useState(false),[removal,setRemoval]=useState<api.Connection|null>(null);
   const [busy,setBusy]=useState(false);const sequence=useRef(0);const removeOp=useRef(newId());
   const defaultOp=useRef({key:'',operation:newId()});
@@ -125,6 +125,8 @@ export default function ImportAISettings() {
   </article>;
   return <div className="settings-section import-ai-settings" data-import-ai-settings>
     <h3 className="section-heading">{t('importAiTitle')}</h3><p>{t('importAiIntro')}</p>
+    {!branding.features?.ai && data?.can_manage_server && <p className="project-note" data-ai-setup-off>
+      {t('serverAiOffSetup')} <button type="button" className="project-button" onClick={onServerSettings}>{t('serverSettings')}</button></p>}
     {error&&<p className="project-error" role="alert">{error} <button type="button" className="project-button" onClick={()=>void load()}>{t('saveRetryNow')}</button></p>}
     {!data?<p>{t('loading')}</p>:<>
       <section><h4>{t('importAiBudget')}</h4><p>{data.limits.currency} · {t('importAiField_monthly_limit')}: {data.limits.monthly_limit} · {t('importAiField_job_limit')}: {data.limits.job_limit}</p>

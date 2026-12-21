@@ -103,6 +103,10 @@ button.iw-queue-item:not(.active) { background: none; }
 .native-problems li { padding: 8px 10px; border-left: 4px solid var(--danger, #9a3412); border-radius: var(--radius-sm); background: var(--bg-secondary); overflow-wrap: anywhere; }
 .native-problems li[data-severity="advisory"] { border-left-color: var(--border); }
 .native-link { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.native-review-passage { display: grid; gap: 5px; text-decoration: none; }
+.native-review-passage strong { font-weight: 600; }
+.native-review-action { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.native-problems li[data-code="unresolved_text"] { border-left-color: var(--accent); }
 .native-source figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .native-source select { min-height: 44px; max-width: 100%; }
 .native-source [data-native-source-file] { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding-inline: 6px; }

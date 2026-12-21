@@ -36,7 +36,7 @@ from app.projects.revisions import now
 from app.projects.service import _EVENT_ID, _fields, _identifier, _integer
 from app.social import media, shown as ids
 
-MOST_BYTES, MOST_ROWS, MOST_COLUMNS, LONGEST_CELL, MOST_OPEN = 5 * 1024 * 1024, 10_000, 40, 500, 3
+MOST_BYTES, MOST_ROWS, MOST_COLUMNS, LONGEST_CELL, MOST_OPEN = 5 * 1024 * 1024, 10_000, 40, 16_384, 3
 PREVIEW_HOURS, KEEP_DAYS, SAMPLE, PAGE = 24, 90, 20, 200
 MAPPED = {"barcode", "barcode_type", *facts.FIELDS}
 TYPE_NAMES = {"ean13": "ean13", "ean-13": "ean13", "ean8": "ean8", "ean-8": "ean8", "upca": "upca", "upc-a": "upca", "upce": "upce", "upc-e": "upce"}
@@ -70,7 +70,7 @@ def parse(data: bytes) -> tuple[list[str], list[list[str]]]:
     if not rows:
         fail(400, "catalog_import_empty", "The file has no rows below its column names")
     for number, row in enumerate(table):
-        if len(row) > MOST_COLUMNS or any(len(cell) > LONGEST_CELL for cell in row):
+        if len(row) > MOST_COLUMNS or any(len(cell) > (500 if number == 0 else LONGEST_CELL) for cell in row):
             fail(400, "catalog_import_cell", f"Row {number}: at most {MOST_COLUMNS} cells of at most {LONGEST_CELL} characters", row=number)
     return header, rows
 

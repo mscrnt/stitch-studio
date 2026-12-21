@@ -235,7 +235,8 @@ class PrivacyTests(StorageCase):
             assert {item['name'] for item in owner.get('/api/shopping').json()['entries']} == {'Tealish wish', 'Her own'} and guest.get('/api/shopping').json()['entries'] == []
             assert guest.get('/api/projects/nobodys').json()['pattern_available'] is True and guest.get('/api/projects/bear-guest').json()['pattern_available'] is False
             assert owner.get('/api/projects/bear-open').json()['pattern_available'] is True and owner.get('/api/projects/scarf-1').status_code == 200
-            assert owner.get('/api/recipes/bear/project-use').json() == {'own': 2}
+            use = owner.get('/api/recipes/bear/project-use').json()
+            assert use['own'] == 2 and len(use['project_ids']) == 2 and 'bear-open' in use['project_ids'] and 'bear-guest' not in use['project_ids']
             log = owner.get('/api/inventory/lot-0/log').text
             assert 'guest' not in log, log
             [lot] = owner.get('/api/projects/bear-open/materials').json()['lots']

@@ -12,6 +12,34 @@ export type Fact = typeof FACTS[number];
 export type Facts = Record<Fact, string | null> & { kind: LotType | '' };
 export interface Described extends Facts { barcode: string; barcode_type: BarcodeType }
 
+/** Recognise names, never guess units for an ambiguous weight or size column. */
+export function catalogColumnSetup(columns: string[]): { mapping: Record<string, number>; units: Record<string, string> } {
+  const aliases: Record<string, string> = { title: 'name', color: 'colour', mpn: 'product_code', fiber: 'fibre',
+    ean: 'barcode', upc: 'barcode', gtin: 'barcode', product_name: 'name', manufacturer: 'brand' };
+  const allowed = new Set<string>(['barcode', 'barcode_type', ...FACTS]);
+  const mapping: Record<string, number> = {}, units: Record<string, string> = {};
+  const unitNames: Record<string, string> = { package_weight_g: 'g', package_length_m: 'm', hook_size_mm: 'mm', gauge_stitches_10cm: '10cm', gauge_rows_10cm: '10cm' };
+  // Exact template names take priority over aliases, even when they occur later.
+  for (const exact of [true, false]) columns.forEach((column, index) => {
+    const name = column.trim().toLowerCase().replace(/[ -]+/g, '_');
+    const field = exact ? name : aliases[name];
+    if (!field || !allowed.has(field) || field in mapping || Object.values(mapping).includes(index)) return;
+    mapping[field] = index;
+    if (unitNames[field]) units[field] = unitNames[field];
+  });
+  return { mapping, units };
+}
+
+/** Invented example only; barcode stays text so its leading zero is preserved. */
+export function catalogCsvTemplate(): string {
+  const columns = ['barcode', 'barcode_type', 'kind', 'name', 'brand', 'line', 'colour', 'product_code', 'fibre', 'weight_class',
+    'package_weight_g', 'package_length_m', 'hook_size_mm', 'gauge_stitches_10cm', 'gauge_rows_10cm'];
+  const example: Record<string, string> = { barcode: '012345678905', barcode_type: 'upca', kind: 'yarn', name: 'Example yarn',
+    brand: 'Example mill', line: 'Everyday', colour: 'Ocean', product_code: 'DEMO-01', fibre: '100% wool', weight_class: '4',
+    package_weight_g: '100', package_length_m: '200', gauge_stitches_10cm: '20', gauge_rows_10cm: '28' };
+  return '\uFEFF' + [columns, columns.map(name => example[name] ?? '')].map(row => row.join(',')).join('\r\n') + '\r\n';
+}
+
 // ── Facts and lots ───────────────────────────────────────────────────────────
 
 /** Nothing known yet: every fact empty. */

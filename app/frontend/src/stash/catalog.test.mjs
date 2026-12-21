@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FACTS, cleaned, differences, emptyFacts, factsOf, fromLot } from './catalogFacts.ts';
+import { FACTS, catalogColumnSetup, catalogCsvTemplate, cleaned, differences, emptyFacts, factsOf, fromLot } from './catalogFacts.ts';
 
 // An invented lot with everything a lot can have: most of it is the person's own and never goes to the catalog.
 const LOT = {
@@ -46,4 +46,14 @@ test('differences name exactly the facts that changed', () => {
   assert.deepEqual(differences(before, { ...before }), []);
   assert.deepEqual(differences(before, { ...before, colour: 'Moss', line: 'Coast' }), ['line', 'colour']);
   assert.ok(differences(null, before).includes('name'));
+});
+
+test('CSV suggestions use known aliases and template units without guessing an ambiguous size or weight',()=>{
+  assert.deepEqual(catalogColumnSetup(['barcode','brand','title','color','size','weight','mpn','image_url','more_images']),
+    {mapping:{barcode:0,brand:1,name:2,colour:3,product_code:6},units:{}});
+  const csv=catalogCsvTemplate();assert(csv.startsWith('\uFEFF'));assert(csv.includes('012345678905'));
+  const [header,row]=csv.replace(/^\uFEFF/,'').trimEnd().split('\r\n').map(line=>line.split(','));
+  const setup=catalogColumnSetup(header);assert.equal(row[setup.mapping.barcode],'012345678905');
+  assert.equal(row[setup.mapping.kind],'yarn');assert.equal(setup.units.package_weight_g,'g');assert.equal(setup.units.package_length_m,'m');
+  assert.deepEqual(catalogColumnSetup(['title','name']).mapping,{name:1},'an exact column takes priority over an alias');
 });

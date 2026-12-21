@@ -22,10 +22,12 @@ MEASURES = ("package_weight_g", "package_length_m", "hook_size_mm", "gauge_stitc
 FIELDS = (*CHOICES, *TEXTS, *MEASURES)
 ALLOWED = set(FIELDS)
 # What an import's numbers may be written in, and what one of them is in the unit the catalog keeps. Chosen by the
-# administrator for each column; never read from the cell.
-UNITS = {"package_weight_g": {"g": Decimal(1), "kg": Decimal(1000), "oz": Decimal("28.349523125")},
-         "package_length_m": {"m": Decimal(1), "yd": Decimal("0.9144")},
-         "hook_size_mm": {"mm": Decimal(1)}, "gauge_stitches_10cm": {"10cm": Decimal(1)}, "gauge_rows_10cm": {"10cm": Decimal(1)}}
+# administrator for each column. "label" explicitly asks to read a stated unit in every cell.
+UNITS = {"package_weight_g": {"g": Decimal(1), "kg": Decimal(1000), "oz": Decimal("28.349523125"), "lb": Decimal('453.59237'), "label": Decimal(1)},
+         "package_length_m": {"m": Decimal(1), "yd": Decimal("0.9144"), "label": Decimal(1)},
+         "hook_size_mm": {"mm": Decimal(1), "label": Decimal(1)}, "gauge_stitches_10cm": {"10cm": Decimal(1)}, "gauge_rows_10cm": {"10cm": Decimal(1)}}
+LABEL_UNITS = {'grams': 'g', 'gram': 'g', 'ounces': 'oz', 'ounce': 'oz', 'lbs': 'lb', 'pounds': 'lb', 'pound': 'lb',
+               'yards': 'yd', 'yard': 'yd', 'metres': 'm', 'meters': 'm', 'millimetres': 'mm', 'millimeters': 'mm'}
 # A lot that is added with these details: which of its fields each fact fills in. Nothing else of a lot is ever filled.
 FOR_LOT = {"kind": "type", "category": "category", "name": "name", "brand": "brand", "colour": "colour", "fibre": "fibre",
            "weight_class": "weight_class", "hook_type": "hook_type", "package_weight_g": "skein_weight",
@@ -75,6 +77,13 @@ def read(raw: dict, units: dict | None = None) -> tuple[dict, list[dict]]:
             if value == "":
                 continue
             factor = UNITS[name].get(units.get(name)) if units is not None else Decimal(1)
+            if units is not None and units.get(name) == 'label':
+                labelled = re.fullmatch(r'([0-9]{1,9}(?:\.[0-9]{1,12})?)\s*([A-Za-z]+)', value)
+                unit = labelled[2].lower() if labelled else ''
+                unit = LABEL_UNITS.get(unit, unit)
+                factor = UNITS[name].get(unit) if unit != 'label' else None
+                if labelled:
+                    value = labelled[1]
             if factor is None:
                 issues.append({"field": name, "code": "unit_needed"})
             elif not (_NUMBER if units is not None else _EXACT).fullmatch(value):   # a person's number is never rounded

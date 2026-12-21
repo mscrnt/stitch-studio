@@ -1,5 +1,7 @@
 /** The client for imports, pattern text, history and exports. */
-import { ApiError, fetchFile, isUnreachable, request, send } from '../projects/api.ts';
+import { ApiError, discardWork, fetchFile, isUnreachable, request, send } from '../projects/api.ts';
+import { currentVisit, isCurrent } from '../offline/visit.ts';
+import { removeKept } from '../offline/keep.ts';
 import type { Translate } from '../projects/text.ts';
 import type { TextFormat, TextOrigin } from '../projects/types.ts';
 
@@ -56,9 +58,18 @@ export const labelPatterns = (ids: string[], labels: { tags: string[]; categorie
 
 export const savePattern = (id: string, body: FormData) => send<Record<string, unknown>>(`/recipes/${at(id)}`, body, 60_000, 'PUT');
 /** How many of the person's projects use a pattern. */
-export interface ProjectUse { own: number }
+export interface ProjectUse { own: number; project_ids: string[] }
 export const projectUse = (id: string) => request<ProjectUse>('GET', `/recipes/${at(id)}/project-use`);
-export const deletePattern = (id: string) => request<unknown>('DELETE', `/recipes/${at(id)}`, undefined, 60_000);
+export async function deletePattern(id: string, projectIds?: string[], keepProjects = false): Promise<unknown> {
+  const visit = currentVisit();
+  const result = await request<unknown>('DELETE', `/recipes/${at(id)}`, keepProjects ? { keep_projects: true } : projectIds === undefined ? undefined : { project_ids: projectIds }, 60_000);
+  for (const project of projectIds ?? []) {
+    if (!visit.user || !isCurrent(visit)) break;
+    await discardWork(visit.user, project).catch(() => undefined);
+    if (isCurrent(visit)) await removeKept(project).catch(() => undefined);
+  }
+  return result;
+}
 export const setFavorite = (id: string, favorite: boolean) =>
   request<{ favorite: boolean }>(favorite ? 'PUT' : 'DELETE', `/recipes/${at(id)}/favorite`);
 export const listOriginals = (id: string) => request<{ originals: Original[] }>('GET', `/recipes/${at(id)}/originals`).then(answer => answer.originals);

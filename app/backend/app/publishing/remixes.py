@@ -47,7 +47,7 @@ def _source(body) -> tuple[str, dict]:
     if set(source) == {"share"}:
         return "share", {"share": _text(source["share"], "share", 64, required=True)}
     if set(source) == {"recipe"}:
-        return "own", {"recipe": _text(source["recipe"], "recipe", 64, required=True)}
+        return "own", {"recipe": _text(source["recipe"], "recipe", 200, required=True)}
     fail(400, "invalid_request", "source: {community, version}, {share} or {recipe}")
 
 

@@ -2,7 +2,7 @@
  * One behaviour for everything that opens over the page: the keyboard starts inside, Tab stays inside, Escape closes
  * the topmost one, and afterwards the keyboard is back where it was. What somebody typed is never dropped without asking.
  */
-import { useEffect, useId, useMemo, useRef, useSyncExternalStore, type MouseEvent as PressEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as PressEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { currentVisit, isCurrent, onVisitEnd } from '../offline/visit.ts';
 import { EndedNotice } from '../offline/Ended.tsx';
@@ -176,7 +176,8 @@ export function Dialog({ label, labelledBy, className, overlay = 'modal-overlay'
 
 // ── Questions and messages, in place of the ones of the browser ──────────────
 
-interface Asking { title?: string; text?: string; confirm?: string; cancel?: string; danger?: boolean; discard?: boolean }
+interface Asking { title?: string; text?: string; confirm?: string; cancel?: string; danger?: boolean; discard?: boolean;
+  choice?: { label: string; hint: string; confirmWhenChecked?: string; onConfirm: (checked: boolean) => void } }
 interface Question extends Asking { only?: boolean; owner: object; answer: (yes: boolean) => void }
 
 let questions: Question[] = [];
@@ -223,18 +224,22 @@ export function Questions() {
 
 function Asked({ question, t }: { question: Question; t: (key: string) => string }) {
   const id = useId();
-  const answer = (yes: boolean) => { change(questions.filter(item => item !== question)); question.answer(yes); };
+  const [checked, setChecked] = useState(false);
+  useEffect(() => setChecked(false), [question]);
+  const answer = (yes: boolean) => { if (yes) question.choice?.onConfirm(checked); change(questions.filter(item => item !== question)); question.answer(yes); };
   const { discard, only } = question;
   const title = question.title ?? (discard ? t('discardTitle') : '');
   return (
     <Dialog role="alertdialog" className="project-dialog question" overlay="modal-overlay question-overlay" onClose={() => answer(false)}
       labelledBy={`${id}-text`}>
       {close => <>
-        <div id={`${id}-text`} className="project-dialog-body">{title && <h2>{title}</h2>}<p>{question.text ?? t('discardText')}</p></div>
+        <div id={`${id}-text`} className="project-dialog-body">{title && <h2>{title}</h2>}<p>{question.text ?? t('discardText')}</p>
+          {question.choice && <div><label className="project-check"><input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} />{question.choice.label}</label>
+            {checked && <p className="project-hint">{question.choice.hint}</p>}</div>}</div>
         <footer>
           {!only && <button type="button" className="project-button" onClick={close} data-autofocus>{question.cancel ?? t(discard ? 'discardKeep' : 'cancel')}</button>}
           <button type="button" className={`project-button project-button--${question.danger || discard ? 'danger' : 'main'}`} data-autofocus={only ? '' : undefined}
-            onClick={() => answer(true)}>{question.confirm ?? t(only ? 'ok' : discard ? 'discardYes' : 'confirm')}</button>
+            onClick={() => answer(true)}>{(checked && question.choice?.confirmWhenChecked) || question.confirm || t(only ? 'ok' : discard ? 'discardYes' : 'confirm')}</button>
         </footer>
       </>}
     </Dialog>

@@ -1,5 +1,11 @@
 # Release readiness
 
+**Owner walkthrough follow-up:** the earlier local candidate is under renewed
+review. The owner found unclear import guidance, hidden AI setup, a restrictive
+CSV upload, awkward deletion and an unexplained pattern toolbar. Corrections,
+the CSV template and a personal start-page choice are being checked in a new
+local build. Earlier passing automation does not establish usability acceptance.
+
 **Release target: 0.1.0.** The native import journey and English wording pass
 are implemented locally. Admins can change AI availability, server timezone,
 mail, connection defaults, spending limits and network options in the app.

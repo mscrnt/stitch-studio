@@ -13,7 +13,7 @@ import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import { extractionOcrLanguage, type Extraction } from './extraction.ts';
 import {
-  approveDraft, cancelDraft, countFor, deleteDraft, downloadApproved, downloadDraft, draftPicture, DRAFT_OPEN, EXCLUSION_REASONS, fresh, listDrafts,
+  approveDraft, cancelDraft, countFor, deleteDraft, diagnosticContext, downloadApproved, downloadDraft, draftPicture, DRAFT_OPEN, EXCLUSION_REASONS, fresh, listDrafts,
   marked, nodes, PAGE_DECISIONS, readDraft, rebase, sameReview, saveDraft, sha256, spansOf, startDraft, statementOf, withEntry, withoutEntry,
   type Approved, type Craft, type Diagnostic, type DocumentAnswer, type Draft, type Node, type Review, type Section, type Terms,
 } from './native.ts';
@@ -242,6 +242,12 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
     });
   };
 
+  useEffect(() => {
+    if (!doc || selected.node || selected.page) return;
+    const first = doc.diagnostics.find(item => item.severity === 'blocking' && (item.node || item.page));
+    if (first) choose(first.node ? { node: first.node, size: first.size } : { page: first.page }, false);
+  }, [doc, selected.node, selected.page]);
+
   const save = async (nextReview=review,pick?:string,organize=false) => {
     if (!draft || !nextReview || !answer || hasFieldDrafts) return;
     organize=organize||(answer.document.review.profile==='community-en/12'&&nextReview.profile==='source-cards/1');
@@ -405,16 +411,17 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
       )}
       <section aria-labelledby="native-problems">
         <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
-        {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<details className="iw-details" data-native-keep-original>
-          <summary>{t('nativeKeepOriginal')}</summary>
+        {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<>
           <p className="project-hint">{t('nativeKeepOriginalHint')}</p>
+          <button type="button" className="project-button" disabled={dirty||busy}
+            onClick={()=>void reshape(()=>keepOriginalWording(doc,review,t('nativeKeepOriginalNote'),draft.kind==='pdf'&&keepPictures,n=>fill(t('readerSourcePage'),{n}))) }>{t('nativeMakeRemainingSteps')}</button>
+          <details className="iw-details" data-native-keep-original>
+          <summary>{t('nativeKeepOriginal')}</summary>
           {draft.kind==='pdf'&&doc.source.pages.some(page=>page.graphics)&&<label className="project-check">
             <input type="checkbox" checked={keepPictures} onChange={event=>setKeepPictures(event.target.checked)}/>{t('nativeKeepPictures')}
           </label>}
-          <button type="button" className="project-button" disabled={dirty||busy}
-            onClick={()=>void reshape(()=>keepOriginalWording(doc,review,t('nativeKeepOriginalNote'),draft.kind==='pdf'&&keepPictures,n=>fill(t('readerSourcePage'),{n}))) }>{t('nativeMakeRemainingSteps')}</button>
           {dirty&&<p className="project-hint">{t('nativeWhyApply')}</p>}
-        </details>}
+        </details></>}
         {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p>
           : blocking.length>5 ? <>
             {nextCheck&&<button type="button" className="project-button" data-native-review-next
@@ -488,15 +495,23 @@ function Problems({ items, doc, t, sizeName, onPick }: {
   items: Diagnostic[]; doc: NonNullable<DocumentAnswer['document']>; t: Translate; sizeName: (at: number) => string; onPick: (target: Selected) => void;
 }) {
   const sized = (item: Diagnostic) => item.size !== undefined && doc.sizes.labels.length > 1;
+  const index = nodes(doc);
   return (
     <ul className="native-problems">
       {items.map(item => {
         const values = { ...(item.values ?? {}), page: item.page ?? '' } as Record<string, string | number>;
         const target = item.node ? { node: item.node, size: item.size } : item.page ? { page: item.page } : null;
         const text = `${fill(t(`nativeCode_${item.code}`), values)}${sized(item) ? ` (${sizeName(item.size!)})` : ''}`;
+        const context = diagnosticContext(doc, item, index);
+        const location = [context.page ? fill(t('readerSourcePage'), { n: context.page }) : '', context.section].filter(Boolean).join(' · ');
         return (
           <li key={item.id} data-code={item.code} data-severity={item.severity}>
-            {target ? <button type="button" className="native-link" onClick={() => onPick(target)}>{text}</button> : <span>{text}</span>}
+            {target ? <button type="button" className="native-link native-review-passage" onClick={() => onPick(target)}>
+              {location && <span className="project-hint">{location}</span>}
+              {context.excerpt && <strong data-native-passage-excerpt>{context.excerpt}</strong>}
+              {item.code !== 'unresolved_text' && <span>{text}</span>}
+              <span className="native-review-action">{t(context.excerpt ? 'nativeEditPassage' : 'nativeOpenSource')}</span>
+            </button> : <span>{text}</span>}
           </li>
         );
       })}

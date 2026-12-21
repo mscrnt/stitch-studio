@@ -52,7 +52,7 @@ export default function SettingsPage({ onBack }) {
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
-    ...(branding.features?.ai ? [{ id: 'import-ai', icon: <Bot size={18} />, label: t('importAiTitle'), sub: t('importAiSub') }] : []),
+    ...(branding.features?.ai || user?.is_admin ? [{ id: 'import-ai', icon: <Bot size={18} />, label: t('importAiTitle'), sub: t('importAiSub') }] : []),
     { id: 'about',      icon: <Info size={18} />,       label: t('settingsAbout'), sub: t('settingsAboutSub') },
     ...(user?.is_admin ? [
       { id: 'users',         icon: <Users size={18} />,       label: t('userManagement'), sub: t('settingsUsersSub'), adminDivider: true, count: applicants },
@@ -136,11 +136,11 @@ export default function SettingsPage({ onBack }) {
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
           {activeSection === 'account'    && <AccountSection />}
-          {activeSection === 'import-ai' && branding.features?.ai && <ImportAISettings />}
+          {activeSection === 'import-ai' && (branding.features?.ai || user?.is_admin) && <ImportAISettings onServerSettings={() => openSection('server')} />}
           {activeSection === 'about'      && <AboutSection />}
           {user?.is_admin && activeSection === 'users'         && <UsersSection onWaiting={setApplicants} />}
           {user?.is_admin && activeSection === 'access'        && <AccessSection />}
-          {user?.is_admin && activeSection === 'server'        && <ServerSettings />}
+          {user?.is_admin && activeSection === 'server'        && <ServerSettings onAISetup={() => openSection('import-ai')} />}
           {user?.is_admin && activeSection === 'reports'       && <ReportsSection />}
           {user?.is_admin && activeSection === 'catalog'       && <CatalogSection />}
           {user?.is_admin && activeSection === 'backups'       && <BackupSection />}

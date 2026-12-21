@@ -10,7 +10,7 @@ interface Settings {
 type Form = Pick<Settings, 'ai_enabled' | 'timezone' | 'trusted_proxies' | 'allowed_origins'>;
 const formOf = ({ ai_enabled, timezone, trusted_proxies, allowed_origins }: Settings): Form => ({ ai_enabled, timezone, trusted_proxies, allowed_origins });
 
-export default function ServerSettings() {
+export default function ServerSettings({ onAISetup }: { onAISetup: () => void }) {
   const { t, refreshBranding } = useApp();
   const [saved, setSaved] = useState<Settings | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -42,6 +42,8 @@ export default function ServerSettings() {
       <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
         <label className="access-choice"><input type="checkbox" name="server_ai_enabled" checked={form.ai_enabled} onChange={event => change('ai_enabled', event.target.checked)} />
           <span><strong>{t('serverAi')}</strong><small>{t('serverAiHint')}</small></span></label>
+        <p><button type="button" className="project-button" disabled={dirty} onClick={onAISetup}>{t('serverAiSetup')}</button>
+          {dirty && <small className="project-hint"> {t('serverAiSaveFirst')}</small>}</p>
         <Field label={t('serverTimezone')} hint={t('serverTimezoneHint')}>
           <input name="server_timezone" list="server-timezones" value={form.timezone} onChange={event => change('timezone', event.target.value)} maxLength={100} required />
           <datalist id="server-timezones">{saved.timezones.map(zone => <option key={zone} value={zone} />)}</datalist>

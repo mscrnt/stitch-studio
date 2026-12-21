@@ -77,7 +77,9 @@ class Publishing(sharing_scenarios.Sharing):
 
     # ── rights ──
     def test_only_recorded_rights_allow_a_remix(self):
-        own = self.text_pattern()
+        own = self.text_pattern(title='An invented long pattern title for a cosy cardigan with sleeves and a generous collar')
+        self.assertGreater(len(own), 64)
+        self.ok(self.preview(self.ana, own, basis='own_work'))
         self.refused(self.remix(self.ana, {"recipe": own}), 409, "remix_not_permitted")   # imported: nothing recorded allows it
         self.assertFalse(self.ok(self.ana.post("/api/remixes/check", json={"source": {"recipe": own}}))["allowed"])
         _, looking = self.offer("pattern", own, basis="own_work")

@@ -1,9 +1,9 @@
 # Roadmap
 
-Local 0.1.0 preparation is complete. The source-identified candidate is ready
-for the [owner walkthrough](docs/OWNER_WALKTHROUGH.md). The
-[finish list](docs/RELEASE_CHECKLIST.md) records the remaining real-device,
-home-environment and acceptance checks. No final release has been published.
+The owner walkthrough found usability issues in the earlier local candidate.
+Corrections are in progress; the [finish list](docs/RELEASE_CHECKLIST.md) records
+the current work and remaining real-device, home-environment and acceptance
+checks. No final release has been published.
 
 Release target: **0.1.0**, with the owner-expanded scope in
 [RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Installation is deferred until the
