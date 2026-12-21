@@ -9,6 +9,8 @@ const WORK=/^(?:(?:\d+(?:st|nd|rd|th)?\s+)?(?:rows?|rounds?|rnds?)\b|(?:rows?|ro
 const CREDIT=/^(?:designed|design|written|pattern)\s+by\s*:?\s*(.*)$|^designer\s*:\s*(.*)$/iu;
 const normalized=(s:string)=>s.replace(/[_\s]+/gu,' ').trim();
 const titleCase=(s:string)=>s===s.toUpperCase()?s.toLowerCase().replace(/\b\p{L}/gu,c=>c.toUpperCase()):s;
+const INSTRUCTION=/^(?:(?:\d+(?:st|nd|rd|th)?\s+)?(?:rows?|rounds?|rnds?)\b|cast[ -]on\b|(?:ch|chain)\s*\d|magic\s+(?:ring|circle)\b)/iu;
+const ACTION=/^(?:work|make|join|fasten|repeat|rep|turn|knit|purl|shape|fold|sew|attach|insert|pick\s+up|bind\s+off)\b/iu;
 
 export function guideSuggestions(doc:NativeDocument,title:string,details:Details):{title:string;details:Details;about:Set<string>} {
   const items=outline(doc),about=new Set<string>();let credit=false,designer:string[]=[];
@@ -16,7 +18,7 @@ export function guideSuggestions(doc:NativeDocument,title:string,details:Details
   for(const {node} of items){
     const source=statementOf(doc,node.id),text=normalized(node.text??source?.text??'');
     if(!text)continue;
-    if(WORK.test(text)||['setup','row','ref','work'].includes(node.type??''))break;
+    if(WORK.test(text)||ACTION.test(text.replace(/^[^\p{L}\p{N}]+/u,''))||['setup','row','ref','work'].includes(node.type??''))break;
     if(source?.region.page!==1||text.length>200||['meta','sizes'].includes(node.type??''))continue;
     const by=CREDIT.exec(text);
     if(by){about.add(node.id);credit=true;if(by[1]||by[2])designer.push(by[1]||by[2]!);continue;}
@@ -25,7 +27,7 @@ export function guideSuggestions(doc:NativeDocument,title:string,details:Details
         designer.push(text);about.add(node.id);continue;
       }credit=false;
     }
-    if(!suggestedTitle&&text.length>=4&&!/^(?:materials?|sizes?|yarn|gauge|hook|abbreviations|notes|copyright|www\.)\b/i.test(text)){
+    if(!suggestedTitle&&text.length>=4&&(node.heading_candidate||text===text.toUpperCase()&&!/\d/u.test(text))&&!/^(?:materials?|sizes?|yarn|gauge|hook|abbreviations|notes|copyright|www\.)\b/i.test(text)){
       suggestedTitle=text;about.add(node.id);
     }
   }
@@ -65,17 +67,37 @@ export async function organiseGuide(doc:NativeDocument,review:Review,about:Set<s
   if([...wanted].some(id=>['setup','row','ref'].includes(String(index.get(id)?.node.type)))){
     for(const {node} of outline(doc))if(['setup','row','ref'].includes(node.type??''))wanted.add(node.id);
   }
-  for(const {node} of outline(doc)){
+  const items=outline(doc);
+  const start=items.findIndex(({node})=>['setup','row','ref','work'].includes(node.type??'')||INSTRUCTION.test(statementOf(doc,node.id)?.text??''));
+  const names=new Set(items.filter(({node})=>about.has(node.id)).map(({node})=>normalized(statementOf(doc,node.id)?.text??'').toLowerCase()));
+  const pending:{region:NativeDocument['source']['regions'][number];start:number;end:number;corrected:boolean}[]=[];
+  for(const [position,{node}] of items.entries()){
     if(!wanted.has(node.id)&&!about.has(node.id))continue;
     const source=statementOf(doc,node.id);if(!source)continue;
     const target=`prose:${source.region.id}:${source.start}`;
     if(next.classifications.some(entry=>entry.target===target||entry.span&&entry.target.split(':')[1]===source.region.id&&entry.span[0]<=source.start&&entry.span[1]>source.start))continue;
     const correction=next.corrections.find(entry=>entry.target===source.target);
-    if(about.has(node.id)&&node.type==='prose'&&!correction){
-      next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'excluded',reason:'not_instructions',note}});continue;
+    const text=normalized(source.text),before=start>=0&&position<start;
+    const furniture=names.has(text.toLowerCase())||['header_candidate','footer_candidate','page_number_candidate'].includes(source.region.kind);
+    if(node.type==='prose'&&!correction){
+      if(about.has(node.id)||furniture){
+        next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'excluded',reason:furniture?'page_furniture':'not_instructions',note}});continue;
+      }
+      if(before&&node.heading_candidate&&!ACTION.test(text)){
+        next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'heading',reason:null,note}});continue;
+      }
+      if((before&&!ACTION.test(text))||/^(?:©|copyright\b|https?:\/\/|www\.)/iu.test(text)){
+        next=withEntry(next,{kind:'classifications',entry:{id:fresh(next),target,target_sha256:await sha256(source.text),as:'reference',reason:null,note}});continue;
+      }
     }
+    const previous=pending.at(-1);
+    if(previous&&!correction&&!previous.corrected&&previous.region.id===source.region.id&&previous.end<=source.start&&/^\s*$/u.test(sliceCodePoints(source.region.text,previous.end,source.start))&&source.end-previous.start<=8000)previous.end=source.end;
+    else pending.push({region:source.region,start:source.start,end:source.end,corrected:!!correction});
+  }
+  for(const source of pending){
+    const original=sliceCodePoints(source.region.text,source.start,source.end);
     // A saved correction keeps its complete original anchor, with no changed boundaries.
-    const pieces=correction?[source.text]:instructionBlocks(source.text);let offset=source.start;
+    const pieces=source.corrected?[original]:instructionBlocks(original);let offset=source.start;
     for(const piece of pieces){
       const lead=Array.from(piece).length-Array.from(piece.trimStart()).length;
       const text=piece.trim(),a=offset+lead,b=a+Array.from(text).length;offset+=Array.from(piece).length;

@@ -42,6 +42,8 @@ test('guided import separates suggested details from instructions and preserves 
   const kept=await organiseGuide(doc,doc.review,suggestions.about,'Organised from the original.');
   assert.equal(kept.classifications.filter(item=>item.as==='work').length,1);assert.deepEqual(kept.corrections,doc.review.corrections);
   assert.deepEqual(doc.source,before);assert.deepEqual(facts,{designer:'',materials:'',hook_sizes:'',gauge:'',dimensions:'',terminology:'',source_name:'',source_url:'',difficulty:''});
+  const imperative=cardDocument();
+  assert.equal(guideSuggestions(imperative,'My_instructions.pdf',facts).about.size,0,'a first-line instruction is never treated as a title');
 });
 
 test('instruction presentation splits explicit rounds while preserving Unicode, repeats, counts and exact original bytes',()=>{

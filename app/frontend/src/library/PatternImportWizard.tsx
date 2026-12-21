@@ -28,8 +28,8 @@ function words(answer:DocumentAnswer,node:Node){
   return String(node.text??answer.document.review.corrections.find(entry=>entry.target===statement?.target)?.text??statement?.text??'');
 }
 
-export default function PatternImportWizard({id,t,onClose,onAdvanced,onApproved}: {
-  id:string;recipe:{id:string;title:string};t:Translate;onClose:()=>void;onAdvanced:()=>void;onApproved?:(value:Approved)=>void;
+export default function PatternImportWizard({id,t,onBack,onClose,onAdvanced,onApproved}: {
+  id:string;recipe:{id:string;title:string};t:Translate;onBack?:()=>void;onClose:()=>void;onAdvanced:()=>void;onApproved?:(value:Approved)=>void;
 }){
   const {visit}=useApp();
   const [answer,setAnswer]=useState<DocumentAnswer|null>(null),[guide,setGuide]=useState<ImportGuide|null>(null);
@@ -142,7 +142,11 @@ export default function PatternImportWizard({id,t,onClose,onAdvanced,onApproved}
   };
   const canFinish=!!answer?.document.summary.approvable&&answer.draft.status==='open';
   const footer=guide&&<div className="import-guide-footer">
-    {stage>0&&<button type="button" className="project-button" disabled={busy} onClick={()=>void navigate(stage-1)}><ArrowLeft size={18}/>{t('back')}</button>}
+    {(stage>0||onBack)&&<button type="button" className="project-button" disabled={busy} onClick={()=>{
+      if(stage>0){void navigate(stage-1);return;}
+      if(!guide||answer?.draft.status!=='open'){onBack?.();return;}
+      setBusy(true);void saveGuide(id,guide).then(()=>{if(current())onBack?.();}).catch(reportError).finally(()=>{if(current())setBusy(false);});
+    }}><ArrowLeft size={18}/>{t('back')}</button>}
     <span>{fill(t('guideProgress'),{n:stage+1,total:4})}</span>
     {stage<3?<button type="button" className="project-button project-button--main" data-guide-next disabled={busy||!guide.title.trim()||editing&&!body.trim()} onClick={()=>void navigate(stage+1)}>{t(STAGES[stage+1]!)}<ArrowRight size={18}/></button>:
       <button type="button" className="project-button project-button--main" data-guide-finish disabled={busy||!canFinish} onClick={()=>void finish()}><Check size={18}/>{t('guideUsePattern')}</button>}
@@ -185,7 +189,7 @@ export default function PatternImportWizard({id,t,onClose,onAdvanced,onApproved}
               {chosen.section&&<p className="import-guide-section">{chosen.section}</p>}<h4>{stepName(chosen.node,at,t)}</h4>
               {editing?<>
                 {chosen.node.type==='work'&&<Field label={t('guideStepName')}><input value={label} maxLength={120} onChange={event=>setLabel(event.target.value)}/></Field>}
-                <Field label={t('guideStepWords')}><textarea rows={10} value={body} maxLength={8000} onChange={event=>setBody(event.target.value)} autoFocus/></Field>
+                <Field label={t('guideStepWords')}><textarea aria-label={t('guideStepWords')} rows={10} value={body} maxLength={8000} onChange={event=>setBody(event.target.value)} autoFocus/></Field>
                 <button type="button" className="project-button" onClick={()=>{setBusy(true);void saveEdit().catch(reportError).finally(()=>{if(current())setBusy(false);});}} disabled={!body.trim()}>{t('guideDoneEditing')}</button>
               </>:<><WorkingWords text={words(answer,chosen.node)}/><button type="button" className="project-button" onClick={edit}><Pencil size={16}/>{t('guideEditStep')}</button></>}
             </article>
