@@ -469,6 +469,12 @@ async function longReview(browser){
     const original=await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`);
     const expected=original.document.diagnostics.filter(d=>d.severity==='blocking');assert(expected.length>=12);
     await page.locator('[data-guided-import]').waitFor();
+    await dialog(page).getByRole('button',{name:'Close',exact:true}).last().click();
+    await page.locator('[data-native-source]').click();
+    await page.locator('[data-native-primary]').click();
+    await page.locator('[data-review-import]').waitFor();
+    assert.equal(await page.locator('[data-guided-import]').count(),0,'returning to the pattern must keep a closed editor closed');
+    await page.locator('[data-review-import]').click();
     await advancedReview(page);const box=dialog(page);
     await box.locator('.native-outline').waitFor();
     const body=box.locator('.project-dialog-body');

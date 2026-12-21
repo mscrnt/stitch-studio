@@ -47,6 +47,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [pendingRevision, setPendingRevision] = useState<string | null>(null);
   const operations = useRef(new Map<string,string>());
+  const reviewTurn=useRef(0);
   const operation = (key:string) => operations.current.get(key) ?? operations.current.set(key,newId()).get(key)!;
   const current = useRef(true);
   const reviewingNow = useRef(reviewing); reviewingNow.current = reviewing;
@@ -81,10 +82,11 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   };
   const review = async () => {
     if (!run.draft_id) return;
+    const ticket=++reviewTurn.current;
     setError('');
     try {
       const draft = await loadDraft(run.draft_id);
-      if (!current.current || !isCurrent(visit)) return;
+      if (!current.current || !isCurrent(visit) || ticket!==reviewTurn.current) return;
       if (draft.status === 'approved' && draft.approved_revision_id) await finish(draft.approved_revision_id);
       else setReviewing(true);
     } catch { if (current.current && isCurrent(visit)) setError(t('nativeImportFailed')); }
@@ -101,11 +103,11 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
     {!working&&<details className="iw-details" data-import-help>
       <summary>{t('importAdvancedTools')}</summary><p className="project-hint">{t('importAdvancedHint')}</p>
       {branding.features?.ai&&run.extraction_id&&<>
-        {attempt&&<button type="button" className="project-button" data-ai-resume onClick={()=>setShowSuggestions(true)}>{t('importAiResume')}</button>}
-        <button type="button" className="project-button" data-ai-assist-more onClick={()=>{setNextPart(1);setAiDraft(run.draft_id);setAssisting(true);}}>{t('importAiStartHelp')}</button>
+        {attempt&&<button type="button" className="project-button" data-ai-resume onClick={()=>{reviewTurn.current++;setShowSuggestions(true);}}>{t('importAiResume')}</button>}
+        <button type="button" className="project-button" data-ai-assist-more onClick={()=>{reviewTurn.current++;setNextPart(1);setAiDraft(run.draft_id);setAssisting(true);}}>{t('importAiStartHelp')}</button>
         <p className="project-hint">{t('importAiSeparateDraft')}</p>
       </>}
-      {['pdf','images'].includes(recipe.file_type)&&<button type="button" className="project-button" data-import-ocr onClick={()=>setOcrHelp(true)}>{t('importOcrHelp')}</button>}
+      {['pdf','images'].includes(recipe.file_type)&&<button type="button" className="project-button" data-import-ocr onClick={()=>{reviewTurn.current++;setOcrHelp(true);}}>{t('importOcrHelp')}</button>}
     </details>}
     {assisting&&run.extraction_id&&<ConsentDialog recipe={recipe.id} extraction={run.extraction_id} craft={run.settings.craft} terms={run.settings.terminology} targetDraft={aiDraft} firstPassage={nextPart} onClose={()=>setAssisting(false)}
       onStarted={(receipt,draft)=>{if(isCurrent(visit)){rememberReceipt(helpKey,receipt.id,draft??null);setHelpReceipt({key:helpKey,id:receipt.id,draft:draft??null});}}}
@@ -117,7 +119,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
     onNext={(next,draft)=>{setNextPart(next);setAiDraft(draft??null);setShowSuggestions(false);setAssisting(true);}}
     onApproved={approved=>{void finish(approved.revision.id);}}/>;
   if (reviewing && run.draft_id) return <DraftReview id={run.draft_id} recipe={recipe} t={t}
-    onBack={() => setReviewing(false)} onClose={() => setReviewing(false)} onOpenProject={onOpenProject}
+    onBack={() => {reviewTurn.current++;setReviewing(false);}} onClose={() => {reviewTurn.current++;setReviewing(false);}} onOpenProject={onOpenProject}
     onApproved={(approved: Approved) => { void finish(approved.revision.id); }} />;
   if (run.state === 'approved' && run.approved_revision_id) return <><NativeResult recipe={recipe} revisionId={run.approved_revision_id} onOpenProject={onOpenProject} />{help}</>;
 
