@@ -515,7 +515,9 @@ forms use the existing `skip` and quantity fields; no new hook position is guess
 
 **Download your settings without keys** in **Settings → Import assistance** gives
 `import-ai-settings.json`, with schema `stitch-ai-import-settings`, version `1`.
-It contains your currently available personal connections and spending limits. A
+It contains your currently available personal connections, spending limits and
+`preferences` (`enabled`, `ocr_enabled`, `connection_id`, `version`). These choices
+apply to new imports; exporting or restoring never sends an old import again. A
 member without the operator role does not receive saved local connections. It excludes API keys,
 other people's connections and server-funded configuration. `key_set` only says
 whether a key was present. `tested` is true only after a recent successful,

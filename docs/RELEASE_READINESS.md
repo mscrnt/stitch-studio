@@ -1,5 +1,19 @@
 # Release readiness
 
+**Latest local correction:** `stitch-studio:st130-import-barcode-rc4`, runtime
+source `708be14`, adds background import help with personal AI/OCR choices,
+barcode lookup in both yarn-entry screens and optional catalog photo copying.
+Stock, native and AI-controls browser suites pass on this image, including
+upgrade/recreation/restore where applicable. Focused desktop, phone and tablet
+journeys and affected backend/frontend checks also pass. This is targeted
+verification, not a new run of the entire release matrix. The local schema-32
+data was backed up before upgrading to 33; all 149 earlier tables stayed unchanged.
+Operator configuration, the volume and localhost port were preserved.
+
+Owner usability acceptance, physical-device checks, admin user-view preview and
+the remaining release/deployment gates are still ahead. No release tag or image
+publication was made. The notes below describe earlier correction rounds.
+
 **Owner walkthrough follow-up:** the earlier local candidate is under renewed
 review. The owner found unclear import guidance, hidden AI setup, a restrictive
 CSV upload, awkward deletion and an unexplained pattern toolbar. Corrections,

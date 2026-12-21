@@ -17,7 +17,7 @@ Use a fresh, private installation and a few invented accounts for this walk.
 Bring a pattern you're allowed to use, or start with one from Community. Keep
 [release readiness](RELEASE_READINESS.md) nearby for the current candidate and remaining checks.
 
-The corrected local Docker image `stitch-studio:st128-owner-ux-rc7` is a development candidate.
+The corrected local Docker image `stitch-studio:st130-import-barcode-rc4` is a development candidate.
 It has no Git release tag and has not been published as 0.1.0. Final acceptance,
 real-device checks and production deployment are still ahead.
 

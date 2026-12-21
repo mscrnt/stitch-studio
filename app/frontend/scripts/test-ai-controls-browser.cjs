@@ -19,13 +19,17 @@ async function pattern(page,recipe){
   const me=(await api(page,'GET','/api/auth/me')).id;
   await page.evaluate(([key,value])=>localStorage.setItem(key,value),[`knitting_app_resume_v1_${me}`,JSON.stringify({activeView:'recipes',recipeId:recipe,initialViewMode:'original',unsent:true,updatedAt:Date.now()})]);
   await page.reload();await page.locator('.viewer').waitFor();
+  const run=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;
+  if(run?.state==='review')await page.locator('[data-guided-import]').waitFor();
 }
-async function askAi(page){
+async function moreTools(page){
   const review=box(page);
   if(await review.locator('[data-guided-import]').count())await review.getByRole('button',{name:'Close',exact:true}).last().click();
   const help=page.locator('[data-import-help]');
   if(await help.count()&&await help.getAttribute('open')===null)await help.locator('summary').first().click();
-  await page.locator('[data-ai-assist-more]').click();
+}
+async function askAi(page){
+  await moreTools(page);await page.locator('[data-ai-assist-more]').click();
 }
 async function options(form){
   const more=form.locator('[data-ai-more-options]');
@@ -300,7 +304,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const beforeResume=query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0];
     await form.getByRole('button',{name:'Close',exact:true}).click();
     await pattern(admin,facts.assistedRecipe);
-    await admin.locator('[data-import-help] > summary').click();await admin.locator('[data-ai-resume]').click();
+    await moreTools(admin);await admin.locator('[data-ai-resume]').click();
     form=box(admin);await form.locator('[data-ai-suggestion]').first().waitFor();
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts')[0][0],beforeResume,'resuming never sends another provider request');
     await form.locator('[data-ai-try-all]').click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
