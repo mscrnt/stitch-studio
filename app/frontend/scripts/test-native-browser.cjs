@@ -141,6 +141,7 @@ async function drafts(page) {
 }
 const draftRow = page => dialog(page).locator('.native-drafts li');
 async function advancedReview(page) {
+  await dialog(page).locator('[data-guided-import]').waitFor();
   const options=dialog(page).locator('.import-guide-options');
   if(await options.count()&&await options.getAttribute('open')===null)await options.locator('summary').click();
   const mode=dialog(page).locator('[data-native-mode=guided]');
