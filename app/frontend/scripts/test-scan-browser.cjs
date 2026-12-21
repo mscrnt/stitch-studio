@@ -471,16 +471,12 @@ async function languages() {
   const page = await phone({ width: 360 });
   await step('every language fits a small phone', async () => {
     await page.locator('.app-shell').waitFor();
-    const tabs = page.locator('.mobile-nav-item-main:visible');
-    const tab = await tabs.evaluateAll(items => items.findIndex(item => item.getAttribute('aria-label') === 'Stash'));
-    assert(tab >= 0);
     // This round is about layout, and a person may only read ten pages a minute: the shop's earlier answer again.
     await page.route('**/api/inventory/pages', route => route.fulfill({ contentType: 'application/json', body: ids.page }));
     for (const code of ['no', 'de', 'fr', 'es', 'hu', 'en']) {
       await api(page, 'PUT', '/api/auth/settings', { language: code });
       await page.reload();
-      await tabs.first().waitFor();
-      await tabs.nth(tab).click();
+      await menu(page,'Stash').click();
       const head = page.locator('.projects-head .project-button');
       await head.first().waitFor();
       await fits(page, `${code} stash`);

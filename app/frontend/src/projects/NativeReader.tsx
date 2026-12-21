@@ -257,7 +257,7 @@ function StepCard({ index, item, shown, place, length, known, worked, onWorked, 
       )}
       {notes.length > 0 && (
         <ul className="native-problems" data-native-notes>
-          {notes.map(note => <li key={note.id} data-code={note.code}>{fill(t(`nativeCode_${note.code}`), { ...(note.values ?? {}), page: note.page ?? '' } as Record<string, string | number>)}</li>)}
+          {notes.map(note => <li key={note.id} data-code={note.code} data-severity="advisory">{fill(t(`nativeCode_${note.code}`), { ...(note.values ?? {}), page: note.page ?? '' } as Record<string, string | number>)}</li>)}
         </ul>
       )}
       {shown && (shown.clauses ?? []).some((clause: Node) => clause.type === 'repeat') && (

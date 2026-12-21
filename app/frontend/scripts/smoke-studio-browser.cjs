@@ -122,6 +122,7 @@ const generalCounterShows = (page, value) =>
   page.waitForFunction(number => parseInt(document.querySelector('.kt-panel--open .kt-counter-center')?.innerText, 10) === number, value);
 
 const menu = (page, label, mobile) => ({click:async()=>{
+  await page.locator('.desktop-nav-item:visible,.mobile-nav-item-main:visible').first().waitFor();
   const direct=page.locator(mobile ? '.mobile-nav-item-main:visible' : '.desktop-nav-item:visible',{hasText:label});
   if(await direct.count()){await direct.click();return;}
   const section={Patterns:'recipes',Projects:'projects'}[label];assert(section,`Unknown workshop section: ${label}`);
@@ -411,7 +412,7 @@ async function after(browser) {
   await page.locator('.mobile-nav-back').click();
 
   await menu(page, 'Home', true).click();
-  const resume = page.locator('.home-continue .project-card', { hasText: 'Continue project' });
+  const resume = page.locator('.home-workshop-summary .project-card', { hasText: 'Continue project' });
   await resume.waitFor();
   await page.waitForTimeout(800);
   await noOverflow(page, 'mobile home');
@@ -423,7 +424,7 @@ async function after(browser) {
   const desktop = await openPage(browser, { signedIn: true });
   await desktop.goto(base);
   await menu(desktop, 'Home').click();
-  await desktop.locator('.home-continue', { hasText: green.name }).waitFor();
+  await desktop.locator('.home-workshop-summary', { hasText: green.name }).waitFor();
   await desktop.waitForTimeout(800);
   await shot(desktop, 'desktop-8-home-after-recreation');
   await menu(desktop, 'Settings').click();

@@ -1,5 +1,12 @@
 # Getting 0.1.0 ready to try
 
+The current consolidated scope and test drive are in
+[Owner review notes](OWNER_REVIEW_NOTES.md) and the
+[owner review checklist](OWNER_REVIEW_CHECKLIST.md). Private folders, full-pattern
+post attachments, bulk sharing, original-first reading, pattern creation and
+read-only admin preview join the earlier corrections below. Local checks do not
+replace owner acceptance or production release gates.
+
 Owner walkthrough findings have reopened the local candidate review: make import
 passages and actions clear, expose AI setup, accept useful catalog CSVs with a
 template, offer a safe project-deletion choice, simplify pattern actions and save
@@ -9,7 +16,7 @@ The corrected local build now has targeted browser and visual checks, including
 the owner CSV and cardigan PDF. It remains available for the owner's usability
 review; passing those checks does not replace that review.
 
-This is the current finish list, as of 2026-12-20. The older candidate history in
+This is the current finish list, as of 2026-12-21. The older candidate history in
 [Release readiness](RELEASE_READINESS.md) keeps its original evidence. Current
 verification records identify each tested image. Production readiness also needs
 the owner device and home-server walkthrough.
@@ -54,7 +61,9 @@ actual pattern; the app must not invent missing content.
   panels on smaller screens. Unfinished edits survive panel changes.
 - Optional AI connections, provider adapters, shared defaults, source consent,
   usage/budget accounting and individually chosen suggestions exist. Local LLM
-  use remains restricted to operators. Suggestions can now be tried together
+  configuration remains restricted to operators; members can use the server's
+  approved local default. Personal hosted connections follow operator policy.
+  Suggestions can now be tried together
   and resumed after closing or reloading, in a separate working draft. Large
   sources can need further, explicitly previewed requests. The private grouping
   trial is not shipped.

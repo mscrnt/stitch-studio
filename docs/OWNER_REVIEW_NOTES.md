@@ -1,0 +1,87 @@
+# Your 0.1.0 review build
+
+Open the local app at [127.0.0.1:18088](http://127.0.0.1:18088). The review
+checklist is in [OWNER_REVIEW_CHECKLIST.md](OWNER_REVIEW_CHECKLIST.md). This is
+a local test build; owner acceptance and production publication remain separate.
+About shows the exact source revision of the running image.
+
+## What your requests became
+
+| Request | Where to try it |
+|---|---|
+| A useful import without a perfect conversion | Import a PDF, pictures, pasted instructions or a supported public page. Read the original immediately; organising it into steps is optional |
+| Keep the pictures and layout | Read the original, zoom and pan. Original files and existing project versions stay intact |
+| An editable copy beside the source | Choose Editable copy. Open the original alongside it on desktop or in the phone/tablet panel. Unsaved edits survive changing that panel |
+| A simpler guided flow | Import shows one stage at a time. Detailed conversion controls remain under advanced tools |
+| Optional AI and OCR | Personal import preferences control assistance. Suggestions remain editable, and imports remain usable without AI. OCR needs an installed language pack |
+| Stronger AI guidance | Provider requests include pattern-reading/tool guidance and source references; supported output is checked before it becomes a suggestion. This is assistance, not a guarantee of correct instructions |
+| Server and personal AI choices | Admin settings expose the server connection, model, thinking/reply options, usage, spending limits and personal-connection policy. Members can use the server default, including a local model. Their own hosted connections live in My Account |
+| Practical configuration in the app | AI, timezone, mail and supported network choices are in settings. Docker ports, volumes and process installation stay in deployment configuration |
+| Easier navigation | Home joins the feed and shares. My Workshop groups projects, patterns, stash and tools. Patterns contains My patterns and Community patterns |
+| A chosen sign-in page | Set the start page in your account preferences |
+| Private folders | Create, rename or delete folders in My patterns. Deleting a folder keeps its contents. All patterns and Unfiled stay available |
+| Pattern and folder checkboxes | Select individual patterns or a folder's contents, then move or share them. Limits are explained before sending |
+| Send several patterns to someone | Preview the selected files and recipient. A partial retry skips patterns already sent |
+| Share full patterns in a post | Choose the post's audience and preview its files. That audience can read/download the attached patterns. Folder names and unselected patterns stay private |
+| Friendly permission handling | Existing sharing rights and credit still apply. Public posting requires the necessary permission; narrowing or deleting a post removes its audience access |
+| Create your own pattern | Add something, then Write your own. Fill in About your pattern, Supplies and sizes, Instructions and Have a look. The result is a private native pattern with your exact wording |
+| Native steps from an imported copy | Save your edited copy, then choose Organise into steps. Original wording can remain as work cards with unchecked stitch counts |
+| Easier pattern actions | Common actions have labels; less frequent tools sit under More actions. The main reading view stays prominent |
+| Warm, useful wording | Copy follows the voice guide, with ordinary labels, next steps and clear sharing/deletion consequences. Imported instructions are preserved |
+| Barcode access in both yarn-entry paths | Scan, upload a barcode photo, type a number or look it up while adding yarn or stash. Available catalog photos can be copied; a barcode alone does not always have a photo |
+| Useful CSV imports | Product catalog has a downloadable template, field mapping, units, paged review and explicit replacement choices. Extra source columns are not automatically published |
+| Delete a pattern that has projects | The dialog explains the project choice. Keeping projects preserves their pinned files; deleting the source removes its feed attachments |
+| See what another user sees | User Management, View as user. A labelled read-only tab opens their view. Return to my account ends it. Ordinary admin browsing still respects private ownership |
+| Quick crafting references | Existing abbreviation, terminology, yarn-weight and hook-size tools remain available. Millimetres are the dependable hook measurement; letter labels vary |
+| Concurrent use | The app supports separate users and concurrent requests. SQLite serialises writes, with transactions, versions and replay protection. Large-server load capacity has not been established |
+| Efficient, meaningful tests | The focused audit preserves permission, data-integrity and interaction coverage. See TEST_SUITE_REVIEW.md; no tests or CI jobs were removed |
+
+## A short test drive
+
+1. On a phone or iPad, import the cardigan PDF. Read and zoom it before touching
+   any conversion tools. Try another picture-heavy pattern too.
+2. Open Editable copy, change a sentence, then open and close the original.
+   Save the copy and reopen it. Check that the PDF still has its original wording.
+3. Try Write your own. Go back a stage before saving, and check your text is
+   still there. Open the finished pattern and start a project.
+4. Put two patterns in a folder. Select the folder, preview a direct share, then
+   preview a feed post. Use an invented pattern when testing public sharing.
+5. Sign in as a second test member and read the shared files. Narrow or remove
+   the post and check that the earlier link stops working for that member.
+6. In admin settings, inspect the server import connection and personal-provider
+   policy. Then use View as user and return to your own account.
+7. Add yarn from both entry points. Try barcode lookup, the CSV template and the
+   project choice when deleting a disposable pattern.
+
+Please note the screen, what you tried, and what you expected when something
+feels awkward. The main review question is whether adding and following a
+pattern feels easy on your usual device.
+
+## Limits to keep visible
+
+- Original PDFs and pictures are the most faithful view. Extracted text can lose
+  columns or picture placement. The editable copy is text/Markdown, not a rich
+  document editor. Pictures from websites are not always copied into that text.
+- Supported public pages need to contain instructions. Listings, login-only or
+  blocked pages still need the actual pattern file. Ravelry API integration is
+  deferred until permission and an operator's credentials are available. No
+  email was sent on your behalf.
+- RTF import is not supported. Your private pattern collection was sampled
+  locally, not exhaustively certified. No private PDFs were sent to a provider
+  during this review pass.
+- AI can miss a step, size, repeat or stitch. Your editable copy and originals
+  remain available. Authored work cards keep your text; they do not calculate
+  stitch arithmetic. Arbitrary patterns do not become verified charts.
+- Feed attachments grant the chosen audience full source-file access. They do
+  not automatically add a native copy to each reader's library. Explicit direct
+  sharing and supported native transfer remain separate choices.
+- Browser checks include Chromium, WebKit and phone/tablet viewport layouts.
+  Real iPhone/iPad/PWA use, physical camera, wake lock, remote input and your
+  home-server/proxy installation still need hands-on testing.
+- This pass uses focused regression evidence across identified candidates. It
+  does not claim a fresh complete release matrix, vulnerability scan or final
+  corresponding-source publication check. Those remain production-release gates.
+
+No Git release tag, push, public publication or production/Unraid change is part
+of this review build. Local recovery files, test screenshots and private fixture
+evidence stay outside Git under `.agent-handoff/codex/reviews/ST-134-REVIEW/`.

@@ -697,6 +697,7 @@ async function after(browser) {
 
   // This changes the language of the account, so it comes last.
   await step('six languages fit a phone', async () => {
+    await page.setViewportSize({width:390,height:844});
     for (const language of ['no', 'de', 'fr', 'es', 'hu']) {
       await api(page, 'PUT', '/api/auth/settings', { language });
       await leavePattern(page);   // an open pattern opens again after loading, which could be between two clicks

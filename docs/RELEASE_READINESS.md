@@ -1,68 +1,32 @@
 # Release readiness
 
-**Latest local correction:** `stitch-studio:st130-import-barcode-rc4`, runtime
-source `708be14`, adds background import help with personal AI/OCR choices,
-barcode lookup in both yarn-entry screens and optional catalog photo copying.
-Stock, native and AI-controls browser suites pass on this image, including
-upgrade/recreation/restore where applicable. Focused desktop, phone and tablet
-journeys and affected backend/frontend checks also pass. This is targeted
-verification, not a new run of the entire release matrix. The local schema-32
-data was backed up before upgrading to 33; all 149 earlier tables stayed unchanged.
-Operator configuration, the volume and localhost port were preserved.
+**Local owner review, 21 December 2026.** The current work prepares 0.1.0 for
+hands-on feedback. Original PDFs/pictures open directly, editable copies save
+separately, and optional native steps and AI help remain available. Private
+folders, selection, full-pattern feed attachments, bulk direct sharing, a simple
+creation wizard and a labelled read-only admin preview are implemented.
 
-Owner usability acceptance, physical-device checks, admin user-view preview and
-the remaining release/deployment gates are still ahead. No release tag or image
-publication was made. The notes below describe earlier correction rounds.
+Use [Owner review notes](OWNER_REVIEW_NOTES.md) for the consolidated request list,
+short test drive, limits and current local URL. The running app's About screen
+and the retained local build record identify its exact source and image. The
+[review checklist](OWNER_REVIEW_CHECKLIST.md) distinguishes implementation and
+local verification from owner acceptance.
 
-**Owner walkthrough follow-up:** the earlier local candidate is under renewed
-review. The owner found unclear import guidance, hidden AI setup, a restrictive
-CSV upload, awkward deletion and an unexplained pattern toolbar. Corrections,
-the CSV template and a personal start-page choice are implemented in the new
-local build. The actual CSV, native editing, deletion and sign-in journeys have
-been checked, along with the affected browser suites. Earlier passing automation
-did not establish usability acceptance; the corrected experience still needs
-the owner's review.
+The current pass runs affected backend/frontend checks and focused browser
+journeys, with candidate identities retained for every run. Earlier passing
+checks keep their original image identity. This is not a fresh execution of the
+whole release matrix. See [Test suite review](TEST_SUITE_REVIEW.md) for actual CI
+selection, local coverage, skips and recommendations. No test pruning or CI
+selection changes were made.
 
-The correction image is `stitch-studio:st128-owner-ux-rc7`, source `435ec8f`.
-Native review and the real-PDF journey use this image. Community uses rc6,
-catalog uses rc5 and AI controls use rc2, with unchanged relevant code verified
-against this source. These are targeted correction checks; the earlier 28-suite
-release run below was not repeated in full on this image. This local build has
-no Git release tag or publication.
+Before refreshing the localhost app, take a new cold recovery snapshot, check
+its database, preserve the volume/environment/port and compare every existing
+table and retained source file. The refresh receipt records the outcome. No
+production installation, push, Git release tag or public publication is included.
 
-**Release target: 0.1.0.** The native import journey and English wording pass
-are implemented locally. Admins can change AI availability, server timezone,
-mail, connection defaults, spending limits and network options in the app.
-Docker ports, volumes and process settings remain part of installing the server.
-
-The final offline-storage fix comes from `cc832a8`, following the operator and
-chart fixes in `8924a2b`. Verification is recorded under
-`ST-123-OPERATOR-SETTINGS`, `ST-124-RELEASE-VERIFICATION` and
-`ST-125-FINAL-CANDIDATE` in the local review folder. Each record identifies the
-image used; unchanged checks retain their earlier evidence. The final packaging
-build records its own source and image identity. Its
-identity, package and source checks are separate from these implementation runs.
-
-| Area | Current state |
-|---|---|
-| Native written/chart import, editing and source comparison | Implemented; joined manual and optional-assistance browser journeys checked |
-| Friendly English and readable settings | Implemented; frontend and six-locale checks pass |
-| Live admin configuration | Backend and browser save/reload/restore checks pass |
-| Upgrade, stop, move/restore and proxy package checks | All six package parts pass on the implementation candidate |
-| Dependencies and corresponding source | Fresh image scan has no findings; retained source archives match the image inventory |
-| Broader browser regression | All 28 maintained suites completed across the recorded implementation candidates, including offline work, mail, upgrade and restore |
-| Real devices and home server | Owner walkthrough still needed |
-| Acceptance, release tag, publication and production installation | Pending |
-
-Imported wording stays available for comparison and editing. As-written steps
-keep their source wording with unchecked stitch counts. Optional AI provides
-suggestions, and OCR needs an installed language pack. Supported web pages need
-to contain the actual instructions; a listing alone cannot supply a pattern.
-
-The [finish list](RELEASE_CHECKLIST.md) and [owner walkthrough](OWNER_WALKTHROUGH.md)
-cover the remaining phone, tablet, camera, wake-lock, remote-input and home-server
-checks. A Chromium phone-size check does not establish Safari or real-device
-behavior. 3D, a packaged iPhone app and Ravelry integration remain deferred.
+Physical phone/iPad/PWA use, camera and device tools, the home server/proxy,
+owner acceptance and final publication/package/dependency checks remain release
+gates. Ravelry integration, 3D and a packaged iPhone client remain deferred.
 
 ## Historical candidate evidence
 
