@@ -54,6 +54,17 @@ approval or physical-device acceptance. See OWNER_REVIEW_NOTES.md for limits.
 - [x] Visible wording is short, human and friendly. Avoid em dashes, stiff
   approval language and unexplained technical labels in ordinary workflows.
 
+## Latest phone and branding follow-up
+
+- [x] Compact labelled import/Workshop/collection/folder/view choices on phones.
+- [x] Home has fewer explanations and a clear New post action.
+- [x] Accounts can participate without creating another profile; username is
+  identity, preferred name is optional, and explicit visibility/off choices stay.
+- [x] Patterns includes Shared with me, using live permissions and explicit copies.
+- [x] Supplied SVG artwork works in light/dark and compact layouts; operator
+  overrides and app icons remain coherent.
+- [x] Cached earlier client compatibility and schema38 crash/rollback checked.
+
 ## Delivery
 
 - [x] Relevant existing tests and the smallest necessary regression cases pass.
@@ -67,6 +78,7 @@ approval or physical-device acceptance. See OWNER_REVIEW_NOTES.md for limits.
 - [x] Distinguish local readiness from physical-device checks, owner acceptance
   and production publication. Do not push, tag or publish as part of this goal.
 
-Local delivery verified on 2026-12-21: schema 34 to 37; 152 earlier tables
-and 32 retained files unchanged; configuration preserved. Exact source, image,
-evidence and remaining owner/device gates are in OWNER_REVIEW_NOTES.md.
+Latest local delivery verified on2026-12-21: schema37 to38 rehearsed and applied;
+159 tables compared with only the documented profile/migration additions;
+31 retained files and configuration preserved. Earlier34-to37 evidence remains
+historical. Exact source, image and limits are in OWNER_REVIEW_NOTES.md.

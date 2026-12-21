@@ -7,36 +7,55 @@ About shows the exact source revision of the running image.
 
 ## Verified local delivery
 
-The localhost app now runs `stitch-studio:st134-review-rc5`, version 0.1.0,
-source `5cc16b043ed0d8e136112a0bc74f5bedc181a8e1`, image
-`sha256:16f9f9639c900df134b9a69a0e42fef49a9a38dc1134586dd029c082becbb288`.
-Later repository changes update only the browser harness and review records;
-the app's About identity remains the built source above.
+The localhost app now runs `stitch-studio:st136-local-rc1`, version 0.1.0,
+source `aa899c1acd42cc8f96b38de9a431a379c7afa08b`, image
+`sha256:6ac603b65df329e40f3bfbef7e807476d0d026e16dcc9b366ffb746b4ae49e9c`.
+Later review-note commits do not change that built source. If an existing tab
+still shows the earlier screens, use Update now when offered and reload.
 
-The new cold backup was checked before upgrading schema 34 to 37. All 152
-earlier database tables and 32 retained source/blob files matched afterward.
-The data volume, environment and `127.0.0.1:18088` binding were preserved.
-Database integrity, container health and the health/version API checks passed.
-The private recovery receipt is `ST-134-REVIEW/local-refresh.json` under the
-local review folder named at the end of this page.
+This update includes compact phone import and collection menus, a simpler Home,
+posting through the existing account, Patterns > Shared with me, and the supplied
+SVG icon and logo. Optional preferred names and profile visibility are in My
+Account. Existing off/private choices remain respected. A shared pattern is read
+live, and adding a permitted copy to My patterns remains an explicit choice.
 
-Library and everyday browser journeys passed on this image, including mobile
-creation, folders/full-file sharing, isolated admin preview, six-language phone
-layouts, continued project work and container recreation. The cardigan PDF
-also passed the WebKit original/editable-copy journey at phone and tablet sizes.
-TypeScript, locale validation, 204 frontend unit cases and the navigation layout
-check passed. Native, AI controls, stock, scan and catalog evidence retains each
-tested candidate's identity; relevant implementation changes are recorded rather
-than claiming every suite ran again on this image. Affected backend scenario,
-permission, upgrade, backup and restore checks are retained with those records.
+A NEW cold backup was checked before the schema37-to-38 upgrade. The upgrade
+first passed on a disposable copy without network access. All159 tables were
+compared: existing rows stayed identical except for the documented migration
+record and two new default profile rows. All31 retained source/blob/branding
+files matched. The volume, environment, branding settings and loopback port
+stayed the same. Integrity, health, exact source identity and icon checks passed.
+The private receipt is `ST-136-LOCAL/local-refresh.json` under the local Codex
+review folder. Never rerun its completed refresh script.
 
-The extended social scenario catches a deleted source staying accessible through
-a feed attachment while its project is kept; existing coverage would miss it
-because it deleted only an unpinned source. The creation browser scenario catches
-lost input and duplicate creation after a lost reply; existing import tests would
-miss it because they do not use the authored-pattern wizard. Both regressions
-were reproduced before their fixes. The barcode browser check also caught a
-missing conflicting-page hint and passes after that hint was restored.
+The final committed image passed the joined phone journey, branding and guest
+checks. They cover320/390 touch layouts, imports, account-based posting,
+Shared with me, default light/dark branding, custom title/icon precedence and
+reset. A fresh localhost phone sign-in and SVG-logo check also passed. The new
+SVG originals match the supplied files byte for byte. App-icon derivatives were
+checked at16/32/180/192/512 pixels.
+
+ST-135's focused social, moderation, privacy, publishing, sharing and household
+backend checks passed, including schema38 failure/crash rollback and full row/
+file retention. Its old-client check confirms the previous frontend renders
+new account identities; a null-name control crashes, showing what the fix catches.
+TypeScript, locales,204 existing frontend unit cases and navigation checks passed;
+the branding change adds two focused artwork-contract cases. Each earlier run
+keeps its tested source/image identity rather than being relabelled as a fresh
+full regression. Build inputs, builder outputs and service-worker hashes bind
+the final image to its committed source. Upstream import-manifest check passes.
+
+Known automated-suite limits remain disclosed in ST-135/r1/INDEX.md: five older
+schema-comparison tests fail at the same baseline assertions; sharing/publishing
+browser runs have baseline stalls; access stops at its old Tools expectation;
+and the older viewer interaction test is unstable. These were not counted as
+passes. A prior one-off authored-pattern deletion500 did not recur in three
+runs and remains unexplained. Physical-device and production release gates stay
+listed below.
+
+Earlier evidence for original-first reading, the cardigan WebKit journey,
+creation retries, folder/feed permissions, stock, catalog and AI settings remains
+in ST-134-REVIEW. No private pattern was sent to a model during these reviews.
 
 ## What your requests became
 
@@ -50,7 +69,11 @@ missing conflicting-page hint and passes after that hint was restored.
 | Stronger AI guidance | Provider requests include pattern-reading/tool guidance and source references; supported output is checked before it becomes a suggestion. This is assistance, not a guarantee of correct instructions |
 | Server and personal AI choices | Admin settings expose the server connection, model, thinking/reply options, usage, spending limits and personal-connection policy. Members can use the server default, including a local model. Their own hosted connections live in My Account |
 | Practical configuration in the app | AI, timezone, mail and supported network choices are in settings. Docker ports, volumes and process installation stay in deployment configuration |
-| Easier navigation | Home joins the feed and shares. My Workshop groups projects, patterns, stash and tools. Patterns contains My patterns and Community patterns |
+| Easier navigation | Home joins the feed and shares. My Workshop groups projects, patterns, stash and tools. Patterns contains My patterns, Shared with me and Community patterns |
+| A calmer phone layout | Import method, Workshop section, collection, folder and view use labelled menus. File details and folder tools stay available on request |
+| Use the account already created | Post, comment, like and follow under your username without another setup form. Edit your preferred name, picture, bio and visibility in My Account |
+| Find received patterns | Patterns > Shared with me shows live pattern shares. View-only stays view-only, and revoked shares stop granting access |
+| Supplied icon and logo | The wordmark follows the in-app theme; compact views and home-screen icons use the supplied symbol. Operator custom branding still takes precedence |
 | A chosen sign-in page | Set the start page in your account preferences |
 | Private folders | Create, rename or delete folders in My patterns. Deleting a folder keeps its contents. All patterns and Unfiled stay available |
 | Pattern and folder checkboxes | Select individual patterns or a folder's contents, then move or share them. Limits are explained before sending |
@@ -117,4 +140,4 @@ pattern feels easy on your usual device.
 
 No Git release tag, push, public publication or production/Unraid change is part
 of this review build. Local recovery files, test screenshots and private fixture
-evidence stay outside Git under `.agent-handoff/codex/reviews/ST-134-REVIEW/`.
+evidence stay outside Git under `.agent-handoff/codex/reviews/` and `.agent-handoff/artifacts/`.
