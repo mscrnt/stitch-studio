@@ -19,6 +19,7 @@ import { withoutVersions, type RecordChange, type RecordState, type RecordStore 
 import { review, type Run, type RunReason } from '../projects/timer.ts';
 import type { Project } from '../projects/types.ts';
 import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
+import {previewDatabase} from '../utils/preview.mjs';
 
 /**
  * 3: working steps and bookmarks are records too (ADR-026). An app from before would not know them, so it may not read
@@ -51,6 +52,7 @@ export interface Profile {
   id: string; username: string; theme?: string; colour_theme?: string; background?: string; language?: string; currency?: string;
   /** The name of the library that the server has now. */
   library?: string;
+  preview?:{id:string;actor:string;expires_at:string};
 }
 
 export interface Session {
@@ -154,7 +156,7 @@ export class DeviceStore {
   #listeners = new Set<(message: StoreMessage) => void>();
   #channel: BroadcastChannel | null = null;
 
-  constructor(name = 'stitch-studio') {
+  constructor(name = previewDatabase??'stitch-studio') {
     this.#name = name;
     if (typeof BroadcastChannel === 'undefined') return;
     this.#channel = new BroadcastChannel(`${name}-changes`);
@@ -162,6 +164,12 @@ export class DeviceStore {
       const message = event.data as StoreMessage;
       if (message.topic === 'library') this.#follow(message.library); else this.#deliver(message);
     };
+  }
+
+  async discardPreview():Promise<void>{
+    if(!previewDatabase||this.#name!==previewDatabase)return;
+    const db=await this.#db?.catch(()=>undefined);db?.close();this.#channel?.close();this.#db=undefined;
+    indexedDB.deleteDatabase(this.#name);
   }
 
   /** The library that this window works with. Requests name it, and an answer only counts while it stays the same. */

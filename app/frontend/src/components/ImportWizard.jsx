@@ -558,6 +558,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
 
 // ── Main orchestrator ─────────────────────────────────────────────────────────
 export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, initialWay='files' }) {
+  const [addWay,setAddWay]=useState(initialWay);
   const { t } = useApp();
   const { ask } = useQuestions();
   const [phase, setPhase]           = useState('loading');
@@ -582,10 +583,10 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, ini
   const openKnown = async id => { if (!dirty || await ask({ discard: true })) onOpenRecipe(id); };
 
   return (
-    <Dialog label={t('importWizardTitle')} overlay="iw-overlay" className={`iw-modal ${phase==='upload'?'iw-modal--upload':''}`} onClose={onClose} dirty={dirty}>
+    <Dialog label={t(phase==='upload'&&addWay==='create'?'authorTitle':'importWizardTitle')} overlay="iw-overlay" className={`iw-modal ${phase==='upload'?'iw-modal--upload':''}`} onClose={onClose} dirty={dirty}>
       {close => <>
         <div className="iw-header">
-          <span className="iw-header-title">{t('importWizardTitle')}</span>
+          <span className="iw-header-title">{t(phase==='upload'&&addWay==='create'?'authorTitle':'importWizardTitle')}</span>
           {phase === 'wizard' && queueItems.length > 0 && (
             <span className="iw-header-badge">{queueItems.length} {t('importPending')}</span>
           )}
@@ -604,7 +605,7 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, ini
               : <><RefreshCw size={28} className="iw-spin"/><p>{t('loading')}</p></>}
           </div>
         )}
-        {phase === 'upload' && <AddPatterns initialWay={initialWay} waiting={queueItems.length} onReady={() => load()} onWaiting={look} onTyped={setTyped} onCreated={id=>{onRecipeAdded?.();onOpenRecipe(id);}} />}
+        {phase === 'upload' && <AddPatterns initialWay={initialWay} onWay={setAddWay} waiting={queueItems.length} onReady={() => load()} onWaiting={look} onTyped={setTyped} onCreated={id=>{onRecipeAdded?.();onOpenRecipe(id);}} />}
         {phase === 'wizard' && (
           <WizardErrorBoundary t={t}>
             <WizardPhase items={queueItems} setItems={setQueueItems} drafts={drafts} setDrafts={setDrafts}

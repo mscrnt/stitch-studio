@@ -1777,7 +1777,7 @@ const es = {
     household_request_too_large: "Este archivo es demasiado grande para enviarlo.",
     settingsAccountSub: "Contraseña, verificación en dos pasos y cerrar sesión",
     settingsBackupsSub: "Copias de todo y cómo restaurarlas",
-    usersPrivate: "Los patrones, la reserva, la lista de la compra, los proyectos y las notas son de una sola persona. Nadie más los ve en la aplicación, tampoco un administrador. Solo los patrones de la comunidad son para todos.",
+    usersPrivate: "Cada persona tiene sus patrones, reserva, compras, proyectos y notas. Los administradores pueden abrir una vista de solo lectura identificada para ayudar. Lo compartido sigue el público que elijas.",
     recordsWaiting: "Algunos patrones, entradas de la reserva o proyectos de una versión anterior aún no tienen dueño conocido. Están a salvo, pero nadie los ve hasta que quien administra el servidor diga de quién son. «python -m app.cli ownership-report» en el servidor los enumera.",
     addUserHint: "La persona recibe de ti una contraseña temporal y elige la suya al entrar por primera vez.",
     temporaryFor: "Contraseña temporal para {name}:",
@@ -4355,6 +4355,15 @@ const es = {
     authorOpen: "Abrir mi patrón",
     authorRetryHint: "Reintenta para comprobar si se guardó el patrón. Se mantiene la misma solicitud.",
     readerAuthored: "Escrito en Stitch Studio",
+
+    previewTitle: "Ver como usuario",
+    previewViewing: "Vista de {name}",
+    previewReadOnly: "Esta vista es de solo lectura. Los cambios y las solicitudes de IA están desactivados. Tu cuenta sigue abierta en su pestaña original.",
+    previewReturn: "Volver a mi cuenta",
+    previewEnded: "Esta vista ha terminado. Puedes abrir otra desde la gestión de usuarios.",
+    previewPopup: "Permite abrir una pestaña para este sitio y vuelve a intentarlo.",
+    household_preview_unavailable: "Esta persona necesita una cuenta activa y una contraseña propia antes de abrir esta vista.",
+    household_preview_limit: "Ya hay varias vistas abiertas. Cierra una o inténtalo más tarde.",
 
 };
 

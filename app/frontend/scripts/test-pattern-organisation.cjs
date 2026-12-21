@@ -17,10 +17,13 @@ module.exports=async function organisation({page,api,send,library,pattern,step,s
   assert.deepEqual((await page.locator('.recipe-card-title').allTextContents()).sort(),['Square','Tiny whale']);
   await pattern(page,'Tiny whale');await library(page);await tile.waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.recipe-card').length===2);
-  await page.setViewportSize({width:390,height:844});await folder().getByRole('checkbox',{name:'Select Holiday plans',exact:true}).check();
+  await page.setViewportSize({width:390,height:844});await folder().getByRole('checkbox',{name:'Select Holiday plans',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pattern-folder input')?.checked);
   await folder().locator('[data-pattern-selection]').waitFor();assert.equal(await page.locator('.recipe-card-check input:checked').count(),2);
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await shot(page,'folders-selection-phone');
   await folder().getByRole('button',{name:'Share in a post',exact:true}).click();
+  await box().locator('.bulk-pattern-list select').first().waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.bulk-pattern-list article').length===2);
   for(const select of await box().locator('.bulk-pattern-list select').all())await select.selectOption('own_work');
   await box().locator('button[type=submit]').click();await box().locator('[data-audience-choice]').waitFor();
   await box().locator('[data-audience-choice] input[value=public]').check();await box().locator('[data-post-body]').fill('Two patterns for winter');
@@ -34,7 +37,8 @@ module.exports=async function organisation({page,api,send,library,pattern,step,s
   await other.context().close();
  });
  await step('a partial batch send retries only the remaining pattern and keeps folder names private',async()=>{
-  await page.setViewportSize({width:1280,height:900});await folder().getByRole('checkbox',{name:'Select Holiday plans',exact:true}).check();
+  await page.setViewportSize({width:1280,height:900});await folder().getByRole('checkbox',{name:'Select Holiday plans',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.pattern-folder input')?.checked);
   await folder().getByRole('button',{name:'Send to someone',exact:true}).click();
   await box().locator('input:not([type=checkbox])').fill(member.username);await box().locator('button[type=submit]').click();
   await box().getByRole('button',{name:'Send patterns',exact:true}).waitFor();let accepted=0,release=false;

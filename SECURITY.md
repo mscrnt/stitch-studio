@@ -95,8 +95,17 @@ An imported file is untrusted. It is checked by its content, waits where only th
 brought it can see it, and is stored under its hash, never under its own name. A web page is kept
 as it arrived but never served as a page: the app shows only text taken from it, and hands the
 file out as a plain download. Markdown is shown without HTML or remote pictures. Exports hold
-one pattern, or one project of the person asking; administrators cannot see,
-change, delete or export other people's patterns or projects, and get the same answer as for a project that does not exist. The database, accounts and settings are never part of them.
+one pattern, or one project of the person asking. Ordinary administrator requests
+cannot see, change, delete or export other people's patterns or projects. An
+administrator can explicitly open a labelled, read-only **View as user** preview
+for support. This permits reading that account's content, including file downloads;
+it never grants permission to change it or make AI requests. Its credential expires
+after 20 minutes and is bound to the administrator's active sign-in and role, and
+the target's active account. Sign-out, disabling either account or removing the
+administrator role ends access. Opening it is recorded in the administrative
+activity log without the credential. Preview browser storage is isolated and
+temporary; backup copies remove all preview credentials. The database, accounts
+and settings are never part of pattern or project exports.
 
 Keep `.env`, `.secrets`, runtime data, local handoff state and generated artifacts
 out of commits and build contexts. Preserve existing ignore rules. Never print

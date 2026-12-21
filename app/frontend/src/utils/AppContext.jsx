@@ -1,3 +1,4 @@
+import {browserStorage} from './preview.mjs';
 /**
  * AppContext.js
  * Global state that every component in the app can read.
@@ -166,7 +167,7 @@ export function AppProvider({ children }) {
   }, [applyIdentity]);
 
   const login = useCallback(async (userData) => {
-    localStorage.removeItem('knitting_token');
+    browserStorage().removeItem('knitting_token');
     await remember(userData);
     setSetupRequired(false);
     const sameUser = userIdRef.current === userData.id;

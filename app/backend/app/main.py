@@ -128,6 +128,8 @@ def create_app() -> FastAPI:
     app.on_event("startup")(ai_service._resume_ai_queue_on_startup)
     app.on_event("startup")(search.start_reading)
     app.on_event("startup")(backups.start_clock)
+    from app.admin import preview
+    app.middleware('http')(preview.guard)
     app.middleware("http")(static.spa_static_middleware)
     return app
 

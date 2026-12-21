@@ -201,11 +201,13 @@ can clarify unfamiliar wording into these supported forms for you to check.
 Continuing an older draft uses its original parser and keeps your review edits.
 
 After an administrator turns on AI help under **Settings, Server settings**,
-**Settings, Import assistance** lets you save a private hosted connection, its dated token prices
-and spending limits. An operator can also offer a shared hosted connection and
-choose it as the default. Shared credentials remain private to the server.
-Local LLMs, including shared Ollama connections, are available only to operators
-(active application administrators).
+operators configure the shared default in **Server settings, Import assistance**.
+All members can use that default, including an operator-managed local LLM or
+Ollama connection. Shared addresses and credentials remain under operator control.
+If personal hosted connections are allowed, members configure them under
+**My Account, Import assistance**, with dated token rates and spending limits.
+Members cannot configure local or private-network endpoints. Personal preferences
+control automatic assistance when importing, and every suggestion stays editable.
 
 Use an API credential rather than assuming a ChatGPT or Claude web subscription
 includes API access. These settings do not reuse an older integration's key.
@@ -215,7 +217,7 @@ includes API access. These settings do not reuse an older integration's key.
 | OpenAI | `https://api.openai.com/v1` | Responses API |
 | Claude | `https://api.anthropic.com/v1` | Native Messages API |
 | OpenAI-compatible | The provider's API base, often ending in `/v1` | Chat Completions |
-| Ollama, operators only | Your explicitly approved server origin, normally port 11434 | Native `/api/chat` |
+| Ollama, configured by operators | Your explicitly approved server origin, normally port 11434 | Native `/api/chat` |
 
 Enter a model that your provider already offers. No model is downloaded or
 started for you. Compatible servers may omit an API key when their service does

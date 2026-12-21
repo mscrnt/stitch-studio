@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 import type {Visit} from '../offline/visit.ts';
 
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
@@ -24,8 +25,8 @@ export function saveReceipt(store:Store,key:string|null,id:string,now=Date.now()
   try{store.setItem(key,JSON.stringify({v:1,id,draft,until:now+DAYS}));}catch{/* The server's usage list still retains the job. */}
 }
 export function storedReceipt(key:string|null):{id:string;draft:string|null}|null{
-  try{const id=readReceipt(localStorage,key);return id?{id,draft:readReceiptDraft(localStorage,key)}:null;}catch{return null;}
+  try{const id=readReceipt(browserStorage(),key);return id?{id,draft:readReceiptDraft(browserStorage(),key)}:null;}catch{return null;}
 }
 export function rememberReceipt(key:string|null,id:string,draft:string|null=null):void{
-  try{saveReceipt(localStorage,key,id,Date.now(),draft);}catch{/* A private/blocked browser can still import. */}
+  try{saveReceipt(browserStorage(),key,id,Date.now(),draft);}catch{/* A private/blocked browser can still import. */}
 }

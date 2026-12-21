@@ -1811,7 +1811,7 @@ const no = {
     household_request_too_large: "Filen er for stor til å sendes.",
     settingsAccountSub: "Passord, tofaktor og utlogging",
     settingsBackupsSub: "Kopier av alt, og hvordan de gjenopprettes",
-    usersPrivate: "Oppskrifter, lager, handleliste, prosjekter og notater tilhører én person hver. Ingen andre ser dem i appen, heller ikke en administrator. Bare fellesskapets oppskrifter er for alle.",
+    usersPrivate: "Hver person har egne oppskrifter, garnlager, handleliste, prosjekter og notater. Administratorer kan åpne en merket, skrivebeskyttet forhåndsvisning for å hjelpe. Deling følger målgruppen du velger.",
     recordsWaiting: "Noen oppskrifter, lageroppføringer eller prosjekter fra en eldre versjon har ingen kjent eier ennå. De er trygge, men ingen ser dem før den som driver serveren sier hvem de tilhører. «python -m app.cli ownership-report» på serveren lister dem opp.",
     addUserHint: "Personen får et midlertidig passord av deg og velger sitt eget ved første innlogging.",
     temporaryFor: "Midlertidig passord for {name}:",
@@ -4389,6 +4389,15 @@ const no = {
     authorOpen: "Åpne oppskriften",
     authorRetryHint: "Prøv igjen for å se om oppskriften ble lagret. Det er samme forespørsel.",
     readerAuthored: "Skrevet i Stitch Studio",
+
+    previewTitle: "Vis som bruker",
+    previewViewing: "Viser {name}",
+    previewReadOnly: "Dette er en skrivebeskyttet forhåndsvisning. Endringer og KI-forespørsler er slått av. Din egen konto er fortsatt åpen i den opprinnelige fanen.",
+    previewReturn: "Tilbake til kontoen min",
+    previewEnded: "Forhåndsvisningen er avsluttet. Du kan åpne en ny i brukeradministrasjonen.",
+    previewPopup: "Tillat en ny fane for dette nettstedet, og prøv igjen.",
+    household_preview_unavailable: "Personen trenger en aktiv konto og sitt eget passord før du kan forhåndsvise den.",
+    household_preview_limit: "Flere forhåndsvisninger er allerede åpne. Lukk en, eller prøv igjen om litt.",
 
 };
 

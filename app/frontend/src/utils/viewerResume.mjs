@@ -1,3 +1,4 @@
+import {browserStorage} from './preview.mjs';
 export const VIEWER_RESUME_PREFIX = 'knitting_recipe_viewer_state_v1';
 
 export function createLatestPayloadThrottle(send, intervalMs = 1500, clock = {}) {
@@ -48,9 +49,9 @@ export function viewerResumeKey(user, recipeId) {
 }
 
 export function readViewerResume(user, recipeId) {
-  if (!recipeId || typeof localStorage === 'undefined') return null;
+  if (!recipeId || typeof browserStorage() === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(viewerResumeKey(user, recipeId));
+    const raw = browserStorage().getItem(viewerResumeKey(user, recipeId));
     return raw ? JSON.parse(raw) : null;
   } catch (_) {
     return null;

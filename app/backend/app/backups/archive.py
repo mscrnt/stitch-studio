@@ -71,6 +71,8 @@ def forget_sign_ins(conn) -> None:
 
     Nor does an invitation from before open a door again: it may have been used or withdrawn since."""
     conn.execute("DELETE FROM sessions")   # also sign-ins that are still waiting for a second factor
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_previews'").fetchone():
+        conn.execute('DELETE FROM admin_previews')
     conn.execute("DELETE FROM product_drafts")
     conn.execute("UPDATE users SET totp_pending=NULL")
     conn.execute("UPDATE users SET temporary_until='2000-01-01T00:00:00+00:00' WHERE temporary_until IS NOT NULL")

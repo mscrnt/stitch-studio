@@ -1,5 +1,6 @@
 /** Registers the service worker and tells the app whether it can start without a connection. */
 import { Signal } from './session.ts';
+import {previewMode} from '../utils/preview.mjs';
 
 /** Why this browser cannot keep the app, or null when it can. */
 export type ShellObstacle = 'insecure' | 'unsupported' | null;
@@ -37,6 +38,7 @@ function follow(found: ServiceWorkerRegistration): void {
 
 /** The development server has no service worker file; only a build does. */
 export function startShell(built: boolean): void {
+  if(previewMode)return;
   if (shellObstacle() || !built) return;
   let controlled = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -57,6 +59,7 @@ export function updateApp(): void {
 
 /** True only when every file needed to start offline is really in place. Fetches missing ones. */
 export async function shellReady(timeout = 60_000): Promise<boolean> {
+  if(previewMode)return false;
   if (shellObstacle()) return false;
   const late = new Promise<false>(resolve => { setTimeout(() => resolve(false), timeout); });
   const check = navigator.serviceWorker.ready.then(({ active }) => new Promise<boolean>(resolve => {

@@ -1817,7 +1817,7 @@ const hu = {
     household_request_too_large: "Ez a fájl túl nagy a küldéshez.",
     settingsAccountSub: "Jelszó, kétlépcsős azonosítás és kijelentkezés",
     settingsBackupsSub: "Másolatok mindenről, és a visszaállításuk",
-    usersPrivate: "A minták, a készlet, a bevásárlólista, a projektek és a jegyzetek mindig egy személyéi. Az alkalmazásban más nem látja őket, a rendszergazda sem. Csak a közösségi minták szólnak mindenkinek.",
+    usersPrivate: "Mindenkinek saját mintái, készlete, bevásárlólistája, projektjei és jegyzetei vannak. Az adminisztrátor segítségnyújtáshoz megjelölt, csak olvasható előnézetet nyithat. A megosztás a választott közönséget követi.",
     recordsWaiting: "Egy régebbi változatból származó néhány mintának, készletbejegyzésnek vagy projektnek még nincs ismert tulajdonosa. Biztonságban vannak, de senki sem látja őket, amíg a szerver üzemeltetője meg nem mondja, kié melyik. A szerveren a „python -m app.cli ownership-report” felsorolja őket.",
     addUserHint: "Az illető ideiglenes jelszót kap tőled, és az első bejelentkezéskor sajátot választ.",
     temporaryFor: "Ideiglenes jelszó {name} számára:",
@@ -4400,6 +4400,15 @@ const hu = {
     authorOpen: "Minta megnyitása",
     authorRetryHint: "Próbáld újra ellenőrizni a mentést. Ugyanazt a kérést használjuk.",
     readerAuthored: "A Stitch Studióban írva",
+
+    previewTitle: "Megtekintés felhasználóként",
+    previewViewing: "{name} nézete",
+    previewReadOnly: "Ez csak olvasható előnézet. A módosítások és az MI-kérések ki vannak kapcsolva. A saját fiókod az eredeti lapon marad.",
+    previewReturn: "Vissza a saját fiókomhoz",
+    previewEnded: "Az előnézet véget ért. Újat a felhasználókezelésben nyithatsz.",
+    previewPopup: "Engedélyezd az új lap megnyitását az oldalnak, majd próbáld újra.",
+    household_preview_unavailable: "Az előnézethez aktív fiók és saját jelszó szükséges.",
+    household_preview_limit: "Már több előnézet van nyitva. Zárj be egyet, vagy próbáld később.",
 
 };
 

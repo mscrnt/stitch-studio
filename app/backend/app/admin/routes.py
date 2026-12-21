@@ -4,8 +4,10 @@ from fastapi import APIRouter
 from app.admin import accounts, server_settings, service as services
 from app.backups import service as backups
 from app.core import branding
+from app.admin import preview
 
 router = APIRouter()
+router.add_api_route('/api/admin/users/{user_id}/preview',preview.start,methods=['POST'])
 router.add_api_route('/api/admin/server-settings', server_settings.read, methods=['GET'])
 router.add_api_route('/api/admin/server-settings', server_settings.change, methods=['PUT'])
 

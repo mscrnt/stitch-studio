@@ -6,6 +6,12 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 37 adds short-lived administrator preview grants. These follow
+the active parent sign-in and both accounts. All preview grants are removed
+from backup copies, including copies made with foreign-key cascading disabled.
+They cannot resume from a restored archive. Ordinary sign-ins and private data
+are unchanged by the additive upgrade.
+
 Schema version 36 adds private creation receipts and markers for versions written
 in Stitch Studio. Receipts retain the exact submitted section plan so an
 interrupted creation can be retried. Deleting the pattern clears that plan but

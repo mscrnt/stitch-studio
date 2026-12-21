@@ -1777,7 +1777,7 @@ const fr = {
     household_request_too_large: "Ce fichier est trop volumineux pour être envoyé.",
     settingsAccountSub: "Mot de passe, double authentification et déconnexion",
     settingsBackupsSub: "Copies de tout, et comment les restaurer",
-    usersPrivate: "Les modèles, le stock, la liste de courses, les projets et les notes appartiennent à une seule personne. Personne d’autre ne les voit dans l’application, pas même un administrateur. Seuls les modèles de la communauté sont pour tous.",
+    usersPrivate: "Chaque personne a ses modèles, son stock, ses achats, ses projets et ses notes. Pour aider, les administrateurs peuvent ouvrir un aperçu signalé, en lecture seule. Le partage respecte le public choisi.",
     recordsWaiting: "Des modèles, entrées de stock ou projets d’une version antérieure n’ont pas encore de propriétaire connu. Ils sont conservés, mais personne ne les voit tant que la personne qui gère le serveur n’a pas dit à qui ils sont. « python -m app.cli ownership-report » sur le serveur en donne la liste.",
     addUserHint: "La personne reçoit de vous un mot de passe provisoire et choisit le sien à la première connexion.",
     temporaryFor: "Mot de passe provisoire pour {name} :",
@@ -4355,6 +4355,15 @@ const fr = {
     authorOpen: "Ouvrir mon modèle",
     authorRetryHint: "Réessayez pour vérifier si le modèle est enregistré. La demande reste la même.",
     readerAuthored: "Écrit dans Stitch Studio",
+
+    previewTitle: "Voir comme cet utilisateur",
+    previewViewing: "Vue de {name}",
+    previewReadOnly: "Cet aperçu est en lecture seule. Les modifications et les demandes d’IA sont désactivées. Votre compte reste ouvert dans son onglet.",
+    previewReturn: "Revenir à mon compte",
+    previewEnded: "Cet aperçu est terminé. Vous pouvez en ouvrir un nouveau dans la gestion des utilisateurs.",
+    previewPopup: "Autorisez un nouvel onglet pour ce site, puis réessayez.",
+    household_preview_unavailable: "Cette personne doit avoir un compte actif et son propre mot de passe pour ouvrir un aperçu.",
+    household_preview_limit: "Plusieurs aperçus sont déjà ouverts. Fermez-en un ou réessayez un peu plus tard.",
 
 };
 

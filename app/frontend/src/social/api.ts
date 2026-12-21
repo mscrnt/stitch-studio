@@ -1,5 +1,6 @@
 /** Profiles, posts, follows, likes and comments. Online only: nothing of it is kept in this browser, and nothing waits to be sent. */
 import { ApiError, isOver, isUnreachable, request, send } from '../projects/api.ts';
+import {previewUrl} from '../utils/preview.mjs';
 import { type Translate } from '../projects/text.ts';
 
 export type Audience = 'private' | 'selected' | 'followers' | 'public';
@@ -82,10 +83,10 @@ export const forgetPicture = (id: string) => request<{ removed: string }>('DELET
 export const projectPhotos = () => request<{ photos: ProjectPhoto[] }>('GET', '/social/project-photos').then(answer => answer.photos);
 
 // Addresses of pictures. Each is checked by the server every time, also when the browser has it already.
-export const mediaAddress = (id: string, side: 'full' | 'small', guest = false) => `/api/${guest ? 'public/' : ''}social/media/${at(id)}/${side}`;
-export const avatarAddress = (who: Person, guest = false) => `/api/${guest ? 'public/' : ''}social/people/${at(who.id)}/avatar?v=${who.avatar}`;
-export const waitingAddress = (id: string) => `/api/social/uploads/${at(id)}/small`;
-export const projectPhotoAddress = (photo: ProjectPhoto) => `/api/projects/${at(photo.project_id)}/photos/${at(photo.photo_id)}/small`;
+export const mediaAddress = (id: string, side: 'full' | 'small', guest = false) => previewUrl(`/api/${guest ? 'public/' : ''}social/media/${at(id)}/${side}`);
+export const avatarAddress = (who: Person, guest = false) => previewUrl(`/api/${guest ? 'public/' : ''}social/people/${at(who.id)}/avatar?v=${who.avatar}`);
+export const waitingAddress = (id: string) => previewUrl(`/api/social/uploads/${at(id)}/small`);
+export const projectPhotoAddress = (photo: ProjectPhoto) => previewUrl(`/api/projects/${at(photo.project_id)}/photos/${at(photo.photo_id)}/small`);
 
 // ── Before the sign-in ───────────────────────────────────────────────────────
 

@@ -7,6 +7,10 @@
 
 ## 0.1.0 candidate preparation
 
+- Administrators can open a separate, labelled read-only view of an active
+  account for support. It expires with the administrator's sign-in or after
+  20 minutes, blocks changes and AI requests, and keeps browser work isolated.
+
 - My patterns has private folders and selection checkboxes. Selections can be
   moved, sent to another member, or attached to a feed post after preview.
   Full pattern-file access follows the post's audience and current visibility.

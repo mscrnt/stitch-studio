@@ -512,6 +512,11 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 
 ## Privacy
 
+- Operators can use **User Management, Manage, View as user** for a clearly
+  labelled, read-only support preview. It opens in a separate tab, expires after
+  20 minutes and leaves the normal account open. Changes and AI requests are
+  blocked. Opening a preview is recorded in the administrative activity log.
+
 - Patterns, files and all other personal data require signing in. Without it, only
   first-time setup, sign-in, sign-out, joining and a forgotten password, the health check, the version
   and the app's name and icons answer, and the Community patterns if guests may see them.
@@ -520,9 +525,11 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
   other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
 - Turn on optional AI help under **Settings, Server settings**. It starts off.
-  A member can then configure a hosted provider and explicitly consent to each text
-  request. Local LLMs are operator-only. Suggestions go through native review;
-  they never approve a pattern automatically. See [AI import assistance](docs/AI_IMPORT.md).
+  An operator configures the shared default, which can be a local model and is
+  usable by all members. If the operator allows personal hosted connections,
+  members set those up under My Account. Personal import preferences control
+  automatic assistance, and AI suggestions remain editable. AI never approves
+  imported instructions automatically. See [AI import assistance](docs/AI_IMPORT.md).
 - Administrators can choose the server timezone and network options in the same
   screen. Mail, OCR languages, backup schedules, connections and spending limits
   also have controls in Settings. Environment variables supply initial defaults;

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Check, Copy, Plus } from 'lucide-react';
 import { decide } from '../access/api.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
-import { ApiError } from '../projects/api.ts';
+import { ApiError,request } from '../projects/api.ts';
+import {isCurrent} from '../offline/visit.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { getLanguageLocale } from '../utils/translations.js';
@@ -143,10 +144,22 @@ function Requests({ accounts, onOpen }: { accounts: Account[]; onOpen: (account:
 
 /** `onWaiting` hears how many requests there are. */
 export default function UsersSection({ onWaiting }: { onWaiting?: (count: number) => void }) {
-  const { t, user, language } = useApp();
+  const { t, user, language,visit } = useApp();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [failed, setFailed] = useState('');
   const [open, setOpen] = useState<{ account: Account; action: Action } | 'add' | null>(null);
+  const [previewing,setPreviewing]=useState<string|null>(null);
+  const preview=async(account:Account)=>{
+    const next=window.open('about:blank','_blank');
+    if(!next){setFailed(t('previewPopup'));return;}
+    next.opener=null;setPreviewing(account.id);setFailed('');
+    try{
+      const grant=await request<{token:string;id:string}>('POST',`/admin/users/${encodeURIComponent(account.id)}/preview`);
+      if(!isCurrent(visit)){next.close();return;}
+      next.location.replace('/admin-preview.html#'+new URLSearchParams({token:grant.token,id:grant.id}));
+    }catch(reason){next.close();if(isCurrent(visit))setFailed(problemText(t,reason));}
+    finally{if(isCurrent(visit))setPreviewing(null);}
+  };
   const load = useCallback(() => {
     listAccounts().then(found => { setAccounts(found); setFailed(''); onWaiting?.(found.filter(account => account.admission === 'pending').length); }, error => setFailed(problemText(t, error)));
   }, [language]);
@@ -185,6 +198,7 @@ export default function UsersSection({ onWaiting }: { onWaiting?: (count: number
               <details>
                 <summary aria-label={`${t('userManage')}: ${account.username}`}>{t('userManage')}</summary>
                 <div className="household-actions">
+                  {account.active&&!account.temporary_until&&!user.preview&&<button type="button" className="project-button" disabled={Boolean(previewing)} onClick={()=>void preview(account)}>{t('previewTitle')}</button>}
                   {button(account, 'email', t('userAction_email'))}
                   {!own && button(account, 'reset', t('userAction_reset'))}
                   {!own && button(account, 'role', t(account.is_admin ? 'userRoleMember' : 'userRoleAdmin'))}

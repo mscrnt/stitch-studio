@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 /**
  * Signing in, for the whole window or on top of work that is still open:
  * name and password, then a code if the account has a second factor, then a new
@@ -97,7 +98,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
     setBusy(false);
   };
   const enter = async (answer: SignedIn, typed = password) => {
-    try { localStorage.removeItem('knitting_token'); } catch { /* not stored */ }
+    try { browserStorage().removeItem('knitting_token'); } catch { /* not stored */ }
     if (answer.user.must_change_password) { setPassword(typed); setKnown(true); go('change'); } else { if (window.location.hash === GUESTS) markAddress(''); await login(answer.user); }
   };
 

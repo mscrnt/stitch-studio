@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
@@ -450,7 +451,7 @@ export default function AppShell({
   });
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('knitting_desktop_sidebar_collapsed') === 'true';
+      return browserStorage().getItem('knitting_desktop_sidebar_collapsed') === 'true';
     } catch (_) {
       return false;
     }
@@ -514,7 +515,7 @@ export default function AppShell({
   const toggleDesktopSidebar = () => {
     setDesktopSidebarCollapsed(collapsed => {
       const next = !collapsed;
-      try { localStorage.setItem('knitting_desktop_sidebar_collapsed', String(next)); } catch (_) {}
+      try { browserStorage().setItem('knitting_desktop_sidebar_collapsed', String(next)); } catch (_) {}
       return next;
     });
   };

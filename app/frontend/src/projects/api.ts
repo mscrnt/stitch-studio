@@ -1,3 +1,4 @@
+import {browserStorage,previewUrl} from '../utils/preview.mjs';
 /** The /api/projects client, and the one live sync object per user and project. */
 import { authHeaders } from '../utils/api.js';
 import { checkConnection, currentUser, status } from '../offline/session.ts';
@@ -184,7 +185,7 @@ export const addCounter = (id: string, key: string, label: string) =>
   request<{ counters: Counters }>('POST', `${at(id)}/counters`, { key, label });
 export const removeCounter = (id: string, key: string) =>
   request<{ counters: Counters }>('DELETE', `${at(id)}/counters/${encodeURIComponent(key)}`);
-export const assetUrl = (projectId: string, assetId: string) => `/api${at(projectId)}/assets/${encodeURIComponent(assetId)}`;
+export const assetUrl = (projectId: string, assetId: string) => previewUrl(`/api${at(projectId)}/assets/${encodeURIComponent(assetId)}`);
 export const listRevisions = (recipeId: string) => request<{ current_revision_id: string | null; revisions: RevisionSummary[] }>(
   'GET', `/recipes/${encodeURIComponent(recipeId)}/revisions`);
 
@@ -410,7 +411,7 @@ export async function unsentWork(userId: string, only?: string): Promise<UnsentR
 }
 
 function oldRecords(userId: string): Pick<Legacy, 'work' | 'unreadable'> {
-  try { return readLegacy(localStorage, userId); } catch { return { work: [], unreadable: [] }; }
+  try { return readLegacy(browserStorage(), userId); } catch { return { work: [], unreadable: [] }; }
 }
 
 /** Try to send now, and report what is still left when nothing moves any more. A timer that runs is stopped, so that its time can be sent. */
@@ -435,7 +436,7 @@ export async function discardWork(userId: string, projectId: string): Promise<vo
   // Fails before anything else changes, so that work that is still there stays in use.
   await deviceStore.discardWork(userId, projectId);
   for (const { project, changes, drafts } of oldRecords(userId).work) {
-    if (project === projectId) for (const { key } of [...changes, ...drafts]) localStorage.removeItem(key);
+    if (project === projectId) for (const { key } of [...changes, ...drafts]) browserStorage().removeItem(key);
   }
   const prefix = projectPrefix(userId, projectId);
   const sync = live.get(prefix);

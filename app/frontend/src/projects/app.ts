@@ -6,7 +6,7 @@ import type { Visit } from '../offline/visit.ts';
 import type { Translate } from './text.ts';
 
 export const useApp = useAppContext as unknown as () => {
-  t: Translate; language: string; user: { id: string; username: string; is_admin?: boolean; two_factor?: boolean; library?: string; records_waiting?: boolean };
+  t: Translate; language: string; loading:boolean; user: { id: string; username: string; is_admin?: boolean; two_factor?: boolean; library?: string; records_waiting?: boolean; preview?:{id:string;actor:string;expires_at:string} };
   branding: {features?:{ai?:boolean}};
   refreshBranding: () => Promise<unknown>;
   visit: Visit; signInNote: SignInNote; login: (user: Profile) => Promise<void>; logout: () => void;

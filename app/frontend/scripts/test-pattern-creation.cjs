@@ -10,7 +10,7 @@ module.exports=async function creation({page,api,library,startImport,step,shot})
   await form.getByLabel('Pattern name',{exact:true}).fill('My own soft square');
   await form.getByLabel('Creator (optional)',{exact:true}).fill('Invented maker');
   await form.getByRole('button',{name:'Next',exact:true}).click();
-  await form.getByLabel('Sizes',{exact:true}).fill('S, M');
+  await form.getByLabel(/^Sizes/).fill('S, M');
   await form.getByLabel('Yarn and other supplies',{exact:true}).fill('Soft blue cotton');
   await form.getByRole('button',{name:'Next',exact:true}).click();
   await form.getByLabel('Section name (optional)',{exact:true}).fill('The square');

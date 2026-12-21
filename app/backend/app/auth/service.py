@@ -48,6 +48,8 @@ def _about(user: dict) -> dict:
     from app import ownership
 
     about = {**_user_dict(user), "library": library.current()}
+    if user.get('preview'):
+        about['preview']=user['preview']
     if user.get("is_admin"):   # that there are some, and nothing about them
         with database() as conn:
             about["records_waiting"] = ownership.waiting(conn)
@@ -96,8 +98,21 @@ def setup_admin(data: dict, request: Request):
 
 def _authenticate(request: Request, token: str) -> dict:
     """The one place that decides whose request this is. Every route that is not public comes through here."""
+    token=getattr(request.state,'preview_token',None) or token
     if not token:
         raise HTTPException(status_code=401, detail="Not logged in")
+    if token.startswith('preview.'):
+        from app.admin import preview
+        user=preview.authenticate(request,token)
+        if not preview._allowed(request):
+            fail(403,'preview_read_only','This preview is read-only')
+        expected=request.headers.get('X-Stitch-User')
+        if expected and expected!=user['id']:
+            fail(401,'different_user','Somebody else is signed in now')
+        wanted=request.headers.get('X-Stitch-Library')
+        if wanted and wanted!=library.current():
+            fail(409,'library_restored','The library was restored. Open a new preview')
+        return user
     conn = get_db()
     row = conn.execute(
         "SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id "

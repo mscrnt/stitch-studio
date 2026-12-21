@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { BookOpenCheck } from 'lucide-react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid } from 'lucide-react';
@@ -590,7 +591,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       updatedAt: revision,
     };
     try {
-      localStorage.setItem(viewerResumeKey(user, recipeId), JSON.stringify(localProgress));
+      browserStorage().setItem(viewerResumeKey(user, recipeId), JSON.stringify(localProgress));
     } catch (_) {}
     if (!user || !recipeId) return;
     const { fullscreen: _fullscreen, pdfAnchor: _pdfAnchor, ...serverProgress } = localProgress;

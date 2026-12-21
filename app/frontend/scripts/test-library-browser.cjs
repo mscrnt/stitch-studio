@@ -691,6 +691,8 @@ async function after(browser) {
     await other.context().close();
   });
 
+  await require('./test-admin-preview.cjs')({page,api,step,shot,library,open,browser,member});
+
   // This changes the language of the account, so it comes last.
   await step('six languages fit a phone', async () => {
     for (const language of ['no', 'de', 'fr', 'es', 'hu']) {

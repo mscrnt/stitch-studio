@@ -20,6 +20,34 @@ conn.close()""")
 
 
 class HouseholdTests(StorageCase):
+    def test_v36_upgrade_adds_only_empty_preview_grants_and_keeps_sign_ins(self):
+        import hashlib
+        from test_projects import PRELUDE
+        previous=BACKEND/'app/db/versions/v0036_authored_patterns'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes()+b'\0'+previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         '678f080046830c30625833039e7c35074f13bbfe061b5dca2223366b23becba4')
+        seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:36]\n'+PRELUDE+"""
+owner=setup()
+staged=owner.post('/api/import/text',json={'text':'My earlier private pattern.','title':'Earlier pattern','format':'plain'}).json()
+assert owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier pattern'}).status_code==200
+""")
+        self.assertEqual(seeded.returncode,0,seeded.stdout+seeded.stderr)
+        before,files=self.everything(),self.library_files()
+        self.assertTrue(before[1]['sessions'])
+        for failure in ('migration','crash'):
+            self.fail_to_start(failure,'v0037_admin_preview')
+            self.assertEqual((self.everything(),self.library_files()),(before,files))
+        self.start();after=self.dump()
+        for table,rows in before[1].items():
+            if table!='schema_migrations':self.assertEqual(after[table],rows,table)
+        self.assertEqual(after['admin_previews'],[])
+        self.assertEqual(after['schema_migrations'][:36],before[1]['schema_migrations'])
+        self.assertEqual(self.library_files(),files)
+
+    def test_read_only_admin_preview(self):
+        result=self.python(str(BACKEND/'tests/admin_preview_scenarios.py'))
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertNotIn('Ran 0 tests',result.stderr)
     def test_household_scenarios(self):
         result = self.python(str(BACKEND / "tests" / "household_scenarios.py"), STITCH_AI_ENABLED='true')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

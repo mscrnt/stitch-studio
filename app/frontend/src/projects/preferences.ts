@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 /**
  * The person's own choices for their screens (app/backend/app/projects/preferences.py): which menu sections they see,
  * and how large working steps read. Never a permission, and never a way to turn something on.
@@ -29,13 +30,13 @@ function valid(value: unknown): value is Preferences {
 
 function cached(user: string, library: string | null): Preferences | null {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(cacheKey(user, library)) ?? 'null');
+    const value: unknown = JSON.parse(browserStorage().getItem(cacheKey(user, library)) ?? 'null');
     return valid(value) ? value : null;
   } catch { return null; }
 }
 
 function keep(user: string, library: string | null, value: Preferences): void {
-  try { localStorage.setItem(cacheKey(user, library), JSON.stringify(value)); } catch { /* only a convenience */ }
+  try { browserStorage().setItem(cacheKey(user, library), JSON.stringify(value)); } catch { /* only a convenience */ }
 }
 
 // One shared state per window, for the visit that it is about. `confirmed` is the newest version that the server has

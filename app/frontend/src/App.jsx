@@ -1,3 +1,5 @@
+import {browserStorage,previewMode} from './utils/preview.mjs';
+import PreviewBoundary from './household/PreviewBoundary.tsx';
 import React, { useState, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppProvider, useApp } from './utils/AppContext';
 import LoginPage from './pages/LoginPage';
@@ -54,7 +56,7 @@ const OFFLINE_VIEWS = new Set(['home', 'projects', 'calculators', 'help']);
 function saveAppResume(user, data) {
   if (!user || !data?.activeView) return null;
   const record = JSON.stringify({ ...data, library: user.library, unsent: true, updatedAt: Date.now() });
-  try { localStorage.setItem(appResumeKey(user), record); } catch (_) {}
+  try { browserStorage().setItem(appResumeKey(user), record); } catch (_) {}
   return record;
 }
 
@@ -62,8 +64,8 @@ function saveAppResume(user, data) {
 // arrives, the person may have moved on, or signed out and removed it.
 function confirmAppResume(user, record) {
   try {
-    if (record && localStorage.getItem(appResumeKey(user)) === record) {
-      localStorage.setItem(appResumeKey(user), JSON.stringify({ ...JSON.parse(record), unsent: false }));
+    if (record && browserStorage().getItem(appResumeKey(user)) === record) {
+      browserStorage().setItem(appResumeKey(user), JSON.stringify({ ...JSON.parse(record), unsent: false }));
     }
   } catch (_) {}
 }
@@ -71,7 +73,7 @@ function confirmAppResume(user, record) {
 function readAppResume(user) {
   if (!user) return null;
   try {
-    const record = JSON.parse(localStorage.getItem(appResumeKey(user)));
+    const record = JSON.parse(browserStorage().getItem(appResumeKey(user)));
     // A place in the library before a restore leads nowhere.
     return record && (!record.library || record.library === user.library) ? record : null;
   } catch (_) {
@@ -142,7 +144,7 @@ function AppInner() {
     const record = saveAppResume(user, payload);
     // One after the other, and only the newest: two at once could arrive in the wrong order.
     // By its turn somebody else may be signed in, or another library be here. Then it is nobody's any more.
-    if (online) savingRef.current = savingRef.current.then(() => (placeRef.current === payload
+    if (online&&!previewMode) savingRef.current = savingRef.current.then(() => (placeRef.current === payload
       ? saveNavigationProgress(payload, visit).then(() => confirmAppResume(user, record)) : undefined)).catch(() => {});
   }, [user, visit, online]);
 
@@ -573,5 +575,5 @@ function Person() {
 }
 
 export default function App() {
-  return <AppProvider><Person /><Questions /></AppProvider>;
+  return <AppProvider><PreviewBoundary><Person /><Questions /></PreviewBoundary></AppProvider>;
 }

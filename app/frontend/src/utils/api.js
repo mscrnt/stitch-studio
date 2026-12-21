@@ -1,7 +1,9 @@
+import {browserStorage} from './preview.mjs';
+import {previewToken,previewUrl} from './preview.mjs';
 import { isCurrent, shownVisit, visitHeaders } from '../offline/visit.ts';
 
 const API_BASE = '/api';
-function getToken() { return localStorage.getItem('knitting_token') || ''; }
+function getToken() { return previewToken() || browserStorage().getItem('knitting_token') || ''; }
 function getCookie(name) {
   return document.cookie
     .split('; ')
@@ -219,17 +221,17 @@ export function thumbnailUrl(recipeId, cacheBust) {
   const params = new URLSearchParams();
   if (cacheBust) params.set('v', cacheBust);
   const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
+  return previewUrl(qs ? `${base}?${qs}` : base);
 }
 export function pdfUrl(recipeId) {
-  return `${API_BASE}/recipes/${recipeId}/pdf`;
+  return previewUrl(`${API_BASE}/recipes/${recipeId}/pdf`);
 }
 export function imageUrl(recipeId, filename, cacheBust) {
   const base = `${API_BASE}/recipes/${recipeId}/images/${filename}`;
   const params = new URLSearchParams();
   if (cacheBust) params.set('v', cacheBust);
   const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
+  return previewUrl(qs ? `${base}?${qs}` : base);
 }
 
 export async function rotateImage(recipeId, filename, direction) {
@@ -484,7 +486,7 @@ export async function createReviewLegend(sessionId, pageId, payload) {
 }
 
 export function reviewAssetUrl(recipeId, assetPath) {
-  return `${API_BASE}/recipes/${recipeId}/review-assets/${assetPath}`;
+  return previewUrl(`${API_BASE}/recipes/${recipeId}/review-assets/${assetPath}`);
 }
 
 export async function fetchWorkQueue() {
@@ -580,7 +582,7 @@ export async function convertImagesToPdf(recipeId) {
   return data;
 }
 export function pdfPageUrl(recipeId, filename) {
-  return `${API_BASE}/recipes/${recipeId}/pdf-pages/${filename}`;
+  return previewUrl(`${API_BASE}/recipes/${recipeId}/pdf-pages/${filename}`);
 }
 export async function finalizeRecipeUpload(recipeId) {
   const res = await fetch(`${API_BASE}/recipes/${recipeId}/finalize-upload`, {
@@ -701,11 +703,11 @@ export async function deleteYarn(id) {
 }
 
 export function yarnImageUrl(yarnId) {
-  return `${API_BASE}/yarns/${yarnId}/image`;
+  return previewUrl(`${API_BASE}/yarns/${yarnId}/image`);
 }
 
 export function yarnColourImageUrl(yarnId, colourId) {
-  return `${API_BASE}/yarns/${yarnId}/colours/${colourId}/image`;
+  return previewUrl(`${API_BASE}/yarns/${yarnId}/colours/${colourId}/image`);
 }
 
 export async function addYarnColour(yarnId, formData) {

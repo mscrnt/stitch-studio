@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 /**
  * Who uses this browser, and whether the server can be reached.
  *
@@ -127,27 +128,27 @@ async function clearLeftovers(): Promise<void> {
 
 function forgetLocally(user: string): void {
   try {
-    Object.keys(localStorage)
+    Object.keys(browserStorage())
       .filter(key => key.startsWith(`stitch_project_v1:${encodeURIComponent(user)}:`) || key.startsWith('knitting_app_resume_v1_')
         || key.startsWith('knitting_recipe_viewer_state_v1_') || key === 'knitting_token')
-      .forEach(key => localStorage.removeItem(key));
+      .forEach(key => browserStorage().removeItem(key));
   } catch { /* blocked: then nothing was stored either */ }
 }
 
 // ── Signing in ─────────────────────────────────────────────────────────────
 
-/** Moves work that an earlier version kept in localStorage. The old records go only after the new ones are stored. */
+/** Moves work that an earlier version kept in browserStorage(). The old records go only after the new ones are stored. */
 async function takeOverLegacy(user: string): Promise<void> {
   let legacy: Legacy;
-  try { legacy = readLegacy(localStorage, user); } catch { return; }
+  try { legacy = readLegacy(browserStorage(), user); } catch { return; }
   status.set({ unreadable: legacy.unreadable });
   if (!legacy.work.length) return;
   const taken = await deviceStore.takeOver(user, legacy.work);
-  for (const key of taken) localStorage.removeItem(key);
+  for (const key of taken) browserStorage().removeItem(key);
 }
 
 export function removeUnreadable(): void {
-  for (const { key } of status.get().unreadable) { try { localStorage.removeItem(key); } catch { /* stays listed next time */ } }
+  for (const { key } of status.get().unreadable) { try { browserStorage().removeItem(key); } catch { /* stays listed next time */ } }
   status.set({ unreadable: [] });
 }
 
@@ -193,7 +194,7 @@ export async function identify(): Promise<Identity> {
     }
     if (me.kind === 'denied' || temporary) {
       status.set({ online: true });
-      if (!temporary) try { localStorage.removeItem('knitting_token'); } catch { /* not stored */ }
+      if (!temporary) try { browserStorage().removeItem('knitting_token'); } catch { /* not stored */ }
       // Unless somebody signed in while this answer was on the way: it was about the session before that.
       if (stored?.user && current === before) await deviceStore.deny().catch(noteStorage);
       return { kind: 'sign_in', reason: temporary ? 'change_password' : reasonFor(stored?.user ? 'ended' : null), waiting: Boolean(stored?.waiting) };

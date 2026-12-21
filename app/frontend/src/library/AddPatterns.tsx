@@ -12,9 +12,12 @@ import CreatePattern from './CreatePattern.tsx';
 type Way = 'files' | 'text' | 'link' | 'create';
 
 /** The first step of an import: files, pasted text or the address of a page. Everything then waits to be looked through. */
-export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCreated, initialWay='files' }: { waiting: number; onReady: () => void; onWaiting: () => void; onTyped: (typed: boolean) => void; onCreated:(id:string)=>void;initialWay?:Way }) {
+export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCreated, initialWay='files',onWay }: { waiting: number; onReady: () => void; onWaiting: () => void; onTyped: (typed: boolean) => void; onCreated:(id:string)=>void;initialWay?:Way;onWay?:(way:Way)=>void }) {
   const { t, visit } = useApp();
   const [way, setWay] = useState<Way>(initialWay);
+  const [authorStarted,setAuthorStarted]=useState(initialWay==='create');
+  const [authorDirty,setAuthorDirty]=useState(false);
+  useEffect(()=>onWay?.(way),[way,onWay]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [left, setLeft] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -31,7 +34,7 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCr
   const fileInput = useRef<HTMLInputElement>(null);
 
   // The window around this asks before something chosen or typed is lost.
-  const typed = Boolean(groups.length || progress || text.trim() || title.trim() || url.trim());
+  const typed = Boolean(groups.length || progress || text.trim() || title.trim() || url.trim() || authorDirty);
   useEffect(() => { onTyped(typed); return () => onTyped(false); }, [typed]);
 
   const choose = (files: FileList | null) => {
@@ -73,7 +76,7 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCr
       setBusy(false);
     }
   };
-  const go = (next: Way) => { setWay(next); setError(''); setOutcome(''); };
+  const go = (next: Way) => { if(next==='create')setAuthorStarted(true);setWay(next); setError(''); setOutcome(''); };
 
   if (progress) return (
     <div className="iw-uploading" role="status">
@@ -93,7 +96,7 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCr
         ))}
       </div>
 
-      {way==='create'&&<CreatePattern onCreated={onCreated} onTyped={onTyped}/>}
+      {authorStarted&&<div hidden={way!=='create'}><CreatePattern onCreated={onCreated} onTyped={setAuthorDirty}/></div>}
 
       {way === 'files' && <>
         {failed.length > 0 && (

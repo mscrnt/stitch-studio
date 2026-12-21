@@ -1777,7 +1777,7 @@ const de = {
     household_request_too_large: "Diese Datei ist zu groß zum Senden.",
     settingsAccountSub: "Passwort, Zwei-Faktor-Anmeldung und Abmelden",
     settingsBackupsSub: "Kopien von allem, und wie man sie wiederherstellt",
-    usersPrivate: "Anleitungen, Vorrat, Einkaufsliste, Projekte und Notizen gehören jeweils einer Person. Niemand sonst sieht sie in der App, auch kein Administrator. Nur die Community-Anleitungen sind für alle da.",
+    usersPrivate: "Jede Person hat eigene Anleitungen, Vorräte, Einkaufslisten, Projekte und Notizen. Administratoren können zur Unterstützung eine gekennzeichnete, schreibgeschützte Vorschau öffnen. Geteiltes sehen die ausgewählten Personen.",
     recordsWaiting: "Einige Anleitungen, Vorratseinträge oder Projekte aus einer älteren Version haben noch keinen bekannten Besitzer. Sie sind sicher, aber niemand sieht sie, bis die Person, die den Server betreibt, sagt, wem sie gehören. „python -m app.cli ownership-report“ auf dem Server listet sie auf.",
     addUserHint: "Die Person bekommt von Ihnen ein vorläufiges Passwort und wählt bei der ersten Anmeldung ein eigenes.",
     temporaryFor: "Vorläufiges Passwort für {name}:",
@@ -4355,6 +4355,15 @@ const de = {
     authorOpen: "Meine Anleitung öffnen",
     authorRetryHint: "Versuche es erneut, um die Speicherung zu prüfen. Es bleibt dieselbe Anfrage.",
     readerAuthored: "In Stitch Studio geschrieben",
+
+    previewTitle: "Ansicht als Nutzer",
+    previewViewing: "Ansicht von {name}",
+    previewReadOnly: "Diese Vorschau ist schreibgeschützt. Änderungen und KI-Anfragen sind ausgeschaltet. Dein Konto bleibt im ursprünglichen Tab geöffnet.",
+    previewReturn: "Zurück zu meinem Konto",
+    previewEnded: "Diese Vorschau ist beendet. Du kannst in der Benutzerverwaltung eine neue öffnen.",
+    previewPopup: "Erlaube einen neuen Tab für diese Seite und versuche es erneut.",
+    household_preview_unavailable: "Für die Vorschau braucht diese Person ein aktives Konto mit eigenem Passwort.",
+    household_preview_limit: "Es sind bereits mehrere Vorschauen offen. Schließe eine oder versuche es später erneut.",
 
 };
 

@@ -87,8 +87,10 @@ with the files and a `terms.txt`.
 
 ## A project
 
-Only its owner can export a project; administrators cannot. The pattern in it is the
-version the project keeps, not today's.
+Only its owner can export a project through ordinary account access. An administrator's
+explicit read-only **View as user** preview can read and download the same files
+for support, while changes remain blocked. The pattern in an export is the version
+the project keeps, not today's.
 
 `project` holds `id`, `name`, `status`, `started_at`, `finished_at`, `updated_at`, the
 visible `counters` (`key`, `label`, `value`), `counter_revision`, `notes` and

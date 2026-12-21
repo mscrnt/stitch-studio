@@ -1,3 +1,4 @@
+import {browserStorage} from '../utils/preview.mjs';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ArrowLeft, BookOpenText, Check, CloudOff, Download, FileText, HardDrive, Keyboard, Loader, Maximize2, Minimize2, Minus, MoreHorizontal, Pencil, Plus, Redo2, Sun, Trash2, Undo2, X } from 'lucide-react';
 import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
@@ -194,7 +195,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const links = useRef<HTMLDivElement>(null);
   useDialog(links, { open: more, modal: false, onClose: () => setMore(false) });
   const dockKey = `stitch_project_v1:${user.id}:${project.id}:dock`;
-  const [dock, setDock] = useState(() => { try { return localStorage.getItem(dockKey) ?? 'round'; } catch { return 'round'; } });
+  const [dock, setDock] = useState(() => { try { return browserStorage().getItem(dockKey) ?? 'round'; } catch { return 'round'; } });
   const counters = useSyncExternalStore(sync.counters.subscribe, sync.counters.view);
   const place = useSyncExternalStore(sync.place.subscribe, sync.place.view);
   const mounted = useRef(true);
@@ -209,14 +210,14 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
 
   // How large steps read on this device. It starts at the person's own choice, and works without a connection.
   const sizeKey = `stitch_project_v1:${user.id}:step-size`;
-  const [scale, setScale] = useState<number | null>(() => { try { const value = Number(localStorage.getItem(sizeKey)); return value >= 0.8 && value <= 2.5 ? value : null; } catch { return null; } });
+  const [scale, setScale] = useState<number | null>(() => { try { const value = Number(browserStorage().getItem(sizeKey)); return value >= 0.8 && value <= 2.5 ? value : null; } catch { return null; } });
   const stepScale = scale ?? preferences.reading_scale;
-  const chooseScale = (value: number) => { setScale(value); try { localStorage.setItem(sizeKey, String(value)); } catch { /* only a convenience */ } };
+  const chooseScale = (value: number) => { setScale(value); try { browserStorage().setItem(sizeKey, String(value)); } catch { /* only a convenience */ } };
 
   // Keys count only when the person turned them on for this project, here.
   const keysKey = `stitch_project_v1:${user.id}:${id}:keys`;
-  const [keysOn, setKeysOn] = useState(() => { try { return localStorage.getItem(keysKey) === 'on'; } catch { return false; } });
-  const chooseKeys = (on: boolean) => { setKeysOn(on); try { if (on) localStorage.setItem(keysKey, 'on'); else localStorage.removeItem(keysKey); } catch { /* this visit only */ } };
+  const [keysOn, setKeysOn] = useState(() => { try { return browserStorage().getItem(keysKey) === 'on'; } catch { return false; } });
+  const chooseKeys = (on: boolean) => { setKeysOn(on); try { if (on) browserStorage().setItem(keysKey, 'on'); else browserStorage().removeItem(keysKey); } catch { /* this visit only */ } };
 
   // Keeping the screen on: one lease for this visit of this project, closed with it.
   const [lease] = useState(() => new WakeLease(browserWake()));
@@ -338,7 +339,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
 
   const chooseDock = (key: string) => {
     setDock(key);
-    try { localStorage.setItem(dockKey, key); } catch { /* only a convenience */ }
+    try { browserStorage().setItem(dockKey, key); } catch { /* only a convenience */ }
   };
   // On a wide screen these are always there, but may be scrolled out of sight.
   const show = (next: 'notes' | 'progress' | 'steps') => {

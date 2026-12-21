@@ -1,5 +1,6 @@
 /** A person's stash, project materials and shopping list. Online only: none of this is kept on the device or sent later. */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {previewUrl} from '../utils/preview.mjs';
 import { ApiError, isOver, isUnreachable, newId, request, upload } from '../projects/api.ts';
 import type { Translate } from '../projects/text.ts';
 import type { Barcode, BarcodeType } from './barcode.ts';
@@ -77,7 +78,7 @@ export const findBarcode = ({ digits, type }: Barcode) =>
 export const readPage = (url: string) => request<Page>('POST', '/inventory/pages', { url });
 export const copyPagePicture = (draft: string, choice: number) => request<{ picture: string }>('POST', `/inventory/pages/${part(draft)}/picture`, { choice });
 export const sendPicture = (file: Blob) => upload<{ picture: string }>('/inventory/pictures', file);
-export const pictureUrl = (name: string) => `/api/inventory/pictures/${part(name)}`;
+export const pictureUrl = (name: string) => previewUrl(`/api/inventory/pictures/${part(name)}`);
 export const createLot = (body: Body) => request<Lot>('POST', '/inventory', body);
 export const updateLot = (id: string, body: Body) => request<Lot>('PUT', lotAt(id), body);
 export const deleteLot = (id: string) => request<unknown>('DELETE', lotAt(id));

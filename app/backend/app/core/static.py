@@ -22,6 +22,15 @@ def _static_file(path, media_type=None) -> FileResponse:
 async def spa_static_middleware(request: Request, call_next):
     path = request.url.path
 
+    # A distinct file-like entry bypasses even older service workers' SPA
+    # navigation fallback. A preview must never open an unaware cached app.
+    if path=='/admin-preview.html':
+        index=STATIC_DIR.resolve()/'index.html'
+        if index.is_file():
+            response=_static_file(index,'text/html')
+            response.headers['Cache-Control']='no-store'
+            return response
+
     # Always pass API and data requests to FastAPI's router
     if path.startswith("/api/") or path.startswith("/data/"):
         return await call_next(request)

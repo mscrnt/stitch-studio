@@ -1812,7 +1812,7 @@ const en = {
     household_request_too_large: "This file is too large to send.",
     settingsAccountSub: "Password, two-factor sign-in and sign out",
     settingsBackupsSub: "Copies of everything, and how to restore them",
-    usersPrivate: "Patterns, stash, shopping list, projects and notes belong to one person each. Nobody else sees them in the app, not even an administrator. Only the Community patterns are for everybody.",
+    usersPrivate: "Each person has their own patterns, stash, shopping list, projects and notes. Administrators can open a labelled, read-only preview for support. Sharing follows the audience you choose.",
     recordsWaiting: "Some patterns, stash entries or projects from an older version have no known owner yet. They are safe, but nobody sees them until the person who runs the server says whose they are. “python -m app.cli ownership-report” on the server lists them.",
     addUserHint: "The person gets a temporary password from you and chooses their own at the first sign-in.",
     temporaryFor: "Temporary password for {name}:",
@@ -4390,6 +4390,15 @@ const en = {
     authorOpen: "Open my pattern",
     authorRetryHint: "Try again to check whether your pattern was saved. This keeps the same request.",
     readerAuthored: "Written in Stitch Studio",
+
+    previewTitle: "View as user",
+    previewViewing: "Viewing {name}",
+    previewReadOnly: "This is a read-only preview. Changes and AI requests are turned off. Your own account stays open in its original tab.",
+    previewReturn: "Return to my account",
+    previewEnded: "This preview has ended. You can open a fresh one from User Management.",
+    previewPopup: "Allow a new tab for this site, then try View as user again.",
+    household_preview_unavailable: "This person needs an active account and their own password before you can preview their view.",
+    household_preview_limit: "A few previews are already open. Close one or try again in a little while.",
 
 };
 

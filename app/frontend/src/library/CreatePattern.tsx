@@ -16,6 +16,8 @@ export default function CreatePattern({onCreated,onTyped}:{onCreated:(id:string)
  const [sections,setSections]=useState<Section[]>([{title:'',text:''}]);
  const [receipt,setReceipt]=useState<Receipt|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const pending=useRef<unknown>(null),mounted=useRef(true),sending=useRef(false);
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{if(stage>0)heading.current?.focus();},[stage]);
  const dirty=Boolean(title||creator||description||materials||hook||gauge||sizes||sections.some(s=>s.title||s.text));
  useEffect(()=>{onTyped(dirty&&!receipt);return()=>onTyped(false);},[dirty,receipt,onTyped]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -49,7 +51,7 @@ export default function CreatePattern({onCreated,onTyped}:{onCreated:(id:string)
  </section>;
  return <section className="create-pattern" data-author-stage={stage}>
   <ol className="create-pattern-stages" aria-label={t('authorTitle')}>{['authorAbout','authorSupplies','authorInstructions','authorPreview'].map((key,i)=><li key={key} aria-current={stage===i?'step':undefined}>{i+1}. {t(key)}</li>)}</ol>
-  <h3 tabIndex={-1}>{t(['authorAbout','authorSupplies','authorInstructions','authorPreview'][stage]!)}</h3>
+  <h3 ref={heading} tabIndex={-1}>{t(['authorAbout','authorSupplies','authorInstructions','authorPreview'][stage]!)}</h3>
   <form onSubmit={event=>{event.preventDefault();if(valid){if(stage<3)setStage(stage+1);else void submit();}}}>
   <fieldset disabled={frozen}>
   {stage===0&&<>

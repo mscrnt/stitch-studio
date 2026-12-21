@@ -38,7 +38,7 @@
     "test:library": "node --experimental-strip-types --test src/library/files.test.mjs src/library/extraction.test.mjs src/library/native.test.mjs src/library/charts.test.mjs",
     "test:stash": "node --experimental-strip-types --test src/stash/calc.test.mjs src/stash/barcode.test.mjs",
     "test:household": "node --experimental-strip-types --test src/household/password.test.mjs",
-    "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs",
+    "test:viewer": "node --test src/utils/recipeToolbar.test.mjs src/utils/viewerResume.test.mjs src/utils/readerPolicy.test.mjs src/utils/preview.test.mjs",
     "test:viewer:browser": "node scripts/test-recipe-toolbar-browser.cjs",
     "test:navigation:browser": "node scripts/test-mobile-navigation-browser.cjs"
   }

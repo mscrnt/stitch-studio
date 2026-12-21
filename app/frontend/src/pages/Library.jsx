@@ -1,3 +1,4 @@
+import {browserStorage,tabStorage} from '../utils/preview.mjs';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -28,7 +29,7 @@ function libraryReturnKey(user) {
 
 function readLibraryReturnState(user) {
   try {
-    const raw = sessionStorage.getItem(libraryReturnKey(user));
+    const raw = tabStorage().getItem(libraryReturnKey(user));
     if (!raw) return null;
     const saved = JSON.parse(raw);
     return {
@@ -93,7 +94,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   ];
   const [sortBy, setSortBy] = useState(() => {
     try {
-      const saved = localStorage.getItem(sortStorageKey);
+      const saved = browserStorage().getItem(sortStorageKey);
       return SORT_OPTIONS.some(option => option.key === saved) ? saved : 'default';
     } catch (_) {
       return 'default';
@@ -109,7 +110,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   const viewStorageKey = `library_grid_size_${user?.id || user?.username || 'guest'}`;
   const [gridSize, setGridSize]       = useState(() => {
     try {
-      const saved = localStorage.getItem(viewStorageKey);
+      const saved = browserStorage().getItem(viewStorageKey);
       return saved && GRID_SIZES[saved] ? saved : 'medium';
     } catch (_) {
       return 'medium';
@@ -119,14 +120,14 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(viewStorageKey);
+      const saved = browserStorage().getItem(viewStorageKey);
       if (saved && GRID_SIZES[saved]) setGridSize(saved);
     } catch (_) {}
   }, [viewStorageKey]);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(sortStorageKey);
+      const saved = browserStorage().getItem(sortStorageKey);
       setSortBy(SORT_OPTIONS.some(option => option.key === saved) ? saved : 'default');
     } catch (_) {}
   }, [sortStorageKey]);
@@ -159,13 +160,13 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   const handleGridSizeChange = (nextSize) => {
     setGridSize(nextSize);
-    try { localStorage.setItem(viewStorageKey, nextSize); } catch (_) {}
+    try { browserStorage().setItem(viewStorageKey, nextSize); } catch (_) {}
   };
 
   const handleSortChange = (nextSort) => {
     setSortBy(nextSort);
     setSortOpen(false);
-    try { localStorage.setItem(sortStorageKey, nextSort); } catch (_) {}
+    try { browserStorage().setItem(sortStorageKey, nextSort); } catch (_) {}
   };
 
   const [taxonomyModal, setTaxonomyModal] = useState(null);
@@ -190,7 +191,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   // filters or the number of result pages that had been loaded.
   const handleRecipeClick = useCallback((id) => {
     try {
-      sessionStorage.setItem(libraryReturnKey(user), JSON.stringify({
+      tabStorage().setItem(libraryReturnKey(user), JSON.stringify({
         search,
         folder,
         category,
@@ -221,7 +222,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     if (loading || !pendingReturnState.current) return;
     const saved = pendingReturnState.current;
     pendingReturnState.current = null;
-    try { sessionStorage.removeItem(libraryReturnKey(user)); } catch (_) {}
+    try { tabStorage().removeItem(libraryReturnKey(user)); } catch (_) {}
     // Wait one animation frame so the rebuilt grid is fully painted.
     requestAnimationFrame(() => window.scrollTo(0, saved.scrollY));
   }, [loading]); // intentionally omits recipes.length · only run after load completes
