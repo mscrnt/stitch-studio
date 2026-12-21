@@ -222,7 +222,7 @@ const hu = {
     saving: "Mentés…",
     deleteConfirmTitle: "Törlöd a mintát?",
     deleteConfirmText: "Ez véglegesen törli a mintát",
-    deleteConfirmText2: "és az összes hozzá tartozó fájlt. Ez a művelet nem vonható vissza.",
+    deleteConfirmText2: "a gyűjteményből. Ez nem vonható vissza.",
     delete: "Törlés",
     noImages: "Nem találhatók képek",
     reorderImages: "Sorrend módosítása",

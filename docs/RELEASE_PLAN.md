@@ -6,8 +6,10 @@ in pursuit of perfection. Optional AI may make a background first pass after the
 person chooses it, producing editable suggestions rather than claiming a correct
 pattern. Keep a comfortable manual path. Close that journey, check the app's
 main flows, complete the English pass, then prepare the production candidate.
-Local preparation is complete: the manual-native import journey, final English
-pass, operator settings and source-identified candidate have recorded checks.
+The owner walkthrough reopened local preparation. It found unclear import
+guidance, hidden AI setup, CSV restrictions and awkward pattern actions.
+These findings need working corrections and a fresh visual review before the
+candidate can be considered ready again. Earlier checks remain historical evidence.
 The current finish list is [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md). Real-device
 and home-environment checks, owner acceptance and publication remain pending.
 

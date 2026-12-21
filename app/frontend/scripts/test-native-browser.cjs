@@ -218,7 +218,7 @@ async function before(browser) {
   await step('its problems jump to the source; XL is counted 101 where the pattern says 100', async () => {
     await draftRow(page).first().getByRole('button', { name: 'Review' }).click();
     const box = dialog(page);
-    await box.locator('.extract-label', { hasText: 'Make this draft your own' }).waitFor();
+    await box.locator('.native-decide').waitFor();
     const problem = box.locator('.native-problems li[data-code=count_mismatch] button');
     assert.match(await problem.innerText(), /The pattern says 100 stitches; counting gives 101\. \(XL\)/);
     assert.match(await problem.locator('[data-native-passage-excerpt]').innerText(), /Row 7/);
@@ -464,6 +464,9 @@ async function longReview(browser){
     const body=box.locator('.project-dialog-body');
     const top=await box.locator('.native-compare-tabs').boundingBox();
     assert(top&&top.y+top.height<750,'the editor controls must not sit below a wall of warnings');
+    const firstEdit=await box.getByLabel('Your wording',{exact:true}).boundingBox();
+    const footer=await box.locator('footer').boundingBox();
+    assert(firstEdit&&footer&&firstEdit.y<footer.y-40,'the first passage can be edited without scrolling through introductory options');
     const checks=box.locator('[data-native-review-checks]');assert.equal(await checks.getAttribute('open'),null);
     assert.equal(await checks.locator('.native-problems li').count(),expected.length,'all diagnostics remain available');
     const excerpts=await checks.locator('[data-native-passage-excerpt]').allTextContents();

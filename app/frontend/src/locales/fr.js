@@ -211,7 +211,7 @@ const fr = {
     "saving": "Enregistrement…",
     "deleteConfirmTitle": "Supprimer ce modèle ?",
     "deleteConfirmText": "Cela supprimera définitivement",
-    "deleteConfirmText2": "et tous ses fichiers. Cela ne peut pas être annulé.",
+    "deleteConfirmText2": "de votre bibliothèque. Cette action est irréversible.",
     "delete": "Supprimer",
     "noImages": "Aucune image trouvée",
     "reorderImages": "Réorganiser",

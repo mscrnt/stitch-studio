@@ -211,7 +211,7 @@ const es = {
     "saving": "Guardando…",
     "deleteConfirmTitle": "¿Eliminar este patrón?",
     "deleteConfirmText": "Esto eliminará permanentemente",
-    "deleteConfirmText2": "y todos sus archivos. Esto no se puede deshacer.",
+    "deleteConfirmText2": "de tu biblioteca. No se puede deshacer.",
     "delete": "Eliminar",
     "noImages": "No se encontraron imágenes",
     "reorderImages": "Reordenar",

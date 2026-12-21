@@ -96,6 +96,7 @@ async function measured(page, label, known = []) {
 }
 async function sizes(page, label, known = []) {
   for (const size of ['desktop', 'phone', 'narrow']) {
+    console.error(`measure: ${label} ${size}`);
     await page.setViewportSize(SIZES[size]);
     await measured(page, `${label} ${size}`, known);
   }

@@ -484,7 +484,7 @@ async function before(browser) {
     const LONG = ean13('200000108011');
     await decide(admin, (await suggestion(other, { barcode: LONG, fields: yarn({ name: 'Okapi Long Original' }) })).submission.id);
     const rows = Array.from({ length: 240 }, (_, index) => (index === 230 ? `${LONG},Okapi Long Corrected,Invented Mill,3.5,100`
-      : `${ean13(`2000011${String(index + 1).padStart(5, '0')}`)},Invented row ${index + 1},Invented Mill,1,100`));
+      : `${ean13(`2000011${String(index + 1).padStart(5, '0')}`)},${index===0?'Invented long product description '.repeat(5):`Invented row ${index + 1}`},Invented Mill,1,100`));
     // The import as the dialog first reads it is answered only after two previews: by then it is old, and must not be shown.
     const isDetail = url => /\/api\/admin\/catalog\/imports\/[^/]+$/.test(url.pathname);
     let release, asked;
@@ -512,6 +512,9 @@ async function before(browser) {
     const previewed = () => admin.waitForResponse(answer => answer.url().endsWith('/preview') && answer.request().method() === 'POST');
     const first = await (await Promise.all([previewed(), box.locator('[data-preview]').click()]))[0].json();
     await box.locator('[data-confirm-import]:not([disabled])').waitFor();
+    assert(await box.locator('[data-inspect="1"]').evaluate(button=>{
+      const words=document.createRange();words.selectNodeContents(button);return words.getClientRects().length===1;
+    }),'a long product name leaves room to read the Details control');
     // Any change after the preview: no confirming until a preview of exactly what is shown.
     await box.locator('[data-unit=package_weight_g]').selectOption('oz');
     await box.locator('[data-preview-again]').waitFor();

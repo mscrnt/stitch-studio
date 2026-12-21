@@ -379,10 +379,6 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
         {isOpen && <button type="button" className="project-button" disabled={!approvable} aria-describedby="native-why-approve"
           onClick={() => setPreviewing(true)}>{t('nativeReviewApproval')}</button>}
       </>}>
-      <div className="extract-downloads">{back}
-        <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>{t('nativeDownloadDraft')}</button>
-      </div>
-      <p className="extract-label">{t('nativeNotApproved')}</p>
       {extractionOcrLanguage(doc.source.extractor_version) && <p className="extract-note" role="note" data-ocr-notice>{t('ocrExtractionHint')}</p>}
       <p className="project-hint" id="native-why-approve" role="status">
         {fill(t('nativeCounts'), { version: answer.version, blocking: blocking.length, advisory: advisory.length })}
@@ -410,33 +406,13 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
           </select>
         </label>
       )}
-      <section aria-labelledby="native-problems">
-        <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
-        {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<>
-          <p className="project-hint">{t('nativeKeepOriginalHint')}</p>
-          <button type="button" className="project-button" disabled={dirty||busy}
-            onClick={()=>void reshape(()=>keepOriginalWording(doc,review,t('nativeKeepOriginalNote'),draft.kind==='pdf'&&keepPictures,n=>fill(t('readerSourcePage'),{n}))) }>{t('nativeMakeRemainingSteps')}</button>
-          <details className="iw-details" data-native-keep-original>
-          <summary>{t('nativeKeepOriginal')}</summary>
-          {draft.kind==='pdf'&&doc.source.pages.some(page=>page.graphics)&&<label className="project-check">
-            <input type="checkbox" checked={keepPictures} onChange={event=>setKeepPictures(event.target.checked)}/>{t('nativeKeepPictures')}
-          </label>}
-          {dirty&&<p className="project-hint">{t('nativeWhyApply')}</p>}
-        </details></>}
-        {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p>
-          : blocking.length>5 ? <>
-            {nextCheck&&<button type="button" className="project-button" data-native-review-next
-              onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
-            <details className="iw-details native-review-checks" data-native-review-checks>
-              <summary>{fill(t('nativeAllChecks'),{n:blocking.length})}</summary>
-              <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose}/>
-            </details>
-          </> : <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose} />}
-        {advisory.length > 0 && <details className="iw-details">
-          <summary>{fill(t('nativeAdvisory'), { n: advisory.length })}</summary>
-          <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={choose} />
-        </details>}
-      </section>
+      {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<p className="project-hint">{t('nativeKeepOriginalHint')}</p>}
+      {blocking.length>0&&<div className="extract-actions">
+        {isOpen&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<button type="button" className="project-button" disabled={dirty||busy}
+          onClick={()=>void reshape(()=>keepOriginalWording(doc,review,t('nativeKeepOriginalNote'),draft.kind==='pdf'&&keepPictures,n=>fill(t('readerSourcePage'),{n}))) }>{t('nativeMakeRemainingSteps')}</button>}
+        {nextCheck&&<button type="button" className="project-button" data-native-review-next
+          onClick={()=>choose(nextCheck.node?{node:nextCheck.node,size:nextCheck.size}:{page:nextCheck.page})}>{t('nativeNextCheck')}</button>}
+      </div>}
       <div className="native-compare-tabs" role="group" aria-label={t('nativeCompareViews')} onKeyDownCapture={compareKey}>
         <button type="button" className="project-button" aria-pressed={compareView==='edit'} onClick={showEditor}>{t(isOpen?'nativeEditView':'nativeOutline')}</button>
         <button type="button" className="project-button" aria-pressed={compareView==='source'} onClick={()=>setCompareView('source')}>{t('extractOriginal')}</button>
@@ -459,6 +435,30 @@ export function DraftReview({ id, recipe, t, onBack, onClose, onOpenProject, onA
             <Outline sections={doc.sections} selected={selected.node} pending={pendingNodes} size={size} t={t} onPick={node => choose({ node })} />
           </div>
         </div>
+      </div>
+      <section aria-labelledby="native-problems">
+        <h3 id="native-problems">{fill(t('nativeBlocking'), { n: blocking.length })}</h3>
+        {isOpen&&blocking.length>0&&['community-en/12','source-cards/1'].includes(review.profile??'')&&<details className="iw-details" data-native-keep-original>
+          <summary>{t('nativeKeepOriginal')}</summary>
+          {draft.kind==='pdf'&&doc.source.pages.some(page=>page.graphics)&&<label className="project-check">
+            <input type="checkbox" checked={keepPictures} onChange={event=>setKeepPictures(event.target.checked)}/>{t('nativeKeepPictures')}
+          </label>}
+          {dirty&&<p className="project-hint">{t('nativeWhyApply')}</p>}
+        </details>}
+        {blocking.length === 0 ? <p className="project-hint">{t('nativeNoBlocking')}</p>
+          : blocking.length>5 ? <>
+            <details className="iw-details native-review-checks" data-native-review-checks>
+              <summary>{fill(t('nativeAllChecks'),{n:blocking.length})}</summary>
+              <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose}/>
+            </details>
+          </> : <Problems items={blocking} doc={doc} t={t} sizeName={sizeName} onPick={choose} />}
+        {advisory.length > 0 && <details className="iw-details">
+          <summary>{fill(t('nativeAdvisory'), { n: advisory.length })}</summary>
+          <Problems items={advisory} doc={doc} t={t} sizeName={sizeName} onPick={choose} />
+        </details>}
+      </section>
+      <div className="extract-downloads">{back}
+        <button type="button" className="project-button" onClick={() => void downloadDraft(id, answer.version).catch(reason => setError(say(reason, t)))}>{t('nativeDownloadDraft')}</button>
       </div>
       {decisions > 0 && (
         <section aria-labelledby="native-decisions">

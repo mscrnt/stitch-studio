@@ -222,7 +222,7 @@ const no = {
     saving: "Lagrer…",
     deleteConfirmTitle: "Slette oppskrift?",
     deleteConfirmText: "Dette vil permanent slette",
-    deleteConfirmText2: "og alle filene. Dette kan ikke angres.",
+    deleteConfirmText2: "fra biblioteket ditt. Dette kan ikke angres.",
     delete: "Slett",
     noImages: "Ingen bilder funnet",
     reorderImages: "Endre rekkefølge",
