@@ -6,6 +6,13 @@ else: see [EXPORT_FORMAT.md](EXPORT_FORMAT.md).
 
 ## The file
 
+Schema version 36 adds private creation receipts and markers for versions written
+in Stitch Studio. Receipts retain the exact submitted section plan so an
+interrupted creation can be retried. Deleting the pattern clears that plan but
+keeps the replay tombstone. Account deletion removes its receipts. Existing
+projects keep their pinned authored instructions and supplies. Earlier backups
+gain empty tables; restored unfinished work waits for an explicit retry.
+
 Schema version 35 adds private pattern folders and membership, plus the source
 versions explicitly attached to social posts. The existing revision references
 carry their files. Restored posts use their current audience, blocks and holds

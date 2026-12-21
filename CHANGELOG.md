@@ -1,5 +1,10 @@
 # Changelog
 
+- Write a private pattern from scratch with a short guided form for details,
+  supplies, instructions and a preview. Blank lines become readable steps,
+  without AI or calculated stitch counts. Interrupted creation can be retried
+  without making another pattern. Existing project versions stay intact.
+
 ## 0.1.0 candidate preparation
 
 - My patterns has private folders and selection checkboxes. Selections can be

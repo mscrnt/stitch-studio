@@ -23,6 +23,13 @@ use their existing explicit selection and validation.
 
 ## Version
 
+Patterns written in Stitch Studio use the existing `stitch-native/2` work-card
+format with the `source-cards/1` profile. Each step preserves the author's
+paragraph verbatim; no stitch count is inferred. Supplies and creator fields
+travel as the revision's stated details. The ordinary text export includes the
+written sections. Creation receipts are private workflow metadata and are not
+included in pattern shares or exports.
+
 `schema` is `"stitch-studio/export"` and `version` is `1`. The version goes up when the
 meaning of a field changes or a field is removed. New fields may appear without that, so
 ignore the ones you do not know.

@@ -112,7 +112,10 @@ const finish = async page => {
 
 async function openExport(page, mobile) {
   if (mobile) { await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' }))); await page.locator('.mobile-panel--open .mobile-action-row', { hasText: 'Export' }).click(); }
-  else await button(page.locator('.viewer-topbar'), 'Export').click();
+  else {
+    if(!await page.locator('[data-viewer-action-menu][open]').count())await page.locator('[data-viewer-action-menu] > summary').click();
+    await button(page.locator('.viewer-topbar'), 'Export').click();
+  }
   await dialog(page, 'Export').waitFor();
 }
 /** Downloads through the dialog and keeps the file under a name of our own. */
@@ -323,9 +326,9 @@ async function before(browser) {
     await shot(page, 'desktop-08-found');
     await search.fill('');
     await card(page, 'Tiny whale').click();
-    await button(page.locator('.viewer-topbar'), 'Favorite').click();
     await page.locator('[data-viewer-action-menu] > summary').click();
-    await page.locator('.viewer-action-btn--favorite[aria-pressed=true]').waitFor();
+    await button(page.locator('.viewer-topbar'), 'Favorite').click();
+    await page.locator('.viewer-action-btn--favorite[aria-pressed=true]').waitFor({state:'attached'});
     await library(page);
     await page.locator('.collection-filter-btn').click();
     await page.locator('.pill-favorites').click();
@@ -400,7 +403,7 @@ async function before(browser) {
     for (const who of [page, other]) {
       await pattern(who, 'Tiny whale');
       await button(who.locator('.recipe-reader'), 'Text actions').click();
-      await button(who.locator('.recipe-reader-document'), 'Edit').click();
+      await button(who.locator('.text-version-panel'), 'Edit').click();
       await who.locator('.text-version-editor').waitFor();
     }
     facts.edited = WHALE.replace('Tiny whale', 'Tiny whale, corrected');
@@ -421,6 +424,7 @@ async function before(browser) {
   });
 
   await step('history: the original and both versions', async () => {
+    await page.locator('[data-viewer-action-menu] > summary').click();
     await button(page.locator('.viewer-topbar'), 'Originals and versions').click();
     const box = dialog(page, 'Originals and versions');
     await box.locator('[data-revision="2"]', { hasText: 'As it is now' }).waitFor();
@@ -548,6 +552,7 @@ async function before(browser) {
   });
 
   await require('./test-pattern-organisation.cjs')({page,api,send,library,pattern,step,shot,facts,open,browser,member});
+  await require('./test-pattern-creation.cjs')({page,api,library,startImport,step,shot});
   // One import stays open on purpose: it must survive the new container.
   await step('an import that is not finished', async () => {
     await startImport(page);

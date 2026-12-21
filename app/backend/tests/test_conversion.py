@@ -7,6 +7,31 @@ from test_admission import BACK_UP
 
 
 class Conversion(StorageCase):
+    def test_v35_upgrade_keeps_patterns_folders_and_files_and_adds_empty_author_receipts(self):
+        previous=BACKEND/'app/db/versions/v0035_pattern_folders'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes()+b'\0'+previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         '9edb960e9e2311eda2b8a3c124e666fe733e95147d9c151fdba8e4c3075cac38')
+        seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:35]\n'+PRELUDE+"""
+owner=setup()
+from app.core.database import database
+staged=owner.post('/api/import/text',json={'text':'My earlier pattern.','title':'Earlier private pattern','format':'plain'}).json()
+assert owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier private pattern'}).status_code==200
+folder=owner.post('/api/pattern-folders',json={'id':'old-folder','name':'Private makes'})
+assert folder.status_code==200,folder.text
+with database(write=True) as conn:conn.execute('DELETE FROM sessions')
+""")
+        self.assertEqual(seeded.returncode,0,seeded.stdout+seeded.stderr)
+        before,files=self.everything(),self.library_files()
+        for failure in ('migration','crash'):
+            self.fail_to_start(failure,'v0036_authored_patterns')
+            self.assertEqual((self.everything(),self.library_files()),(before,files))
+        self.start();after=self.dump()
+        for table,rows in before[1].items():
+            if table!='schema_migrations':self.assertEqual(after[table],rows,table)
+        self.assertEqual(after['schema_migrations'][:35],before[1]['schema_migrations'])
+        for table in ('pattern_authoring_requests','pattern_authored_versions'):self.assertEqual(after[table],[])
+        self.assertEqual(self.library_files(),files)
+
     def test_v33_upgrade_preserves_existing_data_and_adds_only_empty_import_guides(self):
         seeded=self.python('-c','from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:33]\n'+PRELUDE+"""
 owner=setup()

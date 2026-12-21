@@ -21,10 +21,11 @@ function AddActionMenu({ open, variant, onClose, onImportRecipe, onCommunity, on
   if (!open) return null;
 
   const actions = [
-    { icon: <Import size={18} />, label: t('importRecipe') || t('importWizardTitle'), sub: t('importRecipeHint') || t('workThroughFolder'), onClick: onImportRecipe },
-    { icon: <LibraryBig size={18} />, label: t('communityTitle'), sub: t('navCommunityHint'), onClick: onCommunity },
-    { icon: <PackagePlus size={18} />, label: t('addYarn'), sub: t('navAddYarnHint'), onClick: onAddYarn },
-    { icon: <Wrench size={18} />, label: t('addToolToInventory'), sub: t('navAddToolHint'), onClick: onAddTool },
+    { key:'create', icon: <BookOpen size={18}/>, label:t('authorTitle'), sub:t('authorAbout'), onClick:()=>onImportRecipe('create') },
+    { key:'import', icon: <Import size={18} />, label: t('importRecipe') || t('importWizardTitle'), sub: t('importRecipeHint') || t('workThroughFolder'), onClick: onImportRecipe },
+    { key:'community', icon: <LibraryBig size={18} />, label: t('communityTitle'), sub: t('navCommunityHint'), onClick: onCommunity },
+    { key:'yarn', icon: <PackagePlus size={18} />, label: t('addYarn'), sub: t('navAddYarnHint'), onClick: onAddYarn },
+    { key:'tool', icon: <Wrench size={18} />, label: t('addToolToInventory'), sub: t('navAddToolHint'), onClick: onAddTool },
   ];
 
   return (
@@ -37,6 +38,7 @@ function AddActionMenu({ open, variant, onClose, onImportRecipe, onCommunity, on
         <button
           key={action.label}
           className="add-menu-item"
+          data-add-action={action.key}
           onClick={() => {
             onClose();
             action.onClick();

@@ -281,7 +281,7 @@ class Sources(unittest.TestCase):
 
         row = {"kind": "approved", "native_sha256": "a" * 64, "native_size": 10, "file_sha256": "b" * 64, "advisory": 0, "approved_at": "2026-12-18T00:00:00Z",
                "received_at": None, "source_number": 1}   # the shape of transfers.native_of() (version 20)
-        with mock.patch("app.native.service.native_of", return_value=row), mock.patch("app.projects.revisions.is_present", return_value=True):
+        with mock.patch("app.native.service.native_of", return_value=row), mock.patch("app.projects.revisions.is_present", return_value=True), mock.patch('app.recipes.authoring.presentation',return_value={}):
             return service._native(None, "revision", assets, lambda asset: {"id": asset["id"]})
 
     def test_another_pdf_of_the_same_version_is_never_its_source(self):
@@ -319,6 +319,8 @@ class ReadingTests(StorageCase):
             schema_after = {row[0]: row[1] for row in conn.execute("SELECT name, sql FROM sqlite_master")}
         for name, sql in schema_before.items():   # every other table, index and trigger as it was
             if name not in PLACES:
+                if name=='user_preferences':   # the later v0032 adds the existing start-page choice
+                    sql=sql[:-1]+", start_page TEXT NOT NULL DEFAULT 'resume'\nCHECK (start_page IN ('resume','home','projects','recipes','community','inventory','shared','timeline','stats','help')))"
                 self.assertEqual(schema_after.get(name), sql, name)
         self.assertEqual({name for name in schema_after if name.startswith("project_bookmarks")}, {"project_bookmarks"})
         for table in set(before[1]) - {"schema_migrations", "sessions", "pattern_search"}:

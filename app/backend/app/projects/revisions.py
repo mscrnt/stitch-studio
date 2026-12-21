@@ -212,6 +212,8 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
     the last of these projects goes."""
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_folder_members'").fetchone():
         conn.execute('DELETE FROM pattern_folder_members WHERE recipe_id=?', (recipe_id,))
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_authoring_requests'").fetchone():
+        conn.execute("UPDATE pattern_authoring_requests SET recipe_id=NULL,run_id=NULL,plan_json='[]' WHERE recipe_id=?", (recipe_id,))
     used = conn.execute("SELECT 1 FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchone()
     hashes = {row[0] for row in conn.execute(
         "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "

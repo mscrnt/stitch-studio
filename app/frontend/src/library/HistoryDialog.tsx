@@ -65,7 +65,7 @@ export default function HistoryDialog({ recipe, onExport, onClose }: {
       ) : written ? (
         <section aria-label={name(written.revision)} data-library-reader>
           <h3>{name(written.revision)}</h3>
-          <NativeReader index={written.index} place={written.place} onPlace={place => setWritten({ ...written, place })} t={t} />
+          <NativeReader written={written.revision.native} index={written.index} place={written.place} onPlace={place => setWritten({ ...written, place })} t={t} />
         </section>
       ) : reading ? (
         <section aria-label={name(reading.revision)}>

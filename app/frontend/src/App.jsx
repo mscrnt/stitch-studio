@@ -92,6 +92,7 @@ function AppInner() {
   const [viewingProjectId, setViewingProjectId] = useState(null);
   const [yarnUploadOpen, setYarnUploadOpen]   = useState(false);
   const [importOpen, setImportOpen]           = useState(false);
+  const [importWay,setImportWay] = useState('files');
   const [importCount, setImportCount]         = useState(0);
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [settingsRevision, setSettingsRevision] = useState(0);
@@ -254,7 +255,8 @@ function AppInner() {
     persistAppLocation({ activeView: 'yarnDatabase', yarnId: id });
   };
 
-  const handleImportRecipe = () => {
+  const handleImportRecipe = (way) => {
+    setImportWay(way==='create'?'create':'files');
     setActiveView('recipes');
     setViewingRecipeId(null);
     setRecipeInitialView('original');
@@ -553,6 +555,7 @@ function AppInner() {
       )}
       {importOpen && (
         <ImportWizard
+          initialWay={importWay}
           key={user.library}
           onClose={() => { setImportOpen(false); checkImport(); refreshWorkQueue(); }}
           onRecipeAdded={() => { setRefreshKey(k => k + 1); checkImport(); refreshWorkQueue(); }}

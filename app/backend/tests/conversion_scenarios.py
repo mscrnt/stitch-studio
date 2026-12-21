@@ -40,6 +40,74 @@ class Conversion(Household):
             time.sleep(.05)
         self.fail(f'conversion still {row}')
 
+    def test_authoring_uses_exact_written_sections_without_ai_and_replays_never_recreate_a_deleted_pattern(self):
+        body={'operation_id':new_id(),'title':'My own wool swatch','description':'A small pattern I wrote.',
+              'craft':'crochet','terminology':'us','sizes':['S','M','L'],
+              'details':{'designer':'Invented author','materials':'Soft wool','hook_sizes':'4 mm'},
+              'sections':[{'title':'Body','text':'Ch 4.\nWork into the ring.\n\nRepeat until it fits comfortably.'},
+                          {'title':'Finishing','text':'Sew the edge neatly. Keep the bow loose.'}]}
+        with mock.patch.object(service.automatic,'enrol',side_effect=AssertionError('Authored patterns need no AI')):
+            made=self.ok(self.ana.post('/api/pattern-authoring',json=body))
+        recipe=made['recipe_id'];run=self.wait(recipe,('approved','failed','review'))
+        self.assertEqual(run['state'],'approved',run)
+        self.assertEqual(self.ok(self.ana.post('/api/pattern-authoring',json=body))['recipe_id'],recipe)
+        self.assertEqual(self.ana.post('/api/pattern-authoring',json={**body,'title':'A changed request'}).status_code,409)
+        for client in (self.ben,self.admin):self.assertEqual(client.get('/api/pattern-authoring/'+made['id']).status_code,404)
+        self.assertIn(TestClient(app).get('/api/pattern-authoring/'+made['id']).status_code,(401,403))
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM native_import_assistance WHERE run_id=?',run['id'])[0][0],0)
+        project=self.ok(self.ana.post('/api/projects',json={'recipe_id':recipe,'revision_id':run['approved_revision_id'],'creation_key':new_id()}))
+        response=self.ana.get(f"/api/projects/{project['id']}/native");self.assertEqual(response.status_code,200)
+        native=response.json();nodes=[node for section in native['sections'] for node in section['items']]
+        self.assertEqual([node['text'] for node in nodes if node['type']=='work'],
+                         ['Ch 4.\nWork into the ring.','Repeat until it fits comfortably.','Sew the edge neatly. Keep the bow loose.'])
+        self.assertEqual([item['label'] for item in native['sizes']['labels']],['S','M','L'])
+        self.assertEqual(native['summary']['blocking'],0)
+        self.assertTrue(project['revision']['native']['authored'])
+        self.assertEqual(project['revision']['native']['details']['materials'],'Soft wool')
+        self.assertEqual(self.ok(self.ana.get('/api/recipes/'+recipe))['details']['designer'],'Invented author')
+        self.ok(self.ana.request('DELETE','/api/recipes/'+recipe,json={'keep_projects':True}))
+        self.assertEqual(self.ana.post('/api/pattern-authoring',json=body).status_code,410)
+        self.assertEqual(self.ana.get(f"/api/projects/{project['id']}/native").content,response.content)
+        self.assertEqual(self.rows('SELECT recipe_id,plan_json FROM pattern_authoring_requests WHERE id=?',made['id']),[(None,'[]')])
+
+    def test_authoring_never_approves_over_later_source_edits(self):
+        service._paused.set()
+        try:
+            body={'operation_id':new_id(),'title':'A written pattern','craft':'knitting','terminology':'unknown',
+                  'sections':[{'title':'Body','text':'Cast on 4 sts. Then knit until the piece fits.'}]}
+            made=self.ok(self.ana.post('/api/pattern-authoring',json=body));recipe=made['recipe_id']
+            current=self.ok(self.ana.get(f'/api/recipes/{recipe}/text-version'))
+            self.ok(self.ana.put(f'/api/recipes/{recipe}/text-version',json={'content_markdown':'My newer private instructions.',
+                         'format_version':'plain','base_updated_at':current.get('updated_at') or ''}))
+        finally:
+            service._paused.clear();service.wake()
+        run=self.wait(recipe,('approved','failed'))
+        self.assertEqual((run['state'],run['failure_code']),('failed','author_source_changed'))
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM pattern_revision_native n JOIN pattern_revisions r ON r.id=n.revision_id WHERE r.recipe_id=?',recipe)[0][0],0)
+        self.assertEqual(self.ok(self.ana.get(f'/api/recipes/{recipe}/text-version'))['content_markdown'],'My newer private instructions.')
+
+    def test_interrupted_authoring_retries_once_without_ai_or_another_pattern(self):
+        service._paused.set()
+        try:
+            body={'operation_id':new_id(),'title':'Interrupted author','craft':'knitting',
+                  'sections':[{'title':'Body','text':'Knit a soft square.\n\nSew the edges.'}]}
+            made=self.ok(self.ana.post('/api/pattern-authoring',json=body))
+            from app.conversion import stored
+            with database(write=True) as conn:stored.interrupt(conn)
+            retry={'operation_id':new_id()}
+            for client in (self.ben,self.admin):
+                self.assertEqual(client.post('/api/pattern-authoring/'+made['id']+'/retry',json=retry).status_code,404)
+            with mock.patch.object(service.automatic,'enrol',side_effect=AssertionError('No AI for own words')):
+                again=self.ok(self.ana.post('/api/pattern-authoring/'+made['id']+'/retry',json=retry))
+                replay=self.ok(self.ana.post('/api/pattern-authoring/'+made['id']+'/retry',json=retry))
+            self.assertEqual(again,replay)
+            self.assertNotEqual(again['run']['id'],made['run']['id'])
+            self.assertEqual(again['recipe_id'],made['recipe_id'])
+        finally:service._paused.clear();service.wake()
+        done=self.wait(made['recipe_id'],('approved','failed'))
+        self.assertEqual(done['state'],'approved',done)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM pattern_authoring_requests WHERE id=?',made['id']),[(1,)])
+
     def test_confirming_an_import_reads_and_parses_it_without_approval_or_a_browser_poll(self):
         recipe = self.import_text()
         run = self.wait(recipe)

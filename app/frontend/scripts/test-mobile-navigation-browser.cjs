@@ -131,10 +131,10 @@ let browser;
   await page.locator('.surface-view[data-uploads="2"]').waitFor();
   assert(await page.locator('.collection-compact-search-inner').evaluate(el=>el.scrollWidth<=el.clientWidth),'compact search and Add fit together');
   await page.evaluate(()=>window.scrollTo(0,0));
-  for (const [index, action] of [[0, 'import'], [2, 'yarn'], [3, 'tool']]) {
+  for (const action of ['import','yarn','tool']) {
     await main.last().click();
     await page.locator('.app-menu-create').click();
-    await page.locator('.add-menu-item').nth(index).click();
+    await page.locator(`[data-add-action="${action}"]`).click();
     await page.locator(`.surface-view[data-action="${action}"]`).waitFor();
     await page.locator('.add-menu').waitFor({ state: 'detached' });
   }

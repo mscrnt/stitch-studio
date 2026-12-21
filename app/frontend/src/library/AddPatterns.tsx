@@ -7,13 +7,14 @@ import { Field } from '../stash/parts.tsx';
 import { ACCEPT, groupFiles, type Group } from './files.ts';
 import { explain, pasteText, readLink, uploadGroup, type LinkAnswer } from './api.ts';
 import './library.css';
+import CreatePattern from './CreatePattern.tsx';
 
-type Way = 'files' | 'text' | 'link';
+type Way = 'files' | 'text' | 'link' | 'create';
 
 /** The first step of an import: files, pasted text or the address of a page. Everything then waits to be looked through. */
-export default function AddPatterns({ waiting, onReady, onWaiting, onTyped }: { waiting: number; onReady: () => void; onWaiting: () => void; onTyped: (typed: boolean) => void }) {
+export default function AddPatterns({ waiting, onReady, onWaiting, onTyped, onCreated, initialWay='files' }: { waiting: number; onReady: () => void; onWaiting: () => void; onTyped: (typed: boolean) => void; onCreated:(id:string)=>void;initialWay?:Way }) {
   const { t, visit } = useApp();
-  const [way, setWay] = useState<Way>('files');
+  const [way, setWay] = useState<Way>(initialWay);
   const [groups, setGroups] = useState<Group[]>([]);
   const [left, setLeft] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -87,10 +88,12 @@ export default function AddPatterns({ waiting, onReady, onWaiting, onTyped }: { 
     <div className="add-patterns">
       {waiting > 0 && <p className="project-note">{fill(t('importWaiting'), { n: waiting })} <button type="button" className="project-button" onClick={onWaiting}>{t('importContinue')}</button></p>}
       <div className="projects-filter" role="group" aria-label={t('importWizardTitle')}>
-        {([['files', Upload, 'importWayFiles'], ['text', ClipboardPaste, 'importWayText'], ['link', Link2, 'importWayLink']] as const).map(([key, Icon, label]) => (
+        {([['files', Upload, 'importWayFiles'], ['text', ClipboardPaste, 'importWayText'], ['link', Link2, 'importWayLink'], ['create',FileText,'authorTitle']] as const).map(([key, Icon, label]) => (
           <button type="button" key={key} aria-pressed={way === key} onClick={() => go(key)}><Icon size={16} /> {t(label)}</button>
         ))}
       </div>
+
+      {way==='create'&&<CreatePattern onCreated={onCreated} onTyped={onTyped}/>}
 
       {way === 'files' && <>
         {failed.length > 0 && (

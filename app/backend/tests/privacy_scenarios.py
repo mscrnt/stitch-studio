@@ -170,6 +170,7 @@ class Privacy(Household):
         offer = {"kind": "item", "id": ok(giver.post("/api/inventory", json=gift))["id"], "recipient": name, "fields": ["picture"]}
         own["share_id"] = ok(giver.post("/api/shares", json={**offer, "operation_id": new_id(), "expect": ok(giver.post("/api/sharing/preview", json=offer))["expect"]}))["share"]["id"]
         person = ok(client.get("/api/auth/me"))["id"]
+        own['authoring_id']=new_id()
         with closing(sqlite3.connect(DB_PATH)) as conn, conn:   # as the optional AI would leave them
             def insert(table, **values):
                 for _, column, kind, needed, default, _ in conn.execute(f"PRAGMA table_info({table})").fetchall():
@@ -179,6 +180,8 @@ class Privacy(Household):
             insert("recipe_review_sessions", id=own["session_id"], recipe_id=own["recipe_id"], status="in_review")
             insert("recipe_review_pages", id=own["page_id"], session_id=own["session_id"], recipe_id=own["recipe_id"], page_key="p1", reviewed_text=f"{word} page")
             insert("recipe_charts", id=own["chart_id"], recipe_id=own["recipe_id"])
+            insert('pattern_authoring_requests',id=own['authoring_id'],owner_id=person,request_sha256='0'*64,
+                   recipe_id=own['recipe_id'],run_id=None,source_sha256='0'*64,plan_json='[]')
             insert("ai_text_jobs", id=own["job_id"], recipe_id=own["recipe_id"], recipe_title=f"{word} job", status="interrupted", error=f"{word} error", requester_id=person)
             insert("ai_usage_events", id=new_id(), job_id=own["job_id"], recipe_id=own["recipe_id"], model=f"{word}-model", success=1)
         return own
@@ -236,6 +239,7 @@ class Privacy(Household):
             ("POST", "/api/social/follows/{request_id}"): {"json": {"decision": "approve"}},
             ("POST", "/api/extractions/{extraction_id}/cancel"): {"json": {"operation_id": new_id()}},
             ("POST", "/api/extractions/{extraction_id}/delete"): {"json": {"operation_id": new_id()}},
+            ('POST','/api/pattern-authoring/{authoring_id}/retry'):{'json':{'operation_id':new_id()}},
             ("POST", "/api/native-drafts/{native_draft_id}/save"): {"json": {"operation_id": new_id(), "base_version": 1, "base_sha256": "0" * 64, "review": {
                 "settings": {"craft": "knitting", "language": "en", "terminology": "us"}, "corrections": [], "classifications": [], "pages": []}}},
             ("POST", "/api/native-drafts/{native_draft_id}/approve"): {"json": {"operation_id": new_id(), "version": 1, "document_sha256": "0" * 64,

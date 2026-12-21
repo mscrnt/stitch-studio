@@ -63,6 +63,7 @@ export interface NativePlace {
 
 /** The approved written pattern of the pinned revision, as one of its files, and the file it was read from. */
 export interface NativeFile {
+  authored?: boolean; details?: Record<string,string>;
   /** stitch-native-transfer: passed on to this person, received at `received_at`; approved_at is then empty. */
   schema: 'stitch-native' | 'stitch-native-transfer'; version: 1 | 2; sha256: string; size: number; advisory: number; approved_at: string | null;
   received_at?: string | null; source_number: number;
@@ -160,6 +161,7 @@ export interface RevisionSummary {
   id: string; number: number; title: string; origin: string; captured_at: string; has_text: boolean | number;
   /** An approved written pattern, read from the files of version source_number. */
   native?: {
+    authored?: boolean; details?: Record<string,string>;
     source_number: number; approved_at: string | null; advisory: number; sha256?: string; size?: number;
     schema?: 'stitch-native' | 'stitch-native-transfer'; received_at?: string | null;
   } | null;

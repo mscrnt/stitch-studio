@@ -69,7 +69,7 @@ def one(recipe_id: str, current_user: dict = Depends(get_current_user)):
         return {'run': {**described(row), 'assistance':automatic.describe(conn,row['id'])} if row else None}
 
 
-def enqueue(conn, user, recipe_id, revision_id, chosen=None):
+def enqueue(conn, user, recipe_id, revision_id, chosen=None, *, assist=True):
     """Inside confirmation's write transaction; no child or thread is started here."""
     _owned(conn, user, recipe_id)
     active = conn.execute("SELECT * FROM native_import_runs WHERE recipe_id=? AND state IN ('queued','extracting','choices','reading','review') "
@@ -94,7 +94,8 @@ def enqueue(conn, user, recipe_id, revision_id, chosen=None):
     conn.execute('INSERT INTO native_import_runs (id,owner_id,recipe_id,revision_id,asset_id,state,settings_json,failure_code,created_at,updated_at,expires_at) '
                  'VALUES (?,?,?,?,?,?,?,?,?,?,?)', (run_id, user['id'], recipe_id, revision_id, asset['id'] if asset else None, state,
                  json.dumps(settings(chosen), sort_keys=True), reason, stamp, stamp, None if state == 'queued' else stored.after()))
-    automatic.enrol(conn,run_id,user)
+    if assist:
+        automatic.enrol(conn,run_id,user)
     return conn.execute('SELECT * FROM native_import_runs WHERE id=?', (run_id,)).fetchone()
 
 
@@ -321,13 +322,19 @@ def step(run_id):
             if chosen['craft'] is None:
                 _land(run_id, user, state='choices', failure_code='craft_needed', expires_at=stored.after())
                 return
+        from app.recipes import authoring
+        with database() as conn:
+            authored=authoring.for_run(conn,run_id) is not None
         made = native.create(row['recipe_id'], {'operation_id': str(uuid.uuid5(uuid.UUID(run_id), 'native:'+_digest(chosen))),
-                            'extraction_id': row['extraction_id'], 'profile': PROFILE, **chosen}, user)
+                            'extraction_id': row['extraction_id'], 'profile': 'source-cards/1' if authored else PROFILE, **chosen}, user)
         if not _land(run_id, user, state='reading', draft_id=made['id'], settings_json=json.dumps(chosen, sort_keys=True)):
             _stop_jobs({**row, 'draft_id': made['id']}, user)
     elif row['state'] == 'reading':
         found = native.one(row['draft_id'], user)
         if found['status'] in ('queued', 'running'):
+            return
+        from app.recipes import authoring
+        if found['status'] in ('open','approved') and authoring.finish(row,user):
             return
         if found['status']=='open' and automatic.advance(row,user):
             return

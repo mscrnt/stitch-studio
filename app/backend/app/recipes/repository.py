@@ -150,6 +150,10 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
         from app.conversion import stored as conversion
         if run := conversion.latest(conn, recipe_id, current_user['id']):
             recipe['native_import'] = conversion.view(run)
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_authoring_requests'").fetchone():
+            authored=conn.execute('SELECT id,run_id FROM pattern_authoring_requests WHERE recipe_id=? AND owner_id=?', (recipe_id,current_user['id'])).fetchone()
+            recipe['authored_by_me'] = bool(authored)
+            recipe['authoring_id'] = authored['id'] if authored and (not run or authored['run_id']==run['id']) else None
     return recipe
 
 

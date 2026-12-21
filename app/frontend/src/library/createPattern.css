@@ -1,0 +1,10 @@
+.create-pattern { width:100%; max-width:70rem; margin:auto; padding:1rem; box-sizing:border-box; }
+.create-pattern fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:1rem; }
+.create-pattern-stages { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:.5rem 1rem; font-size:.9rem; }
+.create-pattern-stages [aria-current=step] { font-weight:700; text-decoration:underline; text-underline-offset:.3rem; }
+.create-pattern-section { display:grid; gap:.75rem; padding-block:1rem; border-bottom:1px solid var(--border-color,#ddd); }
+.create-pattern textarea { width:100%; box-sizing:border-box; min-height:7rem; line-height:1.6; }
+.create-pattern-actions { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1.5rem; padding-bottom:env(safe-area-inset-bottom); }
+.create-pattern-preview p,.create-pattern-preview dd { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }
+.create-pattern-preview dd { margin:0 0 1rem; }.create-pattern-preview dt{font-weight:700;}
+@media(min-width:900px){.create-pattern{padding:1.5rem 2rem}.create-pattern-section textarea{min-height:14rem}}

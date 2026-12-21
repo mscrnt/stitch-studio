@@ -1,4 +1,4 @@
-import { newId, request } from '../projects/api.ts';
+import { ApiError, newId, request } from '../projects/api.ts';
 import type { Craft, Terms } from './native.ts';
 
 export interface ImportSettings { craft: Craft | 'auto'; language: 'en' | 'other'; terminology: Terms }
@@ -13,6 +13,15 @@ export const getConversion = (recipe: string) => request<{ run: Conversion | nul
 export const stopImportHelp=(recipe:string,run:Conversion)=>request<{run:Conversion}>('POST',at(recipe)+'/assistance/cancel',{run:run.id});
 export const startConversion = (recipe: string, operation_id: string, settings?: ImportSettings) =>
   request<{ run: Conversion }>('POST', at(recipe) + '/start', { operation_id, ...(settings ? { settings } : {}) });
+export async function resumeAuthored(recipe:string,receipt:string,operation_id:string):Promise<{run:Conversion}>{
+  try{return await request('POST',`/pattern-authoring/${encodeURIComponent(receipt)}/retry`,{operation_id});}
+  catch(reason){
+    // Later edits belong to the ordinary, explicit organisation flow. They are
+    // never approved by the receipt for the author's earlier words.
+    if(reason instanceof ApiError&&reason.code==='author_source_changed')return startConversion(recipe,operation_id);
+    throw reason;
+  }
+}
 export const chooseConversion = (recipe: string, operation_id: string, run: Conversion, settings: ImportSettings) =>
   request<{ run: Conversion }>('POST', at(recipe) + '/choices', { operation_id, run: run.id, version: run.version, settings });
 export const stopConversion = (recipe: string, operation_id: string, run: Conversion) =>

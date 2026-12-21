@@ -1,10 +1,14 @@
 """Route registrations for the recipes backend area."""
 from fastapi import APIRouter
 
-from app.recipes import details, exporting, importing, folders
+from app.recipes import details, exporting, importing, folders, authoring
 from app.recipes import service as services
 
 router = APIRouter()
+
+router.add_api_route('/api/pattern-authoring', authoring.create, methods=['POST'])
+router.add_api_route('/api/pattern-authoring/{authoring_id}', authoring.one, methods=['GET'])
+router.add_api_route('/api/pattern-authoring/{authoring_id}/retry', authoring.retry, methods=['POST'])
 
 router.add_api_route('/api/pattern-folders', folders.listing, methods=['GET'])
 router.add_api_route('/api/pattern-folders', folders.create, methods=['POST'])

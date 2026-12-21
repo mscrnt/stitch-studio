@@ -10,7 +10,7 @@ import NewProjectDialog from '../projects/NewProjectDialog.tsx';
 import { fill } from '../projects/text.ts';
 import { DraftReview } from './NativeDraftDialog.tsx';
 import { loadDraft, type Approved, type Craft, type Terms } from './native.ts';
-import { chooseConversion, finishConversion, getConversion, startConversion, stopConversion, stopImportHelp, type Conversion } from './conversion.ts';
+import { chooseConversion, finishConversion, getConversion, startConversion, stopConversion, stopImportHelp, resumeAuthored, type Conversion } from './conversion.ts';
 import ChartView from './ChartView.tsx';
 import { acceptsConversion } from './conversionState.ts';
 import ConsentDialog from '../ai-import/ConsentDialog.tsx';
@@ -28,7 +28,7 @@ function openedFor(visit:object){
 }
 
 export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
-  recipe: { id: string; title: string; file_type: string }; initial: Conversion; onRun: (run: Conversion) => void;
+  recipe: { id: string; title: string; file_type: string; authoring_id?:string }; initial: Conversion; onRun: (run: Conversion) => void;
   onCharts: () => void; onOpenProject?: (id: string) => void;
 }) {
   const { t, visit, branding } = useApp();
@@ -145,7 +145,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
     </div>}
     {help}
     {run.state === 'needs_source' && <button type="button" className="project-button" onClick={onCharts}>{t('nativeImportCharts')}</button>}
-    {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}
+    {!working && !['review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>recipe.authoring_id?resumeAuthored(recipe.id,recipe.authoring_id,operation(`author-retry:${run.id}`)):startConversion(recipe.id,operation(`start:${run.id}`)))}>{t('nativeImportRetry')}</button>}
     {['queued','extracting','reading','review','choices'].includes(run.state) && <button type="button" className="project-button" disabled={busy} onClick={()=>void act(()=>stopConversion(recipe.id,operation(`stop:${run.id}`),run))}>{t('nativeImportStop')}</button>}
     {pendingRevision && error && <button type="button" className="project-button" disabled={busy} onClick={()=>void finish(pendingRevision)}>{t('nativeImportUse')}</button>}
     {error && <p role="alert">{error}</p>}
@@ -175,7 +175,7 @@ function NativeResult({ recipe, revisionId, onOpenProject }: { recipe: {id:strin
     <h2>{t('nativeImportResult')}</h2>
     {failed?<p role="alert">{t('nativeImportFailed')}</p>:!shown?<p role="status">{t('loading')}</p>:<>
       <p className="project-hint">{fill(t('nativeImportVersion'),{n:shown.revision.number})}</p>
-      {shown.index&&shown.place&&<NativeReader index={shown.index} place={shown.place} t={t} onPlace={place=>setReady(now=>now?.visit===visit?{...now,place}:now)} />}
+      {shown.index&&shown.place&&<NativeReader written={shown.revision.native} index={shown.index} place={shown.place} t={t} onPlace={place=>setReady(now=>now?.visit===visit?{...now,place}:now)} />}
       {Boolean(shown.revision.charts)&&<ChartView recipe={recipe.id} revision={shown.revision} t={t} language={language} />}
       {onOpenProject&&<button type="button" className="project-button project-button--main" data-import-project onClick={()=>setStarting(true)}>{t('nativeStartProject')}</button>}
       {starting&&<NewProjectDialog pattern={recipe} revision={revisionId} onClose={()=>setStarting(false)} onCreated={async project=>{

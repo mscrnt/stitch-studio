@@ -20,7 +20,7 @@ import ChartDialog from '../library/ChartDialog.tsx';
 import NativeImport from '../library/NativeImport.tsx';
 import OriginalPreview from '../library/OriginalPreview.tsx';
 import {FormDialog} from '../stash/parts.tsx';
-import { startConversion, getConversion, stopConversion } from '../library/conversion.ts';
+import { startConversion, getConversion, stopConversion, resumeAuthored } from '../library/conversion.ts';
 import {originalFirst} from '../utils/readerPolicy.mjs';
 import { newId as nativeImportId } from '../projects/api.ts';
 import { deletePattern, explain, projectUse, savePattern, saveText, setFavorite } from '../library/api.ts';
@@ -117,7 +117,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     if(arranging.current)return;
     arranging.current=true;
     try {
-      const attempt=()=>startConversion(recipeId,nativeImportId());
+      const attempt=()=>recipe?.authoring_id&&recipe.native_import?.state!=='approved'?resumeAuthored(recipeId,recipe.authoring_id,nativeImportId()):startConversion(recipeId,nativeImportId());
       let answer;
       try{answer=await attempt();}
       catch(reason){

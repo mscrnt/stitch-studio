@@ -226,7 +226,8 @@ def _native(conn, revision_id: str, assets: list[dict], public) -> dict | None:
     source = found[0] if found else None
     from app.native import transfers
 
-    return {"schema": transfers.schema_of(row), "version": row.get('format_version',1), "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
+    from app.recipes import authoring
+    return {**authoring.presentation(conn,revision_id), "schema": transfers.schema_of(row), "version": row.get('format_version',1), "sha256": row["native_sha256"], "size": row["native_size"], "advisory": row["advisory"],
             "approved_at": row["approved_at"], "received_at": row["received_at"], "source_number": row["source_number"], "file": file,
             "source": {"file": public(source) if source else None, "role": source["role"] if source else None,
                        "sha256": row["file_sha256"], "previews": any(item["role"] == "pdf" for item in found)}}
@@ -517,7 +518,8 @@ def _with_native(conn, row) -> dict:
     from app.native import transfers
 
     found = transfers.native_of(conn, row["id"])
-    native = {"source_number": found["source_number"], "approved_at": found["approved_at"], "received_at": found["received_at"],
+    from app.recipes import authoring
+    native = {**authoring.presentation(conn,row['id']), "source_number": found["source_number"], "approved_at": found["approved_at"], "received_at": found["received_at"],
               "advisory": found["advisory"], "sha256": found["native_sha256"], "size": found["native_size"], "schema": transfers.schema_of(found)} if found else None
     from app.charts import service as charts
     count = len(charts.charts_of(conn, row['id']))

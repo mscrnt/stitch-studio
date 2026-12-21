@@ -557,7 +557,7 @@ function WizardPhase({ items, setItems, drafts, setDrafts, onClose, onRecipeAdde
 }
 
 // ── Main orchestrator ─────────────────────────────────────────────────────────
-export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
+export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe, initialWay='files' }) {
   const { t } = useApp();
   const { ask } = useQuestions();
   const [phase, setPhase]           = useState('loading');
@@ -573,7 +573,7 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
     setError('');
     waitingImports().then(items => {
       setQueueItems(items);
-      setPhase(start && !items.length ? 'upload' : 'wizard');
+      setPhase(start && (!items.length||initialWay==='create') ? 'upload' : 'wizard');
     }, reason => setError(explain(reason, t)));
   }, [t]);
   useEffect(() => { load(true); }, []);
@@ -604,7 +604,7 @@ export default function ImportWizard({ onClose, onRecipeAdded, onOpenRecipe }) {
               : <><RefreshCw size={28} className="iw-spin"/><p>{t('loading')}</p></>}
           </div>
         )}
-        {phase === 'upload' && <AddPatterns waiting={queueItems.length} onReady={() => load()} onWaiting={look} onTyped={setTyped} />}
+        {phase === 'upload' && <AddPatterns initialWay={initialWay} waiting={queueItems.length} onReady={() => load()} onWaiting={look} onTyped={setTyped} onCreated={id=>{onRecipeAdded?.();onOpenRecipe(id);}} />}
         {phase === 'wizard' && (
           <WizardErrorBoundary t={t}>
             <WizardPhase items={queueItems} setItems={setQueueItems} drafts={drafts} setDrafts={setDrafts}

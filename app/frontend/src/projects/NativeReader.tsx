@@ -18,6 +18,8 @@ import {
 } from './nativeNav.ts';
 import { fill, type Translate } from './text.ts';
 import type { NativeFile, NativePlace, PinnedFile } from './types.ts';
+import {DetailsList} from '../library/DetailsFields.tsx';
+import {DETAIL_KEYS,type Details} from '../library/api.ts';
 
 // ── Loading ──
 
@@ -111,6 +113,7 @@ export function placeName(index: NativeIndex | null | undefined, place: NativePl
 // ── The reader ──
 
 export interface NativeReaderProps {
+  written?: {authored?:boolean;details?:Record<string,string>} | null;
   index: NativeIndex;
   place: NativePlace;
   onPlace: (next: NativePlace) => void;
@@ -122,7 +125,7 @@ export interface NativeReaderProps {
   t: Translate;
 }
 
-export default function NativeReader({ index, place, onPlace, native, project, pages, t }: NativeReaderProps) {
+export default function NativeReader({ index, place, onPlace, native, written, project, pages, t }: NativeReaderProps) {
   const [compare, setCompare] = useState(false);
   const [worked, setWorked] = useState(false);
   const [asked, setAsked] = useState<{ size: number } | null>(null);
@@ -159,7 +162,7 @@ export default function NativeReader({ index, place, onPlace, native, project, p
           <FileText size={16} /> {t('readerCompare')}</button>
       </div>
       <p className="project-hint native-reader-status" data-native-reviewed>
-        {t(index.received ? 'readerReviewedBefore' : 'readerReviewed')} · {t(`nativeTerms_${terms}`)}{sized ? ` · ${fill(t('readerSize'), { size: sizeName(index, place.size, t) })}` : ''}
+        {t((written??native)?.authored?'readerAuthored':index.received ? 'readerReviewedBefore' : 'readerReviewed')} · {t(`nativeTerms_${terms}`)}{sized ? ` · ${fill(t('readerSize'), { size: sizeName(index, place.size, t) })}` : ''}
       </p>
 
       {asked && (
@@ -184,6 +187,7 @@ export default function NativeReader({ index, place, onPlace, native, project, p
       </details>
       <details className="native-reader-more" data-native-materials>
         <summary>{t('readerMaterials')}</summary>
+        {(written??native)?.authored&&<DetailsList value={Object.fromEntries(DETAIL_KEYS.map(key=>[key,(written??native)?.details?.[key]??''])) as Details}/>}
         <dl className="native-reader-meta">
           {metaOf(index).map(node => <div key={node.id}><dt>{t(`nativeField_${node.field}`)}</dt><dd>{originalOf(index, node) || node.text}</dd></div>)}
           {sized && <div><dt>{t('nativeType_sizes')}</dt><dd>{index.sizes.join(' · ')}</dd></div>}

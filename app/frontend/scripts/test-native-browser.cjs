@@ -533,10 +533,10 @@ async function guidedImport(browser){
       await measured(page,`guided import ${size}`);await shot(page,`guided-import-${size}`);
     }
     for(const [index,language] of LANGUAGES.entries()){
-      await looks(page,language,index%2?'dark':'light');await page.reload();await guide.waitFor();
+      await looks(page,language,index%2?'dark':'light');await page.reload();await page.locator('.viewer').waitFor();await organise(page);await guide.waitFor();
       await measured(page,`guided import ${language} at 320 pixels`);
     }
-    await looks(page,'en','light');await page.reload();await guide.waitFor();
+    await looks(page,'en','light');await page.reload();await page.locator('.viewer').waitFor();await organise(page);await guide.waitFor();
     await page.setViewportSize({width:1600,height:1000});await dialog(page).locator('[data-guide-next]').click();
     await guide.locator('[data-guide-preview]').waitFor();assert(await guide.locator('[data-guide-preview]').textContent().then(text=>text.includes('100 g soft wool')));
     assert.equal(await dialog(page).locator('[data-guide-finish]').isEnabled(),true);
