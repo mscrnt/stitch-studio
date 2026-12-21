@@ -298,7 +298,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
     await form.getByRole('button',{name:'Back',exact:true}).click();await form.getByRole('button',{name:'Preview next part',exact:true}).click();
     form=box(admin);await form.locator('[name=ai-first-passage]').waitFor();assert.equal(await form.locator('[name=ai-first-passage]').inputValue(),'13');
-    await form.getByRole('button',{name:'Preview the request',exact:true}).click();assert((await form.locator('[data-ai-passage-range]').innerText()).includes('13–15 / 15'));
+    await form.getByRole('button',{name:'Preview the request',exact:true}).click();assert((await form.locator('[data-ai-passage-range]').innerText()).includes('13â€“15 / 15'));
     assert.equal(query(container,'SELECT COUNT(*) FROM ai_import_attempts WHERE billing=?','local')[0][0],1);
     await form.locator('[name=send-confirm]').check();await form.getByRole('button',{name:'Send this request',exact:true}).click();
     form=box(admin);await form.locator('[data-ai-suggestion]').first().waitFor();assert.equal(await form.locator('[data-ai-suggestion]').count(),3);
@@ -316,7 +316,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.locator('[data-native-mode=guided]').click();
     await form.locator('[data-native-mode=advanced]').waitFor();
     await admin.screenshot({path:path.join(output,'assisted-native-review.png')});
-    await form.getByRole('button',{name:'Use this pattern…',exact:true}).click();
+    await form.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();
     await box(admin).locator('footer button[type=submit]').click();
     await admin.locator('[data-native-result] [data-native-reader]').waitFor();
     const finished=(await api(admin,'GET',`/api/recipes/${facts.assistedRecipe}/native-import`)).run;
@@ -343,7 +343,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     await form.getByRole('button',{name:'Open my draft',exact:true}).click();await form.locator('[data-ai-suggestions]').waitFor({state:'detached'});
     const after=await api(admin,'GET',`/api/native-drafts/${result.result.draft.id}/document`);assert.equal(after.document_sha256,before.document_sha256);
     assert.equal(query(container,'SELECT COUNT(*) FROM pattern_revision_native WHERE source_revision_id=?',result.result.draft.revision_id)[0][0],1);
-    await form.locator('header button').click();
+    await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();
   });
   await step('source facts and assembly become native content only after explicit choices',async()=>{
     const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
@@ -371,7 +371,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.equal(after.draft.approved_revision_id,null);assert.deepEqual(items.find(n=>n.type==='row').computed,[4]);
     assert(items.some(n=>n.field==='materials'&&n.text==='Materials: 2 balls of Invented Cotton in Moss.'));
     assert(items.some(n=>n.type==='work'&&n.status==='reviewed'&&n.text==='Sew the side seams and weave in the ends.'));
-    await admin.screenshot({path:path.join(output,'native-document-details.png')});await form.locator('header button').click();
+    await admin.screenshot({path:path.join(output,'native-document-details.png')});await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();
   });
   await step('source image crops are previewed before consent and accompany one chosen native import',async()=>{
     const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
@@ -417,7 +417,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const chosen=await applyChosen(admin,form);assert.equal(chosen,run.draft_id,'accepted suggestions update the current import draft');
     const after=await api(admin,'GET',`/api/native-drafts/${chosen}/document`);
     assert.deepEqual(after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row').computed,[4]);assert.equal(after.draft.approved_revision_id,null);
-    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+    await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();await admin.setViewportSize({width:1280,height:860});
   });
   await step('source-built readings stay clearly labelled when the model supplies no wording',async()=>{
     const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
@@ -448,7 +448,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(after.document.source,original.document.source);assert.equal(after.draft.approved_revision_id,null);
     assert(after.document.review.corrections.every(change=>change.reason.startsWith('Source legend reading chosen.')));
     assert.deepEqual(after.document.sections.flatMap(s=>s.items).filter(n=>n.type==='row').map(n=>n.computed),[[10],[10],[20]]);
-    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+    await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();await admin.setViewportSize({width:1280,height:860});
   });
   await step('a chosen custom stitch becomes readable native work with unchecked counts',async()=>{
     const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
@@ -477,7 +477,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     const row=after.document.sections.flatMap(s=>s.items).find(n=>n.type==='row');assert.deepEqual(row.computed,[null]);
     assert.equal(row.clauses.find(n=>n.type==='work').text,'make 1 petal stitch');
     facts.interpretedDraft=chosen;facts.interpretedSource=after.document.source;
-    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+    await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();await admin.setViewportSize({width:1280,height:860});
   });
   await step('source shortened rows and markers stay in chosen native work',async()=>{
     const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
@@ -511,7 +511,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(nodes.filter(n=>n.type==='work').map(n=>n.text),['Shortened row 40: 4 sc, turn (4 sts)','Round 41*: 4 sc (4 sts)\n* Keep the stitch marker at the displaced end.']);
     assert(nodes.some(n=>n.type==='prose'&&n.text.includes('displaced end')));assert(after.document.diagnostics.some(d=>d.code==='count_mismatch'));
     facts.qualifiedDraft=chosen;facts.qualifiedSource=after.document.source;
-    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+    await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();await admin.setViewportSize({width:1280,height:860});
   });
   await step('ordered source work keeps conditions and compound symbol choices through native selection',async()=>{
     const connection=(await state(admin)).personal.find(x=>x.id===facts.assistedConnection);
@@ -544,9 +544,9 @@ async function before(browser){const page=await open(browser,ana),admin=await op
     assert.deepEqual(nodes.filter(n=>n.type==='row').map(n=>n.computed),[[null],[5]]);
     assert(nodes.find(n=>n.type==='row').clauses.some(n=>n.type==='work'&&n.text.includes('continue into the stitches below')));
     assert(after.document.diagnostics.some(d=>d.code==='count_mismatch'));facts.orderedDraft=chosen;facts.orderedSource=after.document.source;
-    await form.locator('header button').click();await admin.setViewportSize({width:1280,height:860});
+    await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();await admin.setViewportSize({width:1280,height:860});
   });
-  await step('a held settings body cannot show the previous person’s private connection',async()=>{
+  await step('a held settings body cannot show the previous personâ€™s private connection',async()=>{
     let release;const hold=new Promise(resolve=>{release=resolve;}),rule={match:e=>e.method==='GET'&&e.url==='/api/import-ai/settings',times:1,hold};proxy.rules.push(rule);
     await page.reload();await settings(page,false);
     await poll(()=>rule.times===0);
@@ -565,7 +565,7 @@ async function before(browser){const page=await open(browser,ana),admin=await op
       assert(measured[0]<=measured[1]+1,JSON.stringify(measured));for(let i=2;i<measured.length;i+=2)assert(measured[i]<=measured[i+1]+1,JSON.stringify(measured));
       assert(!(await form.innerText()).includes('importAi'));
       await reader.screenshot({path:path.join(output,`settings-${language}-${width}.png`)});
-      await form.locator('header button').click();
+      await form.locator('header').getByRole('button',{name:'Close',exact:true}).click();
     }
   });
   const sourceOwner=await open(browser,ana);

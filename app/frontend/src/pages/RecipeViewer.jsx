@@ -1581,9 +1581,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 <History size={19} />
                 <span>{t('historyTitle')}</span>
               </button>
-              <button className="mobile-action-row" onClick={() => { void convertNative(); setMobilePanel(null); }}>
+              <button className="mobile-action-row" data-native-convert onClick={() => { void convertNative(); setMobilePanel(null); }}>
                 <BookOpenCheck size={19} />
-                <span>{t('nativeImportAction')}</span>
+                <span>{t('patternOrganiseSteps')}</span>
               </button>
               <button className="mobile-action-row" onClick={() => { setExtractOpen(true); setMobilePanel(null); }}>
                 <ScanText size={19} />

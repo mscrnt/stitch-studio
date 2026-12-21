@@ -970,7 +970,7 @@
    "blob": "90678f93ec17d67425e80fdf6134c75816c596e4",
    "destination": "app/frontend/src/components/AnnotationCanvas.jsx",
    "source_sha256": "34b84ac3c993c4826e30386f8c3428814bd3d3c8c6b43262b80a6781f678ce68",
-   "local_sha256": "00ae33fc5b7ff22ebd4968ecc833a3f34e37474a6069c6a58f279a337e47b583",
+   "local_sha256": "8171cbe646623c71fe0f9453fcfb48191b7af3fecdf70609d30727cd63a420ca",
    "status": "modified"
   },
   {
@@ -1506,7 +1506,7 @@
    "blob": "19defee8426308482625829dd1507b04f8d3053a",
    "destination": "app/frontend/src/pages/RecipeViewer.jsx",
    "source_sha256": "663f5d329677939204ff632a572fe644a83c9ddf34847915a960d2a5a7764a24",
-   "local_sha256": "0d74b19ae98d7e18c79a1683cc622c1a5b3b20a7740f7f8c52047227044c6606",
+   "local_sha256": "a16b3ca6699a4e4bbc21a08352425df53b2ee5f4f3645a5729f8a89c22002778",
    "status": "modified"
   },
   {

@@ -163,11 +163,15 @@ export function ImageAnnotationCanvas({ recipeId, pageKey, src, fitToContainer =
   useEffect(() => {
     const wrap = containerRef.current;
     if (!wrap) return;
+    let frame=0;
     const ro = new ResizeObserver(() => {
-      if (ready) { sizeCanvas(); redraw(strokesRef.current); }
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        if (ready) { sizeCanvas(); redraw(strokesRef.current); }
+      });
     });
     ro.observe(wrap);
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); cancelAnimationFrame(frame); };
   }, [ready, sizeCanvas, redraw]);
 
   function paintStroke(ctx, stroke) {

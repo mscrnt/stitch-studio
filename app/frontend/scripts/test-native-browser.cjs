@@ -55,7 +55,7 @@ async function poll(check, what, seconds = 20) {
   return assert.fail(`waited in vain: ${what}${problem}`);
 }
 
-// ── Browser helpers ────────────────────────────────────────────────────────
+// â”€â”€ Browser helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function watch(page) {
   page.setDefaultTimeout(12_000);
@@ -122,7 +122,13 @@ async function pattern(page, me, recipe) {
   await page.reload();
   await page.locator('.viewer').waitFor();
   const run=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;
-  if(run&&run.state!=='approved')await page.locator('[data-native-convert]:visible').click();
+  if(run&&run.state!=='approved')await organise(page);
+}
+async function organise(page){
+  const direct=page.locator('[data-native-convert]:visible');
+  if(await direct.count())return direct.click();
+  await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
+  await page.locator('.mobile-panel--actions.mobile-panel--open [data-native-convert]').click();
 }
 const dialog = page => page.locator('.project-dialog[role=dialog]:not([inert])').last();
 const submit = page => dialog(page).locator('footer button[type=submit]');
@@ -159,7 +165,7 @@ const unrelated = () => JSON.stringify(['inventory_items', 'recipe_text_versions
   .map(name => database(`SELECT * FROM ${name} ORDER BY rowid`)));
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 
-// ── The accounts, the pattern, a project and an extraction, on the version before when it upgrades ──
+// â”€â”€ The accounts, the pattern, a project and an extraction, on the version before when it upgrades â”€â”€
 
 async function earlier(browser) {
   const admin = await open(browser);
@@ -190,7 +196,7 @@ async function earlier(browser) {
   });
 }
 
-// ── The new version ────────────────────────────────────────────────────────
+// â”€â”€ The new version â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async function before(browser) {
   const page = await open(browser, ana), other = await open(browser, ben), admin = await open(browser, owner);
@@ -240,11 +246,11 @@ async function before(browser) {
     await box.locator('.native-source mark', { hasText: 'Row 7' }).waitFor();
     assert.equal(await box.locator('.native-items li[data-selected]').count(), 1);
     assert.equal(await box.locator('.native-size select option:checked').innerText(), 'XL', 'the problem chose its size');
-    await box.locator('.native-items li[data-selected][data-differs]').getByText('pattern says 100 · counted 101').waitFor();
+    await box.locator('.native-items li[data-selected][data-differs]').getByText('pattern says 100 Â· counted 101').waitFor();
     await box.locator('.native-items li[data-type=meta]', { hasText: 'Yarn' }).first().waitFor();
     await box.locator('.native-size select').selectOption({ label: 'M' });
     assert.equal(await box.locator('.native-items li[data-selected][data-differs]').count(), 0, 'M is right');
-    assert(await box.getByRole('button', { name: 'Use this pattern…' }).isDisabled(), 'nothing is approved with a problem left');
+    assert(await box.getByRole('button', { name: 'Use this patternâ€¦' }).isDisabled(), 'nothing is approved with a problem left');
     await shot(page, 'review');
   });
 
@@ -280,8 +286,8 @@ async function before(browser) {
 
   await step('approving makes a new version with the same files; the earlier project keeps its own', async () => {
     const box = dialog(page);
-    await box.getByRole('button', { name: 'Use this pattern…' }).click();
-    await dialog(page).getByText('Stitch Studio hasn’t tested the pattern by making it.').waitFor();
+    await box.getByRole('button', { name: 'Use this patternâ€¦' }).click();
+    await dialog(page).getByText('Stitch Studio hasnâ€™t tested the pattern by making it.').waitFor();
     const notes=dialog(page).locator('[data-native-final-notes]');
     assert.equal(await notes.getAttribute('open'),null);
     await notes.locator('summary').click();
@@ -383,7 +389,7 @@ async function before(browser) {
     await missing.click();
     await review.locator('.native-source mark', { hasText: 'Cast on 80 (-, 120) sts' }).waitFor();
     assert.equal(await review.locator('.native-size select option:checked').innerText(), 'M', 'the problem chose its size');
-    assert(await review.getByRole('button', { name: 'Use this pattern…' }).isDisabled());
+    assert(await review.getByRole('button', { name: 'Use this patternâ€¦' }).isDisabled());
     await review.getByLabel('Your wording').fill('Cast on 80 (100, 120) sts.');
     await review.getByLabel('Note about this change').fill('M from the schematic');
     await review.getByRole('button', { name: 'Use this wording' }).click();
@@ -424,7 +430,7 @@ async function before(browser) {
     await box.locator('.native-decisions li',{hasText:'Kept as a reference note'}).waitFor();
     await submit(notePage).click();
     await box.getByText('Draft 2').waitFor();
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(notePage).click();
+    await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();await submit(notePage).click();
     const approved=await poll(async()=>{const d=await api(notePage,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'reference approval',60);
     const project=await api(notePage,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Reference swatch work',creation_key:id()});
     const native=await send(notePage,'GET',`/api/projects/${project.id}/native`);facts.reference={project:project.id,sha:sha(await native.body())};
@@ -561,8 +567,8 @@ async function longReview(browser){
     const expected=original.document.diagnostics.filter(d=>d.severity==='blocking');assert(expected.length>=12);
     await page.locator('[data-guided-import]').waitFor();
     await dialog(page).getByRole('button',{name:'Close',exact:true}).last().click();
-    await page.locator('[data-native-source]').click();
-    await page.locator('[data-native-convert]').click();
+    await page.locator('[data-editable-copy]').click();
+    await organise(page);
     await page.locator('[data-review-import]').waitFor();
     assert.equal(await page.locator('[data-guided-import]').count(),0,'returning to the pattern must keep a closed editor closed');
     await page.locator('[data-review-import]').click();
@@ -580,7 +586,7 @@ async function longReview(browser){
     assert(excerpts.length>=12,'review notes show actual passages before choosing one');
     assert(new Set(excerpts).size>=12,'different passages have different source wording');
     assert(excerpts.some(text=>text.includes('panel 12')));
-    assert.equal(await box.getByRole('button',{name:'Use this pattern…',exact:true}).isDisabled(),true);
+    assert.equal(await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).isDisabled(),true);
     await box.getByRole('button',{name:'Show me a passage',exact:true}).click();
     const decide=box.locator('.native-decide');await poll(async()=>decide.evaluate(el=>document.activeElement===el),'check receives keyboard focus');
     let area=await decide.boundingBox();assert(area&&area.y>=0&&area.y<500,'the selected editor scrolls into view');
@@ -592,7 +598,7 @@ async function longReview(browser){
     area=await decide.boundingBox();assert(area&&area.y<500,'a check chosen from the expanded list reaches the editor');
     assert.match(await field.inputValue(),/panel 12/);
     await box.getByRole('button',{name:'Back to my edit',exact:true}).click();assert.equal(await field.inputValue(),'My unfinished wording');
-    assert.equal(await box.getByRole('button',{name:'Use this pattern…',exact:true}).isDisabled(),true,'navigation does not resolve checks');
+    assert.equal(await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).isDisabled(),true,'navigation does not resolve checks');
     assert.equal((await api(page,'GET',`/api/native-drafts/${run.draft_id}/document`)).document_sha256,original.document_sha256);
     await box.getByRole('button',{name:'Undo these changes',exact:true}).click();
     await measured(page,'long review at 390 pixels');await shot(page,'long-review-390');
@@ -602,7 +608,7 @@ async function longReview(browser){
     assert.deepEqual(kept.document.source,original.document.source);
     assert.equal(kept.draft.status,'open','keeping words never saves a final pattern automatically');
     assert.equal(kept.document.review.classifications.length,13);
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();
+    await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();
     const notes=dialog(page).locator('[data-native-final-notes]');
     assert.equal(await notes.getAttribute('open'),null,'saving does not reopen the long notes list');
     assert.equal(await notes.locator('.native-problems > li').count(),kept.document.diagnostics.filter(d=>d.severity==='advisory').length,'all retained notes stay available');
@@ -616,7 +622,7 @@ async function longReview(browser){
 
 async function sourceCards(browser){
   await step('an imported passage becomes editable steps without AI, with split, join and original comparison',async()=>{
-    const page=await open(browser,ana),words='Fold the 🧶 pieces together, then mark the open edge.';
+    const page=await open(browser,ana),words='Fold the ðŸ§¶ pieces together, then mark the open edge.';
     const staged=await api(page,'POST','/api/import/text',{title:'Assembly cards',format:'plain',text:`Sizes: S (L)\n\nYarn: 2 (3) skeins.\n\n${words}`});
     const recipe=(await api(page,'POST',`/api/import/confirm/${staged.recipe_id}`,{title:'Assembly cards'})).recipe_id;
     const revision=(await api(page,'GET',`/api/recipes/${recipe}/extraction-sources`)).revisions[0];
@@ -633,7 +639,7 @@ async function sourceCards(browser){
     await box.getByLabel('Step name',{exact:true}).waitFor();
     await page.setViewportSize(SIZES.narrow);await box.getByLabel('Step name',{exact:true}).fill('Join the pieces');
     assert((await box.locator('footer').boundingBox()).height<160,'the footer leaves room for editing on a phone');
-    await box.getByRole('button',{name:'Original',exact:true}).click();assert.match(await box.locator('.native-source').innerText(),/Fold the 🧶 pieces/);
+    await box.getByRole('button',{name:'Original',exact:true}).click();assert.match(await box.locator('.native-source').innerText(),/Fold the ðŸ§¶ pieces/);
     await shot(page,'source-card-original-320');await box.getByRole('button',{name:'Edit step',exact:true}).click();
     assert.equal(await box.getByLabel('Step name',{exact:true}).inputValue(),'Join the pieces');
     await box.getByRole('button',{name:'Use this name',exact:true}).click();await submit(page).click();
@@ -655,8 +661,8 @@ async function sourceCards(browser){
     await box.getByLabel('Your wording',{exact:true}).fill(wording);
     assert.equal(await box.getByLabel('Note (optional)',{exact:true}).inputValue(),'');
     await box.getByRole('button',{name:'Use this wording',exact:true}).click();await submit(page).click();
-    await poll(async()=>box.getByRole('button',{name:'Use this pattern…',exact:true}).isEnabled(),'manual source steps can be reviewed for explicit approval');
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(page).click();
+    await poll(async()=>box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).isEnabled(),'manual source steps can be reviewed for explicit approval');
+    await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();await submit(page).click();
     const approved=await poll(async()=>{const value=await api(page,'GET',`/api/native-drafts/${draft.id}`);return value.status==='approved'&&value},'card approval',60);
     const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Assembly card work',creation_key:id()});
     const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body();facts.cards={project:project.id,sha:sha(bytes)};
@@ -671,7 +677,7 @@ async function sourceCards(browser){
   });
 }
 
-// ── After the container was recreated, and again after a restore ───────────
+// â”€â”€ After the container was recreated, and again after a restore â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async function sectionHeading(browser) {
   await step('a reviewed source heading starts a separate part and keeps work and counters intact',async()=>{
@@ -695,9 +701,9 @@ async function sectionHeading(browser) {
     await box.getByRole('button',{name:'Use as a section heading',exact:true}).click();
     await box.locator('.native-decisions li',{hasText:'Marked as a section heading'}).waitFor();
     await submit(page).click();
-    await poll(async()=>box.getByRole('button',{name:'Use this pattern…',exact:true}).isEnabled(),'reviewed section can be approved');
+    await poll(async()=>box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).isEnabled(),'reviewed section can be approved');
     assert.equal(await box.locator('.native-problems li[data-code=row_overlap]').count(),0);
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(page).click();
+    await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();await submit(page).click();
     const approved=await poll(async()=>{const d=await api(page,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'section approval',60);
     const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Shoulder swatch work',creation_key:id()});
     const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body(),doc=JSON.parse(bytes);
@@ -747,8 +753,8 @@ async function sourceRoles(browser) {
     assert.equal(await box.getByRole('button',{name:'Use as a section heading',exact:true}).isDisabled(),true);
     await box.getByLabel('Note',{exact:true}).fill('This marked heading starts the final phase.');
     await box.getByRole('button',{name:'Use as a section heading',exact:true}).click();await submit(page).click();
-    await poll(async()=>box.getByRole('button',{name:'Use this pattern…',exact:true}).isEnabled(),'roles can be reviewed for approval');
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(page).click();
+    await poll(async()=>box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).isEnabled(),'roles can be reviewed for approval');
+    await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();await submit(page).click();
     const approved=await poll(async()=>{const d=await api(page,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'role approval',60);
     const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Source role work',creation_key:id()});
     const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body(),doc=JSON.parse(bytes);
@@ -834,8 +840,8 @@ async function referenceFigures(browser) {
     await picker.getByRole('checkbox').check();await picker.locator('[data-native-figure-add]').click();
     const form=box.locator('.native-decide > .native-form');await form.locator('select').selectOption('graphics_schematic');
     await form.getByLabel('Note',{exact:true}).fill('Supporting drawings, not stitch charts.');await form.getByRole('button').click();
-    await submit(page).click();await poll(async()=>box.getByRole('button',{name:'Use this pattern…',exact:true}).isEnabled(),'diagram can be reviewed for approval');
-    await box.getByRole('button',{name:'Use this pattern…',exact:true}).click();await submit(page).click();
+    await submit(page).click();await poll(async()=>box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).isEnabled(),'diagram can be reviewed for approval');
+    await box.getByRole('button',{name:'Use this patternâ€¦',exact:true}).click();await submit(page).click();
     const approved=await poll(async()=>{const d=await api(page,'GET',`/api/native-drafts/${draft.id}`);return d.status==='approved'&&d;},'diagram approval',60);
     const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Diagram swatch work',creation_key:id()});
     const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body(),doc=JSON.parse(bytes);
