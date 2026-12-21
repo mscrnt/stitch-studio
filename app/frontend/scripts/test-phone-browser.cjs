@@ -353,6 +353,99 @@ async function before(browser) {
       await page.context().close();
     }
   });
+
+  await step('projects on a phone: one New project, one labelled status choice that changes the cards, a calm empty list', async () => {
+    const list = page => page.locator('.projects-list');
+    const cards = (page, count) => page.waitForFunction(count => document.querySelectorAll('.projects-list .project-card').length === count, count);
+    async function projects(page) {
+      const phone = page.viewportSize().width <= 600;
+      await (phone ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item')).nth(1).click();
+      await page.locator('[data-workshop]').waitFor();
+      if (phone) await page.locator('[data-workshop-select]').selectOption('projects');
+      else await page.locator('[data-workshop-section=projects]').click();
+      await list(page).waitFor();
+    }
+    async function oneCreateAction(page) {
+      const words = (await list(page).locator('.projects-head .project-button--main').innerText()).trim();
+      assert.equal(await list(page).locator('button:visible').filter({ hasText: words }).count(), 1, `one ${words}`);
+      assert.equal(await list(page).locator('.projects-empty button').count(), 0, 'no second creation button when empty');
+    }
+    const select = page => page.locator('[data-projects-filter]');
+    const looked = async (page, language, theme) => { await looks(page, language, theme); await page.reload(); await page.locator('.app-shell').waitFor(); await projects(page); };
+
+    // Empty, 320, light.
+    const page = await open(browser, ana, 'narrow');
+    await looked(page, 'en', 'light');
+    await list(page).locator('.projects-empty').waitFor();
+    const box = await select(page).evaluate(element => ({ height: element.getBoundingClientRect().height, font: parseFloat(getComputedStyle(element).fontSize),
+      label: element.closest('label').querySelector('span').textContent.trim() }));
+    assert(box.height >= 44 && box.font >= 16 && box.label === 'Show projects', JSON.stringify(box));
+    assert.equal(await select(page).inputValue(), 'open');
+    const options = await select(page).locator('option').allInnerTexts();
+    assert(options.length === 8 && options.every(text => text.endsWith(' (0)')), options.join('|'));
+    assert.equal(await list(page).locator('.projects-intro:visible, .projects-filter:visible').count(), 0, 'no introduction or row of pills on a phone');
+    await oneCreateAction(page);
+    await measured(page, 'projects, empty, 320');
+    await shot(page, 'projects-empty-320-light');
+
+    // Five invented projects with different statuses.
+    for (const status of ['active', 'planned', 'paused', 'completed', 'frogged']) {   // a new project starts active; the rest move there as a person would
+      const made = await api(page, 'POST', '/api/projects', { recipe_id: facts.pattern, name: `Invented ${status} hat`, status: 'active' });
+      if (status !== 'active') await api(page, 'PUT', `/api/projects/${made.id}`, { version: made.version, status });
+    }
+    await looked(page, 'en', 'light');
+    await cards(page, 3);
+    assert.equal(await select(page).locator('option[value=open]').innerText(), 'Open (3)');
+    assert.equal(await select(page).locator('option[value=all]').innerText(), 'All (5)');
+    await select(page).focus();
+    await page.keyboard.press('ArrowDown');   // the keyboard moves the choice too
+    assert.equal(await select(page).inputValue(), 'active');
+    await cards(page, 1);
+    await select(page).selectOption('completed');
+    await cards(page, 1);
+    await list(page).locator('.project-card', { hasText: 'Invented completed hat' }).waitFor();
+    await select(page).selectOption('abandoned');
+    await cards(page, 0);
+    await list(page).locator('.projects-empty').waitFor();
+    await oneCreateAction(page);
+    await select(page).selectOption('all');
+    await cards(page, 5);
+    await list(page).locator('.projects-head .project-button--main').click();
+    await dialog(page).waitFor();
+    await page.keyboard.press('Escape');
+    await dialog(page).waitFor({ state: 'detached' });
+    await shot(page, 'projects-all-320-light');
+
+    // The other phone looks: 320 dark in German, 390 light in German, 390 dark in English.
+    for (const [size, language, theme] of [['narrow', 'de', 'dark'], ['phone', 'de', 'light'], ['phone', 'en', 'dark']]) {
+      await page.setViewportSize(SIZES[size]);
+      await looked(page, language, theme);
+      await cards(page, 3);
+      if (language === 'de') assert.equal(await page.locator('.projects-filter-select span').innerText(), 'Projekte anzeigen');
+      await oneCreateAction(page);
+      assert(await list(page).locator('.project-card').first().evaluate(card => card.getBoundingClientRect().top) < SIZES[size].height - 120, 'the first project is in the first screen');
+      await measured(page, `projects, ${size}, ${language}, ${theme}`);
+      await shot(page, `projects-${SIZES[size].width}-${language}-${theme}`);
+    }
+    await list(page).locator('.project-card').first().click();
+    await page.locator('.workbench').waitFor();
+    await looks(page, 'en', 'light');
+    await page.context().close();
+
+    // A desktop keeps its row of status buttons.
+    const desk = await open(browser, ana, 'desktop');
+    await looked(desk, 'en', 'light');
+    assert.equal(await select(desk).isVisible(), false);
+    const buttons = list(desk).locator('.projects-filter button');
+    assert.equal(await buttons.count(), 8);
+    await buttons.nth(4).click();   // Finished
+    assert.equal(await buttons.nth(4).getAttribute('aria-pressed'), 'true');
+    await cards(desk, 1);
+    await oneCreateAction(desk);
+    await measured(desk, 'projects, desktop');
+    await shot(desk, 'projects-desktop-light');
+    await desk.context().close();
+  });
   fs.writeFileSync(factsFile, JSON.stringify(facts));
   for (const page of Object.values(pages)) await page.context().close().catch(() => undefined);
 }

@@ -34,13 +34,15 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
     wanted === 'all' || (wanted === 'open' ? !isEnded(project.status) : project.status === wanted);
   const shown = projects?.filter(project => matches(project, filter)) ?? [];
   const label = (item: Filter) => t(item === 'open' ? 'projectsOpen' : item === 'all' ? 'projectsAll' : `project_${item}`);
+  const counts = new Map(FILTERS.map(item => [item, projects?.filter(project => matches(project, item)).length]));
 
+  // On a phone the filter is one labelled choice and the introduction steps aside, so the projects come first.
   return (
-    <div className="projects-page">
+    <div className="projects-page projects-list">
       <header className="projects-head">
         <div>
           <h1>{t('tabProjects')}</h1>
-          <p>{t('projectsIntro')}</p>
+          <p className="projects-intro">{t('projectsIntro')}</p>
         </div>
         <button type="button" className="project-button project-button--main" disabled={!online} title={online ? undefined : t('needsConnection')} onClick={() => setCreating(true)}>
           <Plus size={18} /> {t('projectNew')}
@@ -50,10 +52,16 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
       <div className="projects-filter" role="group" aria-label={t('projectsFilter')}>
         {FILTERS.map(item => (
           <button type="button" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>
-            {label(item)}{projects && <small>{projects.filter(project => matches(project, item)).length}</small>}
+            {label(item)}{projects && <small>{counts.get(item)}</small>}
           </button>
         ))}
       </div>
+      <label className="projects-filter-select">
+        <span>{t('projectsFilter')}</span>
+        <select value={filter} onChange={event => setFilter(event.target.value as Filter)} data-projects-filter>
+          {FILTERS.map(item => <option key={item} value={item}>{label(item)}{projects ? ` (${counts.get(item)})` : ''}</option>)}
+        </select>
+      </label>
       {local && <p className="project-note">{t('projectsOffline')}</p>}
       {projects && !local && <LeftBehind projects={projects} onOpen={onOpen} />}
       {failed && (
@@ -62,7 +70,6 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
       {projects && shown.length === 0 && (
         <div className="projects-empty">
           <p>{t(local ? 'projectsNoneOffline' : 'projectsNone')}</p>
-          <button type="button" className="project-button" disabled={!online} onClick={() => setCreating(true)}><Plus size={16} /> {t('projectNew')}</button>
         </div>
       )}
       <div className="projects-grid">

@@ -41,6 +41,21 @@
 .projects-filter small { margin-left: 6px; color: var(--text-secondary); }
 .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-top: 14px; }
 .projects-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 16px; color: var(--text-secondary); text-align: center; }
+/* ST-137: the projects list on a phone. .projects-head, .projects-filter and .projects-empty are shared, so only .projects-list changes. */
+.projects-filter-select { display: none; }
+@media (max-width: 600px) {
+  .projects-list { padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 24px; }
+  .projects-list .projects-head { gap: 10px; }
+  .projects-list .projects-head > div { flex: 1 1 auto; min-width: 0; }
+  .projects-list .projects-head h1 { font-size: 26px; }
+  .projects-list .projects-intro, .projects-list .projects-filter { display: none; }
+  .projects-list .projects-head .project-button { flex: none; }
+  .projects-filter-select { display: block; margin: 12px 0; }
+  .projects-filter-select span { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+  .projects-filter-select select { width: 100%; min-height: 44px; font-size: 16px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
+  .projects-list .projects-empty { padding: 16px 8px; }
+  .projects-list .projects-grid { margin-top: 10px; }
+}
 .project-card {
   display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; width: 100%; padding: 12px;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary);
