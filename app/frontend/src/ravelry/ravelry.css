@@ -21,3 +21,15 @@
 .ravelry-remove {margin-top:.75rem;}
 .ravelry-remove p {margin:0 0 .5rem;}
 [data-ravelry-settings] .status-success {color:var(--text-primary);}
+/* ST-158: a known craft gives a card its own quiet colour, ours and no picture of anybody's. The words stay as readable
+   as on any card, and a Ravelry card still says where it comes from. */
+.craft-card {border-left:4px solid var(--craft-tone);background:color-mix(in srgb, var(--craft-tone) 7%, var(--card-bg, var(--surface, #fff)));}
+.craft-card--crochet {--craft-tone:#b5654a;}
+.craft-card--knitting {--craft-tone:#4f7f9a;}
+[data-theme="dark"] .craft-card--crochet {--craft-tone:#d98f76;}
+[data-theme="dark"] .craft-card--knitting {--craft-tone:#86b4cf;}
+/* The library's own search with Ravelry beside it: one box to tick, and a group of its own under the results. */
+.ravelry-include {display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:0 .35rem;white-space:nowrap;cursor:pointer;font-size:.95rem;}
+.ravelry-include input {width:20px;height:20px;margin:0;accent-color:var(--accent);}
+.ravelry-alongside {max-width:none;margin:1.5rem 0;}
+.ravelry-pages {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;}

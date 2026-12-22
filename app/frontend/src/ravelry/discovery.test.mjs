@@ -2,7 +2,7 @@
 // and never by anything else.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { answered, dated, day, newestFirst, undated } from './discovery.ts';
+import { answered, craftOf, dated, day, keepsCraft, listedPrice, narrowed, newestFirst, undated } from './discovery.ts';
 
 const pattern = (id, published) => ({ id, name: `Invented ${id}`, credit: 'Invented designer', url: `https://www.ravelry.com/patterns/library/invented-${id}`, free: null, craft: 'crochet', published });
 
@@ -38,3 +38,32 @@ test('an answer of another shape shows nothing', () => {
   assert.deepEqual(answered({ enabled: true, items: [pattern(1, null), { id: 'x' }, null], unavailable: 7 }).items.map(item => item.id), [1]);
 });
 
+
+// ST-158: one narrowing for every list of a page, applied to what is already there.
+test('a chosen craft keeps only what is known to be that craft, and All keeps everything', () => {
+  const found = [{ ...pattern(1, null), craft: 'knitting' }, pattern(2, null), { ...pattern(3, null), craft: '' }, { ...pattern(4, null), craft: 'weaving' }];
+  assert.deepEqual(narrowed(found, { craft: 'crochet' }).map(item => item.id), [2]);
+  assert.deepEqual(narrowed(found, { craft: 'knitting' }).map(item => item.id), [1]);
+  assert.deepEqual(narrowed(found, { craft: '' }).map(item => item.id), [1, 2, 3, 4], 'All');
+  assert.deepEqual(narrowed(found, { craft: '', unknownToRavelry: true }), [], 'a choice Ravelry cannot be known to match');
+  assert.deepEqual(narrowed(found, { craft: '', words: 'INVENTED 3' }).map(item => item.id), [3], 'words, as Community searches its own');
+  assert.equal(keepsCraft(undefined, 'crochet'), false, 'a post of unknown craft is not shown as matching');
+  assert.equal(keepsCraft(undefined, ''), true);
+  assert.equal(craftOf('Crochet'), '', 'only the words this app knows');
+});
+
+test('a listed price is shown only when it is known for certain, in its own currency', () => {
+  assert.equal(listedPrice({ free: false, price: '5.00', currency: 'USD' }, 'en'), '$5.00');
+  assert.equal(listedPrice({ free: null, price: '5.00', currency: 'EUR' }, 'de'), '5,00 €');
+  for (const item of [{ free: true, price: '5.00', currency: 'USD' }, { free: false, price: '0.00', currency: 'USD' },
+    { free: false, price: null, currency: 'USD' }, { free: false, price: '5.00', currency: null }, { free: false },
+    { free: false, price: '5', currency: 'USD' }, { free: false, price: '5.00', currency: 'usd' }, { free: false, price: 5, currency: 'USD' },
+    { free: false, price: '5.00', currency: 'ZZZ' }]) assert.equal(listedPrice(item, 'en'), '', JSON.stringify(item));
+  assert.equal(listedPrice({ free: false, price: '5.00', currency: 'ZZZ' }, 'en'), '', 'a code Intl does not take is unknown');
+});
+
+test('an answer from before prices, or from a kept entry without them, shows no price', () => {
+  const older = answered({ enabled: true, items: [{ ...pattern(1, null), free: false }], unavailable: '' });
+  assert.equal(older.items[0].price, undefined);
+  assert.equal(listedPrice(older.items[0], 'en'), '');
+});

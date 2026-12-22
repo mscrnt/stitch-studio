@@ -1,6 +1,7 @@
 /** The timeline: posts one may see, newest first, from everybody or from the people one follows; and one's follows.
  * Online only. Nothing here reaches anybody's patterns, stash or projects. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { PenSquare } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
@@ -15,13 +16,15 @@ import { fill } from '../projects/text.ts';
 import PostView from './PostView.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import { RavelryCard, RavelryInFeed, useDiscovery } from '../ravelry/Discovery.tsx';
-import { dated, newestFirst } from '../ravelry/discovery.ts';
+import { CRAFTS, dated, keepsCraft, newestFirst, type Craft } from '../ravelry/discovery.ts';
 import './social.css';
 
 type Tab = 'all' | 'following' | 'people';
 
-/** `leading`: controls of the page around this feed, such as Home's Feed and Shared, which share the feed's own bar. */
-export default function TimelinePage({ onSettings, embedded=false, includeShares=false, leading=null, onOpenRecipe=()=>{} }: { onSettings: () => void; embedded?:boolean; includeShares?:boolean; leading?:ReactNode; onOpenRecipe?:(id:string)=>void }) {
+/** `leading`: controls of the page around this feed, such as Home's Feed and Shared, which share the feed's own bar.
+ * `postSlot`: where the page wants the way to write a post, such as Home's header beside Import pattern (ST-158). The
+ * button and the composer stay this feed's own, so there is one of each. */
+export default function TimelinePage({ onSettings, embedded=false, includeShares=false, leading=null, onOpenRecipe=()=>{}, postSlot=null }: { onSettings: () => void; embedded?:boolean; includeShares?:boolean; leading?:ReactNode; onOpenRecipe?:(id:string)=>void; postSlot?:HTMLElement|null }) {
   const { t, language } = useApp();
   const { online } = useStatus();
   const [tab, setTab] = useState<Tab>('all');
@@ -64,12 +67,20 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
   // Ravelry pattern metadata, if an operator set it up: the same list for everybody, asked for once. Nothing here
   // is anybody's post, and nothing of it reaches who may read what.
   const ravelry = useDiscovery(online && tab === 'all');
+  // ST-158: Latest narrowed to one craft, from what is already here. Only Ravelry patterns say their craft, so a post
+  // or a share (of unknown craft) is shown under All only. Nothing is asked again for this.
+  const [craft, setCraft] = useState<Craft | ''>('');
+  const crafts = tab === 'all' && ravelry.items.some(item => item.craft) ? CRAFTS : [];
+  const chosenCraft = crafts.length ? craft : '';
+  // Patterns of the chosen craft anywhere on this page, the ones without a day among the suggestions too (ST-158 r2):
+  // while any is shown, Latest does not say there is nothing of that craft.
+  const craftShown = Boolean(chosenCraft) && ravelry.items.some(item => keepsCraft(item.craft, chosenCraft));
   // Shares are private feed items. Only the recipient's current LIVE projection is used.
   // Latest holds both sources: a Ravelry pattern stands by the day Ravelry says it was published.
   const feed = newestFirst([
-    ...(posts??[]).map(post=>({kind:'post' as const,at:post.created_at,key:post.id,item:post})),
-    ...(includeShares&&tab==='all'?shares.map(item=>({kind:'share' as const,at:item.shared_at,key:item.id,item})):[]),
-    ...(tab==='all'?dated(ravelry.items).map(item=>({kind:'ravelry' as const,at:item.published as string,key:`ravelry:${item.id}`,item})):[]),
+    ...(chosenCraft?[]:(posts??[]).map(post=>({kind:'post' as const,at:post.created_at,key:post.id,item:post}))),
+    ...(includeShares&&tab==='all'&&!chosenCraft?shares.map(item=>({kind:'share' as const,at:item.shared_at,key:item.id,item})):[]),
+    ...(tab==='all'?dated(ravelry.items).filter(item=>keepsCraft(item.craft,chosenCraft)).map(item=>({kind:'ravelry' as const,at:item.published as string,key:`ravelry:${item.id}`,item})):[]),
   ]);
 
   const taking = Boolean(me?.profile && me.profile.state === 'on');
@@ -81,7 +92,10 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
     setTurning(false);
   };
   const choose = (value: Tab) => { setTab(value); setPosts(null); };
-  const newPost = taking && <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>;
+  const newPost = taking && (postSlot
+    ? <button type="button" className="project-button project-button--main home-post" onClick={() => setWriting({})} data-new-post
+        aria-label={t('socialNewPost')}><PenSquare size={18} aria-hidden="true" /><span>{t('socialPostShort')}</span></button>
+    : <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>);
   return (
     <div className={`projects-page social-page${embedded ? ' social-page--embedded' : ''}`}>
       {/* On Home the page has its own heading: the feed comes first, with one way to write a post. */}
@@ -112,7 +126,16 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
               {(['all', 'following', 'people'] as const).map(value => <option key={value} value={value}>{t(`socialTab_${value}`)}</option>)}
             </select>
           </label>
-          {embedded && newPost}
+          {crafts.length > 0 && (
+            <label className="social-tab-select craft-select" data-craft-filter>
+              <span className="visually-hidden">{t('communityCraft')}</span>
+              <select value={chosenCraft} onChange={event => setCraft(event.target.value as Craft | '')}>
+                <option value="">{t('communityAll')}</option>
+                {crafts.map(value => <option key={value} value={value}>{t(`craft_${value}`)}</option>)}
+              </select>
+            </label>
+          )}
+          {embedded && !postSlot && newPost}
         </div>
       </ScrollChrome>
       {!online && <p className="project-hint">{t('socialNeedsConnection')}</p>}
@@ -128,11 +151,17 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
             </button>)}
           {next && <button type="button" className="project-button" onClick={() => void load(tab, next)} data-more>{t('socialMore')}</button>}
         </div>
-      ) : <p className="project-hint" data-empty>{t(tab === 'following' ? 'socialNothingFollowing' : 'socialNothingYet')}</p>)}
-      {tab === 'all' && online && <RavelryInFeed found={posts === null ? { ...ravelry, loading: false } : ravelry} />}   {/* one turning line at a time */}
+      ) : chosenCraft ? ((!craftShown || next) && (
+        <div className="social-list" data-timeline={tab}>
+          {!craftShown && <p className="project-hint" data-empty-craft>{t('homeNoneForCraft')}</p>}
+          {next && <button type="button" className="project-button" onClick={() => void load(tab, next)} data-more>{t('socialMore')}</button>}
+        </div>
+      )) : <p className="project-hint" data-empty>{t(tab === 'following' ? 'socialNothingFollowing' : 'socialNothingYet')}</p>)}
+      {tab === 'all' && online && <RavelryInFeed found={posts === null ? { ...ravelry, loading: false } : ravelry} by={{ craft: chosenCraft }} />}   {/* one turning line at a time */}
       {open && <PostView key={open} id={open} me={me} onClose={() => setOpen(null)} onChanged={() => void load(tab)} onSettings={onSettings}
         onPerson={person => { setOpen(null); setWho(person); }} onWiden={post => { setOpen(null); setWriting({ from: post }); }} />}
       {who && <PersonView key={who.id} who={who} me={me} onClose={() => setWho(null)} onOpen={post => { setWho(null); setOpen(post); }} />}
+      {postSlot && newPost && createPortal(newPost, postSlot)}
       {writing && me && <Composer me={me} from={writing.from} onClose={() => setWriting(null)} onPosted={post => { void load(tab); setOpen(post.id); }} />}
       {shared&&<SharedViewer item={shared} waiting={waiting.current} onClose={()=>setShared(null)} onGone={()=>{setShares(now=>now.filter(item=>item.id!==shared.id));void loadShares();}} onOpenRecipe={onOpenRecipe}/>}
     </div>

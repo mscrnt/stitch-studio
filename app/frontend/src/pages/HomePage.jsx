@@ -28,6 +28,8 @@ export default function HomePage({ view='home', onOpenRecipe, onOpenProject, onN
     return () => { alive = false; };
   }, [visit, online]);
   const latest = projects?.find(project => !isEnded(project.status));
+  // ST-158: the feed puts its way to write a post here, beside Import pattern; the feed keeps the composer.
+  const [postSlot, setPostSlot] = useState(null);
   // Feed and Shared ride in the same compact bar as the feed's own controls, so Home keeps one row of chrome, not two.
   const tabs = <nav className="segmented home-tabs" aria-label={t('navHome')}>
     <button type="button" data-home-tab="feed" aria-current={view!=='shared'?'page':undefined} onClick={()=>onNavigate('home')}><span>{t('homeFeed')}</span></button>
@@ -36,14 +38,17 @@ export default function HomePage({ view='home', onOpenRecipe, onOpenProject, onN
   return <div className="home-page home-social" data-social-home>
     <header className="projects-head home-head">
       <h1>{t('navHome')}</h1>
-      <button type="button" className="project-button" onClick={onAddRecipe} data-home-import><Plus size={18}/>{t('importRecipe')}</button>
+      <div className="home-head-actions">
+        <button type="button" className="project-button" onClick={onAddRecipe} data-home-import><Plus size={18}/>{t('importRecipe')}</button>
+        <span className="home-post-slot" ref={setPostSlot} data-post-slot/>
+      </div>
     </header>
     {workQueueDock}
     <div className="home-social-layout">
       <main className="home-feed">
         {view==='shared'
           ? <><ScrollChrome className="home-chrome" label={t('navHome')}>{tabs}</ScrollChrome><SharedPage embedded onOpenRecipe={onOpenRecipe}/></>
-          : <TimelinePage embedded includeShares leading={tabs} onOpenRecipe={onOpenRecipe} onSettings={()=>onNavigate('account')}/>}
+          : <TimelinePage embedded includeShares leading={tabs} postSlot={postSlot} onOpenRecipe={onOpenRecipe} onSettings={()=>onNavigate('account')}/>}
       </main>
       <aside className="home-workshop-summary" aria-label={t('navWorkshop')}>
         <h2>{t('navWorkshop')}</h2>

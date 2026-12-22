@@ -14,8 +14,9 @@ interface Result {kind:string;items:Item[];page:number;pages:number;total:number
 const details=(t:(key:string)=>string,item:Item)=>[item.free===true?t('ravelryFree'):'',item.weight??'',
  item.yardage!=null?fill(t('ravelryYards'),{n:item.yardage}):'',item.grams!=null?fill(t('ravelryGrams'),{n:item.grams}):''].filter(Boolean).join(' · ');
 
+/** ST-158: yarns only. Patterns are found with the words of the Patterns page itself (RavelryAlongside). */
 function SearchDialog({onClose}:{onClose:()=>void}){
- const {t,visit}=useApp();const [kind,setKind]=useState('patterns'),[query,setQuery]=useState('');
+ const {t,visit}=useApp();const kind='yarns';const [query,setQuery]=useState('');
  const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const turn=useRef(0);useEffect(()=>()=>{turn.current++;},[]);
  const search=async(page=1)=>{
@@ -26,10 +27,8 @@ function SearchDialog({onClose}:{onClose:()=>void}){
   }catch(problem){if(isCurrent(visit)&&turn.current===ticket)setError(errorText(t,problem));}
   finally{if(isCurrent(visit)&&turn.current===ticket)setBusy(false);}
  };
- return <FormDialog title={t('ravelryDiscover')} t={t} busy={busy} error={error} onClose={onClose} onSubmit={()=>void search()} action={t('search')}>
-  <p className="project-hint">{t('ravelrySearchIntro')}</p>
-  <Field label={t('ravelryLookingFor')}><select value={kind} onChange={event=>{setKind(event.target.value);setResult(null);}}>
-   <option value="patterns">{t('tabRecipes')}</option><option value="yarns">{t('ravelryYarns')}</option></select></Field>
+ return <FormDialog title={t('ravelryFindYarn')} t={t} busy={busy} error={error} onClose={onClose} onSubmit={()=>void search()} action={t('search')}>
+  <p className="project-hint">{t('ravelryYarnIntro')}</p>
   <Field label={t('search')}><input type="search" autoFocus value={query} maxLength={200} onChange={event=>{setQuery(event.target.value);setResult(null);}}/></Field>
   {result&&<section aria-live="polite" className="ravelry-results">
    {!result.items.length&&<p>{t('noResults')}</p>}
@@ -49,12 +48,13 @@ function SearchDialog({onClose}:{onClose:()=>void}){
  </FormDialog>;
 }
 
+/** A way to look for yarn on Ravelry, beside the stash's own actions, when the installation has Ravelry on. */
 export default function RavelrySearch(){
  const {t,visit}=useApp();const [enabled,setEnabled]=useState(false),[open,setOpen]=useState(false);
  useEffect(()=>{let active=true;request<{enabled:boolean}>('GET','/integrations/ravelry').then(value=>{if(active)setEnabled(value.enabled);},()=>undefined);return()=>{active=false;};},[visit]);
  if(!enabled)return null;
- return <div className="ravelry-discover">
-  <button type="button" className="project-button" onClick={()=>setOpen(true)}><Search size={18}/>{t('ravelryDiscover')}</button>
+ return <>
+  <button type="button" className="project-button" onClick={()=>setOpen(true)} data-ravelry-yarns><Search size={18}/>{t('ravelryFindYarn')}</button>
   {open&&<SearchDialog onClose={()=>setOpen(false)}/>}
- </div>;
+ </>;
 }

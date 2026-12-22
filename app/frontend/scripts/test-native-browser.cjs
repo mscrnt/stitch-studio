@@ -60,7 +60,7 @@ async function poll(check, what, seconds = 20) {
 
 /** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself, as the progress suite does. */
 async function projectsPage(page) {
-  await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+  await page.locator('.desktop-nav-item:visible',{hasText:'My Library'}).first().click();   // My Workshop until ST-158
   await page.locator('[data-workshop]').waitFor();
   const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});
   if (await choice.isVisible()) await choice.selectOption('projects');

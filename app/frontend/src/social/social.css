@@ -101,3 +101,6 @@
 @media (max-width: 600px) {
   .social-filter-row { gap: 8px; }
 }
+/* ST-158: one compact craft choice in the feed's bar, on every width. */
+.social-filter-row .craft-select { display: block; flex: 0 0 auto; }
+@media (max-width: 600px) { .social-filter-row .craft-select { flex: 1 1 120px; } }

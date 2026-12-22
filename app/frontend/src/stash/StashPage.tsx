@@ -11,6 +11,7 @@ import LotDetail from './LotDetail.tsx';
 import LotForm from './LotForm.tsx';
 import MySuggestions from './MySuggestions.tsx';
 import ScanDialog from './ScanDialog.tsx';
+import RavelrySearch from '../ravelry/RavelrySearch.tsx';
 import { CATEGORIES, Picture, amount } from './parts.tsx';
 
 export type StashView = 'inventory' | 'shopping' | 'calculators';
@@ -100,6 +101,7 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
       <header className="projects-head">
         <div><h1>{t('inventoryViewTitle')}</h1><p>{t('stashIntro')}</p></div>
         <div className="lot-actions">
+          {online && <RavelrySearch />}
           <button type="button" className="project-button" disabled={!online} onClick={() => setScanning(true)}><ScanBarcode size={18} /> {t('scanTitle')}</button>
           <button type="button" className="project-button project-button--main" disabled={!online} onClick={() => setAdding(type || 'yarn')}><Plus size={18} /> {t('stashAdd')}</button>
         </div>

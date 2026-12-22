@@ -6,11 +6,12 @@ import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { adopt, browse, communityNative, explain, isUnsure, preview, type Entry, type Mine, type Preview } from './api.ts';
-import { Catalog } from './Catalog.tsx';
+import { Catalog, NO_CHOICE, ravelryNarrowing, type Choice } from './Catalog.tsx';
 import Curation from './Curation.tsx';
 import Pattern from './Pattern.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import { RavelryFrom, useDiscovery } from '../ravelry/Discovery.tsx';
+import { narrowed } from '../ravelry/discovery.ts';
 import { communityFile } from '../publishing/api.ts';
 import MySubmissions from '../publishing/MySubmissions.tsx';
 import Queue from '../publishing/Queue.tsx';
@@ -84,6 +85,8 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   const [managing, setManaging] = useState(false);
   const [tab, setTab] = useState<'browse' | 'mine' | 'catalog' | 'queue'>('browse');
   const [remixing, setRemixing] = useState<Preview | null>(null);
+  // ST-158: one choice for both lists: what narrows the Community patterns narrows the Ravelry ones too, at once.
+  const [choice, setChoice] = useState<Choice>(NO_CHOICE);
   const waiting = useRef(new Map<string, string>()).current;
 
   const load = useCallback(() => {
@@ -130,9 +133,11 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
       {(managing || tab === 'mine') && <ScrollChrome className="community-chrome" label={t('communityTitle')}>{tabs}</ScrollChrome>}
       {managing ? (tab === 'queue' ? <Queue /> : <Curation />) : tab === 'mine' ? <MySubmissions /> : (
         <>
-          <Catalog entries={entries} failed={failed} online={online} onRetry={load} onOpen={setOpen} leading={tabs}
+          <Catalog entries={entries} failed={failed} online={online} onRetry={load} onOpen={setOpen} leading={tabs} choice={choice} onChoice={setChoice}
+            offered={{ craft: found.items.map(item => item.craft).filter(Boolean) }}
+            beside={found.loading || !found.enabled ? 0 : narrowed(found.items, ravelryNarrowing(choice)).length}
             mark={entry => entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>} />
-          <RavelryFrom found={found} />
+          <RavelryFrom found={found} by={ravelryNarrowing(choice)} />
         </>
       )}
       {remixing && <RemixDialog source={{ community: remixing.id, version: remixing.version }} title={remixing.title} onClose={() => setRemixing(null)}

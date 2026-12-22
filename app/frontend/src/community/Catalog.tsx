@@ -6,26 +6,45 @@ import { fill } from '../projects/text.ts';
 import { Field } from '../stash/parts.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import type { Facts } from './api.ts';
+import { craftOf, type Narrowing } from '../ravelry/discovery.ts';
 import { Badges, languageName } from './Pattern.tsx';
 import '../components/CollectionToolbar.css';
 import './community.css';
 
 const FILTERS = ['craft', 'difficulty', 'language', 'terminology'] as const;
 type Filter = typeof FILTERS[number];
+/** ST-158: what narrows the page, kept by the page, so that its other lists (Ravelry's) follow the same choice. */
+export interface Choice { search: string; chosen: Record<Filter, string> }
 const NAME: Record<Filter, string> = { craft: 'communityCraft', difficulty: 'detail_difficulty', language: 'communityLanguage', terminology: 'detail_terminology' };
 const NONE: Record<Filter, string> = { craft: '', difficulty: '', language: '', terminology: '' };
+export const NO_CHOICE: Choice = { search: '', chosen: NONE };
+/** The choice as the page's Ravelry patterns can follow it: only a craft can be known for them. */
+export const ravelryNarrowing = ({ search, chosen }: Choice): Narrowing => ({
+  craft: craftOf(chosen.craft), words: search,
+  unknownToRavelry: Boolean(chosen.difficulty || chosen.language || chosen.terminology || (chosen.craft && !craftOf(chosen.craft))),
+});
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function Catalog<Item extends Omit<Facts, 'version'>>({ entries, failed, online = true, onRetry, onOpen, mark, leading }: {
+export function Catalog<Item extends Omit<Facts, 'version'>>({ entries, failed, online = true, onRetry, onOpen, mark, leading, choice: given, onChoice, offered, beside = 0 }: {
   entries: Item[] | null; failed: string; online?: boolean; onRetry: () => void; onOpen: (entry: Item) => void;
+  /** The page's choice, when the page keeps it (ST-158); otherwise the list keeps its own. */
+  choice?: Choice; onChoice?: (choice: Choice) => void;
+  /** More values a filter may offer, such as the crafts of the page's Ravelry patterns. */
+  offered?: Partial<Record<Filter, string[]>>;
+  /** How many matching patterns another group on the page shows, such as From Ravelry (ST-158 r2): then an empty
+   * list says so of itself in one line, and the page as a whole is not called empty. */
+  beside?: number;
   /** What goes first in the bar above the list, such as the places of the page. */
   leading?: ReactNode;
   /** What else a card says. */
   mark?: (entry: Item) => ReactNode;
 }) {
   const { t, language } = useApp();
-  const [search, setSearch] = useState('');
-  const [chosen, setChosen] = useState(NONE);
+  const [own, setOwn] = useState(NO_CHOICE);
+  const { search, chosen } = given ?? own;
+  const choose = (next: Choice) => (onChoice ?? setOwn)(next);
+  const setSearch = (value: string) => choose({ search: value, chosen });
+  const setChosen = (value: Record<Filter, string>) => choose({ search, chosen: value });
   const [open, setOpen] = useState(false);
   const label = useCallback((filter: Filter, value: string) => (filter === 'language' ? languageName(value, language) : t(`${filter}_${value}`)), [language, t]);
   const shown = useMemo(() => {
@@ -60,7 +79,7 @@ export function Catalog<Item extends Omit<Facts, 'version'>>({ entries, failed, 
               <Field key={filter} label={t(NAME[filter])}>
                 <select value={chosen[filter]} data-filter={filter} onChange={event => setChosen({ ...chosen, [filter]: event.target.value })}>
                   <option value="">{t('communityAll')}</option>
-                  {[...new Set([...(entries ?? []).map(entry => entry[filter]), chosen[filter]])].filter(Boolean).sort().map(value => (
+                  {[...new Set([...(entries ?? []).map(entry => entry[filter]), ...(offered?.[filter] ?? []), chosen[filter]])].filter(Boolean).sort().map(value => (
                     <option key={value} value={value}>{label(filter, value)}</option>))}
                 </select>
               </Field>
@@ -71,16 +90,22 @@ export function Catalog<Item extends Omit<Facts, 'version'>>({ entries, failed, 
       </ScrollChrome>
       {failed && <p className="project-error" role="alert">{failed} <button type="button" onClick={onRetry} disabled={!online}>{t('saveRetryNow')}</button></p>}
       {!entries && !failed && <p role="status">{t('loading')}</p>}
-      {shown?.length === 0 && (
+      {shown?.length === 0 && (beside > 0 ? (
+        <p className="project-hint community-none-here" data-none-here>
+          {t(filtered ? 'communityNoneHere' : 'communityNone')}{' '}
+          {filtered && <button type="button" className="project-button" data-clear-filters onClick={() => choose(NO_CHOICE)}>{t('clearFiltersBtn')}</button>}
+        </p>
+      ) : (
         <div className="projects-empty">
           <p>{t(filtered ? 'communityNoneFound' : 'communityNone')}</p>
-          {filtered && <button type="button" className="project-button" onClick={() => { setSearch(''); setChosen(NONE); }}>{t('clearFiltersBtn')}</button>}
+          {filtered && <button type="button" className="project-button" data-clear-filters onClick={() => choose(NO_CHOICE)}>{t('clearFiltersBtn')}</button>}
         </div>
-      )}
+      ))}
       <ul className="projects-grid community-list">
         {shown?.map(entry => (
           <li key={entry.id}>
-            <button type="button" className="community-card" data-entry={entry.id} onClick={() => onOpen(entry)}>
+            <button type="button" className={`community-card${entry.craft === 'crochet' || entry.craft === 'knitting' ? ` craft-card craft-card--${entry.craft}` : ''}`}
+              data-entry={entry.id} data-craft={entry.craft} onClick={() => onOpen(entry)}>
               <strong lang={entry.language}>{entry.title}</strong>
               <span lang={entry.language}>{entry.summary}</span>
               <Badges entry={entry} />

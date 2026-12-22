@@ -29,7 +29,7 @@ PASSWORD = 'invented-app-password'
 # What the invented Ravelry says about the patterns of the seeded searches: real days, a day still to come, a day
 # that is no date and none at all. Only the real days may date anything.
 DAYS = {101: '2024-05-01', 102: '2023-02-14', 103: None, 201: '2025-07-09', 202: '2099-01-01', 203: 'whenever'}
-DISCOVERED = ['id', 'name', 'url', 'credit', 'free', 'craft', 'published']
+DISCOVERED = ['id', 'name', 'url', 'credit', 'free', 'craft', 'published', 'price', 'currency']
 
 
 def fingerprint(conn):
@@ -437,7 +437,11 @@ class Scenarios(Household):
                          ['2025-07-09', '2024-05-01', '2023-02-14', None, None, None])
         self.assertEqual(first['items'][0], {'id': 201, 'name': 'Invented knitting 1', 'credit': 'Invented knitting designer',
                                              'url': 'https://www.ravelry.com/patterns/library/invented-knitting-1',
-                                             'free': True, 'craft': 'knitting', 'published': '2025-07-09'})
+                                             'free': True, 'craft': 'knitting', 'published': '2025-07-09', 'price': None, 'currency': None})
+        # ST-158: the price a pattern is listed at, from the same details request; a free one has none.
+        self.assertEqual({item['id']: (item['free'], item['price'], item['currency']) for item in first['items']},
+                         {201: (True, None, None), 101: (True, None, None), 102: (False, '5.00', 'USD'), 103: (False, '5.00', 'USD'),
+                          202: (False, '5.00', 'USD'), 203: (False, '5.00', 'USD')})
         for item in first['items']:
             self.assertEqual(sorted(item), sorted(DISCOVERED), 'only the listed metadata crosses')
         # Three kept pages, under names that say nothing, and no moment of our own in any of them.

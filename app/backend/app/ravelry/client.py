@@ -7,6 +7,7 @@ nor a browser ever sees them."""
 import base64
 import http.client
 import json
+import math
 import re
 import socket
 from datetime import date, datetime, timezone
@@ -31,6 +32,8 @@ _ETAG = re.compile(r'(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"')   # Ravelry's ETags ar
 _DAY = re.compile(r'([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})')
 EARLIEST = date(1900, 1, 1)   # Ravelry's pattern database does not reach further back
 _DECIMAL = re.compile(r'[0-9]+')   # ASCII digits only: str.isdigit would also take superscripts and other scripts
+_PRICE = re.compile(r'[0-9]{1,7}(?:\.[0-9]{1,2})?')   # a listed price as Pattern (full) writes it, such as "5.00"
+_CURRENCY = re.compile(r'[A-Z]{3}')   # an ISO 4217 code; Ravelry lists PayPal's currencies
 MOST_SECONDS = 2**31 - 1   # where max-age, s-maxage and Age saturate, as RFC 9111 section 1.2.2 allows
 MOST_WAIT = 7 * 24 * 3600   # a longer Retry-After counts as a week; removing or replacing the credentials ends a wait
 
@@ -191,11 +194,32 @@ def published(value, today=None):
     return day.isoformat() if EARLIEST <= day <= today else None
 
 
-def dated(data):
-    """Pattern details as a seeded list may use them: the pattern's own id, the day it was published and its craft.
+def listed(row):
+    """(price, currency) as Ravelry lists a pattern, or (None, None) when that is not known for certain (ST-158).
 
-    Everything else of a full pattern - photos, notes, descriptions, personal attributes, downloads, counts and
-    prices - stays on Ravelry."""
+    A free pattern has no price, a price of zero is not "free" (that is what `free` says), and a price without a
+    currency it can be read in is no price: nothing is converted or guessed."""
+    price, currency = row.get('price'), row.get('currency')
+    if row.get('free') is True or not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
+        return None, None
+    # A number is read as it is written, never rounded into another amount: 5.5 is "5.5", 5.001 stays "5.001" and is
+    # unknown. An integer is bounded before it is written out, so no size of it can fail here.
+    if type(price) is int:
+        price = str(price) if 0 < price < 10 ** 7 else None
+    elif type(price) is float:
+        price = repr(price) if math.isfinite(price) else None
+    if not isinstance(price, str) or not _PRICE.fullmatch(price.strip()) or not float(price) > 0:
+        return None, None
+    whole, _, cents = price.strip().partition('.')
+    return f"{int(whole)}.{cents.ljust(2, '0')}", currency
+
+
+def dated(data):
+    """Pattern details as a seeded list may use them: the pattern's own id, the day it was published, its craft, and
+    the price it is listed at (ST-158).
+
+    Everything else of a full pattern - photos, notes, descriptions, personal attributes, downloads and counts -
+    stays on Ravelry."""
     if not isinstance(data, dict) or not isinstance(data.get('patterns'), dict) or len(data['patterns']) > MOST_DETAILS:
         raise Unavailable('ravelry_response_invalid')
     found = []
@@ -204,8 +228,9 @@ def dated(data):
             raise Unavailable('ravelry_response_invalid')
         craft = row.get('craft')
         craft = craft.get('permalink') if isinstance(craft, dict) else ''
+        price, currency = listed(row)
         found.append({'id': row['id'], 'published': published(row.get('published')),
-                      'craft': craft if craft in CRAFTS else ''})
+                      'craft': craft if craft in CRAFTS else '', 'price': price, 'currency': currency})
     return {'dated': found}
 
 

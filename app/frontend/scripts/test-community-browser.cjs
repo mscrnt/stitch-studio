@@ -256,6 +256,70 @@ async function before(browser) {
     await nothingOf(page, mark);
     await measured(page, 'Home with both sources', false);
     await shot(page, 'desktop-17-home-both-sources');
+    // ST-158: Latest narrowed to one craft, at once and from what is here. A post says no craft, so it waits under All.
+    const homeAsked = [];
+    const homeListen = request => { if (/\/api\/(integrations\/ravelry|social\/timeline)/.test(request.url())) homeAsked.push(new URL(request.url()).pathname); };
+    page.on('request', homeListen);
+    await page.locator('[data-craft-filter] select').selectOption('knitting');
+    await feed.locator(`[data-post="${own.id}"]`).waitFor({ state: 'detached' });
+    assert.deepEqual(await feed.locator('[data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), Array(5).fill('knitting'), 'the dated knitting patterns');
+    assert.deepEqual(await page.locator('[data-ravelry-suggestions] [data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), ['knitting']);
+    assert.equal(await feed.locator('.craft-card--knitting').count(), 5);
+    // Posts have no known craft, so none is shown; the knitting patterns fill the list, and More stays there when there is more.
+    assert.equal(await page.locator('[data-empty-craft]').count(), 0, 'the list is not empty, so it does not say so');
+    for (const more of await page.locator('[data-timeline] [data-more]').all()) assert(await more.isEnabled(), 'More stays usable');
+    await shot(page, 'desktop-17b-home-knitting');
+    await page.locator('[data-craft-filter] select').selectOption('');
+    await feed.locator(`[data-post="${own.id}"]`).waitFor();
+    await poll(async () => (await feed.locator('[data-ravelry-item]').count()) === 10, 'All restores Latest');
+    page.off('request', homeListen);
+    assert.deepEqual(homeAsked, [], 'choosing a craft asked again');
+
+    // ST-158 r2: a craft whose patterns from Ravelry all lack a day. They stand among the suggestions, so Latest does not
+    // say there is nothing of that craft, and More still reaches the posts further back. Then a craft with nothing at all.
+    // Both answers are invented in the browser, so the server and its cache are not involved.
+    const invent = (id, craft, published) => ({ id, name: `Invented ${published ? 'dated' : 'undated'} ${craft} ${id}`, credit: `Invented ${craft} designer`,
+      url: `https://www.ravelry.com/patterns/library/invented-${id}`, free: true, craft, published, price: null, currency: null });
+    let invented = [invent(901, 'crochet', '2024-01-01'), invent(902, 'crochet', '2024-02-01'), invent(903, 'knitting', null), invent(904, 'knitting', null)];
+    const further = [];
+    const discovered = route => route.fulfill({ json: { enabled: true, items: invented, unavailable: '' } });
+    const timelined = async route => {
+      const before = new URL(route.request().url()).searchParams.get('before');
+      if (before === 'invented-cursor') { further.push(before); return route.fulfill({ json: { posts: [], next: null } }); }
+      const real = await route.fetch();
+      return route.fulfill({ response: real, json: { ...(await real.json()), next: 'invented-cursor' } });
+    };
+    const isDiscover = url => url.pathname === '/api/integrations/ravelry/discover';
+    const isTimeline = url => url.pathname === '/api/social/timeline';
+    await page.route(isDiscover, discovered);
+    await page.route(isTimeline, timelined);
+    try {
+      await openView(page, 'home', '[data-social-home]');
+      await feed.locator(`[data-post="${own.id}"]`).waitFor();
+      await page.locator('[data-craft-filter] select').selectOption('knitting');
+      await page.locator(`[data-post="${own.id}"]`).waitFor({ state: 'detached' });
+      assert.deepEqual(await page.locator('[data-ravelry-suggestions] [data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), ['knitting', 'knitting'], 'the knitting patterns without a day stay');
+      assert.equal(await page.locator('[data-empty-craft]').count(), 0, 'Latest says there is nothing of this craft while its patterns are shown');
+      await shot(page, 'desktop-17c-home-knitting-undated');
+      await page.locator('[data-timeline] [data-more]').click();
+      await poll(async () => further.length === 1, 'More asks for the posts further back');
+      await page.locator('[data-timeline] [data-more]').waitFor({ state: 'detached' });
+      // Nothing of this craft at all: Latest says so, and More and All are still there.
+      invented = invented.filter(item => item.craft === 'crochet');
+      await openView(page, 'home', '[data-social-home]');
+      await feed.locator(`[data-post="${own.id}"]`).waitFor();
+      await page.locator('[data-craft-filter] select').selectOption('knitting');
+      await page.locator('[data-empty-craft]').waitFor();
+      assert.equal(await page.locator('[data-ravelry-item]').count(), 0, 'no crochet pattern under Knitting');
+      assert(await page.locator('[data-timeline] [data-more]').isEnabled(), 'More stays when nothing of this craft is loaded');
+      await shot(page, 'desktop-17d-home-knitting-none');
+      await page.locator('[data-craft-filter] select').selectOption('');
+      await page.locator(`[data-post="${own.id}"]`).waitFor();
+      assert.equal(await page.locator('[data-empty-craft]').count(), 0);
+    } finally {
+      await page.unroute(isTimeline, timelined);
+      await page.unroute(isDiscover, discovered);
+    }
 
     await openView(page, 'community', '.community-page');
     await page.locator('[data-ravelry-from] [data-ravelry-item]').first().waitFor();
@@ -265,6 +329,60 @@ async function before(browser) {
     await nothingOf(page, mark);
     await measured(page, 'Community with both sources', false);
     await shot(page, 'desktop-18-community-both-sources');
+
+    // ST-158: the page's choices narrow both lists at once, from what is already here: no search to submit and nothing
+    // asked again. The owner chose Crochet and still saw a knitting pattern from Ravelry.
+    const asked = [];
+    const listen = request => { if (request.url().includes('/api/integrations/ravelry')) asked.push(new URL(request.url()).pathname); };
+    page.on('request', listen);
+    const from = page.locator('[data-ravelry-from] [data-ravelry-item]');
+    const crafts = () => from.evaluateAll(all => all.map(one => one.dataset.craft || 'unknown'));
+    const natives = () => page.locator('.community-card').evaluateAll(all => all.map(one => one.dataset.craft));
+    const native = [...new Set(await natives())];
+    assert.equal(native.length, 1, `the starters are of one craft: ${native}`);
+    await filters(page);
+    await page.locator('[data-filter=craft]').selectOption('crochet');
+    await poll(async () => (await crafts()).every(craft => craft === 'crochet'), 'only crochet patterns from Ravelry under Crochet');
+    assert.deepEqual(await crafts(), Array(6).fill('crochet'), 'six crochet patterns from Ravelry, and no knitting one');
+    assert.deepEqual([...new Set(await natives())], ['crochet'], 'the Community patterns under Crochet');
+    assert.equal(await page.locator('[data-ravelry-from] .craft-card--crochet').count(), 6, 'their own quiet colour');
+    await page.locator('[data-filter=craft]').selectOption('knitting');
+    await poll(async () => (await crafts()).length === 6 && (await crafts()).every(craft => craft === 'knitting'), 'only knitting from Ravelry under Knitting');
+    assert.equal(await page.locator('.community-card').count(), 0, 'no Community pattern is knitting');
+    // ST-158 r2: six patterns match, so the page does not say that nothing does. The Community group says it has none,
+    // in one line, and the way back stays.
+    assert.equal(await page.locator('.projects-empty').count(), 0, 'a page-wide empty state while six patterns match');
+    await nothingOf(page, 'No patterns match this search');
+    await page.locator('[data-none-here] [data-clear-filters]').waitFor();
+    await shot(page, 'desktop-19-community-knitting');
+    await page.locator('[data-filter=craft]').selectOption('');
+    await poll(async () => (await from.count()) === 12 && (await page.locator('.community-card').count()) === 6, 'All restores both lists');
+    // A choice that Ravelry's patterns cannot be known to match leaves them out rather than show them as matching.
+    const spoken = await page.locator('[data-filter=language] option').evaluateAll(all => all.map(one => one.value).filter(Boolean));
+    await page.locator('[data-filter=language]').selectOption(spoken[0]);
+    await page.locator('[data-ravelry-from]').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.community-card').count(), 6);
+    await nothingOf(page, 'metadata');
+    await page.locator('[data-filter=language]').selectOption('');
+    await poll(async () => (await from.count()) === 12, 'All again');
+    // Words narrow Ravelry's patterns too, by name and designer.
+    await page.locator('.community-search-field input').fill('knitting designer');
+    await poll(async () => (await from.count()) === 6, 'the words of the search');
+    await page.locator('.community-search-field input').fill('');
+    await poll(async () => (await from.count()) === 12, 'no words');
+    // ST-158 r2: nothing anywhere: then the page says so, with the way back to both lists.
+    await page.locator('.community-search-field input').fill('no such pattern anywhere');
+    await page.locator('[data-ravelry-from]').waitFor({ state: 'detached' });
+    await page.locator('.projects-empty [data-clear-filters]').click();
+    await poll(async () => (await from.count()) === 12 && (await page.locator('.community-card').count()) === 6, 'Clear filters restores both lists');
+    page.off('request', listen);
+    assert.deepEqual(asked, [], 'choosing asked Ravelry, or this server, for anything');
+    // The price a pattern is listed at, when Ravelry says it; a free one says Free and nothing else.
+    const told = await from.evaluateAll(all => all.map(one => [one.dataset.price ?? '', one.querySelector('.project-hint')?.textContent ?? '']));
+    assert.equal(told.filter(([price]) => price === '5.00').length, 10, JSON.stringify(told));
+    assert(told.every(([price, text]) => (price ? text.includes('Listed at $5.00') && !text.includes('Free') : text.includes('Free'))), JSON.stringify(told));
+    await page.locator('[data-filters]').click();   // closed again, as the rest of this run expects
+    await page.locator('#community-filter-panel').waitFor({ state: 'detached' });
 
     for (const size of ['roomy', 'narrow']) {
       const hand = await open(browser, ana, size);

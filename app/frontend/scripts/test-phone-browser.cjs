@@ -226,8 +226,11 @@ async function before(browser) {
     // Nothing on its way any more (ST-157 loading lines), so that the page keeps one height while the bar moves.
     await page.locator('.loading-line').waitFor({ state: 'detached' });
     assert.equal(await bar.count(), 1, 'Home has one bar of controls, not two');
-    for (const control of ['[data-home-tab=feed]', '[data-home-tab=shared]', '[data-tab-select]', '[data-new-post]'])
+    for (const control of ['[data-home-tab=feed]', '[data-home-tab=shared]', '[data-tab-select]'])
       assert.equal(await bar.locator(control).count(), 1, `${control} belongs to the bar`);
+    // ST-158: writing a post is beside Import pattern in the header, so the bar keeps only the feed's own choices.
+    assert.equal(await bar.locator('[data-new-post]').count(), 0, 'New post is not in the bar');
+    assert.equal(await page.locator('.home-head-actions:has([data-home-import]) [data-new-post]').count(), 1, 'New post sits beside Import pattern');
     const seat = () => bar.evaluate(item => ({ top: Math.round(item.getBoundingClientRect().top), bottom: Math.round(item.getBoundingClientRect().bottom) }));
     const state = () => bar.getAttribute('data-scroll-chrome');
     const tall = () => page.evaluate(() => document.documentElement.scrollHeight);

@@ -180,6 +180,42 @@ async function before(browser) {
     await measured(pages.ana, 'timeline of a new member');
   });
 
+  // ST-158: writing a post moved from the feed's bar to Home's header, beside Import pattern, under a shorter name.
+  await step('Home: a short Post beside Import pattern opens the one composer, and closing it asks before anything is lost', async () => {
+    const page = pages.ana;
+    await show(page, facts.ana, 'timeline');
+    const post = page.locator('.home-head-actions [data-new-post]');
+    await post.waitFor();
+    assert.equal(await page.locator('[data-new-post]').count(), 1, 'one way to write a post');
+    assert.equal(await page.locator('[data-scroll-chrome] [data-new-post]').count(), 0, 'not in the bar as well');
+    assert.equal((await post.innerText()).trim(), 'Post', 'the short name');
+    assert.equal(await post.getAttribute('aria-label'), 'New post', 'what it does, for a screen reader');
+    assert((await post.boundingBox()).height >= 44, 'a target of 44 px');
+    await post.click();
+    const box = dialog(page);
+    await box.locator('[data-post-body]').fill('Invented words that must not be lost');
+    await box.locator('[data-audience-select]').selectOption('followers');
+    await page.keyboard.press('Escape');
+    const ask = page.locator('.project-dialog[role=alertdialog]');
+    await ask.waitFor();
+    await ask.locator('footer button').first().click();   // keep writing
+    await ask.waitFor({ state: 'detached' });
+    assert.equal(await box.locator('[data-post-body]').inputValue(), 'Invented words that must not be lost', 'the words are kept');
+    assert.equal(await box.locator('[data-audience-select]').inputValue(), 'followers', 'and the audience');
+    await page.keyboard.press('Escape');
+    await ask.waitFor();
+    await ask.locator('footer button').last().click();   // let them go
+    await page.locator('.project-dialog[role=dialog]').waitFor({ state: 'detached' });
+    assert.deepEqual((await api(page, 'GET', '/api/social/timeline?view=all')).posts, [], 'closing posted nothing');
+    for (const size of ['phone', 'narrow']) {
+      await page.setViewportSize(SIZES[size]);
+      const [head, write] = [await page.locator('.home-head').boundingBox(), await post.boundingBox()];
+      assert(write.x >= head.x - 1 && write.x + write.width <= head.x + head.width + 1, `${size}: Post fits the header`);
+      await shot(page, `${size}-home-post`);
+    }
+    await page.setViewportSize(SIZES.desktop);
+  });
+
   await step('ana edits her profile in My Account: her username stays, a preferred name is her choice', async () => {
     const page = pages.ana;
     await settingsProfile(page);
@@ -632,9 +668,11 @@ async function before(browser) {
         await page.keyboard.press('Escape');
       }
       await page.setViewportSize(SIZES.narrow);
-      // Read down the feed, the bar has slid away; the keyboard on its button brings it back (ST-157).
-      await page.locator('[data-new-post]').focus();
-      await page.locator('[data-scroll-chrome=here] [data-new-post]').click();
+      // Read down the feed, the bar has slid away; the keyboard on one of its controls brings it back (ST-157). Writing a
+      // post is in Home's header since ST-158, so the feed's own choice stands in for it here.
+      await page.locator('[data-scroll-chrome] [data-tab-select] select').focus();
+      await page.locator('[data-scroll-chrome=here] [data-tab-select]').waitFor();
+      await page.locator('.home-head [data-new-post]').click();
       await dialog(page).locator('[data-audience-select]').selectOption('selected');
       await measured(page, `${value} narrow composer`);
       if (value === 'hu' || value === 'de') await shot(page, `${value}-composer`);

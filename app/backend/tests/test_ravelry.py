@@ -64,8 +64,8 @@ class Projection(unittest.TestCase):
     def test_only_the_day_and_the_craft_cross_from_pattern_details(self):
         found = client.dated({'patterns': {'101': full(101, '2024-05-01'), '102': full(102, None, 'knitting')}})
         self.assertNotIn(PRIVATE, json.dumps(found))
-        self.assertEqual(found, {'dated': [{'id': 101, 'published': '2024-05-01', 'craft': 'crochet'},
-                                           {'id': 102, 'published': None, 'craft': 'knitting'}]})
+        self.assertEqual(found, {'dated': [{'id': 101, 'published': '2024-05-01', 'craft': 'crochet', 'price': '5.00', 'currency': 'USD'},
+                                           {'id': 102, 'published': None, 'craft': 'knitting', 'price': '5.00', 'currency': 'USD'}]})
         odd = client.dated({'patterns': {'1': dict(full(1, '2024-05-01'), craft={'permalink': 'weaving'}),
                                          '2': dict(full(2, '2024-05-01'), craft='crochet')}})
         self.assertEqual([row['craft'] for row in odd['dated']], ['', ''], 'only crafts this app knows')
@@ -76,6 +76,34 @@ class Projection(unittest.TestCase):
             with self.subTest(what), self.assertRaises(client.Unavailable) as raised:
                 client.dated(data)
             self.assertEqual(raised.exception.code, 'ravelry_response_invalid')
+
+    def test_a_listed_price_is_known_or_unknown_and_never_free_by_inference(self):
+        # ST-158: the price and its currency as Ravelry lists them; anything doubtful is unknown, and only `free` says free.
+        cases = [({'price': '5.00', 'currency': 'USD'}, ('5.00', 'USD')), ({'price': '12', 'currency': 'EUR'}, ('12.00', 'EUR')),
+                 ({'price': '7.5', 'currency': 'GBP'}, ('7.50', 'GBP')), ({'price': 8, 'currency': 'CAD'}, ('8.00', 'CAD')),
+                 ({'price': ' 4.00 ', 'currency': 'NOK'}, ('4.00', 'NOK')), ({'price': '0007.00', 'currency': 'USD'}, ('7.00', 'USD')),
+                 ({'price': '5.00', 'currency': 'USD', 'free': True}, (None, None)),
+                 ({'price': '0.00', 'currency': 'USD'}, (None, None)), ({'price': 0, 'currency': 'USD'}, (None, None)),
+                 ({'currency': 'USD'}, (None, None)), ({'price': None, 'currency': 'USD'}, (None, None)),
+                 ({'price': '5.00'}, (None, None)), ({'price': '5.00', 'currency': 'usd'}, (None, None)),
+                 ({'price': '5.00', 'currency': 'US$'}, (None, None)), ({'price': '5.00', 'currency': 'EURO'}, (None, None)),
+                 ({'price': '$5.00', 'currency': 'USD'}, (None, None)), ({'price': '5,00', 'currency': 'EUR'}, (None, None)),
+                 ({'price': '5.001', 'currency': 'USD'}, (None, None)), ({'price': '-5.00', 'currency': 'USD'}, (None, None)),
+                 ({'price': '1e3', 'currency': 'USD'}, (None, None)), ({'price': '12345678.00', 'currency': 'USD'}, (None, None)),
+                 ({'price': float('nan'), 'currency': 'USD'}, (None, None)), ({'price': True, 'currency': 'USD'}, (None, None)),
+                 ({'price': ['5.00'], 'currency': 'USD'}, (None, None)), ({'price': '٥.00', 'currency': 'USD'}, (None, None)),
+                 # ST-158 r2: a number is read as written, never rounded into another amount, and no size makes it fail
+                 ({'price': 5.5, 'currency': 'USD'}, ('5.50', 'USD')), ({'price': 5.001, 'currency': 'USD'}, (None, None)),
+                 ({'price': 10 ** 400, 'currency': 'USD'}, (None, None))]
+        for given, expected in cases:
+            with self.subTest(given=repr(given)):
+                self.assertEqual(client.listed(given), expected)
+        row = dict(full(1, '2024-05-01'), price='9.00', currency='EUR', currency_symbol='private', pretty_price='private',
+                   download_location={'url': 'https://example.test/private', 'free': False, 'private': 1})
+        answer = client.dated({'patterns': {'1': row}})
+        self.assertNotIn(PRIVATE, json.dumps(answer), 'nothing but the price and its code crosses')
+        self.assertEqual(sorted(answer['dated'][0]), ['craft', 'currency', 'id', 'price', 'published'])
+        self.assertEqual((answer['dated'][0]['price'], answer['dated'][0]['currency']), ('9.00', 'EUR'))
 
     def test_a_date_is_a_real_day_that_has_come(self):
         from datetime import date

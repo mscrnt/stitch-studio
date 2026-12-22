@@ -90,7 +90,7 @@ async function library(page) {
   await page.locator('.library-meta .recipe-count').waitFor();
 }
 async function workshop(page,section){
-  await menu(page,'My Workshop').click();
+  await menu(page,'My Library').click();   // My Workshop until ST-158
   // ST-135: a phone chooses the section from a labelled list.
   {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption(section);else await page.locator(`[data-workshop-section=${section}]`).click();}
 }
@@ -329,7 +329,7 @@ async function before(browser) {
     await menu(page, 'Home').click();
     await page.locator('[data-home-tab=feed]').waitFor();
     const started = (await api(page, 'GET', '/api/projects')).projects.length;
-    await menu(page, 'My Workshop').click();
+    await menu(page, 'My Library').click();
     await page.locator('[data-workshop]').waitFor();
     const chosen = await page.evaluate(() => document.querySelector('[data-workshop-section][aria-current=page]')?.dataset.workshopSection
       ?? document.querySelector('[data-workshop-select]')?.value ?? '');
@@ -365,6 +365,85 @@ async function before(browser) {
     await page.waitForFunction(() => document.querySelectorAll('.recipe-card').length === 1 && document.querySelector('.recipe-favorite-badge'));
     await page.locator('.pill-favorites').click();
     await page.locator('.collection-filter-btn').click();
+  });
+
+  await step('ST-158: one search, with Ravelry patterns only while Include Ravelry is ticked', async () => {
+    // An invented Ravelry: the server's own answer is replaced in the browser, so nothing leaves this machine.
+    const asked = [];
+    let held = null;
+    let failing = false;
+    const row = (id, name) => ({ id, name, credit: 'Invented Designer', url: `https://www.ravelry.com/patterns/library/invented-${id}`, free: id % 2 === 0 });
+    const enabled = route => route.request().method() === 'GET' ? route.fulfill({ json: { enabled: true } }) : route.continue();
+    const search = async route => {
+      const body = route.request().postDataJSON();
+      asked.push({ url: route.request().url(), body });
+      if (held) await held.promise;
+      if (failing) return route.fulfill({ status: 503, json: { detail: 'Ravelry is not answering right now.' } });
+      const at = body.page;
+      return route.fulfill({ json: { items: [row(at * 10 + 1, `Invented ${body.query} ${at}a`), row(at * 10 + 2, `Invented ${body.query} ${at}b`)], page: at, pages: 3, total: 6 } });
+    };
+    const natives = () => page.evaluate(() => [...document.querySelectorAll('.recipe-card-title')].map(item => item.textContent));
+    const soon = async (done, what) => { for (let i = 0; i < 60 && !done(); i += 1) await page.waitForTimeout(100); assert(done(), what); };
+    await page.route('**/api/integrations/ravelry', enabled);
+    await page.route('**/api/integrations/ravelry/search', search);
+    try {
+      await page.reload();
+      await library(page);
+      const box = page.locator('[data-include-ravelry] input');
+      await box.waitFor();
+      assert.equal(await box.isChecked(), false, 'Include Ravelry starts unticked');
+      const words = page.locator('.collection-search-input');
+      await words.fill('magic ring');
+      await page.waitForFunction(() => JSON.stringify([...document.querySelectorAll('.recipe-card-title')].map(item => item.textContent)) === '["Cowl","Square"]');
+      await page.waitForTimeout(1000);
+      assert.equal(asked.length, 0, 'unticked, the words go nowhere');
+      assert.equal(await page.locator('[data-ravelry-search]').count(), 0);
+
+      await box.check();
+      await page.locator('[data-ravelry-search] [data-ravelry-item="11"]').waitFor();
+      assert.deepEqual(asked.map(item => item.body), [{ kind: 'patterns', query: 'magic ring', page: 1 }], 'ticking sends the words already typed, once');
+      assert.equal(await page.locator('[data-ravelry-search] h2').innerText(), 'From Ravelry');
+      assert.deepEqual(await natives(), ['Cowl', 'Square'], 'the library\'s own results stay as they were');
+      assert.equal(await page.locator('.ravelry-alongside [data-ravelry-item]').evaluateAll(cards => cards.every(card => !card.closest('.recipe-card'))), true, 'Ravelry cards stay apart');
+      await shot(page, 'desktop-08b-include-ravelry');
+
+      await button(page.locator('[data-ravelry-search] .ravelry-pages'), 'Next page').click();
+      await page.locator('[data-ravelry-search] [data-ravelry-item="21"]').waitFor();
+      assert.deepEqual(asked.at(-1).body, { kind: 'patterns', query: 'magic ring', page: 2 }, 'Ravelry has pages of its own');
+      assert.deepEqual(await natives(), ['Cowl', 'Square'], 'another Ravelry page leaves the library\'s own results alone');
+
+      // Words on their way when the box is unticked: the late answer is dropped.
+      let release;
+      held = { promise: new Promise(resolve => { release = resolve; }) };
+      await words.fill('fasten neatly');
+      await soon(() => asked.length === 3, 'the new words go after a short pause');
+      assert.deepEqual(asked.at(-1).body, { kind: 'patterns', query: 'fasten neatly', page: 1 });
+      await page.locator('[data-ravelry-search] [data-ravelry-loading]').waitFor();
+      await box.uncheck();
+      await page.locator('[data-ravelry-search]').waitFor({ state: 'detached' });
+      release();
+      held = null;
+      await page.waitForTimeout(700);
+      assert.equal(await page.locator('[data-ravelry-search]').count(), 0, 'an answer that comes after unticking is never shown');
+      assert.equal(asked.length, 3, 'unticking sends nothing');
+      assert.deepEqual(await natives(), ['Sunburst square']);
+
+      // A problem with Ravelry stays in its group.
+      failing = true;
+      await words.fill('magic ring');
+      await box.check();
+      await page.locator('[data-ravelry-search] [data-ravelry-error]').waitFor();
+      // The library's own search waits for a pause in typing; Ravelry's problem does not hold it up.
+      await page.waitForFunction(() => JSON.stringify([...document.querySelectorAll('.recipe-card-title')].map(item => item.textContent)) === '["Cowl","Square"]');
+      assert.equal(await page.locator('[data-ravelry-search] [data-ravelry-error]').count(), 1, 'the problem stays in the Ravelry group');
+      failing = false;
+      assert(asked.every(item => item.url.endsWith('/api/integrations/ravelry/search') && !item.url.includes('magic')), 'the words are in no address');
+      await box.uncheck();
+      await words.fill('');
+    } finally {
+      await page.unroute('**/api/integrations/ravelry/search', search);
+      await page.unroute('**/api/integrations/ravelry', enabled);
+    }
   });
 
   await step('read: every space and line break of plain text, and Markdown without its traps', async () => {

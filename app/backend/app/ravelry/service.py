@@ -161,16 +161,20 @@ def discover(user: dict = Depends(get_current_user)):
         for item in page['items']:
             if item['id'] not in found and len(found) < MOST_DISCOVERED:
                 found[item['id']] = {**{key: item[key] for key in ('id', 'name', 'url', 'credit', 'free')},
-                                     'craft': '', 'published': None}
-    if found:   # the days themselves, which a search does not carry: one request for all of them
-        dates, refused = _seeded(user, ('discover dates', *sorted(found)),
+                                     'craft': '', 'published': None, 'price': None, 'currency': None}
+    if found:   # the days, crafts and prices, which a search does not carry: one request for all of them
+        # ST-158: named anew, so that a kept answer from before, without prices, is never read again; it ages out.
+        dates, refused = _seeded(user, ('discover details', *sorted(found)),
                                  lambda username, password, tag: client.details(sorted(found), username, password, tag))
         trouble = trouble or refused
         if dates is not None:
             cached = cached and bool(dates['cached'])
             for row in dates['dated']:
                 if row['id'] in found:
-                    found[row['id']]['published'], found[row['id']]['craft'] = row['published'], row['craft']
+                    found[row['id']].update({key: row.get(key) for key in ('published', 'craft', 'price', 'currency')})
+                    found[row['id']]['craft'] = found[row['id']]['craft'] or ''
+                    if found[row['id']]['free'] is True:   # free by the search itself: no price, whatever the details say
+                        found[row['id']]['price'] = found[row['id']]['currency'] = None
     days = sorted((item for item in found.values() if item['published']), key=lambda item: (item['published'], item['id']), reverse=True)
     rest = sorted((item for item in found.values() if not item['published']), key=lambda item: (item['name'], item['id']))
     return {'enabled': True, 'items': days + rest, 'cached': cached, 'unavailable': '' if found else trouble}

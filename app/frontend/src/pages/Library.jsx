@@ -20,7 +20,7 @@ import { fill } from '../projects/text.ts';
 import FolderTools from '../library/FolderTools.tsx';
 import BulkPatternShare from '../library/BulkPatternShare.tsx';
 import BulkCommunityDialog from '../publishing/BulkCommunityDialog.tsx';
-import RavelrySearch from '../ravelry/RavelrySearch.tsx';
+import { IncludeRavelry, RavelryAlongside, useRavelryOn } from '../ravelry/RavelryAlongside.tsx';
 import './Library.css';
 
 const LIBRARY_RETURN_PREFIX = 'library_return_state_v1';
@@ -76,6 +76,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   // ── Filters ───────────────────────────────────────────────────────────────
   const [search, setSearch]           = useState(() => returnState?.search || '');
+  // ST-158: one search, with Ravelry's patterns only when this is ticked; off again on every new look at the page.
+  const ravelryOn = useRavelryOn();
+  const [withRavelry, setWithRavelry] = useState(false);
   const [folder,setFolder]=useState(()=>returnState?.folder||'');
   const [folderRefresh,setFolderRefresh]=useState(0),[shareMode,setShareMode]=useState(null);
   const [category, setCategory]       = useState(() => returnState?.category || '');
@@ -461,7 +464,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
             {hasActiveFilters && <span className="collection-filter-badge" role="img" aria-label={t('filtersOn')} />}
           </button>
         )}
-        middleControls={(
+        middleControls={(<>
+          {ravelryOn && <IncludeRavelry checked={withRavelry} onChange={setWithRavelry} />}
           <div className="collection-sort">
             <button
               ref={sortButtonRef}
@@ -506,7 +510,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
               document.body
             )}
           </div>
-        )}
+        </>)}
         viewOptions={Object.entries(GRID_SIZES).map(([key, val]) => ({ key, label: val.label, icon: val.icon }))}
         viewValue={gridSize}
         onViewChange={handleGridSizeChange}
@@ -613,7 +617,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           </div>
         )}
       </CollectionToolbar>
-      <RavelrySearch/>
       <FolderTools active={folder} onOpen={setFolder} selected={selectedIds} onSelection={ids=>{setSelectedIds(ids);setSelectionModeActive(ids.size>0);}}
         onChanged={()=>setFolderRefresh(value=>value+1)} onShare={setShareMode} refreshKey={`${refreshKey}:${folderRefresh}`}/>
 
@@ -717,6 +720,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           </button>
         </div>
       )}
+
+      <RavelryAlongside query={search} on={ravelryOn && withRavelry} />
 
       {/* ── Floating selection toolbar — appears when ≥1 card is selected ── */}
       {selectionMode && (

@@ -5,7 +5,7 @@ import { useApp } from '../projects/app.ts';
 import { request } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
-import { answered, day, undated, NOTHING, type Discovery, type Found } from './discovery.ts';
+import { answered, craftOf, day, listedPrice, narrowed, undated, NOTHING, type Discovery, type Found, type Narrowing } from './discovery.ts';
 import './ravelry.css';
 
 /** Asked once for a page, not again for every look at it: the server keeps one answer for the installation. */
@@ -31,14 +31,18 @@ function Looking({ found }: { found: Discovery }) {
   return found.loading ? <p className="loading-line" role="status" data-ravelry-loading>{t('ravelryLoadingMore')}</p> : null;
 }
 
-/** One pattern on Ravelry: its name, its designer, the day Ravelry gives it, and the way there. */
+/** One pattern on Ravelry: its name, its designer, the day Ravelry gives it, what it costs if that is known, and the
+ * way there. A known craft gives the card its own quiet colour (ST-158); the source line always says Ravelry. */
 export function RavelryCard({ item }: { item: Found }) {
   const { t, language } = useApp();
+  const craft = craftOf(item.craft);
+  const price = listedPrice(item, language);
   const facts = [item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
-    item.craft === 'crochet' || item.craft === 'knitting' ? t(`craft_${item.craft}`) : '',
-    item.free === true ? t('ravelryFree') : ''].filter(Boolean).join(' · ');
+    craft ? t(`craft_${craft}`) : '',
+    item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean).join(' · ');
   return (
-    <article className="ravelry-item" data-ravelry-item={item.id} data-source="ravelry" data-published={item.published ?? ''}>
+    <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}`} data-ravelry-item={item.id} data-source="ravelry"
+      data-published={item.published ?? ''} data-craft={craft || undefined} data-price={price ? item.price ?? '' : undefined}>
       <p className="ravelry-source"><BookMarked size={14} aria-hidden="true" /> {t('ravelrySource')}</p>
       <h3>{item.name}</h3>
       {item.credit && <p className="ravelry-credit">{item.credit}</p>}
@@ -58,11 +62,12 @@ function Quiet({ found }: { found: Discovery }) {
 
 /** What goes under a dated list: the patterns that have no day of their own under a plain heading, and the one line
  * that says where all of them come from, the ones standing in the list above among them. */
-export function RavelryInFeed({ found }: { found: Discovery }) {
+export function RavelryInFeed({ found, by = { craft: '' } }: { found: Discovery; by?: Narrowing }) {
   const { t } = useApp();
-  const items = undated(found.items);
+  const items = narrowed(undated(found.items), by);
   if (found.loading) return <Looking found={found} />;
   if (!found.enabled || !found.items.length) return <Quiet found={found} />;
+  if (!narrowed(found.items, by).length) return null;   // none of them stays under the chosen craft: no word about them either
   return (
     <>
       {items.length > 0 && (
@@ -77,14 +82,17 @@ export function RavelryInFeed({ found }: { found: Discovery }) {
 }
 
 /** The whole seeded list, for a page that keeps the two sources next to each other: Community. */
-export function RavelryFrom({ found }: { found: Discovery }) {
+export function RavelryFrom({ found, by = { craft: '' } }: { found: Discovery; by?: Narrowing }) {
   const { t } = useApp();
   if (found.loading) return <Looking found={found} />;
   if (!found.enabled || !found.items.length) return <Quiet found={found} />;
+  // ST-158: the page's own filters narrow these too, from what is already here; nothing is asked again.
+  const items = narrowed(found.items, by);
+  if (!items.length) return null;
   return (
     <section className="ravelry-group" data-ravelry-from>
       <h2>{t('ravelryFromRavelry')}</h2>
-      <div className="ravelry-items">{found.items.map(item => <RavelryCard key={item.id} item={item} />)}</div>
+      <div className="ravelry-items">{items.map(item => <RavelryCard key={item.id} item={item} />)}</div>
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
     </section>
   );

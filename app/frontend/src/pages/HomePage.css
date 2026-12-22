@@ -801,3 +801,7 @@
   .home-social .scroll-chrome { padding-inline: 12px; }
   .home-head h1 { font-size: 24px; }
 }
+/* ST-158: Import pattern and a short Post side by side; the feed's bar below keeps only its own choices. */
+.home-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.home-post-slot { display: contents; }
+.home-head .home-post { min-height: 44px; }

@@ -16,6 +16,10 @@ export interface Found {
   craft: string;
   /** The day Ravelry publishes as the pattern's own (YYYY-MM-DD), or null. Never the moment anything was fetched. */
   published: string | null;
+  /** The price it is listed at on Ravelry ("5.00") and its currency ("USD"), or null when that is not known (ST-158).
+   * An older answer has neither. A missing price never means free: only `free` says that. */
+  price?: string | null;
+  currency?: string | null;
 }
 export interface Discovery {
   enabled: boolean;
@@ -53,3 +57,40 @@ export const answered = (answer: Partial<Discovery> | null | undefined): Discove
   items: Array.isArray(answer?.items) ? answer.items.filter(item => item && typeof item.id === 'number' && typeof item.url === 'string') : [],
   unavailable: typeof answer?.unavailable === 'string' ? answer.unavailable : '',
 });
+
+/** ST-158: what one may narrow Home and Community to. Only a craft that is known counts: posts, shares and anything
+ * whose craft nobody stated are unknown, and are shown only under All. */
+export type Craft = 'knitting' | 'crochet';
+export const CRAFTS: readonly Craft[] = ['knitting', 'crochet'];
+export const craftOf = (value: unknown): Craft | '' => (value === 'knitting' || value === 'crochet' ? value : '');
+
+/** One choice for every list of a page: a craft (or '' for All), the words of a search, and whether something else is
+ * chosen that a Ravelry pattern cannot be known to match (Community's language, difficulty or terminology). */
+export interface Narrowing { craft: Craft | ''; words?: string; unknownToRavelry?: boolean }
+const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Whether an entry of a known (or unknown: '') craft stays under a chosen one. */
+export const keepsCraft = (craft: unknown, chosen: Craft | ''): boolean => !chosen || craftOf(craft) === chosen;
+
+/** The Ravelry patterns that stay under a narrowing, in the order they came. Nothing is asked again for this. */
+export function narrowed(items: Found[], by: Narrowing): Found[] {
+  if (by.unknownToRavelry) return [];
+  const words = fold(by.words ?? '').split(/\s+/).filter(Boolean);
+  return items.filter(item => keepsCraft(item.craft, by.craft)
+    && words.every(word => fold(`${item.name} ${item.credit}`).includes(word)));
+}
+
+const PRICE = /^[0-9]{1,7}\.[0-9]{2}$/;
+const CURRENCY = /^[A-Z]{3}$/;
+/** The currencies this browser can name, where it says; a well-formed code it does not know is no price. */
+const KNOWN: Set<string> | null = (() => {
+  try { return typeof Intl.supportedValuesOf === 'function' ? new Set(Intl.supportedValuesOf('currency')) : null; } catch { return null; }
+})();
+/** The price a pattern is listed at, as people read money where they are, or '' when it is not known for certain.
+ * Never for a free pattern, never converted, and nothing of an answer of another shape. */
+export function listedPrice(item: Pick<Found, 'free' | 'price' | 'currency'>, language: string): string {
+  if (item.free === true || typeof item.price !== 'string' || typeof item.currency !== 'string'
+      || !PRICE.test(item.price) || !CURRENCY.test(item.currency) || (KNOWN && !KNOWN.has(item.currency)) || !(Number(item.price) > 0)) return '';
+  try { return new Intl.NumberFormat(language, { style: 'currency', currency: item.currency }).format(Number(item.price)); }
+  catch { return ''; }
+}
