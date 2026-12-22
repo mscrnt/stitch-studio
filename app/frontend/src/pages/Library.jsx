@@ -20,6 +20,7 @@ import { fill } from '../projects/text.ts';
 import FolderTools from '../library/FolderTools.tsx';
 import BulkPatternShare from '../library/BulkPatternShare.tsx';
 import BulkCommunityDialog from '../publishing/BulkCommunityDialog.tsx';
+import RavelrySearch from '../ravelry/RavelrySearch.tsx';
 import './Library.css';
 
 const LIBRARY_RETURN_PREFIX = 'library_return_state_v1';
@@ -612,6 +613,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           </div>
         )}
       </CollectionToolbar>
+      <RavelrySearch/>
       <FolderTools active={folder} onOpen={setFolder} selected={selectedIds} onSelection={ids=>{setSelectedIds(ids);setSelectionModeActive(ids.size>0);}}
         onChanged={()=>setFolderRefresh(value=>value+1)} onShare={setShareMode} refreshKey={`${refreshKey}:${folderRefresh}`}/>
 

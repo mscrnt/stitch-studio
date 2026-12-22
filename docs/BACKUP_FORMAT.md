@@ -230,6 +230,7 @@ copied under the same locks that every change takes.
 | `mail_links` | Links that were sent for new accounts, addresses and forgotten passwords. They stop working, and people ask for new ones. Confirmed addresses stay. Since database version 10 |
 | `mail_password` | Mail is off after a restore. Enter the password again under **Settings → Mail Server**, check the address of the app there, and turn it on. Until then nobody can make an account by email or replace a forgotten password themselves |
 | `ai_key_and_connection` | The key and the ChatGPT connection of the optional AI. Set them up again. Jobs that were waiting are marked as interrupted, so nothing is sent by itself |
+| `ravelry_credentials` | The username and password of the read-only Ravelry app, and saved Ravelry search results. Ravelry search is off after a restore. Enter them again under **Settings, Server settings, Ravelry search** and turn searching on. The key file `DATA_ROOT/.ravelry.key` is never in a backup. Since database version 39 |
 | `server_configuration` | `.env`, the Compose file, certificates, proxy and tunnel. Keep these yourself |
 | `logs` | Log files |
 | `other_backups` | Other backups and the database copies from before upgrades, and the list of backups |

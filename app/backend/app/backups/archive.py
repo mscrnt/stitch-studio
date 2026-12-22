@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.catalog import copies
 from app.ai_import import copies as ai_copies
+from app.ravelry import copies as ravelry_copies
 from app.charts import stored as charts_stored
 from app.native import stored as native_stored
 from app.core.webdata import load_json
@@ -39,7 +40,7 @@ _PLACES = re.compile(r"(?:recipes|yarns)/[^/]+/.+|revisions/blobs/([0-9a-f]{2})/
                      + "|".join(map(re.escape, ICONS)))
 
 INCLUDED = ["accounts_and_passwords", "patterns_and_originals", "projects_and_notes", "stock_and_yarns", "pictures", "settings"]
-EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_links", "mail_password", "ai_key_and_connection", "server_configuration", "logs", "other_backups", "offline_copies", "catalog_previews"]
+EXCLUDED = ["sign_ins", "temporary_passwords", "open_invitations", "mail_links", "mail_password", "ai_key_and_connection", "ravelry_credentials", "server_configuration", "logs", "other_backups", "offline_copies", "catalog_previews"]
 
 
 class Invalid(Exception):
@@ -84,6 +85,7 @@ def forget_sign_ins(conn) -> None:
         conn.execute("DELETE FROM social_uploads")
     copies.forget_open(conn)   # since version 16: a preview is confirmed only where it was made
     ai_copies.forget(conn)   # since version 25: credentials and deployment approval stay on their server
+    ravelry_copies.forget(conn)   # since version 39: remote credentials and cached responses stay here
 
 
 def references(conn) -> dict[str, str]:

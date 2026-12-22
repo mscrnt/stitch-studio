@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../projects/app.ts';
 import { ApiError, request } from '../projects/api.ts';
 import { Field } from '../stash/parts.tsx';
+import RavelrySettings from '../ravelry/RavelrySettings.tsx';
 
 interface Settings {
   revision: number; ai_enabled: boolean; timezone: string; trusted_proxies: string; allowed_origins: string;
@@ -35,7 +36,7 @@ export default function ServerSettings({ onAISetup }: { onAISetup: () => void })
       } else setError(t(problem instanceof ApiError && problem.code === 'server_setting_invalid' ? 'serverInvalid' : 'serverSaveFailed'));
     } finally { setBusy(false); }
   };
-  return <section className="settings-section" data-server-settings>
+  return <><section className="settings-section" data-server-settings>
     <h3 className="section-heading">{t('serverSettings')}</h3>
     <p className="settings-row-sub">{t('serverSettingsIntro')}</p>
     <form onSubmit={event => { event.preventDefault(); if (!busy && dirty) void save(); }}>
@@ -59,5 +60,5 @@ export default function ServerSettings({ onAISetup }: { onAISetup: () => void })
       {error && <p className="project-error" role="alert">{error}</p>}
       {done && <p className="status-success" role="status">{t('serverSaved')}</p>}
     </form>
-  </section>;
+  </section><RavelrySettings/></>;
 }

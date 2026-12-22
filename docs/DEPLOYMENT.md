@@ -386,6 +386,19 @@ Use **Mail server** for outgoing mail, **Patterns** for local OCR language packs
 defaults and spending limits. Local AI remains available to operators only.
 Saving a connection or enabling assistance sends no pattern to a provider.
 
+**Ravelry search** lets members look up pattern and yarn details on Ravelry
+from their Patterns page. It needs a Ravelry app of the kind **"Basic Auth: read
+only access"**, made at [Ravelry's developer page](https://www.ravelry.com/pro/developer).
+Enter that app's username and password, use **Test the connection**, then turn
+searching on. This kind of app searches public details only; it can't see anyone's
+own Ravelry account. Connecting a member's own account needs a separate OAuth 2.1
+app, which this version doesn't use yet. The password is encrypted (AES-256-GCM)
+with a key kept in `DATA_ROOT/.ravelry.key`, readable by the app alone. Neither is
+shown again, written to logs, included in a settings export or kept in a backup;
+keep that key file out of shared folders. Results are kept encrypted for 15 minutes
+by default (5 minutes to 24 hours, or 0 to keep none), or less when Ravelry asks
+for less. **Forget saved results** empties that store at once.
+
 Environment variables provide deployment defaults. Administrators can replace
 those choices in the app, including mail settings. Changing a mail destination
 still asks for its password again. Ports, mounted folders, container identity

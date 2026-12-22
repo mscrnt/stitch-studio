@@ -32,7 +32,8 @@ WORDS = {"ana": "zyxomma", "ben": "bandicoot", "admin": "thylacine"}
 BARCODE = "4006381333931"   # they all bought the same product
 # Routes about the server, the catalog for everybody, or the person who asks. They take no id of anybody's belongings.
 # The approved product catalog is shared by every member, like Community; a suggestion is its author's (catalog_scenarios.py).
-ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community|access|public|catalog/entries)\b")
+ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|health|version|community|access|public|catalog/entries|integrations/ravelry)\b")
+# Ravelry search holds nobody's belongings, only shared metadata from Ravelry: ravelry_scenarios.py checks who may use it.
 # Deleting twice is no error, and a yarn that is not there has no colours. Something hidden answers just like that.
 ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours"),
              ("DELETE", "/api/social/uploads/{upload_id}"), ("DELETE", "/api/social/posts/{post_id}"), ("DELETE", "/api/social/comments/{comment_id}"),

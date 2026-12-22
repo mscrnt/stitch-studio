@@ -11,6 +11,7 @@ from app.ai_import.routes import router as ai_import_router
 from app.ai_import import accounting_store,worker as import_ai_worker
 from app.auth.routes import router as auth_router
 from app.catalog.routes import router as catalog_router
+from app.ravelry.routes import router as ravelry_router
 from app.community import catalog
 from app.community.routes import router as community_router
 from app.core.routes import router as core_router
@@ -107,6 +108,7 @@ def create_app() -> FastAPI:
     app.include_router(yarns_router)
     app.include_router(inventory_router)
     app.include_router(catalog_router)
+    app.include_router(ravelry_router)
     app.include_router(stats_router)
     @app.middleware('http')
     async def optional_assistance(request, call_next):

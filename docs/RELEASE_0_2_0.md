@@ -1,6 +1,9 @@
 # 0.2.0: Bring your Ravelry library into Stitch Studio
 
-Status: development plan, 2026-12-21. No Ravelry connection is implemented yet.
+Status: development, 2026-12-21. Stage 1 (operator setup and metadata search)
+is implemented on this branch and waiting for review; see
+[Stage 1 as built](#stage-1-as-built). Member accounts and PDF import are not
+implemented yet.
 The starting point is released 0.1.1, commit
 `3a4072434a0830d3d52c19d4e822388c764ea4cd`. Development is on
 `feature/0.2.0-ravelry`, with version `0.2.0-dev.1`.
@@ -88,9 +91,10 @@ release. A personal Basic key cannot supply `library-pdf` access. The older
 `offline` scope is for OAuth 2.0, not this OAuth 2.1 registration.
 
 Each installation has its own operator-configured application credentials.
-General metadata access may need separate read-only credentials; confirm the
-supported authentication method in Ravelry's current documentation before
-implementing it. Do not assume that OAuth client credentials authorize API reads.
+General metadata access uses separate credentials: a Ravelry app of the kind
+"Basic Auth: read only access". Ravelry's documentation allows that kind to call
+the methods not marked as authenticated, which include pattern and yarn search.
+Do not assume that OAuth client credentials authorize API reads.
 
 Reserve `/api/integrations/ravelry/callback` as the application's callback path.
 For the current server that would be
@@ -132,6 +136,33 @@ example is not sufficient evidence for this OAuth 2.1 flow.
 Deliver each stage as a usable slice. Fixtures can verify the contracts before
 credentials are configured; a real API check is a separate recorded result.
 Do not publish or deploy this branch as part of preparing the plan.
+
+## Stage 1 as built
+
+An administrator opens **Settings, Server settings, Ravelry search**, enters the
+username and password of a read-only Basic Auth app, tests the connection and
+turns searching on. Members then see **Search Ravelry** on their Patterns page.
+A search returns 20 patterns or yarns a page. Each result shows its name, its
+designer or yarn company, whether a pattern is free, and a yarn's weight, yardage
+and grams, with a link that opens it on Ravelry. No photos, notes or other fields
+are passed on.
+
+| Rule | Behaviour |
+|---|---|
+| Address | Fixed at `https://api.ravelry.com`; redirects are refused, so the password goes nowhere else |
+| Answer size | At most 2 MiB from Ravelry; at most 64 KiB kept for one search |
+| Kept results | Only the listed fields, never Ravelry's raw answer, encrypted (see Encryption). 15 minutes by default, 5 minutes to 24 hours, or 0 to keep nothing. Ravelry's `no-store`, `private`, `no-cache`, `max-age`, `s-maxage`, `Age` and `Expires` can only make that shorter. A malformed `max-age`, `s-maxage` or `Age` (anything but ASCII digits) makes a page stale at once; very large values count as about 68 years before the operator's limit applies |
+| Checking again | A stored ETag is sent back. A "not modified" answer with caching instructions of its own follows those, within the operator's limit; one without any keeps the earlier limit. Expired results are never shown when Ravelry fails |
+| Limits | 1000 kept searches and about 16 MiB in all; at most four requests to Ravelry at once, and the same search is asked only once at a time |
+| Slowing down | When Ravelry answers 429, every search waits for its `Retry-After`, in seconds or as a date, up to a week; a longer wait counts as a week, and an unreadable one as a minute. Saving the same password again keeps the wait; removing or replacing the credentials ends it |
+| Every result | Rechecks that the member is still active and that searching is on with the same settings. Saving settings, removing the key or forgetting results makes earlier results unusable, including answers still on their way |
+| Credentials | Encrypted with a key in `DATA_ROOT/.ravelry.key`; never shown again, logged, exported or backed up. A restored copy has searching off |
+| Encryption | The key file holds 32 random bytes, readable by the app's user only. Separate keys are derived from it (HKDF-SHA256): the password is sealed with AES-256-GCM and bound to its username; each kept page is sealed with AES-256-GCM and bound to its entry and settings version; entries are named by an HMAC-SHA256 of the search, so the database does not show what anybody searched for. A lost or replaced key means entering the password again; kept pages are then asked for again |
+| Search words | Sent in the body of a POST, so they are in no address, access log, proxy log or browser history. Answers say `Cache-Control: no-store` and the offline worker never keeps API answers |
+
+Not in this stage: member Ravelry accounts (OAuth 2.1), personal libraries, PDF
+downloads and imports. No real Ravelry account was used in the automated checks;
+a mocked Ravelry stood in for it.
 
 ## Focused coverage
 

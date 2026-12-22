@@ -1,0 +1,224 @@
+"""Ravelry discovery with the installation's read-only app credentials, and the metadata cache that every member shares.
+
+Only projected metadata (client.project) is kept. Responses that a member's own Ravelry authorization returns never
+enter this cache: when member connections come, theirs are kept apart by member, connection and purpose.
+
+The cache follows Ravelry's caching headers within the operator's TTL, asks again with the ETag once an entry is
+out of date, and never answers with an expired entry because Ravelry failed. Each entry belongs to one version of
+the settings: a change or a clear makes the older entries unusable, and an answer that arrives after it is not kept."""
+import json
+import math
+import re
+import threading
+import time
+
+from fastapi import Body, Depends
+
+from app.auth.service import get_current_user, require_admin
+from app.core.database import database
+from app.core.errors import fail
+from app.core.foundation import _log_user_action
+from app.moderation.review import admin_now
+from app.projects.service import _fields, _integer, _text
+from app.ravelry import client, secrets
+from app.sharing.access import member_now
+
+_locks = [threading.Lock() for _ in range(32)]   # one request per search at a time: the same search waits for its answer
+_runs = threading.BoundedSemaphore(4)   # requests to Ravelry at the same time
+MOST_ENTRIES = 1000
+MOST_CACHE = 16 * 1024 * 1024   # bytes of all kept pages together
+TEST_QUERY = 'scarf'
+CONTROL = re.compile(r'[\x00-\x1f\x7f]')
+STATUS = {'ravelry_rate_limited': 429, 'ravelry_credentials_refused': 400, 'ravelry_unavailable': 409, 'ravelry_response_invalid': 409}
+WORDS = {'ravelry_rate_limited': 'Ravelry asked for a short break. Please try again later',
+         'ravelry_credentials_refused': 'Ravelry did not accept the read-only app credentials',
+         'ravelry_unavailable': 'Ravelry could not be reached. Please try again later',
+         'ravelry_response_invalid': 'Ravelry sent an answer that cannot be used'}
+
+
+def _settings(conn):
+    return dict(conn.execute('SELECT * FROM ravelry_settings WHERE singleton=1').fetchone())
+
+
+def shown(row):
+    """What an administrator sees. The password, encrypted or not, never leaves the server."""
+    return {'version': row['version'], 'enabled': bool(row['enabled']), 'username': row['username'],
+            'credentials_set': bool(row['credentials']), 'ttl_minutes': row['ttl_seconds'] // 60}   # 0: no results are kept
+
+
+def read(admin: dict = Depends(require_admin)):
+    with database() as conn:
+        admin_now(conn, admin)
+        return shown(_settings(conn))
+
+
+def status(user: dict = Depends(get_current_user)):
+    with database() as conn:
+        member_now(conn, user)
+        row = _settings(conn)
+        return {'enabled': bool(row['enabled'] and row['credentials'] and row['username'])}
+
+
+def change(data: dict = Body(...), admin: dict = Depends(require_admin)):
+    _fields(data, {'version', 'enabled', 'username', 'password', 'ttl_minutes', 'remove'})
+    version = _integer(data.get('version'), 'version', 1, 2**53 - 1)
+    remove = data.get('remove', False)
+    if type(remove) is not bool:
+        fail(400, 'ravelry_settings_invalid', 'Please check the connection details')
+    with database(write=True) as conn:
+        admin_now(conn, admin)
+        old = _settings(conn)
+        if old['version'] != version:
+            fail(409, 'ravelry_settings_changed', 'Another administrator changed this connection', current=shown(old))
+        if remove:
+            conn.execute("UPDATE ravelry_settings SET version=version+1,enabled=0,username='',credentials='',retry_until=0 WHERE singleton=1")
+            conn.execute('DELETE FROM ravelry_metadata_cache')
+            _log_user_action(conn, admin, 'ravelry_credentials_removed')
+            return shown(_settings(conn))
+        ttl = _integer(data.get('ttl_minutes'), 'ttl_minutes', 0, 1440) * 60
+        if 0 < ttl < 300:
+            fail(400, 'ravelry_settings_invalid', 'Please check the connection details')
+        username = _text(data.get('username'), 'username', 256).strip()
+        password = data.get('password', '')
+        if type(data.get('enabled')) is not bool or not isinstance(password, str) or len(password) > 2048 \
+                or ':' in username or CONTROL.search(username + password) or (password and not username):
+            fail(400, 'ravelry_settings_invalid', 'Please check the connection details')
+        if password and username == old['username'] and secrets.same_secret(old['credentials'], username, password):
+            credentials = old['credentials']   # the same password again: the same credentials, and Ravelry's wait still holds
+        elif password:
+            try:
+                credentials = secrets.seal(password, username)
+            except secrets.Unwritable:
+                fail(409, 'ravelry_storage_failed', 'The password could not be stored on this server')
+        else:
+            # A saved password belongs to its username.
+            credentials = old['credentials'] if username == old['username'] else ''
+        if data['enabled'] and not (username and credentials):
+            fail(400, 'ravelry_credentials_missing', 'Enter the read-only app username and password')
+        same = (username, credentials) == (old['username'], old['credentials'])
+        conn.execute('UPDATE ravelry_settings SET version=version+1,enabled=?,username=?,credentials=?,ttl_seconds=?,'
+                     'retry_until=CASE WHEN ? THEN retry_until ELSE 0 END WHERE singleton=1',
+                     (int(data['enabled']), username, credentials, ttl, int(same)))
+        conn.execute('DELETE FROM ravelry_metadata_cache')
+        _log_user_action(conn, admin, 'ravelry_settings_changed',
+                         metadata={'enabled': data['enabled'], 'credentials_changed': not same, 'ttl_minutes': ttl // 60})
+        return shown(_settings(conn))
+
+
+def clear(admin: dict = Depends(require_admin)):
+    with database(write=True) as conn:
+        admin_now(conn, admin)
+        conn.execute('UPDATE ravelry_settings SET version=version+1 WHERE singleton=1')   # also for answers still on their way
+        conn.execute('DELETE FROM ravelry_metadata_cache')
+        _log_user_action(conn, admin, 'ravelry_cache_cleared')
+        return shown(_settings(conn))
+
+
+def test(admin: dict = Depends(require_admin)):
+    """Asks Ravelry now, even when the cache has the answer, and before discovery is switched on."""
+    with database() as conn:
+        admin_now(conn, admin)
+    result = _lookup(admin, 'patterns', TEST_QUERY, 1, fresh=True, switched_on=False)
+    return {'connected': True, 'revalidated': result['cached']}
+
+
+def search(data: dict = Body(...), user: dict = Depends(get_current_user)):
+    """A POST, so that the words are in no address: not in logs, proxies or the browser's history."""
+    _fields(data, {'kind', 'query', 'page'})
+    kind, query, page = data.get('kind'), data.get('query'), data.get('page', 1)
+    if not isinstance(kind, str) or type(page) is not int:
+        fail(400, 'ravelry_search_invalid', 'Please enter a search of up to 200 characters')
+    return _lookup(user, kind, query, page)
+
+
+def _ready(conn, user, switched_on=True):
+    member_now(conn, user)
+    row = _settings(conn)
+    if (switched_on and not row['enabled']) or not row['credentials'] or not row['username']:
+        fail(409, 'ravelry_not_connected', 'Ravelry discovery is not set up yet')
+    return row
+
+
+def _lookup(user, kind, query, page, fresh=False, switched_on=True):
+    query = ' '.join(query.split()) if isinstance(query, str) else ''
+    if kind not in client.KINDS or not 1 <= page <= 1000 or not query or len(query) > 200 or CONTROL.search(query):
+        fail(400, 'ravelry_search_invalid', 'Please enter a search of up to 200 characters')
+    try:
+        key = secrets.entry_name(kind, query, page)
+    except secrets.Missing:
+        key = None   # no key, so nothing is kept; the search itself is refused further on
+    lock = _locks[int(key[:8], 16) % len(_locks) if key else 0]
+    if not lock.acquire(timeout=client.TIMEOUT + 2):
+        fail(429, 'ravelry_busy', 'A search is already on its way. Please try again in a moment')
+    try:
+        return _search(user, kind, query, page, key, fresh, switched_on)
+    finally:
+        lock.release()
+
+
+def _search(user, kind, query, page, key, fresh, switched_on):
+    now = time.time()
+    with database() as conn:
+        settings = _ready(conn, user, switched_on)
+        cached = conn.execute('SELECT * FROM ravelry_metadata_cache WHERE key=? AND generation=?', (key, settings['version'])).fetchone()
+        cached = dict(cached) if cached else None
+    if cached:
+        try:
+            cached['page'] = json.loads(secrets.open_entry(cached['payload'], key, settings['version']))
+        except (secrets.Missing, ValueError):
+            cached = None   # sealed with a key that is gone: asked for again, and replaced below
+    if cached and not fresh and cached['expires_at'] > now:
+        return {**cached['page'], 'cached': True}
+    if settings['retry_until'] > now:
+        _refuse('ravelry_rate_limited', math.ceil(settings['retry_until'] - now))
+    try:
+        password = secrets.open_secret(settings['credentials'], settings['username'])
+    except secrets.Missing:
+        fail(400, 'ravelry_credentials_missing', 'Enter the read-only app password again')
+    if not _runs.acquire(timeout=2):
+        fail(429, 'ravelry_busy', 'Several searches are on their way. Please try again in a moment')
+    try:
+        answer, payload, headers = client.fetch(kind, query, page, settings['username'], password, cached['etag'] if cached else None)
+    except client.Unavailable as error:
+        if error.retry_after:
+            with database(write=True) as conn:
+                conn.execute('UPDATE ravelry_settings SET retry_until=MAX(retry_until,?) WHERE singleton=1 AND username=? AND credentials=?',
+                             (time.time() + error.retry_after, settings['username'], settings['credentials']))
+        _refuse(error.code, error.retry_after)
+    finally:
+        _runs.release()
+    if answer == 304:
+        if not cached:
+            _refuse('ravelry_response_invalid')
+        payload = cached['page']
+    now = time.time()
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+    ttl = client.lifetime(headers, settings['ttl_seconds'], cached['ttl_seconds'] if answer == 304 else None, now)
+    tag = client.etag({name.lower(): value for name, value in headers.items()}.get('etag'))
+    if answer == 304 and not tag:
+        tag = cached['etag']
+    with database(write=True) as conn:
+        current = _ready(conn, user, switched_on)
+        if current['version'] != settings['version']:
+            if (current['username'], current['credentials']) != (settings['username'], settings['credentials']):
+                fail(409, 'ravelry_settings_changed', 'The Ravelry connection changed. Please search again')
+            return {**payload, 'cached': answer == 304}   # the same credentials, but settings or cache changed meanwhile: not kept
+        conn.execute('DELETE FROM ravelry_metadata_cache WHERE key=?', (key,))
+        size = len(encoded.encode())
+        if key and settings['ttl_seconds'] and ttl is not None and size <= client.MOST_ITEM:
+            sealed = secrets.seal_entry(encoded.encode(), key, settings['version'])
+            size = len(sealed)
+            while True:   # the number and the total size, expired entries that wait for their ETag included
+                count, total = conn.execute('SELECT COUNT(*),COALESCE(SUM(length(payload)),0) FROM ravelry_metadata_cache').fetchone()
+                if count < MOST_ENTRIES and total + size <= MOST_CACHE:
+                    break
+                conn.execute('DELETE FROM ravelry_metadata_cache WHERE key=(SELECT key FROM ravelry_metadata_cache '
+                             'ORDER BY expires_at>? , checked_at, key LIMIT 1)', (now,))
+            conn.execute('INSERT INTO ravelry_metadata_cache VALUES(?,?,?,?,?,?,?)',
+                         (key, settings['version'], sealed, tag, ttl, now, now + ttl))
+    return {**payload, 'cached': answer == 304}
+
+
+def _refuse(code, retry_after=0):
+    extra = {'retry_after': retry_after} if retry_after else {}
+    fail(STATUS.get(code, 409), code, WORDS.get(code, WORDS['ravelry_unavailable']), **extra)

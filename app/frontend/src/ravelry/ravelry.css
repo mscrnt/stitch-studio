@@ -1,0 +1,11 @@
+.ravelry-discover {margin:0 0 1rem;}
+.ravelry-results {display:grid;gap:.75rem;min-width:0;}
+.ravelry-results article {border:1px solid var(--border-color);border-radius:.75rem;padding:.75rem;min-width:0;overflow-wrap:anywhere;}
+.ravelry-results h3,.ravelry-results p {margin:0;}
+.ravelry-results p {margin-top:.35rem;}
+.ravelry-results nav {display:flex;align-items:center;justify-content:space-between;gap:.75rem;}
+.ravelry-results a {display:inline-flex;align-items:center;gap:.35rem;min-height:44px;}
+.ravelry-about p {margin:.5rem 0 0;}
+.ravelry-remove {margin-top:.75rem;}
+.ravelry-remove p {margin:0 0 .5rem;}
+[data-ravelry-settings] .status-success {color:var(--text-primary);}

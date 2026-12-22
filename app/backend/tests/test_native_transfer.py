@@ -251,7 +251,7 @@ class TransferScenarios(StorageCase):
         later = ("new_account_has_a_profile", "chart_", "pattern_revision_chart", 'share_charts', 'submission_round_charts', 'community_version_charts',
                  'received_charts', 'submission_charts', 'community_charts', 'native_import_', 'ai_import_', 'image_readings', 'native_formats',
                  'import_assistance_preferences', 'native_assistance_', 'pattern_folder', 'social_post_patterns', 'pattern_authoring_',
-                 'pattern_authored_versions', 'admin_previews')   # later additive sidecars (v0021-v0037)
+                 'pattern_authored_versions', 'admin_previews', 'ravelry_')   # later additive sidecars (v0021-v0037, v0039)
         schema_before, kept = {row[1]: row[3] for row in before[0]}, {name: sql for name, sql in schema_after.items()
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))
