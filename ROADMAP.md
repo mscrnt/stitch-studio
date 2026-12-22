@@ -1,18 +1,19 @@
 # Roadmap
 
-The owner walkthrough found usability issues in the earlier local candidate.
-The reported workflow corrections are now checked in a new local build; the
-[finish list](docs/RELEASE_CHECKLIST.md) records
-the current work and remaining real-device, home-environment and acceptance
-checks. No final release has been published.
+Current release: **0.1.1**, published and deployed on 2026-12-21. Its simpler
+sharing, bulk Community submissions and empty-Projects suggestions are available
+for feedback. See [CHANGELOG.md](CHANGELOG.md) for the delivered behavior.
 
-Release target: **0.1.0**, with the owner-expanded scope in
-[RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Production installation is deferred until the
-versioned release is prepared and reviewed. Earlier dates below are historical
-targets, not completion claims or deadlines for the expanded scope.
-Codex now implements and reviews the remaining work directly, following the
-owner's takeover instruction; no further Claude assignments. Current
-requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and checkpoints are kept outside the repository.
+Next release: **0.2.0**, beginning with an optional Ravelry connection, discovery
+and personal-library imports. The [0.2.0 plan](docs/RELEASE_0_2_0.md) records the
+permission boundaries, implementation order and checks. Development starts from
+0.1.1 on `feature/0.2.0-ravelry`; it does not update the live site.
+
+The original [0.1.0 plan](docs/RELEASE_PLAN.md) and the table below retain the
+earlier implementation history. Their dates and pre-publication states describe
+those checkpoints rather than the current deployed release. Current requirements:
+[PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and checkpoints are kept
+outside the repository.
 
 | Ticket | Priority | Complete vertical slice | Dependencies | Target | State |
 |---|---|---|---|---|---|
@@ -51,7 +52,7 @@ requirements: [PROJECT_SPEC.md](docs/PROJECT_SPEC.md). Tickets, reviews and chec
 | ST-102 | 0.1.0 | Strong pattern importing using text extraction, practical OCR and optional local/hosted OpenAI-compatible, OpenAI, Claude or Ollama assistance where it improves supported imports; usage/cost controls | ST-101 contract | Before final release | Complete locally: optional provider/Ollama assistance, consent, usage/budgets, operator-only local models and installed-language OCR verified. Assisted results remain editable suggestions; automatic-recognition limits are in IMPORT_COVERAGE.md |
 | ST-113 | 0.1.0 | Full English UI voice pass: warm, natural and welcoming copy across all screens, with precise consent, costs, warnings and recovery | Remaining 0.1.0 feature screens | Before final walkthrough and owner acceptance | Complete locally: English screens, help, errors, import/OCR and operator settings reviewed; frontend/six-locale and release browser checks pass; owner walkthrough pending |
 | ST-103 | P1 | Authenticated MCP tools over shared services, asynchronous jobs, authorization/cancellation tests | ST-101 | After P0 | Planned |
-| ST-104 | P1 | Optional authorized Ravelry/amigurumi discovery with source/license/privacy policy | ST-103 | After P0 | Planned |
+| ST-104 | 0.2.0 | Optional Ravelry discovery, member sign-in, personal PDF imports and optional AI assistance within the approved access boundaries | Existing account/import services; official API contract | After 0.1.1 | Planning on feature/0.2.0-ravelry; see RELEASE_0_2_0.md. A separate MCP server is not a prerequisite |
 | ST-105 | 0.1.0 | SMTP configuration, verified-email activation for open signup and safe self-service password recovery | ST-006, ST-110 | Immediately after ST-110 | Complete locally: e823a73; not pushed; mail-free invitations/admin approval remain available |
 | ST-106 | After 0.1.0 | Packaged iPhone client with configurable HTTPS server URL, shared web UI/backend, Mac/Xcode and private-device delivery | Stable web/API candidate, ST-004A | Later release, version not assigned | Owner-deferred; feasibility recorded; no iOS build yet |
 | ST-109 | P1 optional | Opt-in voice counting and spoken instructions with permission, privacy and offline-capability review | ST-009B, stable input/session guards | After core release | Backlog; original optional capability |

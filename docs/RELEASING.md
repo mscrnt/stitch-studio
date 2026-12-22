@@ -1,9 +1,10 @@
 # Versions and releases
 
-**No version has been released yet.** The first one is 0.1.0: on 2026-12-21 the owner decided that it is ready to release. It is released
-once the steps [below](#from-a-commit-to-a-name) have run for the reviewed commit, so that GitHub has built and tested its image and the release
-workflow has named it. The images that GitHub built before there was a version are interim builds of one commit. They stay as they are and do
-not become 0.1.0.
+**0.1.1 is the current published release.** The first release, 0.1.0, and its
+0.1.1 update were published on 2026-12-21. Development for 0.2.0 is on a separate
+branch; changing its version does not publish or deploy it. Each version is
+released only after the steps [below](#from-a-commit-to-a-name) have run for its
+reviewed commit. Earlier images and releases keep their identities.
 
 ## The version
 

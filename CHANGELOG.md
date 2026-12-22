@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-dev.1, in development
+
+Development for the next release has started. Ravelry connection, discovery and
+personal-library imports are planned in [the 0.2.0 plan](docs/RELEASE_0_2_0.md).
+These features are not implemented yet. The live release remains 0.1.1.
+
 ## 0.1.1, easier sharing
 
 - An empty Projects page offers patterns from your library to start your next make.
