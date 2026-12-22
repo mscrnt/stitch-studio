@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1, easier sharing
 
 - An empty Projects page offers patterns from your library to start your next make.
 - Sharing a pattern asks who to send it to. Extra permissions and an optional preview are under More options.
@@ -8,11 +8,8 @@
 
 ## 0.1.0, the first release
 
-**Prepared, not published yet.** On 2026-12-21 the owner decided that 0.1.0 is
-ready to release. It becomes a release only when GitHub has built and tested the
-image of the reviewed commit and the release workflow has named it `v0.1.0`.
-The images published before under `sha-COMMIT` names stay interim builds of one
-commit and do not become 0.1.0. Database version 38.
+Published as `v0.1.0` on 2026-12-21. Earlier `sha-COMMIT` images remain
+interim builds. Database version 38.
 
 Stitch Studio keeps each person's patterns, projects, stash, tools and shopping
 list private. Others see only what someone shares with them on purpose, posts,
