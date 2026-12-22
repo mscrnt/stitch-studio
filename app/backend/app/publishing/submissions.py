@@ -4,7 +4,7 @@ Nothing is sent by itself: importing, editing, copying, converting or posting ne
 what would be published (preview()) and confirms it. The server then builds the snapshot from one recorded version of the
 pattern, in one transaction: its instructions (text, a PDF or pictures), the credit and terms they chose, the lineage and
 what others may do with it. Nothing else of the library goes along: no other files as they first came, annotations,
-favourites, labels, projects, photos, stock or account details. The files are references to the store of files that
+private notes, favourites, labels, projects, photos, stock or account details. The files are references to the store of files that
 never change, so the snapshot stays exactly as it was sent, also when the pattern is edited or deleted afterwards.
 
 Administrators see the queue and exactly those snapshots, never the rest of anybody's library. A decision names the

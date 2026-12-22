@@ -14,9 +14,11 @@ const assert = require('node:assert/strict');
  let fixtureLanguage='no', fixtureTheme='light', fixtureText=true, fixtureAI=true, fixtureSource='both';
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const errors=[]; page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/src/App.jsx*',async route=>{ const original=await (await route.fetch()).text(); const contextPath=original.match(/from "([^"]*AppContext[^"]*)"/)[1]; return route.fulfill({contentType:'application/javascript',body:
-   "import React from '/node_modules/.vite/deps/react.js'; import {AppProvider,useApp} from 'CONTEXT_PATH'; import RecipeViewer from '/src/pages/RecipeViewer.jsx'; import AppShell from '/src/components/AppShell.jsx'; const SignedIn=({children})=>useApp().loading?null:children; export default function App(){const [recipe,setRecipe]=React.useState(true);return React.createElement(AppProvider,null,React.createElement(SignedIn,null,React.createElement(AppShell,{activeView:recipe?'recipes':'home',recipeMode:recipe,onNavigate:()=>setRecipe(false),onRecipeBack:()=>setRecipe(false)},recipe?React.createElement(RecipeViewer,{recipeId:'qa',onBack:()=>setRecipe(false)}):React.createElement('div',{className:'surface-home'},'Home'))));}".replace("CONTEXT_PATH",contextPath)});});
- await page.route('**/api/**', async route=>{
+ // ST-157: a pattern opens to reading. This suite is about the authoring chrome (sources, surfaces, the reader's own
+ // bar), so its page opens in Edit; the reading view has its own section at the end.
+ const stub = page => page.route('**/src/App.jsx*',async route=>{ const original=await (await route.fetch()).text(); const contextPath=original.match(/from "([^"]*AppContext[^"]*)"/)[1]; return route.fulfill({contentType:'application/javascript',body:
+   "import React from '/node_modules/.vite/deps/react.js'; import {AppProvider,useApp} from 'CONTEXT_PATH'; import RecipeViewer from '/src/pages/RecipeViewer.jsx'; import AppShell from '/src/components/AppShell.jsx'; const SignedIn=({children})=>useApp().loading?null:children; export default function App(){const [recipe,setRecipe]=React.useState(true);return React.createElement(AppProvider,null,React.createElement(SignedIn,null,React.createElement(AppShell,{activeView:recipe?'recipes':'home',recipeMode:recipe,onNavigate:()=>setRecipe(false),onRecipeBack:()=>setRecipe(false)},recipe?React.createElement(RecipeViewer,{recipeId:'qa',initialMode:window.QA_MODE||'edit',onBack:()=>setRecipe(false)}):React.createElement('div',{className:'surface-home'},'Home'))));}".replace("CONTEXT_PATH",contextPath)});});
+ const served = page => page.route('**/api/**', async route=>{
   const p=new URL(route.request().url()).pathname;
   if (/pdf-pages\/|images\//.test(p)) return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#faf5ed"/><text x="30" y="80" font-size="28">Knitting pattern test page</text></svg>'});
   let data={};
@@ -29,6 +31,7 @@ const assert = require('node:assert/strict');
   else if(p.includes('work-queue')) data={jobs:[]};
   return route.fulfill({json:data});
  });
+ await stub(page); await served(page);
  await page.goto('http://127.0.0.1:5179');
  await page.locator('.pdf-page-block canvas').first().waitFor().catch(async e=>{console.log('errors',errors);console.log(await page.locator('body').innerText());throw e;});
  await page.waitForTimeout(800);
@@ -115,7 +118,8 @@ const assert = require('node:assert/strict');
  await page.locator('[data-reader-panel="document"]').click();
  assert.equal(await page.locator('.recipe-reader-contents:visible').count(),0,'only one disclosure opens');
  await page.locator('.recipe-reader-document .text-version-warning').waitFor();
- await page.locator('.recipe-reader-document-actions button').first().click();
+ // The editable copy is edited from its own row (the document disclosure keeps the version notes); stale selector.
+ await page.locator('.text-version-actions button:has(svg.lucide-pencil)').click();
  await page.locator('.text-version-editor').waitFor();
  await page.locator('.text-version-actions button').filter({hasText:'Avbryt'}).click();
  await page.locator('.recipe-reader-bar').waitFor();
@@ -176,7 +180,8 @@ const assert = require('node:assert/strict');
  }
  await page.locator('.viewer-mode-tab').first().click();
  await page.setViewportSize({width:390,height:844});
- for (const [source,saved,ai,count] of [['pdf',false,false,0],['images',false,false,0],['both',false,false,2],['pdf',true,false,2],['pdf','inside the PDF',false,2],['pdf',false,true,2]]) {
+ // An editable copy is offered for every uploaded pattern, so a text view is always one of the choices (stale counts).
+ for (const [source,saved,ai,count] of [['pdf',false,false,2],['images',false,false,2],['both',false,false,3],['pdf',true,false,2],['pdf','inside the PDF',false,2],['pdf',false,true,2]]) {
   fixtureSource=source; fixtureText=saved; fixtureAI=ai;
   await page.reload(); await page.locator('.recipe-reading-expanded').waitFor({state:'visible'});
   await page.waitForFunction(expected=>document.querySelectorAll('.recipe-reading-expanded button[aria-pressed]').length===expected,count);
@@ -187,6 +192,133 @@ const assert = require('node:assert/strict');
  await page.locator('.surface-home').waitFor();
  assert(await page.evaluate(()=>!document.documentElement.hasAttribute('data-recipe-surface') && getComputedStyle(document.body).backgroundImage!=='none'),'wallpaper restored after leaving the recipe');
  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f8f4ea','browser tint restored');
- console.log('PASS balanced reader navigation, Back contrast and navigation, 44px targets, collapse/actions, continuous PDF/Images/Text surfaces, wallpaper restoration, all locales/themes and fullscreen');
+
+ // ── ST-157: reading is what a pattern opens to ────────────────────────────
+ // Until now nothing here showed what a person sees before they ask to edit: that the pages come with no cover, drawing,
+ // source or crochet chrome around them, that the document itself opens the whole screen while a drag or two fingers
+ // keep doing their own work, that the buttons over it go away and come back, and that Edit still has everything.
+ fixtureLanguage='en'; fixtureTheme='light'; fixtureText=true; fixtureAI=false; fixtureSource='both';
+ const reading=await browser.newContext({viewport:{width:412,height:915},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ const read=await reading.newPage();
+ read.setDefaultTimeout(15000);
+ read.on('pageerror',error=>errors.push(error.message));
+ await read.addInitScript(()=>{window.QA_MODE='read';});
+ await stub(read); await served(read);
+ await read.goto('http://127.0.0.1:5179');
+ await read.locator('.viewer--read .reading-page img').first().waitFor();
+ const shotTo=async name=>{ if(process.env.QA_READ_DIR) await read.screenshot({path:require('node:path').join(process.env.QA_READ_DIR,`read-${name}.png`),animations:'disabled'}); };
+ for(const gone of ['.set-cover-btn','.annotation-toggle','[data-native-source]','[data-editable-copy]','[data-native-convert]','[data-pdf-zoom]','.recipe-reading-expanded','.mobile-nav--recipe','.pdf-page-block','.image-controls','.pdf-controls']){
+  assert.equal(await read.locator(gone).count(),0,gone+' in the reading view');
+ }
+ assert.equal(await read.locator('.mobile-nav--compact, .mobile-nav--home').count(),1,'the app keeps its own navigation while reading');
+ assert.equal(await read.locator('.viewer-topbar--read .viewer-back:visible').count(),1,'one way back to the patterns');
+ await shotTo('412');
+ // Everything that is not reading waits in one menu, and the crochet tools are not in it.
+ await read.locator('[data-viewer-action-menu] > summary').click();
+ const items=read.locator('.viewer-action-menu-list');
+ for(const item of ['[data-read-source=pdf]','[data-read-source=text]','[data-read-info]','[data-read-notes]','[data-read-project]','[data-read-full]','[data-edit-mode]']) await items.locator(item).waitFor();
+ assert.equal(await items.locator('svg.lucide-wrench').count(),0,'the crochet tools in the reading menu');
+ await read.keyboard.press('Escape');
+ const touch=await reading.newCDPSession(read);
+ const box=await read.locator('.reading-scroll').boundingBox();
+ const cx=box.x+box.width/2, cy=box.y+box.height/2;
+ const tap=async(x=cx,y=cy)=>{ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]}); await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await read.waitForTimeout(400); };
+ const zoomNow=async()=>Number(await read.locator('.reading-zoom').getAttribute('data-zoom'));
+ const placeNow=async()=>read.locator('.reading-scroll').evaluate(element=>element.scrollTop);
+ // One finger moves the pages, and moving is not tapping.
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx,y:cy+150,id:0}]});
+ for(const y of [120,80,40,0,-40]) await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:cx,y:cy+y,id:0}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await read.waitForTimeout(500);
+ assert.equal(await read.locator('.reader--immersive').count(),0,'a drag asked for the whole screen');
+ assert(await placeNow()>50,'one finger did not move the pages');
+ // Two fingers zoom, and they do not ask for the whole screen either.
+ const fingers=gap=>[{x:cx-gap,y:cy,id:0},{x:cx+gap,y:cy,id:1}];
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:fingers(40)});
+ for(const gap of [52,64,76,88]){ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(gap)}); await read.waitForTimeout(40); }
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await read.waitForTimeout(500);
+ assert.equal(await read.locator('.reader--immersive').count(),0,'two fingers asked for the whole screen');
+ const zoomed=await zoomNow();
+ assert(zoomed>1.5,`two fingers zoomed: ${zoomed}`);
+ const place=await placeNow();
+ // A tap on the document itself: the pattern takes the screen, with its buttons over it.
+ await tap();
+ await read.locator('.reader--immersive [data-reading-exit]').waitFor();
+ assert.equal(await read.locator('.reading-bar[data-reading-controls=shown]').count(),1,'the buttons on the way in');
+ // One modest row over the pattern, not a block of them: every button on the same line.
+ const barRows=()=>read.locator('.reading-bar[data-immersive]').evaluate(bar=>Math.round(bar.getBoundingClientRect().height/Math.max(1,...[...bar.children].filter(item=>item.getClientRects().length).map(item=>item.getBoundingClientRect().height))));
+ assert.equal(await barRows(),1,'the buttons over the pattern took more than one row at 412');
+ await shotTo('412-immersive');
+ // They go away by themselves, and take no taps while they are away.
+ await read.locator('.reading-bar[data-reading-controls=hidden]').waitFor();
+ assert.equal(await read.locator('.reading-bar').evaluate(element=>getComputedStyle(element).pointerEvents),'none','the buttons that are away still take taps');
+ // One tap brings them back, and the keyboard finds them even while they are away.
+ await tap();
+ await read.locator('.reading-bar[data-reading-controls=shown]').waitFor();
+ await read.locator('.reading-bar[data-reading-controls=hidden]').waitFor();
+ await read.locator('[data-reading-exit]').focus();
+ await read.locator('.reading-bar[data-reading-controls=shown]').waitFor();
+ assert.equal(await read.locator('.reading-bar').evaluate(element=>getComputedStyle(element).pointerEvents),'auto','the buttons the keyboard reached take no taps');
+ await read.evaluate(()=>document.activeElement?.blur());
+ // A menu that is open keeps them, whatever the time.
+ await read.locator('.reader--immersive [data-viewer-action-menu] > summary').click();
+ await read.waitForTimeout(3500);
+ assert.equal(await read.locator('.reading-bar[data-reading-controls=hidden]').count(),0,'the buttons went away with the menu open');
+ // Asked to stay, they stay, and this device remembers it.
+ await read.locator('[data-keep-controls=off]').click();
+ await read.waitForTimeout(3500);
+ assert.equal(await read.locator('.reading-bar[data-reading-controls=shown]').count(),1,'the buttons went away after they were asked to stay');
+ assert.equal(await read.evaluate(()=>localStorage.getItem('stitch_reading_controls_v1')),'keep');
+ // The way out keeps the place, the zoom and the pages as they were.
+ await read.locator('[data-reading-exit]').click();
+ await read.locator('.reader--immersive').waitFor({state:'detached'});
+ assert.equal(await zoomNow(),zoomed,'the whole screen changed the zoom');
+ assert(Math.abs(await placeNow()-place)<=2,'the whole screen moved the reading');
+ // The written pattern comes without the editable-copy row, and the pages are where they were on the way back.
+ const left=await placeNow();
+ await read.locator('[data-viewer-action-menu] > summary').click();
+ await read.locator('[data-read-source=text]').click();
+ await read.locator('.text-version-panel .recipe-markdown').waitFor();
+ assert.equal(await read.locator('.text-version-header').count(),0,'the editable copy is promoted while reading');
+ await read.locator('[data-viewer-action-menu] > summary').click();
+ await read.locator('[data-read-source=pdf]').click();
+ await read.locator('.reading-page img').first().waitFor();
+ await read.waitForTimeout(400);
+ assert(Math.abs(await placeNow()-left)<=8,`the pages came back at ${await placeNow()} instead of ${left}`);
+ assert.equal(await zoomNow(),zoomed,'the other source changed the zoom of the pages');
+ // Edit still has all of it: the cover, the drawing and the reader's own bar.
+ await read.locator('[data-viewer-action-menu] > summary').click();
+ await read.locator('[data-edit-mode]').click();
+ await read.locator('.pdf-page-block .set-cover-btn').first().waitFor();
+ await read.locator('.annotation-toggle').first().waitFor();
+ await read.locator('.mobile-nav--recipe').waitFor();
+ await read.locator('[data-pdf-zoom]').waitFor();
+ // Back to reading from the phone's own actions, where Edit keeps its menu.
+ await read.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
+ await read.locator('.mobile-panel--actions.mobile-panel--open [data-read-mode-row]').click();
+ await read.locator('.viewer--read .reading-page img').first().waitFor();
+ // The same reading view on a narrow phone and on a desktop.
+ for(const [name,size] of [['320',{width:320,height:640}],['desktop',{width:1280,height:860}]]){
+  await read.setViewportSize(size);
+  await read.waitForTimeout(250);
+  assert(await read.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`the reading view is wider than ${name}`);
+  assert.equal(await read.locator('.reading-bar:not([data-immersive]):visible').count(),name==='320'?0:1,`the zoom buttons at ${name}`);
+  await shotTo(name);
+  if(name==='320'){
+   await read.locator('[data-viewer-action-menu] > summary').click();
+   await read.locator('[data-read-full]').click();
+   await read.locator('.reader--immersive [data-reading-exit]').waitFor();
+   assert.equal(await barRows(),1,'the buttons over the pattern took more than one row at 320');
+   assert(await read.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'the whole screen is wider than 320');
+   await shotTo('320-immersive');
+   await read.locator('[data-reading-exit]').focus();
+   await read.locator('[data-reading-exit]').click();
+   await read.locator('.reader--immersive').waitFor({state:'detached'});
+  }
+ }
+ await touch.detach();
+ await reading.close();
+ console.log('PASS balanced reader navigation, Back contrast and navigation, 44px targets, collapse/actions, continuous PDF/Images/Text surfaces, wallpaper restoration, all locales/themes, fullscreen, and the reading view with its whole screen');
  await browser.close();
 })().catch(async e=>{console.error(e); await browser?.close(); process.exitCode=1;}).finally(()=>server.kill());

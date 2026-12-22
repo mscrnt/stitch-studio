@@ -9,10 +9,14 @@ import { adopt, browse, communityNative, explain, isUnsure, preview, type Entry,
 import { Catalog } from './Catalog.tsx';
 import Curation from './Curation.tsx';
 import Pattern from './Pattern.tsx';
+import ScrollChrome from '../components/ScrollChrome.tsx';
+import { RavelryFrom, useDiscovery } from '../ravelry/Discovery.tsx';
 import { communityFile } from '../publishing/api.ts';
 import MySubmissions from '../publishing/MySubmissions.tsx';
 import Queue from '../publishing/Queue.tsx';
 import RemixDialog from '../publishing/RemixDialog.tsx';
+import '../components/chrome.css';
+import './community.css';
 
 /** `waiting`: the requests of this page that nobody has answered. They outlive the dialog, so that a second try is the same request. */
 function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix, onClose }: {
@@ -92,27 +96,44 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   useEffect(() => { if (online && !managing) load(); }, [online, managing, load]);
 
   const mine = open && (entries?.find(entry => entry.id === open.id)?.mine ?? null);
+  // Patterns on Ravelry, under the Community patterns and clearly apart from them: metadata and a link, nothing else.
+  const found = useDiscovery(online && !managing && tab !== 'mine');
+
+  const tabs = (
+    <div className="segmented community-tabs" role="group" aria-label={t('communityTitle')}>
+      {(managing ? ['catalog', 'queue'] as const : ['browse', 'mine'] as const).map(value => {
+        const current = tab === value || (managing ? value === 'catalog' && !['catalog', 'queue'].includes(tab) : value === 'browse' && !['browse', 'mine'].includes(tab));
+        return <button key={value} type="button" aria-pressed={current} data-tab={value}
+          onClick={() => setTab(value)}><span>{t(`communityTab_${value}`)}</span></button>;
+      })}
+    </div>
+  );
 
   return (
     <div className="projects-page community-page">
-      <header className="projects-head">
-        <div><h1>{t('communityTitle')}</h1><p>{t(managing ? 'communityManageText' : 'communityIntro')}</p></div>
-        {user.is_admin && (
-          <button type="button" className="project-button" data-manage onClick={() => setManaging(!managing)}>
-            {managing ? <LibraryBig size={18} /> : <Settings2 size={18} />} {t(managing ? 'communityBack' : 'communityManage')}
-          </button>
-        )}
+      {/* The name of the page, with looking after the catalog beside it as an icon; the sentence under it is for
+        * screens with room to spare. */}
+      <header className="projects-head community-head">
+        <div className="community-title">
+          <h1>{t('communityTitle')}</h1>
+          {user.is_admin && (
+            <button type="button" className="project-icon-button community-manage" data-manage aria-pressed={managing}
+              aria-label={t(managing ? 'communityBack' : 'communityManage')} title={t(managing ? 'communityBack' : 'communityManage')}
+              onClick={() => setManaging(!managing)}>
+              {managing ? <LibraryBig size={20} aria-hidden="true" /> : <Settings2 size={20} aria-hidden="true" />}
+            </button>
+          )}
+        </div>
+        <p className="community-intro">{t(managing ? 'communityManageText' : 'communityIntro')}</p>
       </header>
-      <div className="publish-tabs" role="group" aria-label={t('communityTitle')}>
-        {(managing ? ['catalog', 'queue'] as const : ['browse', 'mine'] as const).map(value => {
-          const current = tab === value || (managing ? value === 'catalog' && !['catalog', 'queue'].includes(tab) : value === 'browse' && !['browse', 'mine'].includes(tab));
-          return <button key={value} type="button" className={`project-button ${current ? 'project-button--main' : ''}`} aria-pressed={current} data-tab={value}
-            onClick={() => setTab(value)}>{t(`communityTab_${value}`)}</button>;
-        })}
-      </div>
+      {/* The places of the page lead the bar that slides away, as on Home; when browsing, search shares the bar. */}
+      {(managing || tab === 'mine') && <ScrollChrome className="community-chrome" label={t('communityTitle')}>{tabs}</ScrollChrome>}
       {managing ? (tab === 'queue' ? <Queue /> : <Curation />) : tab === 'mine' ? <MySubmissions /> : (
-        <Catalog entries={entries} failed={failed} online={online} onRetry={load} onOpen={setOpen}
-          mark={entry => entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>} />
+        <>
+          <Catalog entries={entries} failed={failed} online={online} onRetry={load} onOpen={setOpen} leading={tabs}
+            mark={entry => entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>} />
+          <RavelryFrom found={found} />
+        </>
       )}
       {remixing && <RemixDialog source={{ community: remixing.id, version: remixing.version }} title={remixing.title} onClose={() => setRemixing(null)}
         onOpen={recipe => { setRemixing(null); onOpenRecipe(recipe); }} />}

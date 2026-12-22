@@ -210,9 +210,9 @@ async function before(browser) {
 
   await step('ana posts an uploaded picture and a project photo, choosing the audience herself', async () => {
     const page = pages.ana;
-    const pattern = (await (await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
+    facts.pattern = (await (await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
       title: 'Okapi cowl', description: 'Invented pattern', files: { name: 'cowl.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } })).json()).id;
-    facts.project = (await api(page, 'POST', '/api/projects', { recipe_id: pattern, name: 'Okapi cowl project', status: 'active', creation_key: id() })).id;
+    facts.project = (await api(page, 'POST', '/api/projects', { recipe_id: facts.pattern, name: 'Okapi cowl project', status: 'active', creation_key: id() })).id;
     const photo = await page.request.post(`${base}/api/projects/${facts.project}/photos`, { headers: await token(page.context()),
       multipart: { photo_id: 'photo-0001', caption: 'A private caption', file: await picture(page, 'teal') } });
     assert(photo.ok(), await photo.text());
@@ -220,6 +220,9 @@ async function before(browser) {
     await page.locator('[data-new-post]').click();
     const box = dialog(page);
     assert(await box.locator('footer button[type=submit]').isDisabled(), 'a post can go without choosing who it is for');
+    // The words are asked for in words, with a prompt: "Words" over an empty box said nothing to the person writing.
+    assert.equal((await box.locator('label:has([data-post-body]) > span').first().innerText()).trim(), 'Your post');
+    assert.equal(await box.locator('[data-post-body]').getAttribute('placeholder'), 'What are you making?');
     await box.locator('[data-post-body]').fill(WORDS.public);
     await box.locator('[data-file]').setInputFiles(await picture(page, 'orange'));
     await box.locator('[data-picked] figure').first().waitFor();
@@ -227,7 +230,10 @@ async function before(browser) {
     await box.locator('[data-project-photo="photo-0001"]').click();
     await poll(async () => (await box.locator('[data-picked] figure').count()) === 2, 'two pictures chosen');
     await box.locator('[data-picked] figure input').first().fill('An orange swatch');
-    await box.locator('[data-audience-choice] input[value=public]').check();
+    // One compact control for who sees it, and only the chosen audience explains itself.
+    assert.equal(await box.locator('[data-audience-choice] input').count(), 0, 'four audience rows again');
+    await box.locator('[data-audience-select]').selectOption('public');
+    assert.deepEqual(await box.locator('[data-audience-note]').allInnerTexts(), ['Every member, and guests too if this server lets them browse.']);
     await box.locator('[data-posting-as]', { hasText: ana.name }).waitFor();
     await shot(page, 'composer');
     await measured(page, 'composer');
@@ -245,6 +251,72 @@ async function before(browser) {
     await shot(page, 'post');
     await page.keyboard.press('Escape');
     await page.locator(`[data-post="${facts.public}"]`).waitFor();
+  });
+
+  // ST-157: a pattern or a project can be added where the post is written, without leaving for the library first.
+  await step('ana adds one of her own patterns from inside the composer, looks at the files, and posts them to her followers', async () => {
+    const page = pages.ana;
+    await show(page, facts.ana, 'timeline');
+    await page.locator('[data-new-post]').click();
+    const box = dialog(page);
+    await box.locator('[data-post-body]').fill('Okapi cowl, the files as well');
+    await box.locator('[data-add-pattern]').click();
+    await box.locator(`[data-pattern-choice="${facts.pattern}"]`).check();
+    await box.locator('[data-post-pattern-preview] li', { hasText: 'Okapi cowl' }).waitFor();
+    await box.locator('[data-pattern-picker] button', { hasText: 'Close' }).click();
+    // The button said the untranslated key "preview" to everybody, in every language.
+    assert.equal((await box.locator('footer button[type=submit]').innerText()).trim(), 'Check the files');
+    // A pattern whose permission nobody has stated cannot go to everybody, and the composer says what to do about it.
+    await box.locator('[data-audience-select]').selectOption('public');
+    await submit(page);
+    await box.locator('[role=alert]', { hasText: 'Choose a smaller audience' }).waitFor();
+    await box.locator('[data-audience-select]').selectOption('followers');
+    await submit(page);
+    await box.locator('[data-post-pattern-preview]', { hasText: /\.pdf/ }).waitFor();
+    await measured(page, 'composer with a pattern');
+    await shot(page, 'composer-pattern');
+    await submit(page);
+    const full = dialog(page).locator('[data-full]');
+    await full.waitFor();
+    const made = await api(page, 'GET', `/api/social/posts/${await full.getAttribute('data-full')}`);
+    assert.deepEqual([made.audience, made.patterns.length, made.patterns[0].title], ['followers', 1, 'Okapi cowl']);
+    assert(made.patterns[0].files.some(one => one.media_type === 'application/pdf'), 'the pattern goes without its source file');
+    await page.keyboard.press('Escape');
+    await api(page, 'DELETE', `/api/social/posts/${made.id}`);   // the later audience checks count every post of hers
+  });
+
+  await step('a project brings its own pictures and its pattern into the post, and a new pattern can be imported from here', async () => {
+    const page = pages.ana;
+    const second = await page.request.post(`${base}/api/projects/${facts.project}/photos`, { headers: await token(page.context()),
+      multipart: { photo_id: 'photo-0002', caption: 'Another private caption', file: await picture(page, 'violet') } });
+    assert(second.ok(), await second.text());
+    await show(page, facts.ana, 'timeline');
+    await page.locator('[data-new-post]').click();
+    const box = dialog(page);
+    await box.locator('[data-add-project]').click();
+    await box.locator('[data-all-photos]').click();
+    await poll(async () => (await box.locator('[data-picked] figure').count()) === 2, 'both project pictures chosen');
+    await box.locator('[data-add-project]').click();
+    await box.locator('[data-project-pattern]').click();
+    await box.locator('[data-post-pattern-preview] li', { hasText: 'Okapi cowl' }).waitFor();
+    // The importer opens over the composer, and what is written here waits for it.
+    await box.locator('[data-add-pattern]').click();
+    await box.locator('[data-upload-pattern]').click();
+    await page.locator('.iw-modal').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.iw-modal').waitFor({ state: 'hidden' });
+    await box.locator('[data-audience-select]').selectOption('followers');
+    await submit(page);
+    await box.locator('[data-post-pattern-preview]', { hasText: /\.pdf/ }).waitFor();
+    await submit(page);
+    const full = dialog(page).locator('[data-full]');
+    await full.waitFor();
+    const made = await api(page, 'GET', `/api/social/posts/${await full.getAttribute('data-full')}`);
+    assert.deepEqual([made.media.length, made.patterns.length], [2, 1]);
+    const said = await dialog(page).evaluate(post => post.innerText);
+    for (const secret of ['Another private caption', facts.project]) assert(!said.includes(secret), `the post tells the project: ${secret}`);
+    await page.keyboard.press('Escape');
+    await api(page, 'DELETE', `/api/social/posts/${made.id}`);
   });
 
   await step('ben asks to follow ana: pending grants nothing, and her approval does', async () => {
@@ -425,8 +497,8 @@ async function before(browser) {
     await dialog(page).locator('[data-widen]').click();
     const box = dialog(page);
     await box.locator('[data-widen-note]').waitFor();
-    assert.equal(await box.locator('[data-audience-choice] input').count(), 1, 'a followers post can be widened only to everybody');
-    await box.locator('[data-audience-choice] input[value=public]').check();
+    assert.deepEqual(await box.locator('[data-audience-select] option:not([value=""])').allInnerTexts(), ['Public'], 'a followers post can be widened only to everybody');
+    await box.locator('[data-audience-select]').selectOption('public');
     await measured(page, 'widen');
     await submit(page);
     const full = dialog(page).locator('[data-full]');
@@ -450,7 +522,7 @@ async function before(browser) {
     await page.locator(`[data-open="${facts.selected}"]`).click();
     await dialog(page).locator('[data-widen]').click();
     const box = dialog(page);
-    await box.locator('[data-audience-choice] input[value=selected]').check();
+    await box.locator('[data-audience-select]').selectOption('selected');
     await box.locator('[data-add-people]').waitFor();
     await box.locator('[data-people] label', { hasText: ben.name }).locator('input:checked').waitFor();
     assert(await box.locator('footer button[type=submit]').isDisabled(), 'the same people again would be a copy for nobody new');
@@ -560,8 +632,10 @@ async function before(browser) {
         await page.keyboard.press('Escape');
       }
       await page.setViewportSize(SIZES.narrow);
-      await page.locator('[data-new-post]').click();
-      await dialog(page).locator('[data-audience-choice] input[value=selected]').check();
+      // Read down the feed, the bar has slid away; the keyboard on its button brings it back (ST-157).
+      await page.locator('[data-new-post]').focus();
+      await page.locator('[data-scroll-chrome=here] [data-new-post]').click();
+      await dialog(page).locator('[data-audience-select]').selectOption('selected');
       await measured(page, `${value} narrow composer`);
       if (value === 'hu' || value === 'de') await shot(page, `${value}-composer`);
       await page.keyboard.press('Escape');

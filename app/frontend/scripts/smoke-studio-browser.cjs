@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember } = require('./accounts.cjs');
+const { editPattern } = require('./reading.cjs');
 const { openNotes } = require('./workbench.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
@@ -116,6 +117,7 @@ async function expectProject(page, details, label, { mobile = false } = {}) {
 
 /** The general counter, opened from a pattern page. It belongs to no project. */
 async function openGeneralCounter(page, mobile = false) {
+  await editPattern(page);   // ST-157: the crochet tools belong to Edit
   await page.locator(mobile ? '.mobile-nav-recipe-split-btn--tools' : '.viewer-action-btn[aria-label="Crochet tools"]').first().click();
   await page.locator('.kt-panel--open .kt-counter-center').waitFor();
 }
@@ -237,6 +239,9 @@ async function before(browser) {
   await page.getByRole('button', { name: 'Start import' }).click();
   await page.locator('.iw-btn-primary', { hasText: 'Save' }).click();
   await page.locator('.viewer').waitFor();
+  // ST-157: a saved pattern opens to read, its pages on the screen; this smoke goes on in Edit, where its tools are.
+  await page.locator('[data-reading-page] img').first().waitFor();
+  await editPattern(page);
   await page.getByRole('button', { name: 'Read the original', exact: true }).click();
   await rendered(page);
 

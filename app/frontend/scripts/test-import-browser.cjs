@@ -8,6 +8,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { editPattern } = require('./reading.cjs');
 const [phase, target, , output, container] = process.argv.slice(2);
 const owner = { username: 'import-owner', password: 'disposable-owner-password' };
 const ana = { username: 'ana', password: 'disposable-ana-password' };
@@ -82,7 +83,10 @@ async function earlier(browser) {
 async function before(browser) {
   const page = await open(browser, ana);
   await step('modern paste import automatically makes a draft and keeps approval explicit', async () => {
-    await page.locator('.desktop-nav-item:visible', { hasText: 'Patterns' }).click();
+    // The patterns live in the Workshop now (0.2.0 navigation), so this goes there by its place.
+    await page.locator('.desktop-nav-item:visible', { hasText: /Workshop|Patterns/ }).first().click();
+    const section = page.locator('[data-workshop-section=recipes]');
+    if (await section.count()) await section.click();
     await page.getByRole('button', { name: /^Add pattern$/i }).first().click();
     const wizard = page.locator('.iw-modal');
     await wizard.getByRole('button', { name: 'Paste text', exact: true }).click();
@@ -292,6 +296,7 @@ async function before(browser) {
     const staged = await api(reader, 'POST', '/api/import/text', { title: 'Explicit phone conversion', text: 'Cast on 4 sts.\nRow 1: k4 (4 sts).', format: 'plain' });
     const recipe = (await api(reader, 'POST', `/api/import/confirm/${staged.recipe_id}`, { title: 'Explicit phone conversion' })).recipe_id;
     await pattern(reader, recipe);
+    await editPattern(reader);   // ST-157: converting is an Edit action
     await reader.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
     await reader.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-book-open-check)').click();
     await reader.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });

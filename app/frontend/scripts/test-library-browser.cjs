@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
+const { editPattern } = require('./reading.cjs');
 
 const [phase, base, fixtures, output] = process.argv.slice(2);
 const owner = { username: 'library-owner', password: 'disposable-smoke-password' };
@@ -97,7 +98,8 @@ async function pattern(page, name) {
   await library(page);
   await card(page, name).click();
   await page.locator('.viewer').waitFor();
-  // These cases exercise original files and their edits; native import is checked by the import suite.
+  // These cases exercise original files and their edits: in Edit since ST-157; native import is checked by the import suite.
+  await editPattern(page);
   const source = page.locator('[data-native-source]');
   if (await source.count()) await source.click();
 }
@@ -240,7 +242,7 @@ async function before(browser) {
     await question.locator('[data-duplicate=content_duplicates]', { hasText: 'Tiny whale' }).waitFor();
     await shot(page, 'desktop-05-duplicate');
     await button(question, 'Open').click();
-    await page.locator('.viewer-title:visible', { hasText: 'Tiny whale' }).waitFor();
+    await page.locator('.viewer-read-title:visible', { hasText: 'Tiny whale' }).waitFor();   // it opens to read (ST-157)
     // The other one still waits, and can be given up or kept.
     await startImport(page);
     await page.waitForFunction(() => document.querySelector('#iw-title')?.value === 'Pasted whale');
@@ -319,6 +321,27 @@ async function before(browser) {
   });
 
   for (const recipe of (await api(page, 'GET', '/api/recipes')).recipes) facts[recipe.title] = recipe.id;
+
+  // ST-157: My Workshop used to open the projects, so somebody looking for something to read first met a list of work.
+  // Nothing else asserts where that button lands, or that reading a pattern costs no record.
+  await step('My Workshop opens the patterns, and reading one starts no project', async () => {
+    await leavePattern(page);
+    await menu(page, 'Home').click();
+    await page.locator('[data-home-tab=feed]').waitFor();
+    const started = (await api(page, 'GET', '/api/projects')).projects.length;
+    await menu(page, 'My Workshop').click();
+    await page.locator('[data-workshop]').waitFor();
+    const chosen = await page.evaluate(() => document.querySelector('[data-workshop-section][aria-current=page]')?.dataset.workshopSection
+      ?? document.querySelector('[data-workshop-select]')?.value ?? '');
+    assert.equal(chosen, 'recipes', 'My Workshop opens the patterns');
+    assert.equal(await page.locator('[data-workshop-section=projects]').count(), 1, 'the projects stay one button away');
+    await page.locator('.library-meta .recipe-count').waitFor();
+    await page.locator('.collection-search-input').fill('');
+    await card(page, 'Tiny whale').click();
+    await page.locator('.viewer').waitFor();
+    await article(page).waitFor();
+    assert.equal((await api(page, 'GET', '/api/projects')).projects.length, started, 'reading a pattern starts no project');
+  });
 
   await step('find by words inside the pattern, details and favorites', async () => {
     await library(page);

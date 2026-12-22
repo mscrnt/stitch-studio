@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 const {setUp,addMember,token}=require('./accounts.cjs');
+const {editPattern}=require('./reading.cjs');
 const {startProxy,database:query}=require('./proxy.cjs');
 const {execFileSync}=require('node:child_process');
 const [phase,target,,output,container]=process.argv.slice(2);
@@ -20,7 +21,7 @@ async function pattern(page,recipe){
   await page.evaluate(([key,value])=>localStorage.setItem(key,value),[`knitting_app_resume_v1_${me}`,JSON.stringify({activeView:'recipes',recipeId:recipe,initialViewMode:'original',unsent:true,updatedAt:Date.now()})]);
   await page.reload();await page.locator('.viewer').waitFor();
   const run=(await api(page,'GET',`/api/recipes/${recipe}/native-import`)).run;
-  if(run&&run.state!=='approved')await page.locator('[data-native-convert]:visible').click();
+  if(run&&run.state!=='approved'){await editPattern(page);await page.locator('[data-native-convert]:visible').click();}
   if(run?.state==='review')await page.locator('[data-guided-import]').waitFor();
 }
 async function moreTools(page){

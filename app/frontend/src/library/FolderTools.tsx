@@ -40,9 +40,9 @@ export default function FolderTools({active,onOpen,selected,onSelection,onChange
    <button type="button" aria-pressed={active===folder.id} onClick={()=>{onOpen(folder.id);setPhoneTools(false);}}><Folder size={19}/><span>{folder.name}</span><small>{folder.count}</small></button>
   </div>);
  return <section className="pattern-folders" aria-label={t('patternFolders')} data-pattern-folders>
-  {/* A phone: which folder is shown is a labelled choice; making and managing folders is a separate action. */}
+  {/* A phone: which folder is shown is a choice in one row with the folder actions; its name is read out, not drawn. */}
   <div className="folder-phone" data-folder-phone>
-   <label><span>{t('folderChoose')}</span>
+   <label><span className="visually-hidden">{t('folderChoose')}</span>
     <select value={active} onChange={event=>onOpen(event.target.value)} data-folder-select>
      <option value="">{t('folderAll')}</option><option value="@unfiled">{t('folderUnfiled')}</option>
      {items.map(folder=><option key={folder.id} value={folder.id}>{fill(t('folderOption'),{name:folder.name,n:folder.count})}</option>)}

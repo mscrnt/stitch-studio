@@ -31,6 +31,26 @@ def response(kind='patterns', name='Invented scarf', count=1):
             'paginator': {'page': 1, 'page_count': 2, 'page_size': 20, 'results': 22, 'last_page': 2, 'secret': 'private'}}
 
 
+def seeded(craft, first, count=3):
+    """A page as Ravelry answers a seeded craft search of the discovery list. A search carries no dates at all."""
+    rows = [dict(response()['patterns'][0], id=first + n, name=f'Invented {craft} {n + 1}', permalink=f'invented-{craft}-{n + 1}',
+                 pattern_author={'name': f'Invented {craft} designer', 'notes': 'private'}, free=n == 0) for n in range(count)]
+    return {'patterns': rows, 'paginator': {'page': 1, 'page_count': 1, 'page_size': 6, 'results': count, 'secret': 'private'}}
+
+
+def full(number, published, craft='crochet'):
+    """One pattern as /patterns.json answers for it: a publication date, and everything that stays on Ravelry."""
+    return {'id': number, 'name': 'Invented scarf', 'permalink': 'invented-scarf', 'published': published,
+            'created_at': '2020/01/01 00:00:00 -0500', 'updated_at': '2026/01/01 00:00:00 -0500',
+            'generally_available': '2019/01/01 00:00:00 -0500', 'craft': {'id': 1, 'name': craft.title(), 'permalink': craft, 'secret': 'private'},
+            'notes': 'private wording', 'notes_html': '<p>private</p>', 'photos': [{'url': 'https://example.test/private.jpg'}],
+            'first_photo': {'url': 'https://example.test/private.jpg'}, 'personal_attributes': {'queued': True, 'private': 1},
+            'pdf_url': 'https://example.test/private.pdf', 'pdf_in_library': True, 'volumes_in_library': [99],
+            'download_location': {'url': 'https://example.test/private', 'free': True}, 'comments_count': 12,
+            'favorites_count': 34, 'projects_count': 56, 'price': '5.00', 'currency': 'USD', 'gauge': 'private',
+            'pattern_author': {'name': 'Invented designer', 'notes': 'private'}, 'unknown_field': 'private'}
+
+
 class Projection(unittest.TestCase):
     def test_only_listed_metadata_crosses(self):
         patterns, yarns = client.project('patterns', response()), client.project('yarns', response('yarns'))
@@ -40,6 +60,33 @@ class Projection(unittest.TestCase):
         self.assertEqual(yarns['items'], [{'id': 7, 'name': 'Invented scarf', 'url': 'https://www.ravelry.com/yarns/library/invented-scarf',
                                            'credit': 'Invented mill', 'weight': 'DK', 'grams': 100, 'yardage': 220}])
         self.assertEqual({key: patterns[key] for key in ('page', 'pages', 'total')}, {'page': 1, 'pages': 2, 'total': 22})
+
+    def test_only_the_day_and_the_craft_cross_from_pattern_details(self):
+        found = client.dated({'patterns': {'101': full(101, '2024-05-01'), '102': full(102, None, 'knitting')}})
+        self.assertNotIn(PRIVATE, json.dumps(found))
+        self.assertEqual(found, {'dated': [{'id': 101, 'published': '2024-05-01', 'craft': 'crochet'},
+                                           {'id': 102, 'published': None, 'craft': 'knitting'}]})
+        odd = client.dated({'patterns': {'1': dict(full(1, '2024-05-01'), craft={'permalink': 'weaving'}),
+                                         '2': dict(full(2, '2024-05-01'), craft='crochet')}})
+        self.assertEqual([row['craft'] for row in odd['dated']], ['', ''], 'only crafts this app knows')
+        for what, data in (('not an object', []), ('a list of patterns', {'patterns': []}), ('no patterns', {}),
+                           ('too many', {'patterns': {str(n): full(n, None) for n in range(client.MOST_DETAILS + 1)}}),
+                           ('no id', {'patterns': {'1': {'published': '2024-05-01'}}}),
+                           ('a row that is not one', {'patterns': {'1': 'private'}})):
+            with self.subTest(what), self.assertRaises(client.Unavailable) as raised:
+                client.dated(data)
+            self.assertEqual(raised.exception.code, 'ravelry_response_invalid')
+
+    def test_a_date_is_a_real_day_that_has_come(self):
+        from datetime import date
+        today = date(2026, 12, 22)
+        for value, expected in (('2024-05-01', '2024-05-01'), ('2024/05/01', '2024-05-01'), ('2024/5/1', '2024-05-01'),
+                                ('2024-05-01T10:00:00Z', '2024-05-01'), ('2026-12-22', '2026-12-22'),
+                                ('2026-12-23', None), ('2099-01-01', None), ('1899-12-31', None), ('2024-02-30', None),
+                                ('2024-13-01', None), ('today', None), ('', None), (None, None), (17, None),
+                                (str(today), str(today))):
+            with self.subTest(value=value):
+                self.assertEqual(client.published(value, today), expected)
 
     def test_links_go_to_ravelry_only(self):
         for slug in ('//elsewhere.test/?token=secret', 'a/../../b', 'javascript:alert(1)', '', None, 'x' * 201):
@@ -80,7 +127,9 @@ class Lifetime(unittest.TestCase):
         cases = [({}, 900), ({'Cache-Control': 'public, max-age=60', 'Age': '20'}, 40), ({'Cache-Control': 'max-age=99999'}, 900),
                  ({'Cache-Control': 'max-age=600, s-maxage=30'}, 30), ({'Cache-Control': 'max-age=60', 'Age': '600'}, 0),
                  ({'Cache-Control': 'max-age=soon'}, 0), ({'cache-control': 'No-Cache'}, 0), ({'Cache-Control': 'no-store'}, None),
-                 ({'Cache-Control': 'private, max-age=60'}, None), ({'Cache-Control': 'private="Set-Cookie"'}, None),
+                 # the installation's own answers: private alone does not forbid keeping them (ST-157)
+                 ({'Cache-Control': 'private, max-age=60'}, 60), ({'Cache-Control': 'private="Set-Cookie"'}, 900),
+                 ({'Cache-Control': 'max-age=0, private, must-revalidate'}, 0), ({'Cache-Control': 'private, no-store'}, None),
                  ({'Vary': '*'}, None), ({'Expires': 'Thu, 01 Jan 1970 00:01:00 GMT'}, 10),
                  ({'Expires': 'Thu, 01 Jan 1970 00:00:10 GMT'}, 0), ({'Expires': 'not a date'}, 0),
                  ({'Expires': 'Thu, 01 Jan 1970 00:01:00 GMT', 'Cache-Control': 'max-age=300'}, 300),
@@ -145,6 +194,34 @@ class Transport(unittest.TestCase):
             self.assertIsNone(self.opened(opener).get_header('If-none-match'))
             with self.assertRaises(ValueError):
                 client.fetch('people', 'x', 1, 'u', 'p')
+
+    def test_a_seeded_search_sends_only_the_filters_of_the_list(self):
+        with mock.patch.object(client, 'build_opener') as opener:
+            opener.return_value.open.return_value = self.Answer(json.dumps(seeded('crochet', 101)).encode())
+            answer, data, _ = client.fetch('patterns', '', 1, 'app-user', 'app-secret', filters={'sort': 'date', 'craft': 'crochet'}, size=6)
+            self.assertEqual((answer, [item['id'] for item in data['items']]), (200, [101, 102, 103]))
+            self.assertEqual(self.opened(opener).full_url,
+                             'https://api.ravelry.com/patterns/search.json?page=1&page_size=6&craft=crochet&sort=date')
+            self.assertNotIn('query', self.opened(opener).full_url, 'a seeded list asks for no words')
+            for filters, size in (({'craft': 'weaving'}, 6), ({'sort': 'popularity'}, 6), ({'personal_attributes': '1'}, 6),
+                                  ({'query': 'x'}, 6), ({}, 0), ({}, 21), ({}, '6')):
+                with self.subTest(filters=filters, size=size), self.assertRaises(ValueError):
+                    client.fetch('patterns', '', 1, 'u', 'p', filters=filters, size=size)
+
+    def test_details_are_asked_only_for_patterns_already_found(self):
+        with mock.patch.object(client, 'build_opener') as opener:
+            opener.return_value.open.return_value = self.Answer(json.dumps({'patterns': {'101': full(101, '2024-05-01')}}).encode())
+            answer, data, headers = client.details([101, 102], 'app-user', 'app-secret', '"old"')
+            self.assertEqual((answer, data['dated'][0]['published'], headers['ETag']), (200, '2024-05-01', '"version-1"'))
+            self.assertNotIn(PRIVATE, json.dumps(data))
+            self.assertEqual(self.opened(opener).full_url, 'https://api.ravelry.com/patterns.json?ids=101+102')
+            self.assertEqual(self.opened(opener).get_header('If-none-match'), '"old"')
+            self.assertEqual(self.opened(opener).get_header('Authorization'), 'Basic YXBwLXVzZXI6YXBwLXNlY3JldA==')
+            for ids in ([], list(range(1, client.MOST_DETAILS + 2)), [0], [-1], ['101'], [True], [None]):
+                with self.subTest(ids=str(ids)[:40]), self.assertRaises(ValueError):
+                    client.details(ids, 'u', 'p')
+            opener.return_value.open.side_effect = HTTPError('https://api.ravelry.com/patterns.json', 304, '', {'ETag': '"old"'}, io.BytesIO())
+            self.assertEqual(client.details([101], 'u', 'p', '"old"')[:2], (304, None))
 
     def test_upstream_failures_say_nothing_of_upstream_text(self):
         url = 'https://api.ravelry.com/patterns/search.json'

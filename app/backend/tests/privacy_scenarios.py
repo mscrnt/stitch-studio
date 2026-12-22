@@ -219,6 +219,7 @@ class Privacy(Household):
             ("PUT", "/api/pattern-folders/{folder_id}"): {"json": {"name": "x", "version": 1}},
             ("DELETE", "/api/pattern-folders/{folder_id}"): {"json": {"version": 1}},
             ("PUT", recipe): {"data": {"title": "x"}}, ("POST", f"{recipe}/add-images"): files, ("PUT", f"{recipe}/text-version"): {"json": {"content_markdown": "x"}},
+            ("PUT", f"{recipe}/notes"): {"json": {"base_revision": 0, "body": "x"}},
             ("PUT", recipe + "/charts/{chart_id}"): {"json": {"cells": [["x"]]}},
             ("POST", f"{recipe}/feedback"): {"json": {"session_id": "x", "rating_recipe": 5, "rating_difficulty": 5, "rating_result": 5}},
             ("PUT", recipe + "/sessions/{session_id}"): {"json": {"started_at": "2026-01-01T00:00"}}, ("POST", "/api/import/confirm/{recipe_id}"): {"json": {"title": "x"}},

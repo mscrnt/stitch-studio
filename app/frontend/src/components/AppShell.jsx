@@ -9,7 +9,7 @@ import WorkQueueDock from './WorkQueueDock';
 import AppBrand from './AppBrand';
 import { Dialog, useDialog } from './dialog.tsx';
 import { isShown, usePreferences } from '../projects/preferences.ts';
-import { primarySection } from '../projects/navigationModel.ts';
+import { primarySection, WORKSHOP_ENTRY } from '../projects/navigationModel.ts';
 import './AppShell.css';
 
 const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
@@ -138,6 +138,7 @@ function MobileNav({
   activeView,
   collapsed,
   recipeMode,
+  recipeAuthoring,
   recipeProjectStatus,
   recipeHasImages,
   recipeImagesVisible,
@@ -234,7 +235,8 @@ function MobileNav({
     );
   }
 
-  if (recipeMode) {
+  // Reading a pattern keeps the app's own navigation; the reader's own bar belongs to Edit, where those actions are.
+  if (recipeMode && recipeAuthoring) {
     return (
       <nav className="mobile-nav mobile-nav--recipe" aria-label={t('projectPattern')}>
         <button
@@ -312,7 +314,7 @@ function MobileNav({
       </button>
       <button
         className={`mobile-nav-item-main ${section === 'workshop' ? 'active' : ''}`}
-        onClick={() => onNavigate('projects')}
+        onClick={() => onNavigate(WORKSHOP_ENTRY)}
         aria-label={t('navWorkshop')}
         aria-current={section === 'workshop' ? 'page' : undefined}
       >
@@ -343,7 +345,7 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
   const shown = item => isShown(preferences, item.key) || activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView));
   const primary = [
     { key: 'home', group: 'home', icon: <Home size={19} />, label: t('navHome') },
-    { key: 'projects', group: 'workshop', icon: <FolderHeart size={19} />, label: t('navWorkshop') },
+    { key: WORKSHOP_ENTRY, group: 'workshop', icon: <FolderHeart size={19} />, label: t('navWorkshop') },
     { key: 'account', group: 'account', icon: <UserRound size={19} />, label: t('account') },
   ];
   const secondary = [
@@ -445,6 +447,7 @@ export default function AppShell({
     projectStatus: 'none',
     hasImages: false,
     imagesVisible: false,
+    authoring: false,
     reviewMode: false,
     reviewSaving: false,
     toolOpen: false,
@@ -547,6 +550,7 @@ export default function AppShell({
         activeView={activeView}
         collapsed={mobileNavCollapsed}
         recipeMode={recipeMode}
+        recipeAuthoring={recipeMobileState.authoring}
         recipeProjectStatus={recipeMobileState.projectStatus}
         recipeHasImages={recipeMobileState.hasImages}
         recipeImagesVisible={recipeMobileState.imagesVisible}

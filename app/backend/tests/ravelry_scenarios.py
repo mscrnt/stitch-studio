@@ -23,9 +23,13 @@ from app.core.database import database   # noqa: E402
 from app.core.paths import DATA_ROOT, DB_PATH   # noqa: E402
 from app.ravelry import client, secrets, service   # noqa: E402
 from project_scenarios import Household   # noqa: E402
-from test_ravelry import PRIVATE, response   # noqa: E402
+from test_ravelry import PRIVATE, full, response, seeded   # noqa: E402
 
 PASSWORD = 'invented-app-password'
+# What the invented Ravelry says about the patterns of the seeded searches: real days, a day still to come, a day
+# that is no date and none at all. Only the real days may date anything.
+DAYS = {101: '2024-05-01', 102: '2023-02-14', 103: None, 201: '2025-07-09', 202: '2099-01-01', 203: 'whenever'}
+DISCOVERED = ['id', 'name', 'url', 'credit', 'free', 'craft', 'published']
 
 
 def fingerprint(conn):
@@ -63,8 +67,9 @@ class Scenarios(Household):
         with database() as conn:
             after = fingerprint(conn)
             assert {name: value for name, value in after.items() if name in before} == before, 'old records or tables changed'
-            assert sorted(after.keys() - before.keys()) == ['ravelry_metadata_cache', 'ravelry_settings']
-            assert conn.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0] == 39
+            # Later migrations of their own may add tables of their own; these two are the ones discovery needs.
+            assert {'ravelry_metadata_cache', 'ravelry_settings'} <= after.keys() - before.keys()
+            assert conn.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0] >= 39
             assert tuple(conn.execute('SELECT enabled,username,credentials,ttl_seconds FROM ravelry_settings').fetchone()) == (0, '', '', 900)
 
     def setUp(self):
@@ -87,6 +92,25 @@ class Scenarios(Household):
 
     def search(self, who=None, **query):
         return (who or self.ana).post('/api/integrations/ravelry/search', json={'kind': 'patterns', 'query': 'scarf', 'page': 1, **query})
+
+    def discover(self, who=None):
+        return (who or self.ana).get('/api/integrations/ravelry/discover')
+
+    def provider(self, asked):
+        """Ravelry's own answers for the seeded discovery list: a search for each craft, which carries no dates, and
+        then one lookup of the days those patterns were published."""
+        class Answer(io.BytesIO):
+            headers = {'ETag': '"v1"', 'Cache-Control': 'max-age=60'}
+
+        def served(request, timeout=None):
+            asked.append(request.full_url)
+            if '/search.json' in request.full_url:
+                craft = 'knitting' if 'craft=knitting' in request.full_url else 'crochet'
+                return Answer(json.dumps(seeded(craft, 201 if craft == 'knitting' else 101)).encode())
+            numbers = [int(one) for one in request.full_url.split('ids=')[1].split('+')]
+            return Answer(json.dumps({'patterns': {str(one): full(one, DAYS[one], 'knitting' if one > 200 else 'crochet')
+                                                   for one in numbers}}).encode())
+        return served
 
     def opened(self, row):
         """A kept page as only this installation can read it."""
@@ -235,15 +259,38 @@ class Scenarios(Household):
             fetch.side_effect = client.Unavailable()
             self.refused(self.search(), 409, 'ravelry_unavailable')   # never the expired page instead
             fetch.side_effect = None
-            for headers, kept in (({'Cache-Control': 'no-store'}, False), ({'Cache-Control': 'private, max-age=60'}, False),
-                                  ({'Vary': '*'}, False), ({'Cache-Control': 'no-cache', 'ETag': '"v2"'}, True)):
+            # Kept only to be asked again with the ETag, or not kept at all: asked again every time either way. The operator
+            # is told why, by Ravelry's caching instructions alone.
+            said = self.assertLogs('stitch.ravelry', 'WARNING')
+            said.__enter__()
+            for headers, kept in (({'Cache-Control': 'no-store'}, False), ({'Cache-Control': 'private, no-store', 'ETag': '"v4"'}, False),
+                                  ({'Vary': '*'}, False), ({'Cache-Control': 'no-cache', 'ETag': '"v2"'}, True),
+                                  ({'Cache-Control': 'max-age=0, private, must-revalidate', 'ETag': '"v3"'}, True)):
                 with self.subTest(headers=headers):
                     fetch.return_value = self.answer(**headers)
                     calls = fetch.call_count
                     self.ok(self.search(query='rules'))
                     self.ok(self.search(query='rules'))
                     self.assertEqual(fetch.call_count - calls, 2, 'asked again every time')
-                    self.assertEqual([row['etag'] for row in self.kept() if row['ttl_seconds'] == 0], ['"v2"'] if kept else [])
+                    self.assertEqual([row['etag'] for row in self.kept() if row['ttl_seconds'] == 0], [headers['ETag']] if kept else [])
+            said.__exit__(None, None, None)
+            told = '\n'.join(said.watcher.output)
+            for words in ('no-store', 'Vary *', 'kept only to ask again', 'ETag yes', 'ETag no'):
+                self.assertIn(words, told)
+            for words in ('rules', 'scarf', PASSWORD, 'invented-readonly', 'v2', 'v3', 'api.ravelry.com'):
+                self.assertNotIn(words, told)
+            # A must-revalidate answer is reused only after Ravelry says it has not changed, and is never reused without asking.
+            fetch.return_value = (304, None, {'Cache-Control': 'max-age=0, private, must-revalidate'})
+            self.assertTrue(self.ok(self.search(query='rules'))['cached'])
+            self.assertEqual(fetch.call_args.args[-1], '"v3"', 'asked with its ETag')
+            self.assertEqual([(row['etag'], row['ttl_seconds']) for row in self.kept() if row['ttl_seconds'] == 0], [('"v3"', 0)])
+            # private alone: the installation's own answer is kept for as long as Ravelry and the operator allow (ST-157).
+            fetch.return_value = self.answer(**{'Cache-Control': 'private, max-age=60', 'ETag': '"v5"'})
+            calls = fetch.call_count
+            self.assertFalse(self.ok(self.search(query='own'))['cached'])
+            self.assertTrue(self.ok(self.search(self.ben, query='own'))['cached'], 'the same metadata for every member')
+            self.assertEqual(fetch.call_count - calls, 1, 'reused without asking again')
+            self.assertIn(('"v5"', 60), [(row['etag'], row['ttl_seconds']) for row in self.kept()])
             with database(write=True) as conn:
                 conn.execute('UPDATE ravelry_settings SET ttl_seconds=300')
             fetch.return_value = self.answer(**{'Cache-Control': 'max-age=99999'})
@@ -362,6 +409,65 @@ class Scenarios(Household):
             with mock.patch.object(client, 'MOST_ITEM', 10):
                 self.ok(self.search(query='too large to keep'))
                 self.assertEqual(len(self.kept()), before)
+
+    # the seeded list that Home and Community show beside native content
+    def test_one_seeded_list_serves_every_member_and_every_look(self):
+        self.assertEqual(self.ok(self.discover()), {'enabled': False, 'items': [], 'cached': False, 'unavailable': ''},
+                         'nothing is offered before an operator sets it up')
+        self.configure()
+        asked = []
+        with mock.patch.object(client, 'build_opener') as opener:
+            opener.return_value.open.side_effect = self.provider(asked)
+            first = self.ok(self.discover())
+            self.assertEqual(len(asked), 3, 'one search for each seed and one lookup of their days')
+            self.assertEqual(sorted(address.split('?')[0] for address in asked),
+                             ['https://api.ravelry.com/patterns.json', 'https://api.ravelry.com/patterns/search.json',
+                              'https://api.ravelry.com/patterns/search.json'])
+            later = [self.discover(who) for who in (self.ben, self.admin, self.ana)]
+            for answer in later:
+                self.assertNotIn(PRIVATE, answer.text)
+                self.assertEqual(self.ok(answer)['items'], first['items'], 'everybody is shown the same list')
+            self.assertEqual(len(asked), 3, 'nobody asks Ravelry again for the same list')
+            self.assertEqual([self.ok(answer)['cached'] for answer in later], [True, True, True])
+        self.assertNotIn(PRIVATE, json.dumps(first))
+        self.assertTrue(first['enabled'])
+        self.assertEqual([item['id'] for item in first['items']], [201, 101, 102, 103, 202, 203],
+                         'the days first, newest before older, and what has no day after them')
+        self.assertEqual([item['published'] for item in first['items']],
+                         ['2025-07-09', '2024-05-01', '2023-02-14', None, None, None])
+        self.assertEqual(first['items'][0], {'id': 201, 'name': 'Invented knitting 1', 'credit': 'Invented knitting designer',
+                                             'url': 'https://www.ravelry.com/patterns/library/invented-knitting-1',
+                                             'free': True, 'craft': 'knitting', 'published': '2025-07-09'})
+        for item in first['items']:
+            self.assertEqual(sorted(item), sorted(DISCOVERED), 'only the listed metadata crosses')
+        # Three kept pages, under names that say nothing, and no moment of our own in any of them.
+        self.assertEqual(len(self.kept()), 3)
+        dump, today = self.dump(), time.strftime('%Y-%m-%d')
+        for plain in ('Invented knitting 1', 'Invented crochet designer', 'invented-knitting-1', PASSWORD):
+            self.assertNotIn(plain, dump)
+        self.assertNotIn(today, json.dumps(first), 'the moment we asked is never a publication date')
+
+    def test_the_seeded_list_is_quiet_when_ravelry_cannot_answer(self):
+        self.configure()
+        with mock.patch.object(client, 'fetch', side_effect=client.Unavailable('ravelry_rate_limited', 42)) as fetch:
+            quiet = self.ok(self.discover())
+            self.assertEqual(quiet, {'enabled': True, 'items': [], 'cached': True, 'unavailable': 'ravelry_rate_limited'},
+                             'the pages carry on with their own, without a refusal')
+            self.ok(self.discover(self.ben))
+            self.assertEqual(fetch.call_count, 1, 'nobody asks again while Ravelry wants a break')
+        with mock.patch.object(client, 'fetch', side_effect=client.Unavailable()):
+            self.assertEqual(self.ok(self.discover())['unavailable'], 'ravelry_rate_limited', 'the wait still holds')
+
+    def test_a_member_who_is_turned_off_is_refused_the_seeded_list(self):
+        self.configure()
+        asked = []
+        with mock.patch.object(client, 'build_opener') as opener:
+            opener.return_value.open.side_effect = self.provider(asked)
+            self.ok(self.discover())
+            with database(write=True) as conn:
+                conn.execute('UPDATE users SET disabled_at=? WHERE id=?', ('2026-12-22', self.ana_user['id']))
+            self.assertIn(self.discover().status_code, (401, 403), 'a refusal that is not about Ravelry stays one')
+            self.assertEqual(len(asked), 3)
 
     # copies
     def test_a_copy_of_the_data_has_no_credentials_or_cache(self):

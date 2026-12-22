@@ -776,7 +776,6 @@
 .home-workshop-summary { display: grid; gap: 14px; }
 .home-workshop-summary > h2 { margin: 0; }
 .home-workshop-summary .home-shopping { margin: 0; }
-.home-social [data-home-tab][aria-current="page"] { background: var(--accent-muted); border-color: var(--accent); }
 .home-share-card { width: 100%; display: grid; gap: 8px; text-align: start; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary); cursor: pointer; overflow-wrap: anywhere; }
 .home-share-card > span { color: var(--text-secondary); }
 @media(max-width:1000px) { .home-social-layout { grid-template-columns: minmax(0, 1fr); } }
@@ -785,8 +784,20 @@
 .home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .home-head h1 { margin: 0; }
 .home-head [data-home-import] { min-height: 44px; }
-.home-social > .shared-tabs .project-button { min-height: 44px; }
 @media(max-width:600px) {
-  .home-social > .shared-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .home-workshop-summary { gap: 10px; }
+}
+
+/* ST-157: Home keeps one bar of controls. It bleeds to the edges of the page so the feed passes under it, and it
+   slides away while somebody reads. The heading and Import stay above it and scroll off as any other content does. */
+.home-social .scroll-chrome-slot { margin-inline: -24px; }
+.home-social .scroll-chrome {
+  padding-inline: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.home-social .home-tabs { margin: 0; }
+@media (max-width: 600px) {
+  .home-social .scroll-chrome-slot { margin-inline: -12px; }
+  .home-social .scroll-chrome { padding-inline: 12px; }
+  .home-head h1 { font-size: 24px; }
 }

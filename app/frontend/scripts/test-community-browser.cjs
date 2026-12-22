@@ -9,6 +9,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
+const { editPattern, readingMenu } = require('./reading.cjs');
+
+/** My patterns: My Workshop opens them (ST-157). Found by its place in the menu, so any language will do. */
+async function myPatterns(p) {
+  await p.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
+  await p.locator('[data-workshop]').waitFor();
+}
 const { measure } = require('./measure-page.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
@@ -16,7 +23,7 @@ const owner = { username: 'community-owner', password: 'disposable-smoke-passwor
 const ana = { username: 'ana', password: 'disposable-ana-password' };
 const ben = { username: 'ben', password: 'disposable-ben-password' };
 const factsFile = path.join(output, 'facts.json');
-const SIZES = { desktop: { width: 1280, height: 860 }, phone: { width: 390, height: 844 }, narrow: { width: 320, height: 640 } };
+const SIZES = { desktop: { width: 1280, height: 860 }, phone: { width: 390, height: 844 }, roomy: { width: 412, height: 915 }, narrow: { width: 320, height: 640 } };
 const STARTERS = {
   'stitch-studio/amigurumi-ball': /ball/i, 'stitch-studio/drawstring-pouch': /pouch/i, 'stitch-studio/granny-square': /granny/i,
   'stitch-studio/moss-dishcloth': /dishcloth/i, 'stitch-studio/ribbed-headband': /headband/i, 'stitch-studio/sc-mug-rug': /mug rug/i,
@@ -26,7 +33,9 @@ const steps = [];
 const problems = [];
 
 async function step(name, work) {
-  if (process.env.COMMUNITY_STEPS && phase === 'before' && steps.length && !name.includes(process.env.COMMUNITY_STEPS)) return;
+  // COMMUNITY_STEPS=text runs only the steps of "before" whose name has that text (or one of several, between |),
+  // after the first one, as the phone suite does.
+  if (process.env.COMMUNITY_STEPS && phase === 'before' && steps.length && !process.env.COMMUNITY_STEPS.split('|').some(part => name.includes(part))) return;
   const started = Date.now();
   let result;
   try { result = await work(); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); }
@@ -73,15 +82,41 @@ const copies = async page => (await api(page, 'GET', '/api/recipes?per_page=200'
 const copyCards = page => page.locator('.recipe-card').filter({ has: page.locator('.recipe-type-badge', { hasText: 'TXT' }) });
 const focused = page => page.evaluate(() => { const at = document.activeElement; return `${at.tagName} ${at.className} ${at.dataset.entry ?? ''}`.trim(); });
 
-/** By the menu, and not by the place that was saved last. */
+/** By the menu, and not by the place that was saved last: My Workshop, its patterns, then Community patterns. */
 async function community(page) {
   await page.locator('.app-shell').waitFor();
   if (await page.locator('.viewer').count()) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
-  if (page.viewportSize().width < 900) {
-    await page.locator('.mobile-nav-item-main').last().click();
-    await page.locator('.app-menu-item').first().click();
-  } else await page.locator('.desktop-nav-item', { hasText: /^Community$/ }).click();
+  const phone = page.viewportSize().width <= 600;
+  const nav = await page.locator('.mobile-nav').isVisible() ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item');
+  await nav.nth(1).click();
+  await page.locator('[data-workshop]').waitFor();
+  if (phone) {
+    await page.locator('[data-workshop-select]').selectOption('recipes');
+    await page.locator('[data-pattern-select]').selectOption('community');
+  } else {
+    await page.locator('[data-workshop-section=recipes]').click();
+    await page.locator('[data-pattern-tab=community]').click();
+  }
   await page.locator('.community-page').waitFor();
+}
+/** The choices that narrow the list live behind one button now: this opens them, if they are not open already. */
+async function filters(page) {
+  if (await page.locator('[data-filters]').getAttribute('aria-expanded') === 'false') await page.locator('[data-filters]').click();
+  await page.locator('#community-filter-panel').waitFor();
+}
+/** A page of the app, wherever the menu happens to keep it: the place this window comes back to, and a fresh look. */
+async function openView(page, view, shown) {
+  const me = (await api(page, 'GET', '/api/auth/me')).id;
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`knitting_app_resume_v1_${me}`, JSON.stringify({ activeView: view, unsent: true, updatedAt: Date.now() })]);
+  await page.reload();
+  await page.locator('.app-shell').waitFor();
+  await page.locator(shown).waitFor();
+}
+/** Not in the words of the page, and not in anything it names or loads either. */
+async function nothingOf(page, word) {
+  const said = await page.evaluate(() => `${document.body.innerText}\n${[...document.querySelectorAll('[aria-label],[title],img,a')]
+    .map(item => [item.getAttribute('aria-label'), item.title, item.getAttribute('src'), item.getAttribute('href')].join(' ')).join('\n')}`);
+  assert(!said.toLowerCase().includes(word.toLowerCase()), `the page shows "${word}"`);
 }
 async function look(page, entry) {
   await card(page, entry).click();
@@ -158,18 +193,104 @@ async function before(browser) {
     assert.equal(await page.locator('[data-manage]').count(), 0, 'a member does not look after the catalog');
     await shot(page, 'desktop-02-all');
     const shown = count => page.waitForFunction(number => document.querySelectorAll('.community-card').length === number, count);
-    await page.locator('.community-filters input').fill('MUG rug');
+    await page.locator('.community-search input[type=search]').fill('MUG rug');
     await shown(1);
-    await page.locator('.community-filters input').fill('there is no such thing');
+    await page.locator('.community-search input[type=search]').fill('there is no such thing');
     await shown(0);
     await shot(page, 'desktop-03-nothing-found');
     await button(page, 'Clear Filters').click();
     await shown(6);
+    // ST-157: the choices wait behind one button, which says how many of them are on. They narrow the list as before.
+    assert.equal(await page.locator('[data-filter=difficulty]').count(), 0, 'the choices are not drawn before they are asked for');
+    await filters(page);
     await page.locator('[data-filter=difficulty]').selectOption('beginner');
     await page.waitForFunction(() => { const at = document.querySelectorAll('.community-card').length; return at > 0 && at < 6; });
     for (const filter of ['craft', 'language', 'terminology']) assert.equal(await page.locator(`[data-filter=${filter}] option`).count(), 2, filter);
+    assert.equal(await page.locator('[data-filters] .collection-filter-count').innerText(), '1', 'the button says how many are on');
+    await page.locator('[data-filters]').click();
+    await page.locator('#community-filter-panel').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => { const at = document.querySelectorAll('.community-card').length; return at > 0 && at < 6; });
+    assert.equal(await page.locator('[data-filters] .collection-filter-count').innerText(), '1', 'a closed panel keeps its choices');
+    await filters(page);
     await page.locator('[data-filter=difficulty]').selectOption('');
+    await shown(6);
+    assert.equal(await page.locator('[data-filters] .collection-filter-count').count(), 0, 'nothing is on again');
     await measured(page, 'the list', false);
+  });
+
+  // Needs the invented Ravelry of the ST-157 harness; a run without it never asks Ravelry anything.
+  await step('Ravelry patterns stand beside native content on Home and in Community', async () => {
+    if (!process.env.RAVELRY_FIXTURE) return { left_out: 'no invented Ravelry in this run' };
+    const mark = 'notforthebrowser';   // every value the fixture pads its answers with
+    const saved = await api(admin, 'GET', '/api/admin/integrations/ravelry');
+    await api(admin, 'PUT', '/api/admin/integrations/ravelry', { version: saved.version, enabled: true,
+      username: 'invented-readonly', password: 'disposable-ravelry-password', ttl_minutes: 15 });
+    assert.deepEqual(await api(page, 'GET', '/api/integrations/ravelry'), { enabled: true });
+    // Something of this household's own for them to stand next to.
+    const own = await api(page, 'POST', '/api/social/posts', { op_id: crypto.randomUUID(), audience: 'public', body: 'Okapi blanket, finished', pictures: [] });
+    const list = await api(page, 'GET', '/api/integrations/ravelry/discover');
+    assert.deepEqual([list.enabled, list.items.length, list.unavailable], [true, 12, '']);
+    assert(!JSON.stringify(list).includes(mark), 'the answer carries something that must stay on Ravelry');
+    assert((await api(page, 'GET', '/api/integrations/ravelry/discover')).cached, 'the same list again, without asking Ravelry again');
+
+    // Her window was open before any of this: a fresh look at Home asks anew.
+    await openView(page, 'home', '[data-social-home]');
+    const feed = page.locator('.social-list[data-timeline=all]');
+    await feed.locator(`[data-post="${own.id}"]`).waitFor();
+    await poll(async () => (await feed.locator('[data-ravelry-item]').count()) === 10, 'the dated patterns are in Latest');
+    const order = await feed.evaluate(item => [...item.querySelectorAll('[data-post],[data-ravelry-item]')].map(entry => entry.dataset.post ? 'post' : entry.dataset.published || 'no day'));
+    assert.equal(order[0], 'post', "what was posted today comes before patterns published today");
+    assert.deepEqual([...order.slice(1)].sort().reverse(), order.slice(1), `by their own day, newest first: ${order.join(' ')}`);
+    assert.equal(await feed.locator('[data-ravelry-item][data-source=ravelry]').count(), 10, 'each one says where it comes from');
+    assert.equal(await feed.locator('[data-ravelry-item] img').count(), 0, 'a picture from Ravelry');
+    const suggestions = page.locator('[data-ravelry-suggestions]');
+    await suggestions.locator('[data-ravelry-item]').first().waitFor();
+    assert.equal(await suggestions.locator('[data-ravelry-item][data-published=""]').count(), 2, 'patterns without a day are suggestions, never dated activity');
+    // ST-157: a plain heading and the one line about where they come from. Nothing explains how Ravelry keeps its dates.
+    assert.equal(await page.locator('[data-ravelry-suggestions] > p').count(), 0, 'the group explains itself to the reader');
+    await nothingOf(page, 'publication date');
+    await page.locator('[data-ravelry-note]').first().waitFor();
+    const links = await page.locator('[data-ravelry-item] a').evaluateAll(all => all.map(one => [one.href, one.target, one.rel]));
+    assert.equal(links.length, 12);
+    assert(links.every(([href, target, rel]) => href.startsWith('https://www.ravelry.com/patterns/library/') && target === '_blank' && rel.includes('noreferrer')), JSON.stringify(links[0]));
+    await nothingOf(page, mark);
+    await measured(page, 'Home with both sources', false);
+    await shot(page, 'desktop-17-home-both-sources');
+
+    await openView(page, 'community', '.community-page');
+    await page.locator('[data-ravelry-from] [data-ravelry-item]').first().waitFor();
+    assert.equal(await page.locator('[data-ravelry-from] [data-ravelry-item]').count(), 12);
+    assert.equal(await page.locator('.community-card').count(), 6, 'the Community patterns are as they were');
+    assert.equal(await page.locator('.community-card[data-ravelry-item], [data-ravelry-item].community-card').count(), 0, 'a Ravelry pattern is no Community pattern');
+    await nothingOf(page, mark);
+    await measured(page, 'Community with both sources', false);
+    await shot(page, 'desktop-18-community-both-sources');
+
+    for (const size of ['roomy', 'narrow']) {
+      const hand = await open(browser, ana, size);
+      await openView(hand, 'home', '[data-social-home]');
+      await hand.locator('.social-list [data-ravelry-item]').first().waitFor();
+      await measured(hand, `${size} Home with both sources`, true);
+      await shot(hand, `${size}-17-home-both-sources`);
+      await openView(hand, 'community', '.community-page');
+      await hand.locator('[data-ravelry-from] [data-ravelry-item]').first().waitFor();
+      await measured(hand, `${size} Community with both sources`, true);
+      await shot(hand, `${size}-18-community-both-sources`);
+      await hand.context().close();
+    }
+
+    // The operator switches it off again: the pages are the household's own, with nothing missing and nothing broken.
+    const now = await api(admin, 'GET', '/api/admin/integrations/ravelry');
+    await api(admin, 'PUT', '/api/admin/integrations/ravelry', { version: now.version, enabled: false, username: now.username, password: '', ttl_minutes: now.ttl_minutes });
+    assert.deepEqual(await api(page, 'GET', '/api/integrations/ravelry'), { enabled: false });
+    await openView(page, 'home', '[data-social-home]');
+    await page.locator(`[data-post="${own.id}"]`).waitFor();
+    assert.equal(await page.locator('[data-ravelry-item], [data-ravelry-note], [data-ravelry-quiet]').count(), 0, 'something of Ravelry is left');
+    assert.equal(await page.locator('.project-error').count(), 0, 'a wall where discovery was');
+    await openView(page, 'community', '.community-page');
+    await card(page, RUG).waitFor();
+    assert.deepEqual([await page.locator('.community-card').count(), await page.locator('[data-ravelry-from]').count()], [6, 0]);
+    return { patterns: list.items.length, dated: order.length - 1 };
   });
 
   await step('each starter can be read in full before anything is added', async () => {
@@ -190,7 +311,7 @@ async function before(browser) {
   });
 
   await step('keyboard alone: open, add, and go on to the copy', async () => {
-    await page.locator('.community-filters input').focus();
+    await page.locator('.community-search input[type=search]').focus();
     for (let at = 0; at < 30 && !(await focused(page)).includes(RUG); at += 1) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await box(page).locator('.community-text').waitFor();
@@ -258,20 +379,23 @@ async function before(browser) {
     await look(page, RUG);
     await submit(page).click();
     await page.locator('.viewer').waitFor();
+    // The copy opens to read; where it came from is with its details, one press away (ST-157).
+    await readingMenu(page, '[data-read-info]');
     const origin = page.locator('.copy-origin:visible').first();
     await origin.getByText('In My patterns',{exact:true}).waitFor();
     await origin.getByText('version 1').waitFor();
     await origin.getByText('Not physically tested').waitFor();
     await measured(page, 'the copy', false, 'headings');
     await shot(page, 'desktop-07-my-copy');
-    await button(page.locator('.recipe-reader'), 'Text actions').click();
-    await button(page.locator('.recipe-reader-document'), 'Edit').click();
+    await editPattern(page);   // ST-157: changing the words of a pattern belongs to Edit
+    // A copy's own text has its Edit in the "Editable copy" header (stale here before ST-157).
+    await button(page.locator('.text-version-header'), 'Edit').click();
     const text = await page.locator('.text-version-editor').inputValue();
     await page.locator('.text-version-editor').fill(`${text}\nMy own border: crab stitch around.\n`);
     await button(page.locator('.text-version-actions'), 'Save Changes').click();
     await page.locator('.text-version-panel .recipe-markdown', { hasText: 'My own border: crab stitch' }).waitFor();
     // A new word for it stays one's own, also while it is only typed.
-    await button(page.locator('.viewer-topbar'), /Edit/).first().click();
+    await readingMenu(page, 'button[aria-label="Edit pattern"]');   // in More actions with the pattern's other actions
     await page.locator('.edit-modal .taxonomy-open-btn').last().click();
     await page.locator('.taxonomy-search').fill('surprise for ben');
     await page.locator('.taxonomy-search').press('Enter');
@@ -282,7 +406,10 @@ async function before(browser) {
     await page.locator('.edit-modal').waitFor({ state: 'detached' });
     await page.locator('.viewer-sidebar .meta-pill', { hasText: 'surprise for ben' }).waitFor();
 
+    // Back goes where the copy came from, Community; the copy itself waits in My patterns (ST-157).
     await page.locator('.viewer-back:visible').click();
+    await page.locator('.community-page').waitFor();
+    await myPatterns(page);
     await copyCards(page).first().waitFor();
     assert.equal(await page.locator('.recipe-card').count(), 3);
     await measured(page, 'the library', false);
@@ -290,7 +417,7 @@ async function before(browser) {
     for (const who of [other, admin]) {
       const name = who === admin ? 'an administrator' : 'a member';
       await who.reload();
-      await who.locator('.desktop-nav-item', { hasText: /^Patterns$/ }).click();
+      await myPatterns(who);   // the "Patterns" menu item was stale before ST-157
       await who.locator('.recipe-card').first().waitFor();
       assert.equal(await who.locator('.recipe-card').count(), 1, name);
       for (const url of ['/api/recipes?search=crab', '/api/recipes?search=surprise', '/api/tags?all=true&details=true', '/api/work-queue', ...(who === admin ? ['/api/admin/user-actions?limit=1000', '/api/admin/community'] : [])]) {
@@ -310,7 +437,7 @@ async function before(browser) {
 
   await step('a project from the copy: kept on the device, worked on without a connection, sent once', async () => {
     await copyCards(page).filter({ hasText: /mug rug/i }).click();
-    await page.locator('.ps-btn--start:visible').click();
+    await readingMenu(page, '[data-read-project]');   // Start project is an explicit choice in the reader's menu (ST-157)
     await page.locator('.project-dialog input').first().fill('Rugs for the market');
     await page.locator('.project-dialog button[type=submit]').click();
     await page.locator('.workbench-title h1', { hasText: 'Rugs for the market' }).waitFor();
@@ -326,9 +453,13 @@ async function before(browser) {
     await page.locator('.workbench-notes textarea').fill('Written without a connection');
     await page.locator('.save-state[data-save=device]').waitFor();
     await shot(page, 'desktop-09-offline');
-    await page.locator('.desktop-nav-item', { hasText: /^Community$/ }).click();
+    // Community lives in My Workshop's patterns (the "Community" menu item was stale before ST-157).
+    // Offline, the projects kept on the device still open; the patterns need a connection, and say so.
+    await myPatterns(page);
+    await page.locator('[data-workshop-section=recipes]').click();
     await page.locator('.needs-connection').waitFor();
     await page.context().setOffline(false);
+    await page.locator('[data-pattern-tab=community]').click({ timeout: 30_000 });
     await page.locator('.community-page .community-card').first().waitFor({ timeout: 30_000 });
     const project = (await api(page, 'GET', '/api/projects')).projects.find(item => item.name === 'Rugs for the market');
     facts.project = project.id;
@@ -354,6 +485,7 @@ async function before(browser) {
     await look(page, RUG);
     await submit(page).click();
     await page.locator('.viewer').waitFor();
+    await page.locator('[data-viewer-action-menu] > summary').click();   // ST-157: the actions of a pattern are in its one menu
     await button(page.locator('.viewer-topbar'), 'Export').click();
     await box(page).getByText('The terms of use go along with the file').waitFor();
     for (const [format, words] of [['markdown', ['all of it rewritten', 'Permission is hereby granted', 'Stitch Studio starter collection']], ['json', [RUG, 'MIT License', 'Permission is hereby granted']]]) {
@@ -529,7 +661,7 @@ async function before(browser) {
     for (const who of [small, narrow]) await api(who, 'PUT', '/api/auth/settings', { language: 'en', theme: 'light' });
     // The copy and the library on a phone.
     await small.reload();
-    await small.locator('.mobile-nav-item-main[aria-label="Patterns"]').click();
+    await myPatterns(small);   // the phone's "Patterns" item became My Workshop, which opens on the patterns
     await copyCards(small).first().waitFor();
     await measured(small, 'phone library', true);
     await shot(small, 'phone-library');
@@ -566,7 +698,8 @@ async function same(browser, facts, prefix) {
     await community(page);
     await card(page, facts.edging).waitFor();
     assert.equal(await card(page, RUG).count(), 0, 'what was archived stays archived');
-    await page.locator('.desktop-nav-item', { hasText: /^Projects$/ }).click();
+    await myPatterns(page);   // and Projects beside the patterns there (the "Projects" menu item was stale before ST-157)
+    await page.locator('[data-workshop-section=projects]').click();
     await page.locator('.projects-page .project-card', { hasText: 'Rugs for the market' }).click();
     await page.locator('.pattern-list--text .recipe-markdown', { hasText: 'crab stitch' }).waitFor();   // the version it began with
     await page.locator('.workbench-counters [data-counter=row] .counter-value', { hasText: /^3$/ }).waitFor();

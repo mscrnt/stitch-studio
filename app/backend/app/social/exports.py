@@ -1,4 +1,7 @@
-"""A person's own social data to take away: the profile they chose, their posts with their pictures, and what they did.
+"""A person's own data to take away: the profile they chose, their posts with their pictures, what they did, and the
+private notes they wrote on their patterns (ST-157). Every account has a profile, so this is the one download that a
+person can ask for themselves; the notes are the only private words of theirs that nothing else lets them keep, since
+a pattern export leaves them out on purpose.
 
 Nothing of anybody else: not the words of other people's comments, not who exactly a post was for, not the account
 behind anybody, not what a report kept or what an administrator wrote. Nothing of a project either, also when a post shows one of its photos. A full backup of the
@@ -23,6 +26,8 @@ FORMAT = "stitch-social/1"
 
 
 def export(current_user: dict = Depends(get_current_user)):
+    from app.recipes import notes as pattern_notes
+
     files: dict[str, dict] = {}
     retention.expire()
     with database() as conn:
@@ -68,7 +73,9 @@ def export(current_user: dict = Depends(get_current_user)):
                 # Whom one blocked, by the name one saw then; and one's own reports, as one sees them in the app.
                 "blocked": [dict(row) for row in conn.execute("SELECT label AS name, created_at AS since FROM blocks WHERE blocker_id=? ORDER BY created_at",
                                                               (current_user["id"],))],
-                "reports": [_mine(row) for row in conn.execute("SELECT * FROM reports WHERE reporter_id=? ORDER BY created_at, id", (current_user["id"],))]}
+                "reports": [_mine(row) for row in conn.execute("SELECT * FROM reports WHERE reporter_id=? ORDER BY created_at, id", (current_user["id"],))],
+                # Their own notes on their own patterns. Nobody else's, and no pattern of anybody else is named.
+                "pattern_notes": pattern_notes.of_person(conn, current_user["id"])}
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("social.json", json.dumps(data, ensure_ascii=False, indent=1))

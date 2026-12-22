@@ -47,6 +47,18 @@
 .social-picked img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface-muted, #eee); }
 .social-picked .project-icon-button { position: absolute; top: 4px; right: 4px; background: var(--surface, #fff); }
 .social-project-photos { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--border, #ccc); border-radius: 12px; }
+/* ST-157: writing a post. One compact row to add things, and one compact control for who sees it. */
+.social-attach { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.social-attach-what { font-weight: 600; }
+.social-attach .project-button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+.social-audience-pick { gap: 8px; }
+.social-audience-pick > label { font-weight: 600; }
+.social-attached { display: grid; gap: 8px; min-width: 0; }
+.social-attached ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.social-attached li { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; }
+.social-attached li > span { overflow-wrap: anywhere; }
+.social-attached div ul { list-style: disc; padding-left: 1.2em; color: var(--text-secondary); }
+.social-attached div li { display: list-item; }
 .social-person { display: grid; gap: 12px; min-width: 0; }
 .social-people { display: grid; gap: 10px; max-width: 760px; }
 .social-people h3 { margin: 10px 0 0; font-size: 1.05rem; }
@@ -81,4 +93,11 @@
   .social-tab-select { display: block; flex: 1 1 140px; }
   .social-tab-select select { width: 100%; }
   .social-filter-row [data-new-post] { flex: 1 1 140px; justify-content: center; }
+}
+/* ST-157: the feed's controls in one compact bar. The tabs are a segmented row from a tablet up; a phone chooses
+   from the same list in a select, which needs no label of its own above it. */
+.social-chrome .social-filter-row { margin-bottom: 0; }
+.social-filter-row .social-tabs { flex: 1 1 260px; margin: 0; }
+@media (max-width: 600px) {
+  .social-filter-row { gap: 8px; }
 }

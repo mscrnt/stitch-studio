@@ -155,7 +155,7 @@ const saved = page => page.locator('.save-state[data-save="saved"]').waitFor();
 const heading = (page, name) => page.locator('.workbench-title h1', { hasText: name });
 async function openProject(page, name) {
   // Projects are in My Workshop now, as in the phone suite.
-  await menu(page, 'My Workshop').click();
+  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();   // by its place: any language
   await page.locator('[data-workshop]').waitFor();
   if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
   else await page.locator('[data-workshop-section=projects]').click();

@@ -23,11 +23,13 @@ module.exports=async function organisation({page,api,send,library,pattern,step,s
   await folder().locator('[data-pattern-selection]').waitFor();assert.equal(await page.locator('.recipe-card-check input:checked').count(),2);
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await shot(page,'folders-selection-phone');
   await folder().getByRole('button',{name:'Share in a post',exact:true}).click();
+  // The choices for each pattern wait under More options since ee596c2 (a stale step, fixed with ST-157).
+  await box().locator('.sharing-options > summary').click();
   await box().locator('.bulk-pattern-list select').first().waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.bulk-pattern-list article').length===2);
   for(const select of await box().locator('.bulk-pattern-list select').all())await select.selectOption('own_work');
   await box().locator('button[type=submit]').click();await box().locator('[data-audience-choice]').waitFor();
-  await box().locator('[data-audience-choice] input[value=public]').check();await box().locator('[data-post-body]').fill('Two patterns for winter');
+  await box().locator('[data-audience-select]').selectOption('public');await box().locator('[data-post-body]').fill('Two patterns for winter');
   await box().locator('button[type=submit]').click();await box().getByText('These files will go with your post.',{exact:false}).waitFor();
   await shot(page,'folders-post-preview-phone');await box().locator('button[type=submit]').click();await box().waitFor({state:'hidden'});
   const post=(await api(page,'GET','/api/social/timeline')).posts.find(row=>row.body==='Two patterns for winter');assert(post);assert.equal(post.patterns.length,2);

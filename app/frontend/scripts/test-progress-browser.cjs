@@ -151,7 +151,8 @@ const focused = page => page.evaluate(() => { const at = document.activeElement;
 
 /** Projects are in My Workshop now, as in the household and phone suites (the stale "Projects" menu item, fixed with ST-156). */
 async function projectsPage(page) {
-  await menu(page, 'My Workshop').click();
+  // By its place in the menu: some steps run in another language (ST-157).
+  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
   await page.locator('[data-workshop]').waitFor();
   if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
   else await page.locator('[data-workshop-section=projects]').click();
@@ -366,7 +367,11 @@ async function before(browser) {
     for (const language of ['de', 'hu', 'fr', 'es', 'no', 'en']) {
       await api(page, 'PUT', '/api/auth/settings', { language });
       await page.goto(base);
-      await page.locator('.desktop-nav-item').nth(1).click();
+      // My Workshop by its place (the label is in another language here), and then its projects (ST-157).
+      await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
+      await page.locator('[data-workshop]').waitFor();
+      if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
+      else await page.locator('[data-workshop-section=projects]').click();
       await page.locator('.projects-page .project-card', { hasText: 'Bear for a friend' }).click();
       await round.waitFor();
       // Every tool chosen on a phone, where that is a change, so that a phone shows the timer before any time is kept and the
@@ -921,7 +926,7 @@ async function before(browser) {
         await who.locator('.upcoming').waitFor();
         await measured(who, `${label} home`, true);
         if (['en', 'de'].includes(language)) await shot(who, `${size}-${language}-${theme}-home`);
-        await who.locator('.mobile-nav-item-main').nth(1).click();
+        await projectsPage(who);
         await who.locator('.projects-page .project-card', { hasText: 'Bear' }).click();
         await who.locator('.workbench-tabs [data-panel="progress"]').click();
         await panel(who).waitFor();
@@ -940,7 +945,7 @@ async function before(browser) {
         await rewind(who, 3 * HOUR, 2 * HOUR);
         await who.goto(target);
         await who.locator('.app-shell').waitFor();
-        await who.locator('.mobile-nav-item-main').nth(1).click();
+        await projectsPage(who);
         await who.locator('.projects-page .project-card', { hasText: 'Bear' }).click();
         await who.locator('.timer-chip--ask').click();
         await timer(who, 'review');

@@ -14,6 +14,7 @@ const {execFileSync}=require('node:child_process');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { editPattern } = require('./reading.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 
 const [phase, target, , output, container] = process.argv.slice(2);
@@ -56,6 +57,15 @@ async function poll(check, what, seconds = 20) {
 }
 
 // ── Browser helpers ────────────────────────────────────────────────────────
+
+/** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself, as the progress suite does. */
+async function projectsPage(page) {
+  await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+  await page.locator('[data-workshop]').waitFor();
+  const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});
+  if (await choice.isVisible()) await choice.selectOption('projects');
+  else await page.locator('[data-workshop-section=projects]').click();
+}
 
 function watch(page) {
   page.setDefaultTimeout(12_000);
@@ -125,6 +135,7 @@ async function pattern(page, me, recipe) {
   if(run&&run.state!=='approved')await organise(page);
 }
 async function organise(page){
+  await editPattern(page);   // ST-157: organising belongs to Edit; reading shows the pages
   const direct=page.locator('[data-native-convert]:visible:not(.mobile-action-row)');
   if(await direct.count())return direct.click();
   await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
@@ -436,7 +447,7 @@ async function before(browser) {
     const native=await send(notePage,'GET',`/api/projects/${project.id}/native`);facts.reference={project:project.id,sha:sha(await native.body())};
     const before=await api(notePage,'GET',`/api/projects/${project.id}`);
     await notePage.reload();await notePage.locator('.app-shell').waitFor();
-    await notePage.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+    await projectsPage(notePage);
     await notePage.locator('.project-card',{hasText:'Reference swatch work'}).click();
     const toggle=notePage.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'the reference pattern can be read');
@@ -667,7 +678,7 @@ async function sourceCards(browser){
     const project=await api(page,'POST','/api/projects',{recipe_id:recipe,revision_id:approved.approved_revision_id,name:'Assembly card work',creation_key:id()});
     const response=await send(page,'GET',`/api/projects/${project.id}/native`),bytes=await response.body();facts.cards={project:project.id,sha:sha(bytes)};
     const initial=await api(page,'GET',`/api/projects/${project.id}`);
-    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+    await page.reload();await page.locator('.app-shell').waitFor();await projectsPage(page);
     await page.locator('.project-card',{hasText:'Assembly card work'}).click();const toggle=page.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'source card reader');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
     await page.locator('[data-native-reader]').getByText('Join the pieces',{exact:true}).first().waitFor();
@@ -711,7 +722,7 @@ async function sectionHeading(browser) {
     facts.headings={project:project.id,sha:sha(bytes)};
     const before=await api(page,'GET',`/api/projects/${project.id}`);
     await page.reload();await page.locator('.app-shell').waitFor();
-    await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+    await projectsPage(page);
     await page.locator('.project-card',{hasText:'Shoulder swatch work'}).click();
     const toggle=page.locator('[data-native-toggle]');await poll(async()=>toggle.isEnabled(),'section reader can open');
     if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
@@ -762,7 +773,7 @@ async function sourceRoles(browser) {
     assert.equal(doc.sections.find(s=>s.title==='Stitch Abbreviations').items.filter(n=>n.type==='reference').length,2);
     assert.deepEqual(doc.sections.flatMap(s=>s.items).filter(n=>['setup','row','work'].includes(n.type)).map(n=>n.type),['setup','row','work']);
     const initial=await api(page,'GET',`/api/projects/${project.id}`);
-    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+    await page.reload();await page.locator('.app-shell').waitFor();await projectsPage(page);
     await page.locator('.project-card',{hasText:'Source role work'}).click();const toggle=page.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'role reader');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
     await page.locator('[data-native-reader] [data-native-go="1"]').click();await page.locator('[data-native-reader] [data-native-go="1"]').click();
@@ -779,6 +790,8 @@ async function originalCopy(browser,pdf){
     const recipe=(await api(page,'POST','/api/recipes',undefined,{multipart:{title:'Read and edit',files:{name:'pictured.pdf',mimeType:'application/pdf',buffer:pdf}}})).id;
     await pattern(page,facts.users.ana,recipe);
     assert.equal(await page.locator('[role=dialog]:visible').count(),0,'reading never requires native review');
+    await page.locator('[data-reading-page] img').first().waitFor();   // ST-157: the pages themselves, before anything else
+    await editPattern(page);
     const block=page.locator('.pdf-page-block').first();await block.waitFor();
     const before=(await block.boundingBox()).width;
     await page.locator('[data-pdf-zoom]').getByRole('button',{name:'Zoom in',exact:true}).click();
@@ -848,7 +861,7 @@ async function referenceFigures(browser) {
     assert.equal(doc.figures.length,1);assert(doc.figures[0].image.width/doc.figures[0].image.height>1.4,'the native picture is the crop, not the square PDF page');
     facts.figures={project:project.id,sha:sha(bytes),png:doc.figures[0].image.sha256};
     const before=await api(page,'GET',`/api/projects/${project.id}`);
-    await page.reload();await page.locator('.app-shell').waitFor();await page.locator('.desktop-nav-item:visible',{hasText:'My Workshop'}).first().click();
+    await page.reload();await page.locator('.app-shell').waitFor();await projectsPage(page);
     await page.locator('.project-card',{hasText:'Diagram swatch work'}).click();const toggle=page.locator('[data-native-toggle]');
     await poll(async()=>toggle.isEnabled(),'diagram native view');if(await toggle.getAttribute('data-native-toggle')!=='native')await toggle.click();
     const node=await page.locator('[data-native-reader]').getAttribute('data-native-node');

@@ -63,9 +63,10 @@ html[data-background][data-recipe-surface="text"] {
 }
 
 @media (max-width: 899px) {
-  /* A light scroll-edge treatment joins the content to the navigation space.
+  /* A light scroll-edge treatment joins the content to the navigation space. Not while reading (ST-157): pages
+     run edge to edge there, and the fade read as a dark smudge across them.
      Editing trays and review controls keep their own independent surfaces. */
-  [data-recipe-surface] .viewer:not(.viewer--mobile-editing):not(.viewer--mobile-images-visible):not(.viewer--review-mode) .viewer-content::after {
+  [data-recipe-surface] .viewer:not(.viewer--mobile-editing):not(.viewer--mobile-images-visible):not(.viewer--review-mode):not(.viewer--read) .viewer-content::after {
     content: "";
     position: fixed;
     left: var(--safe-left);

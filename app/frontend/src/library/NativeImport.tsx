@@ -27,9 +27,11 @@ function openedFor(visit:object){
   return seen;
 }
 
-export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject }: {
+export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenProject, reading = false }: {
   recipe: { id: string; title: string; file_type: string; authoring_id?:string }; initial: Conversion; onRun: (run: Conversion) => void;
   onCharts: () => void; onOpenProject?: (id: string) => void;
+  /** While reading, a draft waiting to be looked at stays where it is: it is opened by its own button, never by itself. */
+  reading?: boolean;
 }) {
   const { t, visit, branding } = useApp();
   const [run, setRun] = useState(initial);
@@ -95,10 +97,10 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
   const autoHelp=run.assistance&&['waiting','preparing','sending'].includes(run.assistance.state);
   const opened=openedFor(visit);
   useEffect(()=>{
-    if(run.state==='review'&&run.draft_id&&!opened.has(run.id)&&!assisting&&!ocrHelp&&!showSuggestions){
+    if(!reading&&run.state==='review'&&run.draft_id&&!opened.has(run.id)&&!assisting&&!ocrHelp&&!showSuggestions){
       opened.add(run.id);void review();
     }
-  },[run.id,run.state,run.draft_id,opened,assisting,ocrHelp,showSuggestions]);
+  },[reading,run.id,run.state,run.draft_id,opened,assisting,ocrHelp,showSuggestions]);
   const help=<>
     {!working&&<details className="iw-details" data-import-help>
       <summary>{t('importAdvancedTools')}</summary><p className="project-hint">{t('importAdvancedHint')}</p>

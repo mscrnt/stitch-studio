@@ -780,3 +780,45 @@ h1, h2, h3, h4 {
     padding: 16px;
   }
 }
+
+/* ST-157: a name only screen readers get, wherever a control's label would take room it does not need. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ST-157: something is still on its way. Said in words and shown turning from the first moment, so that a page whose
+ * content arrives a second later is never taken for finished. */
+.loading-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 28px 16px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+.loading-line::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: loading-line-turn 0.8s linear infinite;
+}
+@keyframes loading-line-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .loading-line::before { animation-duration: 2.4s; }
+}

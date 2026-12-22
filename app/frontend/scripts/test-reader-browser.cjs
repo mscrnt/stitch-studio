@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
+const { readingMenu } = require('./reading.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 
@@ -143,10 +144,19 @@ async function measured(page, label) {
   assert.equal(missing, null, `${label}: a text is missing`);
 }
 async function looks(page, language, theme = 'light') { await api(page, 'PUT', '/api/auth/settings', { theme, language, currency: 'EUR', colour_theme: 'studio' }); }
-async function openProject(page) {
+/** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself. */
+async function projectsList(page) {
   await page.locator('.app-shell').waitFor();
-  if (page.viewportSize().width < 900) await page.locator('.mobile-nav-item-main').nth(1).click();
-  else await page.locator('.desktop-nav-item:visible', { hasText: 'Projects' }).first().click();
+  // By its place in the menu: some steps run in another language.
+  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
+  await page.locator('[data-workshop]').waitFor();
+  const choice = page.locator('[data-workshop-select]');
+  await choice.waitFor({ state: 'attached' });
+  if (await choice.isVisible()) await choice.selectOption('projects');
+  else await page.locator('[data-workshop-section=projects]').click();
+}
+async function openProject(page) {
+  await projectsList(page);
   await page.locator('.projects-page .project-card', { hasText: 'Cuff work' }).click();
   await page.locator('.workbench-title h1', { hasText: 'Cuff work' }).waitFor();
 }
@@ -566,7 +576,7 @@ async function before(browser) {
       [`knitting_app_resume_v1_${await myId(page)}`, JSON.stringify({ activeView: 'recipes', recipeId: facts.recipe, initialViewMode: 'original', unsent: true, updatedAt: Date.now() })]);
     await page.reload();
     await page.locator('.viewer').waitFor();
-    await page.locator('.viewer-action-btn:has(svg.lucide-history):visible').first().click();
+    await readingMenu(page, '.viewer-action-btn:has(svg.lucide-history)');   // ST-157: in the reading menu of the pattern
     await box(page).locator('[data-read-written]').click();
     await box(page).locator('[data-library-reader] [data-native-reader]').waitFor();
     await go(page, 1);
@@ -586,7 +596,7 @@ async function before(browser) {
     await api(page, 'POST', '/api/projects', { recipe_id: reed.recipe, revision_id: reed.approved, name: 'Reed work', status: 'active', creation_key: id() });
     await page.reload();
     await page.locator('.app-shell').waitFor();
-    await page.locator('.desktop-nav-item:visible', { hasText: 'Projects' }).first().click();
+    await projectsList(page);
     await page.locator('.projects-page .project-card', { hasText: 'Reed work' }).click();
     await readWritten(page);
     await go(page, 1);
@@ -613,7 +623,7 @@ async function before(browser) {
       corrections: [{ row: 2, wrong: 'Row 2: ch 1, turn, sc in each st across (3 sts).', right: 'Row 2: ch 1, turn, 3 sc in same st, sc in next 2 sts (5 sts).', reason: 'Corner' }],
     });
     await api(page, 'POST', '/api/projects', { recipe_id: strip.recipe, revision_id: strip.approved, name: 'Strip work', status: 'active', creation_key: id() });
-    await page.locator('.desktop-nav-item:visible', { hasText: 'Projects' }).first().click();
+    await projectsList(page);
     await page.locator('.projects-page .project-card', { hasText: 'Strip work' }).click();
     await readWritten(page);
     await moveTo(page, 'Row 2');
@@ -633,7 +643,7 @@ async function before(browser) {
     const project = await api(page, 'POST', '/api/projects', { recipe_id: vest.recipe, revision_id: vest.approved, name: 'Alder work', status: 'active', creation_key: id() });
     const counters = database('SELECT key, value FROM project_counters WHERE project_id=? ORDER BY key', project.id);
     await page.reload();
-    await page.locator('.desktop-nav-item:visible', { hasText: 'Projects' }).first().click();
+    await projectsList(page);
     await page.locator('.projects-page .project-card', { hasText: 'Alder work' }).click();
     await readWritten(page); await go(page, 1); await go(page, 1);
     await page.locator('[data-native-step="work"]', { hasText: '20 (24) cm' }).waitFor();
@@ -661,7 +671,7 @@ async function before(browser) {
     const project=await api(page,'POST','/api/projects',{recipe_id:source.recipe,revision_id:source.approved,name:'Foundation work',creation_key:id()});
     facts.foundation={revision:source.approved,sha:database('SELECT native_sha256 FROM pattern_revision_native WHERE revision_id=?',source.approved)[0][0]};
     const counters=database('SELECT key,value FROM project_counters WHERE project_id=? ORDER BY key',project.id);
-    await page.reload();await page.locator('.desktop-nav-item:visible',{hasText:'Projects'}).first().click();
+    await page.reload();await projectsList(page);
     await page.locator('.projects-page .project-card',{hasText:'Foundation work'}).click();
     await readWritten(page);await go(page,1);
     await page.locator('[data-native-size-pick]').selectOption({label:'M'});

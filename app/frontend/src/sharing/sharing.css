@@ -33,3 +33,10 @@
 .shared-pattern-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .shared-pattern-list .shared-entry { width: 100%; min-height: 88px; text-align: left; }
 .shared-patterns .projects-head .project-button { min-height: 44px; }
+/* ST-157: on a phone the collection starts near the top: a smaller name for the page and no sentence under it. */
+@media (max-width: 600px) {
+  .shared-patterns .projects-head { gap: 8px; }
+  .shared-patterns .projects-head h1 { font-size: 24px; }
+  .shared-patterns .projects-head p { display: none; }
+  .shared-patterns .shared-pattern-list { margin-top: 10px; }
+}

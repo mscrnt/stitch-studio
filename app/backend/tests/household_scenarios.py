@@ -241,6 +241,11 @@ class HouseholdScenarios(Household):
     def test_administrators_do_not_see_what_is_private(self):
         project = self.project(self.pattern())
         self.ok(self.ana.put(f"/api/projects/{project['id']}/notes", json={"base_revision": 0, "body": "a private thought"}))
+        # Her own notes on a pattern, which need no project, are hers alone as well.
+        self.ok(self.ana.put(f"/api/recipes/{project['recipe_id']}/notes", json={"base_revision": 0, "body": "a private note on the pattern"}))
+        for method in ("get", "put"):
+            answer = getattr(self.admin, method)(f"/api/recipes/{project['recipe_id']}/notes", **({"json": {"base_revision": 1, "body": "x"}} if method == "put" else {}))
+            self.assertEqual((answer.status_code, "a private note on the pattern" in answer.text), (404, False), method)
         staged = self.ana.post("/api/import/upload-group", files=[("files", ("private.txt", b"Round 1: private", "text/plain"))], data={"group_name": "Private"})
         self.assertEqual(staged.status_code, 200, staged.text)
         self.assertEqual(self.admin.get(f"/api/projects/{project['id']}").status_code, 404)
@@ -249,7 +254,7 @@ class HouseholdScenarios(Household):
         self.assertEqual(set(seen), {"id", "username", "email", "is_admin", "created_date", "active", "admission", "two_factor", "temporary_until", "verified_email"})
         for path in ("/api/admin/users", "/api/admin/user-actions", "/api/admin/logs"):
             text = self.admin.get(path).text
-            for private in ("a private thought", "$2b$", self.ana.cookies["knitting_session"]):
+            for private in ("a private thought", "a private note on the pattern", "$2b$", self.ana.cookies["knitting_session"]):
                 self.assertNotIn(private, text, path)
 
     def test_deleting_is_for_accounts_without_history(self):
@@ -271,6 +276,22 @@ class HouseholdScenarios(Household):
         self.assertEqual(len(self.rows("SELECT 1 FROM project_sessions WHERE id=?", project)), 1)
         self.assertEqual([entry[1:] for entry in self.audit(made["id"])], [
             ("account_created", "done", ""), ("account_deleted", "refused", "still_active"), ("account_changed", "done", ""), ("account_deleted", "done", "")])
+
+    def test_a_private_pattern_note_leaves_nothing_behind_when_the_account_goes(self):
+        writer, client = self.member()
+        recipe = self.pattern(client=client)
+        self.ok(client.put(f"/api/recipes/{recipe}/notes", json={"base_revision": 0, "body": "Only mine"}))
+        self.ok(self.admin.put(f"/api/admin/users/{writer['id']}", json={"active": False}))
+        # The pattern itself keeps the account, and a refused deletion loses nothing.
+        self.refused(self.admin.delete(f"/api/admin/users/{writer['id']}"), 409, "has_history")
+        self.assertEqual([row[0] for row in self.rows("SELECT body FROM pattern_notes WHERE user_id=?", writer["id"])], ["Only mine"])
+        self.ok(self.admin.put(f"/api/admin/users/{writer['id']}", json={"active": True}))
+        self.ok(self.enter(writer["username"]).delete(f"/api/recipes/{recipe}"))
+        self.assertEqual(self.rows("SELECT 1 FROM pattern_notes WHERE recipe_id=?", recipe), [])
+        self.ok(self.admin.put(f"/api/admin/users/{writer['id']}", json={"active": False}))
+        self.ok(self.admin.delete(f"/api/admin/users/{writer['id']}"))
+        self.assertEqual(self.rows("SELECT 1 FROM pattern_notes WHERE user_id=?", writer["id"]), [])
+        self.assertEqual(self.rows("PRAGMA foreign_key_check"), [])
 
     def test_records_say_who_did_what_and_never_a_secret(self):
         made = self.ok(self.admin.post("/api/admin/users", json={"username": f"told-{new_id()[:8]}"}))

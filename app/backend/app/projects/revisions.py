@@ -201,7 +201,7 @@ def add_pages(conn, revision_id: str, make) -> None:
 PATTERN_TABLES = ("recipe_categories", "recipe_tags", "recipe_text_versions", "recipe_text_generation_audits", "recipe_charts", "recipe_review_legends",
                   "recipe_review_diagrams", "recipe_review_pages", "recipe_review_sessions", "pattern_favorites", "pattern_details", "pattern_search", "pattern_originals")
 # What one person has on a pattern besides projects.
-PERSONAL_TABLES = ("project_feedback", "annotations", "recipe_viewer_progress", "recipe_knitting_tools", "project_legacy_state")
+PERSONAL_TABLES = ("project_feedback", "annotations", "recipe_viewer_progress", "recipe_knitting_tools", "project_legacy_state", "pattern_notes")
 
 
 def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:

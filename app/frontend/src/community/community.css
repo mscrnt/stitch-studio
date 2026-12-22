@@ -30,3 +30,30 @@
 .copy-origin { display: grid; gap: 6px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 14px; }
 .copy-origin p { margin: 0; overflow-wrap: anywhere; }
 .copy-origin > p:first-child { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-weight: 600; }
+
+/* ST-157: a compact top. The name of the page with Manage beside it as an icon, the two places as a segmented row,
+   search with one Filters button, and the choices that narrow the list behind it. */
+.community-page .community-head { display: grid; gap: 4px; }
+.community-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.community-title h1 { min-width: 0; overflow-wrap: anywhere; }
+.community-manage { flex: none; }
+.community-intro { margin: 0; color: var(--text-secondary); }
+.community-tabs { margin: 12px 0 0; max-width: 420px; }
+.community-search { display: grid; gap: 10px; margin: 12px 0 0; }
+.community-search-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.community-search-field { flex: 1 1 auto; min-width: 0; }
+.community-search-field input { width: 100%; }
+.community-filters { margin: 0; }
+/* The bar of the page, as on Home: it bleeds to the edges so the list passes under it, and slides away while reading. */
+.community-page .community-chrome { margin: 12px -16px 0; }
+.community-page .community-chrome .scroll-chrome { padding-inline: 16px; border-bottom: 1px solid var(--border); }
+.community-chrome .community-tabs, .community-chrome .community-search { margin: 0; }
+.community-filters > :first-child { grid-column: auto; }
+@media (max-width: 600px) {
+  .community-page .projects-head h1 { font-size: 24px; }
+  .community-intro { display: none; }
+  .community-search { gap: 8px; }
+  .community-page .community-chrome { margin-top: 8px; }
+  .community-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .community-list { margin-top: 10px; }
+}

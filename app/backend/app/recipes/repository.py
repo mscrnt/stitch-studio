@@ -573,44 +573,52 @@ def save_recipe_viewer_progress(recipe_id: str, data: dict = Body(default={}), c
         revision = min(int(time.time() * 1000), MAX_VIEWER_PROGRESS_REVISION - 1)
     now = datetime.utcnow().isoformat()
     conn = get_db()
-    if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Recipe not found")
-    current = conn.execute(
-        "SELECT revision FROM recipe_viewer_progress WHERE recipe_id=? AND user_id=?",
-        (recipe_id, current_user["id"]),
-    ).fetchone()
-    if current and int(current["revision"] or 0) >= MAX_VIEWER_PROGRESS_REVISION:
-        conn.execute(
-            "UPDATE recipe_viewer_progress SET revision=0 WHERE recipe_id=? AND user_id=?",
+    # However the request ends, give the connection back: an open write left behind locks the library for every writer.
+    try:
+        if not conn.execute("SELECT id FROM recipes WHERE id=?", (recipe_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Recipe not found")
+        current = conn.execute(
+            "SELECT revision FROM recipe_viewer_progress WHERE recipe_id=? AND user_id=?",
             (recipe_id, current_user["id"]),
-        )
-    conn.execute(
-        """
-        INSERT INTO recipe_viewer_progress
-            (recipe_id,user_id,view_mode,source_mode,image_index,zoom,scroll_y,pdf_scroll_y,text_scroll_y,mobile_images_visible,revision,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-        ON CONFLICT(recipe_id,user_id) DO UPDATE SET
-            view_mode=excluded.view_mode,
-            source_mode=excluded.source_mode,
-            image_index=excluded.image_index,
-            zoom=excluded.zoom,
-            scroll_y=excluded.scroll_y,
-            pdf_scroll_y=excluded.pdf_scroll_y,
-            text_scroll_y=excluded.text_scroll_y,
-            mobile_images_visible=excluded.mobile_images_visible,
-            revision=excluded.revision,
-            updated_at=excluded.updated_at
-        WHERE excluded.revision > recipe_viewer_progress.revision
-        """,
-        (recipe_id, current_user["id"], view_mode, source_mode, image_index, zoom, scroll_y, pdf_scroll_y, text_scroll_y, mobile_images_visible, revision, now)
-    )
-    conn.commit()
-    row = conn.execute(
-        "SELECT * FROM recipe_viewer_progress WHERE recipe_id=? AND user_id=?",
-        (recipe_id, current_user["id"])
-    ).fetchone()
-    conn.close()
+        ).fetchone()
+        if current and int(current["revision"] or 0) >= MAX_VIEWER_PROGRESS_REVISION:
+            conn.execute(
+                "UPDATE recipe_viewer_progress SET revision=0 WHERE recipe_id=? AND user_id=?",
+                (recipe_id, current_user["id"]),
+            )
+        try:
+            conn.execute(
+                """
+            INSERT INTO recipe_viewer_progress
+                (recipe_id,user_id,view_mode,source_mode,image_index,zoom,scroll_y,pdf_scroll_y,text_scroll_y,mobile_images_visible,revision,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(recipe_id,user_id) DO UPDATE SET
+                view_mode=excluded.view_mode,
+                source_mode=excluded.source_mode,
+                image_index=excluded.image_index,
+                zoom=excluded.zoom,
+                scroll_y=excluded.scroll_y,
+                pdf_scroll_y=excluded.pdf_scroll_y,
+                text_scroll_y=excluded.text_scroll_y,
+                mobile_images_visible=excluded.mobile_images_visible,
+                revision=excluded.revision,
+                updated_at=excluded.updated_at
+            WHERE excluded.revision > recipe_viewer_progress.revision
+            """,
+                (recipe_id, current_user["id"], view_mode, source_mode, image_index, zoom, scroll_y, pdf_scroll_y, text_scroll_y, mobile_images_visible, revision, now)
+            )
+        except sqlite3.IntegrityError:
+            # The pattern was deleted after the check above: there is no place left to keep.
+            raise HTTPException(status_code=404, detail="Recipe not found")
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM recipe_viewer_progress WHERE recipe_id=? AND user_id=?",
+            (recipe_id, current_user["id"])
+        ).fetchone()
+    finally:
+        if conn.in_transaction:
+            conn.rollback()
+        conn.close()
     return _viewer_progress_dict(row)
 
 

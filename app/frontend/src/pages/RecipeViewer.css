@@ -76,6 +76,8 @@
   padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); box-shadow: 0 8px 24px #0002; }
 .viewer-action-menu-list .viewer-action-btn { width: 100%; min-height: 44px; height: auto; justify-content: flex-start; gap: 10px; padding: 8px; text-align: left; }
 .viewer-action-menu-list .viewer-action-btn span { flex: 1; }
+/* A row of the menu goes away with the menu itself: nothing of it is left fading into nowhere. */
+.viewer-action-menu-list .viewer-action-btn { transition: none; }
 .project-dialog h2 { overflow-wrap: anywhere; }
 
 .viewer-topbar-right {
@@ -3342,3 +3344,57 @@ a.viewer-action-btn { text-decoration: none; }
   .viewer .image-viewer.fullscreen { height: calc(100dvh - var(--notice-height, 0px)); padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
   .viewer .image-viewer.fullscreen .image-viewer-main { height: auto; flex: 1; }
 }
+
+/* ── Reading mode ─────────────────────────────────────────────────────────
+   A pattern opens to its pages: one compact bar with the way back, the title
+   and the menu, and nothing else between the reader and the document. */
+.viewer-topbar--read { gap: 6px; }
+.viewer-read-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-read-sources { display: flex; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.viewer-read-sources .viewer-action-btn { flex: 1; justify-content: center; min-width: 0; }
+.viewer-read-sources .viewer-action-btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.viewer--read .viewer-content { min-height: 0; overflow: hidden; }
+.viewer--read .viewer-body { padding-bottom: 0; }
+
+/* While reading down a pattern on a phone or tablet the bar goes up out of sight and gives its room to the pattern;
+   a small push up, the top of the pattern, or the keyboard brings it back (ST-157). It stays focusable while away. */
+@media (max-width: 899px) {
+  .viewer-topbar--read {
+    max-height: 96px;
+    transition: max-height 0.22s ease, padding 0.22s ease, opacity 0.18s ease, border-color 0.22s ease;
+  }
+  .viewer-topbar--read.viewer-topbar--away {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+    opacity: 0;
+    border-color: transparent;
+  }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) {
+  .viewer-topbar--read { transition: none; }
+}
+
+@media (max-width: 899px) {
+  .viewer .viewer-topbar--read { display: flex; }
+}
+
+@media (max-width: 480px) {
+  .viewer-topbar--read .viewer-back span { display: none; }
+}
+
+/* An open sheet lies above the source tabs. Without this its handle cannot be
+   reached on a phone, because the tabs keep a higher layer than the sheet. */
+.viewer--mobile-panel-open .viewer-mode-tabs { z-index: 124; }

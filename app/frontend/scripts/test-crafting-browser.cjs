@@ -156,10 +156,15 @@ const choose = (page, from, words, to = from, until = '') => page.evaluate(([fir
 }, [from, words, to, until]);
 const synthetic = (page, init) => page.evaluate(options => { document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...options })); }, init);
 
+/** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself. */
 async function openProject(page, name = 'Hat') {
   await page.locator('.app-shell').waitFor();
-  if (page.viewportSize().width < 900) await page.locator('.mobile-nav-item-main').nth(1).click();
-  else await menu(page, 'Projects').click();
+  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();   // by its place: any language
+  await page.locator('[data-workshop]').waitFor();
+  const choice = page.locator('[data-workshop-select]');
+  await choice.waitFor({ state: 'attached' });
+  if (await choice.isVisible()) await choice.selectOption('projects');
+  else await page.locator('[data-workshop-section=projects]').click();
   await page.locator('.projects-page .project-card', { hasText: name }).click();
   await page.locator('.workbench-title h1', { hasText: name }).waitFor();
   await (name === 'Scarf' ? textParts(page).nth(20) : page.locator('.pattern-page img').first()).waitFor();
@@ -504,6 +509,7 @@ async function before(browser) {
     await own.keyboard.press('f');
     await own.locator('[data-focus="view"] [data-focus-kind="view"]').waitFor();
     await measured(own, 'focus view');
+    await own.locator('[data-focus-exit]').focus();   // the buttons over the pattern fade; focus brings them back (ST-157)
     await own.locator('[data-focus-exit]').click();
     await own.locator('[data-focus]').waitFor({ state: 'detached' });
     return { first: kind };
@@ -711,6 +717,7 @@ async function before(browser) {
         await who.locator('.focus-bar').waitFor();
         await measured(who, `${label} focus`);
         await shot(who, `${size}-${language}-${theme}-focus`);
+        await who.locator('[data-focus-exit]').focus();   // the buttons over the pattern fade; focus brings them back (ST-157)
         await who.locator('[data-focus-exit]').click();
         const text = await who.locator('.workbench').innerText();
         assert.equal(text.match(/\b(?:step|bookmark|keys|focus|wake|lookup|reading)[A-Z_]\w+/), null, `${label}: a text is missing`);

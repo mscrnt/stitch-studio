@@ -1,14 +1,15 @@
 """Requests to Ravelry with the read-only app credentials, and the metadata that may come back from them.
 
-Only https://api.ravelry.com, only the pattern and yarn searches, no redirects (the Authorization header must not
-follow one), one bounded answer. `project` is a closed list: photos, notes, descriptions, personal attributes and
-anything unknown never cross it, so neither the cache nor a browser ever sees them."""
+Only https://api.ravelry.com, only the pattern and yarn searches and the pattern details of patterns already found,
+no redirects (the Authorization header must not follow one), one bounded answer. `project` and `dated` are closed
+lists: photos, notes, descriptions, personal attributes and anything unknown never cross them, so neither the cache
+nor a browser ever sees them."""
 import base64
 import http.client
 import json
 import re
 import socket
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -22,7 +23,13 @@ MOST_ITEM = 65536   # one projected page, in bytes of UTF-8
 PAGE_SIZE = 20
 TIMEOUT = 10
 KINDS = {'patterns': 'patterns/library/', 'yarns': 'yarns/library/'}
+MOST_DETAILS = 12   # patterns asked about at once, only for their publication dates
+CRAFTS = ('crochet', 'knitting')
+# Filters of Ravelry's own pattern search that a seeded discovery list may use: nothing else is ever sent.
+FILTERS = {'craft': CRAFTS, 'sort': ('date',)}
 _ETAG = re.compile(r'(?:W/)?"[\x21\x23-\x7e\x80-\xff]*"')   # Ravelry's ETags are quoted, and go back quoted
+_DAY = re.compile(r'([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})')
+EARLIEST = date(1900, 1, 1)   # Ravelry's pattern database does not reach further back
 _DECIMAL = re.compile(r'[0-9]+')   # ASCII digits only: str.isdigit would also take superscripts and other scripts
 MOST_SECONDS = 2**31 - 1   # where max-age, s-maxage and Age saturate, as RFC 9111 section 1.2.2 allows
 MOST_WAIT = 7 * 24 * 3600   # a longer Retry-After counts as a week; removing or replacing the credentials ends a wait
@@ -53,11 +60,40 @@ def etag(value):
     return value if isinstance(value, str) and len(value) <= 512 and _ETAG.fullmatch(value) else None
 
 
-def fetch(kind, query, page, username, password, known_etag=None):
-    """(200, projected page, headers) or (304, None, headers). Anything else is Unavailable, without upstream wording."""
+def filtered(filters):
+    """The on-site search filters that may go with a seeded discovery search, or nothing."""
+    chosen = {}
+    for name in sorted(filters or {}):
+        if name not in FILTERS or filters[name] not in FILTERS[name]:
+            raise ValueError('Unknown discovery filter')
+        chosen[name] = filters[name]
+    return chosen
+
+
+def fetch(kind, query, page, username, password, known_etag=None, *, filters=None, size=PAGE_SIZE):
+    """(200, projected page, headers) or (304, None, headers). Anything else is Unavailable, without upstream wording.
+
+    An empty query asks for no words: a seeded discovery list says which craft and order it wants instead."""
     if kind not in KINDS:
         raise ValueError('Unknown discovery kind')
-    url = f'{API}/{kind}/search.json?' + urlencode({'query': query, 'page': page, 'page_size': PAGE_SIZE})
+    if type(size) is not int or not 1 <= size <= PAGE_SIZE:
+        raise ValueError('Unknown discovery size')
+    fields = {} if query == '' else {'query': query}
+    fields.update({'page': page, 'page_size': size, **filtered(filters)})
+    return _asked(f'{API}/{kind}/search.json?' + urlencode(fields), username, password, known_etag,
+                  lambda data: project(kind, data))
+
+
+def details(ids, username, password, known_etag=None):
+    """The publication dates of patterns a seeded search has already found: (200, {'dated': [...]}, headers) or
+    (304, None, headers). Nothing but the day and the craft crosses, and never for anything else."""
+    if not ids or len(ids) > MOST_DETAILS or any(type(one) is not int or not 0 < one <= 2**53 - 1 for one in ids):
+        raise ValueError('Unknown patterns')
+    return _asked(f'{API}/patterns.json?' + urlencode({'ids': ' '.join(str(one) for one in ids)}),
+                  username, password, known_etag, dated)
+
+
+def _asked(url, username, password, known_etag, shape):
     headers = {'Accept': 'application/json', 'User-Agent': 'StitchStudio-RavelryDiscovery/1',
                'Authorization': 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()}
     if etag(known_etag):
@@ -78,7 +114,7 @@ def fetch(kind, query, page, username, password, known_etag=None):
             raw = response.read(MOST_RESPONSE + 1)
             if len(raw) > MOST_RESPONSE:
                 raise Unavailable('ravelry_response_invalid')
-            return 200, project(kind, load_json(raw)), dict(response.headers.items())
+            return 200, shape(load_json(raw)), dict(response.headers.items())
     except (ValueError, UnicodeError, RecursionError):
         raise Unavailable('ravelry_response_invalid') from None
     except (OSError, http.client.HTTPException):   # IncompleteRead: the answer broke off
@@ -137,6 +173,42 @@ def project(kind, data):
     return result
 
 
+def published(value, today=None):
+    """The day Ravelry says a pattern was published, as it is shown on its pattern page, or None.
+
+    Only a real day counts, and only one that has come: a day still ahead, a day before Ravelry existed and anything
+    that is not a date are no date at all. The moment we asked is never a publication date."""
+    if not isinstance(value, str):
+        return None
+    found = _DAY.match(value.strip())
+    if not found:
+        return None
+    try:
+        day = date(int(found[1]), int(found[2]), int(found[3]))
+    except ValueError:
+        return None
+    today = datetime.now(timezone.utc).date() if today is None else today
+    return day.isoformat() if EARLIEST <= day <= today else None
+
+
+def dated(data):
+    """Pattern details as a seeded list may use them: the pattern's own id, the day it was published and its craft.
+
+    Everything else of a full pattern - photos, notes, descriptions, personal attributes, downloads, counts and
+    prices - stays on Ravelry."""
+    if not isinstance(data, dict) or not isinstance(data.get('patterns'), dict) or len(data['patterns']) > MOST_DETAILS:
+        raise Unavailable('ravelry_response_invalid')
+    found = []
+    for row in data['patterns'].values():
+        if not isinstance(row, dict) or not _count(row.get('id')):
+            raise Unavailable('ravelry_response_invalid')
+        craft = row.get('craft')
+        craft = craft.get('permalink') if isinstance(craft, dict) else ''
+        found.append({'id': row['id'], 'published': published(row.get('published')),
+                      'craft': craft if craft in CRAFTS else ''})
+    return {'dated': found}
+
+
 def _directives(value):
     found = {}
     for part in (value or '').split(','):
@@ -149,13 +221,16 @@ def _directives(value):
 def lifetime(headers, configured, previous=None, now=None):
     """Seconds that a page may be reused without asking again, or None when it must not be kept at all.
 
-    The operator's TTL is the upper bound. This is a shared cache, so private and no-store are never kept, s-maxage
-    comes before max-age, and no-cache means: keep it only to ask again with its ETag. A 304 without new instructions
+    The operator's TTL is the upper bound. This is the cache of one API client: only the listed fields of answers to
+    the installation's own read-only credential, encrypted and bound to its settings, never a member's. So `private`
+    alone does not forbid keeping them (ST-157, as Ravelry's API documentation describes keeping answers and asking
+    again with their ETag); no-store and Vary: * are never kept. s-maxage comes before max-age, and no-cache or a
+    max-age of 0 means: keep it only to ask again with its ETag before any reuse. A 304 without new instructions
     keeps the earlier, possibly shorter, limit; new instructions replace it, always within the operator's TTL.
     A malformed max-age, s-maxage or Age makes the page stale at once."""
     headers = {key.lower(): value for key, value in headers.items()}
     control = _directives(headers.get('cache-control'))
-    if control.keys() & {'no-store', 'private'} or headers.get('vary', '').strip() == '*':
+    if 'no-store' in control or headers.get('vary', '').strip() == '*':
         return None
     if 'no-cache' in control:
         return 0

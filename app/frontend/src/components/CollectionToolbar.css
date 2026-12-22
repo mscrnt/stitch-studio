@@ -335,6 +335,22 @@
 
 .collection-filter-btn span { display: inline; }
 
+/* ST-157: how many of the choices behind the button are on. */
+.collection-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--terracotta);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .collection-filter-badge {
   width: 7px;
   height: 7px;
@@ -536,4 +552,6 @@
   .collection-primary-action span { display: inline; }
   .collection-filter-btn span { display: inline; }
   .collection-toolbar-rail { flex-wrap: wrap; }
+  /* ST-157: the collection itself starts higher up a phone screen; the controls keep their touch height. */
+  .collection-toolbar-inner { gap: 6px; padding: 8px 0; }
 }

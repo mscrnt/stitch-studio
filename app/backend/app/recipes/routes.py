@@ -1,7 +1,7 @@
 """Route registrations for the recipes backend area."""
 from fastapi import APIRouter
 
-from app.recipes import details, exporting, importing, folders, authoring
+from app.recipes import details, exporting, importing, folders, authoring, notes
 from app.recipes import service as services
 
 router = APIRouter()
@@ -23,6 +23,8 @@ router.add_api_route('/api/recipes/{recipe_id}/viewer-progress', services.get_re
 router.add_api_route('/api/recipes/{recipe_id}/viewer-progress', services.save_recipe_viewer_progress, methods=['PUT'])  # legacy line 4362
 router.add_api_route('/api/recipes/{recipe_id}/knitting-tools', services.get_recipe_knitting_tools, methods=['GET'])
 router.add_api_route('/api/recipes/{recipe_id}/knitting-tools', services.save_recipe_knitting_tools, methods=['PUT'])
+router.add_api_route('/api/recipes/{recipe_id}/notes', notes.get_notes, methods=['GET'])   # what this person wrote for themselves
+router.add_api_route('/api/recipes/{recipe_id}/notes', notes.save_notes, methods=['PUT'])
 router.add_api_route('/api/recipes/check-duplicate', importing.check_duplicate, methods=['POST'])  # legacy line 4415
 router.add_api_route('/api/recipes', importing.create_pattern, methods=['POST'])  # legacy line 4459
 router.add_api_route('/api/recipes/bulk-update', services.bulk_update_recipes, methods=['PUT'])  # legacy line 4525

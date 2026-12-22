@@ -9,6 +9,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { readingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 // `word` is in everything that a person makes, and nowhere else.
@@ -91,6 +92,16 @@ async function pattern(page, title, more = {}) {
   return (await made.json()).id;
 }
 const myId = async page => (await api(page, 'GET', '/api/auth/me')).id;
+/** The private notes box of the pattern on the screen (ST-157), opening the panel first if it is not already beside it. */
+async function notesBox(page) {
+  const box = page.locator('[data-pattern-notes-box]:visible').first();
+  if (await box.count() === 0) {
+    await readingMenu(page, '[data-read-notes]');   // in the reader's menu (ST-157)
+    await page.waitForTimeout(250);
+  }
+  await box.waitFor();
+  return box;
+}
 /** Everything fits, has a name and can be read. Nothing speaks of a household any more. */
 async function measured(page, label, language = 'en') {
   await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
@@ -347,6 +358,103 @@ async function before(browser, facts) {
     await page.locator('.projects-page').waitFor();
     assert.equal(await page.locator('.project-card', { hasText: `${ana.word} second` }).count(), 0);
     assert.equal((await send(page, 'GET', `/api/projects/${extra}`)).status(), 404);
+  });
+
+  await step('private notes on a pattern need no project, come back after a reload, and are nobody else’s', async () => {
+    const page = pages.ana, ids = facts['has-ana'];
+    const alone = await pattern(page, `${ana.word} unstarted`);   // nothing was ever started on this one
+    facts.notesAlone = alone;
+    await show(page, ids.me, 'recipes', { recipeId: alone });
+    await (await notesBox(page)).fill(`${ana.word} errata: round 7 is 12 sc`);
+    await poll(async () => (await api(page, 'GET', `/api/recipes/${alone}/notes`)).body.includes('round 7'), 'the note reaches the server');
+    await shot(page, 'pattern-notes');
+    await show(page, ids.me, 'recipes', { recipeId: alone });
+    assert.match(await (await notesBox(page)).inputValue(), /errata: round 7 is 12 sc/);
+    assert.deepEqual((await api(page, 'GET', `/api/projects?recipe_id=${alone}`)).projects, [], 'reading and noting needs no project');
+    // ben finds nothing of it, cannot write on it, and her words are in no answer his browser gets.
+    for (const [method, data] of [['GET', undefined], ['PUT', { base_revision: 0, body: 'mine now' }]]) {
+      assert.equal((await send(pages.ben, method, `/api/recipes/${alone}/notes`, data)).status(), 404, method);
+    }
+    await show(pages.ben, facts['has-ben'].me, 'recipes', { recipeId: facts['has-ben'].pattern });
+    await nothingOf(pages.ben, [ana.word], 'ben at his own pattern');
+  });
+
+  await step('notes on a text pattern, and the newest words kept through another window, a lost answer and the limit', async () => {
+    const page = pages.ana, ids = facts['has-ana'];
+    // ST-157 review R2: a pattern that is only text has its notes too, beside the text.
+    const made = await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()), multipart: {
+      title: `${ana.word} written`, files: { name: 'written.txt', mimeType: 'text/plain', buffer: Buffer.from('Row 1: ch 20\nRow 2: sc across') } } });
+    assert(made.ok(), await made.text());
+    const written = (await made.json()).id;
+    const at = `/api/recipes/${written}/notes`;
+    const saved = async () => (await api(page, 'GET', at)).body;
+    await show(page, ids.me, 'recipes', { recipeId: written });
+    await page.locator('.text-version-panel').filter({ hasText: 'ch 20' }).waitFor();
+    const box = await notesBox(page);
+    const state = () => page.locator('[data-pattern-notes-state]').getAttribute('data-pattern-notes-state');
+    // R1: a save held on its way, newer words typed meanwhile, and another window that changed the notes before it
+    // arrived. The other window is the test's own request, which the page's route does not see.
+    let release, puts = 0, hold = true;
+    let held = new Promise(resolve => { release = resolve; });
+    await page.route(`**${at}`, async route => {
+      if (route.request().method() === 'PUT') { puts += 1; if (hold) { hold = false; await held; } }
+      await route.continue();
+    });
+    await box.fill('first words');
+    await poll(async () => puts === 1, 'the first save is on its way');
+    await box.fill('first words, and newer ones');
+    await api(page, 'PUT', at, { base_revision: 0, body: 'from another window' });
+    release();
+    const both = 'from another window\n\nfirst words, and newer ones';
+    await poll(async () => (await saved()) === both, 'both texts, with the newer words, on the server', 15);
+    await poll(async () => (await state()) === 'saved', 'saved');
+    assert.equal(await box.inputValue(), both, 'the newer words left the box');
+    // A save that arrives but whose answer is lost: asked again, and nothing is added twice.
+    await page.unroute(`**${at}`);
+    let lost = 0;
+    await page.route(`**${at}`, async route => {
+      if (route.request().method() === 'PUT' && lost === 0) { lost += 1; await route.fetch(); await route.abort('connectionreset'); return; }
+      await route.continue();
+    });
+    await box.fill('one line, sent once');
+    await poll(async () => (await state()) === 'offline', 'the answer never came');
+    assert.equal(await saved(), 'one line, sent once', 'the lost answer was a save all the same');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await poll(async () => (await state()) === 'saved', 'saved again');
+    assert.equal(await saved(), 'one line, sent once', 'asked twice, added twice');
+    assert.equal(await box.inputValue(), 'one line, sent once');
+    // Two long versions are over the limit together: kept whole, shown as too long, and nothing goes until it is shorter.
+    await page.unroute(`**${at}`);
+    puts = 0; hold = true;
+    held = new Promise(resolve => { release = resolve; });
+    await page.route(`**${at}`, async route => {
+      if (route.request().method() === 'PUT') { puts += 1; if (hold) { hold = false; await held; } }
+      await route.continue();
+    });
+    const theirs = 'b'.repeat(60_000), mine = 'a'.repeat(50_000);
+    const before = (await api(page, 'GET', at)).revision;
+    await box.fill(mine);
+    await poll(async () => puts === 1, 'the long save is on its way');
+    await api(page, 'PUT', at, { base_revision: before, body: theirs });
+    release();
+    await poll(async () => (await state()) === 'long', 'too long, said so');
+    assert.equal((await box.inputValue()).length, theirs.length + 2 + mine.length, 'the two together were cut');
+    await page.waitForTimeout(1500);
+    assert.equal(puts, 1, 'a text over the limit was sent');
+    assert.equal(await saved(), theirs);
+    await box.fill('short again');
+    await poll(async () => (await saved()) === 'short again', 'the shorter text is saved');
+    await page.unroute(`**${at}`);
+    // Closed, opened again and reloaded, it is still there; no project; and another pattern has its own notes.
+    await page.locator('[data-reading-notes] .reading-aside-head button').click();
+    assert.equal(await (await notesBox(page)).inputValue(), 'short again');
+    await show(page, ids.me, 'recipes', { recipeId: written });
+    await page.locator('.text-version-panel').filter({ hasText: 'ch 20' }).waitFor();
+    assert.equal(await (await notesBox(page)).inputValue(), 'short again');
+    assert.deepEqual((await api(page, 'GET', `/api/projects?recipe_id=${written}`)).projects, [], 'notes on a text need no project');
+    await show(page, ids.me, 'recipes', { recipeId: facts.notesAlone });
+    assert.match(await (await notesBox(page)).inputValue(), /errata: round 7 is 12 sc$/, 'another pattern shows these notes');
+    await shot(page, 'pattern-notes-text');
   });
 
   await step('somebody else at the same browser: what was on its way is refused, and nothing stays behind', async () => {

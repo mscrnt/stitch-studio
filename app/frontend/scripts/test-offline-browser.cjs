@@ -14,6 +14,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { editPattern } = require('./reading.cjs');
 
 const [target, fixture, output, container, wanted] = process.argv.slice(2);
 const owner = { username: 'offline-owner', password: 'disposable-offline-password' };
@@ -1750,6 +1751,7 @@ async function main() {
       const open = async () => {
         await openProject(page, 'Blue');
         await page.getByText('Open pattern page').click();
+        await editPattern(page);   // ST-157: drawing belongs to Edit
         await page.locator('.iac-canvas').first().waitFor();
       };
       const draw = async () => {
@@ -1828,6 +1830,7 @@ async function main() {
       await menu(tab, 'Patterns').click();
       await tab.locator('.recipe-card', { hasText: titleOf(id) }).first().click();
       await tab.locator('.viewer').waitFor();
+      await editPattern(tab);   // ST-157: drawing, the tools and the text belong to Edit
       await tab.evaluate(() => { document.querySelector('.viewer').dataset.same = 'yes'; });   // gone when the page is built anew
     };
     const titleOf = id => database('SELECT title FROM recipes WHERE id=?', id)[0][0];

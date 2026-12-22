@@ -20,6 +20,7 @@ import {
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages, { TextParts } from './PatternPages.tsx';
+import { KeepControls, useFullscreen } from '../reading/Immersive.tsx';
 import Photos from './Photos.tsx';
 import ProgressPanel, { Decisions, TimerChip } from './Progress.tsx';
 import ExportDialog from '../library/ExportDialog.tsx';
@@ -294,33 +295,13 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   }, [lease]);
 
   // Fullscreen: the pattern and nothing else. The browser's own full screen when it allows it, the window otherwise.
-  const [focus, setFocus] = useState<'' | 'full' | 'view'>('');
+  // The same piece reads a pattern in the library (reading/Immersive.tsx).
+  const { focus, enter: enterFocus, leave: leaveFullscreen } = useFullscreen(root);
+  // The counters are reachable in fullscreen, never there by themselves: asked for, and gone again on the way out.
+  const [focusCounters, setFocusCounters] = useState(false);
+  const leaveFocus = useCallback(() => { setFocusCounters(false); leaveFullscreen(); }, [leaveFullscreen]);
   // The parts of the pinned text as this device shows them: places in the text are checked against these.
   const [textParts, setTextParts] = useState<string[] | null | undefined>(undefined);
-  const opener = useRef<HTMLElement | null>(null);
-  const leaveFocus = useCallback(() => {
-    setFocus('');
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    const back = opener.current;
-    opener.current = null;
-    requestAnimationFrame(() => back?.isConnected && back.focus({ preventScroll: true }));
-  }, []);
-  const enterFocus = async () => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const box = root.current;
-    if (box && document.fullscreenEnabled) {
-      try { await box.requestFullscreen({ navigationUI: 'hide' }); setFocus('full'); return; } catch { /* refused: the page itself, without the browser's help */ }
-    }
-    setFocus('view');
-  };
-  useEffect(() => {
-    if (focus !== 'full') return undefined;
-    // Leaving full screen in the browser's own way leaves the focus view too.
-    const changed = () => { if (!document.fullscreenElement) leaveFocus(); };
-    document.addEventListener('fullscreenchange', changed);
-    return () => document.removeEventListener('fullscreenchange', changed);
-  }, [focus, leaveFocus]);
-  useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }, []);
 
   // An answer that was overtaken by a newer one must not bring old details back.
   const take = useCallback((next: Project) => {
@@ -593,9 +574,22 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   );
   const exit = focus ? (
     <span className="focus-bar" role="region" aria-label={t(focus === 'full' ? 'focusFull' : 'focusViewport')} data-focus-kind={focus}>
-      <button type="button" className="project-button" data-focus-exit autoFocus onClick={leaveFocus} aria-label={t('focusLeave')} title={t('focusLeave')}>
+      <button type="button" className="project-button" data-focus-exit onClick={leaveFocus} aria-label={t('focusLeave')} title={t('focusLeave')}>
         <Minimize2 size={16} /><span className="focus-exit-label">{t('focusLeave')}</span></button>
     </span>
+  ) : null;
+  // Reading actions over a full screen. The counters are here and nowhere else: asked for, never in the way by themselves.
+  const readingMenu = focus && reader ? (
+    <details className="reading-menu" data-reading-more>
+      <summary className="reading-button" aria-label={t('projectMore')}><MoreHorizontal size={18} /><span>{t('projectMore')}</span></summary>
+      <div className="reading-menu-list">
+        {items.length > 0 && (
+          <button type="button" className="project-button" data-reading-counters aria-pressed={focusCounters}
+            onClick={() => setFocusCounters(on => !on)}>{t('projectCounters')}</button>
+        )}
+        <KeepControls t={t} />
+      </div>
+    </details>
   ) : null;
   // Kept while fullscreen is open, so that the focus can come back to it. Beside the zoom when the pages show, where the way out is too.
   const enter = (
@@ -605,7 +599,8 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const sourceTools = chartFiles.length > 0 || Boolean(nativeFile);
 
   return (
-    <div ref={root} className={`workbench workbench--${current}${focus ? ' workbench--focus' : ''}${beside ? '' : ' workbench--alone'}`} data-focus={focus || undefined}>
+    <div ref={root} className={`workbench workbench--${current}${focus ? ' workbench--focus' : ''}${beside ? '' : ' workbench--alone'}`} data-focus={focus || undefined}
+      data-focus-counters={focus && focusCounters ? '' : undefined}>
       <header className="workbench-head">
         <button type="button" className="project-icon-button workbench-back" onClick={onBack} aria-label={t('projectBack')} title={t('projectBack')} data-project-back>
           <ArrowLeft size={20} /><span className="workbench-back-label" aria-hidden="true">{t('navProjectsShort')}</span>
@@ -716,7 +711,8 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             </div>
             : start?.place && <NativeReader index={nativeIndex} place={start.place} onPlace={readAt} native={nativeFile} project={id} pages={pdf?.pages} t={t} />
         ) : sources.length > 0
-          ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t} actions={<>{enter}{exit}</>}
+          ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t} actions={<>{enter}{readingMenu}{exit}</>}
+            immersive={Boolean(focus)} onImmersive={() => void enterFocus()}
             mark={tools.steps && chosenCue?.source && locate(chosenCue) === 'here' ? { source: chosenCue.source, page: chosenCue.page } : null} />
           : <div className="pattern-none">
             {preparing === 'busy' ? <p role="status">{t('projectPreparing')}</p>
@@ -732,7 +728,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             <NotesPanel sync={sync.notes} t={t} />
           </section>
         )}
-        {docked && tools.counters && (dockHidden
+        {docked && (tools.counters || focusCounters) && (dockHidden
           ? !notesOpen && <button type="button" className="dock-show" data-dock-show onClick={() => hideDock(false)}><Plus size={18} /> {t('dockShow')}</button>
           : <div className="workbench-dock">
             <select value={docked.key} onChange={event => chooseDock(event.target.value)} aria-label={t('counterPick')}>

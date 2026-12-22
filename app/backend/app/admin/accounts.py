@@ -21,7 +21,8 @@ from app.projects.service import _fields, _text
 
 # What belongs to a person and is gone with the account. Everything else keeps the account from being deleted.
 PERSONAL = ("sessions", "recipe_viewer_progress", "app_navigation_progress", "recipe_knitting_tools", "app_knitting_tools",
-            "github_release_reads", "announcement_reads", "product_drafts", "community_requests", "community_adoptions", "user_preferences")
+            "github_release_reads", "announcement_reads", "product_drafts", "community_requests", "community_adoptions", "user_preferences",
+            "pattern_notes")
 
 
 # With verified_email: the address that this person has shown to be theirs. It can be another one than an administrator typed in.

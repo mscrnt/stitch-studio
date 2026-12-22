@@ -7,12 +7,13 @@ The cache follows Ravelry's caching headers within the operator's TTL, asks agai
 out of date, and never answers with an expired entry because Ravelry failed. Each entry belongs to one version of
 the settings: a change or a clear makes the older entries unusable, and an answer that arrives after it is not kept."""
 import json
+import logging
 import math
 import re
 import threading
 import time
 
-from fastapi import Body, Depends
+from fastapi import Body, Depends, HTTPException
 
 from app.auth.service import get_current_user, require_admin
 from app.core.database import database
@@ -28,6 +29,12 @@ _runs = threading.BoundedSemaphore(4)   # requests to Ravelry at the same time
 MOST_ENTRIES = 1000
 MOST_CACHE = 16 * 1024 * 1024   # bytes of all kept pages together
 TEST_QUERY = 'scarf'
+# The seeded discovery list: the newest patterns of each craft, in Ravelry's own search order. No member chooses
+# these and no member is named in them, so the whole installation shares one answer per seed.
+SEEDS = tuple({'craft': craft, 'sort': 'date'} for craft in client.CRAFTS)
+SEED_SIZE = 6   # patterns per seed
+# Patterns in one list, however many seeds there are: one bounded request covers all their days.
+MOST_DISCOVERED = client.MOST_DETAILS
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 STATUS = {'ravelry_rate_limited': 429, 'ravelry_credentials_refused': 400, 'ravelry_unavailable': 409, 'ravelry_response_invalid': 409}
 WORDS = {'ravelry_rate_limited': 'Ravelry asked for a short break. Please try again later',
@@ -131,6 +138,56 @@ def search(data: dict = Body(...), user: dict = Depends(get_current_user)):
     return _lookup(user, kind, query, page)
 
 
+def discover(user: dict = Depends(get_current_user)):
+    """The Ravelry pattern metadata that Home and Community may show beside native Stitch Studio content.
+
+    The same few seeded searches for everybody, named in the shared cache without anybody's account: nothing here
+    depends on who is looking, so one request serves every member and every look until it falls out of date. When
+    Ravelry is switched off or cannot be reached, this says so quietly and the pages carry on with their own."""
+    with database() as conn:
+        member_now(conn, user)
+        row = _settings(conn)
+    if not (row['enabled'] and row['credentials'] and row['username']):
+        return {'enabled': False, 'items': [], 'cached': False, 'unavailable': ''}
+    found, trouble, cached = {}, '', True
+    for seed in SEEDS:
+        page, refused = _seeded(user, ('discover', seed['craft'], seed['sort'], SEED_SIZE),
+                                lambda username, password, tag, seed=seed: client.fetch(
+                                    'patterns', '', 1, username, password, tag, filters=seed, size=SEED_SIZE))
+        trouble = trouble or refused
+        if page is None:
+            continue
+        cached = cached and bool(page['cached'])
+        for item in page['items']:
+            if item['id'] not in found and len(found) < MOST_DISCOVERED:
+                found[item['id']] = {**{key: item[key] for key in ('id', 'name', 'url', 'credit', 'free')},
+                                     'craft': '', 'published': None}
+    if found:   # the days themselves, which a search does not carry: one request for all of them
+        dates, refused = _seeded(user, ('discover dates', *sorted(found)),
+                                 lambda username, password, tag: client.details(sorted(found), username, password, tag))
+        trouble = trouble or refused
+        if dates is not None:
+            cached = cached and bool(dates['cached'])
+            for row in dates['dated']:
+                if row['id'] in found:
+                    found[row['id']]['published'], found[row['id']]['craft'] = row['published'], row['craft']
+    days = sorted((item for item in found.values() if item['published']), key=lambda item: (item['published'], item['id']), reverse=True)
+    rest = sorted((item for item in found.values() if not item['published']), key=lambda item: (item['name'], item['id']))
+    return {'enabled': True, 'items': days + rest, 'cached': cached, 'unavailable': '' if found else trouble}
+
+
+def _seeded(user, parts, ask):
+    """A seeded request, and what went wrong with Ravelry if it did. Anything else - a sign-in that ended, a member
+    who was turned off, a key that is gone - stays a refusal."""
+    try:
+        return _bounded(user, parts, ask), ''
+    except HTTPException as refusal:
+        code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
+        if not code.startswith('ravelry'):
+            raise
+        return None, code
+
+
 def _ready(conn, user, switched_on=True):
     member_now(conn, user)
     row = _settings(conn)
@@ -143,20 +200,29 @@ def _lookup(user, kind, query, page, fresh=False, switched_on=True):
     query = ' '.join(query.split()) if isinstance(query, str) else ''
     if kind not in client.KINDS or not 1 <= page <= 1000 or not query or len(query) > 200 or CONTROL.search(query):
         fail(400, 'ravelry_search_invalid', 'Please enter a search of up to 200 characters')
+    return _bounded(user, (kind, query, page),
+                    lambda username, password, tag: client.fetch(kind, query, page, username, password, tag),
+                    fresh, switched_on)
+
+
+def _bounded(user, parts, ask, fresh=False, switched_on=True):
+    """One request to Ravelry for the same thing at a time, and one answer that everybody shares.
+
+    `parts` name the kept answer; `ask` makes the request itself with the credentials of this installation."""
     try:
-        key = secrets.entry_name(kind, query, page)
+        key = secrets.entry_name(*parts)
     except secrets.Missing:
         key = None   # no key, so nothing is kept; the search itself is refused further on
     lock = _locks[int(key[:8], 16) % len(_locks) if key else 0]
     if not lock.acquire(timeout=client.TIMEOUT + 2):
         fail(429, 'ravelry_busy', 'A search is already on its way. Please try again in a moment')
     try:
-        return _search(user, kind, query, page, key, fresh, switched_on)
+        return _search(user, ask, key, fresh, switched_on)
     finally:
         lock.release()
 
 
-def _search(user, kind, query, page, key, fresh, switched_on):
+def _search(user, ask, key, fresh, switched_on):
     now = time.time()
     with database() as conn:
         settings = _ready(conn, user, switched_on)
@@ -178,7 +244,7 @@ def _search(user, kind, query, page, key, fresh, switched_on):
     if not _runs.acquire(timeout=2):
         fail(429, 'ravelry_busy', 'Several searches are on their way. Please try again in a moment')
     try:
-        answer, payload, headers = client.fetch(kind, query, page, settings['username'], password, cached['etag'] if cached else None)
+        answer, payload, headers = ask(settings['username'], password, cached['etag'] if cached else None)
     except client.Unavailable as error:
         if error.retry_after:
             with database(write=True) as conn:
@@ -195,6 +261,8 @@ def _search(user, kind, query, page, key, fresh, switched_on):
     encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
     ttl = client.lifetime(headers, settings['ttl_seconds'], cached['ttl_seconds'] if answer == 304 else None, now)
     tag = client.etag({name.lower(): value for name, value in headers.items()}.get('etag'))
+    if settings['ttl_seconds']:   # an operator who keeps nothing needs no word on why
+        _say_why_not_kept(answer, headers, ttl, tag)
     if answer == 304 and not tag:
         tag = cached['etag']
     with database(write=True) as conn:
@@ -217,6 +285,24 @@ def _search(user, kind, query, page, key, fresh, switched_on):
             conn.execute('INSERT INTO ravelry_metadata_cache VALUES(?,?,?,?,?,?,?)',
                          (key, settings['version'], sealed, tag, ttl, now, now + ttl))
     return {**payload, 'cached': answer == 304}
+
+
+_log = logging.getLogger('stitch.ravelry')
+_said = set()
+
+
+def _say_why_not_kept(answer, headers, ttl, tag):
+    """Tells the operator, once for each kind of answer, when Ravelry's caching instructions keep an answer from being
+    reused without asking again. Only those instructions are named: no address, search, credential or content."""
+    if ttl:
+        return
+    lower = {name.lower(): value for name, value in headers.items()}
+    facts = (answer, *(str(lower.get(name, '-'))[:120] for name in ('cache-control', 'age', 'vary')), 'yes' if tag else 'no',
+             'not kept' if ttl is None else 'kept only to ask again')
+    if facts in _said or len(_said) >= 32:
+        return
+    _said.add(facts)
+    _log.warning('Ravelry answer %s: Cache-Control %s, Age %s, Vary %s, ETag %s: %s', *facts)
 
 
 def _refuse(code, retry_after=0):

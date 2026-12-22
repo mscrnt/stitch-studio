@@ -1,11 +1,15 @@
 import {browserStorage} from '../utils/preview.mjs';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { BookOpenCheck } from 'lucide-react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid, BookOpen, Play, StickyNote, MoreHorizontal } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
 import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
+import ReaderSurface from '../reading/ReaderSurface.tsx';
+import { KeepControls } from '../reading/Immersive.tsx';
+import { useBarAway } from '../reading/barAway.ts';
+import PatternNotes from '../library/PatternNotes.tsx';
 import ProjectStatus from '../components/ProjectStatus';
 import RecipeToolbar from '../components/RecipeToolbar';
 import { readingViewSelection } from '../utils/recipeToolbar.mjs';
@@ -39,7 +43,7 @@ import SubmitDialog from '../publishing/SubmitDialog.tsx';
 import { getLanguageLocale } from '../utils/translations';
 import './RecipeViewer.css';
 
-export default function RecipeViewer({ recipeId, initialViewMode = 'original', onBack, onDeleted, onOpenRecipe, onTextJobQueued, onOpenProject, toolOpen = false, onOpenTools, onCloseTools }) {
+export default function RecipeViewer({ recipeId, initialViewMode = 'original', initialMode = 'read', onBack, onDeleted, onOpenRecipe, onTextJobQueued, onOpenProject, toolOpen = false, onOpenTools, onCloseTools }) {
   const { t, language, user, visit, theme } = useApp();
   const { ask, tell } = useQuestions();
   const initialResume = readViewerResume(user, recipeId);
@@ -66,6 +70,18 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   const [addingImages, setAddingImages] = useState(false);
   const [viewMode, setViewMode] = useState(initialState.viewMode);
   const [sourceShown, setSourceShown] = useState(false);
+  // Reading is what a pattern opens to. Everything that changes it (the pages, the cover, the drawing, the crochet
+  // tools, the editable copy) belongs to Edit, one explicit step away and with nothing taken out of it.
+  const [mode, setMode] = useState(initialMode === 'edit' ? 'edit' : 'read');
+  const readMode = mode === 'read';
+  // Reading is the pattern itself: the details beside it, and the project they hold, come when they are asked for.
+  useEffect(() => { setDesktopInfoOpen(!readMode); }, [readMode]);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [immersive, setImmersive] = useState(false);
+  const readerApi = useRef(null);
+  const viewerRoot = useRef(null);
+  /** Where the reading is in the pages now: the page and how far into it, kept with the rest of the reading place. */
+  const readPlace = useRef({ page: initialState.pdfAnchor?.pageIndex ?? 0, offset: initialState.pdfAnchor?.offsetRatio ?? 0 });
   const readerSurface = (recipe?.native_import && !sourceShown) || viewMode !== 'original' ? 'text' : 'document';
   // The page canvas owns the safe areas too, so Safari never samples wallpaper
   // above or below a document. Restore the chosen wallpaper when leaving it.
@@ -433,6 +449,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     restoredTextScrollRef.current = false;
     setLoading(true);
     setError(null);
+    setMode(initialMode === 'edit' ? 'edit' : 'read');
+    setNotesOpen(false);
+    setImmersive(false);
+    readPlace.current = { page: fallbackResume.pdfAnchor?.pageIndex ?? 0, offset: fallbackResume.pdfAnchor?.offsetRatio ?? 0 };
     setMobileImageEditing(false);
     setMobilePanel(null);
     setMobileImagesVisible(fallbackResume.mobileImagesVisible);
@@ -471,6 +491,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         lastPdfScrollYRef.current = resume.pdfScrollY || 0;
         lastPdfAnchorRef.current = resume.pdfAnchor;
         lastTextScrollYRef.current = resume.textScrollY || 0;
+        readPlace.current = { page: resume.pdfAnchor?.pageIndex ?? 0, offset: resume.pdfAnchor?.offsetRatio ?? 0 };
         progressRevisionRef.current = Math.max(progressRevisionRef.current, resume.revision || 0);
         restoredScrollRef.current = false;
         restoredPdfScrollRef.current = false;
@@ -511,7 +532,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
     load();
     return () => { cancelled = true; };
-  }, [recipeId, initialViewMode, user]);
+  }, [recipeId, initialViewMode, initialMode, user]);
 
   useEffect(() => {
     if (loading || viewMode !== 'text' || !showTextView) return;
@@ -641,13 +662,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   useEffect(() => {
     if (!recipeId || loading) return;
     if (pendingScrollY.current != null && !restoredScrollRef.current) return;
-    if (viewMode === 'original' && sourceMode === 'pdf' && pendingPdfScrollY.current != null && !restoredPdfScrollRef.current) return;
+    if (!readMode && viewMode === 'original' && sourceMode === 'pdf' && pendingPdfScrollY.current != null && !restoredPdfScrollRef.current) return;
     if (viewMode === 'text' && pendingTextScrollY.current != null && !restoredTextScrollRef.current) return;
     saveViewerResume();
-  }, [recipeId, loading, viewMode, sourceMode, imageIndex, zoom, mobileImagesVisible, fullscreen, saveViewerResume]);
+  }, [recipeId, loading, readMode, viewMode, sourceMode, imageIndex, zoom, mobileImagesVisible, fullscreen, saveViewerResume]);
 
   useLayoutEffect(() => {
-    const pdfActive = viewMode === 'original' && sourceMode === 'pdf';
+    // The reading view keeps its own place (readPlace); this belongs to the annotated pages of Edit.
+    const pdfActive = !readMode && viewMode === 'original' && sourceMode === 'pdf';
     if (!pdfActive) return undefined;
     pendingPdfScrollY.current = lastPdfScrollYRef.current;
     restoredPdfScrollRef.current = false;
@@ -656,7 +678,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         lastPdfScrollYRef.current = pdfPagesRef.current.scrollTop;
       }
     };
-  }, [recipeId, viewMode, sourceMode]);
+  }, [recipeId, readMode, viewMode, sourceMode]);
 
   useEffect(() => {
     if (loading || restoredScrollRef.current || pendingScrollY.current == null) return;
@@ -679,7 +701,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   // target scroll position as pages load in (via ResizeObserver) instead of
   // clamping once against a container that hasn't grown yet.
   useEffect(() => {
-    if (loading || viewMode !== 'original' || sourceMode !== 'pdf' || pdfPages.length === 0 || restoredPdfScrollRef.current || pendingPdfScrollY.current == null) return;
+    if (loading || readMode || viewMode !== 'original' || sourceMode !== 'pdf' || pdfPages.length === 0 || restoredPdfScrollRef.current || pendingPdfScrollY.current == null) return;
     const targetY = Math.max(0, pendingPdfScrollY.current);
     const targetAnchor = pendingPdfAnchor.current;
     const container = pdfPagesRef.current;
@@ -809,7 +831,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       container.removeEventListener('wheel', onUserInteract);
       container.removeEventListener('touchstart', onUserInteract);
     };
-  }, [loading, viewMode, sourceMode, pdfPages.length, fullscreen, capturePdfAnchor, saveViewerResume]);
+  }, [loading, readMode, viewMode, sourceMode, pdfPages.length, fullscreen, capturePdfAnchor, saveViewerResume]);
 
   useEffect(() => {
     if (loading || viewMode !== 'text' || textLoading || restoredTextScrollRef.current || pendingTextScrollY.current == null) return;
@@ -910,15 +932,16 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         projectStatus: recipe?.project_status || 'none',
         hasImages: recipe?.file_type === 'images' && (recipe.images || []).length > 1,
         imagesVisible: mobileImagesVisible,
+        authoring: !readMode,
         toolOpen,
       },
     }));
     return () => {
       window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-state', {
-        detail: { projectStatus: 'none', hasImages: false, imagesVisible: false, toolOpen: false },
+        detail: { projectStatus: 'none', hasImages: false, imagesVisible: false, authoring: false, toolOpen: false },
       }));
     };
-  }, [recipe?.project_status, recipe?.file_type, recipe?.images?.length, mobileImagesVisible, toolOpen]);
+  }, [recipe?.project_status, recipe?.file_type, recipe?.images?.length, mobileImagesVisible, readMode, toolOpen]);
 
   const toggleFavorite = async () => {
     const favorite = !recipe.favorite;
@@ -926,7 +949,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     try { await setFavorite(recipeId, favorite); }
     catch (e) { setRecipe(now => ({ ...now, favorite: !favorite })); tell(explain(e, t)); }
   };
-  const startWriting = () => { setWriting(true); setMobilePanel(null); updateViewMode('text'); };
+  const startWriting = () => { setWriting(true); setMobilePanel(null); setMode('edit'); updateViewMode('text'); };
 
   const inUse = ({ own }) => tell(`${t('patternHasProjects')}\n${fill(t('patternUseOwn'), { n: own })}`);
   const handleDelete = async () => {
@@ -951,6 +974,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   useDialog(actionsPanel, { open: mobilePanel === 'actions' && !loading && !!recipe, onClose: closePanel, modal: false });
   useDialog(infoPanel, { open: mobilePanel === 'info' && !loading && !!recipe, onClose: closePanel, modal: false });
 
+  // While reading down a pattern its own bar goes up out of sight, and a small push up brings it back (ST-157).
+  const barAway = useBarAway(viewerRoot, readMode && !immersive && !loading && Boolean(recipe), `${recipeId}:${viewMode}:${sourceMode}`);
+
   if (loading) return (
     <div className="viewer-loading">
       <div className="spinner" /><p>{t('loading')}</p>
@@ -964,7 +990,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
     </div>
   );
 
-  const readingToolbar = !fullscreen && !textOnly && viewMode !== 'review' ? (
+  const readingToolbar = !readMode && !fullscreen && !textOnly && viewMode !== 'review' ? (
     <RecipeToolbar recipe={recipe} showText={showTextView}
       activeView={viewMode === 'text' ? 'text' : sourceMode || 'original'}
       onSelect={view => {
@@ -980,9 +1006,188 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   // Only what came with recorded rights can be remixed; one's own imports are simply edited.
   const remixable = Boolean(recipe.community || recipe.shared_copy || recipe.remix);
 
+  // ── Reading ───────────────────────────────────────────────────────────────
+  // The pages as they are, a way back, and one menu for everything else.
+  const readPagesExist = Boolean(recipe.has_pdf || recipe.file_type === 'pdf' || (recipe.file_type === 'images' && (recipe.images || []).length > 0));
+  // A text is read only when there is one; an empty text belongs to Edit, where it can be written.
+  const readSource = (viewMode === 'text' || !readPagesExist) && (hasText || textOnly) ? 'text' : (sourceMode || 'pdf');
+  const readSources = [
+    ...(recipe.has_pdf || recipe.file_type === 'pdf' ? ['pdf'] : []),
+    ...(recipe.file_type === 'images' && (recipe.images || []).length > 0 ? ['images'] : []),
+    ...(hasText || textOnly ? ['text'] : []),
+  ];
+  const readPages = readSource === 'images'
+    ? (recipe.images || []).map((file, index) => ({ key: file, src: imageUrl(recipeId, file, imageVersions[file] || recipe.thumbnail_version), alt: fill(t('projectPage'), { n: index + 1 }) }))
+    : pdfPages.map((page, index) => ({ key: page, src: pdfPageUrl(recipeId, page), alt: fill(t('projectPage'), { n: index + 1 }) }));
+  const liveSession = (recipe.sessions || []).find(session => !session.finished_at);
+  // The full screen holds only the pages and their own bar. Whatever opens elsewhere (the notes, the details, a dialog,
+  // the text in place of the pages) is shown after leaving it, or it would open out of sight (ST-157).
+  const leaveReader = () => { readerApi.current?.leave(false); setImmersive(false); };
+  const chooseReadSource = (next) => {
+    setSourceShown(true);
+    if (next === 'text') { leaveReader(); updateViewMode('text'); return; }
+    updateViewMode('original');
+    setSourceMode(next);
+  };
+  const showDetails = () => {
+    if (window.innerWidth < 900) setMobilePanel(panel => (panel === 'info' ? null : 'info'));
+    else setDesktopInfoOpen(open => !open);
+  };
+  const rememberReadPlace = (at, scrollTop) => {
+    readPlace.current = at;
+    lastPdfAnchorRef.current = { pageIndex: at.page, offsetRatio: at.offset };
+    lastPdfScrollYRef.current = scrollTop;
+    saveViewerResume();
+  };
+  const readMenu = (
+    <details className="viewer-action-menu" data-viewer-action-menu onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
+    }}>
+      <summary className={`viewer-action-btn ${immersive ? '' : 'viewer-action-labelled'}`} aria-label={t('viewerMoreActions')}>
+        {immersive ? <MoreHorizontal size={18} /> : <>{t('viewerMoreActions')} <ChevronDown size={16} /></>}
+      </summary>
+      <div className="viewer-action-menu-list" onClick={event => {
+        // After the action itself (its button's own handler has run by now): only what stays inside the full screen
+        // keeps it. Not in the capture phase: React would render between the phases, and the menu over the pattern,
+        // with the button that was pressed, would be gone before its handler ran.
+        const pressed = event.target.closest('button');
+        if (immersive && pressed && !pressed.closest('[data-stays-immersive]')) leaveReader();
+        if (pressed) {
+          // Closed on the next frame, so that a button's own fading has somewhere to end.
+          const menu = event.currentTarget.closest('details');
+          requestAnimationFrame(() => { menu.open = false; menu.querySelector('summary')?.focus({ preventScroll: true }); });
+        }
+      }}>
+        {readSources.length > 1 && (
+          <div className="viewer-read-sources" role="group" aria-label={t('recipeSourceView')}>
+            {readSources.map(item => (
+              <button key={item} className="viewer-action-btn" data-read-source={item} aria-pressed={item === readSource} onClick={() => chooseReadSource(item)}
+                data-stays-immersive={item === 'text' ? undefined : ''}>
+                {item === 'images' ? <LucideImage size={18} /> : item === 'text' ? <Type size={18} /> : <FileText size={18} />}
+                <span>{t(item === 'pdf' ? 'pdfView' : item === 'images' ? 'imagesView' : 'readingTextView')}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {readSource !== 'text' && readPages.length > 0 && !immersive && (
+          <button className="viewer-action-btn" data-read-full onClick={() => readerApi.current?.enter()} aria-label={t('openFull')}>
+            <Maximize2 size={18} /><span>{t('openFull')}</span>
+          </button>
+        )}
+        {immersive && <span data-stays-immersive style={{ display: 'contents' }}><KeepControls t={t} className="viewer-action-btn" /></span>}
+        <button className="viewer-action-btn" data-read-info onClick={showDetails} title={t('showInfo')} aria-label={t('showInfo')}>
+          <Info size={18} /><span>{t('showInfo')}</span>
+        </button>
+        <button className="viewer-action-btn" data-read-notes aria-pressed={notesOpen} onClick={() => setNotesOpen(open => !open)} aria-label={t('projectNotes')}>
+          <StickyNote size={18} /><span>{t('projectNotes')}</span>
+        </button>
+        {liveSession
+          ? <button className="viewer-action-btn" data-read-project onClick={() => onOpenProject?.(liveSession.id)} aria-label={t('projectOpen')}>
+            <Play size={18} /><span>{t('projectOpen')}</span></button>
+          : <button className="viewer-action-btn" data-read-project onClick={() => window.dispatchEvent(new CustomEvent('knitting-recipe-start-project'))} aria-label={t('startProject')}>
+            <Play size={18} /><span>{t('startProject')}</span></button>}
+        <button className={`viewer-action-btn ${recipe.favorite ? 'viewer-action-btn--favorite' : ''}`} onClick={toggleFavorite} aria-pressed={!!recipe.favorite} title={t('favorite')} aria-label={t('favorite')}
+          data-stays-immersive>
+          <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} /><span>{t('favorite')}</span>
+        </button>
+        <button className="viewer-action-btn" onClick={() => setHistoryOpen(true)} title={t('historyTitle')} aria-label={t('historyTitle')}>
+          <History size={18} /><span>{t('historyTitle')}</span>
+        </button>
+        <button className="viewer-action-btn" onClick={() => setChartOpen(true)} title={t('chartAction')} aria-label={t('chartAction')} data-read-chart>
+          <LayoutGrid size={18} /><span>{t('chartAction')}</span>
+        </button>
+        <button className="viewer-action-btn" onClick={() => setExtractOpen(true)} title={t('extractAction')} aria-label={t('extractAction')}>
+          <ScanText size={18} /><span>{t('extractAction')}</span>
+        </button>
+        <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
+          <Download size={18} /><span>{t('exportAction')}</span>
+        </button>
+        <button className="viewer-action-btn" onClick={() => setSharing(true)} title={t('shareAction')} aria-label={t('shareAction')} data-share-pattern>
+          <Share2 size={18} /><span>{t('shareAction')}</span>
+        </button>
+        {remixable && (
+          <button className="viewer-action-btn" onClick={() => setRemixing(true)} title={t('remixAction')} aria-label={t('remixAction')} data-remix-pattern>
+            <GitFork size={18} /><span>{t('remixAction')}</span>
+          </button>
+        )}
+        <button className="viewer-action-btn" onClick={() => setOffering(true)} title={t('publishAction')} aria-label={t('publishAction')} data-offer-pattern>
+          <Send size={18} /><span>{t('publishAction')}</span>
+        </button>
+        <button className="viewer-action-btn" data-edit-mode onClick={() => { readerApi.current?.leave(); setNotesOpen(false); setMode('edit'); }}
+          title={t('patternEditMode')} aria-label={t('patternEditMode')}>
+          <Pencil size={18} /><span>{t('patternEditMode')}</span>
+        </button>
+        <button className="viewer-action-btn danger" onClick={handleDelete} title={t('deleteRecipe')} aria-label={t('deleteRecipe')}>
+          <Trash2 size={18} /><span>{t('deleteRecipe')}</span>
+        </button>
+      </div>
+    </details>
+  );
+  const readHeader = (
+    <div className={`viewer-topbar viewer-topbar--read${barAway ? ' viewer-topbar--away' : ''}`} data-read-bar>
+      <button className="viewer-back" data-read-back onClick={onBack} aria-label={t('backToPatterns')}>
+        <ArrowLeft size={20} /><span>{t('backToPatterns')}</span>
+      </button>
+      <h2 className="viewer-read-title">{recipe.title}</h2>
+      <div className="viewer-actions">{readMenu}</div>
+    </div>
+  );
+  // The private notes go beside whatever is being read: the pages, the text, or a pattern made here (ST-157).
+  const readNotes = notesOpen && (
+    <section className="reading-aside" aria-label={t('projectNotes')} data-reading-notes>
+      <div className="reading-aside-head">
+        <h2>{t('projectNotes')}</h2>
+        <button type="button" className="viewer-action-btn" onClick={() => setNotesOpen(false)} aria-label={t('close')}><X size={18} /></button>
+      </div>
+      <PatternNotes recipeId={recipeId} t={t} onClose={() => setNotesOpen(false)} />
+    </section>
+  );
+  const readSourceView = recipe.native_import && !sourceShown ? (
+    <NativeImport key={`${recipeId}:${visit.person}:${visit.library}`} recipe={recipe} initial={recipe.native_import}
+      onRun={nativeRunChanged} onCharts={() => setChartOpen(true)} onOpenProject={onOpenProject} reading />
+  ) : readSource === 'text' ? (
+    <TextVersionPanel
+      t={t} recipeId={recipeId} language={language} aiEnabled={aiEnabled} textVersion={textVersion}
+      setTextVersion={text => { setTextVersion(text); setRecipe(now => ({ ...now, text_state: text.text_state ?? now.text_state })); }}
+      loading={textLoading} setLoading={setTextLoading} onTextJobQueued={onTextJobQueued}
+      onReviewReady={() => undefined} simple reading
+      originalPages={pdfPages} originalImages={recipe.images || []}
+      panelRef={textPanelRef} onPanelScroll={handleTextPanelScroll}
+    />
+  ) : (
+      <ReaderSurface
+        source={`${recipeId}:${readSource}`} pages={readPages} zoom={zoom} t={t} label={recipe.title}
+        at={readPlace.current} onAt={rememberReadPlace} api={readerApi} onImmersive={setImmersive}
+        bar={immersive ? readMenu : null}
+        onZoom={(next, at) => {
+          setZoom(next);
+          if (at) { readPlace.current = at; lastPdfAnchorRef.current = { pageIndex: at.page, offsetRatio: at.offset }; }
+        }}
+      >
+        <div className="pdf-convert-prompt">
+          {converting ? <><div className="spinner" /><p role="status">{t('convertingPdf')}</p></> : <>
+            <p role="status">{t('pdfNotConverted')}</p>
+            <button className="btn-primary" onClick={async () => {
+              setConverting(true);
+              try { setPdfPages((await convertPdf(recipeId)).pages || []); }
+              catch (e) { tell(explain(e, t)); }
+              finally { setConverting(false); }
+            }}>{t('convertPdfBtn')}</button>
+          </>}
+        </div>
+      </ReaderSurface>
+  );
+  const readContent = (
+    <div className={`viewer-read-body ${notesOpen ? 'viewer-read-body--notes' : ''}`}>
+      {readSourceView}
+      {readNotes}
+    </div>
+  );
+
   return (
-    <div className={`viewer ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
+    <div ref={viewerRoot} className={`viewer ${readMode ? 'viewer--read' : ''} ${immersive ? 'viewer--immersive' : ''} ${viewMode === 'review' ? 'viewer--review-mode' : ''} ${viewMode === 'review' && reviewSession?.exists ? 'viewer--review-active' : ''} ${mobileImageEditing ? 'viewer--mobile-editing' : ''} ${mobileImagesVisible ? 'viewer--mobile-images-visible' : ''} ${mobilePanel ? 'viewer--mobile-panel-open' : ''} ${toolOpen ? 'viewer--tool-open' : ''} ${desktopInfoOpen ? '' : 'viewer--info-collapsed'}`}>
       <h1 className="unseen">{recipe.title}</h1>
+      {readMode ? (!immersive && readHeader) : (
       <div className="viewer-topbar">
         <button className="viewer-back" onClick={onBack}>
           <ArrowLeft size={20} /><span>{t('backToPatterns')}</span>
@@ -1057,6 +1262,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')} aria-label={t('editRecipe')}>
               <Pencil size={18} /><span>{t('editRecipe')}</span>
             </button>
+            <button className="viewer-action-btn" data-read-mode onClick={() => { setEditing(false); setMode('read'); }} title={t('patternReadMode')} aria-label={t('patternReadMode')}>
+              <BookOpen size={18} /><span>{t('patternReadMode')}</span>
+            </button>
             <button className="viewer-action-btn danger" onClick={handleDelete} title={t('deleteRecipe')} aria-label={t('deleteRecipe')}>
               <Trash2 size={18} /><span>{t('deleteRecipe')}</span>
             </button>
@@ -1065,13 +1273,14 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
           </div>
         </div>
       </div>
+      )}
 
-      {(recipe.native_import||['pdf','images'].includes(recipe.file_type)) && <div className="viewer-mode-tabs viewer-native-tabs" role="group" aria-label={t('recipeViewTabs')}>
+      {!readMode && (recipe.native_import||['pdf','images'].includes(recipe.file_type)) && <div className="viewer-mode-tabs viewer-native-tabs" role="group" aria-label={t('recipeViewTabs')}>
         {!textOnly&&<button type="button" className={`viewer-mode-tab ${sourceShown&&viewMode==='original' ? 'active' : ''}`} aria-pressed={sourceShown&&viewMode==='original'} data-native-source onClick={() => {setSourceShown(true);updateViewMode('original');}}>{t('patternReadOriginal')}</button>}
         <button type="button" className={`viewer-mode-tab ${sourceShown&&viewMode==='text' ? 'active' : ''}`} aria-pressed={sourceShown&&viewMode==='text'} data-editable-copy onClick={() => {setSourceShown(true);setDesktopInfoOpen(false);updateViewMode('text');}}>{t('patternEditableCopy')}</button>
         {!sourceShown&&<span className="viewer-mode-tab active" data-native-primary>{t('patternSteps')}</span>}
       </div>}
-      {showTabs && !['pdf','images'].includes(recipe.file_type) && (!recipe.native_import || sourceShown) && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
+      {!readMode && showTabs && !['pdf','images'].includes(recipe.file_type) && (!recipe.native_import || sourceShown) && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
         <button
           className={`viewer-mode-tab ${viewMode === 'original' ? 'active' : ''}`}
           onClick={() => updateViewMode('original')}
@@ -1101,7 +1310,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         </button>}
       </div>}
 
-      {(!recipe.native_import || sourceShown) && viewMode === 'original' && recipe.file_type === 'images' && recipe.has_pdf && recipe.has_images && (
+      {!readMode && (!recipe.native_import || sourceShown) && viewMode === 'original' && recipe.file_type === 'images' && recipe.has_pdf && recipe.has_images && (
         <div className="viewer-source-tabs" role="group" aria-label={t('recipeSourceView')}>
           <button
             className={sourceMode === 'pdf' ? 'active' : ''}
@@ -1122,7 +1331,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
 
       <div className="viewer-body">
         <div className="viewer-content">
-          {recipe.native_import && !sourceShown ? <NativeImport key={`${recipeId}:${visit.person}:${visit.library}`} recipe={recipe} initial={recipe.native_import}
+          {readMode ? readContent : recipe.native_import && !sourceShown ? <NativeImport key={`${recipeId}:${visit.person}:${visit.library}`} recipe={recipe} initial={recipe.native_import}
             onRun={nativeRunChanged} onCharts={() => setChartOpen(true)} onOpenProject={onOpenProject} /> : viewMode === 'text' ? (
             <TextVersionPanel
               t={t}
@@ -1533,7 +1742,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
               onOpenProject={onOpenProject}
               showCover={false}
               onWrite={startWriting}
-              enableExternalProjectControls
+              // Exactly one answer to Start project: this one while it is open, or while the tools hide the bar's own
+              // project controls; otherwise those controls answer, and this closed, inert panel stays out (ST-157).
+              enableExternalProjectControls={mobilePanel === 'info' || toolOpen}
             />
           )}
         </div>
@@ -1567,7 +1778,13 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 <Info size={19} />
                 <span>{t('mobileTabInfo') || 'Info'}</span>
               </button>
-              {aiEnabled && <button
+              {!readMode && (
+                <button className="mobile-action-row" data-read-mode-row onClick={() => { setMobilePanel(null); setMode('read'); }}>
+                  <BookOpen size={19} />
+                  <span>{t('patternReadMode')}</span>
+                </button>
+              )}
+              {!readMode && aiEnabled && <button
                 className="mobile-action-row"
                 onClick={() => { updateViewMode('review'); setMobilePanel(null); }}
               >
@@ -1582,10 +1799,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 <History size={19} />
                 <span>{t('historyTitle')}</span>
               </button>
-              <button className="mobile-action-row" data-native-convert onClick={() => { void convertNative(); setMobilePanel(null); }}>
+              {!readMode && <button className="mobile-action-row" data-native-convert onClick={() => { void convertNative(); setMobilePanel(null); }}>
                 <BookOpenCheck size={19} />
                 <span>{t('patternOrganiseSteps')}</span>
-              </button>
+              </button>}
               <button className="mobile-action-row" onClick={() => { setExtractOpen(true); setMobilePanel(null); }}>
                 <ScanText size={19} />
                 <span>{t('extractAction')}</span>
@@ -1612,7 +1829,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
                 <Send size={19} />
                 <span>{t('publishAction')}</span>
               </button>
-              {recipe.file_type === 'images' && recipe.has_pdf && recipe.images?.length > 0 && (
+              {!readMode && recipe.file_type === 'images' && recipe.has_pdf && recipe.images?.length > 0 && (
                 <button className="mobile-action-row" onClick={() => { setRepairOpen(true); setMobilePanel(null); }}>
                   <Wrench size={19} /><span>{t('repairPdf')}</span>
                 </button>
@@ -1628,7 +1845,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
             </div>
           </div>
 
-          {recipe.file_type === 'images' && (
+          {!readMode && recipe.file_type === 'images' && (
             <div className="mobile-actions-section">
               <span className="mobile-actions-heading">{t('mobileTabImages') || 'Images'}</span>
               <div className="mobile-action-list">
@@ -1658,7 +1875,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
         </div>
       </div>
 
-      {recipe.file_type === 'images' && sourceMode === 'images' && (
+      {!readMode && recipe.file_type === 'images' && sourceMode === 'images' && (
         <>
           {recipe.images.length > 1 && mobileImagesVisible && !mobileImageEditing && !fullscreen && (
             <div
@@ -2344,7 +2561,7 @@ function ReviewAssetModal({ t, mode, imageSrc, onClose, onSave }) {
   );
 }
 
-function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, textVersion, setTextVersion, loading, setLoading, onTextJobQueued, onReviewReady, panelRef, onPanelScroll, simple=false, onOrganise,originalPages=[],originalImages=[] }) {
+function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, textVersion, setTextVersion, loading, setLoading, onTextJobQueued, onReviewReady, panelRef, onPanelScroll, simple=false, reading=false, onOrganise,originalPages=[],originalImages=[] }) {
   const { ask } = useQuestions();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -2453,7 +2670,7 @@ function TextVersionPanel({ readingToolbar, t, recipeId, language, aiEnabled, te
     <div className={`text-version-panel ${compare&&!small?'copy-with-original':''}`} data-recipe-scroll ref={panelRef} onScroll={onPanelScroll} data-recipe-editor-scope>
       <div className="copy-editor-content">
       {readingToolbar}
-      {(simple || !hasText || editing) && <div className="text-version-header">
+      {!reading && (simple || !hasText || editing) && <div className="text-version-header">
         <div>
           <h2>{t(simple?'patternEditableCopy':'textVersion')}</h2>
           <p>{simple?t('patternCopyHint'):hasText ? origin : t(mayGenerate ? 'textVersionEmptyHint' : 'textWriteHint')}</p>

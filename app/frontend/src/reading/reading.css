@@ -1,0 +1,225 @@
+/* The shared reading surface: pages, the gestures on them, and the buttons that lie over a full screen. */
+
+.reader {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.reading-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* Two fingers belong to the pattern (zoom.ts); one finger scrolls as always, and the browser zooms everywhere else. */
+  touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+}
+
+.reading-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 auto;
+  padding: 8px 0 24px;
+}
+
+.reading-page {
+  display: block;
+}
+
+.reading-page img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 6px #0000001f;
+  user-select: none;
+}
+
+/* ── The bar of buttons ─────────────────────────────────────────────────── */
+
+.reading-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  /* The reading surface itself is dark behind the pages: this row belongs to the app around it. */
+  background: var(--card-bg);
+  color: var(--text-primary);
+}
+
+.reading-count {
+  margin-right: auto;
+  padding-left: 2px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.reading-zoom {
+  min-width: 46px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.reading-icon-button,
+.reading-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reading-icon-button { padding: 0; }
+.reading-button { border-color: var(--border); background: var(--card-bg); }
+.reading-icon-button:disabled { cursor: default; opacity: .4; }
+.reading-icon-button:hover:not(:disabled),
+.reading-button:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* A phone reads with the pattern alone: the zoom and the full screen are a tap away on the pattern itself. */
+.reading-bar:not([data-immersive]) { display: none; }
+@media (min-width: 641px) {
+  .reading-bar:not([data-immersive]) { display: flex; }
+}
+
+/* ── The whole screen ───────────────────────────────────────────────────── */
+
+.reader--immersive {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  height: 100dvh;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: var(--bg-primary, var(--card-bg));
+}
+
+/* Over the pattern, not above it: the pages keep the whole screen. */
+.reading-bar[data-immersive],
+.pattern-bar--over {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  left: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin: 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--card-bg);
+  box-shadow: 0 6px 20px #00000026;
+  transition: opacity .25s ease;
+}
+
+/* The bar lies at the foot of the screen, so its menu opens upwards, over the pattern. */
+.reading-bar[data-immersive] .viewer-action-menu-list {
+  top: auto;
+  bottom: calc(100% + 8px);
+  max-height: 60dvh;
+}
+
+/* One row where it fits, and two rather than cutting any word where it does not. */
+.reading-bar[data-immersive] > *,
+.pattern-bar--over > * { flex: none; }
+.reader--immersive .reading-count { margin-right: 6px; }
+.reading-count-short { display: none; }
+/* Over the pattern the menu is one button: its name is on the button itself. */
+.pattern-bar--over .reading-menu > summary > span { display: none; }
+.pattern-bar--over .reading-menu > summary { min-width: 44px; padding: 0; }
+
+/* The narrowest phones: the page number without its word, and the zoom in the buttons alone. */
+@media (max-width: 380px) {
+  .reader--immersive .reading-count-long,
+  .reader--immersive .reading-zoom { display: none; }
+  .reader--immersive .reading-count-short { display: inline; }
+  .reading-bar[data-immersive],
+  .pattern-bar--over { gap: 2px; }
+}
+
+/* Away, and taking nothing: every tap, drag and pinch goes to the pattern under them. */
+[data-reading-controls="hidden"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The keyboard reaches them wherever they are, and brings them back with it. */
+[data-reading-controls="hidden"]:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-bar[data-immersive],
+  .pattern-bar--over { transition: none; }
+}
+
+.reader--immersive .reading-list { padding-bottom: 72px; }
+
+/* ── A menu in a reading bar ────────────────────────────────────────────── */
+
+.reading-menu { position: relative; }
+.reading-menu > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border-radius: var(--radius-sm); list-style: none; cursor: pointer; }
+.reading-menu > summary::-webkit-details-marker { display: none; }
+.reading-menu-list {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  min-width: 190px;
+  max-width: min(330px, calc(100vw - 32px));
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  box-shadow: 0 8px 24px #0002;
+}
+.reading-menu-list button { justify-content: flex-start; width: 100%; min-height: 44px; text-align: left; }
+
+/* ── Notes beside the pattern ───────────────────────────────────────────── */
+
+.reading-aside {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+}
+
+.reading-aside-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reading-aside-head h2 { margin: 0; font-size: 16px; }
+
+/* Beside the pattern where there is room, under it on a phone. */
+.viewer-read-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+@media (min-width: 900px) {
+  .viewer-read-body--notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 24%); }
+  .viewer-read-body--notes .reading-aside { border-top: 0; border-left: 1px solid var(--border); }
+}

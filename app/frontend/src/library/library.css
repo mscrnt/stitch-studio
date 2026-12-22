@@ -223,3 +223,17 @@ button.iw-queue-item:not(.active) { background: none; }
   .chart-bindings li { padding: 6px 8px; }
   .chart-bindings select, .chart-bindings input, .chart-inline input:not([type="number"]) { width: 100%; }
 }
+
+/* ST-157: the private notes panel. Beside the pattern on a wide screen, a sheet over it on a phone (its placer decides). */
+/* No frame of its own: it sits inside whatever holds it, beside the pattern or in a sheet. */
+.pattern-notes { display: grid; gap: 8px; align-content: start; min-width: 0; max-width: 100%; }
+.pattern-notes-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.pattern-notes-head h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.pattern-notes-box { width: 100%; min-height: 160px; box-sizing: border-box; padding: 8px; font: inherit; line-height: 1.5; resize: vertical; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pattern-notes-box:focus-visible { outline: 2px solid var(--accent, #49664c); outline-offset: 1px; }
+.pattern-notes-state { margin: 0; min-height: 1.2em; font-size: 0.85rem; color: var(--muted, #5c5c5c); }
+.pattern-notes-state[data-pattern-notes-state="refused"], .pattern-notes-state[data-pattern-notes-state="offline"] { color: var(--danger, #8a2f2f); }
+
+@media (max-width: 420px) {
+  .pattern-notes-box { min-height: 40vh; }
+}

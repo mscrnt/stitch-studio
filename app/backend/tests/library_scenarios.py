@@ -674,6 +674,50 @@ class LibraryScenarios(Household):
         recipe = self.ok(self.confirm(waiting, "Chart"))["recipe_id"]
         self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{recipe}"))["missing_fonts"], ["CrochetChartSymbols"])
 
+    # ── private notes on a pattern (ST-157) ──
+    def test_private_pattern_notes_need_no_project_and_belong_to_one_person(self):
+        recipe, note = self.pattern(title="Noted ball"), "Errata: round 7 is 12 sc. Technique: https://example.invalid/puff"
+        address = f"/api/recipes/{recipe}/notes"
+        self.assertEqual(self.ok(self.ana.get(address)), {"recipe_id": recipe, "body": "", "revision": 0, "updated_at": ""})
+        first = self.ok(self.ana.put(address, json={"base_revision": 0, "body": note}))
+        self.assertEqual((first["body"], first["revision"], bool(first["updated_at"])), (note, 1, True))
+        self.assertEqual(self.ok(self.ana.put(address, json={"base_revision": 0, "body": note})), first)   # a lost answer, sent again
+        self.assertEqual(self.ok(self.ana.get(address)), first)
+        # Nothing was started on the pattern, and the pattern's own description is still the pattern's.
+        self.assertEqual(self.rows("SELECT 1 FROM project_sessions WHERE recipe_id=?", recipe), [])
+        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{recipe}"))["description"], "")
+        stale = self.refused(self.ana.put(address, json={"base_revision": 0, "body": "Written in another window"}), 409, "stale")
+        self.assertEqual(stale["current"], first)
+        both = self.ok(self.ana.put(address, json={"base_revision": 1, "body": f"{note}\n\nWritten in another window"}))
+        self.assertEqual((both["revision"], both["body"].count(note)), (2, 1))
+        for client in (self.ben, self.admin):   # nobody else, administrators included
+            self.assertEqual(client.get(address).status_code, 404)
+            self.assertEqual(client.put(address, json={"base_revision": 2, "body": "Not yours"}).status_code, 404)
+        self.assertEqual(self.ok(self.ana.get(address))["body"], both["body"])
+        for sent in ({"base_revision": 2, "body": 5}, {"base_revision": 2, "body": "x", "whose": "ana"}, {"base_revision": -1, "body": "x"}):
+            self.refused(self.ana.put(address, json=sent), 400, "invalid_request")
+        self.assertEqual(self.ok(self.ana.get(address))["revision"], 2)
+
+    def test_pattern_notes_leave_with_the_pattern_and_are_in_no_export_of_it(self):
+        recipe, note = self.text_pattern(title="Noted whale"), "Private: I used a 4 mm hook and skipped round 9."
+        project = self.project(recipe)
+        self.ok(self.ana.put(f"/api/projects/{project['id']}/notes", json={"base_revision": 0, "body": "project words"}))
+        self.ok(self.ana.put(f"/api/recipes/{recipe}/notes", json={"base_revision": 0, "body": note}))
+        manifest = json.loads(zipped(self.export(recipe, "zip")).read("manifest.json"))
+        self.assertIn("private_pattern_notes", manifest["excluded"])
+        for format in ("json", "zip", "text", "markdown"):
+            self.assertNotIn(note, self.export(recipe, format).content.decode("utf-8", "replace"), format)
+            self.assertNotIn(note, self.ana.get(f"/api/projects/{project['id']}/export", params={"format": format}).content.decode("utf-8", "replace"), format)
+        # Their own download has them; nobody else's does, and the project notes are untouched.
+        mine = lambda: [item for item in json.loads(zipped(self.ana.get("/api/social/me/export")).read("social.json"))["pattern_notes"]
+                        if item["pattern"] == "Noted whale"]
+        self.assertEqual([(item["body"], bool(item["updated_at"])) for item in mine()], [(note, True)])
+        self.assertNotIn(note, zipped(self.ben.get("/api/social/me/export")).read("social.json").decode())
+        self.assertEqual(self.ok(self.ana.get(f"/api/projects/{project['id']}"))["notes"]["body"], "project words")
+        self.ok(self.ana.request("DELETE", f"/api/recipes/{recipe}", json={"project_ids": [project["id"]]}))
+        self.assertEqual(self.rows("SELECT 1 FROM pattern_notes WHERE recipe_id=?", recipe), [])
+        self.assertEqual(mine(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,7 @@ import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import SharedPatterns from './library/SharedPatterns.tsx';
 import WorkshopNav from './projects/WorkshopNav.tsx';
-import { primarySection } from './projects/navigationModel.ts';
+import { patternOrigin, primarySection, resolveNavigation } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog, WelcomeDialog, WelcomeNote } from './mail/EmailPanel.tsx';
@@ -37,7 +37,7 @@ import KnittingToolbar from './components/KnittingToolbar';
 import WorkQueueDock from './components/WorkQueueDock';
 import { getImportQueue, fetchWorkQueue, cancelAIJob, dismissAIJob, fetchNavigationProgress, saveNavigationProgress } from './utils/api';
 import { status as offlineStatus } from './offline/session';
-import { loginStartPage } from './projects/preferences.ts';
+import { loginStartPage, usePreferences } from './projects/preferences.ts';
 import { isCurrent } from './offline/visit.ts';
 import { fill } from './projects/text.ts';
 import { FormDialog } from './stash/parts.tsx';
@@ -85,6 +85,8 @@ function readAppResume(user) {
 function AppInner() {
   const { user, visit, loading, setupRequired, signingOut, logout, cancelLogout, finishLogout, t } = useApp();
   const { online } = useStatus();
+  // Only to know which Workshop sections this person kept, for where My Workshop opens.
+  const { preferences } = usePreferences(visit);
   const [needsConnection, setNeedsConnection] = useState(false);
   const signingIn                             = useSigningIn();
   const invitation = useSyncExternalStore(invited.subscribe, invited.get).code;
@@ -108,6 +110,8 @@ function AppInner() {
   const [inventoryRefreshKey, setInventoryRefreshKey] = useState(0);
   const [workQueue, setWorkQueue]         = useState(null);
   const [recipeInitialView, setRecipeInitialView] = useState('original');
+  // The collection the open pattern was reached from, so Back goes there. Kept on this device only.
+  const [recipeOrigin, setRecipeOrigin] = useState('recipes');
   const [globalToolsOpen, setGlobalToolsOpen] = useState(false);
   const resumeCheckedRef = useRef(false);
   const savingRef = useRef(Promise.resolve());
@@ -197,7 +201,10 @@ function AppInner() {
     persistAppLocation({ activeView: view });
   };
 
-  const navigateApp = (view) => {
+  const navigateApp = (request) => {
+    // Only the Workshop button asks for a section rather than a place. A saved start page is never resolved here, so
+    // somebody who chose Projects as their start page still lands on Projects.
+    const view = resolveNavigation(request, preferences.hidden, { online });
     if (view === 'settings' || view === 'account') {
       setSettingsRevision(value=>value+1);
       setSettingsSection(view === 'account' ? 'account' : 'appearance');
@@ -230,15 +237,23 @@ function AppInner() {
     handleNavigate(view);
   };
 
-  const openRecipe = (id, initialView = 'original') => {
+  const openRecipe = (id, initialView = 'original', from = 'recipes') => {
     setActiveView('recipes');
     setGlobalToolsOpen(false);
     setShowSettings(false);
     setShowStats(false);
     setShowHelp(false);
     setRecipeInitialView(initialView);
+    setRecipeOrigin(patternOrigin(from));
     setViewingRecipeId(id);
     persistAppLocation({ activeView: 'recipes', recipeId: id, initialViewMode: initialView });
+  };
+
+  // Closing a pattern returns to the collection it was opened from: one's own patterns, Shared with me or Community.
+  const closeRecipe = () => {
+    setViewingRecipeId(null);
+    setActiveView(recipeOrigin);
+    persistAppLocation({ activeView: recipeOrigin });
   };
 
   const openProject = (id) => {
@@ -437,7 +452,7 @@ function AppInner() {
         key={user.library}
         activeView={activeView}
         recipeMode={inPattern}
-        onRecipeBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
+        onRecipeBack={closeRecipe}
         {...shellProps}
       >
         {notices}
@@ -485,8 +500,8 @@ function AppInner() {
             <RecipeViewer
               recipeId={viewingRecipeId}
               initialViewMode={recipeInitialView}
-              onBack={() => { setViewingRecipeId(null); persistAppLocation({ activeView: 'recipes' }); }}
-              onDeleted={() => { setViewingRecipeId(null); setRefreshKey(k => k + 1); persistAppLocation({ activeView: 'recipes' }); }}
+              onBack={closeRecipe}
+              onDeleted={() => { setRefreshKey(k => k + 1); closeRecipe(); }}
               onTextJobQueued={refreshWorkQueue}
               onOpenProject={openProject}
               onOpenRecipe={id => openRecipe(id, 'original')}
@@ -504,8 +519,8 @@ function AppInner() {
           )
         )}
 
-        {activeView === 'community' && <CommunityPage onOpenRecipe={openRecipe} />}
-        {activeView === 'sharedPatterns' && <SharedPatterns onOpenRecipe={openRecipe} />}
+        {activeView === 'community' && <CommunityPage onOpenRecipe={id => openRecipe(id, 'original', 'community')} />}
+        {activeView === 'sharedPatterns' && <SharedPatterns onOpenRecipe={id => openRecipe(id, 'original', 'sharedPatterns')} />}
 
         {/* ── Inventory ── */}
         {activeView === 'inventory' && (

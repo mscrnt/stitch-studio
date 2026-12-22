@@ -1,0 +1,84 @@
+/* ST-157: the small amount of chrome a page keeps above its own content.
+   .scroll-chrome stays in the flow and sticks to the top, so what it covers never moves when it slides away.
+   .segmented is the compact way to show two or three places of one page, in the same shapes as the rest of the app. */
+
+/* The seat keeps the row's place in the page: the row itself is taken out of the flow, so nothing moves when it goes. */
+.scroll-chrome-slot {
+  position: relative;
+  min-width: 0;
+}
+
+.scroll-chrome {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 8;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 8px;
+  background: var(--bg-primary);
+  transition: transform 0.2s ease;
+  will-change: transform;
+}
+
+.scroll-chrome--away {
+  transform: translateY(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-chrome { transition: none; }
+}
+
+.scroll-chrome > :first-child { margin-top: 0; }
+.scroll-chrome > :last-child { margin-bottom: 0; }
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card-bg) 66%, var(--bg-secondary));
+}
+
+.segmented button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.segmented button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.segmented button[aria-current="page"],
+.segmented button[aria-selected="true"],
+.segmented button[aria-pressed="true"] {
+  background: var(--accent-muted);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* From a tablet up there is room to spare, so the row may be a little shorter. */
+@media (min-width: 601px) {
+  .segmented { gap: 5px; padding: 5px; }
+  .segmented button { min-height: 40px; font-size: 14px; }
+}

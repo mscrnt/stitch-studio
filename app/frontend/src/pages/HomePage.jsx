@@ -10,6 +10,8 @@ import ShoppingSummary from '../stash/ShoppingSummary.tsx';
 import TimelinePage from '../social/TimelinePage.tsx';
 import SharedPage from '../sharing/SharedPage.tsx';
 import { isEnded } from '../projects/types';
+import { WORKSHOP_ENTRY } from '../projects/navigationModel.ts';
+import ScrollChrome from '../components/ScrollChrome.tsx';
 import './HomePage.css';
 
 /** Social Home, with the person's own current work always one click away. */
@@ -26,26 +28,28 @@ export default function HomePage({ view='home', onOpenRecipe, onOpenProject, onN
     return () => { alive = false; };
   }, [visit, online]);
   const latest = projects?.find(project => !isEnded(project.status));
+  // Feed and Shared ride in the same compact bar as the feed's own controls, so Home keeps one row of chrome, not two.
+  const tabs = <nav className="segmented home-tabs" aria-label={t('navHome')}>
+    <button type="button" data-home-tab="feed" aria-current={view!=='shared'?'page':undefined} onClick={()=>onNavigate('home')}><span>{t('homeFeed')}</span></button>
+    <button type="button" data-home-tab="shared" aria-current={view==='shared'?'page':undefined} onClick={()=>onNavigate('shared')}><span>{t('navShared')}</span></button>
+  </nav>;
   return <div className="home-page home-social" data-social-home>
     <header className="projects-head home-head">
       <h1>{t('navHome')}</h1>
       <button type="button" className="project-button" onClick={onAddRecipe} data-home-import><Plus size={18}/>{t('importRecipe')}</button>
     </header>
     {workQueueDock}
-    <nav className="shared-tabs" aria-label={t('navHome')}>
-      <button type="button" className="project-button" data-home-tab="feed" aria-current={view!=='shared'?'page':undefined} onClick={()=>onNavigate('home')}>{t('homeFeed')}</button>
-      <button type="button" className="project-button" data-home-tab="shared" aria-current={view==='shared'?'page':undefined} onClick={()=>onNavigate('shared')}>{t('navShared')}</button>
-    </nav>
     <div className="home-social-layout">
       <main className="home-feed">
-        {view==='shared' ? <SharedPage embedded onOpenRecipe={onOpenRecipe}/> :
-          <TimelinePage embedded includeShares onOpenRecipe={onOpenRecipe} onSettings={()=>onNavigate('account')}/>}
+        {view==='shared'
+          ? <><ScrollChrome className="home-chrome" label={t('navHome')}>{tabs}</ScrollChrome><SharedPage embedded onOpenRecipe={onOpenRecipe}/></>
+          : <TimelinePage embedded includeShares leading={tabs} onOpenRecipe={onOpenRecipe} onSettings={()=>onNavigate('account')}/>}
       </main>
       <aside className="home-workshop-summary" aria-label={t('navWorkshop')}>
         <h2>{t('navWorkshop')}</h2>
         {latest && <ProjectCard project={latest} onOpen={onOpenProject} highlight={t('projectContinue')}/>}
         {failed && <p className="project-hint">{t('projectsLoadFailed')}</p>}
-        <button type="button" className="project-button" onClick={()=>onNavigate('projects')}>{t('homeOpenWorkshop')}</button>
+        <button type="button" className="project-button" onClick={()=>onNavigate(WORKSHOP_ENTRY)}>{t('homeOpenWorkshop')}</button>
         <Upcoming onOpen={onOpenProject}/>
         <ShoppingSummary quiet onOpen={()=>onNavigate('shopping')}/>
       </aside>

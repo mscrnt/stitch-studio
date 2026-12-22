@@ -9,3 +9,4 @@ router.add_api_route('/api/admin/integrations/ravelry/test', service.test, metho
 router.add_api_route('/api/admin/integrations/ravelry/cache', service.clear, methods=['DELETE'])
 router.add_api_route('/api/integrations/ravelry', service.status, methods=['GET'])
 router.add_api_route('/api/integrations/ravelry/search', service.search, methods=['POST'])   # the words stay out of addresses and logs
+router.add_api_route('/api/integrations/ravelry/discover', service.discover, methods=['GET'])

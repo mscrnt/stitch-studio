@@ -862,3 +862,8 @@
 }
 .cat-manage-add-btn:hover:not(:disabled) { opacity: 0.85; }
 .cat-manage-add-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* ST-157: on a phone the count and the selection button sit close to the patterns they belong to. */
+@media (max-width: 600px) {
+  .library-meta { padding: 6px 0 2px; }
+}

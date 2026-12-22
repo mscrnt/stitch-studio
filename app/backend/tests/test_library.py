@@ -1,5 +1,6 @@
 """The library: originals, text, search and exports, and the upgrade of a library from before they were recorded."""
 import hashlib
+import json
 import textwrap
 import unittest
 
@@ -103,6 +104,36 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
         for table in ('pattern_folders','pattern_folder_members','social_post_patterns'):self.assertEqual(after[table],[])
         self.assertEqual(after['schema_migrations'][:34],before[1]['schema_migrations'])
         self.assertEqual(self.library_files(),files)
+
+    def test_v39_upgrade_adds_only_empty_private_pattern_notes_and_keeps_project_notes(self):
+        previous = BACKEND / 'app/db/versions/v0039_ravelry_discovery'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         '05f9a06c047070c9829f24d65e8ca6bac93aca16308fc82f4ebfe4729de3c9b9')
+        seeded = self.python('-c', 'from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:39]\n' + PRELUDE + """
+owner=setup()
+staged=owner.post('/api/import/text',json={'text':'Cast on 4 sts.\\nRow 1: k4 (4 sts).','title':'Earlier noted pattern','format':'plain'}).json()
+made=owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier noted pattern'})
+assert made.status_code==200,made.text
+started=owner.post('/api/projects',json={'recipe_id':made.json()['recipe_id'],'creation_key':'notes-upgrade'})
+assert started.status_code==200,started.text
+written=owner.put(f"/api/projects/{started.json()['id']}/notes",json={'base_revision':0,'body':'Earlier project words'})
+assert written.status_code==200,written.text
+""")
+        self.assertEqual(seeded.returncode, 0, seeded.stdout + seeded.stderr)
+        before, files = self.everything(), self.library_files()
+        self.assertEqual([row['body'] for row in before[1]['project_notes']], ['Earlier project words'])
+        for failure in ('migration', 'crash'):
+            self.fail_to_start(failure, 'v0040_pattern_notes')
+            self.assertEqual((self.everything(), self.library_files()), (before, files))
+        self.start()
+        after = self.upgraded(before[1])
+        for table, rows in before[1].items():
+            if table != 'schema_migrations':
+                self.assertEqual(after[table], rows, table)
+        self.assertEqual(after['pattern_notes'], [])   # nobody had any, and nobody gets any without writing one
+        self.assertEqual(after['schema_migrations'][:39], before[1]['schema_migrations'])
+        self.assertEqual(json.loads(after['schema_migrations'][39]['report_json']), {'pattern_notes': 0, 'project_notes_kept': 1})
+        self.assertEqual(self.library_files(), files)
 
     def test_library_scenarios(self):
         result = self.python(str(BACKEND / "tests" / "library_scenarios.py"))

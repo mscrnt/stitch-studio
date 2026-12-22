@@ -29,11 +29,12 @@ let browser;
       import AppShell from '/src/components/AppShell.jsx';
       import Library from '/src/pages/Library.jsx';
       import WorkshopNav from '/src/projects/WorkshopNav.tsx';
-      import {primarySection} from '/src/projects/navigationModel.ts';
+      import {primarySection,resolveNavigation} from '/src/projects/navigationModel.ts';
       function Fixture() {
         const {user}=useApp();
         const [view,setView]=React.useState('home'), [tools,setTools]=React.useState(false), [action,setAction]=React.useState(''), [uploads,setUploads]=React.useState(0);
-        return React.createElement(AppShell,{activeView:view,onNavigate:setView,toolsOpen:tools,onOpenTools:()=>setTools(true),
+        // As the app does: only the Workshop button's own request is resolved, to the section it opens.
+        return React.createElement(AppShell,{activeView:view,onNavigate:asked=>setView(resolveNavigation(asked)),toolsOpen:tools,onOpenTools:()=>setTools(true),
           onImportRecipe:()=>setAction('import'),onAddYarn:()=>setAction('yarn'),onAddTool:()=>setAction('tool')},
           React.createElement('div',{className:'surface-view','data-view':view,'data-action':action,'data-uploads':uploads,'data-user':user?.username,style:{padding:view==='recipes'?0:'80px 20px'}},
             primarySection(view)==='workshop'&&React.createElement(WorkshopNav,{view,onNavigate:setView}),
@@ -88,7 +89,8 @@ let browser;
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('.surface-view[data-user="QA"]'), theme);
       for (const width of [320, 390, 768, 844]) {
         await page.setViewportSize({ width, height: width > 768 ? 430 : 844 });
-        for (const [index, view, selected] of [[0, 'home', 0], [1, 'projects', 1], [2, 'account', 2]]) {
+        // ST-157: the Workshop tab opens the patterns, with the projects a button away inside the Workshop.
+        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'account', 2]]) {
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
@@ -108,6 +110,10 @@ let browser;
     await verify(view==='settings'?2:3);
   }
   await main.nth(1).click();
+  // ST-157: the Workshop tab opens the patterns, and the projects are named in the same list.
+  await page.locator('.surface-view[data-view="recipes"]').waitFor();
+  assert.equal(await page.locator('[data-workshop-select]').inputValue(),'recipes','My Workshop opens the patterns');
+  assert.equal(await page.locator('[data-workshop-select] option[value=projects]').count(),1,'the projects are one choice away');
   // On a phone the Workshop's places are labelled selects: no row of buttons pushes the patterns down.
   const usable=async selector=>{const box=await page.locator(selector).evaluate(el=>({h:el.getBoundingClientRect().height,font:parseFloat(getComputedStyle(el).fontSize),
     label:el.closest('label')?.querySelector('span')?.textContent?.trim()}));assert(box.h>=44&&box.font>=16&&box.label,'a usable labelled select '+selector+' '+JSON.stringify(box));};
@@ -123,6 +129,22 @@ let browser;
   await page.locator('[data-pattern-select]').selectOption('recipes');
   await page.locator('.recipe-grid .recipe-card').first().waitFor();
   assert(await page.locator('.recipe-grid .recipe-card').first().evaluate(el=>el.getBoundingClientRect().top<innerHeight-120),'a real pattern card is in the first phone screen');
+  // ST-157: the owner on the try-out build: "I feel like we take up a lot of space with the menus." The Workshop's two
+  // choices are one short row whose names are read out but not drawn, and the patterns begin in the first third of a
+  // roomy phone screen. Without this the labels and a second row push the first card out of reach.
+  const chrome=await page.locator('[data-workshop-selects]').evaluate(row=>({
+    tops:[...row.querySelectorAll('select')].map(item=>Math.round(item.getBoundingClientRect().top)),
+    names:[...row.querySelectorAll('label > span')].map(item=>({words:item.textContent.trim(),wide:item.getBoundingClientRect().width})),
+    tall:Math.round(row.getBoundingClientRect().height)}));
+  assert.equal(chrome.tops.length,2,'the Workshop keeps both choices');
+  assert(Math.abs(chrome.tops[0]-chrome.tops[1])<1,'one row: '+JSON.stringify(chrome.tops));
+  assert(chrome.names.length===2&&chrome.names.every(name=>name.words&&name.wide<=1),'each choice is named for a screen reader, and that name takes no room: '+JSON.stringify(chrome.names));
+  assert(chrome.tall<=56,'the Workshop chrome is one short row, not '+chrome.tall);
+  await page.setViewportSize({width:412,height:915});
+  await page.locator('.recipe-grid .recipe-card').first().waitFor();
+  const card=await page.locator('.recipe-grid .recipe-card').first().evaluate(el=>Math.round(el.getBoundingClientRect().top));
+  assert(card<=380,`the patterns begin at ${card} on a 412x915 screen: the menus above them grew`);
+  await page.setViewportSize({width:390,height:844});
   const headerAdd=page.locator('.collection-toolbar-heading .collection-primary-action');
   await headerAdd.waitFor();
   assert(await headerAdd.evaluate(el=>el.getBoundingClientRect().width>=44 && el.getBoundingClientRect().height>=44));

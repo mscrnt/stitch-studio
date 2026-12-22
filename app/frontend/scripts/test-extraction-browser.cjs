@@ -14,6 +14,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { readingMenu } = require('./reading.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 
 const [phase, target, , output, container] = process.argv.slice(2);
@@ -126,8 +127,7 @@ async function extraction(page) {
   const direct = page.locator('.viewer-action-btn:has(svg.lucide-scan-text):visible');
   if (await direct.count()) await direct.first().click();
   else {
-    await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
-    await page.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-scan-text)').click();
+    await readingMenu(page, '.viewer-action-btn:has(svg.lucide-scan-text)');   // ST-157: one menu for the actions of a pattern
   }
   await dialog(page).locator('.extract-sources, [role=status]').first().waitFor();
   return dialog(page);

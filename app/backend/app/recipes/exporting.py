@@ -33,7 +33,8 @@ from app.recipes import files as library
 SCHEMA, VERSION = "stitch-studio/export", 1
 FORMATS = ("original", "text", "markdown", "pdf", "textpdf", "json", "zip")
 KINDS = {"application/pdf": "pdf", "text/plain": "text", "text/markdown": "markdown", "text/html": "page"}
-EXCLUDED = ["page_pictures", "thumbnails", "drawings_and_bookmarks", "other_revisions", "other_projects", "stock_and_materials", "accounts_and_settings"]
+EXCLUDED = ["page_pictures", "thumbnails", "drawings_and_bookmarks", "private_pattern_notes", "other_revisions", "other_projects", "stock_and_materials",
+            "accounts_and_settings"]
 # The few words a generated PDF needs. The screens have their own translations.
 WORDS = {
     "en": {"made": "Made by Stitch Studio from the pattern's text. This is not the original document.", "page": "Page {n} of {total}",

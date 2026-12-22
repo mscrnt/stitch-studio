@@ -26,3 +26,11 @@
  .folder-phone {display:flex;flex-wrap:wrap;align-items:end;gap:8px;}
  .folder-wide {display:none;}
 }
+/* ST-157: that choice and the actions stay on one row, so the patterns start higher up the screen. */
+.folder-phone label {gap:0;flex:1 1 120px;}
+/* A phone rule elsewhere stretches every .btn-secondary across its line; here it stays beside the choice. */
+.folder-phone button {flex:0 0 auto;width:auto;white-space:nowrap;padding-inline:12px;}
+@media(max-width:600px){
+ .pattern-folders {padding:4px 0;gap:6px;}
+ .folder-phone {align-items:center;}
+}

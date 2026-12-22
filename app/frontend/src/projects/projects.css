@@ -140,7 +140,7 @@
 .tools-dialog footer { display: flex; justify-content: flex-end; padding: 0 18px 18px; }
 .dock-hide { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: 4px; padding: 4px 10px; font-size: 14px; }
 .workbench-pattern { grid-area: pattern; display: flex; flex-direction: column; min-height: 0; }
-.pattern-pages { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.pattern-pages { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .pattern-bar { display: flex; align-items: center; gap: 2px; padding: 4px 12px; border-bottom: 1px solid var(--border); }
 .pattern-count { margin-right: auto; padding-left: 4px; color: var(--text-secondary); font-size: 14px; }
 .pattern-zoom { min-width: 46px; text-align: center; font-size: 14px; }
@@ -299,6 +299,12 @@
 .workbench--focus > :is(.workbench-head, .workbench-messages, .workbench-tabs, .workbench-side) { display: none; }
 .workbench--focus .workbench-pattern { display: flex; flex: 1; min-height: 0; }
 .workbench--focus .workbench-pattern > :is(.crafting-bar, .workbench-dock, .dock-show, .reading-notes) { display: none; }
+/* In fullscreen the counters come only when they are asked for, through the reading menu, and go again on the way out. */
+.workbench--focus[data-focus-counters] .workbench-pattern > .workbench-dock {
+  position: relative; display: block; flex: none; padding: 6px 10px 12px;
+  border-top: 1px solid var(--border); background: var(--card-bg);
+}
+.workbench--focus .pattern-list { padding-bottom: 72px; }
 
 /* The shared success colour is too pale for text on its own background: the words take the text colour. */
 .menu-preferences .status-success { color: var(--text-primary); }

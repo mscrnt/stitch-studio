@@ -9,6 +9,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { editPattern } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'access-owner', password: 'disposable-owner-password' };
@@ -178,8 +179,9 @@ async function windows(browser, facts) {
       ['hold', 'workbench', project, tab('Materials'), press('Change hold')],
       ['use', 'workbench', project, tab('Materials'), press('Record use')],
       ['need', 'workbench', project, tab('Materials'), press('Add a need')],
-      ['drawing', 'pattern', pattern, press('Draw on the page')],
-      ...(small ? [['pattern actions', 'pattern', pattern, page => page.locator('.mobile-nav--recipe button').last().click()], ['pattern details', 'pattern', pattern, tap('.mobile-nav-recipe-split-btn')]]
+      ['drawing', 'pattern', pattern, editPattern, press('Draw on the page')],   // ST-157: drawing belongs to Edit
+      ...(small ? [['pattern reading menu', 'pattern', pattern, tap('[data-viewer-action-menu] > summary')],   // ST-157: the one menu of a pattern being read
+        ['pattern actions', 'pattern', pattern, editPattern, page => page.locator('.mobile-nav--recipe button').last().click()], ['pattern details', 'pattern', pattern, editPattern, tap('.mobile-nav-recipe-split-btn')]]
         : [['start a project', 'pattern', pattern, viewer('Start another project')], ['edit a project', 'pattern', pattern, viewer('Edit project session')], ['export a pattern', 'pattern', pattern, viewer('Export')]]),
     ];
     await step(`panels and windows are readable, named and large enough: ${size}`, async () => {

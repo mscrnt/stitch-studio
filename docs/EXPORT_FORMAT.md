@@ -124,6 +124,7 @@ browser are not in it. The app says so before you download when it knows of any 
 |---|---|
 | `page_pictures`, `thumbnails` | Pictures that the app draws from the files |
 | `drawings_and_bookmarks` | Drawings on the pages and bookmarks |
+| `private_pattern_notes` | Your own notes on the pattern. They stay yours, also in a share or a Community submission |
 | `other_revisions` | Other versions of the pattern |
 | `other_projects` | Your other projects. Nothing of other people is in an export |
 | `stock_and_materials` | The stash, what a project holds or used, and the shopping list |

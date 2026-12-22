@@ -154,5 +154,87 @@ class ViewerProgressTests(unittest.TestCase):
         self.assertEqual(newer["sourceMode"], "pdf")
 
 
+class DeletedWhileSavingTests(unittest.TestCase):
+    """A pattern deleted while its reading place is saved must not leave the database locked for everyone."""
+
+    def setUp(self):
+        import tempfile
+
+        self.folder = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.folder.name) / "library.db")
+        setup = _real_sqlite_connect(self.path)
+        setup.executescript(
+            """
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE recipes (id TEXT PRIMARY KEY);
+            CREATE TABLE recipe_viewer_progress (
+                recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL,
+                view_mode TEXT NOT NULL DEFAULT 'original',
+                source_mode TEXT NOT NULL DEFAULT '',
+                image_index INTEGER NOT NULL DEFAULT 0,
+                zoom REAL NOT NULL DEFAULT 1,
+                scroll_y INTEGER NOT NULL DEFAULT 0,
+                pdf_scroll_y INTEGER NOT NULL DEFAULT 0,
+                text_scroll_y INTEGER NOT NULL DEFAULT 0,
+                mobile_images_visible INTEGER NOT NULL DEFAULT 0,
+                revision INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (recipe_id, user_id)
+            );
+            INSERT INTO recipes (id) VALUES ('rabbit');
+            """
+        )
+        setup.commit()
+        setup.close()
+        self.left_open = []
+        path = self.path
+        left_open = self.left_open
+
+        class DeletedAfterTheCheck:
+            """The request's own connection; another one deletes the pattern right after the request has seen it."""
+
+            def __init__(self):
+                self.connection = _real_sqlite_connect(path)
+                self.connection.row_factory = sqlite3.Row
+                self.connection.execute("PRAGMA foreign_keys=ON")
+                left_open.append(self.connection)
+
+            def execute(self, sql, *args):
+                result = self.connection.execute(sql, *args)
+                if sql.startswith("SELECT id FROM recipes"):
+                    other = _real_sqlite_connect(path)
+                    other.execute("PRAGMA foreign_keys=ON")
+                    other.execute("DELETE FROM recipes WHERE id='rabbit'")
+                    other.commit()
+                    other.close()
+                return result
+
+            def __getattr__(self, name):
+                return getattr(self.connection, name)
+
+        self.db_patch = patch.object(repository, "get_db", side_effect=DeletedAfterTheCheck)
+        self.db_patch.start()
+
+    def tearDown(self):
+        self.db_patch.stop()
+        for connection in self.left_open:
+            connection.close()
+        self.folder.cleanup()
+
+    def test_a_pattern_deleted_mid_save_answers_not_found_and_frees_the_database(self):
+        with self.assertRaises(repository.HTTPException) as caught:
+            repository.save_recipe_viewer_progress("rabbit", {"sourceMode": "pdf", "revision": 1}, {"id": "user-a"})
+        self.assertEqual(caught.exception.status_code, 404)
+        # The next writer, such as a pasted import, must get the lock at once rather than wait and fail.
+        writer = _real_sqlite_connect(self.path, timeout=0.2, isolation_level=None)
+        try:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("INSERT INTO recipes (id) VALUES ('pasted')")
+            writer.execute("COMMIT")
+        finally:
+            writer.close()
+
+
 if __name__ == "__main__":
     unittest.main()

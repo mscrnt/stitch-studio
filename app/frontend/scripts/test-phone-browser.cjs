@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { chooseTools: tools } = require('./workbench.cjs');
+const { readingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output, container] = process.argv.slice(2);
 const admin = { username: 'phone-admin', password: 'disposable-admin-password' };
@@ -130,6 +131,13 @@ async function reader(page, name) {
   await page.locator('.workbench').waitFor();
   await page.locator('.pattern-page img').first().waitFor();
 }
+/** One finger, put down and lifted where the pattern is: the tap of a person reading. */
+async function tap(touch, where, hold = 60) {
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: where.x, y: where.y, id: 0 }] });
+  await new Promise(resolve => { setTimeout(resolve, hold); });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+const middle = async locator => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 /** Only what is in the first screen counts here: a person should not have to scroll to find their patterns. */
 const firstCardTop = page => page.locator('.recipe-grid .recipe-card').first().evaluate(card => card.getBoundingClientRect().top);
 async function picture(page, colour) {
@@ -175,7 +183,9 @@ async function before(browser) {
     assert.equal(await page.locator('[data-no-profile], [data-profile-off]').count(), 0, 'a setup step for a new member');
     assert.equal(await page.locator('[data-home-shopping]').count(), 0, 'an empty shopping panel on Home');
     const filter = page.locator('[data-tab-select]');
-    assert.equal((await filter.locator('span').innerText()).trim(), 'Show');
+    // ST-157: the select keeps its name for anybody who listens, and that name takes no room from the feed.
+    assert.equal((await filter.locator('span').textContent()).trim(), 'Show');
+    assert(await filter.locator('span').evaluate(item => item.getBoundingClientRect().width <= 1), 'the name of the select is drawn above it');
     assert.deepEqual(await filter.locator('option').allInnerTexts(), ['Latest', 'Following', 'People']);
     assert.equal(await page.locator('.social-tabs:visible').count(), 0, 'tabs as well as the select on a phone');
     await measured(page, 'Home of a new member, 390');
@@ -183,7 +193,12 @@ async function before(browser) {
     await page.locator('[data-new-post]').click();
     const box = dialog(page);
     await box.locator('[data-post-body]').fill(FIRST_POST);
-    await box.locator('[data-audience-choice] input[value=followers]').check();
+    // Who sees it is one compact control, not four stacked rows of explanation: the composer used to spend half its height on it.
+    await box.locator('[data-audience-select]').selectOption('followers');
+    assert.equal(await box.locator('[data-audience-note]').count(), 1, 'every audience explains itself at once');
+    const share = await box.evaluate(form => form.querySelector('[data-audience-choice]').getBoundingClientRect().height
+      / form.querySelector('.project-dialog-body').scrollHeight);
+    assert(share < 0.3, `who sees it takes ${Math.round(share * 100)}% of the composer`);
     await box.locator('[data-posting-as]', { hasText: 'ana' }).waitFor();
     await box.locator('footer button[type=submit]').click();
     await page.locator('.project-dialog [data-full]').first().waitFor();
@@ -192,6 +207,63 @@ async function before(browser) {
     await card.locator('.social-name strong', { hasText: 'ana' }).waitFor();   // her username is who she is
     facts.firstPost = await card.getAttribute('data-post');
     await measured(page, 'Home after a first post, 390');
+  });
+
+  // ST-157: the owner on the try-out build: "The Feed/Shared and show options at the top should be a panel that slides
+  // up when we scroll down and slides down when we scroll up a bit." Without this, every screen of the feed is read
+  // through a band of menus that never moves.
+  await step("Home's controls are one bar that goes out of the way while reading and comes back on a small push up", async () => {
+    const page = pages.ana;
+    // Enough of a feed to read down, and no more: these go again at the end of the step, so nothing counts them later.
+    const extra = [];
+    for (let at = 1; at <= 12; at += 1) extra.push((await api(page, 'POST', '/api/social/posts', { op_id: id(), audience: 'public', body: `An invented post number ${at}`, pictures: [] })).id);
+    await page.reload();
+    await page.locator('.mobile-nav').waitFor();   // the shell is drawn again before the menu is asked for
+    await go(page, 'home');
+    const bar = page.locator('[data-scroll-chrome]');
+    await bar.waitFor();
+    await page.locator('[data-post]').nth(8).waitFor();
+    // Nothing on its way any more (ST-157 loading lines), so that the page keeps one height while the bar moves.
+    await page.locator('.loading-line').waitFor({ state: 'detached' });
+    assert.equal(await bar.count(), 1, 'Home has one bar of controls, not two');
+    for (const control of ['[data-home-tab=feed]', '[data-home-tab=shared]', '[data-tab-select]', '[data-new-post]'])
+      assert.equal(await bar.locator(control).count(), 1, `${control} belongs to the bar`);
+    const seat = () => bar.evaluate(item => ({ top: Math.round(item.getBoundingClientRect().top), bottom: Math.round(item.getBoundingClientRect().bottom) }));
+    const state = () => bar.getAttribute('data-scroll-chrome');
+    const tall = () => page.evaluate(() => document.documentElement.scrollHeight);
+    // A real wheel, the way a finger or a mouse moves the page: not a scrollTop set from the test.
+    const cdp = await page.context().newCDPSession(page);
+    const wheel = async (step_, times = 1) => {
+      for (let at = 0; at < times; at += 1) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 180, y: 500, deltaX: 0, deltaY: step_ });
+      await page.waitForTimeout(400);
+    };
+    assert.equal(await state(), 'here', 'the bar is there at the top of the page');
+    const resting = await seat();
+    assert(resting.top > 0 && resting.bottom < page.viewportSize().height, `the bar sits in the page and covers nothing: ${JSON.stringify(resting)}`);
+    const height = await tall();
+    await wheel(220, 5);
+    assert.equal(await state(), 'away', 'the bar stays over the feed all the way down');
+    assert((await seat()).bottom <= 0, `the bar is off the screen: ${JSON.stringify(await seat())}`);
+    assert.equal(await tall(), height, 'the page changed height when the bar went');
+    const read = await page.evaluate(() => Math.round(scrollY));
+    await wheel(-70);
+    assert.deepEqual([await state(), (await seat()).top], ['here', 0], 'a small push up brings the bar back to the top');
+    await wheel(220, 5);
+    assert.equal(await state(), 'away');
+    // The keyboard reaches it wherever one is: focus brings it back, and the feed does not jump to the top.
+    const far = await page.evaluate(() => Math.round(scrollY));
+    await page.locator('[data-home-tab=shared]').focus();
+    await page.waitForTimeout(250);
+    assert.deepEqual([await state(), (await seat()).top], ['here', 0], 'the keyboard found a control that is not shown');
+    assert(Math.abs(await page.evaluate(() => Math.round(scrollY)) - far) < 60 && far > read, 'the page stayed where it was read');
+    await measured(page, 'Home with its bar, 390');
+    await shot(page, 'home-390-bar');
+    for (const post of extra) await api(page, 'DELETE', `/api/social/posts/${post}`);
+    await page.reload();
+    await page.locator('.mobile-nav').waitFor();   // the shell is drawn again before the menu is asked for
+    await go(page, 'home');
+    await page.locator(`[data-post="${facts.firstPost}"]`).waitFor();
+    return { posts: extra.length };
   });
 
   await step('adding patterns on a phone: a labelled choice, drafts kept, one short sentence, the rest when asked', async () => {
@@ -630,8 +702,8 @@ async function before(browser) {
     }
     await go(page,'recipes');
     await page.locator('.recipe-card',{hasText:titles[0]}).click();
-    await page.locator('.mobile-nav-item-main').last().click();
-    await page.locator('.mobile-panel--actions').getByRole('button',{name:'Share',exact:true}).click();
+    // ST-157: a pattern opens to its reading, so Share waits in the reading menu, not in a bar of its own.
+    await readingMenu(page,'[data-share-pattern]');
     assert.equal(await dialog(page).locator('[data-share-options]').getAttribute('open'),null);
     assert.equal(await dialog(page).locator('input:visible').count(),1,'sharing only asks for the recipient');
     await dialog(page).locator('[data-recipient]').fill('cara');
@@ -641,8 +713,7 @@ async function before(browser) {
     const shared=(await api(page,'GET','/api/shares')).shares.find(item=>item.recipe_id===patterns[0]||item.title===titles[0]);
     assert(shared,'one click makes the share');
     await dialog(page).locator('footer button[type=submit]').click();
-    await page.locator('.mobile-nav-item-main').last().click();
-    await page.locator('.mobile-panel--actions').getByRole('button',{name:'Offer to Community',exact:true}).click();
+    await readingMenu(page,'[data-offer-pattern]');
     await dialog(page).locator('[data-publish-credit]').waitFor();
     assert.equal(await dialog(page).locator('[data-publish-options]').getAttribute('open'),null);
     assert.equal(await dialog(page).locator('[data-publish-credit]').inputValue(),'Shared by ana');
@@ -650,7 +721,7 @@ async function before(browser) {
     await dialog(page).locator('footer button[type=submit]').click();
     await dialog(page).locator('[data-submitted]').waitFor();
     await dialog(page).locator('footer button[type=submit]').click();
-    await page.locator('.mobile-nav-back').click();
+    await page.locator('[data-read-back]').click();
     await go(page,'recipes');
     for(const title of titles.slice(1))await page.locator('.recipe-card-wrap',{hasText:title}).locator('input[type=checkbox]').check();
     await page.locator('[data-offer-selected]').click();
@@ -698,9 +769,114 @@ async function before(browser) {
     await page.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
     const earlier = new Set((await api(page, 'GET', '/api/projects')).projects.map(item => item.id));
     await page.locator('.viewer').waitFor();
-    // The pattern answers Start once it has loaded: tapped again until it does, as a person would.
+    // ST-157: a pattern from the library opens to its own pages, with nothing of writing one on the screen.
+    await page.locator('[data-reading-page] img').first().waitFor();
+    for (const furniture of ['.set-cover-btn', '.annotation-toggle', '[data-pdf-zoom]', '[data-native-convert]', '.recipe-reading-compact',
+      '.viewer-mode-tabs', '.viewer-native-tabs', '.mobile-nav--recipe', '.mobile-nav-recipe-split-btn--tools',
+      '.viewer-action-btn[aria-label="Crochet tools"]']) {
+      assert.equal(await page.locator(furniture).count(), 0, `${furniture} while reading`);
+    }
+    assert.equal(await page.locator('[data-read-back]').getAttribute('aria-label'), 'Back to patterns');
+    await measured(page, 'reading a pattern, 412');
+    await shot(page, 'pattern-read-412');
+    // A tap on the pattern gives it the whole screen; the buttons lie over it and go when they are not in use.
+    const finger = await page.context().newCDPSession(page);
+    const scroll = page.locator('[data-reading-scroll]');
+    const bar = page.locator('.reading-bar');
+    const spot = await middle(page.locator('[data-reading-page] img').first());
+    const zoomed = () => page.locator('.reading-zoom').getAttribute('data-zoom');
+    const onPage = () => page.locator('[data-reading-count]').innerText();
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: spot.x, y: spot.y + 140, id: 0 }] });
+    for (const y of [110, 70, 30, -10, -50]) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: spot.x, y: spot.y + y, id: 0 }] });
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await poll(async () => (await scroll.evaluate(element => element.scrollTop)) > 80, 'one finger moved the pattern');
+    assert.equal(await page.locator('.reader--immersive').count(), 0, 'a drag over the pattern took the whole screen');
+    const place = [await onPage(), await zoomed()];
+    await tap(finger, spot);
+    await page.locator('.reader--immersive').waitFor();
+    assert.equal(await bar.getAttribute('data-reading-controls'), 'shown', 'the buttons on entry');
+    await shot(page, 'pattern-read-412-immersive');
+    await measured(page, 'the whole screen for a pattern, 412', ['headings']);
+    await poll(async () => (await bar.getAttribute('data-reading-controls')) === 'hidden', 'the buttons went by themselves');
+    assert.equal(await bar.evaluate(element => getComputedStyle(element).pointerEvents), 'none', 'the hidden buttons still catch the pattern');
+    await tap(finger, spot);
+    await poll(async () => (await bar.getAttribute('data-reading-controls')) === 'shown', 'a tap brought the buttons back');
+    // Kept visible is a choice of this phone, and the reading menu over the pattern is the same one as below it.
+    await readingMenu(page, '[data-keep-controls]');
+    await page.waitForTimeout(3600);
+    assert.equal(await bar.getAttribute('data-reading-controls'), 'shown', 'kept visible went away anyway');
+    assert.equal(await page.evaluate(() => localStorage.getItem('stitch_reading_controls_v1')), 'keep');
+    await readingMenu(page, '[data-keep-controls]');
+    await page.locator('[data-reading-exit]').click();
+    await page.locator('.reader--immersive').waitFor({ state: 'detached' });
+    assert.deepEqual([await onPage(), await zoomed()], place, 'the whole screen moved the reading');
+    await finger.detach();
+    // ST-157 review (R3): the whole screen holds the pages and their own bar only. Notes, a dialog or the text open after
+    // leaving it, in the browser's own full screen and in the page's own, and the header is back for whatever comes next.
+    // Who owns the full screen is asked of the browser itself, since a box outside it still has a size.
+    const owner = () => page.evaluate(() => (document.fullscreenElement ? (document.fullscreenElement.matches('[data-reading-surface]') ? 'reader' : 'other') : 'none'));
+    const whole = async () => {
+      // A menu that was just used closes on the next frame: wait for that, or the helper takes it for one already open.
+      await page.locator('[data-viewer-action-menu][open]').waitFor({ state: 'detached' });
+      await readingMenu(page, '[data-read-full]');   // the reader's own button is for wider screens; a phone has the menu or a tap
+      await page.locator('.reader--immersive').waitFor();
+      // The page hands its menu to the bar over the pattern one render later: until then the header's is still there.
+      await page.locator('.reading-bar [data-viewer-action-menu]').waitFor();
+      await page.locator('[data-read-bar]').waitFor({ state: 'detached' });
+      return [await page.locator('[data-reading-surface]').getAttribute('data-focus'), await owner()];
+    };
+    const left = async (what) => {
+      await page.locator('.reader--immersive').waitFor({ state: 'detached' });
+      await poll(async () => (await owner()) === 'none', `${what}: still in full screen`, 3);   // the browser leaves a moment later
+      await page.locator('[data-read-bar] [data-read-back]').waitFor();
+    };
+    const onTop = locator => locator.evaluate(element => { const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 20))); });
+    assert.deepEqual(await whole(), ['full', 'reader'], 'the browser\'s own full screen');
+    await readingMenu(page, '[data-read-notes]');
+    await left('notes');
+    const noteBox = page.locator('[data-pattern-notes-box]:visible').first();
+    await noteBox.fill('Invented reading note in passing');
+    assert(await onTop(noteBox), 'the notes are covered');
+    await page.locator('[data-reading-notes] .reading-aside-head button').click();
+    assert.deepEqual(await whole(), ['full', 'reader'], 'the browser\'s own full screen, again');
+    await readingMenu(page, '[data-read-source=text]');
+    await left('the text');
+    await page.locator('.text-version-panel').filter({ hasText: 'Round 1' }).waitFor();
+    await readingMenu(page, '[data-read-source=pdf]');
+    await page.locator('[data-reading-page] img').first().waitFor();
+    // The page's own full screen, where the browser has none: the same, with one dialog that can be reached.
+    const enabled = await page.evaluate(() => { window.__fullscreenEnabled = Object.getOwnPropertyDescriptor(Document.prototype, 'fullscreenEnabled');
+      Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => false }); return document.fullscreenEnabled; });
+    assert.equal(enabled, false);
+    assert.deepEqual(await whole(), ['view', 'none'], 'the page\'s own full screen');
+    await readingMenu(page, '[data-read-project]');
+    await left('Start project');
+    await dialog(page).locator('footer button[type=submit]').waitFor();
+    assert.equal(await page.locator('.project-dialog[role=dialog]').count(), 1, 'Start project opened more than one dialog');
+    assert(await onTop(dialog(page).locator('footer button[type=submit]')), 'the dialog is covered');
+    await page.keyboard.press('Escape');
+    await page.locator('.project-dialog[role=dialog]').waitFor({ state: 'detached' });
+    assert.deepEqual(await whole(), ['view', 'none'], 'the page\'s own full screen, again');
+    await readingMenu(page, '[data-read-notes]');
+    await left('notes over the page\'s own full screen');
+    await poll(async () => (await noteBox.inputValue()) === 'Invented reading note in passing', 'the note in passing comes back');   // from the server, a moment after the box opens
+    assert(await onTop(noteBox), 'the notes are under the page\'s own full screen');
+    await page.locator('[data-reading-notes] .reading-aside-head button').click();
+    await page.evaluate(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', window.__fullscreenEnabled));
+    // Nothing of writing a pattern was taken away: Edit has the cover, the pencil and the tools, and leads back to reading.
+    await readingMenu(page, '[data-edit-mode]');
+    await page.locator('.mobile-nav--recipe').waitFor();
+    for (const tool of ['.set-cover-btn', '.annotation-toggle', '[data-pdf-zoom]', '.mobile-nav-recipe-split-btn--tools']) {
+      assert.equal(await page.locator(tool).count() > 0, true, `${tool} in Edit`);
+    }
+    await shot(page, 'pattern-edit-412');
+    await page.locator('.mobile-nav-item-main').last().click();
+    await page.locator('.mobile-panel--actions [data-read-mode-row]').click();
+    await page.locator('[data-reading-page] img').first().waitFor();
+    // The pattern answers Start once it has loaded: tapped again until it does, as a person would. It waits in the one menu now.
     await poll(async () => {
-      await page.locator('.mobile-nav-recipe-split-btn[aria-label="Start project"]').click();
+      await readingMenu(page, '[data-read-project]');
       return dialog(page).locator('footer button[type=submit]').waitFor({ timeout: 1500 }).then(() => true, () => false);
     }, 'the new project form');
     await dialog(page).locator('footer button[type=submit]').click();
@@ -836,6 +1012,19 @@ async function before(browser) {
     assert(reading.full.share >= 0.85, `fullscreen: ${JSON.stringify(reading.full)}`);
     await measured(page, `fullscreen ${kind}`, ['headings']);
     await shot(page, 'reading-412-fullscreen');
+    // ST-157: the buttons lie over the pattern and go when they are not in use; a tap brings them back. The counters are
+    // not gone with them, they are in the menu, and they come only when they are asked for.
+    const over = page.locator('.pattern-bar');
+    await poll(async () => (await over.getAttribute('data-reading-controls')) === 'hidden', 'the buttons over the pattern went by themselves');
+    assert.equal(await over.evaluate(element => getComputedStyle(element).pointerEvents), 'none', 'the hidden buttons still catch the pattern');
+    await tap(touch, await middle(page.locator('.pattern-scroll')));
+    await poll(async () => (await over.getAttribute('data-reading-controls')) === 'shown', 'a tap brought the buttons back');
+    await page.locator('[data-reading-more] > summary').click();
+    await page.locator('[data-reading-counters]').click();
+    await page.locator('.workbench-dock .counter-value').waitFor();
+    assert.equal(await page.locator('.workbench-dock .counter-value').innerText(), '3', 'the counters asked for in fullscreen');
+    await shot(page, 'reading-412-fullscreen-counters');
+    await page.locator('[data-focus-exit]').focus();
     await page.locator('[data-focus-exit]').click();
     await page.locator('[data-focus]').waitFor({ state: 'detached' });
     await page.locator('.workbench-dock').waitFor();
@@ -892,6 +1081,7 @@ async function before(browser) {
     await page.locator('[data-focus-enter]').click();
     await page.locator('[data-focus-exit]').waitFor();
     for (const name of [' ', 'ArrowUp']) await key(name);
+    await page.locator('[data-focus-exit]').focus();   // the buttons over the pattern fade; focus brings them back (ST-157)
     await page.locator('[data-focus-exit]').click();
     await page.locator('[data-focus]').waitFor({ state: 'detached' });
     assert.deepEqual([sent.length, (await counts(page, reading.id)).round], [0, 3], 'a key counted with no counter on the screen');
@@ -959,8 +1149,12 @@ async function before(browser) {
     // From a pattern, back to the patterns.
     await go(page, 'recipes');
     await page.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
-    const backToPatterns = page.locator('.mobile-nav-back');
+    const backToPatterns = page.locator('[data-read-back]');   // ST-157: the way back is in the reading header now
     assert.equal(await backToPatterns.getAttribute('aria-label'), 'Back to patterns');
+    // Opened again at its remembered place: putting the place back is not reading down, so the header stays in sight.
+    await page.locator('[data-reading-page] img').first().waitFor();
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator('.viewer-topbar--away').count(), 0, 'the header went away as the pattern opened');
     await backToPatterns.click();
     await page.locator('.library').first().waitFor();
 
@@ -1002,6 +1196,7 @@ async function before(browser) {
         reading.sizes.narrowFull = await area(other);
         await measured(other, 'fullscreen, 320, de', ['headings']);
         await shot(other, 'reading-narrow-de-dark-fullscreen');
+        await other.locator('[data-focus-exit]').focus();   // the buttons over the pattern fade; focus brings them back (ST-157)
         await other.locator('[data-focus-exit]').click();
         await other.locator('.workbench-more').click();
         await other.locator('[data-tools-open]').click();
@@ -1013,6 +1208,8 @@ async function before(browser) {
         await go(other, 'recipes');
         await other.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
         assert.equal((await other.locator('.viewer-back').innerText()).trim(), 'Back to patterns');
+        await other.locator('[data-reading-page] img').first().waitFor();   // ST-157: the pages, on a desktop too
+        await shot(other, 'pattern-read-desktop');
       }
       await looks(other, 'en', 'light');
       await other.context().close();

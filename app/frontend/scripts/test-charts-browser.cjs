@@ -14,6 +14,7 @@ const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { readingMenu } = require('./reading.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 
 const [phase, target, , output, container] = process.argv.slice(2);
@@ -140,8 +141,7 @@ async function charts(page) {
   const direct = page.locator('[data-read-chart]:visible');
   if (await direct.count()) await direct.first().click();
   else {
-    await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
-    await page.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-layout-grid)').click();
+    await readingMenu(page, '[data-read-chart]');   // ST-157: one menu for the actions of a pattern, on every screen
   }
   await dialog(page).locator('.chart-drafts').waitFor({ state: 'attached' });
   return dialog(page);
@@ -150,8 +150,7 @@ async function history(page) {
   const direct = page.locator('.viewer-action-btn:has(svg.lucide-history):visible');
   if (await direct.count()) await direct.first().click();
   else {
-    await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
-    await page.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-history)').click();
+    await readingMenu(page, '.viewer-action-btn:has(svg.lucide-history)');
   }
   await dialog(page).locator('[data-read-charts]').first().click();
   await dialog(page).locator('[data-open-chart]').first().waitFor();
