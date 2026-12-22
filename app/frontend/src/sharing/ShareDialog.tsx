@@ -10,6 +10,7 @@ import { explain, isUnsure, ITEM_FIELDS, preview, replace, RIGHTS, share, type B
 import ShownThing from './Shown.tsx';
 import { NativeChoice, nativeBody, type NativeChosen } from '../library/PassedOn.tsx';
 import { ChartChoice, type ChartChosen } from '../library/PassedCharts.tsx';
+import { isCurrent } from '../offline/visit.ts';
 
 const CHOSEN_BASES: Basis[] = ['unknown', 'own_work', 'permitted'];
 
@@ -20,7 +21,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   /** The share that this one replaces. */
   changing?: Made; onClose: () => void; onShared?: (made: Made) => void;
 }) {
-  const { t } = useApp();
+  const { t, visit } = useApp();
   const [recipient, setRecipient] = useState(changing?.to ?? '');
   const [fields, setFields] = useState<ItemField[]>(changing?.fields ?? []);
   const [basis, setBasis] = useState<Basis>(changing?.basis ?? fixedBasis ?? 'unknown');
@@ -37,6 +38,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
   const [busy, setBusy] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [error, setError] = useState('');
+  const [options, setOptions] = useState(kind === 'item');
   // One request for as long as the choice stays the same, so that asking again after a lost answer makes one share.
   const operation = useRef<string | null>(null);
 
@@ -60,15 +62,18 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
     setBusy(false);
   };
   const send = async () => {
-    if (!looked) return;
-    operation.current ??= newId();
     setBusy(true);
     setError('');
     try {
       const chosen = choice();
+      const ready = looked ?? await preview(chosen);
+      if (!isCurrent(visit)) return;
+      setLooked(ready);
+      operation.current ??= newId();
       const answer = changing
-        ? await replace(changing.id, operation.current, looked.expect, { fields: chosen.fields, rights: chosen.rights, basis: chosen.basis, statement: chosen.statement, public_credit: chosen.public_credit, public_conditions: chosen.public_conditions, native: chosen.native, charts: chosen.charts })
-        : await share(operation.current, looked.expect, chosen);
+        ? await replace(changing.id, operation.current, ready.expect, { fields: chosen.fields, rights: chosen.rights, basis: chosen.basis, statement: chosen.statement, public_credit: chosen.public_credit, public_conditions: chosen.public_conditions, native: chosen.native, charts: chosen.charts })
+        : await share(operation.current, ready.expect, chosen);
+      if (!isCurrent(visit)) return;
       setMade(answer.share);
       setUnsure(false);
       onShared?.(answer.share);
@@ -84,13 +89,15 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
     setBusy(false);
   };
 
-  const action = made ? t('close') : looked ? fill(t(changing ? 'shareChangeNow' : 'shareNow'), { name: looked.recipient }) : t('sharePreview');
+  const detailed = options || charts.length > 0;
+  const action = made ? t('close') : looked ? fill(t(changing ? 'shareChangeNow' : 'shareNow'), { name: looked.recipient }) : t(detailed ? 'sharePreview' : 'shareSimpleAction');
   return (
-    <FormDialog title={fill(t(changing ? 'shareChangeTitle' : 'shareTitle'), { title })} action={action} t={t} wide busy={busy} unsure={unsure} done={Boolean(made)}
+    <FormDialog title={t(changing ? 'shareSimpleChange' : kind === 'item' ? 'shareSimpleItem' : 'shareSimpleTitle')} action={action} t={t} wide busy={busy} unsure={unsure} done={Boolean(made)}
       dirty={Boolean(recipient.trim()) && !made} error={error} disabled={!made && (!recipient.trim() || missing || Boolean(looked && charts.length && !sourceConfirmed))}
-      onSubmit={() => { if (made) onClose(); else if (looked) void send(); else void look(); }} onClose={onClose}>
+      onSubmit={() => { if (made) onClose(); else if (looked || !detailed) void send(); else void look(); }} onClose={onClose}>
       {made ? <p className="project-note" role="status" data-shared><Check size={18} aria-hidden="true" /> {fill(t('shareDone'), { name: made.to })}</p> : <>
-        <p className="project-hint">{t(kind === 'item' ? 'shareItemIntro' : 'sharePatternIntro')}</p>
+        <p className="sharing-pattern-name">{title.replace(/_/g, ' ')}</p>
+        <p className="project-hint">{t(kind === 'item' ? 'shareItemIntro' : 'shareSimpleIntro')}</p>
         <Field label={t('shareRecipient')} hint={t('shareRecipientHint')}>
           <input value={recipient} maxLength={80} autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={Boolean(changing)} data-recipient
             onChange={event => { setRecipient(event.target.value); changed(); }} />
@@ -108,7 +115,9 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
             ))}
             <p className="project-hint">{t('shareFieldsNever')}</p>
           </fieldset>
-        ) : <>
+        ) : <><p className="project-hint" data-sharing-reminder>{t('sharingReminder')}</p>
+          <details className="sharing-options" data-share-options open={options} onToggle={event => setOptions(event.currentTarget.open)}>
+          <summary>{t('sharingMoreOptions')}</summary>
           {fixedBasis ? <p className="project-note" data-basis={fixedBasis}>{t(`shareBasis_${fixedBasis}`)}</p> : (
             <fieldset className="shared-choices" data-basis-choice>
               <legend>{t('shareBasis')}</legend>
@@ -150,6 +159,7 @@ export default function ShareDialog({ kind, id, title, fixedBasis, changing, onC
           </fieldset>
           <NativeChoice recipe={id} value={native} onChange={next => { setNative(next); changed(); }} />
           <ChartChoice recipe={id} value={charts} onChange={next => { setCharts(next); changed(); }} />
+          </details>
         </>}
         {looked && (
           <section className="shared-preview" aria-live="polite" data-preview>

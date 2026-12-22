@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { useApp } from './app.ts';
 import { LeftBehind, useStatus } from '../offline/Offline.tsx';
 import { browseProjects } from './api.ts';
+import { fetchRecipes, thumbnailUrl } from '../utils/api.js';
 import NewProjectDialog from './NewProjectDialog.tsx';
 import ProjectCard from './ProjectCard.tsx';
 import Upcoming from './Upcoming.tsx';
@@ -20,6 +21,8 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
   const [local, setLocal] = useState(false);
   const { online } = useStatus();
   const [creating, setCreating] = useState(false);
+  const [pattern, setPattern] = useState<{id:string;title:string}|undefined>();
+  const [patterns, setPatterns] = useState<{id:string;title:string;thumbnail_path?:string}[]>([]);
   const mounted = useRef(true);
 
   const load = useCallback(() => {
@@ -29,6 +32,14 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
       () => { if (mounted.current) { setFailed(true); setProjects(null); } });
   }, [online]);
   useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; }; }, [load]);
+  useEffect(() => {
+    let current = true;
+    setPatterns([]);
+    if (online && projects?.length === 0) fetchRecipes({per_page:6,sort:'created_desc'})
+      .then((answer:{recipes:typeof patterns}) => { if(current)setPatterns(answer.recipes); })
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, [online, projects]);
 
   const matches = (project: ProjectSummary, wanted: Filter) =>
     wanted === 'all' || (wanted === 'open' ? !isEnded(project.status) : project.status === wanted);
@@ -44,7 +55,7 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
           <h1>{t('tabProjects')}</h1>
           <p className="projects-intro">{t('projectsIntro')}</p>
         </div>
-        <button type="button" className="project-button project-button--main" disabled={!online} title={online ? undefined : t('needsConnection')} onClick={() => setCreating(true)}>
+        <button type="button" className="project-button project-button--main" disabled={!online} title={online ? undefined : t('needsConnection')} onClick={() => { setPattern(undefined); setCreating(true); }}>
           <Plus size={18} /> {t('projectNew')}
         </button>
       </header>
@@ -68,14 +79,23 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
         <p className="project-error" role="alert">{t('projectsLoadFailed')} <button type="button" onClick={load}>{t('saveRetryNow')}</button></p>
       )}
       {projects && shown.length === 0 && (
-        <div className="projects-empty">
+        <div className={`projects-empty${projects.length===0 && patterns.length ? ' projects-empty--patterns' : ''}`}>
           <p>{t(local ? 'projectsNoneOffline' : 'projectsNone')}</p>
         </div>
       )}
+      {projects?.length === 0 && patterns.length > 0 && <section className="project-patterns" data-project-patterns>
+        <h2>{t('projectsFromPatterns')}</h2>
+        <p className="project-hint">{t('projectsPickPattern')}</p>
+        <div className="project-pattern-grid">{patterns.map(item => <button type="button" key={item.id} className="project-pattern-pick"
+          data-project-pattern={item.id} onClick={() => {setPattern(item);setCreating(true);}}>
+          {item.thumbnail_path ? <img src={thumbnailUrl(item.id)} alt="" loading="lazy"/> : <span className="project-pattern-placeholder" aria-hidden="true">🧶</span>}
+          <span>{item.title.replace(/_/g, ' ')}</span>
+        </button>)}</div>
+      </section>}
       <div className="projects-grid">
         {shown.map(project => <ProjectCard key={project.id} project={project} onOpen={onOpen} />)}
       </div>
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={project => onOpen(project.id)} />}
+      {creating && <NewProjectDialog pattern={pattern} onClose={() => setCreating(false)} onCreated={project => onOpen(project.id)} />}
     </div>
   );
 }

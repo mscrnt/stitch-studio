@@ -129,6 +129,8 @@ async function sharePattern(page) {
   const menu=page.locator('[data-viewer-action-menu]');
   if(await menu.isVisible()&&await menu.getAttribute('open')===null)await menu.locator('summary').click();
   await page.locator('[data-share-pattern]').click();
+  // This journey exercises custom permissions and the optional preview.
+  await dialog(page).locator('[data-share-options] > summary').click();
 }
 
 // ── Before the container is recreated ──────────────────────────────────────

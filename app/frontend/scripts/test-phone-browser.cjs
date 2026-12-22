@@ -385,6 +385,15 @@ async function before(browser) {
     assert(options.length === 8 && options.every(text => text.endsWith(' (0)')), options.join('|'));
     assert.equal(await list(page).locator('.projects-intro:visible, .projects-filter:visible').count(), 0, 'no introduction or row of pills on a phone');
     await oneCreateAction(page);
+    const suggestions=list(page).locator('[data-project-pattern]');
+    await suggestions.first().waitFor();
+    const picked=await suggestions.first().innerText();
+    assert(picked.trim(),'a saved pattern is offered when no projects exist');
+    await suggestions.first().click();
+    await dialog(page).locator('.project-dialog-pattern').waitFor();
+    assert((await dialog(page).locator('.project-dialog-pattern').innerText()).includes(picked.trim()));
+    assert.equal(await dialog(page).locator('input[type=radio]').count(),0,'the suggested pattern is already selected');
+    await dialog(page).locator('header button').click();
     await measured(page, 'projects, empty, 320');
     await shot(page, 'projects-empty-320-light');
 
@@ -580,6 +589,68 @@ async function before(browser) {
     await measured(desk, 'new project with an import, desktop');
     await shot(desk, 'project-import-form-desktop');
     await desk.context().close();
+  });
+  await step('simple sharing and Community on a narrow phone, including a bulk retry after a lost reply', async()=>{
+    const page=await open(browser,ana,'narrow');
+    const titles=['Invented pocket flower','Invented pocket leaf','Invented pocket star'];
+    const patterns=[];
+    for(const title of titles){
+      const answer=await page.request.post(`${base}/api/recipes`,{headers:await token(page.context()),multipart:{title,description:'An invented small crochet make.',files:{name:'make.txt',mimeType:'text/plain',buffer:Buffer.from('US crochet terms\nRound 1: 6 sc in a magic ring. (6 sts)')}}});
+      assert(answer.ok(),await answer.text());patterns.push((await answer.json()).id);
+    }
+    await go(page,'recipes');
+    await page.locator('.recipe-card',{hasText:titles[0]}).click();
+    await page.locator('.mobile-nav-item-main').last().click();
+    await page.locator('.mobile-panel--actions').getByRole('button',{name:'Share',exact:true}).click();
+    assert.equal(await dialog(page).locator('[data-share-options]').getAttribute('open'),null);
+    assert.equal(await dialog(page).locator('input:visible').count(),1,'sharing only asks for the recipient');
+    await dialog(page).locator('[data-recipient]').fill('cara');
+    await measured(page,'simple sharing, 320');await shot(page,'simple-share-320');
+    await dialog(page).locator('footer button[type=submit]').click();
+    await dialog(page).locator('[data-shared]').waitFor();
+    const shared=(await api(page,'GET','/api/shares')).shares.find(item=>item.recipe_id===patterns[0]||item.title===titles[0]);
+    assert(shared,'one click makes the share');
+    await dialog(page).locator('footer button[type=submit]').click();
+    await page.locator('.mobile-nav-item-main').last().click();
+    await page.locator('.mobile-panel--actions').getByRole('button',{name:'Offer to Community',exact:true}).click();
+    await dialog(page).locator('[data-publish-credit]').waitFor();
+    assert.equal(await dialog(page).locator('[data-publish-options]').getAttribute('open'),null);
+    assert.equal(await dialog(page).locator('[data-publish-credit]').inputValue(),'Shared by ana');
+    await measured(page,'simple Community, 320');await shot(page,'simple-community-320');
+    await dialog(page).locator('footer button[type=submit]').click();
+    await dialog(page).locator('[data-submitted]').waitFor();
+    await dialog(page).locator('footer button[type=submit]').click();
+    await page.locator('.mobile-nav-back').click();
+    await go(page,'recipes');
+    for(const title of titles.slice(1))await page.locator('.recipe-card-wrap',{hasText:title}).locator('input[type=checkbox]').check();
+    await page.locator('[data-offer-selected]').click();
+    await dialog(page).locator('[data-community-item]').nth(1).waitFor();
+    await measured(page,'bulk Community, 320');await shot(page,'bulk-community-320');
+    let lost=0;
+    await page.route('**/api/publishing/submissions',async route=>{
+      if(route.request().method()!=='POST'||lost++)return route.continue();
+      await route.fetch();return route.abort('connectionreset');
+    });
+    await dialog(page).locator('footer button[type=submit]').click();
+    await dialog(page).locator('[data-community-item][data-state=failed]').waitFor();
+    await dialog(page).locator('footer button[type=submit]').click();
+    await dialog(page).locator('[data-community-item][data-state=sent]').nth(1).waitFor();
+    await page.unroute('**/api/publishing/submissions');
+    const submissions=(await api(page,'GET','/api/publishing/submissions')).submissions.filter(row=>patterns.includes(row.recipe_id));
+    assert.equal(submissions.length,3,'a lost reply never submits a selected pattern twice');
+    for(const row of submissions){
+      const full=await api(page,'GET',`/api/publishing/submissions/${row.id}`);
+      assert.equal(full.shown.attribution,'Shared by ana');
+      assert.deepEqual(full.shown.others_may,{remix:false,publish:false},'simple sharing does not grant remix rights');
+      assert.equal(full.state,'pending');
+    }
+    await dialog(page).locator('footer button[type=submit]').click();
+    for(const title of titles.slice(1))await page.locator('.recipe-card-wrap',{hasText:title}).locator('input[type=checkbox]').check();
+    await page.locator('[data-offer-selected]').click();
+    await dialog(page).locator('[data-community-item][data-state=sent]').nth(1).waitFor();
+    assert.equal((await api(page,'GET','/api/publishing/submissions')).submissions.filter(row=>patterns.includes(row.recipe_id)).length,3,'reopening a batch recognises its pending submissions');
+    await dialog(page).locator('footer button[type=submit]').click();
+    await page.context().close();
   });
   fs.writeFileSync(factsFile, JSON.stringify(facts));
   for (const page of Object.values(pages)) await page.context().close().catch(() => undefined);

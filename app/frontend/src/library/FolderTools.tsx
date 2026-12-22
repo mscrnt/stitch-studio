@@ -12,7 +12,7 @@ import './folders.css';
 
 export default function FolderTools({active,onOpen,selected,onSelection,onChanged,onShare,refreshKey}:{
  active:string;onOpen:(id:string)=>void;selected:Set<string>;onSelection:(ids:Set<string>)=>void;
- onChanged:()=>void;onShare:(mode:'post'|'direct')=>void;refreshKey:unknown;
+ onChanged:()=>void;onShare:(mode:'post'|'direct'|'community')=>void;refreshKey:unknown;
 }){
  const {t,visit}=useApp(),{ask}=useQuestions();
  const [items,setItems]=useState<PatternFolder[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -68,6 +68,7 @@ export default function FolderTools({active,onOpen,selected,onSelection,onChange
    <button type="button" className="btn-secondary" onClick={()=>{setDestination(active==='@unfiled'?'':active);setMoving(true);}}>{t('folderMove')}</button>
    <button type="button" className="btn-secondary" onClick={()=>onShare('post')}>{t('folderPost')}</button>
    <button type="button" className="btn-secondary" onClick={()=>onShare('direct')}>{t('folderSend')}</button>
+   <button type="button" className="btn-secondary" data-offer-selected onClick={()=>onShare('community')}>{t('publishBulkAction')}</button>
   </div>}
   {error&&<p className="project-error" role="alert">{error}</p>}
   {editing!==undefined&&<FormDialog title={t(editing?'folderRename':'folderNew')} action={t('saveChanges')} t={t} busy={busy} error={error}

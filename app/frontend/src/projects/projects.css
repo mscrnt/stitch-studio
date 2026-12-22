@@ -320,3 +320,16 @@
 .native-reference-figure figcaption { display: grid; gap: 4px; margin: 0 0 8px; overflow-wrap: anywhere; }
 .native-figure-pan { max-width: 100%; max-height: 70vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 .native-figure-pan img { display: block; max-width: 100%; height: auto; }
+.project-patterns { margin-block: 20px; }
+.projects-empty.projects-empty--patterns { padding: 12px 0; margin: 0; text-align: start; }
+.project-patterns h2 { font-size: 1.2rem; margin-bottom: 6px; }
+.project-pattern-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.project-pattern-pick { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); color: var(--text-primary); text-align: start; font: inherit; cursor: pointer; min-width: 0; min-height: 44px; }
+.project-pattern-pick > span:last-child { overflow-wrap: anywhere; line-height: 1.4; font-weight: 600; }
+.project-pattern-pick img, .project-pattern-placeholder { width: 100%; height: 140px; object-fit: cover; border-radius: 8px; }
+.project-pattern-placeholder { display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 10%, var(--card-bg)); font-size: 2rem; }
+@media (max-width: 600px) {
+  .project-pattern-grid { grid-template-columns: 1fr; }
+  .project-pattern-pick { flex-direction: row; align-items: center; }
+  .project-pattern-pick img, .project-pattern-pick .project-pattern-placeholder { width: 56px; height: 72px; flex: 0 0 56px; }
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- An empty Projects page offers patterns from your library to start your next make.
+- Sharing a pattern asks who to send it to. Extra permissions and an optional preview are under More options.
+- Community submissions start with the pattern's saved details and a short sharing reminder. You can send selected patterns or a folder together and retry any that did not go through.
+
 ## 0.1.0, the first release
 
 **Prepared, not published yet.** On 2026-12-21 the owner decided that 0.1.0 is

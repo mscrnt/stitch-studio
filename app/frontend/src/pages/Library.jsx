@@ -19,6 +19,7 @@ import { deletePattern, explain, labelPatterns, projectUse } from '../library/ap
 import { fill } from '../projects/text.ts';
 import FolderTools from '../library/FolderTools.tsx';
 import BulkPatternShare from '../library/BulkPatternShare.tsx';
+import BulkCommunityDialog from '../publishing/BulkCommunityDialog.tsx';
 import './Library.css';
 
 const LIBRARY_RETURN_PREFIX = 'library_return_state_v1';
@@ -435,7 +436,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className="library">
-      {shareMode&&<BulkPatternShare ids={[...selectedIds]} mode={shareMode} onClose={()=>setShareMode(null)} onShared={()=>{setShareMode(null);clearSelection();}}/>}
+      {shareMode==='community'?<BulkCommunityDialog ids={[...selectedIds]} onClose={()=>setShareMode(null)} onSent={()=>{setShareMode(null);clearSelection();}}/>
+        :shareMode&&<BulkPatternShare ids={[...selectedIds]} mode={shareMode} onClose={()=>setShareMode(null)} onShared={()=>{setShareMode(null);clearSelection();}}/>}
       <CollectionToolbar
         title={t('recipeLibraryTitle')}
         subtitle={t('recipeLibrarySubtitle')}

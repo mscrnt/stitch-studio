@@ -610,6 +610,16 @@ private inventory or resource endpoints.
 
 ## ADR-017: attributed remixes and explicit Community submissions
 
+ST-146 simplifies the presentation of these decisions. A person explicitly
+presses Share or Send to Community after a short reminder about permission to
+share. For an owned pattern with no inherited terms, the latter records their
+permission statement using the existing permitted basis. Defaults credit the
+saved designer or say Shared by the username, preserve original creator terms,
+and grant no remix rights. Custom permissions, terms and the detailed preview
+remain available under More options. Existing inherited restrictions, backend
+snapshot checks and moderator approval still apply. Bulk submission is a set of
+independent existing requests with per-item outcomes and stable retry keys.
+
 ST-112 adds first-class remixes as independent private pattern identities with
 their own revisions, not edits to parent patterns or adopted copies. Capture
 the exact immutable parent version, attribution, permission/terms and derivation
