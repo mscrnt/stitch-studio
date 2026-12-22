@@ -65,7 +65,7 @@ async function noMail(work) {
 }
 /** The part of the link after the address of the server. */
 function linkIn(message) {
-  const found = /(\S+?)(\/#mail_link=((?:join|address|reset)\.([\w-]{43})))(?=\s)/.exec(message.text);
+  const found = /(\S+?)(\/#mail_link=((?:join|address|reset|welcome)\.([\w-]{43})))(?=\s)/.exec(message.text);
   assert(found, `no link in: ${message.subject}`);
   assert.equal(found[1], base, 'it leads to the address that an administrator entered');
   secrets.push(found[4]);
@@ -622,7 +622,7 @@ async function before() {
     await page.context().close();
   });
 
-  await step('what an administrator types in gets a welcome message, and proves nothing', async () => {
+  await step('what an administrator types in gets a welcome message, and proves nothing until its link is used', async () => {
     await admin.reload();
     await inside(admin);
     await settings(admin, 'users');
@@ -640,6 +640,40 @@ async function before() {
     const page = await open();
     await noMail(() => enter(page, 'forgot', address('gus')));
     await page.context().close();
+
+    // Its link goes along through the sign-in with the temporary password and the new one, which confirms the address:
+    // no button, and no second message. The tests of the server cannot see the link get lost on the way.
+    const link = linkIn(message), gus = person('gus');
+    assert.match(link, /#mail_link=welcome\./);
+    const phone = await open(null, { size: 'phone', at: link });
+    await card(phone, 'Sign in to finish. Your email address is confirmed when you do.').waitFor();
+    assert(!phone.url().includes('mail_link'), 'the code is out of the address at once');
+    await fillIn(phone, { username: 'gus', password: temporary });
+    await card(phone, 'Choose a new password').waitFor();
+    await choose(phone, gus.password);
+    const welcomed = dialog(phone).locator('[data-welcomed]');
+    await noMail(async () => {
+      await phone.locator('.login-btn').click();
+      await inside(phone);
+      await welcomed.filter({ hasText: `${address('gus')} is confirmed as your email address.` }).waitFor();
+    });
+    assert.equal((await api(phone, 'GET', '/api/auth/email')).verified, address('gus'));
+    assert.deepEqual(database('SELECT COUNT(*) FROM mail_grants WHERE user_id=(SELECT id FROM users WHERE username=?)', 'gus')[0], [0], 'used, and gone');
+    await measured(phone, 'a welcome that confirmed the address');
+    await shot(phone, '24-welcomed');
+
+    // Left open, it goes with gus: somebody else who signs in on this browser never sees his address.
+    const other = await tab(phone.context());
+    await inside(other);
+    await api(other, 'POST', '/api/auth/logout', {});
+    await other.reload();
+    await fillIn(other, ana);
+    await inside(other);
+    await poll(async () => !(await phone.locator('body').innerText()).includes(address('gus')), 'the welcome leaves with gus');
+    await inside(phone);
+    for (let look = 0; look < 12; look += 1) { assert(!(await phone.locator('body').innerText()).includes(address('gus')), 'the address of somebody else'); await phone.waitForTimeout(150); }
+    assert.equal(await phone.locator('[data-welcomed]').count(), 0);
+    await phone.context().close();
   });
 
   await step('a forgotten password: the same words for everybody, and a link for whoever has the mailbox', async () => {
@@ -932,7 +966,8 @@ async function restored() {
     const WITH_LINK = /^\/api\/(access\/enroll\/(check|complete)|auth\/recovery\/(check|complete)|auth\/email\/(check|confirm))$/;
     for (const item of proxy.log) {
       assert(!secrets.some(secret => item.url.includes(secret)), `a code in an address: ${item.method}`);
-      if (secrets.some(secret => item.body.includes(secret))) assert(WITH_LINK.test(item.url) && item.method === 'POST', `a code was sent to ${item.url}`);
+      // A welcome also goes along with the first password.
+      if (secrets.some(secret => item.body.includes(secret))) assert((WITH_LINK.test(item.url) && item.method === 'POST') || (item.url === '/api/auth/change-password' && item.method === 'PUT'), `a code was sent to ${item.url}`);
     }
     assert.deepEqual(problems, []);
     console.log(JSON.stringify({ phase, steps, requests: proxy.log.length, messages: post().messages.length }));

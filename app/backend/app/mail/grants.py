@@ -13,7 +13,9 @@ from app.core import library
 from app.core.errors import fail
 from app.mail.addresses import Address
 
-LIFETIME = {"join": timedelta(hours=2), "address": timedelta(hours=2), "reset": timedelta(minutes=30)}
+LIFETIME = {"join": timedelta(hours=2), "address": timedelta(hours=2), "reset": timedelta(minutes=30), "welcome": timedelta(days=7)}
+# Another way to the same thing. A welcome is a link of its own only to the screens, which use it without asking again, see mail/settings.py.
+KINDS = {"welcome": "address"}
 
 
 def fingerprint(link: str) -> str:
@@ -29,13 +31,14 @@ def _hash(conn, purpose: str, code: str) -> str:
     return hashlib.sha256(f"{purpose}\n{library.name(conn)}\n{code}".encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def make(conn, purpose: str, address: Address, user_id: str | None = None, language: str = "en") -> tuple[int, str]:
+def make(conn, purpose: str, address: Address, user_id: str | None = None, language: str = "en", kind: str | None = None) -> tuple[int, str]:
     """Returns its number and the code, which nobody can look up again. Earlier ones still work, see delivered()."""
+    assert kind is None or KINDS[kind] == purpose
     code, now = secrets.token_urlsafe(32), datetime.utcnow()
     conn.execute("DELETE FROM mail_grants WHERE expires_at<=?", (now.isoformat(),))
     number = conn.execute("INSERT INTO mail_grants (purpose, user_id, address, address_key, language, token_sha256, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)",
-                          (purpose, user_id, address.text, address.key, language, _hash(conn, purpose, code), now.isoformat(), (now + LIFETIME[purpose]).isoformat())).lastrowid
-    return number, f"{purpose}.{code}"
+                          (purpose, user_id, address.text, address.key, language, _hash(conn, purpose, code), now.isoformat(), (now + LIFETIME[kind or purpose]).isoformat())).lastrowid
+    return number, f"{kind or purpose}.{code}"
 
 
 def delivered(conn, number: int) -> None:
@@ -48,7 +51,7 @@ def delivered(conn, number: int) -> None:
 def find(conn, purpose: str, link: str):
     """Unknown, used, replaced, revoked and expired ones all get the same answer."""
     kind, _, code = link.partition(".")
-    row = conn.execute("SELECT * FROM mail_grants WHERE token_sha256=? AND purpose=? AND expires_at>?", (_hash(conn, purpose, code), purpose, _now())).fetchone() if kind == purpose else None
+    row = conn.execute("SELECT * FROM mail_grants WHERE token_sha256=? AND purpose=? AND expires_at>?", (_hash(conn, purpose, code), purpose, _now())).fetchone() if KINDS.get(kind, kind) == purpose else None
     if not row:
         fail(403, "link_invalid", "This link does not work any more. It was used already, it expired, or a newer one was sent")
     return row

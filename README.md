@@ -149,6 +149,11 @@ enter it again for another server. Whoever runs the server can also set all of t
 A link works once. One for a new account or an address ends after two hours, one for a forgotten password after 30 minutes, and each ends when a newer one has arrived.
 Opening it changes nothing; the button on the page does.
 
+A **welcome message** that an administrator sends under **Settings → Users** has a link of its own, for that account and the address it went to. Whoever signs
+in to that account with it, and chooses their own password if they had a temporary one, has confirmed the address: there is nothing else to press and no
+second message. It works for seven days, and ends earlier when the password is reset or the address changes. An address that an administrator only typed in
+proves nothing until then. A welcome text of your own without `{LINK}` gets the link added at the end.
+
 ### A forgotten password
 
 **With a confirmed address** you choose a new password yourself: **Forgot your password?** sends a link there. You confirm your address under

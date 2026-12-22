@@ -14,7 +14,7 @@ import {
 import './household.css';
 import '../access/access.css';
 
-type Action = 'email' | 'reset' | 'role' | 'disable' | 'enable' | 'twoFactor' | 'delete' | 'admit' | 'decline' | 'forget';
+type Action = 'email' | 'welcome' | 'reset' | 'role' | 'disable' | 'enable' | 'twoFactor' | 'delete' | 'admit' | 'decline' | 'forget';
 
 /** Shown once. Afterwards nobody can look it up, so it stays until it is closed on purpose. */
 function TemporaryPassword({ name, given }: { name: string; given: Temporary }) {
@@ -76,10 +76,12 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
   const { t } = useApp();
   const [email, setEmail] = useState(account.email);
   const [given, setGiven] = useState<Temporary | null>(null);
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const run: Record<Action, () => Promise<unknown>> = {
     email: () => changeEmail(account.id, email.trim()),
+    welcome: async () => { await sendWelcome(account.id); setSent(true); },
     reset: async () => setGiven(await resetPassword(account.id)),
     role: () => changeAccount(account.id, { is_admin: !account.is_admin }),
     disable: () => changeAccount(account.id, { active: false }),
@@ -96,9 +98,9 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
     try {
       await run[action]();
       onChanged();
-      if (action !== 'reset') { onClose(); return; }
+      if (action !== 'reset' && action !== 'welcome') { onClose(); return; }
     } catch (problem) {
-      setError(problemText(t, problem));
+      setError(action === 'welcome' && problem instanceof ApiError && problem.code === 'email_taken' ? fill(t('userAction_welcomeTaken'), { name: account.username }) : problemText(t, problem));
       if (problem instanceof ApiError && ['admission_stale', 'already_member', 'user_not_found'].includes(problem.code)) onChanged();   // the list behind it shows how it is now
     }
     setBusy(false);
@@ -107,6 +109,7 @@ function ActionDialog({ account, action, onClose, onChanged }: { account: Accoun
   const name = { name: account.username };
   const title = t(action === 'role' ? role : `userAction_${action}`);
   if (given) return <FormDialog title={title} t={t} onClose={onClose}><TemporaryPassword name={account.username} given={given} /></FormDialog>;
+  if (sent) return <FormDialog title={title} t={t} onClose={onClose}><p role="status" data-welcome-sent>{fill(t('userAction_welcomeSent'), { name: account.username, address: account.email })}</p></FormDialog>;
   return (
     <FormDialog title={`${title}: ${account.username}`} action={title} t={t} busy={busy} error={error} onSubmit={() => void submit()} onClose={onClose}>
       {action === 'email' ? <Field label={t('emailAddress')} hint={t('emailAdminHint')}><input type="email" value={email} maxLength={254} onChange={event => setEmail(event.target.value)} /></Field>
@@ -200,6 +203,7 @@ export default function UsersSection({ onWaiting }: { onWaiting?: (count: number
                 <div className="household-actions">
                   {account.active&&!account.temporary_until&&!user.preview&&<button type="button" className="project-button" disabled={Boolean(previewing)} onClick={()=>void preview(account)}>{t('previewTitle')}</button>}
                   {button(account, 'email', t('userAction_email'))}
+                  {!own && account.active && account.email && account.email !== account.verified_email && button(account, 'welcome', t('userAction_welcome'))}
                   {!own && button(account, 'reset', t('userAction_reset'))}
                   {!own && button(account, 'role', t(account.is_admin ? 'userRoleMember' : 'userRoleAdmin'))}
                   {!own && account.two_factor && button(account, 'twoFactor', t('userAction_twoFactor'))}

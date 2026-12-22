@@ -2,14 +2,14 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { problemText, when } from '../household/api.ts';
 import { Signal } from '../offline/session.ts';
-import { onVisitEnd, shownVisit } from '../offline/visit.ts';
+import { currentVisit, isCurrent, onVisitEnd, shownVisit } from '../offline/visit.ts';
 import { ApiError, isOver, isUnreachable } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
 import { getLanguageLocale } from '../utils/translations.js';
 import { changeAddress, checkAddress, confirmAddress, ownAddress, type OwnAddress } from './api.ts';
-import { mailed } from './link.ts';
+import { forgetWelcome, mailed, welcomed } from './link.ts';
 import '../household/household.css';
 
 /** How often an address was confirmed in this window, so that the panel behind the dialog looks again. */
@@ -109,6 +109,61 @@ export function ConfirmDialog({ link }: { link: string }) {
     <FormDialog title={t('emailConfirm')} action={t('emailConfirmNow')} t={t} busy={busy} error={error} onSubmit={() => void confirm()} onClose={close}>
       <p>{fill(t('emailConfirmText'), { name: user.username })}</p>
       <p className="email-address"><strong>{address}</strong></p>
+    </FormDialog>
+  );
+}
+
+
+/** Confirmed, or why not: said once. Also when the answer was lost, then from how the account stands. */
+function WelcomeBox({ address, problem, onClose }: { address: string; problem: string; onClose: () => void }) {
+  const { t } = useApp();
+  return (
+    <FormDialog title={t('welcomeTitle')} t={t} onClose={onClose}>
+      {address ? <p role="status" data-welcomed>{fill(t('welcomeDone'), { address })}</p>
+        : <p role="alert">{t(problem === 'link_other_account' ? 'welcomeOtherAccount' : problem === 'email_taken' ? 'welcomeTaken' : 'welcomeEnded')}</p>}
+    </FormDialog>
+  );
+}
+
+/** After the first password, see LoginPage.tsx. Only to the account it was about; link.ts forgets it when that one leaves. */
+export function WelcomeNote() {
+  const { user } = useApp();
+  const { address, problem, user: about } = useSyncExternalStore(welcomed.subscribe, welcomed.get);
+  if ((!address && !problem) || about !== user.id) return null;
+  return <WelcomeBox address={address} problem={problem} onClose={forgetWelcome} />;
+}
+
+/** A welcome opened by an account that has a password of its own. Signing in was all it asked for, so it is used at once. */
+export function WelcomeDialog({ link }: { link: string }) {
+  const { t } = useApp();
+  const [done, setDone] = useState('');
+  const [problem, setProblem] = useState('');
+  const [error, setError] = useState('');
+  const [again, setAgain] = useState(0);
+  const visit = useSyncExternalStore(onVisitEnd, shownVisit);
+  useEffect(() => {
+    // An answer from a visit that ended says nothing any more: the next visit asks again, as itself.
+    let current = true;
+    const mine = currentVisit(), live = () => current && isCurrent(mine);
+    setError('');
+    setDone('');
+    setProblem('');
+    confirmAddress(link).then(found => { if (live()) setDone(found.verified); }, async (failure: unknown) => {
+      if (!live() || isOver(failure)) return;
+      if (isUnreachable(failure)) { setError(problemText(t, failure)); return; }
+      const code = failure instanceof ApiError ? failure.code : '';
+      // Used already, perhaps by this very window whose answer got lost: then the account says so.
+      const own = code === 'link_invalid' ? await ownAddress().catch(() => null) : null;
+      if (!live()) return;
+      if (own?.verified && own.verified === own.entered) setDone(own.verified); else setProblem(code || 'link_invalid');
+    }).finally(() => { if (live()) confirmed.set({ times: confirmed.get().times + 1 }); });
+    return () => { current = false; };
+  }, [link, again, visit]);
+  const close = () => mailed.set({ code: '' });
+  if (done || problem) return <WelcomeBox address={done} problem={problem} onClose={close} />;
+  return (
+    <FormDialog title={t('welcomeTitle')} action={error ? t('saveRetryNow') : undefined} t={t} error={error} onSubmit={error ? () => setAgain(again + 1) : undefined} onClose={close}>
+      {!error && <p role="status">{t('loading')}</p>}
     </FormDialog>
   );
 }

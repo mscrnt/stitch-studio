@@ -125,8 +125,23 @@ LETTERS = {
     },
 }
 
+# Put under a welcome whose own words have no place for {LINK}, so that it is never sent without one.
+WELCOME_LINK = {
+    "en": "Open this link and sign in. That also confirms that this email address is yours:\n\n{LINK}\n\nThe link works for seven days and only once.",
+    "no": "Åpne denne lenken og logg inn. Da er det også bekreftet at denne e-postadressen er din:\n\n{LINK}\n\nLenken virker i sju dager og bare én gang.",
+    "de": "Öffnen Sie diesen Link und melden Sie sich an. Damit ist auch bestätigt, dass diese E-Mail-Adresse Ihnen gehört:\n\n{LINK}\n\nDer Link funktioniert sieben Tage lang und nur einmal.",
+    "fr": "Ouvrez ce lien et connectez-vous. Cela confirme aussi que cette adresse e-mail est la vôtre :\n\n{LINK}\n\nLe lien fonctionne pendant sept jours et une seule fois.",
+    "es": "Abre este enlace e inicia sesión. Así también queda confirmado que esta dirección de correo es tuya:\n\n{LINK}\n\nEl enlace funciona durante siete días y una sola vez.",
+    "hu": "Nyisd meg ezt a linket, és jelentkezz be. Ezzel azt is megerősíted, hogy ez az e-mail-cím a tiéd:\n\n{LINK}\n\nA link hét napig és csak egyszer használható.",
+}
+
+
+def opening(origin: str, code: str) -> str:
+    """What a message says to open."""
+    return f"{origin}/#mail_link={code}"
+
 
 def write(kind: str, language: str, origin: str = "", link: str = "", username: str = "") -> tuple[str, str]:
     """The subject and the text. `origin` is the configured address of this server and `link` what grants.make() gave."""
     subject, text = LETTERS[kind].get(language) or LETTERS[kind]["en"]
-    return subject, filled(text, {"LINK": f"{origin}/#mail_link={link}", "USERNAME": username}) + "\n\nStitch Studio\n"
+    return subject, filled(text, {"LINK": opening(origin, link), "USERNAME": username}) + "\n\nStitch Studio\n"

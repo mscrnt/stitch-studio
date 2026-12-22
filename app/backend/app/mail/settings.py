@@ -13,7 +13,7 @@ from app.core import mail
 from app.core.database import database
 from app.core.errors import fail
 from app.core.foundation import _log_user_action
-from app.mail import addresses, letters, post
+from app.mail import addresses, grants, letters, post
 from app.projects.service import _fields, _integer, _text
 
 TRANSPORT = ("mail_enabled", "mail_host", "mail_port", "mail_username", "mail_password", "mail_from", "mail_security", "mail_origin", "mail_announcements_enabled")
@@ -26,8 +26,10 @@ WELCOME = ("Welcome to Stitch Studio!", (
     "  Username: {USERNAME}\n"
     "  App URL:  {APP_URL}\n"
     "────────────────────────────\n\n"
-    "Your administrator gives you a temporary password in person. When you sign in with it, "
-    "you choose a password of your own.\n\n"
+    "Open this link and sign in. That also confirms that this email address is yours:\n\n"
+    "{LINK}\n\n"
+    "The link works for seven days and only once. If your administrator gave you a temporary password, "
+    "you choose a password of your own when you sign in with it.\n\n"
     "Stitch Studio lets you store and organise your patterns, track your projects, "
     "and keep your yarn stash close by.\n\n"
     "Happy crocheting,\n"
@@ -175,26 +177,53 @@ def test_template(body: dict = Body(...), admin: dict = Depends(require_admin)):
     if not own:
         fail(409, "own_address_needed", "Enter an email address for your own account first")
     post.count("test", admin["id"], most=10)
-    return _to_somebody(settings, addresses.given(own).text, welcome(subject, text, admin["username"], settings), "test")
+    return _to_somebody(settings, addresses.given(own).text, welcome(subject, text, admin["username"], settings, PREVIEW, admin["language"]), "test")
 
 
-def welcome(subject: str, text: str, username: str, settings: dict) -> tuple[str, str]:
-    """Passwords are never sent by mail. Templates from before that still have a place for one."""
-    tokens = {"USERNAME": username, "APP_URL": post.origin(settings), "PASSWORD": "(ask your administrator)"}
-    return " ".join(post.filled(subject, tokens).split()), post.filled(text, tokens)
+# What a preview has in place of the link. It looks like one and proves nothing: no grant has it.
+PREVIEW = "welcome.preview"
+
+
+def welcome(subject: str, text: str, username: str, settings: dict, link: str, language: str) -> tuple[str, str]:
+    """Passwords are never sent by mail. Templates from before that still have a place for one, and some none for the link."""
+    opened = letters.opening(post.origin(settings), link)
+    tokens = {"USERNAME": username, "APP_URL": post.origin(settings), "PASSWORD": "(ask your administrator)", "LINK": opened}
+    body = post.filled(text, tokens)
+    if "{LINK}" not in text:
+        body = f"{body.rstrip()}\n\n{post.filled(letters.WELCOME_LINK.get(language) or letters.WELCOME_LINK['en'], {'LINK': opened})}\n"
+    return " ".join(post.filled(subject, tokens).split()), body
+
+
+def _welcomed(conn, user_id: str):
+    user = conn.execute("SELECT * FROM users WHERE id=? AND admission='active'", (user_id,)).fetchone()
+    if not user or not user["email"]:
+        fail(400, "no_address", "User has no email address")
+    return user
 
 
 def send_welcome(user_id: str, admin: dict = Depends(require_admin)):
-    """To the address that stands in the account. It has nothing secret in it."""
+    """To the address that stands in the account, with a link that only this account can use, and that proves the address
+    when it does: see change_password in app/auth/service.py, and confirm in app/mail/own.py. Nothing else in it is secret.
+
+    What an administrator typed in proves nothing by itself, so whose mailbox it already is decides nothing for anybody else.
+    """
     with database() as conn:
-        user = conn.execute("SELECT * FROM users WHERE id=? AND admission='active'", (user_id,)).fetchone()
-        if not user or not user["email"]:
-            fail(400, "no_address", "User has no email address")
+        user = _welcomed(conn, user_id)
         settings = _ready(conn, links=True)
         stored = post.stored(conn)
-    post.count("welcome", addresses.given(user["email"]).key)
-    return _to_somebody(settings, user["email"], welcome(stored.get("mail_tmpl_welcome_subject") or WELCOME[0], stored.get("mail_tmpl_welcome_body") or WELCOME[1],
-                                                        user["username"], settings), "welcome")
+    address = addresses.given(user["email"])
+    post.count("welcome", address.key)
+    with database(write=True) as conn:
+        user = _welcomed(conn, user_id)   # as it is now
+        address = addresses.given(user["email"])
+        if conn.execute("SELECT 1 FROM mail_identities WHERE address_key=? AND user_id<>?", (address.key, user["id"])).fetchone():
+            fail(409, "email_taken", "This email address belongs to another account")
+        number, link = grants.make(conn, "address", address, user["id"], user["language"], kind="welcome")
+    answer = _to_somebody(settings, user["email"], welcome(stored.get("mail_tmpl_welcome_subject") or WELCOME[0], stored.get("mail_tmpl_welcome_body") or WELCOME[1],
+                                                          user["username"], settings, link, user["language"]), "welcome")
+    with database(write=True) as conn:
+        grants.delivered(conn, number)
+    return answer
 
 
 def announce(conn, title: str, text: str) -> None:

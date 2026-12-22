@@ -34,7 +34,7 @@ from app.main import app
 from project_scenarios import PASSWORD, Household, new_id
 
 ORIGIN, NEW = "https://stitch.example.com", "a-new-disposable-password"
-LINK = re.compile(re.escape(ORIGIN) + r"/#mail_link=((join|address|reset)\.[\w-]{43})\s")
+LINK = re.compile(re.escape(ORIGIN) + r"/#mail_link=((join|address|reset|welcome)\.[\w-]{43})\s")
 FOLDER = Path(tempfile.mkdtemp())
 CERTIFICATES = smtp_fixture.certificates(FOLDER)
 os.environ["SSL_CERT_FILE"] = str(CERTIFICATES["ca"])
@@ -466,8 +466,10 @@ class Mail(Household):
         self.assertEqual(self.send("/api/admin/mail/templates/test", self.admin, subject="s", text="t", to="x@example.com").status_code, 400)
         evil = TestClient(app, base_url="http://evil.example", headers=dict(self.admin.headers), cookies=dict(self.admin.cookies))
         self.ok(self.send("/api/admin/mail/templates/test", evil, subject="For {USERNAME}", text="{APP_URL} {PASSWORD} {OTHER} {USERNAME}"))
-        self.assertEqual((self.server.messages[0]["to"], self.server.messages[0]["subject"], self.server.messages[0]["text"].strip()),
-                         (["Admin@example.com"], "For admin", ORIGIN + " (ask your administrator) {OTHER} admin"))
+        self.assertEqual((self.server.messages[0]["to"], self.server.messages[0]["subject"], self.server.messages[0]["text"].replace("\r\n", "\n").strip()),
+                         (["Admin@example.com"], "For admin", ORIGIN + " (ask your administrator) {OTHER} admin\n\nOpen this link and sign in. That also confirms that this email address is yours:\n\n"
+                          f"{ORIGIN}/#mail_link=welcome.preview\n\nThe link works for seven days and only once."))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM mail_grants"), [(0,)], "a preview proves nothing")
         self.member()
         welcome = f"/api/admin/users/{self.id_of('mia')}/welcome-mail"
         self.refused(evil.post(welcome), 400, "no_address")
@@ -813,6 +815,137 @@ class Mail(Household):
         self.ok(self.admin.put(path, json={"active": False}))
         self.assertEqual(self.admin.delete(path).status_code, 200)
         self.assertEqual(self.rows("SELECT (SELECT COUNT(*) FROM mail_grants) + (SELECT COUNT(*) FROM mail_identities)"), [(0,)])
+
+    # ── a welcome that an administrator sends ──
+    def welcomed(self, name="mia", email="Mia@example.com", own_password=False):
+        """A new account with the address an administrator typed in, and the welcome to it. Answers with its temporary password and the link."""
+        made = self.ok(self.admin.post("/api/admin/users", json={"username": name, "email": email, **({"password": PASSWORD} if own_password else {})}))
+        return made.get("temporary_password"), self.welcome_link(name)
+
+    def welcome_link(self, name):
+        before = len(self.server.messages)
+        self.ok(self.admin.post(f"/api/admin/users/{self.id_of(name)}/welcome-mail"))
+        message = self.server.wait_for(before + 1)[before]
+        link = self.link_in(message)
+        self.assertEqual(link.partition(".")[0], "welcome")
+        return link
+
+    def first_sign_in(self, name, temporary):
+        client = TestClient(app)
+        answer = self.ok(client.post("/api/auth/login", json={"username": name, "password": temporary}))
+        self.assertTrue(answer["user"]["must_change_password"])
+        client.headers["X-CSRF-Token"] = client.cookies["knitting_csrf"]
+        return client
+
+    def first_password(self, client, temporary, link):
+        answer = client.put("/api/auth/change-password", json={"old_password": temporary, "new_password": NEW, "mail_link": link})
+        if "knitting_csrf" in answer.cookies:   # a new sign-in for this device
+            client.headers["X-CSRF-Token"] = answer.cookies["knitting_csrf"]
+        return answer
+
+    def proof_of(self, name):
+        return self.rows("SELECT address FROM mail_identities WHERE user_id=?", self.id_of(name))
+
+    def test_a_welcome_proves_the_address_with_the_first_password(self):
+        temporary, link = self.welcomed()
+        [message] = self.server.messages
+        self.assertEqual((message["to"], temporary in message["text"], "mia" in message["text"]), (["Mia@example.com"], False, True))
+        self.assertEqual(self.proof_of("mia"), [], "sending it proves nothing")
+        self.assertEqual(self.ok(self.admin.post(f"/api/admin/users/{self.id_of('mia')}/welcome-mail")), {"message": "Sent"})
+        newer = self.link_in(self.server.wait_for(2)[1])
+        client = self.first_sign_in("mia", temporary)
+        self.assertEqual(client.post("/api/auth/email/check", json={"link": newer}).status_code, 403, "not before the first password")
+        answer = self.first_password(client, temporary, link)   # a newer one was sent, so this one ended
+        self.assertEqual((answer.status_code, answer.json()["email_problem"], self.proof_of("mia")), (200, "link_invalid", []))
+        self.assertFalse(answer.json()["user"]["must_change_password"], "the password changed all the same")
+        # Again, with the newer one.
+        temporary = self.ok(self.admin.put(f"/api/admin/users/{self.id_of('mia')}/reset-password", json={}))["temporary_password"]
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM mail_grants"), [(0,)], "a new password ends a welcome too")
+        newest = self.welcome_link("mia")
+        sent = len(self.server.messages)
+        client = self.first_sign_in("mia", temporary)
+        answer = self.ok(self.first_password(client, temporary, newest))
+        self.assertEqual((answer["email_confirmed"], answer["user"]["must_change_password"], "email_problem" in answer), ("Mia@example.com", False, False))
+        self.assertEqual(self.ok(client.get("/api/auth/email")), {"entered": "Mia@example.com", "verified": "Mia@example.com", "waiting": None, "available": True})
+        post._waiting.join()
+        self.assertEqual(len(self.server.messages), sent, "no second message, and nothing else to do")
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM mail_grants"), [(0,)])
+        self.assertEqual([person["verified_email"] for person in self.ok(self.admin.get("/api/admin/users")) if person["username"] == "mia"], ["Mia@example.com"])
+        self.assertEqual(self.reset_link("mia@example.com")[:6], "reset.", "now a forgotten password can go to it")
+        self.refused(client.post("/api/auth/email/confirm", json={"link": newest}), 403, "link_invalid")
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM user_action_log WHERE action='recovery_address_confirmed'"), [(1,)])
+
+    def test_a_welcome_to_somebody_who_has_a_password_already(self):
+        """Like the accounts from before there were such links: signing in and then opening it is all."""
+        _, link = self.welcomed(own_password=True)
+        mia = self.sign_in("/api/auth/login", "mia")
+        self.assertEqual(self.ok(mia.post("/api/auth/email/check", json={"link": link})), {"email": "Mia@example.com"})
+        self.assertEqual(self.ok(mia.post("/api/auth/email/confirm", json={"link": link}))["verified"], "Mia@example.com")
+        self.assertEqual(self.proof_of("mia"), [("Mia@example.com",)])
+        self.ok(mia.get("/api/auth/me"))
+
+    def test_a_welcome_proves_nothing_for_anybody_else(self):
+        temporary, link = self.welcomed()
+        other, _ = self.welcomed("noa", "noa@example.com")
+        for client in (TestClient(app), self.ana):
+            self.assertIn(client.post("/api/auth/email/confirm", json={"link": link}).status_code, (401, 409))
+        self.refused(self.ana.post("/api/auth/email/confirm", json={"link": link}), 409, "link_other_account")
+        self.assertEqual(TestClient(app).get("/api/auth/email/confirm").status_code, 405, "fetching an address uses nothing up")
+        noa = self.first_sign_in("noa", other)
+        answer = self.ok(self.first_password(noa, other, link))
+        self.assertEqual((answer["email_problem"], self.proof_of("noa"), self.proof_of("mia")), ("link_other_account", [], []))
+        for wrong in ("join." + link.partition(".")[2], "reset." + link.partition(".")[2], "welcome.preview", link + "x"):
+            client = self.first_sign_in("mia", temporary)
+            self.assertEqual(client.post("/api/auth/email/check", json={"link": wrong}).status_code, 403)
+        # It still works for its own account.
+        mia = self.first_sign_in("mia", temporary)
+        self.assertEqual(self.ok(self.first_password(mia, temporary, link))["email_confirmed"], "Mia@example.com")
+
+    def test_a_welcome_ends_with_what_happens_to_the_account(self):
+        temporary, link = self.welcomed()
+        mia = f"/api/admin/users/{self.id_of('mia')}"
+        self.ok(self.admin.put(f"{mia}/email", json={"email": "other@example.com"}))
+        client = self.first_sign_in("mia", temporary)
+        self.assertEqual((self.ok(self.first_password(client, temporary, link))["email_problem"], self.proof_of("mia")), ("link_invalid", []))
+        temporary = self.ok(self.admin.put(f"{mia}/reset-password", json={}))["temporary_password"]
+        link = self.welcome_link("mia")
+        with database(write=True) as conn:
+            conn.execute("UPDATE mail_grants SET expires_at='2000-01-01T00:00:00'")
+        client = self.first_sign_in("mia", temporary)
+        self.assertEqual(self.ok(self.first_password(client, temporary, link))["email_problem"], "link_invalid")
+        # Somebody else proved the mailbox: then there is no welcome that could.
+        self.proven(self.ben, "taken@example.com")
+        self.ok(self.admin.put(f"{mia}/email", json={"email": "TAKEN@example.com"}))
+        sent = len(self.server.messages)
+        self.refused(self.admin.post(f"{mia}/welcome-mail"), 409, "email_taken")
+        self.assertEqual((len(self.server.messages), self.rows("SELECT COUNT(*) FROM mail_grants WHERE user_id=?", self.id_of("mia"))), (sent, [(0,)]))
+
+    def test_a_lost_answer_to_the_first_password(self):
+        temporary, link = self.welcomed()
+        client = self.first_sign_in("mia", temporary)
+        self.ok(self.first_password(client, temporary, link))   # and nobody heard the answer
+        self.assertIn(self.first_password(client, temporary, link).status_code, (400, 401))
+        mia = TestClient(app)
+        self.ok(mia.post("/api/auth/login", json={"username": "mia", "password": NEW}))
+        mia.headers["X-CSRF-Token"] = mia.cookies["knitting_csrf"]
+        self.refused(mia.post("/api/auth/email/confirm", json={"link": link}), 403, "link_invalid")
+        shown = self.ok(mia.get("/api/auth/email"))
+        self.assertEqual((shown["entered"], shown["verified"]), ("Mia@example.com", "Mia@example.com"), "which is how a screen finds out")
+
+    def test_a_preview_of_the_welcome_proves_nothing(self):
+        self.ok(self.admin.put(f"/api/admin/users/{self.id_of('admin')}/email", json={"email": "admin@example.com"}))
+        self.ok(self.send("/api/admin/mail/templates/test", self.admin, subject="Hi {USERNAME}", text="Open {LINK} now"))
+        self.assertEqual(self.server.messages[-1]["text"].replace("\r\n", "\n").strip(), f"Open {ORIGIN}/#mail_link=welcome.preview now")
+        self.assertEqual((self.rows("SELECT COUNT(*) FROM mail_grants"), self.rows("SELECT COUNT(*) FROM mail_identities")), ([(0,)], [(0,)]))
+        # A welcome of its own, from before there was {LINK}, gets the link all the same, in the language of the account.
+        self.ok(self.put(mail_tmpl_welcome_subject="Hello {USERNAME}", mail_tmpl_welcome_body="Hi {USERNAME}, see {APP_URL}."))
+        self.ok(self.admin.post("/api/admin/users", json={"username": "mia", "email": "mia@example.com"}))
+        with database(write=True) as conn:
+            conn.execute("UPDATE users SET language='de' WHERE username='mia'")
+        link = self.welcome_link("mia")
+        text = self.server.messages[-1]["text"].replace("\r\n", "\n")
+        self.assertTrue(text.startswith(f"Hi mia, see {ORIGIN}.\n\nÖffnen Sie diesen Link"), text)
+        self.assertIn(f"{ORIGIN}/#mail_link={link}\n", text)
 
     # ── a forgotten password ──
     def test_asking_tells_nothing_and_changes_nothing(self):

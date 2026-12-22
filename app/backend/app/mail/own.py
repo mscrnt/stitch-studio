@@ -5,7 +5,7 @@ before stays in force, and a forgotten password only ever goes to an address tha
 """
 from datetime import datetime
 
-from fastapi import Body, Depends, Request
+from fastapi import Body, Depends, HTTPException, Request
 
 from app.auth import attempts, passwords
 from app.auth.service import MAY_SIGN_IN, _given, _try, get_current_user, new_password_hash
@@ -104,22 +104,56 @@ def inspect(body: dict = Body(...), current_user: dict = Depends(get_current_use
         return {"email": _asked_for(conn, current_user, _given(body, "link", 200).strip())[1]["address"]}
 
 
+def _prove(conn, user, grant):
+    """The address of the grant is this account's now. Answers with the one before, if there was one."""
+    before = conn.execute("SELECT * FROM mail_identities WHERE user_id=?", (user["id"],)).fetchone()
+    grants.redeem(conn, grant)
+    conn.execute("INSERT INTO mail_identities VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET address=excluded.address, address_key=excluded.address_key, verified_at=excluded.verified_at",
+                 (user["id"], grant["address"], grant["address_key"], _now()))
+    conn.execute("UPDATE users SET email=? WHERE id=?", (grant["address"], user["id"]))
+    _log_user_action(conn, dict(user), "recovery_address_confirmed", metadata={})
+    return before
+
+
+def _tell_the_one_before(user, before, grant) -> None:
+    if before and before["address_key"] != grant["address_key"]:
+        post.notice(before["address"], letters.write("address_changed", user["language"], username=user["username"]), "notice")
+
+
 def confirm(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
     """Body: link. Needs the mailbox and this account together."""
     _fields(body, {"link"})
     link = _given(body, "link", 200).strip()
     with database(write=True) as conn:
         user, grant = _asked_for(conn, current_user, link)
-        before = conn.execute("SELECT * FROM mail_identities WHERE user_id=?", (user["id"],)).fetchone()
-        grants.redeem(conn, grant)
-        conn.execute("INSERT INTO mail_identities VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET address=excluded.address, address_key=excluded.address_key, verified_at=excluded.verified_at",
-                     (user["id"], grant["address"], grant["address_key"], _now()))
-        conn.execute("UPDATE users SET email=? WHERE id=?", (grant["address"], user["id"]))
-        _log_user_action(conn, current_user, "recovery_address_confirmed", metadata={})
+        before = _prove(conn, user, grant)
         state = _state(conn, user["id"])
-    if before and before["address_key"] != grant["address_key"]:
-        post.notice(before["address"], letters.write("address_changed", user["language"], username=user["username"]), "notice")
+    _tell_the_one_before(user, before, grant)
     return state
+
+
+# ── The first password ───────────────────────────────────────────────────────
+
+def welcomed(conn, user_id: str, link: str):
+    """Whether a link that came with the first password proves an address of this very account: the grant, or why not.
+
+    Asked in the transaction that replaces the password, before it does: the new password ends every link of the account.
+    """
+    try:
+        grant = grants.find(conn, "address", link)
+        if grant["user_id"] != user_id:
+            fail(409, "link_other_account", "This link belongs to another account")
+        if conn.execute("SELECT 1 FROM mail_identities WHERE address_key=? AND user_id<>?", (grant["address_key"], user_id)).fetchone():
+            fail(409, "email_taken", "This email address belongs to another account")
+    except HTTPException as refused:
+        return None, refused.detail["code"]
+    return grant, ""
+
+
+def welcome(conn, user, grant):
+    """In the same transaction, after the new password. Answers with what to send once that is committed."""
+    before = _prove(conn, user, grant)
+    return lambda: _tell_the_one_before(user, before, grant)
 
 
 # ── A forgotten password ─────────────────────────────────────────────────────

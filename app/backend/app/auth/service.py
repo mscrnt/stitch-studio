@@ -57,8 +57,8 @@ def _about(user: dict) -> dict:
     return about
 
 
-def _signed_in(request: Request, token: str, user: dict) -> Response:
-    response = JSONResponse({"token": token, "user": _about(user)})
+def _signed_in(request: Request, token: str, user: dict, more: dict | None = None) -> Response:
+    response = JSONResponse({"token": token, "user": _about(user), **(more or {})})
     _set_auth_cookies(response, token, request)
     _auth_ok(request, user["username"])
     return response
@@ -331,8 +331,13 @@ def update_settings(data: dict, current_user: dict = Depends(get_current_user)):
 
 
 def change_password(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
-    """Ends every sign-in of this person, on all devices, and answers with a fresh one for this device."""
-    old, new = _given(data, "old_password"), data.get("new_password")
+    """Ends every sign-in of this person, on all devices, and answers with a fresh one for this device.
+
+    `mail_link`, if given, is a link from a message to this account, a welcome for one. Together with the password it proves
+    that address. A link that does not, for whatever reason, changes nothing about the password: the answer says why.
+    """
+    from app.mail import own   # which needs this module
+    old, new, link = _given(data, "old_password"), data.get("new_password"), _given(data, "mail_link", 200).strip()
     ip = _try(request, current_user["username"])
     if not passwords.matches(old, current_user["password_hash"]):
         _auth_fail(request, reason="bad_password", username=current_user["username"])
@@ -341,6 +346,7 @@ def change_password(data: dict, request: Request, current_user: dict = Depends(g
     if new == old:
         fail(400, "password_same", "Choose a password that is different from the one you have now")
     with database(write=True) as conn:
+        grant, problem = own.welcomed(conn, current_user["id"], link) if link else (None, "")   # before the new password ends it
         # An administrator may have reset or disabled the account in the meantime. Then that counts, and not this.
         changed = conn.execute(f"UPDATE users SET password_hash=?, temporary_until=NULL WHERE id=? AND password_hash=? AND {MAY_SIGN_IN} "
                                "AND (temporary_until IS NULL OR temporary_until > ?)",
@@ -351,9 +357,12 @@ def change_password(data: dict, request: Request, current_user: dict = Depends(g
         token = _open_session(conn, current_user["id"])
         _log_user_action(conn, current_user, "password_updated",
                          metadata={"method": "after_reset" if current_user["temporary_until"] else "self_change"})
+        told = own.welcome(conn, current_user, grant) if grant else None
         user = dict(conn.execute("SELECT * FROM users WHERE id=?", (current_user["id"],)).fetchone())
     attempts.succeeded(ip, current_user["username"])
-    return _signed_in(request, token, user)
+    if told:
+        told()
+    return _signed_in(request, token, user, {"email_confirmed": grant["address"]} if grant else {"email_problem": problem} if problem else None)
 
 
 # ── Admin: user management ────────────────────────────────────────────────────

@@ -16,7 +16,7 @@ import AppBrand from '../components/AppBrand.jsx';
 import { ask, problemText, type SignedIn } from '../household/api.ts';
 import NewPassword, { useNewPassword } from '../household/NewPassword.tsx';
 import { EnrollCard, ForgotCard, LinkCard } from '../mail/Links.tsx';
-import { mailed, purposeOf } from '../mail/link.ts';
+import { afterSignIn, mailed, purposeOf, tellWelcome } from '../mail/link.ts';
 import { finishSignOut } from '../offline/session.ts';
 import { ApiError } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
@@ -79,7 +79,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   // From here on it belongs to this page, so it is gone with it.
   useEffect(() => { if (opened && !overlay) { invited.set({ code: '' }); setInvitation(opened); setStep('join'); } }, [opened, overlay]);
   // One that confirms an address waits until its account is signed in, see App.jsx.
-  useEffect(() => { if (fromMail && !overlay && purposeOf(fromMail) !== 'address') { mailed.set({ code: '' }); setLink(fromMail); setNote(''); setStep('link'); } }, [fromMail, overlay]);
+  useEffect(() => { if (fromMail && !overlay && !afterSignIn(fromMail)) { mailed.set({ code: '' }); setLink(fromMail); setNote(''); setStep('link'); } }, [fromMail, overlay]);
 
   const go = (next: Step) => { setStep(next); setError(''); setCode(''); };
   const leave = () => { setInvitation(''); setLink(''); setApplicant(null); if (window.location.hash === GUESTS || guestTarget(window.location.hash)) markAddress(''); go('password'); };
@@ -112,7 +112,13 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   });
   const change = (event: FormEvent) => run(event, async () => {
     if (fresh.problem) { setError(t(fresh.problem)); return; }
-    await enter(await ask<SignedIn>('PUT', '/auth/change-password', { old_password: password, new_password: fresh.first }));
+    // A welcome goes along: the first password is what proves its address, and the new password ends the link.
+    const welcome = fromMail && purposeOf(fromMail) === 'welcome' ? fromMail : '';
+    const answer = await ask<SignedIn & { email_confirmed?: string; email_problem?: string }>('PUT', '/auth/change-password',
+      { old_password: password, new_password: fresh.first, ...(welcome ? { mail_link: welcome } : {}) });
+    if (welcome) mailed.set({ code: '' });
+    await enter(answer);
+    if (welcome) tellWelcome(answer.user.id, answer.email_confirmed ?? '', answer.email_problem ?? '');   // now that it is their visit
   });
   const other = async () => {
     await ask('POST', '/auth/logout', {}).catch(() => undefined);
@@ -176,7 +182,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
       {signInNote.reason && signInNote.reason !== 'change_password' && <p className="login-2fa-hint" role="status">{t(`signIn_${signInNote.reason}`)}</p>}
       {signInNote.waiting && <p className="login-2fa-hint" role="status">{t('signInWaiting')}</p>}
       {note && <p className="login-2fa-hint" role="status" data-note>{note}</p>}
-      {fromMail && purposeOf(fromMail) === 'address' && <p className="login-2fa-hint" role="status" data-confirms>{t('emailSignInFirst')}</p>}
+      {fromMail && afterSignIn(fromMail) && <p className="login-2fa-hint" role="status" data-confirms>{t(purposeOf(fromMail) === 'welcome' ? 'emailWelcomeSignIn' : 'emailSignInFirst')}</p>}
       <form className="login-form" onSubmit={signIn}>
         <div className="login-field">
           <label htmlFor="username">{t('username')}</label>

@@ -19,7 +19,7 @@ import WorkshopNav from './projects/WorkshopNav.tsx';
 import { primarySection } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
-import { ConfirmDialog } from './mail/EmailPanel.tsx';
+import { ConfirmDialog, WelcomeDialog, WelcomeNote } from './mail/EmailPanel.tsx';
 import { mailed, purposeOf } from './mail/link.ts';
 import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
@@ -377,7 +377,9 @@ function AppInner() {
           <p>{fill(t('inviteOpenedText'), { name: user.username })}</p>
         </FormDialog>
       )}
-      {mailLink && !invitation && !signingOut && !signingIn && (purposeOf(mailLink) === 'address' ? <ConfirmDialog key={`${user.id} ${mailLink}`} link={mailLink} /> : (
+      {!signingOut && !signingIn && <WelcomeNote />}
+      {mailLink && !invitation && !signingOut && !signingIn && (purposeOf(mailLink) === 'address' ? <ConfirmDialog key={`${user.id} ${mailLink}`} link={mailLink} />
+        : purposeOf(mailLink) === 'welcome' ? <WelcomeDialog key={`${user.id} ${mailLink}`} link={mailLink} /> : (
         <FormDialog title={t('linkOpened')} action={t('inviteSignOut')} t={t} local onSubmit={logout} onClose={() => mailed.set({ code: '' })}>
           <p>{fill(t(purposeOf(mailLink) === 'reset' ? 'linkOpenedReset' : 'linkOpenedJoin'), { name: user.username })}</p>
         </FormDialog>
