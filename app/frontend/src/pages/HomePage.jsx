@@ -10,7 +10,7 @@ import ShoppingSummary from '../stash/ShoppingSummary.tsx';
 import TimelinePage from '../social/TimelinePage.tsx';
 import SharedPage from '../sharing/SharedPage.tsx';
 import { isEnded } from '../projects/types';
-import { WORKSHOP_ENTRY } from '../projects/navigationModel.ts';
+import { STUDIO_ENTRY } from '../projects/navigationModel.ts';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import './HomePage.css';
 
@@ -50,11 +50,12 @@ export default function HomePage({ view='home', onOpenRecipe, onOpenProject, onN
           ? <><ScrollChrome className="home-chrome" label={t('navHome')}>{tabs}</ScrollChrome><SharedPage embedded onOpenRecipe={onOpenRecipe}/></>
           : <TimelinePage embedded includeShares leading={tabs} postSlot={postSlot} onOpenRecipe={onOpenRecipe} onSettings={()=>onNavigate('account')}/>}
       </main>
-      <aside className="home-workshop-summary" aria-label={t('navWorkshop')}>
-        <h2>{t('navWorkshop')}</h2>
+      <aside className="home-workshop-summary" aria-label={t('navStudio')}>
+        {/* ST-159: the latest project, reminders and shopping are the work of My Studio. */}
+        <h2>{t('navStudio')}</h2>
         {latest && <ProjectCard project={latest} onOpen={onOpenProject} highlight={t('projectContinue')}/>}
         {failed && <p className="project-hint">{t('projectsLoadFailed')}</p>}
-        <button type="button" className="project-button" onClick={()=>onNavigate(WORKSHOP_ENTRY)}>{t('homeOpenWorkshop')}</button>
+        <button type="button" className="project-button" onClick={()=>onNavigate(STUDIO_ENTRY)}>{t('homeOpenStudio')}</button>
         <Upcoming onOpen={onOpenProject}/>
         <ShoppingSummary quiet onOpen={()=>onNavigate('shopping')}/>
       </aside>

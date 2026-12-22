@@ -78,6 +78,15 @@
 .viewer-action-menu-list .viewer-action-btn span { flex: 1; }
 /* A row of the menu goes away with the menu itself: nothing of it is left fading into nowhere. */
 .viewer-action-menu-list .viewer-action-btn { transition: none; }
+/* ST-159: one group that opens in place, and a quiet line between the menu's parts. */
+.viewer-action-group > summary { list-style: none; cursor: pointer; }
+.viewer-action-group > summary::-webkit-details-marker { display: none; }
+.viewer-action-group-mark { flex: none; transition: transform .15s; }
+.viewer-action-group[open] .viewer-action-group-mark { transform: rotate(180deg); }
+.viewer-action-group-list { display: grid; gap: 4px; padding: 4px 0 0 14px; }
+.viewer-action-rule { margin: 2px 0; border: 0; border-top: 1px solid var(--border); }
+.viewer-studio-place { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.viewer-back-to-reading { border-color: var(--accent); }
 .project-dialog h2 { overflow-wrap: anywhere; }
 
 .viewer-topbar-right {

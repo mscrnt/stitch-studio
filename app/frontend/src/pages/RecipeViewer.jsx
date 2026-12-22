@@ -1,13 +1,14 @@
 import {browserStorage} from '../utils/preview.mjs';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { BookOpenCheck } from 'lucide-react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid, BookOpen, Play, StickyNote, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid, BookOpen, Play, StickyNote, MoreHorizontal, FolderHeart } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
 import { ImageAnnotationCanvas } from '../components/AnnotationCanvas';
 import ReaderSurface from '../reading/ReaderSurface.tsx';
 import { KeepControls } from '../reading/Immersive.tsx';
+import { closeMenu, useCloseOutside } from '../reading/closeOutside.ts';
 import { useBarAway } from '../reading/barAway.ts';
 import PatternNotes from '../library/PatternNotes.tsx';
 import ProjectStatus from '../components/ProjectStatus';
@@ -79,6 +80,10 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
   const [notesOpen, setNotesOpen] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const readerApi = useRef(null);
+  const readMenuRef = useRef(null);
+  const editMenuRef = useRef(null);
+  useCloseOutside(readMenuRef);
+  useCloseOutside(editMenuRef);
   const viewerRoot = useRef(null);
   /** Where the reading is in the pages now: the page and how far into it, kept with the rest of the reading place. */
   const readPlace = useRef({ page: initialState.pdfAnchor?.pageIndex ?? 0, offset: initialState.pdfAnchor?.offsetRatio ?? 0 });
@@ -208,11 +213,15 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
       setMobileImagesVisible(false);
       openToolsRef.current?.();
     };
+    // ST-159: the first button of the phone editor's bar goes back to reading, as Back to reading does on a wide screen.
+    const backToReading = () => { setMobilePanel(null); setEditing(false); setMode('read'); };
     window.addEventListener('knitting-recipe-mobile-panel', openPanel);
     window.addEventListener('knitting-recipe-open-tools', openTools);
+    window.addEventListener('knitting-recipe-read', backToReading);
     return () => {
       window.removeEventListener('knitting-recipe-mobile-panel', openPanel);
       window.removeEventListener('knitting-recipe-open-tools', openTools);
+      window.removeEventListener('knitting-recipe-read', backToReading);
     };
   }, []);
 
@@ -1039,9 +1048,11 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
     lastPdfScrollYRef.current = scrollTop;
     saveViewerResume();
   };
+  // ST-159: reading first, then the one project action, then sharing in a group of its own; editing, versions,
+  // source extraction and chart drafts are in the editor, behind one Edit in My Studio.
   const readMenu = (
-    <details className="viewer-action-menu" data-viewer-action-menu onKeyDown={event => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
+    <details className="viewer-action-menu" data-viewer-action-menu ref={readMenuRef} onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(event.currentTarget); event.currentTarget.querySelector('summary')?.focus(); }
     }}>
       <summary className={`viewer-action-btn ${immersive ? '' : 'viewer-action-labelled'}`} aria-label={t('viewerMoreActions')}>
         {immersive ? <MoreHorizontal size={18} /> : <>{t('viewerMoreActions')} <ChevronDown size={16} /></>}
@@ -1055,7 +1066,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
         if (pressed) {
           // Closed on the next frame, so that a button's own fading has somewhere to end.
           const menu = event.currentTarget.closest('details');
-          requestAnimationFrame(() => { menu.open = false; menu.querySelector('summary')?.focus({ preventScroll: true }); });
+          requestAnimationFrame(() => { closeMenu(menu); menu.querySelector('summary')?.focus({ preventScroll: true }); });
         }
       }}>
         {readSources.length > 1 && (
@@ -1081,44 +1092,39 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
         <button className="viewer-action-btn" data-read-notes aria-pressed={notesOpen} onClick={() => setNotesOpen(open => !open)} aria-label={t('projectNotes')}>
           <StickyNote size={18} /><span>{t('projectNotes')}</span>
         </button>
+        <button className={`viewer-action-btn ${recipe.favorite ? 'viewer-action-btn--favorite' : ''}`} onClick={toggleFavorite} aria-pressed={!!recipe.favorite} title={t('favorite')} aria-label={t('favorite')}
+          data-stays-immersive>
+          <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} /><span>{t('favorite')}</span>
+        </button>
+        <hr className="viewer-action-rule" aria-hidden="true" />
         {liveSession
           ? <button className="viewer-action-btn" data-read-project onClick={() => onOpenProject?.(liveSession.id)} aria-label={t('projectOpen')}>
             <Play size={18} /><span>{t('projectOpen')}</span></button>
           : <button className="viewer-action-btn" data-read-project onClick={() => window.dispatchEvent(new CustomEvent('knitting-recipe-start-project'))} aria-label={t('startProject')}>
             <Play size={18} /><span>{t('startProject')}</span></button>}
-        <button className={`viewer-action-btn ${recipe.favorite ? 'viewer-action-btn--favorite' : ''}`} onClick={toggleFavorite} aria-pressed={!!recipe.favorite} title={t('favorite')} aria-label={t('favorite')}
-          data-stays-immersive>
-          <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} /><span>{t('favorite')}</span>
-        </button>
-        <button className="viewer-action-btn" onClick={() => setHistoryOpen(true)} title={t('historyTitle')} aria-label={t('historyTitle')}>
-          <History size={18} /><span>{t('historyTitle')}</span>
-        </button>
-        <button className="viewer-action-btn" onClick={() => setChartOpen(true)} title={t('chartAction')} aria-label={t('chartAction')} data-read-chart>
-          <LayoutGrid size={18} /><span>{t('chartAction')}</span>
-        </button>
-        <button className="viewer-action-btn" onClick={() => setExtractOpen(true)} title={t('extractAction')} aria-label={t('extractAction')}>
-          <ScanText size={18} /><span>{t('extractAction')}</span>
-        </button>
-        <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')}>
-          <Download size={18} /><span>{t('exportAction')}</span>
-        </button>
-        <button className="viewer-action-btn" onClick={() => setSharing(true)} title={t('shareAction')} aria-label={t('shareAction')} data-share-pattern>
-          <Share2 size={18} /><span>{t('shareAction')}</span>
-        </button>
-        {remixable && (
-          <button className="viewer-action-btn" onClick={() => setRemixing(true)} title={t('remixAction')} aria-label={t('remixAction')} data-remix-pattern>
-            <GitFork size={18} /><span>{t('remixAction')}</span>
-          </button>
-        )}
-        <button className="viewer-action-btn" onClick={() => setOffering(true)} title={t('publishAction')} aria-label={t('publishAction')} data-offer-pattern>
-          <Send size={18} /><span>{t('publishAction')}</span>
-        </button>
+        <details className="viewer-action-group" data-read-share-group>
+          <summary className="viewer-action-btn"><Share2 size={18} /><span>{t('readShareGroup')}</span><ChevronDown size={16} className="viewer-action-group-mark" /></summary>
+          <div className="viewer-action-group-list">
+            <button className="viewer-action-btn" onClick={() => setSharing(true)} title={t('shareAction')} aria-label={t('shareAction')} data-share-pattern>
+              <Share2 size={18} /><span>{t('shareAction')}</span>
+            </button>
+            <button className="viewer-action-btn" onClick={() => setExporting({ recipe: recipeId })} title={t('exportAction')} aria-label={t('exportAction')} data-export-pattern>
+              <Download size={18} /><span>{t('exportAction')}</span>
+            </button>
+            {remixable && (
+              <button className="viewer-action-btn" onClick={() => setRemixing(true)} title={t('remixAction')} aria-label={t('remixAction')} data-remix-pattern>
+                <GitFork size={18} /><span>{t('remixAction')}</span>
+              </button>
+            )}
+            <button className="viewer-action-btn" onClick={() => setOffering(true)} title={t('publishAction')} aria-label={t('publishAction')} data-offer-pattern>
+              <Send size={18} /><span>{t('publishAction')}</span>
+            </button>
+          </div>
+        </details>
+        <hr className="viewer-action-rule" aria-hidden="true" />
         <button className="viewer-action-btn" data-edit-mode onClick={() => { readerApi.current?.leave(); setNotesOpen(false); setMode('edit'); }}
-          title={t('patternEditMode')} aria-label={t('patternEditMode')}>
-          <Pencil size={18} /><span>{t('patternEditMode')}</span>
-        </button>
-        <button className="viewer-action-btn danger" onClick={handleDelete} title={t('deleteRecipe')} aria-label={t('deleteRecipe')}>
-          <Trash2 size={18} /><span>{t('deleteRecipe')}</span>
+          title={t('patternEditInStudio')} aria-label={t('patternEditInStudio')}>
+          <Pencil size={18} /><span>{t('patternEditInStudio')}</span>
         </button>
       </div>
     </details>
@@ -1193,6 +1199,11 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
           <ArrowLeft size={20} /><span>{t('backToPatterns')}</span>
         </button>
         <div className="viewer-topbar-right">
+          {/* ST-159: the editor is part of My Studio, and the way back to reading this pattern is always in sight. */}
+          <span className="viewer-studio-place" data-studio-place><FolderHeart size={15} aria-hidden="true" />{t('navStudio')}</span>
+          <button className="viewer-action-btn viewer-action-labelled viewer-back-to-reading" data-read-mode data-back-to-reading onClick={() => { setEditing(false); setMode('read'); }}>
+            <BookOpen size={18} /><span>{t('patternBackToReading')}</span>
+          </button>
           {isRecipeStarted && (
             <div className="recipe-started-badge" title={`${t('recipeStarted')}: ${startedAtLabel || t('projectActive')}`}>
               <CheckCircle2 size={15} />
@@ -1212,7 +1223,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
             >
               <Wrench size={18} /><span>{t('toolbarTitle')}</span>
             </button>
-            <details className="viewer-action-menu" data-viewer-action-menu onKeyDown={event => {
+            <details className="viewer-action-menu" data-viewer-action-menu ref={editMenuRef} onKeyDown={event => {
               if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); }
             }}>
               <summary className="viewer-action-btn viewer-action-labelled">{t('viewerMoreActions')} <ChevronDown size={16} /></summary>
@@ -1261,9 +1272,6 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
             </button>
             <button className="viewer-action-btn" onClick={() => setEditing(true)} title={t('editRecipe')} aria-label={t('editRecipe')}>
               <Pencil size={18} /><span>{t('editRecipe')}</span>
-            </button>
-            <button className="viewer-action-btn" data-read-mode onClick={() => { setEditing(false); setMode('read'); }} title={t('patternReadMode')} aria-label={t('patternReadMode')}>
-              <BookOpen size={18} /><span>{t('patternReadMode')}</span>
             </button>
             <button className="viewer-action-btn danger" onClick={handleDelete} title={t('deleteRecipe')} aria-label={t('deleteRecipe')}>
               <Trash2 size={18} /><span>{t('deleteRecipe')}</span>

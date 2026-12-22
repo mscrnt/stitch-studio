@@ -13,9 +13,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
-const { readingMenu } = require('./reading.cjs');
+const { editorAction } = require('./reading.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, target, , output, container] = process.argv.slice(2);
 const owner = { username: 'reader-owner', password: 'disposable-smoke-password' };
@@ -147,13 +148,8 @@ async function looks(page, language, theme = 'light') { await api(page, 'PUT', '
 /** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself. */
 async function projectsList(page) {
   await page.locator('.app-shell').waitFor();
-  // By its place in the menu: some steps run in another language.
-  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
-  await page.locator('[data-workshop]').waitFor();
-  const choice = page.locator('[data-workshop-select]');
-  await choice.waitFor({ state: 'attached' });
-  if (await choice.isVisible()) await choice.selectOption('projects');
-  else await page.locator('[data-workshop-section=projects]').click();
+  // By its data-nav: some steps run in another language.
+  await place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
 }
 async function openProject(page) {
   await projectsList(page);
@@ -576,7 +572,7 @@ async function before(browser) {
       [`knitting_app_resume_v1_${await myId(page)}`, JSON.stringify({ activeView: 'recipes', recipeId: facts.recipe, initialViewMode: 'original', unsent: true, updatedAt: Date.now() })]);
     await page.reload();
     await page.locator('.viewer').waitFor();
-    await readingMenu(page, '.viewer-action-btn:has(svg.lucide-history)');   // ST-157: in the reading menu of the pattern
+    await editorAction(page, '.viewer-action-btn:has(svg.lucide-history)', 'history');   // ST-159: the versions are in the editor
     await box(page).locator('[data-read-written]').click();
     await box(page).locator('[data-library-reader] [data-native-reader]').waitFor();
     await go(page, 1);

@@ -60,9 +60,17 @@ function here(): Place | undefined {
   return { element: focused, before: [...stack].reverse().find(entry => entry.box.contains(focused))?.before };
 }
 
+/** ST-159: a control in a menu that closed meanwhile gives the focus to the button of that menu, the one a person sees. */
+function reachable(element: HTMLElement): HTMLElement {
+  let menu = element.closest('details:not([open])');
+  for (let outer = menu?.parentElement?.closest('details:not([open])'); outer; outer = outer.parentElement?.closest('details:not([open])')) menu = outer;
+  return menu?.querySelector<HTMLElement>(':scope > summary') ?? element;
+}
+
 function goBack(place: Place | undefined) {
   for (let at = place; at; at = at.before) {
-    if (at.element.isConnected && shown(at.element) && !at.element.matches(':disabled')) return at.element.focus({ preventScroll: true });
+    const target = at.element.isConnected ? reachable(at.element) : at.element;
+    if (target.isConnected && shown(target) && !target.matches(':disabled')) return target.focus({ preventScroll: true });
   }
   document.getElementById('page')?.focus({ preventScroll: true });
 }

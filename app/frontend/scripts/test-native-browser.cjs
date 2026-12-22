@@ -16,6 +16,7 @@ const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { editPattern } = require('./reading.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, target, , output, container] = process.argv.slice(2);
 const owner = { username: 'native-owner', password: 'disposable-smoke-password' };
@@ -60,11 +61,7 @@ async function poll(check, what, seconds = 20) {
 
 /** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself, as the progress suite does. */
 async function projectsPage(page) {
-  await page.locator('.desktop-nav-item:visible',{hasText:'My Library'}).first().click();   // My Workshop until ST-158
-  await page.locator('[data-workshop]').waitFor();
-  const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});
-  if (await choice.isVisible()) await choice.selectOption('projects');
-  else await page.locator('[data-workshop-section=projects]').click();
+  await place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
 }
 
 function watch(page) {
@@ -145,8 +142,9 @@ const dialog = page => page.locator('.project-dialog[role=dialog]:not([inert])')
 const submit = page => dialog(page).locator('footer button[type=submit]');
 /** The drafts of the extraction that Ana made earlier: the source text dialog, then "Make a written draft". */
 async function drafts(page) {
+  await editPattern(page);   // ST-159: source extraction is in the editor's menu, behind Edit in My Studio
   const menu=page.locator('[data-viewer-action-menu]');
-  if(await menu.isVisible()&&await menu.getAttribute('open')===null)await menu.locator('summary').click();
+  if(await menu.isVisible()&&await menu.getAttribute('open')===null)await menu.locator('> summary').click();
   const direct = page.locator('.viewer-action-btn:has(svg.lucide-scan-text):visible');
   if (await direct.count()) await direct.first().click();
   else {

@@ -13,10 +13,10 @@ const { editPattern, readingMenu } = require('./reading.cjs');
 
 /** My patterns: My Workshop opens them (ST-157). Found by its place in the menu, so any language will do. */
 async function myPatterns(p) {
-  await p.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
-  await p.locator('[data-workshop]').waitFor();
+  await openPlace(p, 'library');   // ST-159: My Library, found by its data-nav
 }
 const { measure } = require('./measure-page.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'community-owner', password: 'disposable-smoke-password' };
@@ -85,18 +85,9 @@ const focused = page => page.evaluate(() => { const at = document.activeElement;
 /** By the menu, and not by the place that was saved last: My Workshop, its patterns, then Community patterns. */
 async function community(page) {
   await page.locator('.app-shell').waitFor();
-  if (await page.locator('.viewer').count()) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
-  const phone = page.viewportSize().width <= 600;
-  const nav = await page.locator('.mobile-nav').isVisible() ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item');
-  await nav.nth(1).click();
-  await page.locator('[data-workshop]').waitFor();
-  if (phone) {
-    await page.locator('[data-workshop-select]').selectOption('recipes');
-    await page.locator('[data-pattern-select]').selectOption('community');
-  } else {
-    await page.locator('[data-workshop-section=recipes]').click();
-    await page.locator('[data-pattern-tab=community]').click();
-  }
+  // ST-159: from Edit the first Back goes to reading, and the next one closes the pattern.
+  for (let step = 0; step < 2 && await page.locator('.viewer').count(); step += 1) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
+  await place(page, 'community');   // ST-159: a collection of My Library
   await page.locator('.community-page').waitFor();
 }
 /** The choices that narrow the list live behind one button now: this opens them, if they are not open already. */
@@ -573,8 +564,8 @@ async function before(browser) {
     await shot(page, 'desktop-09-offline');
     // Community lives in My Workshop's patterns (the "Community" menu item was stale before ST-157).
     // Offline, the projects kept on the device still open; the patterns need a connection, and say so.
-    await myPatterns(page);
-    await page.locator('[data-workshop-section=recipes]').click();
+    // ST-159: My Library still opens the patterns offline, and says they need a connection; it never opens My Studio instead.
+    await page.locator('[data-nav=library]:visible').click();
     await page.locator('.needs-connection').waitFor();
     await page.context().setOffline(false);
     await page.locator('[data-pattern-tab=community]').click({ timeout: 30_000 });
@@ -603,8 +594,7 @@ async function before(browser) {
     await look(page, RUG);
     await submit(page).click();
     await page.locator('.viewer').waitFor();
-    await page.locator('[data-viewer-action-menu] > summary').click();   // ST-157: the actions of a pattern are in its one menu
-    await button(page.locator('.viewer-topbar'), 'Export').click();
+    await readingMenu(page, '[data-export-pattern]');   // ST-159: in the menu's Share and export group
     await box(page).getByText('The terms of use go along with the file').waitFor();
     for (const [format, words] of [['markdown', ['all of it rewritten', 'Permission is hereby granted', 'Stitch Studio starter collection']], ['json', [RUG, 'MIT License', 'Permission is hereby granted']]]) {
       await box(page).locator(`[data-format="${format}"] input`).check();
@@ -816,8 +806,7 @@ async function same(browser, facts, prefix) {
     await community(page);
     await card(page, facts.edging).waitFor();
     assert.equal(await card(page, RUG).count(), 0, 'what was archived stays archived');
-    await myPatterns(page);   // and Projects beside the patterns there (the "Projects" menu item was stale before ST-157)
-    await page.locator('[data-workshop-section=projects]').click();
+    await place(page, 'projects');   // ST-159: Projects are in My Studio
     await page.locator('.projects-page .project-card', { hasText: 'Rugs for the market' }).click();
     await page.locator('.pattern-list--text .recipe-markdown', { hasText: 'crab stitch' }).waitFor();   // the version it began with
     await page.locator('.workbench-counters [data-counter=row] .counter-value', { hasText: /^3$/ }).waitFor();

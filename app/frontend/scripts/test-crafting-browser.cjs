@@ -11,6 +11,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, target, pdf, output, container] = process.argv.slice(2);
 const owner = { username: 'crafting-owner', password: 'disposable-smoke-password' };
@@ -159,12 +160,7 @@ const synthetic = (page, init) => page.evaluate(options => { document.body.dispa
 /** My Workshop opens the patterns (ST-157), so the projects are chosen in the Workshop itself. */
 async function openProject(page, name = 'Hat') {
   await page.locator('.app-shell').waitFor();
-  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();   // by its place: any language
-  await page.locator('[data-workshop]').waitFor();
-  const choice = page.locator('[data-workshop-select]');
-  await choice.waitFor({ state: 'attached' });
-  if (await choice.isVisible()) await choice.selectOption('projects');
-  else await page.locator('[data-workshop-section=projects]').click();
+  await place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
   await page.locator('.projects-page .project-card', { hasText: name }).click();
   await page.locator('.workbench-title h1', { hasText: name }).waitFor();
   await (name === 'Scarf' ? textParts(page).nth(20) : page.locator('.pattern-page img').first()).waitFor();
@@ -597,7 +593,7 @@ async function before(browser) {
   });
 
   await step('the shopping form says what is missing before anything is sent', async () => {
-    await menu(own, 'Stash').click();
+    await place(own, 'inventory');   // ST-159: the stash is in My Studio
     await own.locator('.stash-tabs button', { hasText: 'Shopping list' }).click();
     await button(own, 'Add an entry').click();
     await box(own).getByLabel('What to buy').fill('Stitch markers');

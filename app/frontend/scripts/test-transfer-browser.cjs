@@ -16,6 +16,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { readingMenu } = require('./reading.cjs');
 
 const [phase, target, , output, container] = process.argv.slice(2);
 const owner = { username: 'transfer-owner', password: 'disposable-smoke-password' };
@@ -338,7 +339,7 @@ async function before(browser) {
 
   await step('after the share ended, Ben remixes his own copy and chooses to take the passed-on written pattern along', async () => {
     await show(own, 'recipes', { recipeId: facts.copy });
-    await own.locator('[data-remix-pattern]').first().click();
+    await readingMenu(own, '[data-remix-pattern]');   // ST-159: in the menu's Share and export group
     const box = dialog(own);
     await box.locator('[data-remix-credit]').fill('Ben Invented');
     assert(await box.locator('[data-native-none]').isChecked(), 'nothing goes along until he chooses it');
@@ -354,7 +355,7 @@ async function before(browser) {
 
   await step('Ana sends it to Community with the written pattern and an explanation; she looks at exactly what is sent', async () => {
     await show(page, 'recipes', { recipeId: facts.recipe });
-    await page.locator('[data-offer-pattern]').first().click();
+    await readingMenu(page, '[data-offer-pattern]');
     const box = dialog(page);
     await box.locator('[data-publish-credit]').fill('Ana Invented Designs');
     await box.locator('[data-publish-summary]').fill('An invented mitt');
@@ -472,7 +473,7 @@ async function before(browser) {
       await looks(phone, language);
       await phone.setViewportSize(SIZES.desktop);
       await show(phone, 'recipes', { recipeId: facts.recipe });
-      await phone.locator('[data-share-pattern]').first().click();
+      await readingMenu(phone, '[data-share-pattern]');
       const box = dialog(phone);
       await box.locator('[data-native-pick]').first().check();
       await box.locator('[data-native-explain="c1"]').waitFor();

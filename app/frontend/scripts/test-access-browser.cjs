@@ -9,7 +9,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
-const { editPattern } = require('./reading.cjs');
+const { editPattern, openReadingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'access-owner', password: 'disposable-owner-password' };
@@ -154,15 +154,16 @@ async function windows(browser, facts) {
     const way = label => async page => { const choice = page.locator('.iw-modal [data-import-way-select] select'); await choice.waitFor({ state: 'attached' }); if (await choice.isVisible()) await choice.selectOption({ label }); else await press(label)(page); };
     // Some of the viewer's actions are in its "More actions" menu since e5d7b5e (stale selectors, fixed with ST-156).
     const viewer = label => async page => {
-      if (!await page.getByRole('button', { name: label }).filter({ visible: true }).count()) await page.locator('[data-viewer-action-menu] > summary').click();
+      // ST-159: sharing and export wait in their own group of the menu.
+      if (!await page.getByRole('button', { name: label }).filter({ visible: true }).count()) await openReadingMenu(page, `.viewer-action-btn[aria-label="${label}"]`);
       await press(label)(page);
     };
     const tab = name => async page => { if (small) await page.locator('.workbench-tabs button', { hasText: name }).click(); };
     const more = async page => { if (small) await tap('.workbench-more')(page); };
     // A desktop opens the crochet tools from the Calculators page now; the sidebar has no Tools button (stale selector, fixed with ST-156).
-    const tools = small ? tap('.mobile-nav-main-split-btn--tools') : press('My crochet tools');
+    const tools = press('My crochet tools');   // on every screen from My Studio's Tools (the phone's bar button went with 03051e5)
     const cases = [
-      ...[0, 1, 2].map(index => [`tools ${index + 1}`, small ? 'home' : 'calculators', {}, tools, page => page.locator('.kt-panel--open .kt-tab').nth(index).click()]),
+      ...[0, 1, 2].map(index => [`tools ${index + 1}`, 'calculators', {}, tools, page => page.locator('.kt-panel--open .kt-tab').nth(index).click()]),
       ...['Appearance', 'My Account', 'User Management', 'Backups', 'Live Logs', 'Mail Server', 'Pattern PDFs'].map(name => [`settings ${name}`, 'settings', {}, press(new RegExp(`^${name}`))]),
       ['new person', 'settings', {}, press(/^User Management/), press(/Add (a )?(person|user)/i)],
       ['scan', 'inventory', {}, press('Scan barcode')],
@@ -182,7 +183,8 @@ async function windows(browser, facts) {
       ['drawing', 'pattern', pattern, editPattern, press('Draw on the page')],   // ST-157: drawing belongs to Edit
       ...(small ? [['pattern reading menu', 'pattern', pattern, tap('[data-viewer-action-menu] > summary')],   // ST-157: the one menu of a pattern being read
         ['pattern actions', 'pattern', pattern, editPattern, page => page.locator('.mobile-nav--recipe button').last().click()], ['pattern details', 'pattern', pattern, editPattern, tap('.mobile-nav-recipe-split-btn')]]
-        : [['start a project', 'pattern', pattern, viewer('Start another project')], ['edit a project', 'pattern', pattern, viewer('Edit project session')], ['export a pattern', 'pattern', pattern, viewer('Export')]]),
+        : [['start a project', 'pattern', pattern, editPattern, press('Start another project')], ['edit a project', 'pattern', pattern, editPattern, press('Edit project session')],   // the project panel is part of Edit (ST-157)
+           ['export a pattern', 'pattern', pattern, viewer('Export')]]),
     ];
     await step(`panels and windows are readable, named and large enough: ${size}`, async () => {
       const count = cases.length;
@@ -281,8 +283,12 @@ async function pressBeside(page) {
  * Opens one dialog with the keyboard and tries every way out. `type` is a field and what is typed there; without it
  * there is nothing to lose, and the dialog has to close without a question.
  */
-async function ways(page, name, { opener, type }) {
+async function ways(page, name, { opener, type, menu }) {
+  // ST-159: an opener in a menu (the editor's More actions) is reached through that menu, and when the menu has closed
+  // the keyboard comes back to the menu's own button, the one a person sees.
+  const returns = menu ? menu.locator('> summary') : opener;
   const enter = async () => {
+    if (menu && await menu.getAttribute('open') === null) await menu.locator('> summary').click();
     await opener.focus();
     await page.keyboard.press('Enter');
     await top(page).waitFor();
@@ -295,8 +301,8 @@ async function ways(page, name, { opener, type }) {
   await shot(page, `dialog-${name.replace(/\W+/g, '-')}-${page.viewportSize().width}`);
   await page.keyboard.press('Escape');
   await gone('Escape, with nothing to lose');
-  await back(page, opener, name);
-  if (!type) { await enter(); if (await pressBeside(page)) { await gone('a click beside it'); await back(page, opener, name); } else { await page.keyboard.press('Escape'); await gone('Escape'); } return; }
+  await back(page, returns, name);
+  if (!type) { await enter(); if (await pressBeside(page)) { await gone('a click beside it'); await back(page, returns, name); } else { await page.keyboard.press('Escape'); await gone('Escape'); } return; }
 
   const leave = {
     Escape: () => page.keyboard.press('Escape'),
@@ -317,7 +323,7 @@ async function ways(page, name, { opener, type }) {
     await out() === false && await page.keyboard.press('Escape');
     await question(page).getByRole('button', { name: 'Discard' }).click();
     await gone(`${way} and Discard`);
-    await back(page, opener, `${name} after ${way}`);
+    await back(page, returns, `${name} after ${way}`);
   }
 }
 
@@ -331,14 +337,17 @@ async function dialogs(browser, facts) {
       ['shopping', 'shopping', {}, { opener: button('Add an entry'), type: ['input[type=text],input:not([type])', 'Something typed'] }],
       ['yarn', 'yarnDatabase', {}, { opener: button('Add yarn/thread'), type: ['input[type=text],input:not([type=file])', 'Something typed'] }],
       ['import', 'recipes', {}, { opener: button(/^Add pattern/) }],
-      ['tools', size === 'phone' ? 'home' : 'calculators', {}, { opener: size === 'phone' ? page.locator('.mobile-nav-main-split-btn--tools') : page.getByRole('button', { name: 'My crochet tools', exact: true }).first() }],
-      ['history', 'pattern', { activeView: 'recipes', recipeId: facts.recipes[0] }, { opener: button('Originals and versions'), only: 'desktop' }],
-      ['edit pattern', 'pattern', { activeView: 'recipes', recipeId: facts.recipes[0] }, { opener: button('Edit pattern'), type: ['input[type=text],input:not([type])', 'Something typed'], only: 'desktop' }],
+      // The phone's Tools button in the bottom bar went with 03051e5; on every screen the tools open from My Studio's Tools.
+      ['tools', 'calculators', {}, { opener: page.getByRole('button', { name: 'My crochet tools', exact: true }).and(page.locator(':visible')).first() }],
+      // ST-159: both are in the editor's own menu, behind Edit in My Studio.
+      ['history', 'pattern', { activeView: 'recipes', recipeId: facts.recipes[0] }, { opener: button('Originals and versions'), only: 'desktop', editor: true, menu: page.locator('[data-viewer-action-menu]').first() }],
+      ['edit pattern', 'pattern', { activeView: 'recipes', recipeId: facts.recipes[0] }, { opener: button('Edit pattern'), type: ['input[type=text],input:not([type])', 'Something typed'], only: 'desktop', editor: true, menu: page.locator('[data-viewer-action-menu]').first() }],
     ];
     for (const [name, view, place, how] of cases) {
       if (how.only && how.only !== size) continue;
       await step(`${name}, ${size}: in, round and out by keyboard, button and beside it`, async () => {
         await show(page, facts, view, place);
+        if (how.editor) await editPattern(page);
         await ways(page, name, how);
       });
     }
@@ -380,7 +389,7 @@ async function dialogs(browser, facts) {
     assert.equal(await page.evaluate(() => !!document.activeElement.closest('main')), true, 'the next stop is on the page, not in the menu');
     assert.equal(await page.getByRole('main').count(), 1);
     const current = page.getByRole('navigation', { name: 'Main menu' }).locator('[aria-current=page]');
-    assert.deepEqual(await current.allInnerTexts(), ['Projects']);
+    assert.deepEqual(await current.allInnerTexts(), ['My Studio']);   // ST-159: Projects are part of My Studio
     await page.context().close();
   });
 
@@ -388,15 +397,17 @@ async function dialogs(browser, facts) {
     const page = await open(browser, 'desktop', stateFile);
     const errors = problems.length;
     await show(page, facts, 'pattern', { activeView: 'recipes', recipeId: facts.recipes[2] });
+    await editPattern(page);   // ST-159: Delete is in the editor's menu, behind Edit in My Studio
+    await page.locator('[data-viewer-action-menu] > summary').click();
     const remove = page.getByRole('button', { name: 'Delete pattern' }).first();
     await remove.click();
     await question(page).waitFor();
     const said = await question(page).innerText();
-    assert.match(said, /Your projects with this pattern: 3\./);
+    assert.match(said, /Projects using this pattern: 3\./);   // the wording of the delete question, as the privacy suite reads it
     assert.doesNotMatch(said, /nora|secret/i);
     await shot(page, 'delete-in-use');
     await page.keyboard.press('Escape');
-    await back(page, remove, 'delete');
+    await back(page, page.locator('[data-viewer-action-menu] > summary'), 'delete');   // ST-159: the menu closed, so its own button
     assert.equal((await page.request.get(`${base}/api/recipes/${facts.recipes[2]}`)).status(), 200);
     assert.equal(problems.length, errors);
     await page.context().close();

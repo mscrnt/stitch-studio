@@ -9,7 +9,7 @@ import WorkQueueDock from './WorkQueueDock';
 import AppBrand from './AppBrand';
 import { Dialog, useDialog } from './dialog.tsx';
 import { isShown, usePreferences } from '../projects/preferences.ts';
-import { primarySection, WORKSHOP_ENTRY } from '../projects/navigationModel.ts';
+import { LIBRARY_ENTRY, primarySection, STUDIO_ENTRY } from '../projects/navigationModel.ts';
 import './AppShell.css';
 
 const STASH_VIEWS = ['inventory', 'yarnDatabase', 'shopping', 'calculators'];
@@ -64,11 +64,15 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
 
   if (!open) return null;
 
+  // ST-159: My Account comes first and is always here: it is no section anybody can hide.
   const items = [
-    { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
-    { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
-    { key: 'settings', icon: <Settings size={18} />, label: t('settings') },
-  ].filter(item => isShown(preferences, item.key));
+    { key: 'account', icon: <UserRound size={18} />, label: t('account') },
+    ...[
+      { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
+      { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
+      { key: 'settings', icon: <Settings size={18} />, label: t('settings') },
+    ].filter(item => isShown(preferences, item.key)),
+  ];
 
   return (
     <Dialog label={t('navMenu')} overlay="app-menu-overlay" className="app-menu" onClose={onClose}>
@@ -80,13 +84,20 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
           </button>
         </div>
         <div className="app-menu-items">
+          {items.slice(0, 1).map(item => (
+            <button key={item.key} className="app-menu-item" data-menu-item={item.key} onClick={() => { onClose(); onNavigate(item.key); }}>
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
           <button className="app-menu-create" onClick={() => { onClose(); onAdd(); }}>
             <Plus size={18} /><span>{t('navAddSomething')}</span>
           </button>
-          {items.map(item => (
+          {items.slice(1).map(item => (
             <button
               key={item.key}
               className="app-menu-item"
+              data-menu-item={item.key}
               onClick={() => {
                 onClose();
                 onNavigate(item.key);
@@ -136,6 +147,7 @@ function LatestReleaseCard({ release, collapsed = false }) {
 
 function MobileNav({
   activeView,
+  section,
   collapsed,
   recipeMode,
   recipeAuthoring,
@@ -151,6 +163,7 @@ function MobileNav({
   onInventoryClick,
   onMenuClick,
   onRecipeBack,
+  onRecipeRead,
   onRecipeActions,
   onRecipeProjectAction,
   onRecipeTools,
@@ -160,11 +173,8 @@ function MobileNav({
   onReviewCancel,
 }) {
   const { t, visit } = useApp();
-  const isHome = primarySection(activeView) === 'home';
+  const isHome = section === 'home';
   const projectStarted = recipeProjectStatus !== 'none';
-  // The person's own choice of sections, as in the other menus. Home, Tools and the menu (with Settings and signing out)
-  // are always there, and so is the section that is open now.
-  const section = primarySection(activeView);
 
   if (collapsed) {
     return (
@@ -246,13 +256,16 @@ function MobileNav({
         >
           <ChevronDown size={18} />
         </button>
+        {/* ST-159: Edit is entered from reading, so the editor's first button goes back there. The pattern closes from
+          * reading, to the collection it was opened from. */}
         <button
           className="mobile-nav-item-main mobile-nav-back"
-          onClick={onRecipeBack}
-          aria-label={t('backToPatterns')}
+          data-back-to-reading
+          onClick={onRecipeRead}
+          aria-label={t('patternBackToReading')}
         >
-          <ChevronLeft size={21} />
-          <span>{t('navBack')}</span>
+          <BookOpen size={21} />
+          <span>{t('navReadShort')}</span>
         </button>
         <div className="mobile-nav-recipe-split" aria-label={t('toolbarTitle') || 'Recipe tools'}>
           <button
@@ -312,25 +325,28 @@ function MobileNav({
         <Home size={21} />
         <span>{t('navHomeShort')}</span>
       </button>
+      {/* ST-159: four places on a phone. My Account is the first entry of the Menu. */}
       <button
-        className={`mobile-nav-item-main ${section === 'workshop' ? 'active' : ''}`}
-        onClick={() => onNavigate(WORKSHOP_ENTRY)}
+        className={`mobile-nav-item-main ${section === 'library' ? 'active' : ''}`}
+        data-nav="library"
+        onClick={() => onNavigate(LIBRARY_ENTRY)}
         aria-label={t('navWorkshop')}
-        aria-current={section === 'workshop' ? 'page' : undefined}
+        aria-current={section === 'library' ? 'page' : undefined}
       >
-        <FolderHeart size={21} />
+        <BookOpen size={21} />
         <span>{t('navWorkshop')}</span>
       </button>
       <button
-        className={`mobile-nav-item-main ${section === 'account' ? 'active' : ''}`}
-        onClick={() => onNavigate('account')}
-        aria-label={t('account')}
-        aria-current={section === 'account' ? 'page' : undefined}
+        className={`mobile-nav-item-main ${section === 'studio' ? 'active' : ''}`}
+        data-nav="studio"
+        onClick={() => onNavigate(STUDIO_ENTRY)}
+        aria-label={t('navStudio')}
+        aria-current={section === 'studio' ? 'page' : undefined}
       >
-        <UserRound size={21} />
-        <span>{t('account')}</span>
+        <FolderHeart size={21} />
+        <span>{t('navStudio')}</span>
       </button>
-      <button className={`mobile-nav-item-main ${['stats', 'help'].includes(activeView) ? 'active' : ''}`} onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
+      <button className={`mobile-nav-item-main ${['stats', 'help', 'account'].includes(section) ? 'active' : ''}`} data-nav="menu" onClick={onMenuClick} aria-label={t('navMenu')} aria-expanded={menuOpen}>
         <Menu size={21} />
         <span>{t('navMenu')}</span>
       </button>
@@ -338,14 +354,15 @@ function MobileNav({
   );
 }
 
-function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapsed, onNavigate, onAddClick, onInventoryClick, queue, onOpenImport, onOpenRecipe, onCancelAI, onDismissAI, onOpenTools, toolsOpen }) {
+function DesktopSidebar({ activeView, section, collapsed, latestRelease, onToggleCollapsed, onNavigate, onAddClick, onInventoryClick, queue, onOpenImport, onOpenRecipe, onCancelAI, onDismissAI, onOpenTools, toolsOpen }) {
   const { t, branding, visit } = useApp();
   const { preferences } = usePreferences(visit);
   // A hidden section stays in the list while it is open, so nobody loses the way back.
   const shown = item => isShown(preferences, item.key) || activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView));
   const primary = [
     { key: 'home', group: 'home', icon: <Home size={19} />, label: t('navHome') },
-    { key: WORKSHOP_ENTRY, group: 'workshop', icon: <FolderHeart size={19} />, label: t('navWorkshop') },
+    { key: LIBRARY_ENTRY, group: 'library', icon: <BookOpen size={19} />, label: t('navWorkshop') },
+    { key: STUDIO_ENTRY, group: 'studio', icon: <FolderHeart size={19} />, label: t('navStudio') },
     { key: 'account', group: 'account', icon: <UserRound size={19} />, label: t('account') },
   ];
   const secondary = [
@@ -379,12 +396,11 @@ function DesktopSidebar({ activeView, collapsed, latestRelease, onToggleCollapse
         {primary.map(item => (
           <button
             key={item.key}
-            className={`desktop-nav-item ${
-              primarySection(activeView) === item.group ? 'active' : ''
-            }`}
+            className={`desktop-nav-item ${section === item.group ? 'active' : ''}`}
+            data-nav={item.group}
             onClick={() => onNavigate(item.key)}
             title={collapsed ? item.label : undefined}
-            aria-current={primarySection(activeView) === item.group ? 'page' : undefined}
+            aria-current={section === item.group ? 'page' : undefined}
           >
             {item.icon}
             <span>{item.label}</span>
@@ -460,6 +476,9 @@ export default function AppShell({
     }
   });
   const isHome = activeView === 'home';
+  // ST-159: editing a pattern is work in My Studio, also while the pattern itself belongs to My Library. The reader says
+  // when it edits, and says so again when it is left, closed or changed, so the mark never stays behind.
+  const section = recipeMode && recipeMobileState.authoring ? 'studio' : primarySection(activeView);
 
   const handleContentWheel = useCallback((event) => {
     if (window.matchMedia('(max-width: 899px)').matches) return;
@@ -528,6 +547,7 @@ export default function AppShell({
       <button type="button" className="project-button project-button--main skip-link" onClick={() => document.getElementById('page').focus()}>{t('skipToPage')}</button>
       <DesktopSidebar
         activeView={activeView}
+        section={section}
         collapsed={desktopSidebarCollapsed}
         latestRelease={latestRelease}
         onToggleCollapsed={toggleDesktopSidebar}
@@ -548,6 +568,7 @@ export default function AppShell({
       {/* Hidden, not gone, while the tools are open: the keyboard returns to the button that opened them. */}
       <div style={{ display: toolsOpen ? 'none' : 'contents' }}><MobileNav
         activeView={activeView}
+        section={section}
         collapsed={mobileNavCollapsed}
         recipeMode={recipeMode}
         recipeAuthoring={recipeMobileState.authoring}
@@ -563,6 +584,7 @@ export default function AppShell({
         onInventoryClick={() => onNavigate('inventory')}
         onMenuClick={() => setMenuOpen(true)}
         onRecipeBack={onRecipeBack}
+        onRecipeRead={() => window.dispatchEvent(new CustomEvent('knitting-recipe-read'))}
         onRecipeActions={() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' }))}
         onRecipeProjectAction={() => window.dispatchEvent(new CustomEvent('knitting-recipe-project-action'))}
         onRecipeTools={() => window.dispatchEvent(new CustomEvent('knitting-recipe-open-tools'))}

@@ -14,7 +14,7 @@ const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
-const { readingMenu } = require('./reading.cjs');
+const { editorAction } = require('./reading.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 
 const [phase, target, , output, container] = process.argv.slice(2);
@@ -141,7 +141,7 @@ async function charts(page) {
   const direct = page.locator('[data-read-chart]:visible');
   if (await direct.count()) await direct.first().click();
   else {
-    await readingMenu(page, '[data-read-chart]');   // ST-157: one menu for the actions of a pattern, on every screen
+    await editorAction(page, '[data-read-chart]', 'layout-grid');   // ST-159: chart drafts are written in the editor, behind Edit in My Studio
   }
   await dialog(page).locator('.chart-drafts').waitFor({ state: 'attached' });
   return dialog(page);
@@ -150,7 +150,7 @@ async function history(page) {
   const direct = page.locator('.viewer-action-btn:has(svg.lucide-history):visible');
   if (await direct.count()) await direct.first().click();
   else {
-    await readingMenu(page, '.viewer-action-btn:has(svg.lucide-history)');
+    await editorAction(page, '.viewer-action-btn:has(svg.lucide-history)', 'history');   // ST-159: the versions are in the editor
   }
   await dialog(page).locator('[data-read-charts]').first().click();
   await dialog(page).locator('[data-open-chart]').first().waitFor();

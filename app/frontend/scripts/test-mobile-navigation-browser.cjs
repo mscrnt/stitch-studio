@@ -28,16 +28,17 @@ let browser;
       import {AppProvider,useApp} from '${contextPath}';
       import AppShell from '/src/components/AppShell.jsx';
       import Library from '/src/pages/Library.jsx';
-      import WorkshopNav from '/src/projects/WorkshopNav.tsx';
+      import {LibraryNav,StudioNav} from '/src/projects/WorkshopNav.tsx';
       import {primarySection,resolveNavigation} from '/src/projects/navigationModel.ts';
       function Fixture() {
         const {user}=useApp();
         const [view,setView]=React.useState('home'), [tools,setTools]=React.useState(false), [action,setAction]=React.useState(''), [uploads,setUploads]=React.useState(0);
-        // As the app does: only the Workshop button's own request is resolved, to the section it opens.
+        // As the app does: only the My Library and My Studio buttons' own requests are resolved, to the section each opens.
         return React.createElement(AppShell,{activeView:view,onNavigate:asked=>setView(resolveNavigation(asked)),toolsOpen:tools,onOpenTools:()=>setTools(true),
           onImportRecipe:()=>setAction('import'),onAddYarn:()=>setAction('yarn'),onAddTool:()=>setAction('tool')},
           React.createElement('div',{className:'surface-view','data-view':view,'data-action':action,'data-uploads':uploads,'data-user':user?.username,style:{padding:view==='recipes'?0:'80px 20px'}},
-            primarySection(view)==='workshop'&&React.createElement(WorkshopNav,{view,onNavigate:setView}),
+            primarySection(view)==='library'&&React.createElement(LibraryNav,{view,onNavigate:setView}),
+            primarySection(view)==='studio'&&React.createElement(StudioNav,{view,onNavigate:setView,onCreate:()=>setAction('create')}),
             view==='recipes'?React.createElement(Library,{onRecipeClick:()=>{},onUploadClick:()=>{setAction('recipe');setUploads(n=>n+1);}}):React.createElement('h1',null,view),
             view==='calculators'&&React.createElement('button',{className:'surface-tools-open',onClick:()=>setTools(true)},'Open tools'),
             tools&&React.createElement('button',{className:'surface-tools-close',onClick:()=>setTools(false)},'Close tools')));
@@ -89,11 +90,16 @@ let browser;
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('.surface-view[data-user="QA"]'), theme);
       for (const width of [320, 390, 768, 844]) {
         await page.setViewportSize({ width, height: width > 768 ? 430 : 844 });
-        // ST-157: the Workshop tab opens the patterns, with the projects a button away inside the Workshop.
-        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'account', 2]]) {
+        // ST-159: four places on a phone: Home, My Library (its patterns), My Studio (its projects) and the Menu.
+        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'projects', 2]]) {
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
+          if (view === 'projects') {   // ST-159: My Studio's row fits every width and language, wrapping rather than spilling
+            const fit = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth, screen: innerWidth,
+              create: document.querySelector('[data-studio-create]').getBoundingClientRect().toJSON() }));
+            assert(fit.wide <= fit.screen && fit.create.right <= fit.screen && fit.create.height >= 44, `My Studio at ${width} in ${language}: ${JSON.stringify(fit)}`);
+          }
           if (process.env.QA_NAV_SCREENSHOTS && language === 'no' && theme === 'light' && width === 390) {
             await nav.screenshot({ path: path.join(process.env.QA_NAV_SCREENSHOTS, `navigation-${view}.png`) });
           }
@@ -103,26 +109,37 @@ let browser;
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [index, view] of [[0, 'stats'], [1, 'help'], [2, 'settings']]) {
+  // ST-159: My Account is the Menu's first entry, always there, before what the person may hide.
+  for (const [index, view] of [[0, 'account'], [1, 'stats'], [2, 'help'], [3, 'settings']]) {
     await main.last().click();
+    if (!index) assert.deepEqual(await page.locator('.app-menu-item').evaluateAll(items => items.map(item => item.dataset.menuItem)), ['account', 'stats', 'help', 'settings']);
     await page.locator('.app-menu-item').nth(index).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
-    await verify(view==='settings'?2:3);
+    await verify(3);
   }
-  await main.nth(1).click();
-  // ST-157: the Workshop tab opens the patterns, and the projects are named in the same list.
-  await page.locator('.surface-view[data-view="recipes"]').waitFor();
-  assert.equal(await page.locator('[data-workshop-select]').inputValue(),'recipes','My Workshop opens the patterns');
-  assert.equal(await page.locator('[data-workshop-select] option[value=projects]').count(),1,'the projects are one choice away');
-  // On a phone the Workshop's places are labelled selects: no row of buttons pushes the patterns down.
   const usable=async selector=>{const box=await page.locator(selector).evaluate(el=>({h:el.getBoundingClientRect().height,font:parseFloat(getComputedStyle(el).fontSize),
     label:el.closest('label')?.querySelector('span')?.textContent?.trim()}));assert(box.h>=44&&box.font>=16&&box.label,'a usable labelled select '+selector+' '+JSON.stringify(box));};
-  assert.equal(await page.locator('[data-workshop-section]:visible,[data-pattern-tab]:visible').count(),0,'phone shows tabs as well as selects');
+  // My Studio opens Projects; its places are one labelled select, with Create a pattern beside it.
+  await main.nth(2).click();
+  await page.locator('.surface-view[data-view="projects"]').waitFor();
+  assert.equal(await page.locator('[data-workshop-select]').inputValue(),'projects','My Studio opens the projects');
+  assert.deepEqual(await page.locator('[data-workshop-select] option').evaluateAll(items=>items.map(item=>item.value)),['projects','inventory','calculators'],'Projects, the stash, then the tools');
+  assert.equal(await page.locator('[data-pattern-select]').count(),0,'no pattern collections in My Studio');
+  assert.equal(await page.locator('[data-workshop-section]:visible').count(),0,'phone shows tabs as well as selects');
   await usable('[data-workshop-select]');
-  for(const route of ['recipes','inventory','calculators']){
-    await page.locator('[data-workshop-select]').selectOption(route);await page.locator(`.surface-view[data-view="${route}"]`).waitFor();await verify(1);
+  for(const route of ['inventory','calculators','projects']){
+    await page.locator('[data-workshop-select]').selectOption(route);await page.locator(`.surface-view[data-view="${route}"]`).waitFor();await verify(2);
   }
-  await page.locator('[data-workshop-select]').selectOption('recipes');
+  const create=page.locator('[data-studio-create]');
+  assert(await create.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.right<=innerWidth;}),'Create a pattern is a whole target on the screen');
+  await create.click();
+  await page.locator('.surface-view[data-action="create"]').waitFor();
+  // My Library opens one's own patterns, and its three collections are chosen once.
+  await main.nth(1).click();
+  await page.locator('.surface-view[data-view="recipes"]').waitFor();
+  assert.equal(await page.locator('[data-pattern-select]').inputValue(),'recipes','My Library opens the patterns');
+  assert.equal(await page.locator('[data-workshop-select]').count(),0,'no second, section select in My Library');
+  assert.equal(await page.locator('[data-pattern-tab]:visible').count(),0,'phone shows tabs as well as selects');
   await usable('[data-pattern-select]');
   for(const collection of ['sharedPatterns','community'])
   {await page.locator('[data-pattern-select]').selectOption(collection);await page.locator(`.surface-view[data-view=${collection}]`).waitFor();await verify(1);}
@@ -136,9 +153,8 @@ let browser;
     tops:[...row.querySelectorAll('select')].map(item=>Math.round(item.getBoundingClientRect().top)),
     names:[...row.querySelectorAll('label > span')].map(item=>({words:item.textContent.trim(),wide:item.getBoundingClientRect().width})),
     tall:Math.round(row.getBoundingClientRect().height)}));
-  assert.equal(chrome.tops.length,2,'the Workshop keeps both choices');
-  assert(Math.abs(chrome.tops[0]-chrome.tops[1])<1,'one row: '+JSON.stringify(chrome.tops));
-  assert(chrome.names.length===2&&chrome.names.every(name=>name.words&&name.wide<=1),'each choice is named for a screen reader, and that name takes no room: '+JSON.stringify(chrome.names));
+  assert.equal(chrome.tops.length,1,'My Library has one choice, its collection');
+  assert(chrome.names.length===1&&chrome.names.every(name=>name.words&&name.wide<=1),'the choice is named for a screen reader, and that name takes no room: '+JSON.stringify(chrome.names));
   assert(chrome.tall<=56,'the Workshop chrome is one short row, not '+chrome.tall);
   await page.setViewportSize({width:412,height:915});
   await page.locator('.recipe-grid .recipe-card').first().waitFor();
@@ -169,6 +185,7 @@ let browser;
     await page.locator(`.surface-view[data-action="${action}"]`).waitFor();
     await page.locator('.add-menu').waitFor({ state: 'detached' });
   }
+  await main.nth(2).click();
   await page.locator('[data-workshop-select]').selectOption('calculators');
   await page.locator('.surface-tools-open').click();
   await nav.waitFor({ state: 'hidden' });   // kept, so that the keyboard can return to its button
@@ -176,9 +193,9 @@ let browser;
   await nav.waitFor();
   await nav.locator('.mobile-nav-collapse').click();
   await page.locator('.mobile-nav-peek').click();
-  await verify(1);
+  await verify(2);   // the tools are part of My Studio
   assert.deepEqual(errors, []);
-  console.log('PASS Home, Workshop and Account navigation, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
+  console.log('PASS Home, My Library, My Studio and Menu (My Account first) navigation, Create a pattern in My Studio, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await browser?.close(); server.kill();
 });

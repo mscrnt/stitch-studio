@@ -11,6 +11,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, token, code } = require('./accounts.cjs');
 const { chooseTools, openNotes } = require('./workbench.cjs');
+const places = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'household-owner', password: 'disposable-owner-password' };
@@ -155,10 +156,7 @@ const saved = page => page.locator('.save-state[data-save="saved"]').waitFor();
 const heading = (page, name) => page.locator('.workbench-title h1', { hasText: name });
 async function openProject(page, name) {
   // Projects are in My Workshop now, as in the phone suite.
-  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();   // by its place: any language
-  await page.locator('[data-workshop]').waitFor();
-  if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
-  else await page.locator('[data-workshop-section=projects]').click();
+  await places.place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
   await page.locator('.project-card', { hasText: name }).first().click();
   await heading(page, name).waitFor();
   // A new project opens to its pattern on a phone; its counters come when chosen (ST-156).

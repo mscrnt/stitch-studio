@@ -79,7 +79,9 @@ const assert = require('node:assert/strict');
   console.log('geometry',JSON.stringify(geometry));
  }
  await page.setViewportSize({width:390,height:844});
- assert.equal(await page.locator('.mobile-nav-back').innerText(),'Tilbake');
+ // ST-159: Edit is entered from reading, so the editor bar's first button goes back there.
+ assert.equal(await page.locator('.mobile-nav-back').innerText(),'Les');
+ assert.equal(await page.locator('.mobile-nav-back').getAttribute('aria-label'),'Tilbake til lesing');
  await page.locator('.mobile-nav--recipe .mobile-nav-collapse').click();
  await page.locator('.mobile-nav-peek').waitFor();
  await page.locator('.mobile-nav-peek').click();
@@ -189,6 +191,8 @@ const assert = require('node:assert/strict');
  }
  assert.deepEqual(errors,[]);
  await page.locator('.mobile-nav-back').click();
+ await page.locator('.viewer--read').waitFor();   // ST-159: back to reading first, then out of the pattern
+ await page.locator('.viewer-topbar--read .viewer-back:visible').click();
  await page.locator('.surface-home').waitFor();
  assert(await page.evaluate(()=>!document.documentElement.hasAttribute('data-recipe-surface') && getComputedStyle(document.body).backgroundImage!=='none'),'wallpaper restored after leaving the recipe');
  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f8f4ea','browser tint restored');
@@ -206,6 +210,7 @@ const assert = require('node:assert/strict');
  await stub(read); await served(read);
  await read.goto('http://127.0.0.1:5179');
  await read.locator('.viewer--read .reading-page img').first().waitFor();
+ const readMenuEdit=async tab=>{await tab.locator('[data-viewer-action-menu] > summary').click();await tab.locator('[data-edit-mode]').click();await tab.locator('.mobile-nav--recipe').waitFor();};
  const shotTo=async name=>{ if(process.env.QA_READ_DIR) await read.screenshot({path:require('node:path').join(process.env.QA_READ_DIR,`read-${name}.png`),animations:'disabled'}); };
  for(const gone of ['.set-cover-btn','.annotation-toggle','[data-native-source]','[data-editable-copy]','[data-native-convert]','[data-pdf-zoom]','.recipe-reading-expanded','.mobile-nav--recipe','.pdf-page-block','.image-controls','.pdf-controls']){
   assert.equal(await read.locator(gone).count(),0,gone+' in the reading view');
@@ -218,6 +223,32 @@ const assert = require('node:assert/strict');
  const items=read.locator('.viewer-action-menu-list');
  for(const item of ['[data-read-source=pdf]','[data-read-source=text]','[data-read-info]','[data-read-notes]','[data-read-project]','[data-read-full]','[data-edit-mode]']) await items.locator(item).waitFor();
  assert.equal(await items.locator('svg.lucide-wrench').count(),0,'the crochet tools in the reading menu');
+ // ST-159: reading first, then the project, then one named group for sharing, then the way into My Studio. Writing the
+ // pattern (its versions, extraction, chart drafts and Delete) waits behind Edit in My Studio.
+ const order=await items.evaluate(list=>['[data-read-info]','[data-read-notes]','[data-read-project]','[data-read-share-group]','[data-edit-mode]']
+   .map(selector=>[...list.children].indexOf(list.querySelector(':scope > '+selector))));
+ assert(order.every((at,i)=>at>=0&&(!i||at>order[i-1])),'the order of the reading menu: '+order);
+ assert.equal(await items.locator('svg.lucide-history, svg.lucide-scan-text, svg.lucide-trash-2, [data-read-chart]').count(),0,'authoring in the reading menu');
+ const group=items.locator('[data-read-share-group]');
+ assert.equal(await group.getAttribute('open'),null,'the sharing group starts closed');
+ assert.equal((await group.locator('> summary').innerText()).trim(),'Share and export');
+ assert.equal(await read.locator('[data-share-pattern]:visible, [data-export-pattern]:visible, [data-offer-pattern]:visible').count(),0,'sharing shown before it was asked for');
+ assert.equal((await items.locator('[data-edit-mode]').innerText()).trim(),'Edit in My Studio');
+ assert.equal(await items.locator('[role=menu], [role=menuitem]').count(),0,'a disclosure, not a menu role');
+ await group.locator('> summary').click();
+ for(const item of ['[data-share-pattern]','[data-export-pattern]','[data-offer-pattern]']) await group.locator(item).waitFor();
+ // Escape closes the group and the menu together and gives the keyboard back to the menu's button.
+ await read.keyboard.press('Escape');
+ await read.locator('[data-viewer-action-menu][open]').waitFor({state:'detached'});
+ assert.equal(await group.getAttribute('open'),null,'the group stayed open behind the closed menu');
+ assert(await read.locator('[data-viewer-action-menu] > summary').evaluate(summary=>document.activeElement===summary),'the keyboard is back on More actions');
+ // A press beside it closes it too, group and all.
+ await read.locator('[data-viewer-action-menu] > summary').click();
+ await group.locator('> summary').click();
+ await read.locator('.viewer-read-body').click({position:{x:12,y:12}});
+ await read.locator('[data-viewer-action-menu][open]').waitFor({state:'detached'});
+ assert.equal(await group.getAttribute('open'),null,'the group stayed open after a press beside the menu');
+ await read.locator('[data-viewer-action-menu] > summary').click();
  await read.keyboard.press('Escape');
  const touch=await reading.newCDPSession(read);
  const box=await read.locator('.reading-scroll').boundingBox();
@@ -291,6 +322,10 @@ const assert = require('node:assert/strict');
  await read.locator('[data-viewer-action-menu] > summary').click();
  await read.locator('[data-edit-mode]').click();
  await read.locator('.pdf-page-block .set-cover-btn').first().waitFor();
+ // ST-159: editing is work in My Studio: the navigation says so, and says so no longer once reading again.
+ await read.locator('.desktop-nav-item[data-nav=studio].active').waitFor({state:'attached'});
+ assert.equal(await read.locator('.desktop-nav-item.active').count(),1,'one place marked while editing');
+ assert.equal(await read.locator('.mobile-nav--recipe [data-back-to-reading]:visible').count(),1,'a visible way back to reading on the phone');
  await read.locator('.annotation-toggle').first().waitFor();
  await read.locator('.mobile-nav--recipe').waitFor();
  await read.locator('[data-pdf-zoom]').waitFor();
@@ -298,6 +333,12 @@ const assert = require('node:assert/strict');
  await read.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
  await read.locator('.mobile-panel--actions.mobile-panel--open [data-read-mode-row]').click();
  await read.locator('.viewer--read .reading-page img').first().waitFor();
+ await read.locator('.desktop-nav-item[data-nav=library].active').waitFor({state:'attached'});   // the Studio mark went with Edit
+ // And the editor bar's own first button does the same.
+ await readMenuEdit(read);
+ await read.locator('.mobile-nav--recipe [data-back-to-reading]').click();
+ await read.locator('.viewer--read .reading-page img').first().waitFor();
+ assert.equal(await read.locator('.desktop-nav-item[data-nav=studio].active').count(),0,'Studio still marked after reading again');
  // The same reading view on a narrow phone and on a desktop.
  for(const [name,size] of [['320',{width:320,height:640}],['desktop',{width:1280,height:860}]]){
   await read.setViewportSize(size);

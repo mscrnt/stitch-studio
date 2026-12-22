@@ -16,6 +16,7 @@ const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { chooseTools: tools } = require('./workbench.cjs');
 const { readingMenu } = require('./reading.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, base, fixture, output, container] = process.argv.slice(2);
 const admin = { username: 'phone-admin', password: 'disposable-admin-password' };
@@ -95,15 +96,7 @@ async function go(page, where) {
     await page.locator('[data-social-home]').waitFor();
     return;
   }
-  await nav.nth(1).click();
-  await page.locator('[data-workshop]').waitFor();
-  if (phone) {
-    await page.locator('[data-workshop-select]').selectOption('recipes');
-    await page.locator('[data-pattern-select]').selectOption(where);
-  } else {
-    await page.locator('[data-workshop-section=recipes]').click();
-    await page.locator(`[data-pattern-tab=${{ recipes: 'mine', sharedPatterns: 'shared', community: 'community' }[where]}]`).click();
-  }
+  await place(page, where);   // ST-159: a collection of My Library
   await page.locator(where === 'sharedPatterns' ? '[data-shared-patterns]' : '.library').first().waitFor();
 }
 async function poll(check, what, seconds = 15) {
@@ -122,11 +115,7 @@ const area = page => page.evaluate(() => {
 const counts = async (page, project) => Object.fromEntries((await api(page, 'GET', `/api/projects/${project}`)).counters.items.map(item => [item.key, item.value]));
 /** A project from the person's list, opened to its pattern. */
 async function reader(page, name) {
-  const nav = await page.locator('.mobile-nav').isVisible() ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item');
-  await nav.nth(1).click();
-  await page.locator('[data-workshop]').waitFor();
-  if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
-  else await page.locator('[data-workshop-section=projects]').click();
+  await place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
   await page.locator('.projects-list .project-card', { hasText: name }).first().click();
   await page.locator('.workbench').waitFor();
   await page.locator('.pattern-page img').first().waitFor();
@@ -318,13 +307,29 @@ async function before(browser) {
   await step('patterns on a phone: labelled choices, folders as an action, real cards in the first screen', async () => {
     const page = pages.ana;
     await go(page, 'recipes');
-    for (const select of ['[data-workshop-select]', '[data-pattern-select]', '[data-folder-select]']) {
+    assert.equal(await page.locator('[data-workshop-select]').count(), 0, 'ST-159: My Library chooses its collection once, with no section select');
+    for (const select of ['[data-pattern-select]', '[data-folder-select]']) {
       const box = await page.locator(select).evaluate(element => ({ height: element.getBoundingClientRect().height, font: parseFloat(getComputedStyle(element).fontSize),
         label: element.closest('label').querySelector('span').textContent.trim() }));
       assert(box.height >= 44 && box.font >= 16 && box.label, `${select}: ${JSON.stringify(box)}`);
     }
     assert.deepEqual(await page.locator('[data-pattern-select] option').allInnerTexts(), ['My patterns', 'Shared with me', 'Community patterns']);
-    assert.equal(await page.locator('.collection-view-switcher:visible').count(), 0, 'grid icons with no words');
+    // ST-159: the card size is one row of icons, as on a wide screen: each a named 44px target, the chosen one pressed.
+    const views = page.locator('[data-view-switcher]:visible');
+    assert.equal(await views.count(), 1, 'one row of size icons');
+    assert.equal(await page.locator('[data-view-select]').count(), 0, 'no View dropdown as well');
+    assert.equal(await views.getAttribute('aria-label'), 'View');
+    const sizes = await views.locator('button').evaluateAll(all => all.map(one => [one.getAttribute('aria-label'), one.getBoundingClientRect().width, one.getBoundingClientRect().height, one.getAttribute('aria-pressed')]));
+    assert(sizes.length === 4 && sizes.every(([name, width, height]) => name && width >= 44 && height >= 44), JSON.stringify(sizes));
+    assert.deepEqual(sizes.filter(([, , , pressed]) => pressed === 'true').map(([name]) => name), ['Medium']);
+    await views.locator('[data-view=list]').click();
+    await page.locator('.recipe-grid.grid-list').waitFor();
+    await page.reload();
+    await go(page, 'recipes');
+    await page.locator('[data-view-switcher]:visible [data-view=list][aria-pressed=true]').waitFor();   // kept, as before
+    await page.locator('[data-view-switcher]:visible [data-view=medium]').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.recipe-grid.grid-medium').waitFor();
     await page.locator('.recipe-grid .recipe-card').first().waitFor();
     assert(await firstCardTop(page) < SIZES.phone.height - 160, `the first pattern starts at ${await firstCardTop(page)}`);
     await page.locator('[data-folder-actions]').click();
@@ -463,11 +468,7 @@ async function before(browser) {
     const list = page => page.locator('.projects-list');
     const cards = (page, count) => page.waitForFunction(count => document.querySelectorAll('.projects-list .project-card').length === count, count);
     async function projects(page) {
-      const phone = page.viewportSize().width <= 600;
-      await (phone ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item')).nth(1).click();
-      await page.locator('[data-workshop]').waitFor();
-      if (phone) await page.locator('[data-workshop-select]').selectOption('projects');
-      else await page.locator('[data-workshop-section=projects]').click();
+      await place(page, 'projects');   // ST-159: My Studio
       await list(page).waitFor();
     }
     async function oneCreateAction(page) {
@@ -561,6 +562,27 @@ async function before(browser) {
     await desk.context().close();
   });
 
+  await step('ST-159: My Studio opens Projects and makes a pattern in the same form as anywhere else; My Account is first in the Menu', async () => {
+    const page = pages.ana;
+    await place(page, 'projects');
+    await page.locator('.projects-list').waitFor();
+    assert.equal(await page.locator('.mobile-nav-item-main:visible').count(), 4, 'Home, My Library, My Studio and the Menu');
+    assert.equal(await page.locator('[data-nav=studio].active:visible').count(), 1);
+    await page.locator('[data-studio-create]').click();
+    const wizard = page.locator('.iw-modal');
+    await wizard.waitFor();
+    assert.equal(await wizard.locator('[data-import-way-select] select').inputValue(), 'create', 'the create-from-scratch way of the one import form');
+    assert.equal(await page.locator('[data-nav=studio].active').count() > 0, true, 'My Studio stays marked under the form');
+    await wizard.locator('.iw-close, button[aria-label="Close"]').first().click();
+    await wizard.waitFor({ state: 'detached' });
+    await page.locator('[data-nav=menu]').click();
+    const first = page.locator('.app-menu .app-menu-item').first();
+    assert.equal(await first.getAttribute('data-menu-item'), 'account');
+    await first.click();
+    await page.locator('.settings-page').waitFor();
+    await shot(page, 'studio-account-from-menu');
+  });
+
   // Until now New project was only opened and closed here: nothing showed that an import started from it comes back to the form, chosen.
   await step('a pattern imported from New project on a phone is the one chosen there; cancelling keeps the form; a batch chooses nothing by itself', async () => {
     const form = page => page.locator('form.project-dialog');
@@ -570,11 +592,7 @@ async function before(browser) {
     const later = page => form(page).locator('.project-check input');
     const started = async page => (await api(page, 'GET', '/api/projects')).projects;
     async function newProject(page) {
-      const phone = page.viewportSize().width <= 600;
-      await (phone ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item')).nth(1).click();
-      await page.locator('[data-workshop]').waitFor();
-      if (phone) await page.locator('[data-workshop-select]').selectOption('projects');
-      else await page.locator('[data-workshop-section=projects]').click();
+      await place(page, 'projects');   // ST-159: My Studio
       await page.locator('.projects-list .projects-head .project-button--main').click();
       await choice(page, 'Invented mittens').waitFor();
     }

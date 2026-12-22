@@ -7,6 +7,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { openReadingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const admin = { username: 'share-admin', password: 'disposable-admin-password' };
@@ -126,8 +127,7 @@ async function viewer(page, me, share) {
   await dialog(page).locator('.shared-thing').waitFor();
 }
 async function sharePattern(page) {
-  const menu=page.locator('[data-viewer-action-menu]');
-  if(await menu.isVisible()&&await menu.getAttribute('open')===null)await menu.locator('summary').click();
+  if(await page.locator('[data-viewer-action-menu]').isVisible())await openReadingMenu(page,'[data-share-pattern]');   // ST-159: its Share and export group
   await page.locator('[data-share-pattern]').click();
   // This journey exercises custom permissions and the optional preview.
   await dialog(page).locator('[data-share-options] > summary').click();

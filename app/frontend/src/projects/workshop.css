@@ -4,6 +4,10 @@
 .workshop-tabs .project-button { gap: 8px; }
 .workshop-tabs [aria-current="page"], .pattern-tabs [aria-current="page"] { border-color: var(--accent); background: var(--accent-muted); color: var(--text-primary); }
 .pattern-tabs { border-bottom: 1px solid var(--border); }
+/* ST-159: My Studio's sections, then its one action, Create a pattern, at the end of the same row. */
+.workshop-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding-bottom: 12px; }
+.workshop-row .workshop-tabs { padding-bottom: 0; }
+.workshop-create { gap: 8px; min-height: 44px; margin-left: auto; }
 @media(max-width:600px) { .workshop-navigation { padding: 12px 12px 0; } .workshop-tabs .project-button { flex: 1 1 42%; } }
 /* ST-135: on a phone the same choices are selects, so pattern cards come into the first screen.
    ST-157: one compact row of them. Their names are read out but not drawn, and the row keeps the touch height of a
@@ -16,4 +20,8 @@
   .workshop-navigation { padding: 6px 12px 0; }
   .workshop-kicker, .workshop-tabs, .pattern-tabs { display: none; }
   .workshop-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; padding-bottom: 6px; }
+  /* The select takes the room the create button leaves; on the narrowest phones the button wraps under it. */
+  .workshop-row { flex-wrap: wrap; gap: 8px; padding-bottom: 6px; }
+  .workshop-row .workshop-selects { flex: 1 1 150px; padding-bottom: 0; }
+  .workshop-create { margin-left: 0; flex: 0 1 auto; }
 }

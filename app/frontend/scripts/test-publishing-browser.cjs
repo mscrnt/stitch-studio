@@ -9,6 +9,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { openReadingMenu, readingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const admin = { username: 'publish-admin', password: 'disposable-admin-password' };
@@ -190,7 +191,7 @@ async function before(browser) {
     facts.recipe = made.id;
     await api(page, 'PUT', `/api/recipes/${facts.recipe}`, undefined, { multipart: { title: WAITING, description: PRIVATE[0] } });
     await show(page, facts.ana, 'recipes', { recipeId: facts.recipe });
-    await page.locator('[data-viewer-action-menu] > summary').click();
+    await openReadingMenu(page, '[data-offer-pattern]');   // ST-159: in the menu's Share and export group
     assert(await page.locator('[data-offer-pattern]').first().evaluate(button=>{
       const rect=button.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
       return Boolean(hit&&(hit===button||button.contains(hit)));
@@ -343,8 +344,7 @@ async function before(browser) {
       const theme = index % 2 ? 'dark' : 'light';
       for (const who of ['ana', 'admin', 'ben']) await language(pages[who], value, theme);
       await show(pages.ana, facts.ana, 'recipes', { recipeId: facts.recipe });
-      await pages.ana.locator('[data-viewer-action-menu] > summary').click();
-      await pages.ana.locator('[data-offer-pattern]').first().click();
+      await readingMenu(pages.ana, '[data-offer-pattern]');
       await dialog(pages.ana).locator('[data-publish-credit]').waitFor();
       await sizes(pages.ana, `${value} submit dialog`);
       await tab(pages.ana, facts.ana, 'mine');

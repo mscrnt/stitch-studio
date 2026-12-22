@@ -541,12 +541,10 @@
   }
 }
 
-/* ST-135: on a phone the view is a labelled choice, not a row of icons, and actions keep their words. */
-.collection-view-select { display: none; }
+/* ST-135: on a phone actions keep their words. ST-159: the view stays one row of size icons, each a 44px target. */
 @media (max-width: 600px) {
-  .collection-view-switcher { display: none; }
-  .collection-view-select { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
-  .collection-view-select select { min-height: 44px; font-size: 16px; padding: 6px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
+  .collection-view-switcher { padding: 0; gap: 0; overflow: hidden; }
+  .collection-view-btn { width: 44px; height: 44px; border-radius: 0; }
   .collection-toolbar-heading-copy p { display: none; }
   .collection-primary-action { width: auto; padding: 0 14px; min-height: 44px; }
   .collection-primary-action span { display: inline; }

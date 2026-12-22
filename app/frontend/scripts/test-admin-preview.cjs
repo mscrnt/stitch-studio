@@ -1,6 +1,7 @@
 // A server-only permission check cannot catch sharing the normal tab's browser
 // storage, a popup retaining its secret URL, or showing the administrator's view.
 const assert=require('node:assert/strict');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 module.exports=async function preview({page,api,step,shot,library,open,browser,member}){
  await step('an administrator previews a member in an isolated read-only tab and safely returns',async()=>{
   await page.setViewportSize({width:1280,height:860});await library(page);
@@ -31,8 +32,7 @@ module.exports=async function preview({page,api,step,shot,library,open,browser,m
   const refused=await tab.evaluate(async()=>{const saved=JSON.parse(sessionStorage.getItem('stitch_admin_preview'));return(await fetch('/api/auth/settings',{method:'PUT',headers:{'X-Session-Token':saved.token,'Content-Type':'application/json'},body:JSON.stringify({theme:'light'})})).status;});
   assert.equal(refused,403);assert.equal((await api(other,'GET','/api/auth/me')).theme,'dark');
   await tab.setViewportSize({width:390,height:844});
-  await tab.locator('[data-workshop-section=recipes]').count()||await tab.locator('.mobile-nav-item-main').nth(1).click();
-  await tab.locator('[data-workshop-select]').selectOption('recipes');   // ST-135: a phone chooses the section from a labelled list
+  await place(tab,'recipes');   // ST-159: My Library; a phone chooses the collection from a labelled list
   await tab.locator('.recipe-card-title',{hasText:privatePattern.title}).click();
   // ST-157: the pattern opens to its own pages; the first one must show real ink in the read-only preview.
   await tab.locator('[data-reading-page] img').first().waitFor();

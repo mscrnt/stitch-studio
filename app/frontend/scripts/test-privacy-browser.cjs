@@ -9,7 +9,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
-const { readingMenu } = require('./reading.cjs');
+const { editPattern, readingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 // `word` is in everything that a person makes, and nowhere else.
@@ -345,6 +345,7 @@ async function before(browser, facts) {
     const extra = (await api(page, 'POST', '/api/projects', { recipe_id: ids.pattern, name: `${ana.word} second`, status: 'active', creation_key: id() })).id;
     await show(page, ids.me, 'recipes', { recipeId: ids.pattern });
     // In the viewer's "More actions" menu since e5d7b5e (stale selector, fixed with ST-156, which changes this suite).
+    await editPattern(page);   // ST-159: Delete is in the editor's menu, behind Edit in My Studio
     await page.locator('[data-viewer-action-menu] > summary').click();
     await press(page, 'Delete pattern');
     await question(page).waitFor();

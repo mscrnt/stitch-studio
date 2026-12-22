@@ -2,46 +2,68 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  PATTERN_COLLECTIONS, WORKSHOP_ENTRY, WORKSHOP_VIEWS, patternOrigin, primarySection, resolveNavigation, workshopEntry, workshopSection,
+  LIBRARY_ENTRY, LIBRARY_VIEWS, PATTERN_COLLECTIONS, STUDIO_ENTRY, STUDIO_VIEWS, WORKSHOP_VIEWS,
+  libraryEntry, patternOrigin, primarySection, resolveNavigation, studioEntry, workshopSection,
 } from './navigationModel.ts';
 
-// Every section of the Workshop that a person may hide, as preferences.ts lists them.
+// Every section that a person may hide, as preferences.ts lists them.
 const HIDEABLE = ['projects', 'recipes', 'community', 'inventory', 'shared', 'timeline', 'stats', 'help'];
 
-test('My Workshop opens the patterns, and skips a section the person hid', () => {
-  assert.equal(workshopEntry([]), 'recipes');
-  assert.equal(workshopEntry(), 'recipes');
-  assert.equal(workshopEntry(['community', 'shared']), 'recipes');
-  assert.equal(workshopEntry(['recipes']), 'projects');
-  assert.equal(workshopEntry(['recipes', 'projects']), 'inventory');
-  // The button itself can never be hidden, so the last choice is one that nobody can hide.
-  assert.equal(workshopEntry(HIDEABLE), 'calculators');
-  // Patterns need the server, the projects are kept on this device: offline the button opens what works.
-  assert.equal(workshopEntry([], { online: false }), 'projects');
-  assert.equal(workshopEntry(['projects'], { online: false }), 'calculators');
-  assert.equal(workshopEntry([], { online: true }), 'recipes');
-  // Whatever it answers is a real place in the Workshop.
-  for (const hidden of [[], ['recipes'], ['recipes', 'projects'], HIDEABLE]) {
-    for (const online of [true, false]) {
-      assert.ok(WORKSHOP_VIEWS.includes(workshopEntry(hidden, { online })), `${hidden.join()} ${online}`);
-    }
+test('ST-159: every Workshop view is in exactly one of My Library and My Studio', () => {
+  for (const view of WORKSHOP_VIEWS) {
+    const places = [LIBRARY_VIEWS.includes(view), STUDIO_VIEWS.includes(view)].filter(Boolean);
+    assert.equal(places.length, 1, view);
+  }
+  for (const view of PATTERN_COLLECTIONS) assert.equal(primarySection(view), 'library');
+  for (const view of ['projects', 'inventory', 'shopping', 'yarnDatabase', 'calculators']) assert.equal(primarySection(view), 'studio');
+  for (const view of ['home', 'timeline', 'shared']) assert.equal(primarySection(view), 'home');
+  assert.equal(primarySection('settings'), 'account');
+  // The stash keeps its shopping list and yarn database.
+  assert.equal(workshopSection('shopping'), 'inventory');
+  assert.equal(workshopSection('yarnDatabase'), 'inventory');
+});
+
+test('My Library opens the patterns, and never sends somebody to My Studio', () => {
+  assert.equal(libraryEntry(), 'recipes');
+  assert.equal(libraryEntry(['projects', 'inventory']), 'recipes');
+  assert.equal(libraryEntry(['recipes']), 'sharedPatterns');
+  assert.equal(libraryEntry(HIDEABLE), 'sharedPatterns');
+  // Offline it still opens the patterns, where the app says they need a connection.
+  assert.equal(resolveNavigation(LIBRARY_ENTRY, [], { online: false }), 'recipes');
+  for (const hidden of [[], ['recipes'], HIDEABLE]) assert.ok(LIBRARY_VIEWS.includes(libraryEntry(hidden)));
+});
+
+test('My Studio opens Projects, and skips a section the person hid', () => {
+  assert.equal(studioEntry(), 'projects');
+  assert.equal(studioEntry(['recipes', 'community']), 'projects');
+  assert.equal(studioEntry(['projects']), 'inventory');
+  assert.equal(studioEntry(['projects', 'inventory']), 'calculators');
+  assert.equal(studioEntry(HIDEABLE), 'calculators');
+  // The stash needs the server, the projects are kept on this device: offline the button opens what works.
+  assert.equal(studioEntry([], { online: false }), 'projects');
+  assert.equal(studioEntry(['projects'], { online: false }), 'calculators');
+  for (const hidden of [[], ['projects'], ['projects', 'inventory'], HIDEABLE]) {
+    for (const online of [true, false]) assert.ok(STUDIO_VIEWS.includes(studioEntry(hidden, { online })), `${hidden.join()} ${online}`);
   }
 });
 
-test('only the Workshop button asks for a section: every saved place still means itself', () => {
-  assert.equal(resolveNavigation(WORKSHOP_ENTRY, [], { online: true }), 'recipes');
-  assert.equal(resolveNavigation(WORKSHOP_ENTRY, ['recipes'], { online: true }), 'projects');
-  // A start page of Projects opens Projects, also for somebody whose patterns are there to open.
-  for (const page of ['resume', 'home', 'settings', 'account', ...HIDEABLE]) {
+test('only the two buttons ask for a section: every saved place still means itself', () => {
+  assert.equal(resolveNavigation(LIBRARY_ENTRY, [], { online: true }), 'recipes');
+  assert.equal(resolveNavigation(STUDIO_ENTRY, [], { online: true }), 'projects');
+  assert.equal(resolveNavigation(STUDIO_ENTRY, ['projects'], { online: true }), 'inventory');
+  // A start page of Projects opens Projects, and one of the patterns opens the patterns.
+  for (const page of ['resume', 'home', 'settings', 'account', ...HIDEABLE, ...WORKSHOP_VIEWS]) {
     assert.equal(resolveNavigation(page, [], { online: true }), page);
-    assert.equal(resolveNavigation(page, ['recipes'], { online: false }), page);
+    assert.equal(resolveNavigation(page, ['recipes', 'projects'], { online: false }), page);
   }
-  // It is a request, not a place: it is no view, so it is never saved or restored as one.
-  assert.ok(!WORKSHOP_VIEWS.includes(WORKSHOP_ENTRY));
-  assert.equal(primarySection(WORKSHOP_ENTRY), WORKSHOP_ENTRY);
-  // And it is no start page either, which would need a migration of the saved choice.
+  // They are requests, not places: no view, so never saved or restored as one.
+  for (const entry of [LIBRARY_ENTRY, STUDIO_ENTRY]) {
+    assert.ok(!WORKSHOP_VIEWS.includes(entry));
+    assert.equal(primarySection(entry), entry);
+  }
+  // And no start page either, which would need a migration of the saved choice.
   const preferences = readFileSync(new URL('./preferences.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(preferences, /'workshop'/);
+  for (const word of ['workshop', LIBRARY_ENTRY, STUDIO_ENTRY]) assert.doesNotMatch(preferences, new RegExp(`'${word}'`));
   assert.match(preferences, /export const HIDEABLE = \['projects', 'recipes'/);
 });
 

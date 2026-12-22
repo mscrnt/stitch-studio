@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { primarySection, workshopSection } from './navigationModel.ts';
 
-test('saved routes stay inside their Home or Workshop group', () => {
+test('saved routes stay inside their Home, My Library or My Studio group', () => {
   for (const route of ['home','timeline','shared']) assert.equal(primarySection(route),'home');
-  for (const route of ['projects','recipes','sharedPatterns','community','inventory','shopping','calculators','yarnDatabase']) assert.equal(primarySection(route),'workshop');
+  // ST-159: the Workshop is My Library (the patterns) and My Studio (the work on them); every saved route keeps its place.
+  for (const route of ['recipes','sharedPatterns','community']) assert.equal(primarySection(route),'library');
+  for (const route of ['projects','inventory','shopping','calculators','yarnDatabase']) assert.equal(primarySection(route),'studio');
   assert.equal(workshopSection('sharedPatterns'),'recipes');
   assert.equal(primarySection('settings'),'account');
   assert.equal(workshopSection('community'),'recipes');

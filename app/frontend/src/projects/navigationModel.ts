@@ -2,11 +2,19 @@
 export const WORKSHOP_VIEWS = ['projects', 'recipes', 'sharedPatterns', 'community', 'inventory', 'shopping', 'calculators', 'yarnDatabase'] as const;
 /** Three related collections of patterns: one's own, what others shared with one, and the Community. */
 export const PATTERN_COLLECTIONS = ['recipes', 'sharedPatterns', 'community'] as const;
+/**
+ * ST-159: the Workshop is two places. My Library is for reading and finding patterns; My Studio is where one works
+ * on them: projects, the stash with its shopping list and yarn database, and the tools.
+ */
+export const LIBRARY_VIEWS = PATTERN_COLLECTIONS;
+export const STUDIO_VIEWS = ['projects', 'inventory', 'shopping', 'yarnDatabase', 'calculators'] as const;
 export function primarySection(view: string): string {
-  if ((WORKSHOP_VIEWS as readonly string[]).includes(view)) return 'workshop';
+  if ((LIBRARY_VIEWS as readonly string[]).includes(view)) return 'library';
+  if ((STUDIO_VIEWS as readonly string[]).includes(view)) return 'studio';
   if (['home', 'timeline', 'shared'].includes(view)) return 'home';
   return view === 'settings' ? 'account' : view;
 }
+/** The part of My Studio a view belongs to: the stash also holds the shopping list and the yarn database. */
 export function workshopSection(view: string): string {
   if (view === 'community' || view === 'sharedPatterns') return 'recipes';
   if (['shopping', 'yarnDatabase'].includes(view)) return 'inventory';
@@ -14,24 +22,34 @@ export function workshopSection(view: string): string {
 }
 
 /**
- * What the My Workshop button asks for. It is only a request, never a place: it is not a view, not a start page and
- * never saved, so a start page of 'projects' still means Projects.
+ * What the My Library and My Studio buttons ask for. They are only requests, never places: not views, not start pages
+ * and never saved, so a start page of 'projects' still means Projects.
  */
-export const WORKSHOP_ENTRY = 'workshop';
+export const LIBRARY_ENTRY = 'my-library';
+export const STUDIO_ENTRY = 'my-studio';
 
 /**
- * Where My Workshop opens: the patterns, with Projects one button away in the Workshop itself. A section the person
- * hid is skipped, and without a connection it opens Projects, which read from this device. The button is never
- * hidden, so the last choice is the calculators, which nobody can hide.
+ * Where My Library opens: one's own patterns. Without a connection it still goes there and says so, as every
+ * collection does; it never sends somebody to My Studio instead. Shared with me cannot be hidden.
  */
-export function workshopEntry(hidden: readonly string[] = [], options: { online?: boolean } = {}): string {
-  const order = options.online === false ? ['projects', 'calculators'] : ['recipes', 'projects', 'inventory', 'calculators'];
+export function libraryEntry(hidden: readonly string[] = []): string {
+  return PATTERN_COLLECTIONS.find(key => !hidden.includes(key)) ?? 'sharedPatterns';
+}
+
+/**
+ * Where My Studio opens: Projects, or the next section the person did not hide. Without a connection only what works
+ * from this device. The tools cannot be hidden, so they are the last choice.
+ */
+export function studioEntry(hidden: readonly string[] = [], options: { online?: boolean } = {}): string {
+  const order = options.online === false ? ['projects', 'calculators'] : ['projects', 'inventory', 'calculators'];
   return order.find(key => !hidden.includes(key)) ?? 'calculators';
 }
 
-/** Resolves a navigation request. Only the Workshop button's own request is resolved; every other view is itself. */
+/** Resolves a navigation request. Only the two buttons' own requests are resolved; every other view is itself. */
 export function resolveNavigation(view: string, hidden: readonly string[] = [], options: { online?: boolean } = {}): string {
-  return view === WORKSHOP_ENTRY ? workshopEntry(hidden, options) : view;
+  if (view === LIBRARY_ENTRY) return libraryEntry(hidden);
+  if (view === STUDIO_ENTRY) return studioEntry(hidden, options);
+  return view;
 }
 
 /** Which collection a pattern was opened from, so that Back returns there instead of always to one's own patterns. */

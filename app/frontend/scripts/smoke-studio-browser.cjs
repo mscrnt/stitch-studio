@@ -10,6 +10,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember } = require('./accounts.cjs');
 const { editPattern } = require('./reading.cjs');
 const { openNotes } = require('./workbench.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const account = { name: 'smoke-owner', password: 'disposable-smoke-password' };
@@ -130,9 +131,7 @@ const menu = (page, label, mobile) => ({click:async()=>{
   const direct=page.locator(mobile ? '.mobile-nav-item-main:visible' : '.desktop-nav-item:visible',{hasText:label});
   if(await direct.count()){await direct.click();return;}
   const section={Patterns:'recipes',Projects:'projects'}[label];assert(section,`Unknown workshop section: ${label}`);
-  await page.locator('.desktop-nav-item:visible:has(svg.lucide-folder-heart),.mobile-nav-item-main:visible:has(svg.lucide-folder-heart)').first().click();
-  // ST-135: a phone chooses the section from a labelled list.
-  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption(section);else await page.locator(`[data-workshop-section=${section}]`).click();}
+  await place(page,section);   // ST-159: the patterns in My Library, the projects in My Studio
 }});
 
 async function openProject(page, name, mobile = false) {

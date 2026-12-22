@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 const { editPattern } = require('./reading.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 const [phase, target, , output, container] = process.argv.slice(2);
 const owner = { username: 'import-owner', password: 'disposable-owner-password' };
 const ana = { username: 'ana', password: 'disposable-ana-password' };
@@ -84,9 +85,7 @@ async function before(browser) {
   const page = await open(browser, ana);
   await step('modern paste import automatically makes a draft and keeps approval explicit', async () => {
     // The patterns live in the Workshop now (0.2.0 navigation), so this goes there by its place.
-    await page.locator('.desktop-nav-item:visible', { hasText: /Workshop|Patterns/ }).first().click();
-    const section = page.locator('[data-workshop-section=recipes]');
-    if (await section.count()) await section.click();
+    await place(page, 'recipes');   // ST-159: My Library
     await page.getByRole('button', { name: /^Add pattern$/i }).first().click();
     const wizard = page.locator('.iw-modal');
     await wizard.getByRole('button', { name: 'Paste text', exact: true }).click();

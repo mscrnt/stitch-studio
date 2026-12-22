@@ -146,20 +146,14 @@ export default function CollectionToolbar({
           {filterButton}
           {middleControls}
 
+          {/* ST-159: one row of size icons on every screen. Each button is named for screen readers, and the chosen one is pressed. */}
           {viewOptions.length > 0 && (
-            <label className="collection-view-select" data-view-select>
-              <span>{t('viewAs')}</span>
-              <select value={viewValue} onChange={event => onViewChange(event.target.value)}>
-                {viewOptions.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
-              </select>
-            </label>
-          )}
-          {viewOptions.length > 0 && (
-            <div className="collection-view-switcher">
+            <div className="collection-view-switcher" role="group" aria-label={t('viewAs')} data-view-switcher>
               {viewOptions.map(option => (
                 <button
                   type="button"
                   key={option.key}
+                  data-view={option.key}
                   className={`collection-view-btn ${viewValue === option.key ? 'active' : ''}`}
                   onClick={() => onViewChange(option.key)}
                   title={option.label}

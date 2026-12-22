@@ -15,6 +15,7 @@ const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 const { chooseTools } = require('./workbench.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, target, fixtures, output, container] = process.argv.slice(2);
 const owner = { username: 'progress-owner', password: 'disposable-smoke-password' };
@@ -151,11 +152,8 @@ const focused = page => page.evaluate(() => { const at = document.activeElement;
 
 /** Projects are in My Workshop now, as in the household and phone suites (the stale "Projects" menu item, fixed with ST-156). */
 async function projectsPage(page) {
-  // By its place in the menu: some steps run in another language (ST-157).
-  await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
-  await page.locator('[data-workshop]').waitFor();
-  if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
-  else await page.locator('[data-workshop-section=projects]').click();
+  // By its data-nav: some steps run in another language (ST-157).
+  await place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
 }
 async function openProject(page, name) {
   await page.locator('.app-shell').waitFor();
@@ -367,11 +365,8 @@ async function before(browser) {
     for (const language of ['de', 'hu', 'fr', 'es', 'no', 'en']) {
       await api(page, 'PUT', '/api/auth/settings', { language });
       await page.goto(base);
-      // My Workshop by its place (the label is in another language here), and then its projects (ST-157).
-      await page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible').nth(1).click();
-      await page.locator('[data-workshop]').waitFor();
-      if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
-      else await page.locator('[data-workshop-section=projects]').click();
+      // My Studio by its data-nav (the label is in another language here), and then its projects (ST-159).
+      await place(page, 'projects');   // ST-159: My Studio, by its data-nav, then Projects
       await page.locator('.projects-page .project-card', { hasText: 'Bear for a friend' }).click();
       await round.waitFor();
       // Every tool chosen on a phone, where that is a change, so that a phone shows the timer before any time is kept and the

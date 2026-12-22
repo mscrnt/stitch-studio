@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
-const { editPattern } = require('./reading.cjs');
+const { editPattern, readingMenu } = require('./reading.cjs');
+const { openPlace, place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 
 const [phase, base, fixtures, output] = process.argv.slice(2);
 const owner = { username: 'library-owner', password: 'disposable-smoke-password' };
@@ -81,7 +82,8 @@ const article = page => page.locator('.text-version-panel .recipe-markdown');
 
 /** On a phone an open pattern has its own bar in place of the menu. */
 async function leavePattern(page) {
-  if (await page.locator('.viewer').count()) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
+  // ST-159: from Edit the first Back goes to reading, and the next one closes the pattern.
+  for (let step = 0; step < 2 && await page.locator('.viewer').count(); step += 1) await page.locator('.mobile-nav-back:visible, .viewer-back:visible').first().click();
 }
 async function library(page) {
   await leavePattern(page);
@@ -90,9 +92,7 @@ async function library(page) {
   await page.locator('.library-meta .recipe-count').waitFor();
 }
 async function workshop(page,section){
-  await menu(page,'My Library').click();   // My Workshop until ST-158
-  // ST-135: a phone chooses the section from a labelled list.
-  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption(section);else await page.locator(`[data-workshop-section=${section}]`).click();}
+  await place(page,section);   // ST-159: the patterns in My Library, the projects in My Studio
 }
 async function pattern(page, name) {
   await library(page);
@@ -122,8 +122,7 @@ const finish = async page => {
 async function openExport(page, mobile) {
   if (mobile) { await page.evaluate(() => window.dispatchEvent(new CustomEvent('knitting-recipe-mobile-panel', { detail: 'actions' }))); await page.locator('.mobile-panel--open .mobile-action-row', { hasText: 'Export' }).click(); }
   else {
-    if(!await page.locator('[data-viewer-action-menu][open]').count())await page.locator('[data-viewer-action-menu] > summary').click();
-    await button(page.locator('.viewer-topbar'), 'Export').click();
+    await readingMenu(page, '.viewer-action-btn[aria-label="Export"]');   // ST-159: in the Share and export group while reading
   }
   await dialog(page, 'Export').waitFor();
 }
@@ -330,11 +329,11 @@ async function before(browser) {
     await page.locator('[data-home-tab=feed]').waitFor();
     const started = (await api(page, 'GET', '/api/projects')).projects.length;
     await menu(page, 'My Library').click();
-    await page.locator('[data-workshop]').waitFor();
-    const chosen = await page.evaluate(() => document.querySelector('[data-workshop-section][aria-current=page]')?.dataset.workshopSection
-      ?? document.querySelector('[data-workshop-select]')?.value ?? '');
-    assert.equal(chosen, 'recipes', 'My Workshop opens the patterns');
-    assert.equal(await page.locator('[data-workshop-section=projects]').count(), 1, 'the projects stay one button away');
+    await page.locator('[data-workshop=library]').waitFor();
+    assert.equal(await page.locator('[data-pattern-select]').inputValue(), 'recipes', 'My Library opens the patterns');
+    // ST-159: the projects are one button away, in My Studio, and not a second section of My Library.
+    assert.equal(await page.locator('[data-workshop-section]').count(), 0, 'no Studio sections in My Library');
+    assert.equal(await page.locator('[data-nav=studio]:visible').count(), 1, 'the projects stay one button away');
     await page.locator('.library-meta .recipe-count').waitFor();
     await page.locator('.collection-search-input').fill('');
     await card(page, 'Tiny whale').click();
@@ -533,6 +532,7 @@ async function before(browser) {
   });
 
   await step('history: the original and both versions', async () => {
+    await editPattern(page);   // ST-159: the versions are in the editor's menu, behind Edit in My Studio
     await page.locator('[data-viewer-action-menu] > summary').click();
     await button(page.locator('.viewer-topbar'), 'Originals and versions').click();
     const box = dialog(page, 'Originals and versions');
@@ -821,7 +821,7 @@ async function after(browser) {
 async function languageTour(page, language) {
   await page.locator('.mobile-nav-item-main:visible, .mobile-nav-back:visible').first().waitFor();
   await leavePattern(page);
-  {const choice=page.locator('[data-workshop-select]');await choice.waitFor({state:'attached'});if(await choice.isVisible())await choice.selectOption('recipes');else await page.locator(`[data-workshop-section=recipes]`).click();}
+  await place(page,'recipes');   // ST-159: My Library, by its data-nav
   await page.locator('.recipe-card-title', { hasText: /^Tiny whale$/ }).click();
   await page.locator('.viewer').waitFor();
   const source = page.locator('[data-native-source]');

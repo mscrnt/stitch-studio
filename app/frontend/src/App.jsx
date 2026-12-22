@@ -15,8 +15,8 @@ import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import SharedPatterns from './library/SharedPatterns.tsx';
-import WorkshopNav from './projects/WorkshopNav.tsx';
-import { patternOrigin, primarySection, resolveNavigation } from './projects/navigationModel.ts';
+import { LibraryNav, StudioNav } from './projects/WorkshopNav.tsx';
+import { STUDIO_ENTRY, patternOrigin, primarySection, resolveNavigation } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog, WelcomeDialog, WelcomeNote } from './mail/EmailPanel.tsx';
@@ -202,7 +202,7 @@ function AppInner() {
   };
 
   const navigateApp = (request) => {
-    // Only the Workshop button asks for a section rather than a place. A saved start page is never resolved here, so
+    // Only the My Library and My Studio buttons ask for a section rather than a place. A saved start page is never resolved here, so
     // somebody who chose Projects as their start page still lands on Projects.
     const view = resolveNavigation(request, preferences.hidden, { online });
     if (view === 'settings' || view === 'account') {
@@ -275,6 +275,13 @@ function AppInner() {
 
   const handleImportRecipe = (way) => {
     setImportWay(way==='create'?'create':'files');
+    // ST-159: writing a pattern from scratch is work of My Studio, so its form opens there, over the section one is in
+    // or over the one My Studio opens. Importing one still fills My Library.
+    if (way === 'create') {
+      if (primarySection(activeView) !== 'studio' || showSettings || showStats || showHelp) handleNavigate(resolveNavigation(STUDIO_ENTRY, preferences.hidden, { online }));
+      setImportOpen(online);
+      return;
+    }
     setActiveView('recipes');
     setViewingRecipeId(null);
     setRecipeInitialView('original');
@@ -457,8 +464,9 @@ function AppInner() {
       >
         {notices}
 
-        {primarySection(activeView) === 'workshop' && !viewingRecipeId && !viewingProjectId && !viewingYarnId &&
-          <WorkshopNav view={activeView} onNavigate={navigateApp} />}
+        {primarySection(activeView) === 'library' && !viewingRecipeId && <LibraryNav view={activeView} onNavigate={navigateApp} />}
+        {primarySection(activeView) === 'studio' && !viewingProjectId && !viewingYarnId &&
+          <StudioNav view={activeView} onNavigate={navigateApp} onCreate={() => handleImportRecipe('create')} />}
 
         {['home', 'timeline', 'shared'].includes(activeView) && (
           <HomePage
