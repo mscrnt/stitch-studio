@@ -35,7 +35,7 @@
     "typecheck": "tsc --noEmit",
     "test:identity": "node --test identity.test.mjs",
     "test:brand": "node --experimental-strip-types --test src/brand/art.test.mjs",
-    "test:projects": "node --experimental-strip-types --test src/projects/sync.test.mjs src/projects/records.test.mjs src/projects/nativeNav.test.mjs src/projects/chartNav.test.mjs src/projects/preferences.test.mjs src/offline/visit.test.mjs src/stash/catalog.test.mjs",
+    "test:projects": "node --experimental-strip-types --test src/projects/sync.test.mjs src/projects/records.test.mjs src/projects/nativeNav.test.mjs src/projects/chartNav.test.mjs src/projects/preferences.test.mjs src/projects/tools.test.mjs src/offline/visit.test.mjs src/stash/catalog.test.mjs",
     "test:library": "node --experimental-strip-types --test src/library/files.test.mjs src/library/extraction.test.mjs src/library/native.test.mjs src/library/charts.test.mjs src/publishing/defaults.test.mjs",
     "test:stash": "node --experimental-strip-types --test src/stash/calc.test.mjs src/stash/barcode.test.mjs",
     "test:household": "node --experimental-strip-types --test src/household/password.test.mjs",

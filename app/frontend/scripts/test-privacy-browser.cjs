@@ -333,9 +333,12 @@ async function before(browser, facts) {
     const page = pages.ana, ids = facts['has-ana'];
     const extra = (await api(page, 'POST', '/api/projects', { recipe_id: ids.pattern, name: `${ana.word} second`, status: 'active', creation_key: id() })).id;
     await show(page, ids.me, 'recipes', { recipeId: ids.pattern });
+    // In the viewer's "More actions" menu since e5d7b5e (stale selector, fixed with ST-156, which changes this suite).
+    await page.locator('[data-viewer-action-menu] > summary').click();
     await press(page, 'Delete pattern');
     await question(page).waitFor();
-    assert.match(await question(page).innerText(), /Your projects with this pattern: 2\.\s*(Close|OK)?\s*$/);
+    // Since e5d7b5e the question offers to keep or delete them; the count is still only of her own projects.
+    assert.match(await question(page).innerText(), /Projects using this pattern: 2\. They can keep their saved version\./);
     await shot(page, 'delete-in-use');
     await page.keyboard.press('Escape');
     await show(page, ids.me, 'projects', { projectId: extra });
@@ -395,7 +398,7 @@ async function before(browser, facts) {
       for (const one of [admin, page]) await api(one, 'PUT', '/api/auth/settings', { theme: 'light', language, currency: 'EUR', colour_theme: 'studio' });
       for (const view of ['inventory', 'shopping', 'stats', 'workbench', 'recipes', 'help']) {
         await show(page, facts['has-ana'].me, view, viewsOf(facts['has-ana'])[view]);
-        if (view === 'workbench') await page.locator('.workbench-tabs button').last().click();
+        if (view === 'workbench') await page.locator('.workbench-tabs [data-panel="materials"]').click();   // shown on a phone once the project's yarn is known (ST-156)
         for (const size of ['phone', 'narrow']) {
           await page.setViewportSize(SIZES[size]);
           await page.waitForTimeout(120);

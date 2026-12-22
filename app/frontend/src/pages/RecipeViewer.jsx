@@ -960,7 +960,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
   if (error || !recipe) return (
     <div className="viewer-error">
       <p role="alert">{error ? t('projectActionFailed') : t('patternGone')}</p>
-      <button className="btn-back" onClick={onBack}>← {t('backToLibrary')}</button>
+      <button className="btn-back" onClick={onBack}>← {t('backToPatterns')}</button>
     </div>
   );
 
@@ -985,7 +985,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', o
       <h1 className="unseen">{recipe.title}</h1>
       <div className="viewer-topbar">
         <button className="viewer-back" onClick={onBack}>
-          <ArrowLeft size={20} /><span>{t('backToLibrary')}</span>
+          <ArrowLeft size={20} /><span>{t('backToPatterns')}</span>
         </button>
         <div className="viewer-topbar-right">
           {isRecipeStarted && (

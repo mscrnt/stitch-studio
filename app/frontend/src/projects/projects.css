@@ -111,7 +111,7 @@
 .save-state { display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--text-secondary); font-size: 14px; }
 .save-state svg { flex: none; }
 /* A fixed place: the header must not change its height while a count is saved, or the next tap misses the counter. */
-.workbench-state { display: flex; flex: 0 0 clamp(300px, 36%, 440px); flex-direction: column; align-items: flex-end; gap: 4px; }
+.workbench-state { display: flex; flex: 0 0 clamp(260px, 28%, 400px); flex-direction: column; align-items: flex-end; gap: 4px; }
 .workbench-state .save-state { min-height: 40px; line-height: 20px; }
 .save-short { display: none; }
 @media (min-width: 900px) and (max-width: 1199px) {   /* no room beside the title: a row of its own */
@@ -121,7 +121,24 @@
 .save-state button { min-height: 32px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .workbench-messages { grid-area: messages; display: grid; gap: 8px; }
 .workbench-messages:not(:empty) { padding: 10px 16px 0; }
-.workbench-tabs, .workbench-dock, .workbench-more, .workbench-links .workbench-rename { display: none; }
+.workbench-tabs, .workbench-dock, .workbench-more, .workbench-links .workbench-rename, .dock-show { display: none; }
+/* Without any tool beside it, the pattern has the whole width. */
+.workbench--alone { grid-template: "head" auto "messages" auto "pattern" minmax(0, 1fr) / minmax(0, 1fr); }
+.workbench--alone .workbench-side { display: none; }
+.workbench-back { flex: none; gap: 6px; padding: 0 10px 0 6px; font-weight: 600; }
+@media (min-width: 900px) {   /* the sidebar already says where this leads, so the title keeps the width */
+  .workbench-back { padding: 0; }
+  .workbench-back-label { display: none; }
+}
+.workbench-reading { display: flex; flex: none; align-items: center; gap: 4px; }
+[data-focus-enter][hidden] { display: none; }
+.workbench-status-field { display: grid; gap: 4px; padding: 4px 10px; color: var(--text-secondary); font-size: 14px; }
+.workbench-status-field .workbench-status { width: 100%; max-width: none; min-height: 44px; }
+.tools-list { display: grid; gap: 2px; padding: 4px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.tools-choice span { display: grid; gap: 2px; min-width: 0; }
+.tools-choice small { color: var(--text-secondary); }
+.tools-dialog footer { display: flex; justify-content: flex-end; padding: 0 18px 18px; }
+.dock-hide { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: 4px; padding: 4px 10px; font-size: 14px; }
 .workbench-pattern { grid-area: pattern; display: flex; flex-direction: column; min-height: 0; }
 .pattern-pages { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .pattern-bar { display: flex; align-items: center; gap: 2px; padding: 4px 12px; border-bottom: 1px solid var(--border); }
@@ -132,7 +149,8 @@
 .pattern-source button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .pattern-source button:last-child { border-left: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .pattern-source button[aria-pressed="true"] { background: var(--accent-muted); font-weight: 600; }
-.pattern-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--bg-secondary); overflow-anchor: none; overscroll-behavior: contain; }
+/* Two fingers zoom the pattern here (PatternPages); one finger scrolls it. The browser's own zoom stays everywhere else. */
+.pattern-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--bg-secondary); overflow-anchor: none; overscroll-behavior: contain; touch-action: pan-x pan-y; }
 .pattern-scroll:focus-visible { outline-offset: -3px; }
 .pattern-list { margin: 0 auto; }
 .pattern-page { padding-bottom: 10px; }
@@ -160,10 +178,11 @@
 
 @media (max-width: 899px) {
   .workbench { display: flex; flex-direction: column; height: calc(100dvh - var(--app-mobile-nav-space, 80px) - var(--notice-height, 0px)); padding-top: env(safe-area-inset-top, 0px); }
-  .workbench-head { position: relative; z-index: 3; gap: 0 4px; padding: 4px 4px 6px; }
-  .workbench-title { flex-basis: 110px; }
-  .workbench-title h1 { font-size: 18px; }
-  .workbench-title h1 span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .workbench-head { position: relative; z-index: 3; flex-wrap: nowrap; gap: 0 2px; padding: 4px; }
+  .workbench-head:has(.save-state:not([data-save="saved"]):not([data-save="saving"]), .timer-chip) { flex-wrap: wrap; }
+  .workbench-title { flex: 1 1 0; }
+  .workbench-title h1 { font-size: 17px; }
+  .workbench-title h1 span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .workbench-title h1 .project-icon-button { display: none; }
   .workbench-links { position: absolute; top: calc(100% - 22px); right: 6px; display: none; flex-direction: column; align-items: stretch; width: min(300px, calc(100vw - 12px)); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); box-shadow: var(--shadow-lg); }
   .workbench-links--open { display: flex; }
@@ -171,8 +190,13 @@
   .workbench-links button { min-height: 44px; padding: 4px 10px; border-radius: var(--radius-sm); font-size: 16px; text-align: left; }
   .workbench-status { max-width: 140px; padding: 6px 4px 6px 10px; }
   .workbench-more, .workbench-links .workbench-rename { display: inline-flex; }
-  .workbench-state { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 4px 14px; padding: 0 8px 0 12px; }
+  .workbench-state { flex: none; flex-direction: row; align-items: center; gap: 4px 10px; padding: 0; }
   .workbench-state .save-state { flex: 1; min-width: 0; min-height: 36px; font-size: 13px; line-height: 18px; }
+  .workbench-state .save-state:is([data-save="saved"], [data-save="saving"]) { flex: none; justify-content: center; min-width: 32px; }
+  .workbench-state .save-state:is([data-save="saved"], [data-save="saving"]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Something to say about saving: a line of its own, under the head. */
+  /* So does the timer, when the person keeps one: the title keeps its room. */
+  .workbench-state:has(.save-state:not([data-save="saved"]):not([data-save="saving"])), .workbench-state:has(.timer-chip) { order: 10; flex: 1 1 100%; padding: 0 8px 0 12px; }
   .save-state button { line-height: inherit; }
   .save-short { display: inline; }
   .save-short + span { display: none; }
@@ -194,8 +218,22 @@
   .workbench-dock { position: relative; display: block; flex: none; padding: 6px 10px 28px; border-top: 1px solid var(--border); background: var(--card-bg); }
   .workbench-dock .counter { padding: 0; border: 0; background: none; }
   .workbench-dock .counter-name { visibility: hidden; }
-  .workbench-dock select { position: absolute; z-index: 1; top: 6px; left: 10px; width: auto; max-width: calc(100% - 120px); font-weight: 600; }
+  .workbench-dock select { position: absolute; z-index: 1; top: 6px; left: 10px; width: auto; max-width: calc(100% - 220px); font-weight: 600; }
   .workbench-dock .counter-head { margin-bottom: 6px; }
+  .workbench-pattern { position: relative; }
+  /* Above the navigation's own button, which sits over the middle of the bottom edge. */
+  .dock-show { position: absolute; z-index: 2; right: 12px; bottom: 48px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 16px;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text-primary); box-shadow: var(--shadow-lg); font: inherit; font-weight: 600; cursor: pointer; }
+  .reading-notes { display: flex; flex: none; flex-direction: column; gap: 6px; max-height: 45%; padding: 6px 12px 12px; overflow-y: auto; border-top: 1px solid var(--border); background: var(--card-bg); }
+  .reading-notes-head { display: flex; align-items: center; justify-content: space-between; }
+  .reading-notes-head h2 { margin: 0; font-size: 16px; }
+  .reading-notes .notes-panel textarea { min-height: 22dvh; }
+}
+@media (max-width: 379px) {
+  .workbench-back-label, .dock-hide-label { display: none; }
+  .workbench-back { padding: 0; }
+  .dock-hide { justify-content: center; min-width: 44px; padding: 0; }
+  .workbench-dock select { max-width: calc(100% - 160px); }
 }
 /* A phone on its side: keep room for the pattern. */
 @media (max-width: 899px) and (max-height: 480px) {
@@ -205,7 +243,8 @@
   .save-state svg.lucide-loader { animation: spin 1.2s linear infinite; }
 }
 @media (max-width: 379px) {
-  .workbench-state { min-height: 54px; }   /* three lines, also when the text now has fewer */
+  /* A row of its own keeps one height: three lines of a message, also when the text now has fewer, or the timer. */
+  .workbench-state:has(.save-state:not([data-save="saved"]):not([data-save="saving"])), .workbench-state:has(.timer-chip) { min-height: 54px; }
   .timer-word { display: none; }
 }
 
@@ -249,15 +288,17 @@
 .lookup-warning { color: var(--danger, #9a3412); }
 .lookup-source { font-size: 13px; }
 
-.focus-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--card-bg); font-weight: 600; }
+.focus-bar { display: inline-flex; flex: none; align-items: center; margin-left: 8px; }
+.focus-bar .project-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; }
+.focus-row { justify-content: flex-end; }
+@media (max-width: 479px) { .focus-exit-label { display: none; } .focus-bar .project-button { justify-content: center; min-width: 44px; padding: 0; } }
 .workbench--focus {
   position: fixed; z-index: 2000; inset: 0; display: flex; flex-direction: column; height: 100dvh;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); background: var(--bg-primary, var(--card-bg));
 }
 .workbench--focus > :is(.workbench-head, .workbench-messages, .workbench-tabs, .workbench-side) { display: none; }
 .workbench--focus .workbench-pattern { display: flex; flex: 1; min-height: 0; }
-.workbench--focus .workbench-dock { display: block; flex: none; padding: 6px 10px 10px; border-top: 1px solid var(--border); background: var(--card-bg); }
-.workbench--focus .workbench-dock .counter { padding: 0; border: 0; background: none; }
+.workbench--focus .workbench-pattern > :is(.crafting-bar, .workbench-dock, .dock-show, .reading-notes) { display: none; }
 
 /* The shared success colour is too pale for text on its own background: the words take the text colour. */
 .menu-preferences .status-success { color: var(--text-primary); }

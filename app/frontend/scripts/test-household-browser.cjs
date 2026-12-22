@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, token, code } = require('./accounts.cjs');
+const { chooseTools, openNotes } = require('./workbench.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'household-owner', password: 'disposable-owner-password' };
@@ -160,6 +161,8 @@ async function openProject(page, name) {
   else await page.locator('[data-workshop-section=projects]').click();
   await page.locator('.project-card', { hasText: name }).first().click();
   await heading(page, name).waitFor();
+  // A new project opens to its pattern on a phone; its counters come when chosen (ST-156).
+  if (!await page.locator('.workbench-tabs button', { hasText: 'Counters' }).isVisible()) await chooseTools(page, { counters: true });
   await page.locator('.workbench-tabs button', { hasText: 'Counters' }).click();
 }
 
@@ -272,8 +275,8 @@ async function before(browser) {
     await openProject(phone, 'Nora shawl');
     await press(phone, 'row', 4);
     await saved(phone);
-    await phone.locator('.workbench-tabs button', { hasText: 'Notes' }).click();
-    await phone.locator('.notes-panel textarea').fill('Only for Nora: size up the hook');
+    await (await openNotes(phone)).locator('textarea').fill('Only for Nora: size up the hook');
+    await phone.locator('.workbench-tabs button', { hasText: 'Counters' }).click();   // where the place is written
     await phone.locator('.workbench-section input').fill('Shawl edge');
     await phone.waitForTimeout(1_200);
     await saved(phone);
@@ -594,7 +597,8 @@ const row = async page => (await api(page, 'GET', `/api/projects/${JSON.parse(fs
 
 const notes = page => page.locator('.notes-panel textarea');
 const place = page => page.locator('.workbench-section input');
-const tab = async (page, name) => { await page.locator('.workbench-tabs button', { hasText: name }).click(); };
+// On a phone the notes open over the pattern from their own button; the place is written beside the counters (ST-156).
+const tab = async (page, name) => { if (name === 'Notes') await openNotes(page); else await page.locator('.workbench-tabs button', { hasText: name }).click(); };
 const theirs = 'Only for Nora: size up the hook';
 async function keepHere(page) {
   await page.locator('.workbench-more').click();
@@ -621,6 +625,7 @@ async function goOn(page, context, row) {
   await shows(page, 'row', row + 5);
   await tab(page, 'Notes');
   for (const text of ['after the backup 1', 'after the backup 2', 'after the backup 3']) { await notes(page).fill(text); await notes(page).blur(); await saved(page); }
+  await tab(page, 'Counters');
   for (const text of ['Cuff 1', 'Cuff 2']) { await place(page).fill(text); await place(page).blur(); await saved(page); }
   const { ids } = JSON.parse(fs.readFileSync(factsFile, 'utf8'));
   const ahead = await api(page, 'GET', `/api/projects/${ids.project}`);
@@ -633,6 +638,7 @@ async function goOn(page, context, row) {
   await shows(page, 'row', row + 6);
   await tab(page, 'Notes');
   await notes(page).fill('written on the train');
+  await tab(page, 'Counters');
   await place(page).fill('Train sleeve');
   await page.locator('.save-state[data-save="device"]').waitFor();
   return { row: ahead.counters.revision, notes: ahead.notes.revision, place: ahead.position.revision, version: ahead.version };

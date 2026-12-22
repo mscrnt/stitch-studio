@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember } = require('./accounts.cjs');
+const { openNotes } = require('./workbench.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const account = { name: 'smoke-owner', password: 'disposable-smoke-password' };
@@ -107,8 +108,9 @@ async function expectProject(page, details, label, { mobile = false } = {}) {
     await counterBox(page, key).locator('.counter-value').filter({ hasText: new RegExp(`^${value}$`) }).waitFor();
   }
   assert.equal(await page.locator('.workbench-section input').inputValue(), details.section, label);
-  if (mobile) await page.locator('.workbench-tabs button', { hasText: 'Notes' }).click();
-  assert.equal(await page.locator('.notes-panel textarea').inputValue(), details.notes, label);
+  // On a phone the notes open over the pattern from their own button (ST-156).
+  assert.equal(await (await openNotes(page)).locator('textarea').inputValue(), details.notes, label);
+  if (mobile) await page.locator('[data-notes-toggle]').click();
   if (mobile) await page.locator('.workbench-tabs button', { hasText: 'Pattern' }).click();
 }
 
@@ -392,7 +394,7 @@ async function after(browser) {
   await page.locator('.workbench-tabs button', { hasText: 'Counters' }).click();
   await noOverflow(page, 'mobile counters');
   await shot(page, 'mobile-2-counters');
-  await page.locator('.workbench-tabs button', { hasText: 'Notes' }).click();
+  await openNotes(page);
   await shot(page, 'mobile-3-notes');
 
   await menu(page, 'Projects', true).click();

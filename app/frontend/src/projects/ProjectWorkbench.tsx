@@ -1,12 +1,13 @@
 import {browserStorage} from '../utils/preview.mjs';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { ArrowLeft, BookOpenText, Check, CloudOff, Download, FileText, HardDrive, Keyboard, Loader, Maximize2, Minimize2, Minus, MoreHorizontal, Pencil, Plus, Redo2, Sun, Trash2, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, BookOpenText, Check, CloudOff, Download, EyeOff, FileText, HardDrive, Keyboard, Loader, Maximize2, Minimize2, Minus, MoreHorizontal, Pencil, Plus, Redo2, SlidersHorizontal, StickyNote, Sun, Trash2, Undo2, X } from 'lucide-react';
 import { Leftover, OfflineControl, useStatus } from '../offline/Offline.tsx';
-import { dialogOpen, useDialog, useQuestions } from '../components/dialog.tsx';
+import { Dialog, dialogOpen, useDialog, useQuestions } from '../components/dialog.tsx';
 import { removeKept } from '../offline/keep.ts';
 import { isCurrent, onVisitEnd } from '../offline/visit.ts';
 import { keyAction, pageCovered, readPress } from './keys.ts';
 import { usePreferences } from './preferences.ts';
+import { TOOLS, defaultTools, readTools, saveTools, useWide, type Tools } from './tools.ts';
 import StepsPanel, { CurrentStep, placeOf, type Locate, type NameNative } from './Steps.tsx';
 import NativeReader, { placeName, startPlace, useNativeIndex } from './NativeReader.tsx';
 import { check, startOf } from './nativeNav.ts';
@@ -23,6 +24,7 @@ import Photos from './Photos.tsx';
 import ProgressPanel, { Decisions, TimerChip } from './Progress.tsx';
 import ExportDialog from '../library/ExportDialog.tsx';
 import MaterialsPanel, { endingText } from '../stash/MaterialsPanel.tsx';
+import { loadMaterials } from '../stash/api.ts';
 import { saveStatus, type CounterSync, type CounterView, type SaveStatus } from './sync.ts';
 import { counterName, describeChange, fill, isStandard, type Translate } from './text.ts';
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type Anchor, type Bookmark, type ChartPlace, type Counter, type Cue, type NativePlace, type Project, type ProjectStatus, type ReadingPlace } from './types.ts';
@@ -45,7 +47,7 @@ function SaveState({ sync, t, onShow, onGone }: { sync: ProjectSync; t: Translat
   // A newer version of the app owns the storage now. Waiting does not help this window.
   const outdated = status.kind === 'unstored' && [counters, notes, place, records].some(part => part.storage === 'outdated');
   return (
-    <div className={`save-state ${trouble ? 'save-state--problem' : ''}`} role="status" data-save={status.kind}>
+    <div className={`save-state ${trouble ? 'save-state--problem' : ''}`} role="status" data-save={status.kind} title={status.kind === 'saved' || status.kind === 'saving' ? t(STATUS_TEXT[status.kind]) : undefined}>
       {trouble ? <CloudOff size={16} /> : status.kind === 'saving' ? <Loader size={16} /> : status.kind === 'device' ? <HardDrive size={16} /> : <Check size={16} />}
       {status.kind === 'device' && <span className="save-short">{t('saveDeviceShort')}</span>}
       <span>{t(status.kind === 'problem' ? (gone ? 'saveNotFound' : 'saveSignedOut') : outdated ? 'storageOutdated' : STATUS_TEXT[status.kind])}</span>
@@ -57,8 +59,8 @@ function SaveState({ sync, t, onShow, onGone }: { sync: ProjectSync; t: Translat
   );
 }
 
-function CounterControl({ counter, sync, view, ended, t, onRemove }: {
-  counter: Counter; sync: CounterSync; view: CounterView; ended: boolean; t: Translate; onRemove?: () => void;
+function CounterControl({ counter, sync, view, ended, t, onRemove, extra = null }: {
+  counter: Counter; sync: CounterSync; view: CounterView; ended: boolean; t: Translate; onRemove?: () => void; extra?: ReactNode;
 }) {
   const name = counterName(t, counter);
   const value = view.values[counter.key] ?? counter.value;
@@ -72,6 +74,7 @@ function CounterControl({ counter, sync, view, ended, t, onRemove }: {
           disabled={ended || !view.canRedo[counter.key]} aria-label={fill(t('counterRedo'), { name })}><Redo2 size={18} /></button>
         {onRemove && <button type="button" className="project-icon-button" onClick={onRemove}
           aria-label={fill(t('counterRemove'), { name })}><X size={18} /></button>}
+        {extra}
       </div>
       <div className="counter-body">
         <button type="button" className="counter-step" onClick={() => sync.count(counter.key, -1)} disabled={ended || value <= 0}
@@ -161,6 +164,30 @@ function NotesPanel({ sync, t }: { sync: ProjectSync['notes']; t: Translate }) {
   );
 }
 
+/** The extras beside the pattern. A change shows at once; nothing in a tool changes by hiding it. */
+function ToolsDialog({ tools, onChange, onClose, t }: { tools: Tools; onChange: (tools: Tools) => void; onClose: () => void; t: Translate }) {
+  return (
+    <Dialog label={t('toolsTitle')} className="project-dialog tools-dialog" onClose={onClose}>
+      {close => <>
+        <header><h2>{t('toolsTitle')}</h2><button type="button" className="project-icon-button" onClick={close} aria-label={t('close')}><X size={20} /></button></header>
+        <div className="project-dialog-body">
+          <p className="project-hint">{t('toolsIntro')}</p>
+          <div className="tools-list" role="group" aria-label={t('toolsTitle')}>
+            {TOOLS.map(tool => (
+              <label key={tool} className="project-check tools-choice" data-tool={tool}>
+                <input type="checkbox" checked={tools[tool]} onChange={event => onChange({ ...tools, [tool]: event.target.checked })} />
+                <span><strong>{t(`tool_${tool}`)}</strong><small>{t(`tool_${tool}Hint`)}</small></span>
+              </label>
+            ))}
+          </div>
+          <p className="project-hint" data-tools-kept>{t('toolsKept')}</p>
+        </div>
+        <footer><button type="button" className="project-button project-button--main" data-tools-done onClick={close}>{t('toolsDone')}</button></footer>
+      </>}
+    </Dialog>
+  );
+}
+
 function ProjectTitle({ project, name, setName, t, onSave }: {
   project: Project; name: string | null; setName: (name: string | null) => void; t: Translate; onSave: (change: { name: string }) => Promise<boolean>;
 }) {
@@ -219,6 +246,43 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const [keysOn, setKeysOn] = useState(() => { try { return browserStorage().getItem(keysKey) === 'on'; } catch { return false; } });
   const chooseKeys = (on: boolean) => { setKeysOn(on); try { if (on) browserStorage().setItem(keysKey, 'on'); else browserStorage().removeItem(keysKey); } catch { /* this visit only */ } };
 
+  // The extras beside the pattern (ST-156): the person's own choice on this device, or until then what fits the screen.
+  const wide = useWide();
+  const [chosenTools, setChosenTools] = useState(() => readTools(user.id, user.library));
+  // Yarn this project holds, or needs, keeps its materials in sight on a narrow screen too: asked only while no choice is made.
+  const [materialsUsed, setMaterialsUsed] = useState(false);
+  useEffect(() => {
+    if (chosenTools || wide || !online) return undefined;
+    let live = true;
+    loadMaterials(id).then(value => { if (live) setMaterialsUsed(value.lots.length > 0 || value.needs.length > 0 || value.earlier.length > 0); }, () => undefined);
+    return () => { live = false; };
+  }, [id, chosenTools, wide, online, project.version]);
+  const usedNow: Partial<Tools> = {
+    steps: records.cues.length > 0 || records.bookmarks.length > 0,
+    counters: keysOn || (counters.counters?.items ?? []).some(item => (counters.values[item.key] ?? item.value) > 0),
+    progress: Boolean(records.run) || records.parts.length > 0 || records.reminders.length > 0 || records.work.length > 0 || (records.records?.photos.length ?? 0) > 0,
+    materials: materialsUsed,
+    helpers: keysOn,
+  };
+  // Once a tool is in use it stays for this visit: a count back at 0 or the last step removed keeps its controls and its undo.
+  const inUse = useRef<Partial<Tools>>({});
+  for (const tool of TOOLS) if (usedNow[tool]) inUse.current[tool] = true;
+  const tools = chosenTools ?? defaultTools(wide, inUse.current);
+  const chooseTools = (next: Tools) => { setChosenTools(next); saveTools(user.id, user.library, next); if (!next.notes) setNotesOpen(false); };
+  const [customizing, setCustomizing] = useState(false);
+  /** Asked for by a message about it: shown for this visit, whatever the choice. */
+  const [opened, setOpened] = useState<Panel | null>(null);
+  const shows = (key: Panel) => key === 'pattern' || opened === key
+    || (key === 'progress' ? tools.progress || Boolean(records.run) : key === 'notes' ? tools.notes && wide : tools[key]);
+  // Put away on a phone, and brought back: the counts stay as they are.
+  const hiddenKey = `stitch_project_v1:${user.id}:${project.id}:dock-hidden`;
+  const [dockHidden, setDockHidden] = useState(() => { try { return browserStorage().getItem(hiddenKey) === 'yes'; } catch { return false; } });
+  const hideDock = (hidden: boolean) => {
+    setDockHidden(hidden);
+    try { if (hidden) browserStorage().setItem(hiddenKey, 'yes'); else browserStorage().removeItem(hiddenKey); } catch { /* this visit only */ }
+  };
+  const [notesOpen, setNotesOpen] = useState(false);
+
   // Keeping the screen on: one lease for this visit of this project, closed with it.
   const [lease] = useState(() => new WakeLease(browserWake()));
   const wake = useSyncExternalStore(lease.subscribe, () => lease.state) as WakeState;
@@ -229,7 +293,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     return () => { document.removeEventListener('visibilitychange', seen); ended(); lease.close(); };
   }, [lease]);
 
-  // Focus view: the pattern, the step and the chosen counter, and nothing else. Full screen when the browser allows it.
+  // Fullscreen: the pattern and nothing else. The browser's own full screen when it allows it, the window otherwise.
   const [focus, setFocus] = useState<'' | 'full' | 'view'>('');
   // The parts of the pinned text as this device shows them: places in the text are checked against these.
   const [textParts, setTextParts] = useState<string[] | null | undefined>(undefined);
@@ -341,8 +405,11 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     setDock(key);
     try { browserStorage().setItem(dockKey, key); } catch { /* only a convenience */ }
   };
-  // On a wide screen these are always there, but may be scrolled out of sight.
+  // On a wide screen these are always there, but may be scrolled out of sight. On a phone the notes open under the pattern.
   const show = (next: 'notes' | 'progress' | 'steps') => {
+    // On a phone the notes open over the pattern, never as a second panel beside it.
+    if (next === 'notes' && !wide) { setPanel('pattern'); setNotesOpen(true); return; }
+    if (next !== 'steps') setOpened(next);
     setPanel(next);
     requestAnimationFrame(() => (next === 'notes' ? notesSection : next === 'steps' ? stepsSection : progressSection).current?.scrollIntoView({ block: next === 'notes' ? 'nearest' : 'start' }));
   };
@@ -466,20 +533,30 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   };
 
   // Keys and remotes. Read on every key, so that they always act on what is on the screen now.
-  const keys = useRef({ keysOn, selected, ended, step, counters, focus });
-  keys.current = { keysOn, selected, ended, step, counters, focus };
+  // A count needs a counter on the screen: the dock or the Counters panel as they are shown now, never one that a
+  // tab, a hidden dock, fullscreen or a phone on its side keeps out of sight.
+  const countable = tools.counters;
+  const counterInSight = () => [...(root.current?.querySelectorAll<HTMLElement>('.workbench-dock, .workbench-counters') ?? [])]
+    .some(element => element.getClientRects().length > 0);
+  const keys = useRef({ keysOn, selected, ended, step, counters, focus, helpers: tools.helpers, steps: tools.steps, countable });
+  keys.current = { keysOn, selected, ended, step, counters, focus, helpers: tools.helpers, steps: tools.steps, countable };
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;   // a dialog or menu took it
       const now = keys.current;
       if (event.key === 'Escape' && now.focus && !dialogOpen() && !event.isComposing) { event.preventDefault(); leaveFocus(); return; }
       const action = keyAction(readPress(event), {
-        enabled: now.keysOn, current: isCurrent(visit) && document.visibilityState === 'visible', covered: dialogOpen() || pageCovered(),
+        enabled: now.keysOn && now.helpers, current: isCurrent(visit) && document.visibilityState === 'visible', covered: dialogOpen() || pageCovered(),
       });
       if (!action) return;
+      // Fullscreen is for reading: Space and the arrows move the pattern there, and count nothing.
+      if (now.focus && action.kind !== 'focus') return;
+      if (action.kind === 'step' && !now.steps) return;
+      if (action.kind === 'counter' && !(now.countable && counterInSight())) return;
       const counter = now.selected;
       if (action.kind === 'count' || action.kind === 'undo' || action.kind === 'redo') {
-        if (!counter || now.ended) return;   // nothing chosen, or a project that is over: the key does nothing, and nothing in secret
+        // Nothing chosen, a counter out of sight, or a project that is over: the key does nothing, and nothing in secret.
+        if (!counter || now.ended || !now.countable || !counterInSight()) return;
         event.preventDefault();
         if (action.kind === 'count') {
           if (action.delta < 0 && (now.counters.values[counter.key] ?? counter.value) <= 0) return;
@@ -502,21 +579,42 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     return () => document.removeEventListener('keydown', pressed);
   }, [sync, visit, leaveFocus]);
 
-  const tabs: [Panel, string][] = [['pattern', t('projectPattern')], ['steps', t('stepsTitle')], ['counters', t('projectCounters')], ['progress', t('projectProgress')], ['notes', t('projectNotes')], ['materials', t('materialsTitle')]];
+  // On a phone: the pattern, and a tab for each tool the person keeps. Notes open under the pattern instead.
+  const tabs = ([['pattern', t('projectPattern')], ['steps', t('stepsTitle')], ['counters', t('projectCounters')], ['progress', t('projectProgress')], ['materials', t('materialsTitle')]] as [Panel, string][])
+    .filter(([key]) => shows(key));
+  const current = panel === 'notes' ? (wide ? 'notes' : 'pattern') : tabs.some(([key]) => key === panel) ? panel : 'pattern';
+  const beside = (['steps', 'counters', 'progress', 'notes', 'materials'] as Panel[]).some(shows);
+  const reader = !chartReading && !reading && sources.length > 0;
+  const statusChoice = (
+    <select className="workbench-status" value={project.status} aria-label={t('projectStatus')} disabled={!online} title={online ? undefined : t('needsConnection')}
+      onChange={event => void changeStatus(event.target.value as ProjectStatus)}>
+      {[...OPEN_STATUSES, ...ENDED_STATUSES].map(status => <option key={status} value={status}>{t(`project_${status}`)}</option>)}
+    </select>
+  );
+  const exit = focus ? (
+    <span className="focus-bar" role="region" aria-label={t(focus === 'full' ? 'focusFull' : 'focusViewport')} data-focus-kind={focus}>
+      <button type="button" className="project-button" data-focus-exit autoFocus onClick={leaveFocus} aria-label={t('focusLeave')} title={t('focusLeave')}>
+        <Minimize2 size={16} /><span className="focus-exit-label">{t('focusLeave')}</span></button>
+    </span>
+  ) : null;
+  // Kept while fullscreen is open, so that the focus can come back to it. Beside the zoom when the pages show, where the way out is too.
+  const enter = (
+    <button type="button" className="project-icon-button workbench-fullscreen" data-focus-enter hidden={Boolean(focus)} onClick={() => void enterFocus()}
+      aria-label={t('focusEnter')} title={t('focusEnter')}><Maximize2 size={20} /></button>
+  );
+  const sourceTools = chartFiles.length > 0 || Boolean(nativeFile);
 
   return (
-    <div ref={root} className={`workbench workbench--${panel}${focus ? ' workbench--focus' : ''}`} data-focus={focus || undefined}>
-      {focus && (
-        <div className="focus-bar" role="region" aria-label={t(focus === 'full' ? 'focusFull' : 'focusViewport')}>
-          <span data-focus-kind={focus}>{t(focus === 'full' ? 'focusFull' : 'focusViewport')}</span>
-          <button type="button" className="project-button" data-focus-exit autoFocus onClick={leaveFocus}><Minimize2 size={16} /> {t('focusLeave')}</button>
-        </div>
-      )}
+    <div ref={root} className={`workbench workbench--${current}${focus ? ' workbench--focus' : ''}${beside ? '' : ' workbench--alone'}`} data-focus={focus || undefined}>
       <header className="workbench-head">
-        <button type="button" className="project-icon-button" onClick={onBack} aria-label={t('projectBack')} title={t('projectBack')}><ArrowLeft size={20} /></button>
+        <button type="button" className="project-icon-button workbench-back" onClick={onBack} aria-label={t('projectBack')} title={t('projectBack')} data-project-back>
+          <ArrowLeft size={20} /><span className="workbench-back-label" aria-hidden="true">{t('navProjectsShort')}</span>
+        </button>
         <div className="workbench-title">
           <ProjectTitle project={project} name={name} setName={setName} t={t} onSave={save} />
           <div ref={links} className={`workbench-links ${more ? 'workbench-links--open' : ''}`} onClick={event => { if ((event.target as Element).closest('button')) setMore(false); }}>
+            <button type="button" data-tools-open onClick={() => setCustomizing(true)}><SlidersHorizontal size={14} /> {t('toolsCustomize')}</button>
+            {!wide && <label className="workbench-status-field"><span>{t('projectStatus')}</span>{statusChoice}</label>}
             {project.name !== project.revision.title && <span>{project.revision.title}</span>}
             <span>{fill(t('projectPinned'), { n: project.revision.number })}</span>
             {online && <button type="button" className="workbench-rename" onClick={() => setName(project.name)}><Pencil size={14} /> {t('projectRename')}</button>}
@@ -526,16 +624,19 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             {online && <button type="button" onClick={() => void remove()}><Trash2 size={14} /> {t('deleteProjectSession')}</button>}
           </div>
         </div>
-        <select className="workbench-status" value={project.status} aria-label={t('projectStatus')} disabled={!online} title={online ? undefined : t('needsConnection')}
-          onChange={event => void changeStatus(event.target.value as ProjectStatus)}>
-          {[...OPEN_STATUSES, ...ENDED_STATUSES].map(status => <option key={status} value={status}>{t(`project_${status}`)}</option>)}
-        </select>
-        <button type="button" className="project-icon-button workbench-more" aria-expanded={more} onClick={() => setMore(!more)} aria-label={t('projectMore')} title={t('projectMore')}><MoreHorizontal size={20} /></button>
+        {wide && statusChoice}
         <div className="workbench-state">
           <SaveState sync={sync} t={t} onShow={show} onGone={onGone} />
-          <TimerChip sync={sync.records} projectId={id} name={project.name} ended={ended} onShow={() => show('progress')} />
+          {shows('progress') && <TimerChip sync={sync.records} projectId={id} name={project.name} ended={ended} onShow={() => show('progress')} />}
         </div>
+        {((tools.notes && !wide) || !reader) && <div className="workbench-reading" role="group" aria-label={t('projectPattern')}>
+          {tools.notes && !wide && <button type="button" className="project-icon-button" data-notes-toggle aria-pressed={notesOpen && current === 'pattern'} onClick={() => { if (notesOpen && current === 'pattern') setNotesOpen(false); else show('notes'); }}
+            aria-label={t('projectNotes')} title={t('projectNotes')}><StickyNote size={20} /></button>}
+          {!reader && enter}
+        </div>}
+        <button type="button" className="project-icon-button workbench-more" aria-expanded={more} onClick={() => setMore(!more)} aria-label={t('projectMore')} title={t('projectMore')}><MoreHorizontal size={20} /></button>
       </header>
+      {customizing && <ToolsDialog tools={tools} onChange={chooseTools} onClose={() => setCustomizing(false)} t={t} />}
 
       <div className="workbench-messages">
         {message && <p className="project-error" role="alert">{message} <button type="button" onClick={() => setMessage('')} aria-label={t('close')}><X size={16} /></button></p>}
@@ -573,32 +674,33 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
 
       {exporting && <ExportDialog subject={{ project: id }} title={project.name} kind={kind} hasText={hasText} onClose={() => setExporting(false)} />}
 
-      <div className="workbench-tabs" role="group" aria-label={project.name}>
-        {tabs.map(([key, label]) => <button type="button" key={key} data-panel={key} aria-pressed={panel === key} onClick={() => { setPanel(key); side.current?.scrollTo(0, 0); }}>{label}</button>)}
-      </div>
+      {tabs.length > 1 && <div className="workbench-tabs" role="group" aria-label={project.name}>
+        {tabs.map(([key, label]) => <button type="button" key={key} data-panel={key} aria-pressed={current === key} onClick={() => { setPanel(key); side.current?.scrollTo(0, 0); }}>{label}</button>)}
+      </div>}
 
       <div className="workbench-pattern">
-        <div className="crafting-bar">
-          <CurrentStep sync={sync.records} place={sync.place} locate={locate} name={nameNative} scale={stepScale} onScale={chooseScale} onGo={goTo}
-            onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />
-          <div className="crafting-tools" role="group" aria-label={t('craftingTools')}>
+        {exit && !reader && <div className="pattern-bar focus-row">{exit}</div>}
+        {(tools.steps || tools.helpers || sourceTools) && <div className="crafting-bar">
+          {tools.steps && <CurrentStep sync={sync.records} place={sync.place} locate={locate} name={nameNative} scale={stepScale} onScale={chooseScale} onGo={goTo}
+            onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />}
+          {(tools.helpers || sourceTools) && <div className="crafting-tools" role="group" aria-label={t('craftingTools')}>
             {chartFiles.map(file => <button type="button" key={file.sha256} className="project-button" data-project-chart={file.position}
               disabled={!place.value || chartIndexes.get(file.sha256) === undefined}
               aria-pressed={chartReading && chartId === file.sha256} onClick={() => openChart(file.sha256)}>{file.title || fill(t('chartNumbered'), { n: file.position + 1 })}</button>)}
             {chartReading && <button type="button" className="project-button" data-chart-close onClick={closeChart}>{t('readerShowPages')}</button>}
-            {/* Kept while the focus view is open, so that the focus can come back to it. */}
-            <button type="button" className="project-button" data-focus-enter hidden={Boolean(focus)} onClick={() => void enterFocus()}><Maximize2 size={16} /> {t('focusEnter')}</button>
             {nativeFile && <button type="button" className="project-button" aria-pressed={reading} disabled={!reading && !kept && !nativeIndex} data-native-toggle={reading ? 'native' : 'source'} onClick={() => showNative(!reading)}>
               <BookOpenText size={16} /> {t(reading ? 'readerShowPages' : 'readerShow')}</button>}
-            <button type="button" className="project-button" aria-pressed={keysOn} data-keys={keysOn ? 'on' : 'off'} onClick={() => chooseKeys(!keysOn)}>
-              <Keyboard size={16} /> {keysOn ? (selected ? fill(t('keysCount'), { name: counterName(t, selected) }) : t('keysChooseCounter')) : t('keysOff')}
-            </button>
-            <button type="button" className="project-button" aria-pressed={lease.wanted} data-wake={wake} disabled={wake === 'unsupported'}
-              title={wake === 'unsupported' ? t('wakeUnsupported') : undefined} onClick={() => void lease.want(!lease.wanted)}>
-              <Sun size={16} /> {t(`wake_${wake}`)}
-            </button>
-          </div>
-        </div>
+            {tools.helpers && <>
+              <button type="button" className="project-button" aria-pressed={keysOn} data-keys={keysOn ? 'on' : 'off'} onClick={() => chooseKeys(!keysOn)}>
+                <Keyboard size={16} /> {keysOn ? (selected ? fill(t('keysCount'), { name: counterName(t, selected) }) : t('keysChooseCounter')) : t('keysOff')}
+              </button>
+              <button type="button" className="project-button" aria-pressed={lease.wanted} data-wake={wake} disabled={wake === 'unsupported'}
+                title={wake === 'unsupported' ? t('wakeUnsupported') : undefined} onClick={() => void lease.want(!lease.wanted)}>
+                <Sun size={16} /> {t(`wake_${wake}`)}
+              </button>
+            </>}
+          </div>}
+        </div>}
         {textSource && <TextParts key={textSource.original!.id} projectId={id} source={textSource} onParts={setTextParts} />}
         {chartReading ? (chartFile ? <ChartReader key={chartFile.sha256} project={id} file={chartFile} index={chartIndexes.get(chartFile.sha256)}
           saved={chartSaved && chartSaved.document === chartFile.sha256 ? chartSaved : ''} onPlace={readChartAt} t={t} />
@@ -614,21 +716,32 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
             </div>
             : start?.place && <NativeReader index={nativeIndex} place={start.place} onPlace={readAt} native={nativeFile} project={id} pages={pdf?.pages} t={t} />
         ) : sources.length > 0
-          ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t}
-            mark={chosenCue?.source && locate(chosenCue) === 'here' ? { source: chosenCue.source, page: chosenCue.page } : null} />
+          ? <PatternPages projectId={id} sources={sources} place={sync.place} jump={jump} t={t} actions={<>{enter}{exit}</>}
+            mark={tools.steps && chosenCue?.source && locate(chosenCue) === 'here' ? { source: chosenCue.source, page: chosenCue.page } : null} />
           : <div className="pattern-none">
             {preparing === 'busy' ? <p role="status">{t('projectPreparing')}</p>
               : <p role="alert">{t(preparing === 'failed' ? 'projectPagesFailed' : pdf ? 'projectFileMissing' : 'projectNoFiles')}</p>}
             {preparing === 'failed' && pdf?.original && <a href={assetUrl(id, pdf.original.id)} target="_blank" rel="noreferrer">{t('projectOpenOriginal')}</a>}
           </div>}
-        {docked && (
-          <div className="workbench-dock">
+        {notesOpen && !wide && (
+          <section className="reading-notes" aria-label={t('projectNotes')} data-reading-notes>
+            <div className="reading-notes-head">
+              <h2>{t('projectNotes')}</h2>
+              <button type="button" className="project-icon-button" onClick={() => setNotesOpen(false)} aria-label={t('close')}><X size={18} /></button>
+            </div>
+            <NotesPanel sync={sync.notes} t={t} />
+          </section>
+        )}
+        {docked && tools.counters && (dockHidden
+          ? !notesOpen && <button type="button" className="dock-show" data-dock-show onClick={() => hideDock(false)}><Plus size={18} /> {t('dockShow')}</button>
+          : <div className="workbench-dock">
             <select value={docked.key} onChange={event => chooseDock(event.target.value)} aria-label={t('counterPick')}>
               {items.map(item => <option key={item.key} value={item.key}>{counterName(t, item)}</option>)}
             </select>
-            <CounterControl counter={docked} sync={sync.counters} view={counters} ended={ended} t={t} />
-          </div>
-        )}
+            <CounterControl counter={docked} sync={sync.counters} view={counters} ended={ended} t={t}
+              extra={<button type="button" className="project-button dock-hide" data-dock-hide onClick={() => hideDock(true)} aria-label={t('dockHide')} title={t('dockHide')}>
+                <EyeOff size={16} /><span className="dock-hide-label">{t('dockHideShort')}</span></button>} />
+          </div>)}
       </div>
 
       <aside ref={side} className="workbench-side">
@@ -637,26 +750,26 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           <input value={place.value?.section ?? ''} maxLength={120} placeholder={t('projectSectionPlaceholder')} onBlur={sync.place.retry}
             onChange={event => sync.place.edit({ ...place.value!, section: event.target.value })} />
         </label>
-        <section ref={stepsSection} className="workbench-steps" aria-label={t('stepsTitle')}>
+        {shows('steps') && <section ref={stepsSection} className="workbench-steps" aria-label={t('stepsTitle')}>
           <h2>{t('stepsTitle')}</h2>
           <StepsPanel sync={sync.records} place={sync.place} sources={sources} native={nativeIndex} charts={chartIndexes} locate={locate} name={nameNative} onGo={goTo} onJump={jumpTo} t={t} />
-        </section>
-        <section className="workbench-counters" aria-label={t('projectCounters')}>
+        </section>}
+        {shows('counters') && <section className="workbench-counters" aria-label={t('projectCounters')}>
           <h2>{t('projectCounters')}</h2>
           <CounterPanel projectId={id} sync={sync.counters} view={counters} ended={ended} t={t} />
-        </section>
-        <section ref={progressSection} className="workbench-progress" aria-label={t('projectProgress')}>
+        </section>}
+        {shows('progress') && <section ref={progressSection} className="workbench-progress" aria-label={t('projectProgress')}>
           <h2>{t('projectProgress')}</h2>
           <ProgressPanel projectId={id} name={project.name} sync={sync} ended={ended}><Photos projectId={id} sync={sync.records} /></ProgressPanel>
-        </section>
-        <section ref={notesSection} className="workbench-notes" aria-label={t('projectNotes')}>
+        </section>}
+        {shows('notes') && <section ref={notesSection} className="workbench-notes" aria-label={t('projectNotes')}>
           <h2>{t('projectNotes')}</h2>
           <NotesPanel sync={sync.notes} t={t} />
-        </section>
-        <section className="workbench-materials" aria-label={t('materialsTitle')}>
+        </section>}
+        {shows('materials') && <section className="workbench-materials" aria-label={t('materialsTitle')}>
           <h2>{t('materialsTitle')}</h2>
           <MaterialsPanel projectId={id} stamp={`${project.version}`} />
-        </section>
+        </section>}
       </aside>
     </div>
   );

@@ -198,7 +198,7 @@ function MobileNav({
         <button
           className="mobile-nav-item-main mobile-nav-back"
           onClick={onRecipeBack}
-          aria-label={`${t('navBack')} · ${t('backToLibrary')}`}
+          aria-label={t('backToPatterns')}
         >
           <ChevronLeft size={21} />
           <span>{t('navBack')}</span>
@@ -247,7 +247,7 @@ function MobileNav({
         <button
           className="mobile-nav-item-main mobile-nav-back"
           onClick={onRecipeBack}
-          aria-label={`${t('navBack')} · ${t('backToLibrary')}`}
+          aria-label={t('backToPatterns')}
         >
           <ChevronLeft size={21} />
           <span>{t('navBack')}</span>

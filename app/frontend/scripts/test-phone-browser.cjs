@@ -6,6 +6,7 @@
 // Started by scripts/smoke_compose.py --suite phone, which owns the disposable server and recreates its container between the two phases.
 //   node scripts/test-phone-browser.cjs <before|after> <base url> <fixture.pdf> <output dir> <container>
 // Every account, word and picture here is invented.
+// PHONE_STEPS=text runs only the steps of "before" whose name has that text (or one of several, between |), after the first one.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,6 +14,7 @@ const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { chooseTools: tools } = require('./workbench.cjs');
 
 const [phase, base, fixture, output, container] = process.argv.slice(2);
 const admin = { username: 'phone-admin', password: 'disposable-admin-password' };
@@ -20,7 +22,8 @@ const ana = { username: 'ana', password: 'disposable-ana-password' };
 const ben = { username: 'ben', password: 'disposable-ben-password' };
 const cara = { username: 'cara', password: 'disposable-cara-password' };
 const olda = { username: 'olda', password: 'disposable-olda-password' };   // an account from before schema 38, without a profile
-const SIZES = { phone: { width: 390, height: 844 }, narrow: { width: 320, height: 640 }, tablet: { width: 820, height: 1180 }, desktop: { width: 1280, height: 860 } };
+// `large`: about what a Galaxy S26 Ultra gives a page, in CSS pixels. An estimate from the tester's screen, not a measured device.
+const SIZES = { phone: { width: 390, height: 844 }, large: { width: 412, height: 915 }, narrow: { width: 320, height: 640 }, tablet: { width: 820, height: 1180 }, desktop: { width: 1280, height: 860 } };
 const FIRST_POST = 'My first invented post, with nothing to set up';
 const SHARED_TITLE = 'Invented shared shawl';
 const ITEM_NAME = 'Invented shared yarn';
@@ -30,6 +33,7 @@ const problems = [];
 const id = () => crypto.randomUUID();
 
 async function step(name, work) {
+  if (process.env.PHONE_STEPS && steps.length > 0 && !process.env.PHONE_STEPS.split('|').some(part => name.includes(part))) return;
   const started = Date.now();
   let result, timer;
   console.error(`step: ${name}`);
@@ -74,8 +78,9 @@ async function refused(page, method, url, status, code, data) {
 const looks = (page, language, theme) => api(page, 'PUT', '/api/auth/settings', { theme, language, currency: 'EUR', colour_theme: 'studio' });
 const dialog = page => page.locator('.project-dialog[role=dialog]').last();
 const shot = async (page, name) => { await page.waitForTimeout(150); await page.screenshot({ path: path.join(output, `phone-${name}.png`), animations: 'disabled' }); };
-async function measured(page, label) {
-  const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture')
+/** `without`: kinds that do not apply here, such as the page heading in fullscreen, which shows the pattern alone (as the crafting suite's focus view). */
+async function measured(page, label, without = []) {
+  const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture' && !without.includes(kind))
     .flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: the page is wider than the screen`);
@@ -99,6 +104,31 @@ async function go(page, where) {
     await page.locator(`[data-pattern-tab=${{ recipes: 'mine', sharedPatterns: 'shared', community: 'community' }[where]}]`).click();
   }
   await page.locator(where === 'sharedPatterns' ? '[data-shared-patterns]' : '.library').first().waitFor();
+}
+async function poll(check, what, seconds = 15) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise(resolve => { setTimeout(resolve, 100); })) {
+    try { if (await check()) return; } catch { /* not yet */ }
+  }
+  assert.fail(`waited in vain: ${what}`);
+}
+/** How much of the screen the pattern itself gets: its scrolling box, as far as it is on the screen. */
+const area = page => page.evaluate(() => {
+  const box = document.querySelector('.pattern-scroll').getBoundingClientRect();
+  const width = Math.max(0, Math.min(innerWidth, box.right) - Math.max(0, box.left)), height = Math.max(0, Math.min(innerHeight, box.bottom) - Math.max(0, box.top));
+  return { width: Math.round(width), height: Math.round(height), top: Math.round(box.top), share: Math.round(width * height / (innerWidth * innerHeight) * 1000) / 1000 };
+});
+/** Through the project's own checklist, as a person chooses: `choice` names the tools to turn on or off. */
+const counts = async (page, project) => Object.fromEntries((await api(page, 'GET', `/api/projects/${project}`)).counters.items.map(item => [item.key, item.value]));
+/** A project from the person's list, opened to its pattern. */
+async function reader(page, name) {
+  const nav = await page.locator('.mobile-nav').isVisible() ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item');
+  await nav.nth(1).click();
+  await page.locator('[data-workshop]').waitFor();
+  if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
+  else await page.locator('[data-workshop-section=projects]').click();
+  await page.locator('.projects-list .project-card', { hasText: name }).first().click();
+  await page.locator('.workbench').waitFor();
+  await page.locator('.pattern-page img').first().waitFor();
 }
 /** Only what is in the first screen counts here: a person should not have to scroll to find their patterns. */
 const firstCardTop = page => page.locator('.recipe-grid .recipe-card').first().evaluate(card => card.getBoundingClientRect().top);
@@ -651,6 +681,344 @@ async function before(browser) {
     assert.equal((await api(page,'GET','/api/publishing/submissions')).submissions.filter(row=>patterns.includes(row.recipe_id)).length,3,'reopening a batch recognises its pending submissions');
     await dialog(page).locator('footer button[type=submit]').click();
     await page.context().close();
+  });
+
+  // ST-156. Until now nothing here showed how much of a phone the pattern of a project gets, that tools stay away until a
+  // person chooses them and keep everything while hidden, that fullscreen and two fingers work on the pattern, or that the
+  // choice of one person never reaches the next one on the same phone.
+  const reading = {};
+  await step('a project started on a phone opens to its pattern; tools come when chosen, and hiding them changes nothing in them', async () => {
+    const page = await open(browser, ana, 'large');
+    reading.context = page.context();
+    await looks(page, 'en', 'light');
+    await page.reload();
+    await page.locator('.app-shell').waitFor();
+    // As the tester did: a pattern, then Start project.
+    await go(page, 'recipes');
+    await page.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
+    const earlier = new Set((await api(page, 'GET', '/api/projects')).projects.map(item => item.id));
+    await page.locator('.viewer').waitFor();
+    // The pattern answers Start once it has loaded: tapped again until it does, as a person would.
+    await poll(async () => {
+      await page.locator('.mobile-nav-recipe-split-btn[aria-label="Start project"]').click();
+      return dialog(page).locator('footer button[type=submit]').waitFor({ timeout: 1500 }).then(() => true, () => false);
+    }, 'the new project form');
+    await dialog(page).locator('footer button[type=submit]').click();
+    await page.locator('.workbench').waitFor();
+    await page.locator('.pattern-page img').first().waitFor();
+    reading.id = (await api(page, 'GET', '/api/projects')).projects.find(item => !earlier.has(item.id))?.id;
+    assert(reading.id, 'the new project');
+    // Only the pattern and its reading controls: no tabs, step bar, helpers, timer or counter.
+    for (const extra of ['.workbench-tabs', '.current-step', '.workbench-dock', '[data-keys]', '[data-wake]', '.timer-chip', '.dock-show']) {
+      assert.equal(await page.locator(extra).count(), 0, `${extra} in a fresh reading view`);
+    }
+    const back = page.locator('[data-project-back]');
+    assert.deepEqual([await back.getAttribute('aria-label'), (await back.innerText()).trim()], ['Back to projects', 'Projects']);
+    for (const control of ['[data-focus-enter]', '[data-notes-toggle]', '.pattern-zoom']) assert(await page.locator(control).isVisible(), control);
+    reading.fresh = await area(page);
+    assert(reading.fresh.share >= 0.6, `the pattern gets ${JSON.stringify(reading.fresh)}`);
+    await measured(page, 'reading, 412');
+    await shot(page, 'reading-412-fresh');
+
+    // Counters, steps and progress, chosen in the checklist; the dialog says what hiding does and where the choice is kept.
+    await tools(page, { counters: true, steps: true, progress: true });
+    await page.locator('.workbench-tabs [data-panel="counters"]').waitFor();
+    assert.deepEqual(await page.locator('.workbench-tabs button').allInnerTexts(), ['Pattern', 'Working steps', 'Counters', 'Progress']);
+    for (let i = 0; i < 3; i += 1) await page.locator('.workbench-dock .counter-step--add').click();
+    await poll(async () => (await counts(page, reading.id)).round === 3, 'three on the server');
+    await page.locator('.timer-chip button[aria-label="Start"]').click();
+    await page.locator('.timer-chip[data-timer="running"]').waitFor();
+    // Asked for from another tab, the notes bring the pattern forward with them, and there is only the one notes panel.
+    await page.locator('.workbench-tabs [data-panel="counters"]').click();
+    await page.locator('[data-notes-toggle]').click();
+    assert.equal(await page.locator('.workbench-tabs [data-panel="pattern"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-notes-toggle]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.notes-panel').count(), 1);
+    await page.locator('[data-reading-notes] textarea').fill('Invented project note');
+    await poll(async () => (await api(page, 'GET', `/api/projects/${reading.id}`)).notes.body === 'Invented project note', 'the note on the server');
+    const kept = async () => {
+      const project = await api(page, 'GET', `/api/projects/${reading.id}`), records = await api(page, 'GET', `/api/projects/${reading.id}/records`);
+      return JSON.stringify([project.counters.items.map(item => [item.key, item.value]), project.notes.body, records.work.length, records.worked_seconds > -1]);
+    };
+    const before = await kept();
+    await page.locator('[data-notes-toggle]').click();
+    await shot(page, 'reading-412-tools');
+
+    // The dock goes away with one labelled button, and comes back: nothing counts, stops or resets.
+    await page.locator('[data-dock-hide]').click();
+    await page.locator('.workbench-dock').waitFor({ state: 'detached' });
+    await page.locator('[data-dock-show]').waitFor();
+    assert.equal(await page.locator('[data-dock-hide]').count(), 0);
+    reading.hidden = await area(page);
+    await shot(page, 'reading-412-dock-hidden');
+    await page.reload();
+    await page.locator('[data-dock-show]').waitFor();   // kept on this phone
+    await page.locator('[data-dock-show]').click();
+    assert.equal(await page.locator('.workbench-dock .counter-value').innerText(), '3');
+    // Every tool off: the tabs and the furniture go, the time goes on, and everything is there again when turned back on.
+    await tools(page, { counters: false, steps: false, progress: false, notes: false });
+    for (const extra of ['.workbench-dock', '.current-step', '[data-notes-toggle]', '.dock-show']) assert.equal(await page.locator(extra).count(), 0, `${extra} after hiding`);
+    // A running timer stays in sight, and so does the way to it.
+    await page.locator('.timer-chip[data-timer="running"]').waitFor();
+    assert.deepEqual(await page.locator('.workbench-tabs button').allInnerTexts(), ['Pattern', 'Progress']);
+    assert.equal(await kept(), before, 'hiding changed what is in the tools');
+    await tools(page, { counters: true, notes: true });
+    assert.equal(await page.locator('.workbench-dock .counter-value').innerText(), '3');
+    await page.locator('[data-notes-toggle]').click();
+    assert.equal(await page.locator('[data-reading-notes] textarea').inputValue(), 'Invented project note');
+    await page.locator('[data-notes-toggle]').click();
+    assert.equal(await kept(), before);
+  });
+
+  await step('fullscreen, two fingers and the notes keep the place, the zoom, the counts and what was typed', async () => {
+    const page = reading.context.pages()[0];
+    const place = async () => (await api(page, 'GET', `/api/projects/${reading.id}`)).position;
+    const zoom = async () => Number(await page.locator('.pattern-zoom').getAttribute('data-zoom'));
+    // Two fingers on the pattern, through the browser's own touch input: the zoom follows them and is kept once.
+    const writes = [];
+    page.on('request', request => { if (request.method() === 'PUT' && request.url().endsWith(`/api/projects/${reading.id}/position`)) writes.push(request.url()); });
+    const touch = await page.context().newCDPSession(page);
+    const box = await page.locator('.pattern-scroll').boundingBox();
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const fingers = gap => [{ x: cx - gap, y: cy, id: 0 }, { x: cx + gap, y: cy, id: 1 }];
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
+    for (const gap of [52, 64, 76, 88, 100]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(gap) });
+      await page.waitForTimeout(30);
+    }
+    const during = await zoom();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert(during > 2.2 && during < 2.8, `the zoom between the fingers: ${during}`);
+    await poll(async () => Math.abs((await place()).zoom - 2.5) < 0.01, 'the zoom kept on the server');
+    assert(writes.length <= 2, `the place was sent ${writes.length} times for one gesture`);
+    // One finger scrolls as always, and zooms nothing.
+    const top = await page.locator('.pattern-scroll').evaluate(element => element.scrollTop);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy + 150, id: 0 }] });
+    for (const y of [120, 80, 40, 0, -40]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cx, y: cy + y, id: 0 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await poll(async () => (await page.locator('.pattern-scroll').evaluate(element => element.scrollTop)) > top + 100, 'one finger scrolled');
+    assert.equal(await zoom(), 2.5);
+    await poll(async () => { const now = await place(); return now.page > 0 || now.page_offset > 0; }, 'the place after scrolling');
+    // A gesture that the browser cancels changes nothing: the zoom, the page and the place on it are as before, and nothing is sent.
+    // Once the scrolling has come to rest and its place is sent: a flick of one finger goes on for a while, and a place waits 800 ms.
+    const resting = async () => JSON.stringify([await place(), await page.locator('.pattern-scroll').evaluate(element => element.scrollTop), writes.length]);
+    await poll(async () => { const first = await resting(); await page.waitForTimeout(1500); return first === await resting(); }, 'the scrolling at rest');
+    const kept = [await place(), await page.locator('.pattern-count').innerText(), writes.length];
+    const scrolledTo = await page.locator('.pattern-scroll').evaluate(element => element.scrollTop);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(60) });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(20) });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await poll(async () => (await zoom()) === 2.5, 'the cancelled gesture undone');
+    await page.waitForTimeout(600);
+    const back = await place();
+    assert.deepEqual([back.zoom, back.page, back.page_offset], [kept[0].zoom, kept[0].page, kept[0].page_offset], 'the cancelled gesture moved the place');
+    assert.equal(await page.locator('.pattern-count').innerText(), kept[1]);
+    assert.equal(writes.length, kept[2], 'a cancelled gesture sent a place');
+    assert(Math.abs(await page.locator('.pattern-scroll').evaluate(element => element.scrollTop) - scrolledTo) <= 2, 'the cancelled gesture moved the pattern');
+    // The browser's own zoom stays for everything else on the page.
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('meta[name=viewport]').content, getComputedStyle(document.body).touchAction,
+      getComputedStyle(document.querySelector('.workbench-head')).touchAction, getComputedStyle(document.querySelector('.pattern-scroll')).touchAction]),
+    ['width=device-width, initial-scale=1, viewport-fit=cover', 'auto', 'auto', 'pan-x pan-y']);
+    await poll(async () => { const now = await place(); return now.page > 0 || now.page_offset > 0; }, 'the place after scrolling');
+    const read = await place();
+    const where = await page.locator('.pattern-count').innerText();
+
+    // A draft in the notes, then fullscreen: only the pattern, its bar and the way out.
+    await page.locator('[data-notes-toggle]').click();
+    await page.locator('[data-reading-notes] textarea').fill('Invented project note, and a draft');
+    await page.locator('[data-focus-enter]').click();
+    const kind = await page.locator('[data-focus]').getAttribute('data-focus');
+    await page.locator('[data-focus-exit]').waitFor();
+    for (const part of ['.workbench-head', '.workbench-tabs', '.workbench-dock', '[data-reading-notes]', '.crafting-bar']) {
+      assert.equal(await page.locator(part).isVisible().catch(() => false), false, `${part} in fullscreen`);
+    }
+    reading.full = await area(page);
+    assert(reading.full.share >= 0.85, `fullscreen: ${JSON.stringify(reading.full)}`);
+    await measured(page, `fullscreen ${kind}`, ['headings']);
+    await shot(page, 'reading-412-fullscreen');
+    await page.locator('[data-focus-exit]').click();
+    await page.locator('[data-focus]').waitFor({ state: 'detached' });
+    await page.locator('.workbench-dock').waitFor();
+    assert.equal(await page.locator('[data-reading-notes] textarea').inputValue(), 'Invented project note, and a draft');
+    assert.deepEqual([await zoom(), await page.locator('.pattern-count').innerText()], [2.5, where]);
+    // Without the browser's full screen: the page covers the app's navigation itself, and turns with the phone.
+    await page.evaluate(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => false }));
+    await page.locator('[data-focus-enter]').click();
+    await page.locator('[data-focus="view"] [data-focus-kind="view"]').waitFor();
+    const covered = () => page.evaluate(() => { const nav = document.querySelector('.mobile-nav').getBoundingClientRect();
+      return document.elementFromPoint(innerWidth / 2, Math.min(innerHeight - 2, nav.top + nav.height / 2))?.closest('.workbench') !== null; });
+    assert(await covered(), 'the navigation shows through fullscreen');
+    await page.setViewportSize({ width: 915, height: 412 });
+    assert((await area(page)).share >= 0.8, 'fullscreen on its side');
+    assert(await covered());
+    await shot(page, 'reading-915-fullscreen-side');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-focus]').waitFor({ state: 'detached' });
+    await page.setViewportSize(SIZES.large);
+    assert.equal(await zoom(), 2.5);
+    await page.locator('[data-notes-toggle]').click();   // closed; the draft is still there to come back to
+    await poll(async () => (await api(page, 'GET', `/api/projects/${reading.id}`)).notes.body === 'Invented project note, and a draft', 'the draft saved');
+    assert.equal((await counts(page, reading.id)).round, 3, 'reading counted');
+    const after = await place();
+    assert.deepEqual([after.zoom, after.page], [read.zoom, read.page], 'fullscreen moved the place');
+
+    // A counter the project already uses stays when its count comes back to 0: nothing chosen on this phone, only the counts.
+    await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes(':tools:')).forEach(key => localStorage.removeItem(key)));
+    await page.reload();
+    await page.locator('.workbench-dock').waitFor();
+    const lower = page.locator('.workbench-dock .counter-body .counter-step').first();
+    for (let i = 0; i < 3; i += 1) await lower.click();
+    await poll(async () => (await counts(page, reading.id)).round === 0, 'down to 0 on the server');
+    await page.waitForTimeout(300);
+    assert(await page.locator('.workbench-dock').isVisible(), 'the counter went away at 0');
+    const undo = page.locator('.workbench-dock .counter-head button').first();
+    for (let i = 0; i < 3; i += 1) await undo.click();
+    await poll(async () => (await counts(page, reading.id)).round === 3, 'undone back to 3');
+
+    // Keys count only with a counter on the screen: not over Progress, a hidden counter or fullscreen; then they do.
+    const sent = [];
+    page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith(`/api/projects/${reading.id}/counter-events`)) sent.push(request.url()); });
+    await tools(page, { helpers: true });
+    await page.locator('.workbench-dock select').selectOption('round');
+    await page.locator('[data-keys="off"]').click();
+    await page.locator('[data-keys="on"]').waitFor();
+    const key = async name => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press(name); await page.waitForTimeout(250); };
+    await page.locator('.workbench-tabs [data-panel="progress"]').click();
+    for (const name of [' ', 'ArrowUp', 'Control+z']) await key(name);
+    await page.locator('.workbench-tabs [data-panel="pattern"]').click();
+    await page.locator('[data-dock-hide]').click();
+    for (const name of [' ', 'ArrowUp']) await key(name);
+    await page.locator('[data-dock-show]').click();
+    await page.locator('[data-focus-enter]').click();
+    await page.locator('[data-focus-exit]').waitFor();
+    for (const name of [' ', 'ArrowUp']) await key(name);
+    await page.locator('[data-focus-exit]').click();
+    await page.locator('[data-focus]').waitFor({ state: 'detached' });
+    assert.deepEqual([sent.length, (await counts(page, reading.id)).round], [0, 3], 'a key counted with no counter on the screen');
+    await key(' ');
+    await poll(async () => (await counts(page, reading.id)).round === 4, 'counted by a key with the counter in sight');
+    await key('Control+z');
+    await poll(async () => (await counts(page, reading.id)).round === 3, 'undone by a key');
+    await page.locator('[data-keys="on"]').click();
+    await tools(page, { helpers: false });
+
+    // A pattern with its PDF and a reading text: a trackpad pinch that is not kept yet ends with the PDF, and the text opens as it was.
+    const made = await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()),
+      multipart: { title: 'Invented two-way mittens', description: 'Invented pattern', files: { name: 'pattern.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
+    assert(made.ok(), await made.text());
+    const twoWay = (await made.json()).id;
+    const rounds = Array.from({ length: 80 }, (_, index) => `Round ${index + 1}: invented stitches, worked evenly all around.`).join('\n\n');
+    await api(page, 'PUT', `/api/recipes/${twoWay}/text-version`, { content_markdown: `# Invented two-way mittens\n\n${rounds}\n`, format_version: 'gfm-v1' });
+    const both = (await api(page, 'POST', '/api/projects', { recipe_id: twoWay, name: 'Invented two-way mittens', status: 'active', creation_key: id() })).id;
+    const bothPlace = async () => (await api(page, 'GET', `/api/projects/${both}`)).position;
+    await reader(page, 'Invented two-way mittens');
+    await page.locator('.pattern-source button', { hasText: 'Text' }).waitFor();
+    const opened = await bothPlace();
+    const pdfBox = await page.locator('.pattern-scroll').boundingBox();
+    for (let i = 0; i < 3; i += 1) {
+      await touch.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pdfBox.x + pdfBox.width / 2, y: pdfBox.y + pdfBox.height / 2, deltaX: 0, deltaY: -120, modifiers: 2 });
+    }
+    assert((await zoom()) > 1.5, `the trackpad pinch shows: ${await zoom()}`);
+    await page.locator('.pattern-source button', { hasText: 'Text' }).evaluate(button => button.click());   // well within the 300 ms
+    await page.locator('.recipe-markdown p').first().waitFor();
+    await poll(async () => (await bothPlace()).source === 'text', 'the text source kept');
+    await page.waitForTimeout(1500);   // past the 300 ms of a trackpad pinch and the 800 ms a place waits to be sent
+    const switched = await bothPlace();
+    assert.deepEqual([switched.source, switched.page, switched.page_offset, switched.zoom], ['text', 0, 0, opened.zoom], 'the PDF pinch reached the text');
+    assert.equal(await zoom(), opened.zoom);
+
+    // Two fingers on the reading text: the words grow and flow again within the width, and one finger still moves through them.
+    const textBox = await page.locator('.pattern-scroll').boundingBox();
+    const tx = textBox.x + textBox.width / 2, ty = textBox.y + textBox.height / 2;
+    const onText = gap => [{ x: tx - gap, y: ty, id: 0 }, { x: tx + gap, y: ty, id: 1 }];
+    const letters = () => page.locator('.recipe-markdown p').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    const small = await letters();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: onText(40) });
+    for (const gap of [50, 60, 70, 80]) { await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: onText(gap) }); await page.waitForTimeout(30); }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await poll(async () => Math.abs((await bothPlace()).zoom - opened.zoom * 2) < 0.02, 'the text zoom kept');
+    assert((await letters()) > small * 1.8, 'the words did not grow');
+    assert.equal((await bothPlace()).source, 'text');
+    assert(await page.locator('.pattern-scroll').evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'the text runs off the side');
+    const textTop = await page.locator('.pattern-scroll').evaluate(element => element.scrollTop);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tx, y: ty + 150, id: 0 }] });
+    for (const y of [120, 80, 40, 0, -40]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: tx, y: ty + y, id: 0 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await poll(async () => (await page.locator('.pattern-scroll').evaluate(element => element.scrollTop)) > textTop + 100, 'one finger moved through the text');
+    await shot(page, 'reading-412-text-zoomed');
+    await reader(page, 'Invented mittens');
+    await touch.detach();
+  });
+
+  await step('the way back says where it goes; the next person on this phone gets their own tools; 320, tablet and desktop', async () => {
+    const page = reading.context.pages()[0];
+    await page.locator('.timer-chip button[aria-label="Pause"]').click();
+    await page.locator('.timer-chip[data-timer="paused"]').waitFor();
+    await page.locator('[data-project-back]').click();
+    await page.locator('.projects-list').waitFor();
+    // From a pattern, back to the patterns.
+    await go(page, 'recipes');
+    await page.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
+    const backToPatterns = page.locator('.mobile-nav-back');
+    assert.equal(await backToPatterns.getAttribute('aria-label'), 'Back to patterns');
+    await backToPatterns.click();
+    await page.locator('.library').first().waitFor();
+
+    // Ana signs out on this phone and Ben signs in: her choice of tools is gone with her, and he starts with the pattern alone.
+    await page.locator('.mobile-nav-item-main').last().click();
+    await page.locator('.app-menu-logout').click();
+    await signIn(page, ben);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes(':tools:') || key.includes('dock-hidden'))), []);
+    const upload = await page.request.post(`${base}/api/recipes`, { headers: await token(page.context()),
+      multipart: { title: 'Invented beret', description: 'Invented pattern', files: { name: 'pattern.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
+    assert(upload.ok(), await upload.text());
+    await api(page, 'POST', '/api/projects', { recipe_id: (await upload.json()).id, name: 'Invented beret', status: 'active' });
+    await reader(page, 'Invented beret');
+    for (const extra of ['.workbench-tabs', '.workbench-dock', '.current-step', '.timer-chip']) assert.equal(await page.locator(extra).count(), 0, `${extra} for ben`);
+    await tools(page, { counters: true });
+    assert.equal(await page.locator('.workbench-dock .counter-value').innerText(), '0');
+    await page.context().close();
+
+    // The same project for Ana on 320 in German and dark, a tablet and a desktop: the pattern keeps most of the screen.
+    reading.sizes = {};
+    for (const [size, language, theme] of [['narrow', 'de', 'dark'], ['tablet', 'en', 'light'], ['desktop', 'en', 'light']]) {
+      const other = await open(browser, ana, size);
+      await looks(other, language, theme);
+      await other.reload();
+      await other.locator('.app-shell').waitFor();
+      await reader(other, 'mittens');
+      reading.sizes[size] = await area(other);
+      const least = { narrow: 0.3, tablet: 0.6, desktop: 0.33 }[size];   // with the counter and the time this project already has; 0.1.1 gave a new project 0.346 on this desktop
+      assert(reading.sizes[size].share >= least, `${size}: ${JSON.stringify(reading.sizes[size])}`);
+      // A new device knows no choice yet: it shows what this project already uses, the counts and the time.
+      if (size !== 'desktop') assert.deepEqual(await other.locator('.workbench-tabs button').allInnerTexts(), language === 'de' ? ['Anleitung', 'Zähler', 'Verlauf'] : ['Pattern', 'Counters', 'Progress']);
+      else assert.equal(await other.locator('.workbench-side').isVisible(), true, 'a desktop keeps the tools beside the pattern');
+      assert.equal(await other.locator('[data-project-back]').getAttribute('aria-label'), language === 'de' ? 'Zurück zu den Projekten' : 'Back to projects');
+      await measured(other, `reading, ${size}, ${language}, ${theme}`);
+      await shot(other, `reading-${size}-${language}-${theme}`);
+      if (size === 'narrow') {
+        await other.locator('[data-focus-enter]').click();
+        await other.locator('[data-focus-exit]').waitFor();
+        reading.sizes.narrowFull = await area(other);
+        await measured(other, 'fullscreen, 320, de', ['headings']);
+        await shot(other, 'reading-narrow-de-dark-fullscreen');
+        await other.locator('[data-focus-exit]').click();
+        await other.locator('.workbench-more').click();
+        await other.locator('[data-tools-open]').click();
+        await measured(other, 'tools, 320, de');
+        await shot(other, 'reading-narrow-de-dark-tools');
+        await other.keyboard.press('Escape');
+      }
+      if (size === 'desktop') {
+        await go(other, 'recipes');
+        await other.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
+        assert.equal((await other.locator('.viewer-back').innerText()).trim(), 'Back to patterns');
+      }
+      await looks(other, 'en', 'light');
+      await other.context().close();
+    }
+    await reading.context.close().catch(() => undefined);
+    return { area: { fresh: reading.fresh, dockHidden: reading.hidden, fullscreen: reading.full, ...reading.sizes } };
   });
   fs.writeFileSync(factsFile, JSON.stringify(facts));
   for (const page of Object.values(pages)) await page.context().close().catch(() => undefined);

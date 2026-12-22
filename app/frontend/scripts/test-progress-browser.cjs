@@ -14,6 +14,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { chooseTools } = require('./workbench.cjs');
 
 const [phase, target, fixtures, output, container] = process.argv.slice(2);
 const owner = { username: 'progress-owner', password: 'disposable-smoke-password' };
@@ -148,9 +149,16 @@ const saved = page => page.locator('.save-state[data-save="saved"]').waitFor();
 const total = (page, text) => panel(page).locator('.timer-total strong').filter({ hasText: new RegExp(`^${text}$`) }).waitFor();
 const focused = page => page.evaluate(() => { const at = document.activeElement; return `${at.tagName} ${at.getAttribute('aria-label') ?? at.textContent.trim().slice(0, 60)}`; });
 
+/** Projects are in My Workshop now, as in the household and phone suites (the stale "Projects" menu item, fixed with ST-156). */
+async function projectsPage(page) {
+  await menu(page, 'My Workshop').click();
+  await page.locator('[data-workshop]').waitFor();
+  if (page.viewportSize().width <= 600) await page.locator('[data-workshop-select]').selectOption('projects');
+  else await page.locator('[data-workshop-section=projects]').click();
+}
 async function openProject(page, name) {
   await page.locator('.app-shell').waitFor();
-  await menu(page, 'Projects').click();
+  await projectsPage(page);
   await page.locator('.projects-page .project-card', { hasText: name }).click();
   await page.locator('.workbench-title h1', { hasText: name }).waitFor();
   if (page.viewportSize().width < 900) await page.locator('.workbench-tabs [data-panel="progress"]').click();
@@ -305,7 +313,7 @@ async function before(browser) {
     assert.deepEqual(parts.map(item => [item.name, item.done]), [['Body', true], ['Both arms', false]]);
     await page.reload();
     await part(page, 'Both arms').waitFor();
-    await menu(page, 'Projects').click();
+    await projectsPage(page);
     await page.locator('.project-card', { hasText: 'Bear' }).getByText('Parts done: 1 of 2').waitFor();
   });
 
@@ -361,6 +369,14 @@ async function before(browser) {
       await page.locator('.desktop-nav-item').nth(1).click();
       await page.locator('.projects-page .project-card', { hasText: 'Bear for a friend' }).click();
       await round.waitFor();
+      // Every tool chosen on a phone, where that is a change, so that a phone shows the timer before any time is kept and the
+      // header holds it from the start (ST-156). A wide screen shows every tool anyway.
+      if (language === 'de') {
+        await page.setViewportSize({ width: 390, height: 860 });
+        await chooseTools(page, { steps: true, counters: true, progress: true, notes: true, materials: true, helpers: true });
+        await page.setViewportSize(SIZES.desktop);
+        await round.waitFor();
+      }
       const heights = Object.fromEntries(widths.map(width => [width, new Set()]));
       const look = async (save, clock) => {
         await page.locator(`.save-state[data-save="${save}"]`).waitFor();
@@ -395,6 +411,8 @@ async function before(browser) {
       assert.equal(moving.length, 0, `${language}: ${moving.map(width => `at ${width} px the header is ${[...heights[width]].join(', ')} px high`).join('; ')}`);
       used[language] = widths.map(width => parseInt([...heights[width]][0], 10)).join(' ');
     }
+    // The following steps see what a device shows before any choice.
+    await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('stitch_project_v1:') && key.includes(':tools:')).forEach(key => localStorage.removeItem(key)));
     await page.goto(base);
     await page.locator('.app-shell').waitFor();
     await api(page, 'DELETE', `/api/recipes/${recipe_id}/sessions/${made.id}`);
@@ -406,7 +424,7 @@ async function before(browser) {
     await button(panel(page), 'Start').click();
     await timer(page, 'running');
     await page.waitForTimeout(1_100);
-    await menu(page, 'Projects').click();
+    await projectsPage(page);
     await page.locator('.project-card', { hasText: 'Bear' }).getByText('Timer running').waitFor();
     await openProject(page, 'Scarf');
     await button(panel(page), 'Start').click();
@@ -481,7 +499,7 @@ async function before(browser) {
     assert.equal(await reminder(page, 'Wash the scarf').getByText('due now').count(), 0);
     await saved(page);
     for (const place of ['Home', 'Projects']) {
-      await menu(page, place).click();
+      if (place === 'Projects') await projectsPage(page); else await menu(page, place).click();
       const found = page.locator('.upcoming');
       await reminder(found, 'Buy safety eyes').waitFor();
       assert.deepEqual(await found.locator('[data-reminder]').evaluateAll(all => all.map(item => item.dataset.reminder)), ['Buy safety eyes', 'Wash the scarf'], 'the next one first');
@@ -608,7 +626,7 @@ async function before(browser) {
     await button(page.locator('.photo-dialog footer'), 'Close').click();
     await boxGone(page);
     await shot(page, 'desktop-09-offline');
-    await menu(page, 'Projects').click();
+    await projectsPage(page);
     await page.getByText('Without a connection you see only those of projects kept on this device.').waitFor();
     await button(reminder(page, 'Wash the scarf'), 'Done').click();
     await reminder(page, 'Wash the scarf').waitFor({ state: 'detached' });
@@ -810,7 +828,7 @@ async function before(browser) {
     // Somebody else signs in on this browser: nothing of it is there for them, and nothing is sent in their name.
     await button(page.locator('.notice-bar'), 'Sign in again').click();
     await signIn(page, owner);
-    await menu(page, 'Projects').click();
+    await projectsPage(page);
     await page.locator('.project-card', { hasText: 'Owner bear' }).waitFor();
     assert.equal(await page.locator('.project-card [data-timer]').count(), 0);
     await openProject(page, 'Owner bear');

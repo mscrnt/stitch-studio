@@ -151,11 +151,17 @@ async function windows(browser, facts) {
     const tap = selector => page => page.locator(selector).first().click();
     // A way to add patterns: a labelled choice on a phone (ST-135), a button on a wide screen.
     const way = label => async page => { const choice = page.locator('.iw-modal [data-import-way-select] select'); await choice.waitFor({ state: 'attached' }); if (await choice.isVisible()) await choice.selectOption({ label }); else await press(label)(page); };
+    // Some of the viewer's actions are in its "More actions" menu since e5d7b5e (stale selectors, fixed with ST-156).
+    const viewer = label => async page => {
+      if (!await page.getByRole('button', { name: label }).filter({ visible: true }).count()) await page.locator('[data-viewer-action-menu] > summary').click();
+      await press(label)(page);
+    };
     const tab = name => async page => { if (small) await page.locator('.workbench-tabs button', { hasText: name }).click(); };
     const more = async page => { if (small) await tap('.workbench-more')(page); };
-    const tools = small ? tap('.mobile-nav-main-split-btn--tools') : press('Tools');
+    // A desktop opens the crochet tools from the Calculators page now; the sidebar has no Tools button (stale selector, fixed with ST-156).
+    const tools = small ? tap('.mobile-nav-main-split-btn--tools') : press('My crochet tools');
     const cases = [
-      ...[0, 1, 2].map(index => [`tools ${index + 1}`, 'home', {}, tools, page => page.locator('.kt-panel--open .kt-tab').nth(index).click()]),
+      ...[0, 1, 2].map(index => [`tools ${index + 1}`, small ? 'home' : 'calculators', {}, tools, page => page.locator('.kt-panel--open .kt-tab').nth(index).click()]),
       ...['Appearance', 'My Account', 'User Management', 'Backups', 'Live Logs', 'Mail Server', 'Pattern PDFs'].map(name => [`settings ${name}`, 'settings', {}, press(new RegExp(`^${name}`))]),
       ['new person', 'settings', {}, press(/^User Management/), press(/Add (a )?(person|user)/i)],
       ['scan', 'inventory', {}, press('Scan barcode')],
@@ -166,7 +172,7 @@ async function windows(browser, facts) {
       ['paste text', 'recipes', {}, press('Add pattern'), way('Paste text')],
       ['web address', 'recipes', {}, press('Add pattern'), way('Web address')],
       ['new counter', 'workbench', project, tab('Counters'), press('New counter')],
-      ['notes', 'workbench', project, tab('Notes')],
+      ['notes', 'workbench', project, async page => { if (small) await page.locator('[data-notes-toggle]').click(); }],   // over the pattern on a phone (ST-156)
       ['keep offline', 'workbench', project, more, press('Keep offline')],
       ['export', 'workbench', project, more, press('Export')],
       ['hold', 'workbench', project, tab('Materials'), press('Change hold')],
@@ -174,7 +180,7 @@ async function windows(browser, facts) {
       ['need', 'workbench', project, tab('Materials'), press('Add a need')],
       ['drawing', 'pattern', pattern, press('Draw on the page')],
       ...(small ? [['pattern actions', 'pattern', pattern, page => page.locator('.mobile-nav--recipe button').last().click()], ['pattern details', 'pattern', pattern, tap('.mobile-nav-recipe-split-btn')]]
-        : [['start a project', 'pattern', pattern, press('Start another project')], ['edit a project', 'pattern', pattern, press('Edit project session')], ['export a pattern', 'pattern', pattern, press('Export')]]),
+        : [['start a project', 'pattern', pattern, viewer('Start another project')], ['edit a project', 'pattern', pattern, viewer('Edit project session')], ['export a pattern', 'pattern', pattern, viewer('Export')]]),
     ];
     await step(`panels and windows are readable, named and large enough: ${size}`, async () => {
       const count = cases.length;
@@ -323,7 +329,7 @@ async function dialogs(browser, facts) {
       ['shopping', 'shopping', {}, { opener: button('Add an entry'), type: ['input[type=text],input:not([type])', 'Something typed'] }],
       ['yarn', 'yarnDatabase', {}, { opener: button('Add yarn/thread'), type: ['input[type=text],input:not([type=file])', 'Something typed'] }],
       ['import', 'recipes', {}, { opener: button(/^Add pattern/) }],
-      ['tools', 'home', {}, { opener: size === 'phone' ? page.locator('.mobile-nav-main-split-btn--tools') : page.getByRole('button', { name: 'Tools', exact: true }).first() }],
+      ['tools', size === 'phone' ? 'home' : 'calculators', {}, { opener: size === 'phone' ? page.locator('.mobile-nav-main-split-btn--tools') : page.getByRole('button', { name: 'My crochet tools', exact: true }).first() }],
       ['history', 'pattern', { activeView: 'recipes', recipeId: facts.recipes[0] }, { opener: button('Originals and versions'), only: 'desktop' }],
       ['edit pattern', 'pattern', { activeView: 'recipes', recipeId: facts.recipes[0] }, { opener: button('Edit pattern'), type: ['input[type=text],input:not([type])', 'Something typed'], only: 'desktop' }],
     ];
