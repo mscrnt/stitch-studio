@@ -9,9 +9,11 @@ import { explain, saveExport, type Format, type Subject } from './api.ts';
  * Takes a pattern, one of its versions or one's own project along. A project's progress is exported as the server has it,
  * so changes that wait on this device are sent first, and named if they cannot be.
  */
-export default function ExportDialog({ subject, title, kind, hasText, terms = false, onClose }: {
+export default function ExportDialog({ subject, title, kind, hasText, terms = false, added = 0, onClose }: {
   /** The pattern has terms of use that the server adds to every file. */
-  terms?: boolean; subject: Subject; title: string; kind: 'pdf' | 'images' | 'text'; hasText: boolean; onClose: () => void;
+  terms?: boolean;
+  /** ST-160: how many patterns were added to the project. A package has them all; one file is of its own pattern only. */
+  added?: number; subject: Subject; title: string; kind: 'pdf' | 'images' | 'text'; hasText: boolean; onClose: () => void;
 }) {
   const { t, user } = useApp();
   const id = useId();
@@ -76,6 +78,7 @@ export default function ExportDialog({ subject, title, kind, hasText, terms = fa
           : left > 0 || unsent.unknown ? <p className="project-error" role="alert" data-unsent={left}>{unsent.unknown ? t('exportUnsentUnknown') : fill(t('exportUnsent'), { n: left })}</p>
             : <p className="project-hint">{t('exportProjectHint')}</p>
       )}
+      {project && added > 0 && format !== 'zip' && format !== 'json' && <p className="project-hint" data-export-own-only>{t('exportOwnPatternOnly')}</p>}
       {!project && <p className="project-hint">{t('exportHint')}{terms && ` ${t('copyExport')}`}</p>}
       {done && <p className="project-note" role="status">{t('exportDone')}</p>}
     </FormDialog>

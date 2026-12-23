@@ -5,7 +5,7 @@ import { checkConnection, currentUser, status } from '../offline/session.ts';
 import { deviceStore } from '../offline/store.ts';
 import { isCurrent, onVisitEnd, shownVisit, visitIsOver } from '../offline/visit.ts';
 import type {
-  CounterChange, Counters, DueReminder, EventAnswer, Photo, Project, ProjectStatus, ProjectSummary, ReadingPlace, RecordAnswer, Records, RevisionSummary, Versioned, Work,
+  AddedDetail, CounterChange, Counters, DueReminder, EventAnswer, Photo, Project, ProjectPattern, ProjectStatus, ProjectSummary, ReadingPlace, RecordAnswer, Records, RevisionSummary, Versioned, Work,
 } from './types.ts';
 import { RecordSync, projectRecords } from './records.ts';
 import type { Moment } from './timer.ts';
@@ -137,8 +137,16 @@ export const fetchPicture = (path: string, header: string): Promise<{ data: Blob
   { data: await response.blob(), about: response.headers.get(header) }
 ), { timeout: 60_000, cache: 'no-store' });
 
-export const fetchAsset = (projectId: string, assetId: string, signal: AbortSignal) =>
-  call(`${at(projectId)}/assets/${encodeURIComponent(assetId)}`, async response => (
+/** Whose pinned files: the project's own version, or (ST-160) a pattern added to it. A device keeps both under the project. */
+export type Pinned = string | { project: string; pattern: string };
+export const pinnedProject = (pinned: Pinned) => (typeof pinned === 'string' ? pinned : pinned.project);
+/** One string for a pinned source, for a hook that must not start again for an equal object. */
+export const pinnedKey = (pinned: Pinned) => (typeof pinned === 'string' ? pinned : `${pinned.project}/${pinned.pattern}`);
+const pinnedAt = (pinned: Pinned) => (typeof pinned === 'string' ? at(pinned)
+  : `${at(pinned.project)}/patterns/${encodeURIComponent(pinned.pattern)}`);
+
+export const fetchAsset = (pinned: Pinned, assetId: string, signal: AbortSignal) =>
+  call(`${pinnedAt(pinned)}/assets/${encodeURIComponent(assetId)}`, async response => (
     { data: await response.arrayBuffer(), type: response.headers.get('content-type') ?? '', etag: response.headers.get('etag') }
   ), { signal, timeout: 120_000, cache: 'no-store', lasting: true });
 
@@ -172,6 +180,17 @@ export const listProjects = (filter: { status?: string; recipe_id?: string } = {
 export const loadProject = (id: string) => request<Project>('GET', at(id));
 /** For copies on this device. */
 export const loadForCopy = (id: string) => deliverWork<Project>('GET', at(id));
+export type { AddedDetail };
+const linkAt = (projectId: string, linkId: string) => `${at(projectId)}/patterns/${encodeURIComponent(linkId)}`;
+export const loadAddedPattern = (projectId: string, linkId: string) => request<AddedDetail>('GET', linkAt(projectId, linkId));
+/** For copies on this device. */
+export const loadAddedForCopy = (projectId: string, linkId: string) => deliverWork<AddedDetail>('GET', linkAt(projectId, linkId));
+export const renderAddedPages = (projectId: string, linkId: string) => request<AddedDetail>('POST', `${linkAt(projectId, linkId)}/render-pages`);
+export const removeProjectPattern = (projectId: string, linkId: string) => request<{ removed: string }>('DELETE', linkAt(projectId, linkId));
+/** ST-160: add a pattern to a project, as it is now or as the saved version named. The same project and pattern always
+ * give the one link (created: false); another version of a pattern it has is refused (pattern_added_other_version). */
+export const addProjectPattern = (projectId: string, recipeId: string, revisionId?: string) =>
+  request<{ pattern: ProjectPattern; created: boolean }>('POST', `${at(projectId)}/patterns`, { recipe_id: recipeId, ...(revisionId ? { revision_id: revisionId } : {}) });
 export const createProject = (data: {
   recipe_id: string; revision_id?: string; name: string; status: 'planned' | 'active'; creation_key: string;
 }) => request<Project>('POST', '/projects', data);
@@ -185,7 +204,7 @@ export const addCounter = (id: string, key: string, label: string) =>
   request<{ counters: Counters }>('POST', `${at(id)}/counters`, { key, label });
 export const removeCounter = (id: string, key: string) =>
   request<{ counters: Counters }>('DELETE', `${at(id)}/counters/${encodeURIComponent(key)}`);
-export const assetUrl = (projectId: string, assetId: string) => previewUrl(`/api${at(projectId)}/assets/${encodeURIComponent(assetId)}`);
+export const assetUrl = (pinned: Pinned, assetId: string) => previewUrl(`/api${pinnedAt(pinned)}/assets/${encodeURIComponent(assetId)}`);
 export const listRevisions = (recipeId: string) => request<{ current_revision_id: string | null; revisions: RevisionSummary[] }>(
   'GET', `/recipes/${encodeURIComponent(recipeId)}/revisions`);
 
@@ -312,7 +331,11 @@ const exclusive = async (name: string, work: () => Promise<void>): Promise<boole
   });
 };
 
-export interface ProjectSync { counters: CounterSync; notes: DraftSync<string>; place: DraftSync<ReadingPlace>; records: RecordSync }
+export interface ProjectSync {
+  counters: CounterSync; notes: DraftSync<string>; place: DraftSync<ReadingPlace>; records: RecordSync;
+  /** ST-160: the place in each pattern added to it, by link. Made when first wanted. */
+  links: Map<string, DraftSync<ReadingPlace>>;
+}
 
 const live = new Map<string, ProjectSync>();
 
@@ -341,13 +364,33 @@ export function projectSync(userId: string, projectId: string): ProjectSync {
         send: change => deliverWork<RecordAnswer>('POST', `${at(projectId)}/records`, change),
         load: () => deliverWork<Records>('GET', `${at(projectId)}/records`),
       }),
+      links: new Map(),
     };
     live.set(prefix, sync);
   }
   return sync;
 }
 
-const parts = (sync: ProjectSync) => [sync.counters, sync.notes, sync.place, sync.records];
+/** ST-160: where the person is in a pattern added to the project. Kept and sent like the project's own place, but by link;
+ * a link that was taken out since has no place any more, so what was waiting for it is let go. */
+export function linkPlace(userId: string, projectId: string, linkId: string): DraftSync<ReadingPlace> {
+  const sync = projectSync(userId, projectId);
+  let place = sync.links.get(linkId);
+  if (!place) {
+    place = new DraftSync<ReadingPlace>(projectPrefix(userId, projectId), `place:${linkId}`, {
+      store: deviceStore.work(userId, projectId), newId, exclusive, delay: 800, read: readPlace, combine: one => one,
+      save: (base, { cue: _step, ...value }) => deliverWork<unknown>('PUT', `${at(projectId)}/patterns/${encodeURIComponent(linkId)}/position`,
+        { base_revision: base, ...value }).then(readPlace, error => {
+        if (error instanceof ApiError && error.code === 'project_pattern_not_found') return { value, revision: base ?? 0 };
+        throw error;
+      }),
+    });
+    sync.links.set(linkId, place);
+  }
+  return place;
+}
+
+const parts = (sync: ProjectSync) => [sync.counters, sync.notes, sync.place, sync.records, ...sync.links.values()];
 const everySync = () => [...live.values()].flatMap(parts);
 
 // In the same step in which requests begin to name the other library.
@@ -371,7 +414,10 @@ export const sendWaiting = () => everySync().forEach(sync => sync.retry());
 export async function resumeWaiting(userId: string): Promise<boolean> {
   const unsent = await deviceStore.unsent(userId).catch(() => null);
   if (currentUser() !== userId) return false;
-  for (const { project } of unsent ?? []) projectSync(userId, project);
+  for (const { project, drafts } of unsent ?? []) {
+    projectSync(userId, project);
+    for (const { name } of drafts) if (name.startsWith('place:')) linkPlace(userId, project, name.slice('place:'.length));
+  }
   sendWaiting();
   return unsent !== null;
 }
@@ -425,7 +471,8 @@ export async function deliver(userId: string, only?: string): Promise<UnsentRepo
     const left = await unsentWork(userId, only);
     if (!known || left.unknown) return { ...left, unknown: true };
     const stuck = everySync().some(sync => { const { problem, unstored, storage } = sync.view(); return problem || (unstored && storage); })
-      || !mine.some(({ counters, notes, place, records }) => counters.view().waiting || records.view().waiting || [notes.view(), place.view()].some(draft => draft.state === 'saving' && !draft.rejected));
+      || !mine.some(({ counters, notes, place, records, links }) => counters.view().waiting || records.view().waiting
+        || [notes.view(), place.view(), ...[...links.values()].map(link => link.view())].some(draft => draft.state === 'saving' && !draft.rejected));
     if (!left.items.length || Date.now() > until || !status.get().online || stuck) return left;
     await new Promise(resolve => { setTimeout(resolve, 250); });
   }

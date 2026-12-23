@@ -1,14 +1,15 @@
 /** Downloads a project's pinned files, so that it can be opened without a connection. */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { ApiError, assetUrl, fetchAsset, fetchPhoto, loadForCopy, newId, renderPages } from '../projects/api.ts';
-import type { Photo, PinnedFile, Project } from '../projects/types.ts';
+import { ApiError, assetUrl, fetchAsset, fetchPhoto, loadAddedForCopy, loadForCopy, newId, pinnedProject, renderAddedPages, renderPages, type Pinned } from '../projects/api.ts';
+import type { AddedDetail, Photo, PinnedFile, Project, ProjectPattern } from '../projects/types.ts';
 import { currentUser, status } from './session.ts';
 import { shellObstacle, shellReady, type ShellObstacle } from './shell.ts';
 import { StoreError, deviceStore, photoAsset, type Kept, type KeepReason } from './store.ts';
 
 export interface KeepState {
-  /** `interrupted`: a window was closed during the download. `incomplete`: the browser removed some files. */
-  state: 'unknown' | 'none' | 'downloading' | 'ready' | 'failed' | 'interrupted' | 'incomplete';
+  /** `interrupted`: a window was closed during the download. `incomplete`: the browser removed some files.
+   * `partial`: ready, but a pattern added to the project since (or during) the download is not on this device (ST-160). */
+  state: 'unknown' | 'none' | 'downloading' | 'ready' | 'failed' | 'interrupted' | 'incomplete' | 'partial';
   reason: KeepReason | null;
   done: number;
   total: number;
@@ -43,7 +44,7 @@ function reasonOf(error: unknown): KeepReason {
  * Every file the workbench can show for this project. All of them belong to its pinned revision. With an approved written
  * pattern (ADR-031) also its approved bytes and the file it was read from: without them the copy is not complete.
  */
-export function filesOf(detail: Project): PinnedFile[] {
+export function filesOf(detail: Pick<Project, 'revision'>): PinnedFile[] {
   const files = detail.revision.sources.flatMap(({ original, pages }) => [...(original ? [original] : []), ...pages]);
   const native = detail.revision.native;
   for (const file of native ? [native.file, native.source.file] : []) if (file && !files.some(item => item.id === file.id)) files.push(file);
@@ -69,26 +70,69 @@ async function download(user: string, project: string, attempt: string, signal: 
   await keep({ state: 'downloading', reason: null, done: 0, total: 0, bytes: 0, assets: [] }, true);
 
   let detail = await loadForCopy(project);
-  if (detail.revision.sources.some(item => item.source === 'pdf' && item.original?.available && !item.pages.length)) detail = await renderPages(project, true);
-  const files = filesOf(detail);
-  if (files.some(file => !file.available)) throw new KeepError('missing');
-  const bytes = files.reduce((sum, file) => sum + file.size, 0);
+  const unpaged = (revision: Project['revision']) => revision.sources.some(item => item.source === 'pdf' && item.original?.available && !item.pages.length);
+  if (unpaged(detail.revision)) detail = await renderPages(project, true);
+  // Each file once, fetched from where it belongs. A file id names the same bytes wherever it appears (a written pattern or
+  // chart is named by its hash); one that does not is refused rather than kept once for both. Every place that has a file
+  // is remembered, so that a pattern taken out during the download leaves its files to the others that have them too.
+  const from = new Map<string, Pinned[]>();
+  const files: PinnedFile[] = [];
+  const collect = (pinned: Pinned, revision: Project['revision']) => {
+    for (const file of filesOf({ revision })) {
+      const known = files.find(item => item.id === file.id);
+      if (known && (known.sha256 !== file.sha256 || known.size !== file.size)) throw new KeepError('damaged');
+      if (!known) files.push(file);
+      from.set(file.id, [...from.get(file.id) ?? [], pinned]);
+    }
+    if (files.some(file => !file.available)) throw new KeepError('missing');
+  };
+  collect(project, detail.revision);
+  // ST-160: the patterns added to it, each as its pinned version. One taken out meanwhile (404) is let go.
+  const added: AddedDetail[] = [];
+  const addLinks = async (links: ProjectPattern[]) => {
+    for (const link of links) {
+      signal.throwIfAborted();
+      let one = await loadAddedForCopy(project, link.id).catch(error => { if (error instanceof ApiError && error.status === 404) return null; throw error; });
+      if (one && unpaged(one.revision)) one = await renderAddedPages(project, link.id);
+      if (one) { collect({ project, pattern: one.pattern.id }, one.revision); added.push(one); }
+    }
+  };
+  await addLinks(detail.patterns ?? []);
+
   const present = await deviceStore.assetHashes(user, project);
-  const missing = files.filter(file => present.get(file.id) !== file.sha256);
-
-  await needRoom(missing.reduce((sum, file) => sum + file.size, 0));
-
-  let done = files.length - missing.length;
-  await keep({ total: files.length, done, bytes, assets: files.map(file => file.id) });
-  for (const file of missing) {
-    signal.throwIfAborted();
-    const { data, type } = await fetchAsset(project, file.id, signal);
-    if (data.byteLength !== file.size || await sha256(data) !== file.sha256) throw new KeepError('damaged');
-    signal.throwIfAborted();
-    if (!await deviceStore.putAsset(user, project, attempt, { asset: file.id, sha256: file.sha256, type, data })) throw new KeepError('storage');
-    done += 1;
-    await keep({ done });
-  }
+  const stored = new Set(files.filter(file => present.get(file.id) === file.sha256).map(file => file.id));
+  const gone = new Set<string>();   // patterns taken out of the project while this download ran
+  /** A file from the first place that still has it; null when only patterns taken out meanwhile had it. */
+  const fetchFile = async (file: PinnedFile) => {
+    for (const pinned of from.get(file.id) ?? []) {
+      if (typeof pinned !== 'string' && gone.has(pinned.pattern)) continue;
+      try {
+        return await fetchAsset(pinned, file.id, signal);
+      } catch (error) {
+        if (typeof pinned === 'string' || !(error instanceof ApiError && error.code === 'project_pattern_not_found')) throw error;
+        gone.add(pinned.pattern);
+      }
+    }
+    return null;
+  };
+  /** Every listed file that is not on this device yet, after checking that there is room for all of them together. */
+  const fetchMissing = async () => {
+    const missing = files.filter(file => !stored.has(file.id));
+    await needRoom(missing.reduce((sum, file) => sum + file.size, 0));
+    await keep({ total: files.length, done: stored.size, bytes: files.reduce((sum, file) => sum + file.size, 0), assets: files.map(file => file.id) });
+    for (const file of missing) {
+      signal.throwIfAborted();
+      const fetched = await fetchFile(file);
+      if (!fetched) continue;
+      const { data, type } = fetched;
+      if (data.byteLength !== file.size || await sha256(data) !== file.sha256) throw new KeepError('damaged');
+      signal.throwIfAborted();
+      if (!await deviceStore.putAsset(user, project, attempt, { asset: file.id, sha256: file.sha256, type, data })) throw new KeepError('storage');
+      stored.add(file.id);
+      await keep({ done: stored.size });
+    }
+  };
+  await fetchMissing();
   // The small picture in lists is welcome, but nothing depends on it.
   if (detail.thumbnail_asset_id && !files.some(file => file.id === detail.thumbnail_asset_id)) {
     await fetchAsset(project, detail.thumbnail_asset_id, signal).then(async ({ data, type, etag }) => {
@@ -98,9 +142,29 @@ async function download(user: string, project: string, attempt: string, signal: 
   }
   if (!await shellReady()) throw new KeepError('shell');
   signal.throwIfAborted();
-  // Progress made during the download belongs in the copy as well.
-  await keep({ state: 'ready', detail: await loadForCopy(project).catch(() => detail), saved_at: Date.now(), renew: false });
+  // Progress made during the download belongs in the copy as well, and so does a pattern added meanwhile: its files are
+  // fetched too, at most twice more, and the project asked again each time. One that is still not here then is never
+  // called kept: the copy is ready without it and says so (`partial`), and Download again fetches it (ST-160).
+  let final = await loadForCopy(project).catch(() => detail);
+  for (let round = 0; round < 2; round += 1) {
+    const have = new Set([...added.map(one => one.pattern.id), ...gone]);
+    const fresh = (final.patterns ?? []).filter(link => !have.has(link.id));
+    if (!fresh.length) break;
+    await addLinks(fresh);
+    await fetchMissing();
+    signal.throwIfAborted();
+    final = await loadForCopy(project).catch(() => final);
+  }
+  // A pattern taken out meanwhile goes; the files of the others stay, also those they share with it.
+  const still = new Set((final.patterns ?? []).map(link => link.id));
+  const kept = added.filter(one => still.has(one.pattern.id) && !gone.has(one.pattern.id));
+  const needed = new Set([...filesOf(detail), ...kept.flatMap(one => filesOf(one))].map(file => file.id));
+  await keep({ state: 'ready', detail: final, added: kept, assets: files.map(file => file.id).filter(id => needed.has(id)), saved_at: Date.now(), renew: false });
 }
+
+/** ST-160: the patterns added to the project that a ready copy names but does not have. Its other parts work offline. */
+export const notKept = (row: Pick<Kept, 'detail' | 'added'>) =>
+  (row.detail?.patterns ?? []).filter(link => !(row.added ?? []).some(one => one.pattern.id === link.id));
 
 /** After the library was restored: fetch the kept projects again. What this browser has of their files is used where it is still the same. */
 export async function renewKept(user: string): Promise<void> {
@@ -278,7 +342,7 @@ async function stateOf(project: string, row: Kept | null): Promise<KeepState> {
   const failure = failures.get(project);
   if (!row) return failure ? { ...NOTHING, state: 'failed', reason: failure.reason } : NOTHING;
   const facts = { reason: row.reason, done: row.done, total: row.total, bytes: row.bytes };
-  if (row.state === 'ready') return { ...facts, state: row.missing ? 'incomplete' : 'ready' };
+  if (row.state === 'ready') return { ...facts, state: row.missing ? 'incomplete' : notKept(row).length ? 'partial' : 'ready' };
   if (row.state === 'failed') return { ...facts, state: 'failed' };
   if (failure?.attempt === row.attempt) return { ...facts, state: 'failed', reason: failure.reason };
   const { held = [] } = await navigator.locks?.query() ?? {};
@@ -303,31 +367,39 @@ export function useKeepState(project: string): KeepState {
 
 export const obstacle = (): ShellObstacle => shellObstacle();
 
+/** ST-160: a pattern added to the project, as this device kept it, or null if it has none of it. */
+export async function keptAdded(user: string, project: string, link: string): Promise<AddedDetail | null> {
+  const row = await deviceStore.kept(user, project);
+  return row?.added?.find(one => one.pattern.id === link) ?? null;
+}
+
 /** A pinned text: from the copy on this device if there is one, otherwise from the server. `null` while neither answers. */
-export function usePinnedText(project: string, file: PinnedFile, online: boolean): { text: string | null; failed: boolean } {
+export function usePinnedText(pinned: Pinned, file: PinnedFile, online: boolean): { text: string | null; failed: boolean } {
   const user = currentUser();
+  const project = pinnedProject(pinned), pattern = typeof pinned === 'string' ? '' : pinned.pattern;
   const [state, setState] = useState<{ text: string | null; failed: boolean }>({ text: null, failed: false });
   useEffect(() => {
     const control = new AbortController();
     const load = async () => {
       const copy = user ? await deviceStore.asset(user, project, file.id).catch(() => null) : null;
-      const { data } = copy ?? await fetchAsset(project, file.id, control.signal);
+      const { data } = copy ?? await fetchAsset(pattern ? { project, pattern } : project, file.id, control.signal);
       if (!control.signal.aborted) setState({ text: new TextDecoder().decode(data), failed: false });
     };
     load().catch(() => { if (!control.signal.aborted) setState(current => ({ ...current, failed: current.text === null })); });
     return () => control.abort();
-  }, [user, project, file.id, online]);   // try again when the connection returns
+  }, [user, project, pattern, file.id, online]);   // try again when the connection returns
   return state;
 }
 
 /** The address to show a pinned file from: the copy on this device if there is one, otherwise the server. */
-export function usePinnedFile(project: string, asset: string | null): string | undefined {
+export function usePinnedFile(pinned: Pinned, asset: string | null): string | undefined {
   const user = currentUser();
+  const project = pinnedProject(pinned), pattern = typeof pinned === 'string' ? '' : pinned.pattern;
   const [source, setSource] = useState<string>();
   useEffect(() => {
     if (!asset) return undefined;
     let address = '', current = true;
-    const online = () => { if (current) setSource(assetUrl(project, asset)); };
+    const online = () => { if (current) setSource(assetUrl(pattern ? { project, pattern } : project, asset)); };
     if (!user) { online(); return undefined; }
     deviceStore.asset(user, project, asset).then(copy => {
       if (!current) return;
@@ -336,6 +408,6 @@ export function usePinnedFile(project: string, asset: string | null): string | u
       setSource(address);
     }, online);
     return () => { current = false; if (address) URL.revokeObjectURL(address); };
-  }, [user, project, asset]);
+  }, [user, project, pattern, asset]);
   return source;
 }

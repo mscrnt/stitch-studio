@@ -80,6 +80,10 @@ class Privacy(Household):
         ok(client.put(f"{base}/sessions/{started['id']}", json={"started_at": "2026-12-01T10:00", "yarn_id": own["yarn_id"], "yarn_colour_id": own["colour_id"]}))
         own["project_id"], own["asset_id"] = started["id"], started["revision"]["sources"][0]["pages"][0]["id"]
         own["revision_id"] = ok(client.get(f"{base}/revisions"))["revisions"][0]["id"]
+        # ST-160: a second pattern of one's own added to the project, read from its own saved copy.
+        added = self.pattern((f"{word}-added.png", picture("green"), "image/png"), title=f"{word} added pattern", client=client)
+        own["pattern_id"] = self.add(own["project_id"], added, client=client, status=201)["pattern"]["id"]
+        own["pattern_asset_id"] = ok(client.get(f"/api/projects/{own['project_id']}/patterns/{own['pattern_id']}"))["revision"]["sources"][0]["pages"][0]["id"]
         # A source-text extraction of the saved text: only the pattern's owner ever reaches it.
         source = ok(client.get(f"{base}/extraction-sources"))["revisions"][0]
         own["extraction_id"] = ok(client.post(f"{base}/extractions", json={"operation_id": new_id(), "revision_id": source["id"],
@@ -226,6 +230,8 @@ class Privacy(Household):
             ("PUT", project): {"json": {"version": 1, "name": "x"}}, ("PUT", f"{project}/notes"): {"json": {"base_revision": 1, "body": "x"}},
             ("POST", f"{project}/counter-events"): {"json": {"event_id": new_id(), "kind": "delta", "counter": "row", "delta": 1}},
             ("POST", f"{project}/counters"): {"json": {"key": f"extra-{new_id()}", "label": "x"}}, ("PUT", f"{project}/position"): {"json": {"base_revision": 0, "page": 1}},
+            ("POST", f"{project}/patterns"): {"json": {"recipe_id": self.has[name]["recipe_id"]}},
+            ("PUT", project + "/patterns/{pattern_id}/position"): {"json": {"base_revision": 0, "page": 1}},
             ("POST", f"{project}/records"): {"json": {"op_id": new_id(), "kind": "part", "id": new_id(), "base_version": 0, "set": {"name": "x", "position": 1}}},
             ("POST", f"{project}/photos"): {"data": {"photo_id": new_id()}, **file}, ("PUT", project + "/photos/{photo_id}"): {"json": {"op_id": new_id(), "version": 1, "caption": "x", "taken_on": ""}},
             ("PUT", project + "/materials/{item_id}"): {"json": {**step, "expected": "0"}}, ("POST", project + "/materials/{item_id}/use"): {"json": {**step, "beyond_reservation": "1"}},
@@ -279,7 +285,12 @@ class Privacy(Household):
             ids = {**ids, "recipe_id": ids["waiting"]}
         if route.path.startswith(("/api/categories/", "/api/tags/")):
             ids = {**ids, "name": ids["word"] + (" category" if "categories" in route.path else "-tag")}
-        return str(route.url_path_for(route.name, **{name: {**ids, **NO_IDS}[name] for name in route.param_convertors}))
+        return str(route.url_path_for(route.name, **{name: {**ids, **NO_IDS}[self.key(route, name)] for name in route.param_convertors}))
+
+    @staticmethod
+    def key(route, name: str) -> str:
+        """The belonging an address name stands for: the file of an added pattern is one of that pattern's own (ST-160)."""
+        return "pattern_asset_id" if name == "asset_id" and "pattern_id" in route.param_convertors else name
 
     def told(self, whose="ana", asking=("ben", "admin")) -> list[str]:
         """What somebody else learns about this person's things, or can do to them. An empty list is the only good answer."""
@@ -292,7 +303,7 @@ class Privacy(Household):
                 # All of it hers, and, where an address names two things, something of hers inside something of one's own.
                 tries = [(hers, nobodys)] if names else []
                 if len(names) > 1:
-                    inner = "project_id" if route.path.startswith("/api/recipes/") and names[-1] == "session_id" else names[-1]
+                    inner = "project_id" if route.path.startswith("/api/recipes/") and names[-1] == "session_id" else self.key(route, names[-1])
                     tries.append(({**own, inner: hers[inner]}, {**own, inner: nobodys[inner]}))
                 for pair in tries:
                     answers = []
@@ -432,7 +443,7 @@ class Privacy(Household):
                 self.assertEqual([other for other in WORDS.values() if other != word and other in text], [], f"{name}: {path}")
             self.assertEqual([item["id"] for item in self.ok(client.get("/api/inventory/barcode", params={"barcode": BARCODE}))["matches"]], [own["item_id"]])
             numbers = self.ok(client.get("/api/stats"))
-            self.assertEqual((numbers["recipes"], numbers["total_projects"], numbers["ai"]["total_jobs"]), (2, 1, 1), name)
+            self.assertEqual((numbers["recipes"], numbers["total_projects"], numbers["ai"]["total_jobs"]), (3, 1, 1), name)   # with the one added to the project
             lots, totals = self.ok(client.get("/api/inventory")), {}
             for lot in lots:
                 totals[lot["unit"]] = totals.get(lot["unit"], 0) + float(lot["on_hand"])
@@ -570,7 +581,7 @@ class Privacy(Household):
         self.assertEqual((seen["pattern_available"], seen["name"]), (False, "Bens thing"))
         asset = seen["revision"]["sources"][0]["pages"][0]["id"]
         self.assertEqual(self.ben.get(f"/api/recipes/{pattern}").status_code, 404)
-        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{pattern}/project-use")), {"own": 0, "project_ids": []})   # she is not told that somebody uses it
+        self.assertEqual(self.ok(self.ana.get(f"/api/recipes/{pattern}/project-use")), {"own": 0, "project_ids": [], "attached": 0})   # she is not told that somebody uses it
         self.ok(self.ana.delete(f"/api/recipes/{pattern}"))
         self.assertEqual(self.ana.get(f"/api/recipes/{pattern}").status_code, 404)
         self.assertNotIn("Once shared", self.ana.get("/api/recipes", params={"per_page": 200}).text)

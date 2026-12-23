@@ -7,6 +7,7 @@ import NativeReader, { readApproved, startPlace } from '../projects/NativeReader
 import type { NativeIndex } from '../projects/nativeNav.ts';
 import type { NativePlace, RevisionSummary } from '../projects/types.ts';
 import NewProjectDialog from '../projects/NewProjectDialog.tsx';
+import ProjectChooser from '../projects/ProjectChooser.tsx';
 import { fill } from '../projects/text.ts';
 import { DraftReview } from './NativeDraftDialog.tsx';
 import { loadDraft, type Approved, type Craft, type Terms } from './native.ts';
@@ -157,7 +158,7 @@ export default function NativeImport({ recipe, initial, onRun, onCharts, onOpenP
 function NativeResult({ recipe, revisionId, onOpenProject }: { recipe: {id:string;title:string;file_type:string}; revisionId:string; onOpenProject?: (id:string)=>void }) {
   const { t, visit, language } = useApp();
   const [ready,setReady]=useState<{visit:typeof visit;revision:RevisionSummary;index:NativeIndex|null;place:NativePlace|null}|null>(null);
-  const [failed,setFailed]=useState(false),[starting,setStarting]=useState(false);
+  const [failed,setFailed]=useState(false),[starting,setStarting]=useState(false),[choosing,setChoosing]=useState(false);
   useEffect(()=>{
     let current=true;setReady(null);setFailed(false);
     listRevisions(recipe.id).then(async answer=>{
@@ -179,7 +180,9 @@ function NativeResult({ recipe, revisionId, onOpenProject }: { recipe: {id:strin
       <p className="project-hint">{fill(t('nativeImportVersion'),{n:shown.revision.number})}</p>
       {shown.index&&shown.place&&<NativeReader written={shown.revision.native} index={shown.index} place={shown.place} t={t} onPlace={place=>setReady(now=>now?.visit===visit?{...now,place}:now)} />}
       {Boolean(shown.revision.charts)&&<ChartView recipe={recipe.id} revision={shown.revision} t={t} language={language} />}
-      {onOpenProject&&<button type="button" className="project-button project-button--main" data-import-project onClick={()=>setStarting(true)}>{t('nativeStartProject')}</button>}
+      {onOpenProject&&<button type="button" className="project-button project-button--main" data-import-project onClick={()=>setChoosing(true)}>{t('projectAddTitle')}</button>}
+      {choosing&&<ProjectChooser pattern={recipe} revision={revisionId} onClose={()=>setChoosing(false)}
+        onOpen={id=>{setChoosing(false);onOpenProject?.(id);}} onNew={()=>{setChoosing(false);setStarting(true);}} />}
       {starting&&<NewProjectDialog pattern={recipe} revision={revisionId} onClose={()=>setStarting(false)} onCreated={async project=>{
         // Only initialize a brand-new matching pin. A retry or another window may already have saved a place.
         if (project.revision.id === revisionId && shown.index && shown.place && project.position.revision === 0 && !project.position.native) {

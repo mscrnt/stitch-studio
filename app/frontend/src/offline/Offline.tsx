@@ -189,7 +189,7 @@ export const megabytes = (bytes: number) => Math.max(0.1, bytes / 1_000_000).toF
 function keepLabel(t: Translate, { state, done, total }: KeepState): string {
   if (state === 'downloading') return total ? fill(t('keepDownloading'), { done, total }) : t('keepStarting');
   if (state === 'ready') return t('keepReady');
-  return t(state === 'failed' || state === 'interrupted' || state === 'incomplete' ? 'keepNotReady' : 'keepOffline');
+  return t(state === 'failed' || state === 'interrupted' || state === 'incomplete' || state === 'partial' ? 'keepNotReady' : 'keepOffline');
 }
 
 export function OfflineControl({ projectId, onRemoved }: { projectId: string; onRemoved: () => void }) {
@@ -201,7 +201,7 @@ export function OfflineControl({ projectId, onRemoved }: { projectId: string; on
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const blocked = obstacle();
   const { state, reason } = keep;
-  const wanted = state === 'none' || state === 'failed' || state === 'interrupted' || state === 'incomplete';
+  const wanted = state === 'none' || state === 'failed' || state === 'interrupted' || state === 'incomplete' || state === 'partial';
 
   useEffect(() => {
     if (open && state === 'ready') navigator.storage?.persisted?.().then(setPersisted, () => setPersisted(false));
@@ -233,6 +233,7 @@ export function OfflineControl({ projectId, onRemoved }: { projectId: string; on
           {state === 'failed' && reason && <p className="project-error" role="alert">{t(`keepFail_${reason}`)}</p>}
           {state === 'interrupted' && <p className="project-error" role="alert">{t('keepInterrupted')}</p>}
           {state === 'incomplete' && <p className="project-error" role="alert">{t('keepIncomplete')}</p>}
+          {state === 'partial' && <p className="project-note" role="status" data-keep-partial>{t('keepPartial')}</p>}
           {state === 'ready' && persisted === false && <p className="project-note">{t('keepNotPersistent')}</p>}
           {wanted && !online && <p className="project-note">{t('needsConnection')}</p>}
           <p className="project-hint">{t('keepPrivacy')}</p>

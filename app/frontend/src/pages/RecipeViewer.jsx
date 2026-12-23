@@ -1,7 +1,7 @@
 import {browserStorage} from '../utils/preview.mjs';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { BookOpenCheck } from 'lucide-react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid, BookOpen, Play, StickyNote, MoreHorizontal, FolderHeart } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ZoomIn, ZoomOut, Maximize2, Pencil, Trash2, Tag, FolderOpen, X, Image as LucideImage, Download, GripVertical, RotateCw, RotateCcw, Scissors, ImagePlus, SlidersHorizontal, FileText, Info, Sparkles, Save, Grid3X3, CheckCircle2, Clock3, Minus, Plus, Wrench, Heart, History, Type, Share2, GitFork, Send, ScanText, LayoutGrid, BookOpen, Play, StickyNote, MoreHorizontal, FolderHeart, FolderPlus } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { fetchRecipe, pdfUrl, imageUrl, fetchPdfPages, convertPdf, convertImagesToPdf, pdfPageUrl, setThumbnail, thumbnailUrl, rotateImage, deleteRecipeImage, cropImage, addImagesToRecipe, adjustImage, restoreOriginalImage, fetchTextVersion, fetchViewerProgress, saveViewerProgress as saveViewerProgressApi, createTextVersionJob, fetchReviewSession, fetchWorkQueue, saveReviewPage, pauseReviewSession, cancelReviewSession, completeReviewSession, createReviewDiagram, createReviewLegend, reviewAssetUrl } from '../utils/api';
 import { clampIndex, createLatestPayloadThrottle, mergeLocalViewerPresentation, normalizeViewerResume, pdfPagesReadyForAnchor, pdfScrollTopForAnchor, readViewerResume, recipeViewAvailability, resolveRecipeSourceMode, resolveViewerResume, viewerResumeKey } from '../utils/viewerResume.mjs';
@@ -12,6 +12,7 @@ import { closeMenu, useCloseOutside } from '../reading/closeOutside.ts';
 import { useBarAway } from '../reading/barAway.ts';
 import PatternNotes from '../library/PatternNotes.tsx';
 import ProjectStatus from '../components/ProjectStatus';
+import ProjectChooser from '../projects/ProjectChooser.tsx';
 import RecipeToolbar from '../components/RecipeToolbar';
 import { readingViewSelection } from '../utils/recipeToolbar.mjs';
 import CropModal from '../components/CropModal';
@@ -78,6 +79,7 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
   // Reading is the pattern itself: the details beside it, and the project they hold, come when they are asked for.
   useEffect(() => { setDesktopInfoOpen(!readMode); }, [readMode]);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);   // ST-160: Add to project
   const [immersive, setImmersive] = useState(false);
   const readerApi = useRef(null);
   const readMenuRef = useRef(null);
@@ -968,7 +970,8 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
       let removeProjects = false;
       if (!await ask({
         title: t('deleteConfirmTitle'), text: `${t('deleteConfirmText')} “${recipe.title}” ${t('deleteConfirmText2')}`
-          + (use.own ? '\n' + fill(t('patternKeepProjects'), { n: use.own }) : ''),
+          + (use.own ? '\n' + fill(t('patternKeepProjects'), { n: use.own }) : '')
+          + (use.attached ? '\n' + fill(t('patternKeepAdded'), { n: use.attached }) : ''),
         ...(use.own ? { choice: { label: t('patternDeleteAlsoProjects'), hint: fill(t('patternDeleteProjectsWarning'), { n: use.own }),
           confirmWhenChecked: t('patternDeleteTogether'), onConfirm: checked => { removeProjects = checked; } } } : {}),
         confirm: t('deleteRecipe'), cancel: t('cancel'), danger: true,
@@ -1028,7 +1031,6 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
   const readPages = readSource === 'images'
     ? (recipe.images || []).map((file, index) => ({ key: file, src: imageUrl(recipeId, file, imageVersions[file] || recipe.thumbnail_version), alt: fill(t('projectPage'), { n: index + 1 }) }))
     : pdfPages.map((page, index) => ({ key: page, src: pdfPageUrl(recipeId, page), alt: fill(t('projectPage'), { n: index + 1 }) }));
-  const liveSession = (recipe.sessions || []).find(session => !session.finished_at);
   // The full screen holds only the pages and their own bar. Whatever opens elsewhere (the notes, the details, a dialog,
   // the text in place of the pages) is shown after leaving it, or it would open out of sight (ST-157).
   const leaveReader = () => { readerApi.current?.leave(false); setImmersive(false); };
@@ -1097,11 +1099,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
           <Heart size={18} fill={recipe.favorite ? 'currentColor' : 'none'} /><span>{t('favorite')}</span>
         </button>
         <hr className="viewer-action-rule" aria-hidden="true" />
-        {liveSession
-          ? <button className="viewer-action-btn" data-read-project onClick={() => onOpenProject?.(liveSession.id)} aria-label={t('projectOpen')}>
-            <Play size={18} /><span>{t('projectOpen')}</span></button>
-          : <button className="viewer-action-btn" data-read-project onClick={() => window.dispatchEvent(new CustomEvent('knitting-recipe-start-project'))} aria-label={t('startProject')}>
-            <Play size={18} /><span>{t('startProject')}</span></button>}
+        {/* ST-160: one way in. The chooser opens a project that has this pattern, adds it to another, or starts a new one. */}
+        <button className="viewer-action-btn" data-read-project onClick={() => { leaveReader(); setChoosing(true); }} aria-label={t('projectAddTitle')}>
+          <FolderPlus size={18} /><span>{t('projectAddTitle')}</span></button>
         <details className="viewer-action-group" data-read-share-group>
           <summary className="viewer-action-btn"><Share2 size={18} /><span>{t('readShareGroup')}</span><ChevronDown size={16} className="viewer-action-group-mark" /></summary>
           <div className="viewer-action-group-list">
@@ -1187,6 +1187,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
     <div className={`viewer-read-body ${notesOpen ? 'viewer-read-body--notes' : ''}`}>
       {readSourceView}
       {readNotes}
+      {choosing && <ProjectChooser pattern={{ id: recipeId, title: recipe.title }} onClose={() => setChoosing(false)}
+        onOpen={projectId => { setChoosing(false); onOpenProject?.(projectId); }}
+        onNew={() => { setChoosing(false); window.dispatchEvent(new CustomEvent('knitting-recipe-start-project')); }} />}
     </div>
   );
 

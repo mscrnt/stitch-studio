@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { usePinnedFile, usePinnedText } from '../offline/keep.ts';
+import type { Pinned } from './api.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import PatternText from '../library/PatternText.tsx';
 import { useReadingControls } from '../reading/Immersive.tsx';
@@ -12,7 +13,7 @@ import { fill, type Translate } from './text.ts';
 import type { PinnedFile, PinnedSource, ReadingPlace } from './types.ts';
 import '../reading/reading.css';
 
-function PinnedPage({ projectId, file, number, t }: { projectId: string; file: PinnedFile; number: number; t: Translate }) {
+function PinnedPage({ projectId, file, number, t }: { projectId: Pinned; file: PinnedFile; number: number; t: Translate }) {
   const [broken, setBroken] = useState(!file.available);
   const { online } = useStatus();
   const source = usePinnedFile(projectId, file.id);
@@ -26,7 +27,7 @@ function PinnedPage({ projectId, file, number, t }: { projectId: string; file: P
   );
 }
 
-function PinnedText({ projectId, file, source, t }: { projectId: string; file: PinnedFile; source: PinnedSource; t: Translate }) {
+function PinnedText({ projectId, file, source, t }: { projectId: Pinned; file: PinnedFile; source: PinnedSource; t: Translate }) {
   const { online } = useStatus();
   const { text, failed } = usePinnedText(projectId, file, online);
   if (failed) return <p className="project-error" role="alert">{t(online ? 'projectFileMissing' : 'needsConnection')}</p>;
@@ -38,7 +39,7 @@ function PinnedText({ projectId, file, source, t }: { projectId: string; file: P
  * is said to be here only when it really is. Drawn once, out of sight, with the reader's own component: the same parts
  * as on the screen, for plain text and Markdown alike. `undefined` while the text is read, `null` when it cannot be.
  */
-export function TextParts({ projectId, source, onParts }: { projectId: string; source: PinnedSource; onParts: (parts: string[] | null | undefined) => void }) {
+export function TextParts({ projectId, source, onParts }: { projectId: Pinned; source: PinnedSource; onParts: (parts: string[] | null | undefined) => void }) {
   const { online } = useStatus();
   const { text, failed } = usePinnedText(projectId, source.original!, online);
   const box = useRef<HTMLDivElement>(null);
@@ -69,7 +70,8 @@ export function TextParts({ projectId, source, onParts }: { projectId: string; s
  * zoom is kept once, when the fingers lift; a gesture that the browser cancels changes nothing.
  */
 export default function PatternPages({ projectId, sources, place, jump, mark = null, actions = null, immersive = false, onImmersive, t }: {
-  projectId: string; sources: PinnedSource[]; place: DraftSync<ReadingPlace>; jump: number; t: Translate;
+  /** ST-160: or a pattern added to the project, read from its own pinned version. */
+  projectId: Pinned; sources: PinnedSource[]; place: DraftSync<ReadingPlace>; jump: number; t: Translate;
   /** The place of the chosen working step: outlined, and the pattern itself stays as it is. */
   mark?: { source: string; page: number } | null;
   /** Reading controls of the workbench, at the end of the bar. */

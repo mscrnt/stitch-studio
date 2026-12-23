@@ -218,7 +218,9 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         conn.execute('DELETE FROM pattern_folder_members WHERE recipe_id=?', (recipe_id,))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_authoring_requests'").fetchone():
         conn.execute("UPDATE pattern_authoring_requests SET recipe_id=NULL,run_id=NULL,plan_json='[]' WHERE recipe_id=?", (recipe_id,))
-    used = conn.execute("SELECT 1 FROM project_sessions WHERE recipe_id=?", (recipe_id,)).fetchone()
+    linked = _linked(conn)
+    used = conn.execute("SELECT 1 FROM project_sessions WHERE recipe_id=?" + (" UNION SELECT 1 FROM project_patterns WHERE recipe_id=?" if linked else ""),
+                        (recipe_id,) * (2 if linked else 1)).fetchone()
     hashes = {row[0] for row in conn.execute(
         "SELECT a.sha256 FROM pattern_revision_assets a JOIN pattern_revisions r ON r.id=a.revision_id WHERE r.recipe_id=? "
         "UNION SELECT sha256 FROM pattern_originals WHERE recipe_id=? "
@@ -246,9 +248,13 @@ def delete_pattern(conn, recipe_id: str, owner_id: str) -> list[str]:
         conn.execute(f"DELETE FROM {table} WHERE recipe_id=?", (recipe_id,))
     for table in PERSONAL_TABLES:
         conn.execute(f"DELETE FROM {table} WHERE recipe_id=?" + (" AND user_id=?" if used else ""), (recipe_id, owner_id) if used else (recipe_id,))
-    conn.execute("DELETE FROM pattern_revisions WHERE recipe_id=? AND id NOT IN (SELECT revision_id FROM project_sessions WHERE recipe_id=? AND revision_id IS NOT NULL)"
-                 + (" AND id NOT IN (SELECT x.source_revision_id FROM pattern_revision_native_received x JOIN project_sessions p ON p.revision_id=x.revision_id "
-                    "WHERE p.recipe_id=?)" if _received(conn) else ""), (recipe_id, recipe_id) + ((recipe_id,) if _received(conn) else ()))
+    # A version stays while a project, or a pattern added to a project (ST-160), is pinned to it.
+    pinned = "SELECT revision_id FROM project_sessions WHERE recipe_id=? AND revision_id IS NOT NULL" \
+        + (" UNION SELECT revision_id FROM project_patterns WHERE recipe_id=?" if linked else "")
+    conn.execute(f"DELETE FROM pattern_revisions WHERE recipe_id=? AND id NOT IN ({pinned})"
+                 + (f" AND id NOT IN (SELECT x.source_revision_id FROM pattern_revision_native_received x WHERE x.revision_id IN ({pinned}))"
+                    if _received(conn) else ""),
+                 (recipe_id,) + (recipe_id,) * (2 if linked else 1) * (2 if _received(conn) else 1))
     conn.execute("UPDATE inventory_log SET recipe_id=NULL WHERE recipe_id=?", (recipe_id,))
     conn.execute("UPDATE ai_text_jobs SET recipe_title='', dismissed=1 WHERE recipe_id=?", (recipe_id,))   # its name goes with it
     if used:
@@ -271,10 +277,18 @@ def _received(conn) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pattern_revision_native_received'").fetchone() is not None
 
 
+def _linked(conn) -> bool:
+    """Since version 41 a pattern can be added to a project beside its own (ST-160); such a link keeps its version too."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_patterns'").fetchone() is not None
+
+
 def forget_deleted_pattern(conn, recipe_id: str) -> list[str]:
-    """After a project was deleted: what delete_pattern() kept goes with the last one. Returns hashes like it."""
+    """After a project was deleted, or a pattern taken out of one: what delete_pattern() kept goes with the last project
+    and the last link. Returns hashes like it."""
     if not conn.execute("SELECT 1 FROM recipes r WHERE r.id=? AND r.deleted_at IS NOT NULL "
-                        "AND NOT EXISTS (SELECT 1 FROM project_sessions p WHERE p.recipe_id=r.id)", (recipe_id,)).fetchone():
+                        "AND NOT EXISTS (SELECT 1 FROM project_sessions p WHERE p.recipe_id=r.id)"
+                        + (" AND NOT EXISTS (SELECT 1 FROM project_patterns l WHERE l.recipe_id=r.id)" if _linked(conn) else ""),
+                        (recipe_id,)).fetchone():
         return []
     return delete_pattern(conn, recipe_id, "")
 

@@ -5,6 +5,7 @@ import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import type { RevisionSummary } from '../projects/types.ts';
 import NewProjectDialog from '../projects/NewProjectDialog.tsx';
+import ProjectChooser from '../projects/ProjectChooser.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { explain } from './api.ts';
 import ChartGrid from './ChartGrid.tsx';
@@ -302,6 +303,7 @@ function ChartReviewView({ id, recipe, t, onBack, onClose, onOpenProject, onChoo
   const [compared, setCompared] = useState(false);
   const [approved, setApproved] = useState<ChartApproved | null>(null);
   const [starting, setStarting] = useState(false);
+  const [choosing, setChoosing] = useState(false);   // Add to project, with this approved version (ST-160)
   const alive = useRef(true);
   const ops = useRef(new Map<string, string>());
   const opFor = (key: string) => ops.current.get(key) ?? ops.current.set(key, newId()).get(key)!;
@@ -364,8 +366,10 @@ function ChartReviewView({ id, recipe, t, onBack, onClose, onOpenProject, onChoo
       <FormDialog title={t('chartTitle')} t={t} wide onClose={onClose} footer={back}>
         <p className="project-note" role="status">{fill(t('chartApprovedDone'), { n: approved.revision.number })}</p>
         <p className="project-hint">{t('chartApprovedProjects')}</p>
-        <button type="button" className="project-button project-button--main" onClick={() => setStarting(true)}>{t('nativeStartProject')}</button>
+        <button type="button" className="project-button project-button--main" data-chart-add-project onClick={() => setChoosing(true)}>{t('projectAddTitle')}</button>
       </FormDialog>
+      {choosing && <ProjectChooser pattern={recipe} revision={approved.revision.id} onClose={() => setChoosing(false)}
+        onOpen={id => { setChoosing(false); onClose(); onOpenProject?.(id); }} onNew={() => { setChoosing(false); setStarting(true); }} />}
       {starting && <NewProjectDialog pattern={recipe} revision={approved.revision.id} onClose={() => setStarting(false)}
         onCreated={project => { setStarting(false); onClose(); onOpenProject?.(project.id); }} />}
     </>;

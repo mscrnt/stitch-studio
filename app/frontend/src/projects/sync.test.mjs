@@ -1009,3 +1009,31 @@ test('old records are read with their ids, and damaged ones are reported, not re
   assert.deepEqual(unreadable.map(item => item.key.split(':').slice(3).join(':')), ['count:event-cc', 'count:event-dd', 'draft:place', 'draft:future']);
   assert.deepEqual(records, before);
 });
+
+/** ST-160: the place in a pattern added to the project, as projects/api.ts linkPlace keeps it: by link. */
+function linkPlace(server, link, browser) {
+  const sync = new DraftSync(prefix, `place:${link}`, {
+    store: browser.open(), exclusive: alone, save: server.save, read: current => current, newId: () => `place-${ids += 1}`, combine: one => one, delay: 800,
+  });
+  sync.accept(server.current());
+  return sync;
+}
+
+test('the place in an added pattern is its own, never the project\'s, and a link added again starts without the old one', async () => {
+  const own = new Positions(), added = new Positions(), browser = new Browser(), project = positions(own, browser), link = linkPlace(added, 'l1', browser);
+  await settle();
+  link.edit(placeAt(5)); link.retry();
+  await settle();
+  assert.deepEqual([added.body, own.calls.length, project.view().state, link.view().state], [sorted(placeAt(5)), 0, 'saved', 'saved']);
+  assert.deepEqual(Object.keys(browser.kept), ['place:l1'], 'what the server confirmed is told as the link\'s, not as the project place');
+  // Unsent when the pattern is taken out: the next link of the same pattern is another link, and gets none of it.
+  added.failure = fail(undefined);
+  link.edit(placeAt(6)); link.retry();
+  await settle();
+  link.close();
+  assert(browser.drafts.has('place:l1'));
+  const again = new Positions(), next = linkPlace(again, 'l2', browser);
+  await settle();
+  assert.deepEqual([again.calls.length, next.view().state, own.calls.length], [0, 'saved', 0]);
+  next.close(); project.close();
+});

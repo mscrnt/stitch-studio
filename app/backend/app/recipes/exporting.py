@@ -396,46 +396,72 @@ def _text_pdf(subject: dict, language: str) -> bytes:
     return printing.pdf_of_text(subject["title"], about, text["content"], text["format"], words)
 
 
-def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dict, list]:
-    """The manifest, and the files it names when they go into the same archive."""
-    entries, files = [], []
+def _package(subject: dict, project: dict | None, with_files: bool, attached: list | None = None) -> tuple[dict, list]:
+    """The manifest, and the files it names when they go into the same archive.
 
-    def add(role: str, path: str, item: dict, **more):
-        entries.append((path, item))
-        files.append({"role": role, **({"path": path} if with_files else {}), "filename": item["filename"], "media_type": item["media_type"],
-                      "sha256": item["sha256"], "size": item["size"], **more})
+    attached (ST-160): the patterns added to the project, as (link, revision(), place) each. They go in like its own,
+    each in attachments/NN/, with the version it is pinned to and the place the person is at in it."""
+    entries = []
 
-    for name, item in zip(_numbered(subject["originals"]), subject["originals"]):
-        add("original", f"originals/{name}", item, **{key: item.get(key, "") for key in ("origin", "source_url", "added_at")})
-    unchanged = [item["sha256"] for item in subject["originals"]]
-    if [item["sha256"] for item in subject["images"]] != unchanged:   # turned, cropped, reordered or removed since
-        for name, item in zip(_numbered(subject["images"]), subject["images"]):
-            add("edited_image", f"images/{name}", item)
-    text = subject["text"]
-    if text and with_files:
-        data = text["content"].encode("utf-8")
-        add("text", f"text/pattern{texts.SUFFIX[text['format']]}", {"filename": f"pattern{texts.SUFFIX[text['format']]}", "sha256": hashlib.sha256(data).hexdigest(),
-            "media_type": "text/plain" if text["format"] == "plain" else "text/markdown", "size": len(data)}, origin=text["origin"])
-        entries[-1] = (entries[-1][0], data)
-    for role, path, words in (("terms", "terms.txt", _terms(_community_of(subject)) if _community_of(subject) else ""), ("shared_terms", "shared.txt", _shared_terms(subject)),
-                              ("remix_terms", "remix.txt", _remix_terms(subject))):
-        if words and with_files:
-            data = words.encode("utf-8")
-            add(role, path, {"filename": path, "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+    def adder(files: list, prefix: str):
+        def add(role: str, path: str, item: dict, **more):
+            entries.append((prefix + path, item))
+            files.append({"role": role, **({"path": prefix + path} if with_files else {}), "filename": item["filename"], "media_type": item["media_type"],
+                          "sha256": item["sha256"], "size": item["size"], **more})
+        return add
+
+    def pack(subject: dict, prefix: str):
+        files = []
+        add = adder(files, prefix)
+        for name, item in zip(_numbered(subject["originals"]), subject["originals"]):
+            add("original", f"originals/{name}", item, **{key: item.get(key, "") for key in ("origin", "source_url", "added_at")})
+        unchanged = [item["sha256"] for item in subject["originals"]]
+        if [item["sha256"] for item in subject["images"]] != unchanged:   # turned, cropped, reordered or removed since
+            for name, item in zip(_numbered(subject["images"]), subject["images"]):
+                add("edited_image", f"images/{name}", item)
+        text = subject["text"]
+        if text and with_files:
+            data = text["content"].encode("utf-8")
+            add("text", f"text/pattern{texts.SUFFIX[text['format']]}", {"filename": f"pattern{texts.SUFFIX[text['format']]}", "sha256": hashlib.sha256(data).hexdigest(),
+                "media_type": "text/plain" if text["format"] == "plain" else "text/markdown", "size": len(data)}, origin=text["origin"])
             entries[-1] = (entries[-1][0], data)
-    if native := subject.get("native"):   # the written pattern, exactly as it was approved or passed on
-        name = "pattern.stitch-native.json" if native["schema"] == "stitch-native" else "pattern.stitch-native-transfer.json"
-        add("native", f"native/{name}", {"filename": name, "media_type": "application/json",
-            "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
-        if source := subject.get('native_source'):
-            if not any(item['sha256'] == source['sha256'] for item in files):
-                suffix = '.pdf' if source['media_type'] == 'application/pdf' else Path(source['filename']).suffix
-                add('native_source', f'native/source{suffix}', source)
-    for chart in subject.get("charts") or []:   # each reviewed chart, exactly as it was approved
-        kind = 'stitch-chart-transfer' if chart['schema'] == 'stitch-chart-transfer' else 'stitch-chart'
-        name = f"chart-{chart['position'] + 1}.{kind}.json"
-        add("chart", f"charts/{name}", {"filename": name, "media_type": "application/json", "sha256": chart["sha256"], "size": chart["size"],
-            "path": revisions.blob_path(chart["sha256"])}, source_file_sha256=chart["source_file_sha256"], page=chart["page"])
+        for role, path, words in (("terms", "terms.txt", _terms(_community_of(subject)) if _community_of(subject) else ""), ("shared_terms", "shared.txt", _shared_terms(subject)),
+                                  ("remix_terms", "remix.txt", _remix_terms(subject))):
+            if words and with_files:
+                data = words.encode("utf-8")
+                add(role, path, {"filename": path, "media_type": "text/plain", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+                entries[-1] = (entries[-1][0], data)
+        if native := subject.get("native"):   # the written pattern, exactly as it was approved or passed on
+            name = "pattern.stitch-native.json" if native["schema"] == "stitch-native" else "pattern.stitch-native-transfer.json"
+            add("native", f"native/{name}", {"filename": name, "media_type": "application/json",
+                "sha256": native["sha256"], "size": native["size"], "path": revisions.blob_path(native["sha256"])})
+            if source := subject.get('native_source'):
+                if not any(item['sha256'] == source['sha256'] for item in files):
+                    suffix = '.pdf' if source['media_type'] == 'application/pdf' else Path(source['filename']).suffix
+                    add('native_source', f'native/source{suffix}', source)
+        for chart in subject.get("charts") or []:   # each reviewed chart, exactly as it was approved
+            kind = 'stitch-chart-transfer' if chart['schema'] == 'stitch-chart-transfer' else 'stitch-chart'
+            name = f"chart-{chart['position'] + 1}.{kind}.json"
+            add("chart", f"charts/{name}", {"filename": name, "media_type": "application/json", "sha256": chart["sha256"], "size": chart["size"],
+                "path": revisions.blob_path(chart["sha256"])}, source_file_sha256=chart["source_file_sha256"], page=chart["page"])
+        return files, text, add
+
+    def described(subject: dict) -> dict:
+        return {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
+                "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"],
+                "shared_copy": subject.get("shared_copy"), **({"remix": subject["remix"]} if subject.get("remix") else {})}
+
+    def written(subject: dict, text) -> dict:
+        return {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
+                "content": text["content"] if text else None}
+
+    files, text, add = pack(subject, "")
+    attachments = []
+    for number, (link, other, place) in enumerate(attached or [], 1):
+        more, more_text, _ = pack(other, f"attachments/{number:02d}/")
+        attachments.append({"id": link["id"], "added_at": link["added_at"], "pattern": described(other), "revision": other["revision"],
+                            **({"native": other["native"]} if other.get("native") else {}), **({"charts": other["charts"]} if other.get("charts") else {}),
+                            "text": written(other, more_text), "files": more, "reading_position": place})
     pictured = project["photos"][::-1] if project else []   # the earliest first
     if project:
         project = {key: value for key, value in project.items() if key != "photos"}
@@ -445,25 +471,25 @@ def _package(subject: dict, project: dict | None, with_files: bool) -> tuple[dic
             "path": revisions.blob_path(item["sha256"])}, caption=item["caption"], taken_on=item["taken_on"], added_at=item["created_at"])
     manifest = {
         "schema": SCHEMA, "version": VERSION, "exported_at": revisions.now(),
-        "pattern": {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
-                    "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"],
-                    "shared_copy": subject.get("shared_copy"), **({"remix": subject["remix"]} if subject.get("remix") else {})},
+        "pattern": described(subject),
         "revision": subject["revision"],
         **({"native": subject["native"]} if subject.get("native") else {}),
         **({"charts": subject["charts"]} if subject.get("charts") else {}),
-        "text": {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,
-                 "content": text["content"] if text else None},
+        "text": written(subject, text),
         "files": files, "project": project,
+        # ST-160: the patterns added to the project, each pinned. Only in a project's own package, never in a pattern's.
+        **({"attachments": attachments} if project is not None else {}),
         "included": [*(["original_files"] if with_files else ["file_descriptions"]), *(["text"] if text else []),
                      *(["approved_written_pattern"] if subject.get("native") else []), *(["approved_charts"] if subject.get("charts") else []), *(["own_project_state_saved_on_the_server", "own_working_steps_and_project_bookmarks"] if project else []),
-                     *(["progress_photos" if with_files else "progress_photo_descriptions"] if pictured else [])],
+                     *(["progress_photos" if with_files else "progress_photo_descriptions"] if pictured else []),
+                     *(["patterns_added_to_the_project"] if attachments else [])],
         "excluded": [*EXCLUDED, *([] if text else ["text_not_available"]), *([] if project else ["project_state"]),
                      *([] if with_files else ["file_contents"])],
     }
     return manifest, entries
 
 
-def _answer(subject: dict, wanted: str, language: str, project: dict | None = None) -> Response:
+def _answer(subject: dict, wanted: str, language: str, project: dict | None = None, attached: list | None = None) -> Response:
     name = lambda suffix: _titled(subject, suffix)
     if wanted == "original":
         return originals_answer(subject)
@@ -483,7 +509,7 @@ def _answer(subject: dict, wanted: str, language: str, project: dict | None = No
         if not subject["images"]:
             fail(404, "no_originals", "This pattern has no files")
         return _file(_images_pdf(subject), name(" (Stitch Studio).pdf"), "application/pdf")
-    manifest, entries = _package(subject, project, wanted == "zip")
+    manifest, entries = _package(subject, project, wanted == "zip", attached)
     data = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
     if wanted == "json":
         return _file(data, name(".json"), "application/json")
@@ -508,12 +534,20 @@ def export_pattern(recipe_id: str, format: str = "original", revision_id: str = 
 
 
 def export_project(project_id: str, format: str = "zip", current_user: dict = Depends(get_current_user)):
-    """The owner's project: the revision it is pinned to and, in a package, the progress the server has."""
+    """The owner's project: the revision it is pinned to and, in a package, the progress the server has.
+
+    A package (zip or json) also has every pattern added to it (ST-160). A single file (the original, a PDF or the text)
+    is of the project's own pattern only, as before."""
     wanted = _format(format)
     with SOURCE_LOCK, database() as conn:
         project = projects._own(conn, project_id, current_user)
         subject = revision(conn, project["recipe_id"], project["revision_id"], current_user)
-        return _answer(subject, wanted, current_user.get("language") or "en", _own_state(conn, project))
+        attached = []
+        if wanted in ("zip", "json") and revisions._linked(conn):
+            from app.projects import linked
+            for link in conn.execute("SELECT * FROM project_patterns WHERE project_id=? ORDER BY added_at, id", (project_id,)).fetchall():
+                attached.append((link, revision(conn, link["recipe_id"], link["revision_id"], current_user), linked.place(conn, link["id"])))
+        return _answer(subject, wanted, current_user.get("language") or "en", _own_state(conn, project), attached)
 
 
 def list_originals(recipe_id: str, current_user: dict = Depends(get_current_user)):

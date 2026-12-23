@@ -20,6 +20,7 @@ import {
   readNotes, readPlace, removeCounter, renderPages, sendWaiting, updateProject, type OpenedProject, type ProjectSync,
 } from './api.ts';
 import PatternPages, { TextParts } from './PatternPages.tsx';
+import AddedPattern from './AddedPattern.tsx';
 import { KeepControls, useFullscreen } from '../reading/Immersive.tsx';
 import Photos from './Photos.tsx';
 import ProgressPanel, { Decisions, TimerChip } from './Progress.tsx';
@@ -216,7 +217,11 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const [panel, setPanel] = useState<Panel>('pattern');
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState<'' | 'busy' | 'failed'>('');
+  // ST-160: a pattern added to the project that is shown instead of its own. Its steps, bookmarks and charts are of its own only.
+  const [shownLink, setShownLink] = useState<string | null>(null);
+  const [addedPages, setAddedPages] = useState(false);   // an added pattern shows its pages, with fullscreen in their bar
   const [jump, setJump] = useState(0);
+  useEffect(() => { setShownLink(null); }, [jump]);   // going to a step or a place is going to the project's own pattern
   const [exporting, setExporting] = useState(false);
   const [name, setName] = useState<string | null>(null);   // while it is being changed
   const [more, setMore] = useState(false);   // on a phone these are behind a button
@@ -372,6 +377,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     onBack();
   };
 
+  const added = project.patterns?.find(link => link.id === shownLink) ?? null;
   const pdf = project.revision.sources.find(item => item.source === 'pdf');
   const sources = project.revision.sources.filter(item => item.pages.length > 0 || (item.source === 'text' && item.original));
   const needsPages = online && Boolean(pdf?.original?.available && pdf.pages.length === 0);
@@ -519,8 +525,11 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const countable = tools.counters;
   const counterInSight = () => [...(root.current?.querySelectorAll<HTMLElement>('.workbench-dock, .workbench-counters') ?? [])]
     .some(element => element.getClientRects().length > 0);
-  const keys = useRef({ keysOn, selected, ended, step, counters, focus, helpers: tools.helpers, steps: tools.steps, countable });
-  keys.current = { keysOn, selected, ended, step, counters, focus, helpers: tools.helpers, steps: tools.steps, countable };
+  // An added pattern on the screen (ST-160): the keys are about the project's own pattern and its counters, so they do
+  // nothing there, not even in secret; only fullscreen. A step chosen in the steps list still goes back to the own pattern.
+  const shown = Boolean(added);
+  const keys = useRef({ keysOn, selected, ended, step, counters, focus, helpers: tools.helpers, steps: tools.steps, countable, shown });
+  keys.current = { keysOn, selected, ended, step, counters, focus, helpers: tools.helpers, steps: tools.steps, countable, shown };
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;   // a dialog or menu took it
@@ -532,6 +541,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
       if (!action) return;
       // Fullscreen is for reading: Space and the arrows move the pattern there, and count nothing.
       if (now.focus && action.kind !== 'focus') return;
+      if (now.shown && action.kind !== 'focus') return;
       if (action.kind === 'step' && !now.steps) return;
       if (action.kind === 'counter' && !(now.countable && counterInSight())) return;
       const counter = now.selected;
@@ -566,6 +576,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
   const current = panel === 'notes' ? (wide ? 'notes' : 'pattern') : tabs.some(([key]) => key === panel) ? panel : 'pattern';
   const beside = (['steps', 'counters', 'progress', 'notes', 'materials'] as Panel[]).some(shows);
   const reader = !chartReading && !reading && sources.length > 0;
+  const pagesShown = added ? addedPages : reader;   // where fullscreen's way in and out sits: in the pages' own bar
   const statusChoice = (
     <select className="workbench-status" value={project.status} aria-label={t('projectStatus')} disabled={!online} title={online ? undefined : t('needsConnection')}
       onChange={event => void changeStatus(event.target.value as ProjectStatus)}>
@@ -579,7 +590,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
     </span>
   ) : null;
   // Reading actions over a full screen. The counters are here and nowhere else: asked for, never in the way by themselves.
-  const readingMenu = focus && reader ? (
+  const readingMenu = focus && reader && !added ? (
     <details className="reading-menu" data-reading-more>
       <summary className="reading-button" aria-label={t('projectMore')}><MoreHorizontal size={18} /><span>{t('projectMore')}</span></summary>
       <div className="reading-menu-list">
@@ -624,10 +635,10 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
           <SaveState sync={sync} t={t} onShow={show} onGone={onGone} />
           {shows('progress') && <TimerChip sync={sync.records} projectId={id} name={project.name} ended={ended} onShow={() => show('progress')} />}
         </div>
-        {((tools.notes && !wide) || !reader) && <div className="workbench-reading" role="group" aria-label={t('projectPattern')}>
+        {((tools.notes && !wide) || !pagesShown) && <div className="workbench-reading" role="group" aria-label={t('projectPattern')}>
           {tools.notes && !wide && <button type="button" className="project-icon-button" data-notes-toggle aria-pressed={notesOpen && current === 'pattern'} onClick={() => { if (notesOpen && current === 'pattern') setNotesOpen(false); else show('notes'); }}
             aria-label={t('projectNotes')} title={t('projectNotes')}><StickyNote size={20} /></button>}
-          {!reader && enter}
+          {!pagesShown && enter}
         </div>}
         <button type="button" className="project-icon-button workbench-more" aria-expanded={more} onClick={() => setMore(!more)} aria-label={t('projectMore')} title={t('projectMore')}><MoreHorizontal size={20} /></button>
       </header>
@@ -667,14 +678,24 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
         {project.revision.latest_number > project.revision.number && <p className="project-note">{fill(t('projectPinnedOlder'), { n: project.revision.number })}</p>}
       </div>
 
-      {exporting && <ExportDialog subject={{ project: id }} title={project.name} kind={kind} hasText={hasText} onClose={() => setExporting(false)} />}
+      {exporting && <ExportDialog subject={{ project: id }} title={project.name} kind={kind} hasText={hasText} added={project.patterns?.length ?? 0} onClose={() => setExporting(false)} />}
 
       {tabs.length > 1 && <div className="workbench-tabs" role="group" aria-label={project.name}>
         {tabs.map(([key, label]) => <button type="button" key={key} data-panel={key} aria-pressed={current === key} onClick={() => { setPanel(key); side.current?.scrollTo(0, 0); }}>{label}</button>)}
       </div>}
 
       <div className="workbench-pattern">
-        {exit && !reader && <div className="pattern-bar focus-row">{exit}</div>}
+        {exit && !added && !reader && <div className="pattern-bar focus-row">{exit}</div>}
+        {(project.patterns?.length ?? 0) > 0 && <label className="workbench-pattern-choice">
+          <span>{t('projectPattern')}</span>
+          <select data-pattern-switch value={added?.id ?? ''} onChange={event => setShownLink(event.target.value || null)}>
+            <option value="">{project.revision.title}</option>
+            {project.patterns!.map(link => <option key={link.id} value={link.id}>{link.title}</option>)}
+          </select>
+        </label>}
+        {added ? <AddedPattern key={added.id} projectId={id} link={added} online={online} t={t}
+          onRemoved={() => { setShownLink(null); void freshProject(id).then(take, () => undefined); }}
+          onPages={setAddedPages} immersive={Boolean(focus)} onImmersive={() => void enterFocus()} enter={enter} exit={exit} /> : <>
         {(tools.steps || tools.helpers || sourceTools) && <div className="crafting-bar">
           {tools.steps && <CurrentStep sync={sync.records} place={sync.place} locate={locate} name={nameNative} scale={stepScale} onScale={chooseScale} onGo={goTo}
             onShowAll={() => { if (focus) leaveFocus(); show('steps'); }} t={t} />}
@@ -719,6 +740,7 @@ function Workbench({ initial, sync, onBack, onOpenPattern, onGone, onForgotten }
               : <p role="alert">{t(preparing === 'failed' ? 'projectPagesFailed' : pdf ? 'projectFileMissing' : 'projectNoFiles')}</p>}
             {preparing === 'failed' && pdf?.original && <a href={assetUrl(id, pdf.original.id)} target="_blank" rel="noreferrer">{t('projectOpenOriginal')}</a>}
           </div>}
+        </>}
         {notesOpen && !wide && (
           <section className="reading-notes" aria-label={t('projectNotes')} data-reading-notes>
             <div className="reading-notes-head">

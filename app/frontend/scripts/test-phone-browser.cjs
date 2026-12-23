@@ -785,7 +785,7 @@ async function before(browser) {
     await looks(page, 'en', 'light');
     await page.reload();
     await page.locator('.app-shell').waitFor();
-    // As the tester did: a pattern, then Start project.
+    // As the tester did: a pattern, then a new project (ST-160: from Add to project).
     await go(page, 'recipes');
     await page.locator('.recipe-card', { hasText: 'Invented mittens' }).first().click();
     const earlier = new Set((await api(page, 'GET', '/api/projects')).projects.map(item => item.id));
@@ -872,9 +872,12 @@ async function before(browser) {
     assert.equal(enabled, false);
     assert.deepEqual(await whole(), ['view', 'none'], 'the page\'s own full screen');
     await readingMenu(page, '[data-read-project]');
-    await left('Start project');
+    await left('Add to project');
+    // ST-160: Add to project opens the chooser of one's projects, and a new project starts from there with the same form.
+    assert(await onTop(page.locator('[data-chooser-new]')), 'the chooser is covered');
+    await page.locator('[data-chooser-new]').click();
     await dialog(page).locator('footer button[type=submit]').waitFor();
-    assert.equal(await page.locator('.project-dialog[role=dialog]').count(), 1, 'Start project opened more than one dialog');
+    assert.equal(await page.locator('.project-dialog[role=dialog]').count(), 1, 'New project opened more than one dialog');
     assert(await onTop(dialog(page).locator('footer button[type=submit]')), 'the dialog is covered');
     await page.keyboard.press('Escape');
     await page.locator('.project-dialog[role=dialog]').waitFor({ state: 'detached' });
@@ -895,9 +898,11 @@ async function before(browser) {
     await page.locator('.mobile-nav-item-main').last().click();
     await page.locator('.mobile-panel--actions [data-read-mode-row]').click();
     await page.locator('[data-reading-page] img').first().waitFor();
-    // The pattern answers Start once it has loaded: tapped again until it does, as a person would. It waits in the one menu now.
+    // The pattern answers New project once it has loaded: tapped again until it does, as a person would. It waits in the
+    // chooser of Add to project (ST-160).
     await poll(async () => {
       await readingMenu(page, '[data-read-project]');
+      await page.locator('[data-chooser-new]').click();
       return dialog(page).locator('footer button[type=submit]').waitFor({ timeout: 1500 }).then(() => true, () => false);
     }, 'the new project form');
     await dialog(page).locator('footer button[type=submit]').click();

@@ -6,17 +6,17 @@ import { currentUser } from '../offline/session.ts';
 import { deviceStore } from '../offline/store.ts';
 import { isCurrent, type Visit } from '../offline/visit.ts';
 import { usePinnedFile } from '../offline/keep.ts';
-import { fetchAsset } from './api.ts';
+import { fetchAsset, pinnedKey, pinnedProject, type Pinned } from './api.ts';
 import { useApp } from './app.ts';
 import { atCell, checkChart, firstChartPlace, moveChart, readChart, sizeAllowed, turns, type ChartIndex } from './chartNav.ts';
 import { fill, type Translate } from './text.ts';
 import type { ChartFile, ChartPlace } from './types.ts';
 
 export type ChartIndexes = Map<string, ChartIndex | null | undefined>;
-export function useChartIndexes(project: string, files: ChartFile[], online: boolean): ChartIndexes {
+export function useChartIndexes(project: Pinned, files: ChartFile[], online: boolean): ChartIndexes {
   const user = currentUser();
   const { visit } = useApp();
-  const identity = `${user}:${project}:${files.map(file => `${file.sha256}:${file.size}`).join(',')}`;
+  const identity = `${user}:${pinnedKey(project)}:${files.map(file => `${file.sha256}:${file.size}`).join(',')}`;
   const [state, setState] = useState<{ identity: string; visit: Visit | null; indexes: ChartIndexes }>({ identity: '', visit: null, indexes: new Map() });
   useEffect(() => {
     const control = new AbortController();
@@ -28,7 +28,7 @@ export function useChartIndexes(project: string, files: ChartFile[], online: boo
         if (state.visit === visit && state.identity === identity && state.indexes.get(chart.sha256)) continue;
         let index: ChartIndex | null = null;
         try {
-          const copy = user ? await deviceStore.asset(user, project, chart.file.id).catch(() => null) : null;
+          const copy = user ? await deviceStore.asset(user, pinnedProject(project), chart.file.id).catch(() => null) : null;
           if (copy) {
             try { index = await readChart(copy.data, chart.sha256, chart.size); } catch { /* try the server's exact bytes */ }
           }
@@ -56,7 +56,7 @@ export function chartPlaceName(indexes: ChartIndexes, place: ChartPlace, t: Tran
 }
 
 export default function ChartReader({ project, file, index, saved, onPlace, t }: {
-  project: string; file: ChartFile; index: ChartIndex | null | undefined; saved: ChartPlace | ''; onPlace: (place: ChartPlace) => void; t: Translate;
+  project: Pinned; file: ChartFile; index: ChartIndex | null | undefined; saved: ChartPlace | ''; onPlace: (place: ChartPlace) => void; t: Translate;
 }) {
   const preview = usePinnedFile(project, file.preview.id);
   const source = usePinnedFile(project, file.source?.id ?? null);

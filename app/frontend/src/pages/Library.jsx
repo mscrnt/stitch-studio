@@ -416,9 +416,11 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
       }
     } catch (error) { await tell(explain(error, t)); return; }
     const projects = [...uses.values()].reduce((total, use) => total + use.own, 0);
+    const attached = [...uses.values()].reduce((total, use) => total + (use.attached ?? 0), 0);   // ST-160: they keep their copy
     let removeProjects = false;
     if (!await ask({
-      title: t('deleteConfirmTitle'), text: fill(t('bulkDeleteText'), { n: ids.length }) + (projects ? '\n' + fill(t('patternKeepProjects'), { n: projects }) : ''),
+      title: t('deleteConfirmTitle'), text: fill(t('bulkDeleteText'), { n: ids.length }) + (projects ? '\n' + fill(t('patternKeepProjects'), { n: projects }) : '')
+        + (attached ? '\n' + fill(t('patternKeepAdded'), { n: attached }) : ''),
       ...(projects ? { choice: { label: t('patternDeleteAlsoProjects'), hint: fill(t('patternDeleteProjectsWarning'), { n: projects }),
         confirmWhenChecked: t('patternDeleteTogether'), onConfirm: checked => { removeProjects = checked; } } } : {}),
       confirm: `${t('delete')} (${ids.length})`, danger: true,

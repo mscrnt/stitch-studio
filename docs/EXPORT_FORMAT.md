@@ -113,6 +113,23 @@ row within that step, from 0) and `repeats` (the turn of each repeat in that row
 `reading_position` it also has `view` (`native` or `source`, what was shown); in a step or bookmark it may have `quote`, words from that
 step. It is reading progress, never a count. It only means something with the very document it names.
 
+### Patterns added to a project
+
+Since schema version 41 a project can have other patterns of yours added to it beside its own. A project's ZIP or
+JSON export then has `attachments[]`, one for each, in the order they were added. It is `[]` when there are none, and it
+is never in the export of a pattern. Each has:
+
+| Field | Meaning |
+|---|---|
+| `id`, `added_at` | The link between the project and that pattern, and when it was made |
+| `pattern`, `revision`, `text`, `native`, `charts` | As at the top level: the version that was kept when it was added, not today's |
+| `files[]` | Its files, as at the top level. In a ZIP their `path` starts with `attachments/NN/`, `NN` counting from `01` |
+| `reading_position` | Where you are in it, with the same fields as the project's own, without `cue` |
+
+Steps, bookmarks, counters and notes belong to the project's own pattern only. A single file (`original`, `pdf`,
+`text`, `markdown`, `textpdf`) is of the project's own pattern only, as before. A reader that does not know
+`attachments` can ignore it; nothing else changed.
+
 All times are UTC.
 
 This is what the server has saved. Counts, notes and times that still wait on a phone or in another
@@ -125,7 +142,7 @@ browser are not in it. The app says so before you download when it knows of any 
 | `page_pictures`, `thumbnails` | Pictures that the app draws from the files |
 | `drawings_and_bookmarks` | Drawings on the pages and bookmarks |
 | `private_pattern_notes` | Your own notes on the pattern. They stay yours, also in a share or a Community submission |
-| `other_revisions` | Other versions of the pattern |
+| `other_revisions` | Other versions of the pattern, besides those kept by the project and its added patterns |
 | `other_projects` | Your other projects. Nothing of other people is in an export |
 | `stock_and_materials` | The stash, what a project holds or used, and the shopping list |
 | `accounts_and_settings` | Accounts, sessions, passwords, settings and the database |

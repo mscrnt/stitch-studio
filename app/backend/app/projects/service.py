@@ -243,7 +243,7 @@ def _symbols_missing(conn, revision, assets: list[dict], pdf: dict) -> bool:
 
 
 def _summary(conn, project) -> dict:
-    from app.projects import records
+    from app.projects import linked, records
 
     revision = conn.execute("""SELECT r.number, r.title,
         (SELECT a.id FROM pattern_revision_assets a WHERE a.revision_id=r.id AND a.role='thumbnail') AS thumbnail
@@ -260,11 +260,13 @@ def _summary(conn, project) -> dict:
             "SELECT key, label, value FROM project_counters WHERE project_id=? AND hidden=0 ORDER BY position, key",
             (project["id"],))],
         "parts": records.parts_done(conn, project["id"]),
+        # ST-160: its own pattern first, then those added to it. Only this person's own project, so nobody else's ids.
+        "pattern_ids": [project["recipe_id"], *linked.recipe_ids(conn, project["id"])],
     }
 
 
 def _detail(conn, project_id: str, user: dict) -> dict:
-    from app.projects import records
+    from app.projects import linked, records
 
     project = _own(conn, project_id, user)
     return {
@@ -273,6 +275,7 @@ def _detail(conn, project_id: str, user: dict) -> dict:
         "counters": _counters(conn, project_id), "notes": _notes(conn, project_id),
         "position": _position(conn, project_id), "records": records.state(conn, project_id),
         "earlier_progress": bool(_is_untouched(conn, project) and _legacy_tools(conn, project)),
+        "patterns": linked.of_project(conn, project),   # ST-160: added beside its own, each pinned
     }
 
 
@@ -302,21 +305,30 @@ def get_project_asset(project_id: str, asset_id: str, request: Request, current_
         project = _own(conn, project_id, current_user)
         from app.sharing import access
         access.member_now(conn, current_user)
-        row = conn.execute("SELECT * FROM pattern_revision_assets WHERE id=? AND revision_id=?",
-                           (asset_id, project["revision_id"])).fetchone()
-        if not row and asset_id.startswith(NATIVE_FILE):   # the approved written pattern of exactly this project's revision
-            from app.native import service as native
+        row = pinned_file(conn, project["revision_id"], asset_id)
+    return send_pinned(row, request)
 
-            found = native.native_of(conn, project["revision_id"])
-            if found and asset_id == NATIVE_FILE + found["native_sha256"]:
-                row = {"sha256": found["native_sha256"], "size": found["native_size"], "media_type": "application/json"}
-        if not row and asset_id.startswith(CHART_FILE):
-            from app.charts import service as charts
-            for chart in charts.charts_of(conn, project["revision_id"]):
-                if asset_id == CHART_FILE + chart["chart_sha256"]:
-                    row = {"sha256": chart["chart_sha256"], "size": chart["chart_size"], "media_type": "application/json"}
-                elif asset_id == CHART_PREVIEW + chart["preview_sha256"]:
-                    row = {"sha256": chart["preview_sha256"], "size": chart["preview_size"], "media_type": "image/png"}
+
+def pinned_file(conn, revision_id: str, asset_id: str):
+    """A file of exactly this pinned revision, or None: one of its assets, or its approved written pattern or charts."""
+    row = conn.execute("SELECT * FROM pattern_revision_assets WHERE id=? AND revision_id=?", (asset_id, revision_id)).fetchone()
+    if not row and asset_id.startswith(NATIVE_FILE):   # the approved written pattern of exactly this revision
+        from app.native import service as native
+
+        found = native.native_of(conn, revision_id)
+        if found and asset_id == NATIVE_FILE + found["native_sha256"]:
+            row = {"sha256": found["native_sha256"], "size": found["native_size"], "media_type": "application/json"}
+    if not row and asset_id.startswith(CHART_FILE):
+        from app.charts import service as charts
+        for chart in charts.charts_of(conn, revision_id):
+            if asset_id == CHART_FILE + chart["chart_sha256"]:
+                row = {"sha256": chart["chart_sha256"], "size": chart["chart_size"], "media_type": "application/json"}
+            elif asset_id == CHART_PREVIEW + chart["preview_sha256"]:
+                row = {"sha256": chart["preview_sha256"], "size": chart["preview_size"], "media_type": "image/png"}
+    return row
+
+
+def send_pinned(row, request: Request):
     if not row:
         fail(404, "asset_not_found", "File not found in this project")
     data = revisions.read_asset(dict(row))
@@ -464,12 +476,19 @@ def delete_project(project_id: str, current_user: dict = Depends(get_current_use
 
 
 def delete_rows(conn, projects: list) -> list[str]:
-    """Rows with id and recipe_id. Returns hashes for discard_unused() after the commit, without those of photos. Hold SOURCE_LOCK."""
+    """Rows with id and recipe_id. Returns hashes for discard_unused() after the commit, without those of photos. Hold SOURCE_LOCK.
+
+    The patterns added to them (ST-160) go with them: their recipes are read before the rows cascade away, so a deleted
+    pattern that only they still held goes too."""
+    recipes = {project["recipe_id"] for project in projects}
+    if revisions._linked(conn):
+        for project in projects:
+            recipes.update(row[0] for row in conn.execute("SELECT recipe_id FROM project_patterns WHERE project_id=?", (project["id"],)))
     for project in projects:
         conn.execute("DELETE FROM project_feedback WHERE session_id=?", (project["id"],))
         conn.execute("UPDATE inventory_log SET session_id=NULL WHERE session_id=?", (project["id"],))
         conn.execute("DELETE FROM project_sessions WHERE id=?", (project["id"],))
-    return [item for recipe_id in {project["recipe_id"] for project in projects} for item in revisions.forget_deleted_pattern(conn, recipe_id)]
+    return [item for recipe_id in sorted(recipes) for item in revisions.forget_deleted_pattern(conn, recipe_id)]
 
 
 def render_project_pages(project_id: str, current_user: dict = Depends(get_current_user)):
@@ -477,15 +496,21 @@ def render_project_pages(project_id: str, current_user: dict = Depends(get_curre
     with SOURCE_LOCK:
         with database() as conn:
             revision_id = _own(conn, project_id, current_user)["revision_id"]
-            assets = revisions.assets_of(conn, revision_id)
-        pdf = next((item for item in assets if item["role"] == "pdf"), None)
-        if pdf and not any(item["role"] == "page" for item in assets):
-            pages = revisions.render_pages(pdf)
-            if not pages:
-                fail(422, "pages_unavailable", "This PDF could not be shown as pages. Open the original file instead.")
-            with database(write=True) as conn:
-                revisions.add_pages(conn, revision_id, lambda: pages)
+        render_pinned(revision_id)
     return get_project(project_id, current_user)
+
+
+def render_pinned(revision_id: str) -> None:
+    """Page images for a pinned PDF that has none yet. Hold SOURCE_LOCK; the caller checked whose revision it is."""
+    with database() as conn:
+        assets = revisions.assets_of(conn, revision_id)
+    pdf = next((item for item in assets if item["role"] == "pdf"), None)
+    if pdf and not any(item["role"] == "page" for item in assets):
+        pages = revisions.render_pages(pdf)
+        if not pages:
+            fail(422, "pages_unavailable", "This PDF could not be shown as pages. Open the original file instead.")
+        with database(write=True) as conn:
+            revisions.add_pages(conn, revision_id, lambda: pages)
 
 
 def adopt_earlier_progress(project_id: str, current_user: dict = Depends(get_current_user)):

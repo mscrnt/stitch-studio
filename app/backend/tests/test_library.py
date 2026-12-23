@@ -135,6 +135,37 @@ assert written.status_code==200,written.text
         self.assertEqual(json.loads(after['schema_migrations'][39]['report_json']), {'pattern_notes': 0, 'project_notes_kept': 1})
         self.assertEqual(self.library_files(), files)
 
+    def test_v40_upgrade_adds_only_empty_project_patterns_and_keeps_every_project(self):
+        previous = BACKEND / 'app/db/versions/v0040_pattern_notes'
+        self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),
+                         'd4bec587a5f3b2cf61ac58d2266a775bcc9028a27974f427f0f3fbc26c1f63f0')
+        seeded = self.python('-c', 'from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:40]\n' + PRELUDE + """
+owner=setup()
+staged=owner.post('/api/import/text',json={'text':'Cast on 4 sts.\\nRow 1: k4 (4 sts).','title':'Earlier project pattern','format':'plain'}).json()
+made=owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier project pattern'})
+assert made.status_code==200,made.text
+started=owner.post('/api/projects',json={'recipe_id':made.json()['recipe_id'],'creation_key':'patterns-upgrade'})
+assert started.status_code==200,started.text
+for path,body in (('notes',{'base_revision':0,'body':'Earlier words'}),('position',{'base_revision':0,'source':'text','scroll_y':40})):
+    written=owner.put(f"/api/projects/{started.json()['id']}/{path}",json=body)
+    assert written.status_code==200,written.text
+""")
+        self.assertEqual(seeded.returncode, 0, seeded.stdout + seeded.stderr)
+        before, files = self.everything(), self.library_files()
+        self.assertEqual(len(before[1]['project_sessions']), 1)
+        for failure in ('migration', 'crash'):
+            self.fail_to_start(failure, 'v0041_project_patterns')
+            self.assertEqual((self.everything(), self.library_files()), (before, files))
+        self.start()
+        after = self.upgraded(before[1])
+        for table, rows in before[1].items():
+            if table != 'schema_migrations':
+                self.assertEqual(after[table], rows, table)
+        self.assertEqual((after['project_patterns'], after['project_pattern_positions']), ([], []))
+        self.assertEqual(after['schema_migrations'][:40], before[1]['schema_migrations'])
+        self.assertEqual(json.loads(after['schema_migrations'][40]['report_json']), {'project_patterns': 0, 'projects_kept': 1, 'positions_kept': 1})
+        self.assertEqual(self.library_files(), files)
+
     def test_library_scenarios(self):
         result = self.python(str(BACKEND / "tests" / "library_scenarios.py"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -320,7 +320,8 @@ async function before(browser) {
   });
 
   await step('a project started from it uses that version, and its export carries the written pattern', async () => {
-    await dialog(page).getByRole('button', { name: 'Start a project from it' }).click();
+    await dialog(page).getByRole('button', { name: 'Add to project' }).click();   // ST-160: the chooser, then New project
+    await page.locator('[data-project-chooser] [data-chooser-new]').click();
     const chosen = dialog(page).locator('select');
     assert.equal(await chosen.inputValue(), facts.approved.id);
     assert.match(await chosen.locator('option:checked').innerText(), /written pattern from version 1/);

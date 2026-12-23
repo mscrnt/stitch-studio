@@ -130,7 +130,18 @@ export interface Records {
 export interface RecordAnswer { replayed: boolean; applied_version: number; record: ProjectRecord; records: Records }
 export interface DueReminder extends Reminder { project_id: string; project_name: string }
 
-export interface ProjectSummary extends ProjectBase { counters: CounterValue[]; parts: { done: number; total: number } }
+export interface ProjectSummary extends ProjectBase { counters: CounterValue[]; parts: { done: number; total: number };
+  /** ST-160: the patterns added to it besides its own. Not from servers before that. */
+  pattern_ids?: string[];
+}
+
+/** ST-160: a pattern added to a project, pinned to the version it had then. */
+export interface ProjectPattern {
+  id: string; recipe_id: string; revision_id: string; number: number; title: string; added_at: string;
+  /** Deleted from its owner's library; the saved version stays readable here. */
+  pattern_deleted: boolean;
+  latest_number?: number;
+}
 
 export interface PinnedFile { id: string; filename: string; media_type: string; sha256: string; size: number; available: boolean }
 export type TextFormat = 'plain' | 'gfm-v1' | 'legacy';
@@ -152,6 +163,8 @@ export interface Project extends ProjectBase {
   counters: Counters;
   notes: { body: string; revision: number };
   position: ReadingPlace & { revision: number };
+  /** ST-160: patterns added to it beside its own. Not in copies kept before that, nor from servers before it. */
+  patterns?: ProjectPattern[];
   /** Not in copies that an earlier version of the app kept. */
   records?: Records;
   earlier_progress: boolean;
@@ -168,3 +181,6 @@ export interface RevisionSummary {
   /** How many reviewed charts it has (since v0021); each read only from History. */
   charts?: number;
 }
+
+/** ST-160: one pattern added to a project, as its pinned version, with the place in it. */
+export interface AddedDetail { pattern: ProjectPattern; revision: Project['revision']; position: Project['position'] }

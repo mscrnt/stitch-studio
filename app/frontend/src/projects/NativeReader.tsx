@@ -11,7 +11,7 @@ import { currentUser } from '../offline/session.ts';
 import { deviceStore } from '../offline/store.ts';
 import { usePinnedFile } from '../offline/keep.ts';
 import NativeFigures from './NativeFigures.tsx';
-import { fetchAsset } from './api.ts';
+import { fetchAsset, pinnedKey, pinnedProject, type Pinned } from './api.ts';
 import {
   NativeError, check, clauseText, correctionOf, countsOf, countsScope, enter, expand, fitted, inSize, lengthOf, metaOf, move, notesOf, originalOf,
   readNative, referencesOf, rowNumber, shownRow, startOf, turn, turnsOf, type NativeIndex,
@@ -30,7 +30,7 @@ const read = new Map<string, NativeIndex>();   // by hash: the same bytes are no
  * The approved document of a project's pinned version: from the copy on this device if there is one and it is the very
  * bytes, otherwise from the server. `index` undefined while it reads; null with a problem when it cannot be shown.
  */
-export function useNativeIndex(project: string, file: PinnedFile | null | undefined, online: boolean): { index: NativeIndex | null | undefined; problem: NativeProblem } {
+export function useNativeIndex(project: Pinned, file: PinnedFile | null | undefined, online: boolean): { index: NativeIndex | null | undefined; problem: NativeProblem } {
   const user = currentUser();
   const [state, setState] = useState<{ index: NativeIndex | null | undefined; problem: NativeProblem; for: string }>({ index: undefined, problem: '', for: '' });
   const sha = file?.sha256 ?? '';
@@ -40,7 +40,7 @@ export function useNativeIndex(project: string, file: PinnedFile | null | undefi
     if (known) { setState({ index: known, problem: '', for: file.sha256 }); return undefined; }
     const control = new AbortController();
     const load = async () => {
-      const copy = user ? await deviceStore.asset(user, project, file.id).catch(() => null) : null;
+      const copy = user ? await deviceStore.asset(user, pinnedProject(project), file.id).catch(() => null) : null;
       if (copy) {
         try { return await readNative(copy.data, file.sha256, file.size); } catch { /* not the very bytes: the server's instead */ }
       }
@@ -56,7 +56,7 @@ export function useNativeIndex(project: string, file: PinnedFile | null | undefi
       setState(current => (current.index && current.for === file.sha256 ? current : { index: null, problem, for: file.sha256 }));
     });
     return () => control.abort();
-  }, [user, project, file?.id, sha, file?.size, online]);   // try again when the connection returns
+  }, [user, pinnedKey(project), file?.id, sha, file?.size, online]);   // try again when the connection returns
   if (!file) return { index: null, problem: '' };
   return state.for === sha ? { index: state.index, problem: state.problem } : { index: undefined, problem: '' };
 }
@@ -119,7 +119,7 @@ export interface NativeReaderProps {
   onPlace: (next: NativePlace) => void;
   /** In a project: the approved file and where it came from, for the comparison with the source. */
   native?: NativeFile | null;
-  project?: string;
+  project?: Pinned;
   /** In a project: the pictured pages of the source, when they are pages of that very file. */
   pages?: PinnedFile[];
   t: Translate;
@@ -205,7 +205,7 @@ export default function NativeReader({ index, place, onPlace, native, written, p
   );
 }
 
-function ReferenceNote({index,node,title,native,project,pages,t}: {index:NativeIndex;node:Node;title:string|null;native?:NativeFile|null;project?:string;pages?:PinnedFile[];t:Translate}) {
+function ReferenceNote({index,node,title,native,project,pages,t}: {index:NativeIndex;node:Node;title:string|null;native?:NativeFile|null;project?:Pinned;pages?:PinnedFile[];t:Translate}) {
   const [compare,setCompare]=useState(false);
   const correction=correctionOf(index,node);
   return <div><dt>{title || t('nativeType_reference')}</dt><dd>
@@ -324,7 +324,7 @@ function Clauses({ index, clauses, unit, place, depth, onPlace, t }: {
 
 /** The source of the step: the text it was read from, marked; the picture of its page only when that is a page of the very same file. */
 function SourceCompare({ index, item, native, project, pages, t }: {
-  index: NativeIndex; item: Node; native?: NativeFile | null; project?: string; pages?: PinnedFile[]; t: Translate;
+  index: NativeIndex; item: Node; native?: NativeFile | null; project?: Pinned; pages?: PinnedFile[]; t: Translate;
 }) {
   const spans = useMemo(() => spansOf(item), [item]);
   const regions = index.doc.source.regions.filter(region => spans.has(region.id));

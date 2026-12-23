@@ -40,7 +40,8 @@ export interface DraftRow<T> {
 export const withoutBase = <T>(row: DraftRow<T>): DraftRow<T> => ({ ...row, base: null, theirs: row.theirs && { ...row.theirs, revision: null } });
 
 export interface ServerState { counters?: Counters; notes?: Versioned<string>; place?: Versioned<ReadingPlace>; records?: Records }
-export type DraftName = 'notes' | 'place';
+/** `place:<link>`: the place in a pattern added to the project (ST-160), by link, so a new link never gets an old one's. */
+export type DraftName = 'notes' | 'place' | `place:${string}`;
 export interface WorkMessage { topic: 'changes' | 'records' | DraftName; server?: ServerState }
 
 /** Durable storage for one project. Every promise resolves only once the change is really stored. */
@@ -593,7 +594,8 @@ export class DraftSync<T> extends Sync<DraftView<T>> {
     if (topic !== this.#topic) return;
     // Let this window's own text arrive in storage first; then it is clear what is really there.
     void this.#writing.then(() => this.reload()).then(() => {
-      this.#take(server?.[this.#topic] as Versioned<T> | undefined);
+      // A pattern added to the project has no server state in these messages; only its own window news.
+      this.#take((this.#topic === 'notes' || this.#topic === 'place' ? server?.[this.#topic] : undefined) as Versioned<T> | undefined);
       this.changed();
       if (this.#draft && !this.problem && !this.busy) this.wake(OTHER_WINDOW_DELAY);
     });

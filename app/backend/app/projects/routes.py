@@ -1,7 +1,7 @@
 """Routes for project instances and pattern revisions."""
 from fastapi import APIRouter
 
-from app.projects import photos, preferences, records, service
+from app.projects import linked, photos, preferences, records, service
 
 router = APIRouter()
 
@@ -12,6 +12,13 @@ router.add_api_route("/api/projects/{project_id}", service.update_project, metho
 router.add_api_route("/api/projects/{project_id}", service.delete_project, methods=["DELETE"])
 router.add_api_route("/api/projects/{project_id}/assets/{asset_id}", service.get_project_asset, methods=["GET"])
 router.add_api_route("/api/projects/{project_id}/render-pages", service.render_project_pages, methods=["POST"])
+# ST-160: patterns added to a project beside its own
+router.add_api_route("/api/projects/{project_id}/patterns", linked.add_pattern, methods=["POST"])
+router.add_api_route("/api/projects/{project_id}/patterns/{pattern_id}", linked.get_pattern, methods=["GET"])
+router.add_api_route("/api/projects/{project_id}/patterns/{pattern_id}", linked.remove_pattern, methods=["DELETE"])
+router.add_api_route("/api/projects/{project_id}/patterns/{pattern_id}/assets/{asset_id}", linked.pattern_asset, methods=["GET"])
+router.add_api_route("/api/projects/{project_id}/patterns/{pattern_id}/render-pages", linked.render_pattern_pages, methods=["POST"])
+router.add_api_route("/api/projects/{project_id}/patterns/{pattern_id}/position", linked.save_pattern_position, methods=["PUT"])
 router.add_api_route("/api/projects/{project_id}/earlier-progress", service.adopt_earlier_progress, methods=["POST"])
 router.add_api_route("/api/projects/{project_id}/counter-events", service.add_counter_event, methods=["POST"])
 router.add_api_route("/api/projects/{project_id}/counters", service.add_counter, methods=["POST"])

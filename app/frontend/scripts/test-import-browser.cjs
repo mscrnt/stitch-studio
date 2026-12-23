@@ -145,7 +145,8 @@ async function before(browser) {
     await page.locator('[data-native-source]').click();
     await page.locator('.text-version-panel, .markdown-view').first().waitFor();
     await page.locator('[data-native-primary]').click(); await page.locator('[data-native-result]').waitFor();
-    await page.locator('[data-import-project]').click();
+    await page.locator('[data-import-project]').click();   // Add to project (ST-160): the chooser, then New project
+    await page.locator('[data-project-chooser] [data-chooser-new]').click();
     const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
     assert.equal(await dialog.locator('select').inputValue(), facts.used.approved_revision_id);
     proxy.lose(entry => entry.method === 'PUT' && /^\/api\/projects\/[^/]+\/position$/.test(entry.url), 1);

@@ -4,6 +4,7 @@ import { ApiError, isOver, newId } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill, formatDate, type Translate } from '../projects/text.ts';
 import NewProjectDialog from '../projects/NewProjectDialog.tsx';
+import ProjectChooser from '../projects/ProjectChooser.tsx';
 import NativeFigurePicker from './NativeFigurePicker.tsx';
 import PatternImportWizard from './PatternImportWizard.tsx';
 import NativeFigures from '../projects/NativeFigures.tsx';
@@ -184,6 +185,7 @@ function DetailedDraftReview({ id, recipe, t, onBack, onClose, onOpenProject, on
   const [previewing, setPreviewing] = useState(false);
   const [approved, setApproved] = useState<Approved | null>(null);
   const [starting, setStarting] = useState(false);
+  const [choosing, setChoosing] = useState(false);   // Add to project, with this approved version (ST-160)
   const [sourceTools,setSourceTools]=useState(false);
   const [keepPictures,setKeepPictures]=useState(true);
   const [fieldDrafts,setFieldDrafts]=useState<NativeFieldDrafts>({});
@@ -342,10 +344,12 @@ function DetailedDraftReview({ id, recipe, t, onBack, onClose, onOpenProject, on
         <div className="extract-actions">
           <button type="button" className="project-button" onClick={() => void downloadApproved(recipe.id, approved.revision.id).catch(reason => setError(say(reason, t)))}>
             {t('nativeDownloadApproved')}</button>
-          <button type="button" className="project-button project-button--main" onClick={() => setStarting(true)}>{t('nativeStartProject')}</button>
+          <button type="button" className="project-button project-button--main" data-native-add-project onClick={() => setChoosing(true)}>{t('projectAddTitle')}</button>
         </div>
         {error && <p className="project-error" role="alert">{error}</p>}
       </FormDialog>
+      {choosing && <ProjectChooser pattern={recipe} revision={approved.revision.id} onClose={() => setChoosing(false)}
+        onOpen={id => { setChoosing(false); onClose(); onOpenProject?.(id); }} onNew={() => { setChoosing(false); setStarting(true); }} />}
       {starting && <NewProjectDialog pattern={recipe} revision={approved.revision.id} onClose={() => setStarting(false)}
         onCreated={project => { setStarting(false); onClose(); onOpenProject?.(project.id); }} />}
     </>;

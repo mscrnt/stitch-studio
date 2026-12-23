@@ -546,7 +546,8 @@ async function before(browser) {
 
   await step('a project from the copy: kept on the device, worked on without a connection, sent once', async () => {
     await copyCards(page).filter({ hasText: /mug rug/i }).click();
-    await readingMenu(page, '[data-read-project]');   // Start project is an explicit choice in the reader's menu (ST-157)
+    await readingMenu(page, '[data-read-project]');   // Add to project is an explicit choice in the reader's menu (ST-157, ST-160)
+    await page.locator('[data-chooser-new]').click();   // a new project starts from its chooser
     await page.locator('.project-dialog input').first().fill('Rugs for the market');
     await page.locator('.project-dialog button[type=submit]').click();
     await page.locator('.workbench-title h1', { hasText: 'Rugs for the market' }).waitFor();

@@ -17,7 +17,7 @@ import {
 } from '../projects/sync.ts';
 import { withoutVersions, type RecordChange, type RecordState, type RecordStore } from '../projects/records.ts';
 import { review, type Run, type RunReason } from '../projects/timer.ts';
-import type { Project } from '../projects/types.ts';
+import type { AddedDetail, Project } from '../projects/types.ts';
 import { leaving, overtaken, signOuts, type Asked } from './leaving.ts';
 import {previewDatabase} from '../utils/preview.mjs';
 
@@ -86,6 +86,9 @@ export interface KeptRow {
   renew?: boolean;
   /** The person wants the progress photos here too. That says nothing about which of them are. */
   photos?: boolean;
+  /** ST-160: the patterns added to the project that this copy has, each as its pinned version. Their files are in `assets`.
+   * One added after the download began is not here: the copy never claims what it did not receive. */
+  added?: AddedDetail[];
 }
 /** What the screen may claim about a kept project. "Ready" is checked against the files that are really there. */
 export interface Kept extends KeptRow { missing: number }
@@ -404,10 +407,10 @@ export class DeviceStore {
     const own = <T>(mode: IDBTransactionMode, stores: StoreName[], work: (open: Open, same: boolean) => Promise<T>) => this.#own(user, mode, stores, work);
 
     /** A kept project follows what the server confirms, and never goes back to an older version. */
-    const follow = async (open: Open, same: boolean, server?: ServerState) => {
+    const follow = async (open: Open, same: boolean, server?: ServerState, link?: string) => {
       if (!server || !same) return;
       const row = await ask(open('kept').get([user, project])) as KeptRow | undefined;
-      if (!row?.detail || !freshen(row.detail, server)) return;
+      if (!row?.detail || !(link ? freshenAdded(row, link, server) : freshen(row.detail, server))) return;
       await ask(open('kept').put(row));
       if (server.records) await prune(open, row);
     };
@@ -495,7 +498,7 @@ export class DeviceStore {
           const next = edited && !same ? withoutBase(edited) : edited;
           if (next === null && row) await ask(open('drafts').delete([user, project, name]));
           else if (next) await ask(open('drafts').put({ ...next, at: Date.now(), name, user, project }));
-          await follow(open, same, server);
+          await follow(open, same, server, name.startsWith('place:') ? name.slice('place:'.length) : undefined);
           return next === undefined ? row ?? null : next;
         });
         this.#tell({ topic: name, server, user, project, library });
@@ -728,6 +731,15 @@ function freshen(detail: Project, server: ServerState): boolean {
   }
   if (server.records && server.records.revision >= (detail.records?.revision ?? 0)) { detail.records = server.records; return true; }
   return false;
+}
+
+/** ST-160: the place in a kept pattern added to the project follows its own link, never the project's place. */
+function freshenAdded(row: KeptRow, link: string, server: ServerState): boolean {
+  const place = (server as Record<string, ServerState['place']>)[`place:${link}`];
+  const one = row.added?.find(item => item.pattern.id === link);
+  if (!place || !one || place.revision < one.position.revision) return false;
+  one.position = { ...place.value, revision: place.revision };
+  return true;
 }
 
 /** Answers can overtake each other, so each part is taken from whichever version is newer. */

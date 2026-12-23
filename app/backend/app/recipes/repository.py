@@ -749,7 +749,11 @@ async def update_recipe(
 def _project_use(conn, recipe_id: str, user: dict) -> dict:
     """How many of the person's own projects keep this pattern from being deleted."""
     ids = [row[0] for row in conn.execute("SELECT id FROM project_sessions WHERE recipe_id=? AND user_id=? ORDER BY id", (recipe_id, user["id"]))]
-    return {"own": len(ids), "project_ids": ids}
+    # ST-160: the person's projects that only had it added keep their saved copy, so they hold nothing up; the count is
+    # only for saying so. Only this person's projects: links are always to one's own pattern from one's own project.
+    attached = conn.execute("SELECT COUNT(*) FROM project_patterns l JOIN project_sessions p ON p.id=l.project_id "
+                            "WHERE l.recipe_id=? AND p.user_id=?", (recipe_id, user["id"])).fetchone()[0]
+    return {"own": len(ids), "project_ids": ids, "attached": attached}
 
 
 def get_project_use(recipe_id: str, current_user: dict = Depends(get_current_user)):
