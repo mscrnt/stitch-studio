@@ -2,7 +2,7 @@ import {browserStorage} from '../utils/preview.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart2, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CheckCircle2, CircleHelp, FolderHeart, Github, Home, Images, Import, LibraryBig, Menu, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, UserRound, Wrench, X,
+  CheckCircle2, CircleHelp, FolderHeart, Github, Images, Import, LibraryBig, Menu, MessagesSquare, MoreHorizontal, PackagePlus, PauseCircle, Play, Plus, Settings, UserRound, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import WorkQueueDock from './WorkQueueDock';
@@ -59,14 +59,19 @@ function AddActionMenu({ open, variant, onClose, onImportRecipe, onCommunity, on
 
 function AppMenu({ open, onClose, onNavigate, onAdd }) {
   const { t, logout, visit } = useApp();
-  // Only the person's own choice of what to see. Settings, signing out and Home are always here.
+  // Only the person's own choice of what to see. Settings, signing out and the four places are always here.
   const { preferences } = usePreferences(visit);
 
   if (!open) return null;
 
-  // ST-159: My Account comes first and is always here: it is no section anybody can hide.
+  // ST-164: the four destinations in the order the owner chose, then the utilities. None of the four can be hidden.
+  const places = [
+    { key: LIBRARY_ENTRY, nav: 'library', icon: <BookOpen size={18} />, label: t('navWorkshop') },
+    { key: 'home', nav: 'home', icon: <MessagesSquare size={18} />, label: t('navHome') },
+    { key: STUDIO_ENTRY, nav: 'studio', icon: <FolderHeart size={18} />, label: t('navStudio') },
+    { key: 'account', nav: 'account', icon: <UserRound size={18} />, label: t('account') },
+  ];
   const items = [
-    { key: 'account', icon: <UserRound size={18} />, label: t('account') },
     ...[
       { key: 'stats', icon: <BarChart2 size={18} />, label: t('statistics') },
       { key: 'help', icon: <CircleHelp size={18} />, label: t('helpTooltip') },
@@ -84,8 +89,8 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
           </button>
         </div>
         <div className="app-menu-items">
-          {items.slice(0, 1).map(item => (
-            <button key={item.key} className="app-menu-item" data-menu-item={item.key} onClick={() => { onClose(); onNavigate(item.key); }}>
+          {places.map(item => (
+            <button key={item.key} className="app-menu-item" data-menu-item={item.nav} onClick={() => { onClose(); onNavigate(item.key); }}>
               {item.icon}
               <span>{item.label}</span>
             </button>
@@ -93,7 +98,7 @@ function AppMenu({ open, onClose, onNavigate, onAdd }) {
           <button className="app-menu-create" onClick={() => { onClose(); onAdd(); }}>
             <Plus size={18} /><span>{t('navAddSomething')}</span>
           </button>
-          {items.slice(1).map(item => (
+          {items.map(item => (
             <button
               key={item.key}
               className="app-menu-item"
@@ -203,8 +208,8 @@ function MobileNav({
           onClick={() => onNavigate('home')}
           aria-label={t('navHome')}
         >
-          <Home size={21} />
-          <span>{t('navHome')}</span>
+          <MessagesSquare size={21} />
+          <span>{t('navHomeShort')}</span>
         </button>
         <button
           className="mobile-nav-item-main mobile-nav-back"
@@ -316,16 +321,7 @@ function MobileNav({
       >
         <ChevronDown size={18} />
       </button>
-      <button
-        className={`mobile-nav-item-main ${isHome ? 'active' : ''}`}
-        onClick={() => onNavigate('home')}
-        aria-label={t('navHome')}
-        aria-current={isHome ? 'page' : undefined}
-      >
-        <Home size={21} />
-        <span>{t('navHomeShort')}</span>
-      </button>
-      {/* ST-159: four places on a phone. My Account is the first entry of the Menu. */}
+      {/* ST-164: My Library, Social, My Studio and the Menu, where My Account follows them in the same order. */}
       <button
         className={`mobile-nav-item-main ${section === 'library' ? 'active' : ''}`}
         data-nav="library"
@@ -334,7 +330,17 @@ function MobileNav({
         aria-current={section === 'library' ? 'page' : undefined}
       >
         <BookOpen size={21} />
-        <span>{t('navWorkshop')}</span>
+        <span>{t('navWorkshopShort')}</span>
+      </button>
+      <button
+        className={`mobile-nav-item-main ${isHome ? 'active' : ''}`}
+        data-nav="home"
+        onClick={() => onNavigate('home')}
+        aria-label={t('navHome')}
+        aria-current={isHome ? 'page' : undefined}
+      >
+        <MessagesSquare size={21} />
+        <span>{t('navHomeShort')}</span>
       </button>
       <button
         className={`mobile-nav-item-main ${section === 'studio' ? 'active' : ''}`}
@@ -360,8 +366,8 @@ function DesktopSidebar({ activeView, section, collapsed, latestRelease, onToggl
   // A hidden section stays in the list while it is open, so nobody loses the way back.
   const shown = item => isShown(preferences, item.key) || activeView === item.key || (item.key === 'inventory' && STASH_VIEWS.includes(activeView));
   const primary = [
-    { key: 'home', group: 'home', icon: <Home size={19} />, label: t('navHome') },
     { key: LIBRARY_ENTRY, group: 'library', icon: <BookOpen size={19} />, label: t('navWorkshop') },
+    { key: 'home', group: 'home', icon: <MessagesSquare size={19} />, label: t('navHome') },
     { key: STUDIO_ENTRY, group: 'studio', icon: <FolderHeart size={19} />, label: t('navStudio') },
     { key: 'account', group: 'account', icon: <UserRound size={19} />, label: t('account') },
   ];
@@ -374,7 +380,7 @@ function DesktopSidebar({ activeView, section, collapsed, latestRelease, onToggl
   return (
     <aside className={`desktop-sidebar ${collapsed ? 'desktop-sidebar--collapsed' : ''}`}>
       <div className="desktop-sidebar-top">
-        <button className="desktop-brand-button" onClick={() => onNavigate('home')} title={collapsed ? branding.title : undefined}>
+        <button className="desktop-brand-button" onClick={() => onNavigate(LIBRARY_ENTRY)} title={collapsed ? branding.title : undefined}>
           <AppBrand compact={collapsed} />
         </button>
         <button

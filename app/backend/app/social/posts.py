@@ -8,6 +8,7 @@ Every write checks who asks, and whether they may see the post, in its own trans
 the same request again gets the first answer, a different one under the same id is refused."""
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Body, Depends, Query
 
@@ -55,15 +56,36 @@ def full(conn, seen: dict, post_id: str) -> dict:
 
 # ── Reading ──────────────────────────────────────────────────────────────────
 
-def timeline(view: str = Query("all"), before: str | None = Query(None), limit: str | None = Query(None), current_user: dict = Depends(get_current_user)):
-    """view: 'all', everything one may see, or 'following', the people one follows and oneself. Newest first."""
-    if view not in ("all", "following"):
-        fail(400, "invalid_request", "view must be all or following")
+# ST-164: what each view of the timeline holds. Following is only the people one follows, approved; one's own posts are
+# in the Feed and My Posts, not here (owner, 2026-12-23). My Posts is what one wrote oneself.
+VIEWS = {
+    "all": "1",
+    "following": ("p.author_id IS NOT :viewer AND EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id=:viewer "
+                  "AND f.author_id=p.author_id AND f.state='approved')"),
+    "mine": "p.author_id = :viewer",
+}
+
+
+def timeline(view: str = Query("all"), sort: str | None = Query(None), before: str | None = Query(None), limit: str | None = Query(None),
+             current_user: dict = Depends(get_current_user)):
+    """view: 'all', everything one may see; 'following', the people one follows; 'mine', one's own posts.
+    sort: 'newest' (the default), 'liked' or 'oldest' (shown.page)."""
+    if view not in VIEWS:
+        fail(400, "invalid_request", "view must be all, following or mine")
+    order = shown.sort_of(sort)
     with database() as conn:
         seen = policy.member(conn, current_user)
-        where = ("(p.author_id=:viewer OR EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id=:viewer AND f.author_id=p.author_id "
-                 "AND f.state='approved'))") if view == "following" else "1"
-        return shown.page(conn, where, seen, before, shown.size(limit))
+        return shown.page(conn, VIEWS[view], seen, before, shown.size(limit), order)
+
+
+def since_trending() -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=shown.TRENDING_DAYS)).isoformat()
+
+
+def trending(current_user: dict = Depends(get_current_user)):
+    """What people liked or answered most in the last days, of what this member may see (shown.trending)."""
+    with database() as conn:
+        return shown.trending(conn, policy.member(conn, current_user), since_trending())
 
 
 def detail(post_id: str, current_user: dict = Depends(get_current_user)):

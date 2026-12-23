@@ -69,6 +69,44 @@ assert ana.get('/api/me/preferences').json()['version'] == 0
 print('after-ok')
 """
 
+# ST-164: a database of version 43, where 'resume' was the default and a choice at once. Ana kept the default, Ben chose
+# Projects, Cara chose Home and hid Stats, Dan has never saved anything.
+FORTY_THREE = """
+from app.db import upgrade
+earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sql'))][:43]
+upgrade.available = lambda: earlier
+""" + PRELUDE + """
+from app.core.database import database
+owner = setup()
+for name in ('ana', 'ben', 'cara', 'dan'):
+    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200
+with database(write=True) as conn:
+    rows = {'ana': (3, '[]', 'resume'), 'ben': (2, '[]', 'projects'), 'cara': (5, '["stats"]', 'home')}
+    for name, (version, hidden, start) in rows.items():
+        conn.execute("INSERT INTO user_preferences (user_id, schema, version, hidden_json, reading_scale, updated_at, start_page) "
+                     "SELECT id, 1, ?, ?, 1.25, '2026-12-01T00:00:00+00:00', ? FROM users WHERE username=?", (version, hidden, start, name))
+    conn.execute('DELETE FROM sessions')
+    assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 44))
+print('forty-three')
+"""
+AFTER_44 = """
+def ok(answer):
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+people = {name: sign_in(TestClient(app), name) for name in ('ana', 'ben', 'cara', 'dan')}
+seen = {name: ok(client.get('/api/me/preferences')) for name, client in people.items()}
+assert {name: (item['version'], item['start_page'], item['hidden'], item['reading_scale']) for name, item in seen.items()} == {
+    'ana': (4, 'library', [], 1.25), 'ben': (2, 'projects', [], 1.25), 'cara': (5, 'home', ['stats'], 1.25), 'dan': (0, 'library', [], 1.0)}, seen
+# An app that still holds Ana's row from before cannot write 'resume' back over the new default without reading again.
+stale = people['ana'].put('/api/me/preferences', json={'base_version': 3, 'reading_scale': 1.5})
+assert stale.status_code == 409 and stale.json()['detail']['current']['start_page'] == 'library', stale.text
+# From now on "where I left off" is only ever a choice, and it is kept as one.
+assert ok(people['ana'].put('/api/me/preferences', json={'base_version': 4, 'start_page': 'resume'}))['start_page'] == 'resume'
+assert ok(people['dan'].put('/api/me/preferences', json={'base_version': 0, 'start_page': 'library'}))['version'] == 0   # the default already
+assert ok(people['dan'].put('/api/me/preferences', json={'base_version': 0, 'start_page': 'home'}))['version'] == 1
+print('after-44-ok')
+"""
+
 
 class WorkbenchTests(StorageCase):
     def test_workbench_scenarios(self):
@@ -103,6 +141,22 @@ class WorkbenchTests(StorageCase):
         self.assertEqual(self.everything(snapshot), before)
         self.assertEqual(self.library_files(), files)
         self.assertIn("after-ok", self.start(AFTER.replace("PROJECT", repr(project))))
+
+    def test_v44_opens_my_library_by_default_and_keeps_every_choice(self):
+        self.assertEqual(self.run_step(FORTY_THREE).strip().splitlines()[-1], "forty-three")
+        before = self.everything()
+        for failure in ("migration", "crash"):
+            self.fail_to_start(failure, "v0044_library_start")
+            self.assertEqual(self.everything(), before, failure)
+        self.start()
+        after = self.upgraded(before[1])
+        self.assertEqual(json.loads(after["schema_migrations"][43]["report_json"]), {"preferences": 3, "library": 1, "resume": 0})
+        for table in set(before[1]) - {"schema_migrations", "sqlite_sequence", "pattern_search", "sessions", "user_preferences"}:
+            self.assert_kept(after, before[1], table)
+        taken = sorted((self.data / "backups").glob("before-v0044-*.db"))
+        self.assertTrue(taken)
+        self.assertEqual(self.everything(taken[-1]), before)
+        self.assertIn("after-44-ok", self.start(AFTER_44))
 
 
 if __name__ == "__main__":

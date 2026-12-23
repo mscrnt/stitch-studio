@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Search, X } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
 import { useDialog } from './dialog.tsx';
+import { fill } from '../projects/text.ts';
 import './CollectionToolbar.css';
 
 export default function CollectionToolbar({
@@ -34,6 +35,14 @@ export default function CollectionToolbar({
   const toolbarRef = useRef(null);
   const currentField = fieldOptions.find(option => option.key === fieldValue) || fieldOptions[0];
   const hasFieldSelector = fieldOptions.length > 0 && onFieldChange;
+
+  // ST-164: one button for the card size. It shows the size in use, and each press moves to the next one, back round to the first.
+  const viewIndex = Math.max(0, viewOptions.findIndex(option => option.key === viewValue));
+  const currentView = viewOptions[viewIndex];
+  const nextView = viewOptions[(viewIndex + 1) % (viewOptions.length || 1)];
+  const viewCycleLabel = currentView && nextView
+    ? fill(t('cardSizeCycle'), { current: currentView.label, next: nextView.label })
+    : '';
 
   useDialog(fieldMenu, { open: fieldOpen, onClose: () => setFieldOpen(false), modal: false });
 
@@ -146,24 +155,19 @@ export default function CollectionToolbar({
           {filterButton}
           {middleControls}
 
-          {/* ST-159: one row of size icons on every screen. Each button is named for screen readers, and the chosen one is pressed. */}
-          {viewOptions.length > 0 && (
-            <div className="collection-view-switcher" role="group" aria-label={t('viewAs')} data-view-switcher>
-              {viewOptions.map(option => (
-                <button
-                  type="button"
-                  key={option.key}
-                  data-view={option.key}
-                  className={`collection-view-btn ${viewValue === option.key ? 'active' : ''}`}
-                  onClick={() => onViewChange(option.key)}
-                  title={option.label}
-                  aria-label={option.label}
-                  aria-pressed={viewValue === option.key}
-                >
-                  {option.icon}
-                </button>
-              ))}
-            </div>
+          {/* ST-164: the card size sits with the other actions, as one button that names the size now in use and the next one. */}
+          {currentView && nextView && (
+            <button
+              type="button"
+              className="collection-view-cycle"
+              data-view-cycle
+              data-view-current={currentView.key}
+              onClick={() => onViewChange(nextView.key)}
+              title={viewCycleLabel}
+              aria-label={viewCycleLabel}
+            >
+              {currentView.icon}
+            </button>
           )}
 
           {actions.map(action => (

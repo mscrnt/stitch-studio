@@ -92,7 +92,7 @@ async function go(page, where) {
   const nav = await page.locator('.mobile-nav').isVisible() ? page.locator('.mobile-nav-item-main') : page.locator('.desktop-nav-item');
   const phone = page.viewportSize().width <= 600;
   if (where === 'home') {
-    await nav.first().click();
+    await page.locator('[data-nav=home]:visible').first().click();   // ST-164: Social is the second place
     await page.locator('[data-social-home]').waitFor();
     return;
   }
@@ -166,6 +166,7 @@ async function before(browser) {
     const own = await api(page, 'GET', '/api/social/me');
     assert.deepEqual([own.profile.username, own.profile.name, own.profile.preferred_name, own.profile.state, own.profile.visibility, own.counts.posts], ['ana', 'ana', null, 'on', 'members', 0]);
     await go(page, 'home');
+    await page.locator('[data-new-post]:visible').first().waitFor();   // once the feed knows who is writing
     assert.equal(await page.locator('[data-social-home] h1').count(), 1, 'one heading on Home');
     assert.equal(await page.locator('[data-social-home] .projects-head p').count(), 0, 'an introduction above the feed');
     assert.equal(await page.locator('[data-new-post]:visible').count(), 1, 'one New post action');
@@ -175,7 +176,9 @@ async function before(browser) {
     // ST-157: the select keeps its name for anybody who listens, and that name takes no room from the feed.
     assert.equal((await filter.locator('span').textContent()).trim(), 'Show');
     assert(await filter.locator('span').evaluate(item => item.getBoundingClientRect().width <= 1), 'the name of the select is drawn above it');
-    assert.deepEqual(await filter.locator('option').allInnerTexts(), ['Latest', 'Following', 'People']);
+    // ST-164: the views are the posts of everybody, of the people followed and one's own; people are found from Trending.
+    assert.deepEqual(await filter.locator('option').allInnerTexts(), ['Feed', 'Following', 'My posts']);
+    assert.deepEqual(await page.locator('[data-sort-select] option').allInnerTexts(), ['Newest first', 'Most liked', 'Oldest first']);
     assert.equal(await page.locator('.social-tabs:visible').count(), 0, 'tabs as well as the select on a phone');
     await measured(page, 'Home of a new member, 390');
     await shot(page, 'home-390-light');
@@ -215,7 +218,8 @@ async function before(browser) {
     // Nothing on its way any more (ST-157 loading lines), so that the page keeps one height while the bar moves.
     await page.locator('.loading-line').waitFor({ state: 'detached' });
     assert.equal(await bar.count(), 1, 'Home has one bar of controls, not two');
-    for (const control of ['[data-home-tab=feed]', '[data-home-tab=shared]', '[data-tab-select]'])
+    // ST-164: Shared is in My Library now, so the bar holds the feed's view and its order.
+    for (const control of ['[data-tab-select]', '[data-sort-select]'])
       assert.equal(await bar.locator(control).count(), 1, `${control} belongs to the bar`);
     // ST-158: writing a post is beside Import pattern in the header, so the bar keeps only the feed's own choices.
     assert.equal(await bar.locator('[data-new-post]').count(), 0, 'New post is not in the bar');
@@ -244,7 +248,7 @@ async function before(browser) {
     assert.equal(await state(), 'away');
     // The keyboard reaches it wherever one is: focus brings it back, and the feed does not jump to the top.
     const far = await page.evaluate(() => Math.round(scrollY));
-    await page.locator('[data-home-tab=shared]').focus();
+    await page.locator('[data-sort-select] select').focus();
     await page.waitForTimeout(250);
     assert.deepEqual([await state(), (await seat()).top], ['here', 0], 'the keyboard found a control that is not shown');
     assert(Math.abs(await page.evaluate(() => Math.round(scrollY)) - far) < 60 && far > read, 'the page stayed where it was read');
@@ -313,21 +317,32 @@ async function before(browser) {
         label: element.closest('label').querySelector('span').textContent.trim() }));
       assert(box.height >= 44 && box.font >= 16 && box.label, `${select}: ${JSON.stringify(box)}`);
     }
-    assert.deepEqual(await page.locator('[data-pattern-select] option').allInnerTexts(), ['My patterns', 'Shared with me', 'Community patterns']);
-    // ST-159: the card size is one row of icons, as on a wide screen: each a named 44px target, the chosen one pressed.
-    const views = page.locator('[data-view-switcher]:visible');
-    assert.equal(await views.count(), 1, 'one row of size icons');
+    // ST-164: Shared holds what one received and what one sent, with its own Share button.
+    assert.deepEqual(await page.locator('[data-pattern-select] option').allInnerTexts(), ['My patterns', 'Shared', 'Community patterns']);
+    // ST-164: the card size is one button in the row of actions. It names the size in use and the next one, and each press moves on.
+    const size = page.locator('[data-view-cycle]:visible');
+    assert.equal(await size.count(), 1, 'one card size button');
     assert.equal(await page.locator('[data-view-select]').count(), 0, 'no View dropdown as well');
-    assert.equal(await views.getAttribute('aria-label'), 'View');
-    const sizes = await views.locator('button').evaluateAll(all => all.map(one => [one.getAttribute('aria-label'), one.getBoundingClientRect().width, one.getBoundingClientRect().height, one.getAttribute('aria-pressed')]));
-    assert(sizes.length === 4 && sizes.every(([name, width, height]) => name && width >= 44 && height >= 44), JSON.stringify(sizes));
-    assert.deepEqual(sizes.filter(([, , , pressed]) => pressed === 'true').map(([name]) => name), ['Medium']);
-    await views.locator('[data-view=list]').click();
+    assert.equal(await page.locator('[data-view-switcher]').count(), 0, 'no row of size buttons either');
+    const sizeBox = await size.evaluate(one => ({ name: one.getAttribute('aria-label'), tip: one.getAttribute('title'), current: one.getAttribute('data-view-current'),
+      width: one.getBoundingClientRect().width, height: one.getBoundingClientRect().height }));
+    assert(sizeBox.width >= 44 && sizeBox.height >= 44, JSON.stringify(sizeBox));
+    assert.equal(sizeBox.current, 'medium', JSON.stringify(sizeBox));
+    assert.equal(sizeBox.name, 'Card size: Medium. Change to Large', JSON.stringify(sizeBox));
+    assert.equal(sizeBox.tip, sizeBox.name, 'the tooltip says the same');
+    await size.click();   // on to the next size
+    await page.locator('.recipe-grid.grid-large').waitFor();
+    await page.locator('[data-view-cycle][data-view-current=large]').waitFor();
+    await size.click();   // and on to List, the last of them
     await page.locator('.recipe-grid.grid-list').waitFor();
     await page.reload();
     await go(page, 'recipes');
-    await page.locator('[data-view-switcher]:visible [data-view=list][aria-pressed=true]').waitFor();   // kept, as before
-    await page.locator('[data-view-switcher]:visible [data-view=medium]').focus();
+    await page.locator('[data-view-cycle][data-view-current=list]:visible').waitFor();   // kept, as before
+    await page.locator('.recipe-grid.grid-list').waitFor();
+    await size.focus();
+    await page.keyboard.press('Enter');   // the keyboard moves it on as well, back round to the first size
+    await page.locator('.recipe-grid.grid-small').waitFor();
+    await size.focus();
     await page.keyboard.press('Enter');
     await page.locator('.recipe-grid.grid-medium').waitFor();
     await page.locator('.recipe-grid .recipe-card').first().waitFor();
@@ -349,7 +364,8 @@ async function before(browser) {
     await page.setViewportSize(SIZES.phone);
   });
 
-  await step('ana shares a pattern with ben to look at, and some yarn: only the pattern is in his Shared with me', async () => {
+  // ST-164: My Library > Shared holds everything shared with one, patterns and stash items, with what one shared.
+  await step('ana shares a pattern with ben to look at, and some yarn: both are in his Shared, the pattern to look at only', async () => {
     const offer = { kind: 'pattern', id: facts.pattern, recipient: 'ben', basis: 'unknown', statement: '', rights: { copy: false, derive: false, republish: false } };
     const { expect } = await api(pages.ana, 'POST', '/api/sharing/preview', offer);
     facts.share = (await api(pages.ana, 'POST', '/api/shares', { ...offer, operation_id: id(), expect })).share.id;
@@ -362,13 +378,13 @@ async function before(browser) {
     await pages.ben.reload();
     await pages.ben.locator('.app-shell').waitFor();
     await go(pages.ben, 'sharedPatterns');
-    const list = pages.ben.locator('[data-shared-pattern-list] [data-share]');
+    const list = pages.ben.locator('[data-shared-patterns] [data-with-me] [data-share]');
     await list.first().waitFor();
-    assert.equal(await list.count(), 1, 'an inventory share among the patterns');
-    assert.equal(await list.first().getAttribute('data-share'), facts.share);
+    assert.equal(await list.count(), 2, 'the pattern and the yarn');
+    assert.equal(await list.filter({ hasText: ITEM_NAME }).count(), 1, 'the yarn is there too');
     await measured(pages.ben, 'Shared with me, 390, German, dark');
     await shot(pages.ben, 'shared-390-de-dark');
-    await list.first().click();
+    await pages.ben.locator(`[data-share="${facts.share}"]`).click();
     await dialog(pages.ben).locator('[data-view-only]').waitFor();
     assert.equal(await dialog(pages.ben).locator('footer button[type=submit]').count(), 0, 'a view-only share offers a copy');
     await measured(pages.ben, 'a shared pattern, 390, German, dark');
@@ -385,8 +401,8 @@ async function before(browser) {
     await dialog(page).locator('.project-error, [role=alert]').first().waitFor();
     await page.keyboard.press('Escape');
     await page.locator('[data-shared-patterns] [data-refresh]').click();
-    await page.locator('[data-shared-patterns] [data-empty]').waitFor();
-    assert.equal(await page.locator(`[data-share="${facts.share}"]`).count(), 0);
+    await page.locator(`[data-share="${facts.share}"]`).waitFor({ state: 'detached' });
+    await page.locator('[data-shared-patterns] [data-share]', { hasText: ITEM_NAME }).waitFor();   // the yarn is still shared
   });
 
   await step('an answer that comes after another person signed in is never shown to them', async () => {
@@ -566,7 +582,8 @@ async function before(browser) {
     const page = pages.ana;
     await place(page, 'projects');
     await page.locator('.projects-list').waitFor();
-    assert.equal(await page.locator('.mobile-nav-item-main:visible').count(), 4, 'Home, My Library, My Studio and the Menu');
+    assert.equal(await page.locator('.mobile-nav-item-main:visible').count(), 4, 'My Library, Social, My Studio and the Menu');
+    assert.deepEqual(await page.locator('.mobile-nav-item-main:visible').evaluateAll(all => all.map(item => item.dataset.nav)), ['library', 'home', 'studio', 'menu']);
     assert.equal(await page.locator('[data-nav=studio].active:visible').count(), 1);
     await page.locator('[data-studio-create]').click();
     const wizard = page.locator('.iw-modal');
@@ -576,9 +593,10 @@ async function before(browser) {
     await wizard.locator('.iw-close, button[aria-label="Close"]').first().click();
     await wizard.waitFor({ state: 'detached' });
     await page.locator('[data-nav=menu]').click();
-    const first = page.locator('.app-menu .app-menu-item').first();
-    assert.equal(await first.getAttribute('data-menu-item'), 'account');
-    await first.click();
+    // ST-164: the Menu names the four places in the order of the bar, then the rest.
+    const items = await page.locator('.app-menu .app-menu-item').evaluateAll(all => all.map(item => item.dataset.menuItem));
+    assert.deepEqual(items.slice(0, 4), ['library', 'home', 'studio', 'account']);
+    await page.locator('.app-menu .app-menu-item[data-menu-item=account]').click();
     await page.locator('.settings-page').waitFor();
     await shot(page, 'studio-account-from-menu');
   });

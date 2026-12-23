@@ -13,10 +13,12 @@ import { isCurrent, type Visit, visitHeaders } from '../offline/visit.ts';
 
 export const HIDEABLE = ['projects', 'recipes', 'community', 'inventory', 'shared', 'timeline', 'stats', 'help'] as const;
 export type Section = typeof HIDEABLE[number];
-export const START_PAGES = ['resume', 'home', ...HIDEABLE] as const;
+// ST-164: 'library' is My Library, where sign-in opens unless somebody chose another start page; 'resume' is where one
+// left off, only ever a choice (app/backend/app/db/versions/v0044_library_start.sql).
+export const START_PAGES = ['library', 'resume', 'home', ...HIDEABLE] as const;
 export type StartPage = typeof START_PAGES[number];
 export interface Preferences { schema: 1; version: number; hidden: Section[]; reading_scale: number; start_page?: StartPage }
-export const DEFAULTS: Preferences = { schema: 1, version: 0, hidden: [], reading_scale: 1, start_page: 'resume' };
+export const DEFAULTS: Preferences = { schema: 1, version: 0, hidden: [], reading_scale: 1, start_page: 'library' };
 export const SCALES = [0.8, 1, 1.25, 1.5, 2, 2.5];
 
 const cacheKey = (user: string, library: string | null) => `stitch_project_v1:${encodeURIComponent(user)}:preferences:${library ?? ''}`;
@@ -63,7 +65,7 @@ async function call(visit: Visit, init: RequestInit = {}): Promise<Preferences> 
   if (!isCurrent(visit)) throw new PreferenceError('visit_over');
   if (!response.ok) throw new PreferenceError(body?.detail?.code ?? `http_${response.status}`, body?.detail?.current);
   if (!valid(body)) throw new PreferenceError('invalid_answer');
-  return { schema: 1, version: body.version, hidden: body.hidden, reading_scale: body.reading_scale, start_page: body.start_page ?? 'resume' };
+  return { schema: 1, version: body.version, hidden: body.hidden, reading_scale: body.reading_scale, start_page: body.start_page ?? 'library' };
 }
 
 /**
@@ -115,9 +117,16 @@ export function usePreferences(visit: Visit) {
 /** A section is shown unless the person hid it. Hiding is all this can do: what the person may not use stays away regardless. */
 export const isShown = (preferences: Preferences, key: string): boolean => !(preferences.hidden as string[]).includes(key);
 
-/** Offline, use only this person's cached choice. A late login result never navigates by itself. */
+/** Where sign-in opens and what the person hid, for resolving My Library. Offline, only this person's cached choice.
+ * A late login result never navigates by itself. Without any answer: My Library. */
+export async function loginStart(visit: Visit): Promise<{ start: StartPage; hidden: Section[] }> {
+  try { const value = await call(visit); accept(visit, value); return { start: value.start_page ?? 'library', hidden: value.hidden }; }
+  catch { /* offline copy/defaults remain */ }
+  if (!isCurrent(visit)) return { start: 'library', hidden: [] };
+  const known = state.visit === visit ? state.value : visit.user ? cached(visit.user, visit.library) : null;
+  return { start: known?.start_page ?? 'library', hidden: known?.hidden ?? [] };
+}
+
 export async function loginStartPage(visit: Visit): Promise<StartPage> {
-  try { const value = await call(visit); accept(visit, value); return value.start_page ?? 'resume'; } catch { /* offline copy/defaults remain */ }
-  if (!isCurrent(visit)) return 'resume';
-  return (state.visit === visit ? state.value : visit.user ? cached(visit.user, visit.library) : null)?.start_page ?? 'resume';
+  return (await loginStart(visit)).start;
 }

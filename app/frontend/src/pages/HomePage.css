@@ -762,31 +762,43 @@
 }
 .home-first p { max-width: 46ch; color: var(--text-secondary); }
 
-/* The person's own shopping list, in a few words. */
-.home-shopping { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 18px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
-.home-shopping > div { flex: 1 1 200px; min-width: 0; }
-.home-shopping h2 { margin: 0; font-size: 16px; }
-.home-shopping p { margin: 2px 0 0; color: var(--text-secondary); overflow-wrap: anywhere; }
-
+/* ST-164: Social. The posts in one readable column; Trending beside them on a wide screen, and as one line that opens
+   above the posts on a narrow one (social/TimelinePage.tsx). The page's own work, reminders and shopping are in My Studio. */
 .home-social { padding: 24px; }
+/* The phone's bar stands over the end of the page: leave room to scroll the last post and Show more above it. */
+@media(max-width:899px) { .home-social { padding-bottom: calc(var(--app-mobile-nav-space, 96px) + 22px); } }
 .home-social > .projects-head { padding: 0; }
-.home-social-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 300px); gap: 24px; align-items: start; }
-.home-feed, .home-workshop-summary { min-width: 0; }
+.home-social-layout { display: grid; grid-template-columns: minmax(0, 680px) minmax(240px, 300px); gap: 28px; align-items: start; justify-content: center; }
+.home-feed, .home-trending { min-width: 0; }
 .home-feed > .projects-page { padding: 0; }
-.home-workshop-summary { display: grid; gap: 14px; }
-.home-workshop-summary > h2 { margin: 0; }
-.home-workshop-summary .home-shopping { margin: 0; }
-.home-share-card { width: 100%; display: grid; gap: 8px; text-align: start; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary); cursor: pointer; overflow-wrap: anywhere; }
-.home-share-card > span { color: var(--text-secondary); }
-@media(max-width:1000px) { .home-social-layout { grid-template-columns: minmax(0, 1fr); } }
-@media(max-width:600px) { .home-social { padding: 16px 12px; } }
-/* ST-135: the feed first. One heading; the workshop summary is short and comes after the feed on narrow screens. */
+.home-trending { position: sticky; top: 16px; }
+.home-trending:empty { display: none; }
+@media(max-width:1000px) { .home-social-layout { grid-template-columns: minmax(0, 1fr); } .home-trending { display: none; } }
+@media(max-width:600px) { .home-social { padding: 16px 12px calc(var(--app-mobile-nav-space, 96px) + 18px); } }
+/* ST-135: the feed first, under one heading. */
 .home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .home-head h1 { margin: 0; }
 .home-head [data-home-import] { min-height: 44px; }
-@media(max-width:600px) {
-  .home-workshop-summary { gap: 10px; }
-}
+
+.social-trending { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
+.social-trending h2 { margin: 0; font-size: 18px; }
+.social-trending h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; }
+.social-trending .project-hint { margin: 0; }
+.trending-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.trending-post { width: 100%; display: grid; gap: 2px; min-height: 44px; padding: 8px 10px; text-align: start; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-primary); cursor: pointer; overflow-wrap: anywhere; }
+.trending-post span { color: var(--text-secondary); }
+.trending-post small, .trending-ravelry small { color: var(--text-secondary); }
+.trending-ravelry { display: grid; gap: 8px; }
+.trending-ravelry li { display: grid; gap: 2px; }
+.trending-ravelry a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-primary); overflow-wrap: anywhere; }
+.trending-people { min-height: 44px; justify-self: start; }
+.social-trending-disclosure { margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
+.social-trending-disclosure > summary { min-height: 44px; display: flex; align-items: center; padding: 0 14px; cursor: pointer; font-weight: 600; }
+.social-trending-disclosure > .social-trending { border: 0; padding-top: 0; }
+/* Folded, the line that opens it already says Trending. */
+.social-trending-disclosure > .social-trending > h2 { display: none; }
+.social-people { display: grid; gap: 12px; }
+.social-people > [data-back-to-posts] { justify-self: start; min-height: 44px; }
 
 /* ST-157: Home keeps one bar of controls. It bleeds to the edges of the page so the feed passes under it, and it
    slides away while somebody reads. The heading and Import stay above it and scroll off as any other content does. */
@@ -795,7 +807,6 @@
   padding-inline: 24px;
   border-bottom: 1px solid var(--border);
 }
-.home-social .home-tabs { margin: 0; }
 @media (max-width: 600px) {
   .home-social .scroll-chrome-slot { margin-inline: -12px; }
   .home-social .scroll-chrome { padding-inline: 12px; }

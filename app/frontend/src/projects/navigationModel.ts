@@ -9,9 +9,9 @@ export const PATTERN_COLLECTIONS = ['recipes', 'sharedPatterns', 'community'] as
 export const LIBRARY_VIEWS = PATTERN_COLLECTIONS;
 export const STUDIO_VIEWS = ['projects', 'inventory', 'shopping', 'yarnDatabase', 'calculators'] as const;
 export function primarySection(view: string): string {
-  if ((LIBRARY_VIEWS as readonly string[]).includes(view)) return 'library';
+  if ((LIBRARY_VIEWS as readonly string[]).includes(view) || view === 'shared') return 'library';
   if ((STUDIO_VIEWS as readonly string[]).includes(view)) return 'studio';
-  if (['home', 'timeline', 'shared'].includes(view)) return 'home';
+  if (['home', 'timeline'].includes(view)) return 'home';
   return view === 'settings' ? 'account' : view;
 }
 /** The part of My Studio a view belongs to: the stash also holds the shopping list and the yarn database. */
@@ -45,11 +45,24 @@ export function studioEntry(hidden: readonly string[] = [], options: { online?: 
   return order.find(key => !hidden.includes(key)) ?? 'calculators';
 }
 
+/**
+ * ST-164: what is shared with one and by one lives in My Library, under Shared. The old Shared area of Home ('shared',
+ * in saved places, start pages and links) opens there now.
+ */
+export function placeOf(view: string): string {
+  return view === 'shared' ? 'sharedPatterns' : view;
+}
+
 /** Resolves a navigation request. Only the two buttons' own requests are resolved; every other view is itself. */
 export function resolveNavigation(view: string, hidden: readonly string[] = [], options: { online?: boolean } = {}): string {
   if (view === LIBRARY_ENTRY) return libraryEntry(hidden);
   if (view === STUDIO_ENTRY) return studioEntry(hidden, options);
-  return view;
+  return placeOf(view);
+}
+
+/** Where a start page opens: 'library' is My Library as its button resolves it; every other start page is its view. */
+export function startView(start: string, hidden: readonly string[] = []): string {
+  return start === 'library' ? libraryEntry(hidden) : placeOf(start);
 }
 
 /** Which collection a pattern was opened from, so that Back returns there instead of always to one's own patterns. */

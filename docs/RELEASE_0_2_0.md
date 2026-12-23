@@ -200,7 +200,7 @@ The refresh lock holds within one process, and Stitch Studio always runs as one.
 
 ### Ravelry content through a member's own connection
 
-A member who has connected sees Ravelry on Home, in Community and in **Search
+A member who has connected sees Ravelry on Social, in Community and in **Search
 Ravelry** through their own account. The read-only Basic Auth app of stage 1 is
 optional: it is only used for members who have not connected. With only the
 OAuth 2.1 app set up, connected members see Ravelry and the others do not.
@@ -211,11 +211,45 @@ OAuth 2.1 app set up, connected members see Ravelry and the others do not.
 | What is shown | Exactly the fields of stage 1, from the same projection. Nothing one member's request brings back is shown to anybody else |
 | Token refused | When Ravelry refuses the access token (401), it is renewed once and asked again. A second refusal asks the member to connect again. Ravelry refusing one item (403, 404) or failing (5xx) leaves the connection as it is |
 | Kept answers | In the connection's own encrypted partition, never in the shared one: sealed with AES-256-GCM, bound to the connection, the entry, the setup's generation and the search settings' version, and named by an HMAC-SHA256 under a key of its own. The operator's time limit, 0 included, the caching instructions and ETag rules of stage 1 hold. An expired answer is never shown when Ravelry fails |
-| Ending | Disconnecting, connecting again, Ravelry ending the authorization, a changed OAuth setup, changed or removed search settings, forgetting results, deleting the account and restoring a copy each delete the connection's kept answers. An answer still on its way when the connection ends, goes or is replaced, or the account is turned off, is not shown and not kept: the member is asked to connect again or to try again. One still on its way when only the search settings change or are cleared is shown and not kept. A Home or Community list comes from one connection: if it changes while the list is put together, none of it is shown. A key that cannot seal or name a kept answer is a lost key: the member connects again and nothing is written |
+| Ending | Disconnecting, connecting again, Ravelry ending the authorization, a changed OAuth setup, changed or removed search settings, forgetting results, deleting the account and restoring a copy each delete the connection's kept answers. An answer still on its way when the connection ends, goes or is replaced, or the account is turned off, is not shown and not kept: the member is asked to connect again or to try again. One still on its way when only the search settings change or are cleared is shown and not kept. A Social or Community list comes from one connection: if it changes while the list is put together, none of it is shown. A key that cannot seal or name a kept answer is a lost key: the member connects again and nothing is written |
 | Limits | 200 kept answers and 2 MiB for one connection, 5000 and 64 MiB for all members together, oldest and expired first. A `Retry-After` from Ravelry holds for that connection only. The four requests to Ravelry at once are for the whole server |
 | Storage | Database version 43 adds the kept answers and the waits. Both go with their connection; backups, copies and restores keep neither |
 
 An invented Ravelry stood in for these requests in the automated checks.
+
+### My Library, Social and My Studio
+
+Signing in opens **My Library** unless the member chose another start page in
+**Settings, Menu**. The places are always in this order: My Library, Social,
+My Studio and My Account on a computer; My Library, Social, My Studio and Menu
+on a phone, where the Menu lists the same four first.
+
+| Place | What it holds |
+|---|---|
+| My Library | One's own patterns, **Shared** and Community patterns. Shared shows what others shared with the member and what the member shared, and **Share** opens a chooser of the member's own patterns and stash items before the usual share form. One button sets the card size: each press moves to the next size, and the choice is kept per member on this device |
+| Social | The posts, what was called Home before. **Feed**, **Following** and **My posts**, each newest first, most liked first or oldest first, a page at a time in every order. **Trending** lists up to five posts the member may see that were liked or answered in the last seven days, among the 200 newest, with the same audience, block and hold rules as the feed. It stands beside the posts on a wide screen and is folded into one line on a narrow one. People to follow are found from Trending |
+| My Studio | Projects, the stash and the tools, with the member's own reminders and shopping list beside the projects. **Continue** opens the latest project that is not finished, also when Projects is hidden in the menu, and hides or shows nothing |
+
+With a Ravelry connection, Trending also lists the five patterns with the most
+Ravelry favourites among the Ravelry patterns shown, and Following shows what the
+member's own Ravelry friends did in Ravelry's last 30 days: added a project,
+stash or handspun photo, queued a pattern or added a favourite. It shows the
+friend's username, what kind of thing it was, its title and when, with a link to
+the friend's Ravelry page. Photos, notes and other addresses stay on Ravelry. It
+is asked under the username Ravelry confirmed for that connection, with that
+member's own token, and kept only in that connection's sealed partition. Members
+without a connection, and the read-only app, never ask for it.
+
+| Rule | Behaviour |
+|---|---|
+| Start page | Database version 44 adds My Library as a start page and makes it the default. Saved **Continue where I left off** choices become My Library, because the old default could not be told apart from a choice; anybody can choose it again. The start page is where signing in, a new tab or a window opened from the app opens; a reload in the same tab, or the browser bringing that tab back, goes back to where one was. A place the server has not heard of yet only counts for someone who chose Continue where I left off |
+| Older links | A saved place or link to the old Shared page opens My Library, Shared |
+| Ordering | Most liked is by likes, then the newer post. A page's place in each order is kept in its own cursor, so no post is shown twice or skipped while reading on |
+| Trending, public | Guests get the same list from the public posts only, with `Cache-Control: no-store` |
+
+The friends activity request follows Ravelry's API documentation. Like the rest of
+stage 2 it was checked against an invented Ravelry only; no real Ravelry account
+was used.
 
 ## Focused coverage
 

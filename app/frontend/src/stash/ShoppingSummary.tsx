@@ -1,5 +1,5 @@
 /**
- * Home: this person's own shopping list in a few words, with the way to it. Nobody else's: the list is the person's
+ * My Studio: this person's own shopping list in a few words, with the way to it. Nobody else's: the list is the person's
  * (app/backend/app/inventory/shopping.py), and nothing of it is kept on the device. Without a connection that is said,
  * instead of showing numbers from before, perhaps of somebody who used this browser earlier.
  */
@@ -10,7 +10,7 @@ import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { listShopping, type Entry } from './api.ts';
 
-/** `quiet`: shown only while something is still to buy, as on Home, where an empty panel would only push the feed away. */
+/** `quiet`: shown only while something is still to buy, where an empty panel would only push other things away. */
 export default function ShoppingSummary({ onOpen, quiet = false }: { onOpen: () => void; quiet?: boolean }) {
   const { t, visit } = useApp();
   const { online } = useStatus();

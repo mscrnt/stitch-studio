@@ -186,7 +186,7 @@ Nothing is shared until you share it, one thing with one person at a time.
 
 1. Sharing uses your account **username**, so there is no second name to set up.
    Someone with a temporary password needs to choose their own password before sharing.
-   Username lookup shows no email address or other account details. End individual shares from **Home → Shared**.
+   Username lookup shows no email address or other account details. End individual shares from **My Library → Shared**, which also has a **Share** button for any of your patterns or stash items.
 2. Press **Share** on a stash item or on a pattern, and enter the other person's username. You can include `@`.
    - **An item** always shows its type and name, and only the details you tick: colour, brand, fibre, gauge, how much you have, its
      picture and so on. Prices, purchases, notes, where it is kept, the barcode, its history and your projects are never shown. The
@@ -215,7 +215,7 @@ Nothing is posted for you, and your email address is never shown. You can also s
 1. **My Account → Profile → Edit** adds a preferred name, which is shown with your username beside it, a few words and a picture, all
    optional. You also choose who may open your profile page: only you, members (the start), or everybody, including guests if the server
    lets guests browse.
-2. **Home → New post** takes some words and up to eight pictures, uploaded or chosen from your projects, and every time you choose
+2. **Social → New post** takes some words and up to eight pictures, uploaded or chosen from your projects, and every time you choose
    who it is for: only you, people you pick, your followers, or everybody. Each picture is drawn again with no hidden details such as the place
    it was taken. A post is a copy of its own: changing or deleting the project or the photo later does not change it.
 3. Others ask to follow you, and see your posts for followers only after you let them in. You can remove a follower at any time.
@@ -415,7 +415,7 @@ Every project also has a **Progress** section. All of it is as private as the pr
   what an entry said before stays readable. Times of one project that overlap count once.
 - **The timer asks when it cannot know.** If the app was closed, the device's clock was changed or the timer ran for more than
   12 hours, you say how much was work. Until then nothing is counted. When your sign-in ends, the timer pauses and keeps the time until then.
-- **Reminders** appear in the app only: in the project, on Home and on Projects. There is no message, sound or mail.
+- **Reminders** appear in the app only: in the project and on Projects in My Studio. There is no message, sound or mail.
 - **Photos** are stored as new pictures without the place where they were taken and without other hidden details. Adding one needs a connection,
   and it counts as saved only when the server has it.
 

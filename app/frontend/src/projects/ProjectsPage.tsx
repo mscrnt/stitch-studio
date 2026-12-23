@@ -7,13 +7,14 @@ import { fetchRecipes, thumbnailUrl } from '../utils/api.js';
 import NewProjectDialog from './NewProjectDialog.tsx';
 import ProjectCard from './ProjectCard.tsx';
 import Upcoming from './Upcoming.tsx';
+import ShoppingSummary from '../stash/ShoppingSummary.tsx';
 import { ENDED_STATUSES, OPEN_STATUSES, isEnded, type ProjectStatus, type ProjectSummary } from './types.ts';
 import './projects.css';
 
 type Filter = 'open' | 'all' | ProjectStatus;
 const FILTERS: Filter[] = ['open', ...OPEN_STATUSES, ...ENDED_STATUSES, 'all'];
 
-export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void }) {
+export default function ProjectsPage({ onOpen, onShopping }: { onOpen: (id: string) => void; onShopping: () => void }) {
   const { t } = useApp();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [filter, setFilter] = useState<Filter>('open');
@@ -60,6 +61,9 @@ export default function ProjectsPage({ onOpen }: { onOpen: (id: string) => void 
         </button>
       </header>
       <Upcoming onOpen={onOpen} />
+      {/* ST-164: what is still to buy, beside the reminders, where Social's side panel used to say it. It is one line
+          when the list is clear, so it never pushes the projects away. */}
+      <ShoppingSummary onOpen={onShopping} />
       <div className="projects-filter" role="group" aria-label={t('projectsFilter')}>
         {FILTERS.map(item => (
           <button type="button" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>

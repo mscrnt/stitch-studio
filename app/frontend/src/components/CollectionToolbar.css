@@ -223,32 +223,26 @@
 
 .collection-toolbar-rail::-webkit-scrollbar { display: none; }
 
-.collection-view-switcher {
-  display: flex;
-  flex-shrink: 0;
-  gap: 2px;
-  padding: 3px;
-  background: var(--card-bg);
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.collection-view-btn {
-  width: 32px;
-  height: 32px;
-  display: flex;
+/* ST-164: one card size button, beside the other actions on the same row. 44px square on every screen, so it stays an easy target. */
+.collection-view-cycle {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-light);
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: var(--transition);
 }
 
-.collection-view-btn.active { background: var(--accent); color: var(--on-accent); }
-.collection-view-btn:hover:not(.active) { background: var(--bg-hover); color: var(--text-primary); }
+.collection-view-cycle:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 .collection-action,
 .collection-filter-btn,
@@ -541,10 +535,8 @@
   }
 }
 
-/* ST-135: on a phone actions keep their words. ST-159: the view stays one row of size icons, each a 44px target. */
+/* ST-135: on a phone actions keep their words. ST-164: the card size is one 44px button, in the same row. */
 @media (max-width: 600px) {
-  .collection-view-switcher { padding: 0; gap: 0; overflow: hidden; }
-  .collection-view-btn { width: 44px; height: 44px; border-radius: 0; }
   .collection-toolbar-heading-copy p { display: none; }
   .collection-primary-action { width: auto; padding: 0 14px; min-height: 44px; }
   .collection-primary-action span { display: inline; }

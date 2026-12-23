@@ -407,3 +407,9 @@
   .added-pattern-about .project-button { min-width: 44px; justify-content: center; }
   .added-pattern-remove-text { display: none; }
 }
+/* ST-164: My Studio says what is still to buy (stash/ShoppingSummary.tsx). The rules came from Social with the panel
+   that held them; the class keeps its name so nothing else has to change. */
+.home-shopping { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 18px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
+.home-shopping > div { flex: 1 1 200px; min-width: 0; }
+.home-shopping h2 { margin: 0; font-size: 16px; }
+.home-shopping p { margin: 2px 0 0; color: var(--text-secondary); overflow-wrap: anywhere; }

@@ -189,8 +189,9 @@ class SocialTests(StorageCase):
                                  "sqlite_autoindex_ravelry_connections_1", "sqlite_autoindex_ravelry_connections_2",
                                  "ravelry_member_cache", "ravelry_member_waits",   # v0043, members' own answers
                                  "sqlite_autoindex_ravelry_member_cache_1", "sqlite_autoindex_ravelry_member_waits_1"})
+        # v0044 rebuilds user_preferences so that the start page defaults to My Library: the same columns, a wider check.
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)} - later),
-                         ({"social_profiles"}, {"social_profiles", "new_account_has_a_profile"}))
+                         ({"social_profiles", "user_preferences"}, {"social_profiles", "new_account_has_a_profile", "user_preferences"}))
         taken = sorted((self.data / "backups").glob("before-v0038-*.db"))   # one for each attempt
         self.assertTrue(taken)
         for snapshot in taken:

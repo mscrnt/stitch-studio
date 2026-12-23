@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { primarySection, workshopSection } from './navigationModel.ts';
 
-test('saved routes stay inside their Home, My Library or My Studio group', () => {
-  for (const route of ['home','timeline','shared']) assert.equal(primarySection(route),'home');
+test('saved routes stay inside their Social, My Library or My Studio group', () => {
+  for (const route of ['home','timeline']) assert.equal(primarySection(route),'home');
   // ST-159: the Workshop is My Library (the patterns) and My Studio (the work on them); every saved route keeps its place.
-  for (const route of ['recipes','sharedPatterns','community']) assert.equal(primarySection(route),'library');
+  // ST-164: what is shared with one, saved as 'shared', is in My Library.
+  for (const route of ['recipes','sharedPatterns','community','shared']) assert.equal(primarySection(route),'library');
   for (const route of ['projects','inventory','shopping','calculators','yarnDatabase']) assert.equal(primarySection(route),'studio');
   assert.equal(workshopSection('sharedPatterns'),'recipes');
   assert.equal(primarySection('settings'),'account');
@@ -70,5 +71,5 @@ test('login uses the saved start page and rejects a late choice for a different 
   at=held.length;const late=loginStartPage(visit);await settle();
   beginVisit('another-person','login-library');
   held[at].answer(answer(200,{schema:1,version:2,hidden:[],reading_scale:1,start_page:'projects'}));
-  assert.equal(await late,'resume');
+  assert.equal(await late,'library');
 });

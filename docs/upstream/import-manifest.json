@@ -746,7 +746,7 @@
    "blob": "a84157eea226ce448ebf2cfd77933caaea885e90",
    "destination": "app/frontend/package.json",
    "source_sha256": "5f11629ef67300c8f7cf2f752aef2525b88a6b7f59141c808eb104cb7964ee52",
-   "local_sha256": "f6a71b43e76f657f637dd27e820935eb5a1e932a94b4cb0fbc064c1c418afa53",
+   "local_sha256": "046391610691e83a4d43542a49131cb1b2cfb5418df7322b75731657ec61b711",
    "status": "modified"
   },
   {
@@ -906,7 +906,7 @@
    "blob": "e6e13743dd0e6d4b25c84135f0c2db3431de222b",
    "destination": "app/frontend/scripts/test-mobile-navigation-browser.cjs",
    "source_sha256": "c978704ce24957e850cb7ecc63c2ddbde9dcc5fa6f138afc0814ea9ed35a440b",
-   "local_sha256": "4c43ef3dcc4f73452e73dada9e5ea3e5c4adf014b4e07e480e21fa9a8e612ee8",
+   "local_sha256": "e56f8e3c2dd810dc9f6731a3745d4568e4dca4c8a588109c36de7177ba7bc157",
    "status": "modified"
   },
   {
@@ -946,7 +946,7 @@
    "blob": "1cf4200b3442a1b092e9864769ebe32f3e4f3991",
    "destination": "app/frontend/src/App.jsx",
    "source_sha256": "fbf80b317b20e42ebabeb9003149b6bc7a792077d5c8b0e61624b7d917453c42",
-   "local_sha256": "c8d37b15256c71b6ab06b512faa817d84c0681ceecd21bac7d16ef8f1e531df1",
+   "local_sha256": "daf81f244197130e589e3c2259979cc0fd10c49790b2ea4d6587a82fd081dfeb",
    "status": "modified"
   },
   {
@@ -1026,7 +1026,7 @@
    "blob": "bb92d03dd20266313b7fee306db033ce019bbcca",
    "destination": "app/frontend/src/components/AppShell.jsx",
    "source_sha256": "08362e9160f131d5de0355347148c90e4872450ef1186a18f00336425e2b55f3",
-   "local_sha256": "1145a8cc42c4af7fc1cef534a365f9ca794aa62b186a6e6c04c3c0ef52887018",
+   "local_sha256": "0abf887245e4dca52b40da31b56eba4e686dd39d7f1ae07d0105afd3e15cb3cb",
    "status": "modified"
   },
   {
@@ -1058,7 +1058,7 @@
    "blob": "da536b10b7af5ffa65cc185df040ebb7f81db7c3",
    "destination": "app/frontend/src/components/CollectionToolbar.css",
    "source_sha256": "b5e6a6d46b57b2818175912799f2b60c58002ea1dd6bf2e292c7d88dfbd84791",
-   "local_sha256": "94ca4d7067e88187c5c1d2d8a8fbc76db3840d65d757e351268df804abd399d2",
+   "local_sha256": "516d60c547f096e5830614dc7b43f655ae550fcee41a3eda9d221042949140eb",
    "status": "modified"
   },
   {
@@ -1066,7 +1066,7 @@
    "blob": "21eb0179c69572b4a7df37bca3ffa2b82ef50322",
    "destination": "app/frontend/src/components/CollectionToolbar.jsx",
    "source_sha256": "3a78ce5cc80d0b31fcd8e10e2a2eafd3089d1bbac5c9623d79cbca24626e4510",
-   "local_sha256": "c46840d09b2faf1df9120f55ecc58f3c47fa63607ef5ddc1f7316526dde62fd1",
+   "local_sha256": "a82ef2459dd861ec1c2b18c0c6e77f8a032e52c6db1bc89958e6b2ae5c9dc325",
    "status": "modified"
   },
   {
@@ -1370,7 +1370,7 @@
    "blob": "7cc9f6409ffe3cd98f8b132a82e54f75a969ae8b",
    "destination": "app/frontend/src/locales/de.js",
    "source_sha256": "3559010b78fd70f64c98541aefd16a67509ce3ceb850afd0cf927b3d8acaa786",
-   "local_sha256": "8c977dda24458967e177320ae4b4a1256442b21de8f2ab8bcdebd9c4b61c6e8d",
+   "local_sha256": "1d133333a4287fc439f0e971b5c238069d254b6054af1af96bfe9fa04911fd72",
    "status": "modified"
   },
   {
@@ -1378,7 +1378,7 @@
    "blob": "35ea1ba3da04d35e96888943798113a767966fed",
    "destination": "app/frontend/src/locales/en.js",
    "source_sha256": "db23860e0182c7252c1114a5f78f42353a401ea10b805b069198d1fd38bda1e4",
-   "local_sha256": "2535037b714afa0af17efc6bc9050d050ebd6b901e63e4f327530e15c42a62f3",
+   "local_sha256": "42e923ff56684dc3532689e60a88266a17aa8187ef8c57161e58dab4726457dd",
    "status": "modified"
   },
   {
@@ -1386,7 +1386,7 @@
    "blob": "91b2b66397127834ed6873e25a1517e6b34c815b",
    "destination": "app/frontend/src/locales/es.js",
    "source_sha256": "aa59a086c9957095de75548ec80560d7b5c46c54b8cf5b4d3c2173f172222e8d",
-   "local_sha256": "6aa42b3998d9dcd99357b21510d43d6e14470b4423956ea49c84bad9e59275d2",
+   "local_sha256": "3eff25b07c00efeb3eb9efc58ef5da5a9a7925f34789ed9b7c169a42e146fe02",
    "status": "modified"
   },
   {
@@ -1394,7 +1394,7 @@
    "blob": "3a97f694dc136b49a7fe8ae715bf9a7604b1b1be",
    "destination": "app/frontend/src/locales/fr.js",
    "source_sha256": "e7d45348fd832a34bdd6029e68b66c63ebf595c72b528ad2a7d2ff681d2a98c2",
-   "local_sha256": "31645aa29f79c15734d81fb046758b8310372b2c0f237263622eeed4764b74d4",
+   "local_sha256": "dc64d06c9c1486181330d3a24f6a24f053bae856a28c5b33d977b3465b87f309",
    "status": "modified"
   },
   {
@@ -1402,7 +1402,7 @@
    "blob": "42f2b58357b50414fffb492f0fb686de12d06125",
    "destination": "app/frontend/src/locales/hu.js",
    "source_sha256": "90a75bad794db725cb5320801a420507cae81a2580a985c51d8b81862db16328",
-   "local_sha256": "658ea09bad13238622f31b610cbb0516b27a2ee1827ef113000231cb15733797",
+   "local_sha256": "8be37ca6ca3285c4bcf27aa1c25e992af7b668d7d4239713150a7a5e7f32a191",
    "status": "modified"
   },
   {
@@ -1410,7 +1410,7 @@
    "blob": "02787a3a74088ab42310b92f4c4e703cfcdf8ab6",
    "destination": "app/frontend/src/locales/no.js",
    "source_sha256": "7a02c5647a0c0a61342884559f7abd69243ce4d656c2080cb30cf5f9d6e60884",
-   "local_sha256": "fbafb30ba15181d82afb5345451bbb4acf6d11a1d34b54b07a1875ed4686a4d4",
+   "local_sha256": "729e0a488c45d93de7c12983e3ccc50e2561ea8973c4b973d36947f686a7bcc0",
    "status": "modified"
   },
   {
@@ -1434,7 +1434,7 @@
    "blob": "292aeb0649030cae511a17771860a025adbe453e",
    "destination": "app/frontend/src/pages/HomePage.css",
    "source_sha256": "05474692314c602e8d67ca592085f4bc63b2051fe7c0fdbbd8d260f488268a71",
-   "local_sha256": "9b5fe3fa74d497001fc1a9e5f1131bb80ffece9bf5003f2b84757e8ea1a321c3",
+   "local_sha256": "367d199ab52718ea2bd2833fbc23a14c4718bc5653f4327de72dfc68b12044a5",
    "status": "modified"
   },
   {
@@ -1442,7 +1442,7 @@
    "blob": "b756e10bcdf04def4d7136739813bb0922f55091",
    "destination": "app/frontend/src/pages/HomePage.jsx",
    "source_sha256": "d2f617ff607f19eaeeb0100b55e20c8cdf0b0a1f1758bace4999065bf91ef797",
-   "local_sha256": "2a9db5095a9d7bf9db11f2f82dea25633b314e498fd3d8f7df1671597b79dfa3",
+   "local_sha256": "b75b73fc0d96ae310c61a439138daf01015e6d40c74f3a67f315cd799ed93413",
    "status": "modified"
   },
   {
@@ -1562,7 +1562,7 @@
    "blob": "49df75348919aa1da16c5d3c9f35656a7b34e079",
    "destination": "app/frontend/src/pages/YarnLibrary.jsx",
    "source_sha256": "0aed20878db67381ceb22b03b7ae079cc876260d3308929be686cb6d9c00a301",
-   "local_sha256": "831b685d61a2402632c1d23510f019dbfbb2be5721cdcf7eeed44d007044bd34",
+   "local_sha256": "f483dae4a9217a9b1ce776d7e79348b98652f94d3105dbff3008d82ee06ac71f",
    "status": "modified"
   },
   {
@@ -1602,7 +1602,7 @@
    "blob": "f8f0c2e76af23bc833cf253137b2e7b4699202ee",
    "destination": "app/frontend/src/utils/AppContext.jsx",
    "source_sha256": "3bcae67a03786a6f9e0d515e7fbc0a207e59c7e14dc5f92dcde0d3625a557364",
-   "local_sha256": "d804a95d5405f57430b9bba4b332887b20ea9ecfbe37224775365a8de84fde59",
+   "local_sha256": "0fa4a3b3f6fc95e177b83bce51c20e533d3644158679ba77dcc17e820f911b7b",
    "status": "modified"
   },
   {

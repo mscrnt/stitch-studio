@@ -4,9 +4,11 @@
 
 Development for the next release has started. Built so far: Ravelry search,
 which an administrator sets up, and members connecting their own Ravelry accounts
-under **My Account, Connections**. Connected members see Ravelry on Home, in
+under **My Account, Connections**. Connected members see Ravelry on Social, in
 Community and in search through their own account, so the read-only app is only
-needed for members who have not connected. Personal-library imports are still planned; see
+needed for members who have not connected. Signing in now opens My Library;
+Home is called Social, with views, orders and Trending, and shows what your
+Ravelry friends did when you connected Ravelry. Personal-library imports are still planned; see
 [the 0.2.0 plan](docs/RELEASE_0_2_0.md). The live release remains 0.1.1.
 
 ## 0.1.1, easier sharing

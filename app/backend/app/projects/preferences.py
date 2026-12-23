@@ -20,8 +20,9 @@ from app.sharing import access
 
 SCHEMA = 1
 HIDEABLE = ("projects", "recipes", "community", "inventory", "shared", "timeline", "stats", "help")
-START_PAGES = ('resume', 'home', *HIDEABLE)
-DEFAULT = {"schema": SCHEMA, "version": 0, "hidden": [], "reading_scale": 1.0, "start_page": 'resume'}
+# ST-164: 'library' (My Library, the default since v0044) and 'resume' (where one left off, only ever chosen).
+START_PAGES = ('library', 'resume', 'home', *HIDEABLE)
+DEFAULT = {"schema": SCHEMA, "version": 0, "hidden": [], "reading_scale": 1.0, "start_page": 'library'}
 
 
 def _read(conn, user_id: str) -> dict:

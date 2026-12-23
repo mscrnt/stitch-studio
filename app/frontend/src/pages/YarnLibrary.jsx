@@ -3,6 +3,7 @@
  * Grid view of all yarns — same search/filter look as the recipe Library.
  */
 
+import { browserStorage } from '../utils/preview.mjs';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Grid2X2, LayoutGrid, Square, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useApp } from '../utils/AppContext';
@@ -19,13 +20,16 @@ const SEARCH_FIELDS = [
 const AUTOCOMPLETE_FIELD = { name: 'name', material: 'wool_type' };
 
 export default function YarnLibrary({ onYarnClick }) {
-  const { t } = useApp();
+  const { t, user } = useApp();
 
   const GRID_SIZES = {
-    small:  { icon: <Grid2X2 size={16} />,    cols: 'grid-small'  },
-    medium: { icon: <LayoutGrid size={16} />, cols: 'grid-medium' },
-    large:  { icon: <Square size={16} />,     cols: 'grid-large'  },
+    small:  { label: t('gridSmall'),  icon: <Grid2X2 size={16} />,    cols: 'grid-small'  },
+    medium: { label: t('gridMedium'), icon: <LayoutGrid size={16} />, cols: 'grid-medium' },
+    large:  { label: t('gridLarge'),  icon: <Square size={16} />,     cols: 'grid-large'  },
   };
+
+  // ST-164: the chosen size is kept for this person, the same way the pattern library keeps its own.
+  const viewStorageKey = `yarn_grid_size_${user?.id || user?.username || 'guest'}`;
 
   const [yarns, setYarns]               = useState([]);
   const [loading, setLoading]           = useState(true);
@@ -33,13 +37,32 @@ export default function YarnLibrary({ onYarnClick }) {
   const [search, setSearch]             = useState('');
   const [searchField, setSearchField]   = useState('');
   const [suggestions, setSuggestions]   = useState([]);
-  const [gridSize, setGridSize]         = useState('medium');
+  const [gridSize, setGridSize]         = useState(() => {
+    try {
+      const saved = browserStorage().getItem(viewStorageKey);
+      return saved && GRID_SIZES[saved] ? saved : 'medium';
+    } catch (_) {
+      return 'medium';
+    }
+  });
   const [filtersOpen, setFiltersOpen]   = useState(false);
   const [filterWoolType, setFilterWoolType]   = useState('');
   const [filterSeller, setFilterSeller]       = useState('');
   const [allWoolTypes, setAllWoolTypes] = useState([]);
   const [allSellers, setAllSellers]     = useState([]);
   const [uploadOpen, setUploadOpen]     = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = browserStorage().getItem(viewStorageKey);
+      if (saved && GRID_SIZES[saved]) setGridSize(saved);
+    } catch (_) {}
+  }, [viewStorageKey]);
+
+  const handleGridSizeChange = (nextSize) => {
+    setGridSize(nextSize);
+    try { browserStorage().setItem(viewStorageKey, nextSize); } catch (_) {}
+  };
 
   // Load filter option lists
   useEffect(() => {
@@ -110,9 +133,9 @@ export default function YarnLibrary({ onYarnClick }) {
             {(filterWoolType || filterSeller) && <span className="collection-filter-badge" />}
           </button>
         )}
-        viewOptions={Object.entries(GRID_SIZES).map(([key, cfg]) => ({ key, label: t({ small: 'gridSmall', medium: 'gridMedium', large: 'gridLarge' }[key]), icon: cfg.icon }))}
+        viewOptions={Object.entries(GRID_SIZES).map(([key, cfg]) => ({ key, label: cfg.label, icon: cfg.icon }))}
         viewValue={gridSize}
-        onViewChange={setGridSize}
+        onViewChange={handleGridSizeChange}
       >
         {filtersOpen && (
           <div className="filter-panel fade-in">

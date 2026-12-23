@@ -14,9 +14,9 @@ import { NeedsConnection, NoticeBar, SignOutDialog, useStatus } from './offline/
 import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
-import SharedPatterns from './library/SharedPatterns.tsx';
+import SharedPage from './sharing/SharedPage.tsx';
 import { LibraryNav, StudioNav } from './projects/WorkshopNav.tsx';
-import { STUDIO_ENTRY, patternOrigin, primarySection, resolveNavigation } from './projects/navigationModel.ts';
+import { STUDIO_ENTRY, patternOrigin, placeOf, primarySection, resolveNavigation, startView } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog, WelcomeDialog, WelcomeNote } from './mail/EmailPanel.tsx';
@@ -25,6 +25,7 @@ import YarnLibrary from './pages/YarnLibrary';
 import YarnViewer from './pages/YarnViewer';
 import StashPage from './stash/StashPage';
 import ShoppingPage from './stash/ShoppingPage';
+import ShoppingSummary from './stash/ShoppingSummary.tsx';
 import CalculatorsPage from './stash/CalculatorsPage';
 import SettingsPage from './pages/SettingsPage';
 import StatisticsPage from './pages/StatisticsPage';
@@ -37,7 +38,8 @@ import KnittingToolbar from './components/KnittingToolbar';
 import WorkQueueDock from './components/WorkQueueDock';
 import { getImportQueue, fetchWorkQueue, cancelAIJob, dismissAIJob, fetchNavigationProgress, saveNavigationProgress } from './utils/api';
 import { status as offlineStatus } from './offline/session';
-import { loginStartPage, usePreferences } from './projects/preferences.ts';
+import { isShown, loginStart, usePreferences } from './projects/preferences.ts';
+import { markPlacedInTab, placedInTab } from './projects/placed.ts';
 import { isCurrent } from './offline/visit.ts';
 import { fill } from './projects/text.ts';
 import { FormDialog } from './stash/parts.tsx';
@@ -54,7 +56,9 @@ function appResumeKey(user) {
 // What works without a connection. Everything else says so instead of failing.
 const OFFLINE_VIEWS = new Set(['home', 'projects', 'calculators', 'help']);
 
-// `unsent`: the server has not heard of this place yet, so its own older one does not count.
+// `unsent`: the server has not heard of this place yet, so for whoever starts where they left off, its own older one does
+// not count. ST-164: it no longer decides a sign-in or a new tab by itself; the start page does, and a reload in the same
+// tab returns to the place (projects/placed.ts).
 function saveAppResume(user, data) {
   if (!user || !data?.activeView) return null;
   const record = JSON.stringify({ ...data, library: user.library, unsent: true, updatedAt: Date.now() });
@@ -94,7 +98,8 @@ function AppInner() {
   const mailLink = useSyncExternalStore(mailed.subscribe, mailed.get).code;
   const ravelryOutcome = useSyncExternalStore(ravelryReturned.subscribe, ravelryReturned.get).code;
   const connectionsAsked = useSyncExternalStore(connectionsWanted.subscribe, connectionsWanted.get);
-  const [activeView, setActiveView]           = useState('home');
+  // ST-164: My Library until the start page is known, since that is where most people start.
+  const [activeView, setActiveView]           = useState('recipes');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
   const [viewingProjectId, setViewingProjectId] = useState(null);
@@ -344,6 +349,7 @@ function AppInner() {
     resumeCheckedRef.current = true;
     let cancelled = false;
     const applySaved = (saved) => {
+      if (!cancelled) markPlacedInTab(user.id);
       // Whoever already went somewhere stays there when the saved place arrives late.
       if (!saved?.activeView || cancelled || navigatedRef.current) return;
       placeRef.current = saved;
@@ -355,18 +361,21 @@ function AppInner() {
         setViewingYarnId(null);
         return;
       }
-      setActiveView(saved.activeView);
-      setNeedsConnection(!offlineStatus.get().online && !OFFLINE_VIEWS.has(saved.activeView));
+      const view = placeOf(saved.activeView);   // Home's former Shared opens in My Library now
+      setActiveView(view);
+      setNeedsConnection(!offlineStatus.get().online && !OFFLINE_VIEWS.has(view));
       setViewingRecipeId(saved.activeView === 'recipes' && saved.recipeId ? saved.recipeId : null);
       setViewingYarnId(saved.activeView === 'yarnDatabase' && saved.yarnId ? saved.yarnId : null);
       setViewingProjectId(saved.activeView === 'projects' && saved.projectId ? saved.projectId : null);
       setRecipeInitialView(saved.initialViewMode || 'original');
     };
     const here = readAppResume(user);
-    if (here?.unsent) applySaved(here);
-    else Promise.all([fetchNavigationProgress().catch(() => null), loginStartPage(visit)])
-      .then(([saved, start]) => applySaved(start === 'resume' ? (saved?.exists ? saved : here) : { activeView: start }))
-      .catch(() => applySaved(here));
+    // A reload in a tab that already placed this person goes back to where they were; signing in opens the start page.
+    if (here?.activeView && placedInTab(user.id)) applySaved(here);
+    else Promise.all([fetchNavigationProgress().catch(() => null), loginStart(visit)])
+      // Where one left off only for whoever chose that; everybody else opens their start page, My Library unless chosen.
+      .then(([saved, { start, hidden }]) => applySaved(start === 'resume' ? (here?.unsent || !saved?.exists ? here : saved) : { activeView: startView(start, hidden) }))
+      .catch(() => applySaved({ activeView: startView('library') }));
     return () => { cancelled = true; };
   }, [user]);
 
@@ -491,9 +500,9 @@ function AppInner() {
 
         {primarySection(activeView) === 'library' && !viewingRecipeId && <LibraryNav view={activeView} onNavigate={navigateApp} />}
         {primarySection(activeView) === 'studio' && !viewingProjectId && !viewingYarnId &&
-          <StudioNav view={activeView} onNavigate={navigateApp} onCreate={() => handleImportRecipe('create')} />}
+          <StudioNav view={activeView} onNavigate={navigateApp} onCreate={() => handleImportRecipe('create')} onOpenProject={openProject} />}
 
-        {['home', 'timeline', 'shared'].includes(activeView) && (
+        {['home', 'timeline'].includes(activeView) && (
           <HomePage
             view={activeView}
             onOpenRecipe={openRecipe}
@@ -523,7 +532,7 @@ function AppInner() {
               onOpenPattern={(id) => openRecipe(id)}
             />
           ) : (
-            <ProjectsPage onOpen={openProject} />
+            <ProjectsPage onOpen={openProject} onShopping={() => navigateApp('shopping')} />
           )
         )}
 
@@ -553,9 +562,12 @@ function AppInner() {
         )}
 
         {activeView === 'community' && <CommunityPage onOpenRecipe={id => openRecipe(id, 'original', 'community')} />}
-        {activeView === 'sharedPatterns' && <SharedPatterns onOpenRecipe={id => openRecipe(id, 'original', 'sharedPatterns')} />}
+        {activeView === 'sharedPatterns' && <SharedPage library onOpenRecipe={id => openRecipe(id, 'original', 'sharedPatterns')} />}
 
         {/* ── Inventory ── */}
+        {/* ST-164: the shopping summary lives on Projects; for whoever hid Projects, Stash carries it instead. */}
+        {activeView === 'inventory' && !isShown(preferences, 'projects') &&
+          <div className="studio-shopping"><ShoppingSummary onOpen={() => navigateApp('shopping')} /></div>}
         {activeView === 'inventory' && (
           <StashPage
             onRequestAddYarn={handleAddYarn}

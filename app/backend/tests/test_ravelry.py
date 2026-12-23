@@ -14,6 +14,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.error import HTTPError, URLError
+from datetime import datetime, timezone
 
 from app.ravelry import client, secrets
 
@@ -51,6 +52,18 @@ def full(number, published, craft='crochet'):
             'pattern_author': {'name': 'Invented designer', 'notes': 'private'}, 'unknown_field': 'private'}
 
 
+def activity(number, kind='added_favorite', at='2026/12/20 10:30:00 -0500', name='invented-friend'):
+    """One friend's activity as friends/activity.json answers for it: what crosses, and everything that stays."""
+    return {'id': number, 'activity_type_id': 4, 'activity_type_key': kind, 'created_at': at, 'title': f'Invented hat {number}',
+            'descriptive_title': 'private: invented-friend faved somebody', 'target_id': 9, 'target_uri': '/projects/private/mittens.json',
+            'photo': {'medium_url': 'https://images.example.test/private.jpg'},
+            'user': {'id': 77, 'username': name, 'photo_url': 'https://avatars.example.test/private.jpg', 'profile_country_code': 'private'}}
+
+
+def friends_page(*rows, page=1, pages=1):
+    return {'activities': list(rows), 'paginator': {'page': page, 'page_count': pages, 'results': len(rows), 'private': 1}}
+
+
 class Projection(unittest.TestCase):
     def test_only_listed_metadata_crosses(self):
         patterns, yarns = client.project('patterns', response()), client.project('yarns', response('yarns'))
@@ -64,8 +77,13 @@ class Projection(unittest.TestCase):
     def test_only_the_day_and_the_craft_cross_from_pattern_details(self):
         found = client.dated({'patterns': {'101': full(101, '2024-05-01'), '102': full(102, None, 'knitting')}})
         self.assertNotIn(PRIVATE, json.dumps(found))
-        self.assertEqual(found, {'dated': [{'id': 101, 'published': '2024-05-01', 'craft': 'crochet', 'price': '5.00', 'currency': 'USD'},
-                                           {'id': 102, 'published': None, 'craft': 'knitting', 'price': '5.00', 'currency': 'USD'}]})
+        self.assertEqual(found, {'dated': [{'id': 101, 'published': '2024-05-01', 'craft': 'crochet', 'price': '5.00', 'currency': 'USD', 'favorites': 34},
+                                           {'id': 102, 'published': None, 'craft': 'knitting', 'price': '5.00', 'currency': 'USD', 'favorites': 34}]})
+        # ST-164: Ravelry's favourites count, only as a whole number that can be one; anything else is unknown.
+        for count in (-1, 1.5, '34', True, None, 2**53):
+            with self.subTest(favorites_count=count):
+                self.assertIsNone(client.dated({'patterns': {'1': dict(full(1, None), favorites_count=count)}})['dated'][0]['favorites'])
+        self.assertEqual(client.dated({'patterns': {'1': dict(full(1, None), favorites_count=0)}})['dated'][0]['favorites'], 0)
         odd = client.dated({'patterns': {'1': dict(full(1, '2024-05-01'), craft={'permalink': 'weaving'}),
                                          '2': dict(full(2, '2024-05-01'), craft='crochet')}})
         self.assertEqual([row['craft'] for row in odd['dated']], ['', ''], 'only crafts this app knows')
@@ -75,6 +93,28 @@ class Projection(unittest.TestCase):
                            ('a row that is not one', {'patterns': {'1': 'private'}})):
             with self.subTest(what), self.assertRaises(client.Unavailable) as raised:
                 client.dated(data)
+            self.assertEqual(raised.exception.code, 'ravelry_response_invalid')
+
+    def test_friends_activity_crosses_as_a_closed_list(self):
+        """ST-164: which friend, what kind of thing, the title and when. Photos, other addresses and descriptions stay."""
+        now = datetime(2026, 12, 23, tzinfo=timezone.utc)
+        found = client.activities(friends_page(activity(1), activity(2, 'queued-pattern', '2026-12-21T08:00:00Z'), page=1, pages=3), now)
+        self.assertNotIn(PRIVATE, json.dumps(found))
+        self.assertEqual(found, {'activities': [
+            {'id': 1, 'kind': 'added_favorite', 'at': '2026-12-20T15:30:00+00:00', 'title': 'Invented hat 1',
+             'friend': {'id': 77, 'username': 'invented-friend', 'url': 'https://www.ravelry.com/people/invented-friend'}},
+            {'id': 2, 'kind': 'queued_pattern', 'at': '2026-12-21T08:00:00+00:00', 'title': 'Invented hat 2',
+             'friend': {'id': 77, 'username': 'invented-friend', 'url': 'https://www.ravelry.com/people/invented-friend'}}],
+            'page': 1, 'pages': 3})
+        left_out = (activity(3, 'sent-message'), activity(4, at='2027/01/01 00:00:00 +0000'), activity(5, at='yesterday'),
+                    activity(6, at=None), activity(7, name='../../admin'), activity(8, name=''), dict(activity(9), user='private'))
+        self.assertEqual(client.activities(friends_page(*left_out), now)['activities'], [], 'unknown kinds, no real time, no friend')
+        self.assertEqual(client.activities(friends_page(dict(activity(10), title='<b>Bold</b>\u202ehat')), now)['activities'][0]['title'], 'Bold hat')
+        for what, data in (('not an object', []), ('no list', {'activities': {}, 'paginator': {}}), ('no paginator', {'activities': []}),
+                           ('too many', friends_page(*(activity(n) for n in range(1, client.MOST_FRIENDS_PAGE + 2)))),
+                           ('no id', friends_page({'activity_type_key': 'added_favorite'})), ('not a row', friends_page('private'))):
+            with self.subTest(what), self.assertRaises(client.Unavailable) as raised:
+                client.activities(data, now)
             self.assertEqual(raised.exception.code, 'ravelry_response_invalid')
 
     def test_a_listed_price_is_known_or_unknown_and_never_free_by_inference(self):
@@ -102,7 +142,7 @@ class Projection(unittest.TestCase):
                    download_location={'url': 'https://example.test/private', 'free': False, 'private': 1})
         answer = client.dated({'patterns': {'1': row}})
         self.assertNotIn(PRIVATE, json.dumps(answer), 'nothing but the price and its code crosses')
-        self.assertEqual(sorted(answer['dated'][0]), ['craft', 'currency', 'id', 'price', 'published'])
+        self.assertEqual(sorted(answer['dated'][0]), ['craft', 'currency', 'favorites', 'id', 'price', 'published'])
         self.assertEqual((answer['dated'][0]['price'], answer['dated'][0]['currency']), ('9.00', 'EUR'))
 
     def test_a_date_is_a_real_day_that_has_come(self):
@@ -250,6 +290,22 @@ class Transport(unittest.TestCase):
                     client.details(ids, 'u', 'p')
             opener.return_value.open.side_effect = HTTPError('https://api.ravelry.com/patterns.json', 304, '', {'ETag': '"old"'}, io.BytesIO())
             self.assertEqual(client.details([101], 'u', 'p', '"old"')[:2], (304, None))
+
+    def test_friends_activity_is_asked_only_with_the_members_token_for_their_verified_name(self):
+        with mock.patch.object(client, 'build_opener') as opener:
+            opener.return_value.open.return_value = self.Answer(json.dumps(friends_page(activity(1))).encode())
+            answer, data, _ = client.friends_activity('invented-friend', 2, client.Bearer('zz-access-1'), '"old"')
+            self.assertEqual((answer, data['activities'][0]['id']), (200, 1))
+            self.assertEqual(self.opened(opener).full_url, 'https://api.ravelry.com/people/invented-friend/friends/activity.json?page=2&page_size=25')
+            self.assertEqual(self.opened(opener).get_header('Authorization'), 'Bearer zz-access-1')
+            for name, page, token, size in (('invented-friend', 1, 'app-user', 25), ('a/b', 1, client.Bearer('t'), 25), ('', 1, client.Bearer('t'), 25),
+                                            ('x', 0, client.Bearer('t'), 25), ('x', '1', client.Bearer('t'), 25), ('x', 1, client.Bearer('t'), 51),
+                                            ('x', 1, client.Bearer('t'), 0)):
+                with self.subTest(name=name, page=page, size=size), self.assertRaises(ValueError):
+                    client.friends_activity(name, page, token, size=size)
+            opener.return_value.open.return_value = self.Answer(json.dumps(friends_page()).encode())
+            client.friends_activity('x', 1, client.Bearer('t'), size=50)
+            self.assertIn('page_size=50', self.opened(opener).full_url)
 
     def test_upstream_failures_say_nothing_of_upstream_text(self):
         url = 'https://api.ravelry.com/patterns/search.json'

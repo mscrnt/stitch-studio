@@ -231,7 +231,7 @@ class Workbench(Household):
     # ── preferences ──
     def test_preferences_are_personal_and_versioned(self):
         fresh = self.ok(self.ben.get("/api/me/preferences"))
-        self.assertEqual((fresh["schema"], fresh["version"], fresh["hidden"], fresh["reading_scale"], fresh['start_page']), (1, 0, [], 1.0, 'resume'))
+        self.assertEqual((fresh["schema"], fresh["version"], fresh["hidden"], fresh["reading_scale"], fresh['start_page']), (1, 0, [], 1.0, 'library'))   # ST-164: My Library unless chosen otherwise
         self.assertNotIn("home", fresh["hideable"])
         self.assertNotIn("settings", fresh["hideable"])
         saved = self.ok(self.ben.put("/api/me/preferences", json={"base_version": 0, "hidden": ["timeline", "stats", "timeline"]}))

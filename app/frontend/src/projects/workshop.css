@@ -8,6 +8,11 @@
 .workshop-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding-bottom: 12px; }
 .workshop-row .workshop-tabs { padding-bottom: 0; }
 .workshop-create { gap: 8px; min-height: 44px; margin-left: auto; }
+/* ST-164: Continue, with the name of the project worked on last, follows Create a pattern. A long name is cut with an
+   ellipsis instead of widening the row, and the button keeps its touch height. */
+.workshop-continue { gap: 8px; min-height: 44px; min-width: 0; max-width: 100%; }
+.workshop-continue > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workshop-continue > svg { flex: none; }
 @media(max-width:600px) { .workshop-navigation { padding: 12px 12px 0; } .workshop-tabs .project-button { flex: 1 1 42%; } }
 /* ST-135: on a phone the same choices are selects, so pattern cards come into the first screen.
    ST-157: one compact row of them. Their names are read out but not drawn, and the row keeps the touch height of a
@@ -24,4 +29,9 @@
   .workshop-row { flex-wrap: wrap; gap: 8px; padding-bottom: 6px; }
   .workshop-row .workshop-selects { flex: 1 1 150px; padding-bottom: 0; }
   .workshop-create { margin-left: 0; flex: 0 1 auto; }
+  /* A phone gives Continue a line of its own, so the project's name has room and nothing is pushed off the side. */
+  .workshop-continue { flex: 1 1 100%; justify-content: flex-start; }
 }
+/* ST-164: with Projects hidden, Stash carries the shopping summary, in line with the page under it. */
+.studio-shopping { max-width: 1200px; margin: 0 auto; padding: 16px 16px 0; }
+.studio-shopping .home-shopping { margin: 0; }

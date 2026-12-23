@@ -113,7 +113,12 @@ async function settings(page, icon, ready) {
   }
   await page.locator(ready).waitFor();
 }
-const account = page => settings(page, 'lock', '[data-my-safety]');
+// My Account is in sections (6c2d717); one's own reports and blocks are in Privacy and safety.
+async function account(page) {
+  await settings(page, 'lock', '[data-account-part=privacy]');
+  await page.locator('[data-account-part=privacy]').click();
+  await page.locator('[data-my-safety]').waitFor();
+}
 const reports = page => settings(page, 'flag', '[data-reports-section]');
 async function picture(page, colour) {
   const data = await page.evaluate(value => { const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 120;

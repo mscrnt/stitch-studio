@@ -325,8 +325,8 @@ async function before(browser) {
   // Nothing else asserts where that button lands, or that reading a pattern costs no record.
   await step('My Workshop opens the patterns, and reading one starts no project', async () => {
     await leavePattern(page);
-    await menu(page, 'Home').click();
-    await page.locator('[data-home-tab=feed]').waitFor();
+    await menu(page, 'Social').click();
+    await page.locator('[data-social-home]').waitFor();
     const started = (await api(page, 'GET', '/api/projects')).projects.length;
     await menu(page, 'My Library').click();
     await page.locator('[data-workshop=library]').waitFor();

@@ -338,6 +338,124 @@ class Social(Household):
         self.refused(self.ben.get("/api/social/timeline", params={"before": "nonsense!"}), 400, "invalid_request")
         self.refused(self.ben.get("/api/social/timeline", params={"limit": 51}), 400, "invalid_request")
 
+    # ── ST-164: views, orders and Trending ──
+    def unblock_all(self):
+        with database(write=True) as conn:
+            conn.execute("DELETE FROM blocks")
+
+    def asks_to_follow(self, follower, author, author_id, approve=True):
+        self.ok(follower.put(f"/api/social/people/{author_id}/follow", json={"following": True}))
+        if approve:
+            request = next(item["request"] for item in self.ok(author.get("/api/social/follows"))["requests"])
+            self.ok(author.post(f"/api/social/follows/{request}", json={"decision": "approve"}))
+
+    def like(self, post_id, *clients):
+        for client in clients:
+            self.ok(client.put(f"/api/social/posts/{post_id}/like", json={"liked": True}))
+
+    def read_all(self, client, path="/api/social/timeline", limit=2, **params):
+        """Every post of a list, a page at a time, and the places given on the way."""
+        found, before, places = [], None, []
+        while True:
+            page = self.ok(client.get(path, params={"limit": limit, **params, **({"before": before} if before else {})}))
+            found += [post["id"] for post in page["posts"]]
+            self.assertTrue(len(page["posts"]) == limit or not page["next"])
+            if not (before := page["next"]):
+                return found, places
+            places.append(before)
+
+    def test_each_view_holds_its_own_posts_and_each_order_pages_through_all_of_them(self):
+        self.addCleanup(self.unblock_all)
+        ids = {name: self.profile(client, name.title())["id"] for name, client in
+               (("ana", self.ana), ("ben", self.ben), ("cara", self.cara), ("dan", self.dan), ("eve", self.eve))}
+        self.asks_to_follow(self.ben, self.ana, ids["ana"])
+        self.asks_to_follow(self.ben, self.dan, ids["dan"], approve=False)   # asked, not let in: not followed
+        made = {}
+        for name, client, count in (("ana", self.ana, 3), ("dan", self.dan, 2), ("cara", self.cara, 1), ("ben", self.ben, 2), ("eve", self.eve, 1)):
+            made[name] = [self.post("public", client=client, body=f"{name} {number}")["id"] for number in range(count)]
+        ana_followers = self.post("followers", body="ana for followers")["id"]
+        ana_private = self.post("private", body="ana alone")["id"]
+        self.like(made["ana"][0], self.ben, self.cara, self.dan)
+        self.like(made["dan"][1], self.ben, self.eve)
+        self.like(made["cara"][0], self.ana, self.dan)
+        self.like(made["ben"][0], self.ana)
+        everything = [post_id for name in ("ana", "dan", "cara", "ben", "eve") for post_id in made[name]] + [ana_followers]
+        newest = self.ok(self.ben.get("/api/social/timeline", params={"limit": 50}))["posts"]
+        self.assertEqual({post["id"] for post in newest}, set(everything), "Ana's private post is hers alone")
+        self.assertNotIn(ana_private, [post["id"] for post in newest])
+        likes = {post["id"]: post["likes"] for post in newest}
+        at = {post["id"]: post["created_at"] for post in newest}
+        by_newest = sorted(everything, key=lambda post_id: (at[post_id], post_id), reverse=True)
+        by_liked = sorted(everything, key=lambda post_id: (likes[post_id], at[post_id], post_id), reverse=True)
+        self.assertEqual(self.read_all(self.ben)[0], by_newest)
+        self.assertEqual(self.read_all(self.ben, sort="newest")[0], by_newest)
+        self.assertEqual(self.read_all(self.ben, sort="oldest")[0], by_newest[::-1])
+        self.assertEqual(self.read_all(self.ben, sort="liked")[0], by_liked)
+        self.assertEqual(by_liked[:3], [made["ana"][0], made["cara"][0], made["dan"][1]], "two likes each: the newer post first")
+        # Following: only the people Ben follows, approved. Not Ben's own, not Dan, who has not let him in yet.
+        following = sorted(made["ana"] + [ana_followers], key=lambda post_id: (at[post_id], post_id), reverse=True)
+        self.assertEqual(self.read_all(self.ben, view="following")[0], following)
+        self.assertEqual(self.read_all(self.ben, view="following", sort="oldest")[0], following[::-1])
+        # My Posts: what Ben wrote, nobody else's, in each order.
+        self.assertEqual(set(self.read_all(self.ben, view="mine")[0]), set(made["ben"]))
+        self.assertEqual(self.read_all(self.ben, view="mine", sort="liked")[0], [made["ben"][0], made["ben"][1]])
+        self.assertEqual(set(self.read_all(self.ana, view="mine", limit=50)[0]), {*made["ana"], ana_followers, ana_private})
+        self.assertEqual(self.read_all(self.eve, view="following")[0], [], "Eve follows nobody")
+        # A place belongs to its order; the two-part place of the newest first stays good, as apps before ST-164 hold it.
+        places = {sort: self.read_all(self.ben, sort=sort)[1][0] for sort in ("newest", "oldest", "liked")}
+        for sort, place in places.items():
+            self.ok(self.ben.get("/api/social/timeline", params={"sort": sort, "before": place, "limit": 2}))
+            for other in {"newest", "oldest", "liked"} - {sort}:
+                self.refused(self.ben.get("/api/social/timeline", params={"sort": other, "before": place}), 400, "invalid_request")
+        self.ok(self.ben.get("/api/social/timeline", params={"before": places["newest"], "limit": 2}))
+        for wrong in ({"view": "people"}, {"view": "shared"}, {"sort": "following"}, {"sort": "random"}):
+            self.refused(self.ben.get("/api/social/timeline", params=wrong), 400, "invalid_request")
+        # A block, either way, takes the other's posts out of every view and order, and their likes out of the counts.
+        self.ok(self.cara.post("/api/social/blocks", json={"target": {"person": ids["ben"]}}))
+        for sort in ("newest", "oldest", "liked"):
+            found = self.read_all(self.ben, sort=sort)[0]
+            self.assertNotIn(made["cara"][0], found)
+            self.assertEqual(len(found), len(everything) - 1)
+        counted = {post["id"]: post["likes"] for post in self.ok(self.ben.get("/api/social/timeline", params={"limit": 50}))["posts"]}
+        self.assertEqual(counted[made["ana"][0]], 2, "Cara's like does not count for Ben")
+        # Guests, while they may browse: the Public posts in each order; no views of their own.
+        self.guests(True, False)
+        public = [post_id for post_id in by_newest if post_id != ana_followers]
+        self.assertEqual(self.read_all(self.guest, "/api/public/social/timeline", sort="oldest")[0], public[::-1])
+        self.refused(self.guest.get("/api/public/social/timeline", params={"sort": "random"}), 400, "invalid_request")
+
+    def test_trending_is_what_people_liked_or_answered_lately_as_each_may_see_it(self):
+        self.addCleanup(self.unblock_all)
+        posts = self.world()   # Ben follows Ana, Cara waits, Dan is chosen
+        self.profile(self.eve, "Eve")
+        quiet = self.post("public", body="nobody reacted")["id"]
+        old = self.post("public", body="liked long ago")["id"]
+        gone = self.post("public", body="withdrawn")["id"]
+        self.like(posts["followers"], self.ben)
+        for client in (self.dan, self.eve):   # they cannot see it, so they cannot like it either
+            self.refused(client.put(f"/api/social/posts/{posts['followers']}/like", json={"liked": True}), 404, "social_post_not_found")
+        self.like(posts["public"], self.ben, self.cara)
+        self.like(old, self.ben, self.cara, self.dan, self.eve)
+        self.like(gone, self.ben, self.cara, self.dan)
+        self.ok(self.ben.post(f"/api/social/posts/{posts['public']}/comments", json={"op_id": new_id(), "body": "Lovely"}))
+        with database(write=True) as conn:
+            conn.execute("UPDATE social_posts SET created_at='2020-01-01T00:00:00+00:00' WHERE id=?", (old,))
+        self.ok(self.ana.post(f"/api/social/posts/{gone}/withdraw"))
+        trending = lambda client, path="/api/social/trending": [post["id"] for post in self.ok(client.get(path))["posts"]]
+        self.assertEqual(trending(self.ben), [posts["public"], posts["followers"]], "most liked, then most answered")
+        self.assertEqual(trending(self.eve), [posts["public"]], "only what Eve may see")
+        self.assertEqual(trending(self.cara), [posts["public"]], "Cara still waits to be let in")
+        self.assertEqual(self.ok(self.ben.get("/api/social/trending"))["days"], 7)
+        for client in (self.ben, self.ana):
+            self.assertNotIn(quiet, trending(client))
+            self.assertNotIn(old, trending(client))
+            self.assertNotIn(gone, trending(client), "withdrawn: not trending, also for its author")
+        self.refused(self.guest.get("/api/public/social/trending"), 403, "social_not_public")
+        self.guests(True, False)
+        self.assertEqual(trending(self.guest, "/api/public/social/trending"), [posts["public"]])
+        self.ok(self.ben.post("/api/social/blocks", json={"target": {"person": self.ana_id}}))
+        self.assertEqual(trending(self.ben), [], "a block hides Ana's posts from Ben here too")
+
     # ── pictures ──
     def test_a_picture_is_drawn_anew_without_what_the_file_said(self):
         self.profile(self.ana, "Ana")

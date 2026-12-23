@@ -126,7 +126,7 @@ FAILURES = {
 
 # Tables that a later upgrade rebuilds on purpose, so that their definition is no longer the one an older test saw. Their
 # rows are still compared. v0038: a preferred name may be empty, since the account's username is the public name.
-REBUILT = {"social_profiles"}
+REBUILT = {"social_profiles", "user_preferences"}   # v0044: the start page defaults to My Library
 START_PAGE = ", start_page TEXT NOT NULL DEFAULT 'resume'\nCHECK (start_page IN ('resume','home','projects','recipes','community','inventory','shared','timeline','stats','help')))"
 
 

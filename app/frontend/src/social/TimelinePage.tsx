@@ -1,87 +1,96 @@
-/** The timeline: posts one may see, newest first, from everybody or from the people one follows; and one's follows.
- * Online only. Nothing here reaches anybody's patterns, stash or projects. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+/** The timeline: posts one may see, from everybody (Feed), from the people one follows (Following) or one's own (My
+ * Posts), in the order one chooses; and, apart from them, the people one follows. Online only. Nothing here reaches
+ * anybody's patterns, stash or projects. ST-164: what is shared with one is in My Library > Shared now. */
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PenSquare } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
-import { explain, mine as loadMine, setState, timeline, type Full, type Mine, type Person, type Post } from './api.ts';
+import { explain, joined, mine as loadMine, setState, SORTS, timeline, VIEWS, type Full, type Mine, type Person, type Post, type Sort, type View } from './api.ts';
 import Composer from './Composer.tsx';
 import { guestTarget } from './GuestTimeline.tsx';
 import { FollowsPanel, PersonView } from './People.tsx';
 import { PostCard } from './parts.tsx';
-import { received, type Received } from '../sharing/api.ts';
-import { SharedViewer } from '../sharing/SharedPage.tsx';
-import { fill } from '../projects/text.ts';
 import PostView from './PostView.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
-import { RavelryCard, RavelryInFeed, useDiscovery } from '../ravelry/Discovery.tsx';
+import { RavelryCard, RavelryFrom, RavelryInFeed, useDiscovery } from '../ravelry/Discovery.tsx';
 import { CRAFTS, dated, keepsCraft, newestFirst, type Craft } from '../ravelry/discovery.ts';
+import { FriendCard, FriendsQuiet, useFriends } from '../ravelry/Friends.tsx';
+import Trending from './Trending.tsx';
 import './social.css';
 
-type Tab = 'all' | 'following' | 'people';
+/** Whether the page is wide enough for Trending to stand beside the posts (as HomePage.css lays them out). */
+function useWide(query = '(min-width: 1001px)'): boolean {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(query).matches));
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return undefined;
+    const changed = () => setWide(list.matches);
+    list.addEventListener('change', changed);
+    return () => list.removeEventListener('change', changed);
+  }, [query]);
+  return wide;
+}
 
-/** `leading`: controls of the page around this feed, such as Home's Feed and Shared, which share the feed's own bar.
- * `postSlot`: where the page wants the way to write a post, such as Home's header beside Import pattern (ST-158). The
- * button and the composer stay this feed's own, so there is one of each. */
-export default function TimelinePage({ onSettings, embedded=false, includeShares=false, leading=null, onOpenRecipe=()=>{}, postSlot=null }: { onSettings: () => void; embedded?:boolean; includeShares?:boolean; leading?:ReactNode; onOpenRecipe?:(id:string)=>void; postSlot?:HTMLElement|null }) {
+/** `postSlot`: where the page wants the way to write a post, such as Social's header beside Import pattern (ST-158). The
+ * button and the composer stay this feed's own, so there is one of each. `trendingSlot`: where the page keeps Trending
+ * beside the posts on a wide screen (ST-164); on a narrow one Trending folds into one line above the posts instead. */
+export default function TimelinePage({ onSettings, embedded=false, postSlot=null, trendingSlot=null }: { onSettings: () => void; embedded?:boolean; onOpenRecipe?:(id:string)=>void; postSlot?:HTMLElement|null; trendingSlot?:HTMLElement|null }) {
   const { t, language } = useApp();
   const { online } = useStatus();
-  const [tab, setTab] = useState<Tab>('all');
+  const [view, setView] = useState<View>('all');
+  const [sort, setSort] = useState<Sort>('newest');
+  const [people, setPeople] = useState(false);
   const [me, setMe] = useState<Mine | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState('');
-  const [shares, setShares] = useState<Received[]>([]);
-  const [shareFailed, setShareFailed] = useState(false);
-  const [shared, setShared] = useState<Received|null>(null);
-  const waiting = useRef(new Map<string,string>());
   // Opened from a link: the post or person in the address, which is taken out of it at once.
   const [open, setOpen] = useState<string | null>(() => guestTarget(window.location.hash)?.post ?? null);
   const [who, setWho] = useState<Person | null>(() => { const id = guestTarget(window.location.hash)?.person; return id ? { id, username: '', name: '', avatar: null } : null; });
   useEffect(() => { if (guestTarget(window.location.hash)) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); }, []);
   const [writing, setWriting] = useState<{ from?: Full } | null>(null);
   const turn = useRef(0);
+  const wide = useWide();
 
-  const load = useCallback(async (view: Tab, before?: string | null) => {
-    if (view === 'people') return;
+  const load = useCallback(async (shown: View, order: Sort, before?: string | null) => {
     const mine = ++turn.current;
     try {
-      const [own, page] = await Promise.all([before ? Promise.resolve(null) : loadMine(), timeline(view, before)]);
+      const [own, page] = await Promise.all([before ? Promise.resolve(null) : loadMine(), timeline(shown, before, order)]);
       if (mine !== turn.current) return;   // an answer for an earlier look, or for whoever was signed in before
       if (own) setMe(own);
-      setPosts(now => (before && now ? [...now, ...page.posts] : page.posts));
+      setPosts(now => (before && now ? joined(now, page.posts) : page.posts));
       setNext(page.next);
       setFailed('');
     } catch (problem) { if (mine === turn.current) setFailed(explain(problem, t, 'socialLoadFailed')); }
   }, [language]);
-  useEffect(() => { if (online) void load(tab); return () => { turn.current += 1; }; }, [online, tab, load]);
-  useEffect(() => { if (tab === 'people') loadMine().then(setMe, () => undefined); }, [tab]);
-  const loadShares = useCallback(async () => {
-    const mine = turn.current;
-    try { const rows = await received(); if (mine === turn.current) { setShares(rows); setShareFailed(false); } }
-    catch { if (mine === turn.current) setShareFailed(true); }
-  }, []);
-  useEffect(() => { if (online && includeShares && tab === 'all') void loadShares(); }, [online, includeShares, tab, loadShares]);
+  useEffect(() => { if (online && !people) void load(view, sort); return () => { turn.current += 1; }; }, [online, view, sort, people, load]);
+  useEffect(() => { if (people) loadMine().then(setMe, () => undefined); }, [people]);
   const Heading = embedded ? 'h2' : 'h1';
-  // Ravelry pattern metadata, if an operator set it up: the same list for everybody, asked for once. Nothing here
-  // is anybody's post, and nothing of it reaches who may read what.
-  const ravelry = useDiscovery(online && tab === 'all');
-  // ST-158: Latest narrowed to one craft, from what is already here. Only Ravelry patterns say their craft, so a post
-  // or a share (of unknown craft) is shown under All only. Nothing is asked again for this.
+  // Ravelry pattern metadata, if it is set up: the Feed shows it, and Trending ranks it by Ravelry's own favourites.
+  const ravelry = useDiscovery(online);
+  // Following holds what one's own Ravelry friends did, when one connected one's Ravelry account.
+  const friends = useFriends(online && view === 'following' && !people);
+  // ST-158: the Feed narrowed to one craft, from what is already here. Only Ravelry patterns say their craft, so a post
+  // (of unknown craft) is shown under All only. Nothing is asked again for this.
   const [craft, setCraft] = useState<Craft | ''>('');
-  const crafts = tab === 'all' && ravelry.items.some(item => item.craft) ? CRAFTS : [];
+  const crafts = view === 'all' && ravelry.items.some(item => item.craft) ? CRAFTS : [];
   const chosenCraft = crafts.length ? craft : '';
-  // Patterns of the chosen craft anywhere on this page, the ones without a day among the suggestions too (ST-158 r2):
-  // while any is shown, Latest does not say there is nothing of that craft.
   const craftShown = Boolean(chosenCraft) && ravelry.items.some(item => keepsCraft(item.craft, chosenCraft));
-  // Shares are private feed items. Only the recipient's current LIVE projection is used.
-  // Latest holds both sources: a Ravelry pattern stands by the day Ravelry says it was published.
-  const feed = newestFirst([
-    ...(chosenCraft?[]:(posts??[]).map(post=>({kind:'post' as const,at:post.created_at,key:post.id,item:post}))),
-    ...(includeShares&&tab==='all'&&!chosenCraft?shares.map(item=>({kind:'share' as const,at:item.shared_at,key:item.id,item})):[]),
-    ...(tab==='all'?dated(ravelry.items).filter(item=>keepsCraft(item.craft,chosenCraft)).map(item=>({kind:'ravelry' as const,at:item.published as string,key:`ravelry:${item.id}`,item})):[]),
-  ]);
+  // ST-164: other sources stand among the posts only in date order, by the day or moment they happened. In the most
+  // liked or the oldest first, they keep their own group under the posts: Ravelry's favourites are not likes here, and a
+  // few of Ravelry's newest are not the oldest of anything.
+  const byDate = sort === 'newest';
+  const native = (chosenCraft ? [] : posts ?? []).map(post => ({ kind: 'post' as const, at: post.created_at, key: post.id, item: post }));
+  const feed = byDate ? newestFirst([
+    ...native,
+    ...(view === 'all' ? dated(ravelry.items).filter(item => keepsCraft(item.craft, chosenCraft)).map(item => ({ kind: 'ravelry' as const, at: item.published as string, key: `ravelry:${item.id}`, item })) : []),
+    ...(view === 'following' ? friends.found.activities.map(item => ({ kind: 'friend' as const, at: item.at, key: `friend:${item.id}`, item })) : []),
+  ]) : native;
+  const more = next || (byDate && view === 'following' && friends.more) ? () => {
+    if (next) void load(view, sort, next);
+    if (byDate && view === 'following') friends.more?.();
+  } : null;
 
   const taking = Boolean(me?.profile && me.profile.state === 'on');
   const [turning, setTurning] = useState(false);
@@ -91,14 +100,17 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
     try { setMe(await setState('on')); setFailed(''); } catch (problem) { setFailed(explain(problem, t)); }
     setTurning(false);
   };
-  const choose = (value: Tab) => { setTab(value); setPosts(null); };
+  const show = (value: View) => { setView(value); setPeople(false); setPosts(null); setNext(null); };
+  const order = (value: Sort) => { setSort(value); setPosts(null); setNext(null); };
   const newPost = taking && (postSlot
     ? <button type="button" className="project-button project-button--main home-post" onClick={() => setWriting({})} data-new-post
         aria-label={t('socialNewPost')}><PenSquare size={18} aria-hidden="true" /><span>{t('socialPostShort')}</span></button>
     : <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>);
+  const trending = <Trending ravelry={ravelry} ready={online} onOpen={setOpen} onPeople={() => setPeople(true)} />;
+  const moreButton = more && <button type="button" className="project-button" onClick={more} data-more>{t('socialMore')}</button>;
   return (
     <div className={`projects-page social-page${embedded ? ' social-page--embedded' : ''}`}>
-      {/* On Home the page has its own heading: the feed comes first, with one way to write a post. */}
+      {/* On Social the page has its own heading: the feed comes first, with one way to write a post. */}
       {embedded ? <h2 className="visually-hidden">{t('socialTitle')}</h2> : (
         <header className="projects-head">
           <div><Heading>{t('socialTitle')}</Heading><p>{t('socialIntro')}</p></div>
@@ -109,21 +121,26 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
         {t(me.profile ? 'socialProfileIsOff' : 'socialProfileNone')}{' '}
         <button type="button" className="project-button" onClick={() => void turnOn()} disabled={turning || !online} data-turn-on>{t('socialTurnOn')}</button>{' '}
         <button type="button" className="project-button" onClick={onSettings}>{t('shareToSettings')}</button></p>}
-      {/* One compact bar: where one is, what the feed shows, and the way to write a post. It slides out of the way
-        * while somebody reads down the feed and comes back on a small push up. */}
+      {/* One compact bar: which posts, in which order, and the way to write a post. It slides out of the way while
+        * somebody reads down the feed and comes back on a small push up. */}
       <ScrollChrome className="social-chrome" label={t('socialShow')}>
-        {leading}
         <div className="social-filter-row">
           <div className="segmented social-tabs" role="tablist" aria-label={t('socialShow')}>
-            {(['all', 'following', 'people'] as const).map(value => (
-              <button key={value} type="button" role="tab" aria-selected={tab === value} data-tab={value}
-                onClick={() => choose(value)}><span>{t(`socialTab_${value}`)}</span></button>
+            {VIEWS.map(value => (
+              <button key={value} type="button" role="tab" aria-selected={!people && view === value} data-tab={value}
+                onClick={() => show(value)}><span>{t(`socialView_${value}`)}</span></button>
             ))}
           </div>
           <label className="social-tab-select" data-tab-select>
             <span className="visually-hidden">{t('socialShow')}</span>
-            <select value={tab} onChange={event => choose(event.target.value as Tab)}>
-              {(['all', 'following', 'people'] as const).map(value => <option key={value} value={value}>{t(`socialTab_${value}`)}</option>)}
+            <select value={view} onChange={event => show(event.target.value as View)}>
+              {VIEWS.map(value => <option key={value} value={value}>{t(`socialView_${value}`)}</option>)}
+            </select>
+          </label>
+          <label className="social-tab-select social-sort" data-sort-select>
+            <span className="visually-hidden">{t('socialSort')}</span>
+            <select value={sort} onChange={event => order(event.target.value as Sort)} aria-label={t('socialSort')}>
+              {SORTS.map(value => <option key={value} value={value}>{t(`socialSort_${value}`)}</option>)}
             </select>
           </label>
           {crafts.length > 0 && (
@@ -138,32 +155,53 @@ export default function TimelinePage({ onSettings, embedded=false, includeShares
           {embedded && !postSlot && newPost}
         </div>
       </ScrollChrome>
+      {online && !(wide && trendingSlot) && (
+        <details className="social-trending-disclosure" data-trending-disclosure>
+          <summary>{t('trendingTitle')}</summary>
+          {trending}
+        </details>
+      )}
       {!online && <p className="project-hint">{t('socialNeedsConnection')}</p>}
-      {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={() => void load(tab)}>{t('saveRetryNow')}</button></p>}
-      {online&&shareFailed&&<p className="project-hint">{t('shareLoadFailed')} <button type="button" className="project-button" onClick={()=>void loadShares()}>{t('saveRetryNow')}</button></p>}
-      {tab !== 'people' && online && posts === null && !failed && <p className="loading-line" role="status" data-loading>{t('loading')}</p>}
-      {tab === 'people' ? (online && <FollowsPanel onPerson={setWho} />) : online && posts && (feed.length ? (
-        <div className="social-list" data-timeline={tab}>
-          {feed.map(entry=>entry.kind==='post'?<PostCard key={`post:${entry.item.id}`} post={entry.item} onOpen={()=>setOpen(entry.item.id)} onPerson={()=>setWho(entry.item.author)}/>:
-            entry.kind==='ravelry'?<RavelryCard key={entry.key} item={entry.item}/>:
-            <button type="button" className="home-share-card" key={`share:${entry.item.id}`} data-feed-share={entry.item.id} onClick={()=>setShared(entry.item)}>
-              <span>{fill(t('homeSharedBy'),{name:entry.item.from})}</span><strong>{entry.item.title}</strong><span>{t(entry.item.kind==='pattern'?'tabRecipes':'tabInventory')}</span>
-            </button>)}
-          {next && <button type="button" className="project-button" onClick={() => void load(tab, next)} data-more>{t('socialMore')}</button>}
-        </div>
-      ) : chosenCraft ? ((!craftShown || next) && (
-        <div className="social-list" data-timeline={tab}>
-          {!craftShown && <p className="project-hint" data-empty-craft>{t('homeNoneForCraft')}</p>}
-          {next && <button type="button" className="project-button" onClick={() => void load(tab, next)} data-more>{t('socialMore')}</button>}
-        </div>
-      )) : <p className="project-hint" data-empty>{t(tab === 'following' ? 'socialNothingFollowing' : 'socialNothingYet')}</p>)}
-      {tab === 'all' && online && <RavelryInFeed found={posts === null ? { ...ravelry, loading: false } : ravelry} by={{ craft: chosenCraft }} />}   {/* one turning line at a time */}
-      {open && <PostView key={open} id={open} me={me} onClose={() => setOpen(null)} onChanged={() => void load(tab)} onSettings={onSettings}
+      {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={() => void load(view, sort)}>{t('saveRetryNow')}</button></p>}
+      {people ? (online && <div className="social-people" data-people>
+        <button type="button" className="project-button" data-back-to-posts onClick={() => setPeople(false)}>{t('socialBackToPosts')}</button>
+        <FollowsPanel onPerson={setWho} />
+      </div>) : <>
+        {online && posts === null && !failed && <p className="loading-line" role="status" data-loading>{t('loading')}</p>}
+        {online && posts && (feed.length ? (
+          <div className="social-list" data-timeline={view} data-sort={sort}>
+            {feed.map(entry => entry.kind === 'post' ? <PostCard key={`post:${entry.item.id}`} post={entry.item} onOpen={() => setOpen(entry.item.id)} onPerson={() => setWho(entry.item.author)} />
+              : entry.kind === 'ravelry' ? <RavelryCard key={entry.key} item={entry.item} /> : <FriendCard key={entry.key} item={entry.item} />)}
+            {moreButton}
+          </div>
+        ) : chosenCraft ? ((!craftShown || next) && (
+          <div className="social-list" data-timeline={view} data-sort={sort}>
+            {!craftShown && <p className="project-hint" data-empty-craft>{t('homeNoneForCraft')}</p>}
+            {moreButton}
+          </div>
+        )) : <>
+          <p className="project-hint" data-empty>{t(view === 'following' ? 'socialNothingFollowing' : view === 'mine' ? 'socialNothingMine' : 'socialNothingYet')}</p>
+          {/* ST-164 R2: a page of Ravelry friends' activity may hold nothing that can be shown here, while Ravelry has more. */}
+          {moreButton}
+        </>)}
+        {view === 'all' && online && (byDate
+          ? <RavelryInFeed found={posts === null ? { ...ravelry, loading: false } : ravelry} by={{ craft: chosenCraft }} />   /* one turning line at a time */
+          : posts !== null && <RavelryFrom found={ravelry} by={{ craft: chosenCraft }} />)}
+        {view === 'following' && online && posts !== null && (byDate ? <FriendsQuiet found={friends.found} /> : (
+          friends.found.activities.length > 0 || friends.more ? (
+            <section className="ravelry-group" data-ravelry-friends>
+              <h2>{t('ravelryFriendsTitle')}</h2>
+              {friends.found.activities.length > 0 && <div className="ravelry-items">{friends.found.activities.map(item => <FriendCard key={item.id} item={item} />)}</div>}
+              {friends.more && <button type="button" className="project-button" onClick={friends.more} data-friends-more>{t('socialMore')}</button>}
+            </section>
+          ) : <FriendsQuiet found={friends.found} />))}
+      </>}
+      {open && <PostView key={open} id={open} me={me} onClose={() => setOpen(null)} onChanged={() => void load(view, sort)} onSettings={onSettings}
         onPerson={person => { setOpen(null); setWho(person); }} onWiden={post => { setOpen(null); setWriting({ from: post }); }} />}
       {who && <PersonView key={who.id} who={who} me={me} onClose={() => setWho(null)} onOpen={post => { setWho(null); setOpen(post); }} />}
       {postSlot && newPost && createPortal(newPost, postSlot)}
-      {writing && me && <Composer me={me} from={writing.from} onClose={() => setWriting(null)} onPosted={post => { void load(tab); setOpen(post.id); }} />}
-      {shared&&<SharedViewer item={shared} waiting={waiting.current} onClose={()=>setShared(null)} onGone={()=>{setShares(now=>now.filter(item=>item.id!==shared.id));void loadShares();}} onOpenRecipe={onOpenRecipe}/>}
+      {online && wide && trendingSlot && createPortal(trending, trendingSlot)}
+      {writing && me && <Composer me={me} from={writing.from} onClose={() => setWriting(null)} onPosted={post => { void load(view, sort); setOpen(post.id); }} />}
     </div>
   );
 }

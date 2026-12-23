@@ -498,8 +498,9 @@ async function before(browser) {
     await reminder(page, 'Buy safety eyes').getByText('due now').waitFor();
     assert.equal(await reminder(page, 'Wash the scarf').getByText('due now').count(), 0);
     await saved(page);
-    for (const place of ['Home', 'Projects']) {
-      if (place === 'Projects') await projectsPage(page); else await menu(page, place).click();
+    // ST-164: the reminders are the work of My Studio, with the projects; Social only has the feed.
+    for (const place of ['Projects']) {
+      await projectsPage(page);
       const found = page.locator('.upcoming');
       await reminder(found, 'Buy safety eyes').waitFor();
       assert.deepEqual(await found.locator('[data-reminder]').evaluateAll(all => all.map(item => item.dataset.reminder)), ['Buy safety eyes', 'Wash the scarf'], 'the next one first');
@@ -917,10 +918,11 @@ async function before(browser) {
       for (const who of [small, narrow]) {
         const size = who === small ? 'phone' : 'narrow', label = `${language} ${theme} ${size}`;
         await who.goto(target);
-        await who.locator('.mobile-nav-item-main').nth(0).click();   // and not where this person was last
+        // ST-164: the reminders are in My Studio, with the projects, and not where this person was last.
+        await who.locator('.mobile-nav-item-main[data-nav=studio]').click();
         await who.locator('.upcoming').waitFor();
-        await measured(who, `${label} home`, true);
-        if (['en', 'de'].includes(language)) await shot(who, `${size}-${language}-${theme}-home`);
+        await measured(who, `${label} studio`, true);
+        if (['en', 'de'].includes(language)) await shot(who, `${size}-${language}-${theme}-studio`);
         await projectsPage(who);
         await who.locator('.projects-page .project-card', { hasText: 'Bear' }).click();
         await who.locator('.workbench-tabs [data-panel="progress"]').click();

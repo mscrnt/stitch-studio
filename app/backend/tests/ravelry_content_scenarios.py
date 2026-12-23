@@ -20,10 +20,11 @@ from app.core.database import database
 from app.main import app
 from app.ravelry import client, connections, oauth, secrets
 from ravelry_connection_scenarios import CONNECTION, PRIVATE, Answer, Helpers, Ravelry
-from test_ravelry import full, seeded
+from test_ravelry import activity, friends_page, full, seeded
 
 APP_USER, APP_PASSWORD = 'invented-app-user', 'invented-app-password'
 DISCOVER, SEARCH, STATUS = '/api/integrations/ravelry/discover', '/api/integrations/ravelry/search', '/api/integrations/ravelry'
+FRIENDS = '/api/integrations/ravelry/friends'   # ST-164
 DAYS = {101: '2024-05-01', 102: '2023-02-14', 201: '2025-07-09', 202: '2022-01-01'}
 
 
@@ -35,6 +36,7 @@ class Provider(Ravelry):
     def __init__(self):
         super().__init__()
         self.api, self.refuse_once, self.api_during, self.retry_after = 200, None, None, None
+        self.friends = 200   # ST-164: the friends' activity alone answers this, as Ravelry may refuse that list only
         self.searches = []   # (who asked: the Ravelry username or 'app', path)
 
     def open(self, request, timeout=None):
@@ -71,7 +73,13 @@ class Provider(Ravelry):
         if request.get_header('If-none-match') == headers['ETag']:
             raise HTTPError(request.full_url, 304, 'not modified', headers, io.BytesIO(b''))
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
-        if parts.path == '/patterns.json':
+        if parts.path.endswith('/friends/activity.json'):
+            if self.friends != 200:
+                raise HTTPError(request.full_url, self.friends, 'refused', {}, io.BytesIO(PRIVATE.encode()))
+            page = int(query['page'])
+            body = friends_page(*(dict(activity(page * 100 + n), title=f'{parts.path.split("/")[2]} hat {n} for {whom}') for n in (1, 2)),
+                                page=page, pages=2)
+        elif parts.path == '/patterns.json':
             ids = [int(one) for one in query['ids'].split()]
             body = {'patterns': {str(one): full(one, DAYS.get(one)) for one in ids}}
         elif query.get('craft') in client.CRAFTS:
@@ -440,6 +448,60 @@ class Content(Helpers):
         self.assertEqual(self.ok(preview.get(STATUS))['source'], 'app')
         self.assertEqual(len(self.ravelry.asked_by('invented_ravelry_ana')), mine)
         self.ok(preview.post('/api/auth/end-preview'))
+
+    def test_friends_activity_is_the_members_own_through_their_own_connection(self):
+        """ST-164: Following shows what one's own Ravelry friends did, asked with one's own token under the username
+        Ravelry verified for this connection, kept for it alone and gone with it. Nobody else's, never the app's."""
+        self.app_search(True)
+        self.ready()
+        nothing = {'enabled': False, 'activities': [], 'unavailable': ''}
+        self.assertEqual(self.ok(self.ben.get(FRIENDS)), nothing, 'not connected: the read-only app has no friends')
+        self.assertEqual(self.connect(), 'connected')
+        first = self.ok(self.ana.get(FRIENDS))
+        self.assertEqual((first['page'], first['pages'], first['cached'], first['unavailable']), (1, 2, False, ''))
+        self.assertEqual([item['title'] for item in first['activities']],
+                         ['invented_ravelry_ana hat 1 for invented_ravelry_ana', 'invented_ravelry_ana hat 2 for invented_ravelry_ana'])
+        self.assertEqual(set(first['activities'][0]), {'id', 'kind', 'at', 'title', 'friend'})
+        self.assertNotIn(PRIVATE, json.dumps(first))
+        self.assertEqual(self.ravelry.asked_by('invented_ravelry_ana')[-1], '/people/invented_ravelry_ana/friends/activity.json')
+        self.assertTrue(self.ok(self.ana.get(FRIENDS))['cached'], 'kept for this connection')
+        second = self.ok(self.ana.get(FRIENDS, params={'page': 2}))
+        self.assertEqual(([item['id'] for item in second['activities']], second['page']), ([201, 202], 2))
+        for page in ('0', '1001', 'x', '-1', '1.5', '١'):
+            self.refused(self.ana.get(FRIENDS, params={'page': page}), 400, 'invalid_request')
+        self.assertEqual(self.connect(self.ben, as_={'id': 5151, 'username': 'invented_ravelry_ben'}), 'connected')
+        for_ben = self.ok(self.ben.get(FRIENDS))
+        self.assertFalse(for_ben['cached'], "Ben's own, not read from Ana's")
+        self.assertTrue(all(item['title'].startswith('invented_ravelry_ben hat') and item['title'].endswith('for invented_ravelry_ben')
+                            for item in for_ben['activities']), for_ben)
+        self.assertEqual(self.ravelry.asked_by('app'), [], 'the read-only app never asked about anybody')
+        # Ravelry turning this list down ends nothing: the connection stays, and the rest of Ravelry still works.
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_cache')
+        for status in (403, 404):
+            self.ravelry.friends = status
+            refused = self.ok(self.ana.get(FRIENDS))
+            self.assertEqual((refused['enabled'], refused['activities'], refused['unavailable']), (True, [], 'ravelry_unavailable'))
+            self.assertEqual(self.ok(self.ana.get(STATUS)), {'enabled': True, 'source': 'account', 'reconnect': False})
+        self.ravelry.friends = 200
+        self.assertTrue(self.discover()['items'])
+        # An administrator's preview of Ana never uses her connection.
+        grant = self.ok(self.admin.post(f"/api/admin/users/{self.ana_user['id']}/preview"))
+        preview = TestClient(app, headers={'X-Session-Token': grant['token']})
+        asked = len(self.ravelry.searches)
+        self.assertEqual(self.ok(preview.get(FRIENDS)), nothing)
+        self.assertEqual(len(self.ravelry.searches), asked)
+        self.ok(preview.post('/api/auth/end-preview'))
+        # Ended or gone: nothing of it is given or kept.
+        self.ok(self.ana.get(FRIENDS))
+        self.ravelry.refresh = 'invalid_grant'
+        self.expire()
+        self.assertEqual(self.ok(self.ana.get(FRIENDS)), {'enabled': True, 'activities': [], 'unavailable': 'ravelry_reconnect'})
+        self.ok(self.ben.delete('/api/integrations/ravelry/connection'))
+        self.assertEqual(self.ok(self.ben.get(FRIENDS)), nothing)
+        with database() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ravelry_member_cache').fetchone()[0], 0)
+        self.nothing_leaked()
 
     def test_a_copy_of_the_data_keeps_no_members_answers(self):
         self.ready()

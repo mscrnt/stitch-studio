@@ -1,10 +1,11 @@
 """Requests to Ravelry with the read-only app credentials or a member's own access token, and the metadata that may
 come back from them.
 
-Only https://api.ravelry.com, only the pattern and yarn searches and the pattern details of patterns already found,
-no redirects (the Authorization header must not follow one), one bounded answer. `project` and `dated` are closed
-lists: photos, notes, descriptions, personal attributes and anything unknown never cross them, so neither the cache
-nor a browser ever sees them."""
+Only https://api.ravelry.com, only the pattern and yarn searches, the pattern details of patterns already found and,
+with a member's own token only, their friends' recent activity (ST-164), no redirects (the Authorization header must
+not follow one), one bounded answer. `project`, `dated` and `activities` are closed lists: photos, notes,
+descriptions, personal attributes, addresses of other answers and anything unknown never cross them, so neither the
+cache nor a browser ever sees them."""
 import base64
 import http.client
 import json
@@ -35,6 +36,13 @@ EARLIEST = date(1900, 1, 1)   # Ravelry's pattern database does not reach furthe
 _DECIMAL = re.compile(r'[0-9]+')   # ASCII digits only: str.isdigit would also take superscripts and other scripts
 _PRICE = re.compile(r'[0-9]{1,7}(?:\.[0-9]{1,2})?')   # a listed price as Pattern (full) writes it, such as "5.00"
 _CURRENCY = re.compile(r'[A-Z]{3}')   # an ISO 4217 code; Ravelry lists PayPal's currencies
+# ST-164: friends' activity, as GET /people/{username}/friends/activity.json documents it: pages of at most 50, and
+# only these kinds of activity. The documentation writes them with hyphens to ask and with underscores to answer.
+FRIENDS_PAGE = 25
+MOST_FRIENDS_PAGE = 50
+ACTIVITIES = ('added_project_photo', 'added_stash_photo', 'queued_pattern', 'added_favorite', 'added_handspun_photo')
+_USERNAME = re.compile(r'[A-Za-z0-9_-]{1,40}')   # a Ravelry username as its people pages write it
+_MOMENT = re.compile(r'([0-9]{4})[-/]([0-9]{2})[-/]([0-9]{2})[T ]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)? ?(Z|[+-][0-9]{2}:?[0-9]{2})?')
 MOST_SECONDS = 2**31 - 1   # where max-age, s-maxage and Age saturate, as RFC 9111 section 1.2.2 allows
 MOST_WAIT = 7 * 24 * 3600   # a longer Retry-After counts as a week; removing or replacing the credentials ends a wait
 
@@ -115,6 +123,19 @@ def details(ids, username, password, known_etag=None):
         raise ValueError('Unknown patterns')
     return _asked(f'{API}/patterns.json?' + urlencode({'ids': ' '.join(str(one) for one in ids)}),
                   username, password, known_etag, dated)
+
+
+def friends_activity(name, page, token, known_etag=None, *, size=FRIENDS_PAGE):
+    """One page of what this member's Ravelry friends did lately: (200, {'activities': [...], 'page', 'pages'}, headers)
+    or (304, None, headers). Only with the member's own token, and only for the username their connection verified."""
+    if not isinstance(token, Bearer):
+        raise ValueError('Only a member asks about their own friends')
+    if not isinstance(name, str) or not _USERNAME.fullmatch(name):
+        raise ValueError('Unknown Ravelry username')
+    if type(page) is not int or not 1 <= page <= 1000 or type(size) is not int or not 1 <= size <= MOST_FRIENDS_PAGE:
+        raise ValueError('Unknown page')
+    return _asked(f'{API}/people/{quote(name, safe="")}/friends/activity.json?' + urlencode({'page': page, 'page_size': size}),
+                  token, None, known_etag, activities)
 
 
 def _asked(url, username, password, known_etag, shape):
@@ -256,8 +277,55 @@ def dated(data):
         craft = craft.get('permalink') if isinstance(craft, dict) else ''
         price, currency = listed(row)
         found.append({'id': row['id'], 'published': published(row.get('published')),
-                      'craft': craft if craft in CRAFTS else '', 'price': price, 'currency': currency})
+                      'craft': craft if craft in CRAFTS else '', 'price': price, 'currency': currency,
+                      'favorites': _count(row.get('favorites_count'), None)})   # ST-164: how many favour it, if Ravelry says
     return {'dated': found}
+
+
+def moment(value, now=None):
+    """When Ravelry says something happened, in UTC as ISO 8601, or None. A time still ahead, or anything that is not
+    a full date and time, is no time at all: the moment we asked never stands in for it."""
+    if not isinstance(value, str):
+        return None
+    found = _MOMENT.fullmatch(value.strip())
+    if not found:
+        return None
+    zone = (found[7] or 'Z').replace(':', '')
+    try:
+        offset = timezone.utc if zone == 'Z' else datetime.strptime(zone, '%z').tzinfo
+        at = datetime(*(int(found[n]) for n in range(1, 7)), tzinfo=offset).astimezone(timezone.utc)
+    except ValueError:
+        return None
+    now = datetime.now(timezone.utc) if now is None else now
+    return at.isoformat() if datetime(2007, 1, 1, tzinfo=timezone.utc) <= at <= now else None
+
+
+def activities(data, now=None):
+    """Friends' activity as a Following list may show it: which friend, what kind of thing they did, the title of what
+    they did it to, and when. Their photos, the addresses of other answers (target_uri) and the descriptive title are
+    left on Ravelry. An activity of a kind this app does not know, without a time or without a friend, is left out."""
+    if not isinstance(data, dict) or not isinstance(data.get('activities'), list) or len(data['activities']) > MOST_FRIENDS_PAGE \
+            or not isinstance(data.get('paginator'), dict):
+        raise Unavailable('ravelry_response_invalid')
+    found = []
+    for row in data['activities']:
+        if not isinstance(row, dict) or not _count(row.get('id')):
+            raise Unavailable('ravelry_response_invalid')
+        kind = row.get('activity_type_key')
+        kind = kind.replace('-', '_') if isinstance(kind, str) else ''
+        who = row.get('user') if isinstance(row.get('user'), dict) else {}
+        name, at = who.get('username'), moment(row.get('created_at'), now)
+        if kind not in ACTIVITIES or not at or not isinstance(name, str) or not _USERNAME.fullmatch(name):
+            continue
+        found.append({'id': row['id'], 'kind': kind, 'at': at, 'title': text(row.get('title'), 200),
+                      'friend': {'id': _count(who.get('id'), None), 'username': name,
+                                 'url': 'https://www.ravelry.com/people/' + quote(name, safe='')}})
+    paginator = data['paginator']
+    pages = _count(paginator.get('page_count'))
+    result = {'activities': found, 'page': max(1, min(_count(paginator.get('page'), 1), max(pages, 1))), 'pages': pages}
+    if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MOST_ITEM:
+        raise Unavailable('ravelry_response_invalid')
+    return result
 
 
 def _directives(value):

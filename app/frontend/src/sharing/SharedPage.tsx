@@ -1,6 +1,7 @@
-/** What others share with this person, and what this person shares. Online only: a share can end at any moment, so nothing is kept. */
+/** What others share with this person, and what this person shares. Online only: a share can end at any moment, so nothing is kept.
+ * ST-164: this is My Library > Shared (`library`), with Share to start a new one. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookCopy, Check, Share2, Trash2 } from 'lucide-react';
+import { BookCopy, Check, RefreshCw, Share2, Trash2 } from 'lucide-react';
 import { newId } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
@@ -8,6 +9,8 @@ import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
 import { copy, end, explain, isUnsure, made as listMade, mine, open as openShare, received, remove, type Made, type Received, type Shown } from './api.ts';
 import ShareDialog from './ShareDialog.tsx';
+import ShareChooser from './ShareChooser.tsx';
+import { isCurrent } from '../offline/visit.ts';
 import ShownThing from './Shown.tsx';
 import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import './sharing.css';
@@ -79,8 +82,8 @@ function toWhom(name: string, t: (key: string) => string) {
   return name ? fill(t('shareTo'), { name }) : <span data-to-hidden>{t('shareToHidden')}</span>;
 }
 
-export default function SharedPage({ onOpenRecipe, embedded=false }: { onOpenRecipe: (recipe: string) => void; onSettings?: () => void; embedded?:boolean }) {
-  const { t, language } = useApp();
+export default function SharedPage({ onOpenRecipe, embedded=false, library=false }: { onOpenRecipe: (recipe: string) => void; onSettings?: () => void; embedded?:boolean; library?: boolean }) {
+  const { t, language, visit } = useApp();
   const { online } = useStatus();
   const [tab, setTab] = useState<'with' | 'by'>('with');
   const [withMe, setWithMe] = useState<Received[] | null>(null);
@@ -89,17 +92,25 @@ export default function SharedPage({ onOpenRecipe, embedded=false }: { onOpenRec
   const [failed, setFailed] = useState('');
   const [open, setOpen] = useState<Received | null>(null);
   const [changing, setChanging] = useState<Made | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [busy, setBusy] = useState(false);
   const waiting = useRef(new Map<string, string>()).current;
+  const turn = useRef(0);
 
+  // An answer for an earlier look, or for whoever was signed in before, is not shown.
   const load = useCallback(() => {
+    const mine_ = ++turn.current;
+    setBusy(true);
     Promise.all([received(), listMade(), mine()]).then(([found, sent, own]) => {
+      if (mine_ !== turn.current || !isCurrent(visit)) return;
       setWithMe(found);
       setByMe(sent);
       setName(own.name);
       setFailed('');
-    }, problem => setFailed(explain(problem, t, 'shareLoadFailed')));
-  }, [language]);
-  useEffect(() => { if (online) load(); }, [online, load]);
+    }, problem => { if (mine_ === turn.current && isCurrent(visit)) setFailed(explain(problem, t, 'shareLoadFailed')); })
+      .finally(() => { if (mine_ === turn.current) setBusy(false); });
+  }, [language, visit]);
+  useEffect(() => { setWithMe(null); setByMe(null); setOpen(null); if (online) load(); return () => { turn.current += 1; }; }, [online, load]);
 
   const stop = async (share: Made) => {
     try { await end(share.id); load(); } catch (problem) { setFailed(explain(problem, t)); }
@@ -107,9 +118,13 @@ export default function SharedPage({ onOpenRecipe, embedded=false }: { onOpenRec
   const active = byMe?.filter(share => share.state === 'active') ?? [];
   const ended = byMe?.filter(share => share.state === 'ended') ?? [];
   return (
-    <div className="projects-page shared-page">
+    <div className="projects-page shared-page" data-shared-patterns={library ? '' : undefined}>
       <header className="projects-head">
-        <div>{embedded?<h2>{t('shareTitlePage')}</h2>:<h1>{t('shareTitlePage')}</h1>}<p>{t('shareIntro')}</p></div>
+        <div>{embedded?<h2>{t('shareTitlePage')}</h2>:<h1>{t(library ? 'navShared' : 'shareTitlePage')}</h1>}<p>{t('shareIntro')}</p></div>
+        {library && online && <div className="household-actions">
+          <button type="button" className="project-button project-button--main" data-share-new onClick={() => setChoosing(true)}><Share2 size={16} aria-hidden="true" /> {t('shareNew')}</button>
+          <button type="button" className="project-button" onClick={load} disabled={busy} data-refresh><RefreshCw size={16} aria-hidden="true" /> {t('refresh')}</button>
+        </div>}
       </header>
       {name && <p className="project-hint">{fill(t('shareYourName'), { name })}</p>}
       <div className="shared-tabs" role="tablist">
@@ -120,12 +135,14 @@ export default function SharedPage({ onOpenRecipe, embedded=false }: { onOpenRec
       </div>
       {!online && <p className="project-hint">{t('shareNeedsConnection')}</p>}
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button></p>}
+      {online && !failed && (tab === 'with' ? !withMe : !byMe) && <p role="status">{t('loading')}</p>}
       {tab === 'with' && withMe && (withMe.length ? (
         <ul className="shared-list" data-with-me>{withMe.map(item => (
           <li key={item.id}>
             <button type="button" className="shared-entry" onClick={() => setOpen(item)} data-share={item.id}>
               <strong>{item.title}</strong>
               <span>{fill(t('shareFrom'), { name: item.from })} · {item.kind === 'item' ? t(`shareType_${item.type}`) : fill(t('shareVersionOf'), { version: item.version ?? '' })}</span>
+              {item.kind === 'pattern' && <span>{t(item.rights?.copy ? 'sharedPatternMayAdd' : 'shareViewOnly')}</span>}
             </button>
           </li>
         ))}</ul>
@@ -149,7 +166,9 @@ export default function SharedPage({ onOpenRecipe, embedded=false }: { onOpenRec
         </details>}
         <p className="project-hint"><BookCopy size={15} aria-hidden="true" /> {t('shareLimits')}</p>
       </>}
-      {open && <SharedViewer key={open.id} item={open} waiting={waiting} onGone={load} onOpenRecipe={onOpenRecipe} onClose={() => setOpen(null)} />}
+      {open && <SharedViewer key={open.id} item={open} waiting={waiting} onGone={() => { setWithMe(now => now?.filter(item => item.id !== open.id) ?? now); load(); }}
+        onOpenRecipe={onOpenRecipe} onClose={() => setOpen(null)} />}
+      {choosing && <ShareChooser onClose={() => setChoosing(false)} onShared={() => { setTab('by'); load(); }} />}
       {changing && <ShareDialog kind={changing.kind} id={(changing.item_id ?? changing.recipe_id)!} title={changing.title} changing={changing}
         fixedBasis={changing.basis === 'community' || changing.basis === 'shared_copy' ? changing.basis : undefined}
         onShared={load} onClose={() => setChanging(null)} />}

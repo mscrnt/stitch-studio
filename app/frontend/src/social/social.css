@@ -87,10 +87,13 @@
 .social-tab-select { display: none; }
 .social-tab-select span { display: block; margin-bottom: 4px; font-weight: 600; font-size: 14px; }
 .social-tab-select select { min-height: 44px; font-size: 16px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
+/* ST-164: the order is a select at every width: there are no tabs for it on a wide screen. */
+.social-tab-select.social-sort { display: block; flex: 0 1 200px; }
+.social-tab-select.social-sort select { width: 100%; }
 .social-page--embedded { padding-top: 0; }
 @media (max-width: 600px) {
   .social-filter-row .social-tabs { display: none; }
-  .social-tab-select { display: block; flex: 1 1 140px; }
+  .social-tab-select, .social-tab-select.social-sort { display: block; flex: 1 1 130px; }
   .social-tab-select select { width: 100%; }
   .social-filter-row [data-new-post] { flex: 1 1 140px; justify-content: center; }
 }

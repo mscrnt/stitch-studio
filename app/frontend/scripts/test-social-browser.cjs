@@ -370,7 +370,10 @@ async function before(browser) {
     await api(page, 'PUT', `/api/social/people/${facts.anaPublic}/follow`, { following: true });
     await refused(pages.ana, 'POST', `/api/social/follows/${stale}`, 404, 'social_follow_not_found', { decision: 'approve' });
     await show(pages.ana, facts.ana, 'timeline');
-    await pages.ana.locator('[data-tab=people]').click();
+    // ST-164: people are found from Trending; on a narrow screen Trending is folded into one line first.
+    if (!(await pages.ana.locator('[data-find-people]:visible').count())) await pages.ana.locator('[data-trending-disclosure] > summary').click();
+    await pages.ana.locator('[data-find-people]:visible').first().click();
+    await pages.ana.locator('[data-people]').waitFor();
     await pages.ana.locator('[data-follows] [data-approve]').click();
     await pages.ana.locator('[data-follows] [data-remove-follower]').waitFor();
     await measured(pages.ana, 'follows');

@@ -24,20 +24,48 @@ def identity(row, prefix: str = "a_") -> dict:
             "avatar": row[f"{prefix}version"] if row[f"{prefix}avatar"] else None}
 
 
-def cursor(row) -> str:
-    return base64.urlsafe_b64encode(json.dumps([row["created_at"], row["id"]]).encode()).decode().rstrip("=")
+# ST-164: the orders a list of posts can be read in. A place in the list names its order, so a place from one order is
+# never taken for a place in another. Newest first keeps the two-part place apps opened before ST-164 hold.
+SORTS = ("newest", "liked", "oldest")
+_NOT_A_PLACE = "This is not a place in the list"
 
 
-def after(value: str | None) -> tuple[str, str] | None:
+def cursor(row, sort: str = "newest") -> str:
+    place = {"newest": [row["created_at"], row["id"]], "oldest": ["oldest", row["created_at"], row["id"]],
+             "liked": ["liked", row["likes"], row["created_at"], row["id"]]}[sort]
+    return base64.urlsafe_b64encode(json.dumps(place).encode()).decode().rstrip("=")
+
+
+def _text(value) -> bool:
+    return isinstance(value, str) and len(value) < 64
+
+
+def after(value: str | None, sort: str = "newest") -> tuple | None:
+    """The place `value` names in the list read in `sort` order: (at, key), or (likes, at, key) for the most liked."""
     if not value:
         return None
     try:
-        at, key = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
-        if isinstance(at, str) and isinstance(key, str) and len(at) < 64 and len(key) < 64:
-            return at, key
+        place = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
     except (ValueError, binascii.Error, TypeError):
-        pass
-    fail(400, "invalid_request", "This is not a place in the list")
+        place = None
+    if isinstance(place, list):
+        if sort == "newest" and len(place) == 2 and _text(place[0]) and _text(place[1]):
+            return place[0], place[1]
+        if sort == "oldest" and len(place) == 3 and place[0] == "oldest" and _text(place[1]) and _text(place[2]):
+            return place[1], place[2]
+        if (sort == "liked" and len(place) == 4 and place[0] == "liked" and type(place[1]) is int and 0 <= place[1] < 2 ** 53
+                and _text(place[2]) and _text(place[3])):
+            return place[1], place[2], place[3]
+    fail(400, "invalid_request", _NOT_A_PLACE)
+
+
+def sort_of(value) -> str:
+    """One of SORTS, newest first when none is named, or 400."""
+    if value in (None, ""):
+        return "newest"
+    if value not in SORTS:
+        fail(400, "invalid_request", "sort must be newest, liked or oldest")
+    return value
 
 
 def size(value) -> int:
@@ -80,12 +108,43 @@ def post(conn, row, seen: dict) -> dict:
     return shown
 
 
-def page(conn, where: str, params: dict, before: str | None, limit: int) -> dict:
-    """Newest first, `limit` at a time. What cannot be seen is left out before counting, so a page is never short of it."""
-    place = after(before)
-    if place:
-        where += " AND (p.created_at < :at OR (p.created_at = :at AND p.id < :key))"
-        params = {**params, "at": place[0], "key": place[1]}
-    rows = conn.execute(f"{POST_ROWS} WHERE {where} AND {policy.post_seen()} ORDER BY p.created_at DESC, p.id DESC LIMIT :limit",
-                        {**params, "limit": limit + 1}).fetchall()
-    return {"posts": [post(conn, row, params) for row in rows[:limit]], "next": cursor(rows[limit - 1]) if len(rows) > limit else None}
+def page(conn, where: str, params: dict, before: str | None, limit: int, sort: str = "newest") -> dict:
+    """`limit` at a time, in `sort` order: newest first, oldest first, or the most liked first (likes as the one who asks
+    may count them: policy.likes_of), each with ties settled by date and then id, so the order is total. What cannot be
+    seen is left out before counting, so a page is never short of it.
+
+    The next page starts after the last post of this one by its keys, not by position. In the most-liked order a post
+    whose likes change between two pages may therefore come again or be passed over; the app shows a post once."""
+    place = after(before, sort)
+    rows_sql = f"{POST_ROWS} WHERE {where} AND {policy.post_seen()}"
+    if sort == "liked":
+        keyset = ""
+        if place:
+            keyset = (" WHERE (q.likes < :likes OR (q.likes = :likes AND (q.created_at < :at OR (q.created_at = :at AND q.id < :key))))")
+            params = {**params, "likes": place[0], "at": place[1], "key": place[2]}
+        sql = f"SELECT * FROM ({rows_sql}) q{keyset} ORDER BY q.likes DESC, q.created_at DESC, q.id DESC LIMIT :limit"
+    else:
+        order, before_it = ("ASC", ">") if sort == "oldest" else ("DESC", "<")
+        if place:
+            rows_sql += f" AND (p.created_at {before_it} :at OR (p.created_at = :at AND p.id {before_it} :key))"
+            params = {**params, "at": place[0], "key": place[1]}
+        sql = f"{rows_sql} ORDER BY p.created_at {order}, p.id {order} LIMIT :limit"
+    rows = conn.execute(sql, {**params, "limit": limit + 1}).fetchall()
+    return {"posts": [post(conn, row, params) for row in rows[:limit]],
+            "next": cursor(rows[limit - 1], sort) if len(rows) > limit else None}
+
+
+# ST-164 Trending: posts of the last TRENDING_DAYS days that people actually liked or answered, as the one who asks may
+# see them. Only the TRENDING_CANDIDATES newest such posts are weighed, so the work stays bounded on a busy server.
+TRENDING_DAYS, TRENDING_CANDIDATES, TRENDING_SHOWN = 7, 200, 5
+
+
+def trending(conn, params: dict, since: str) -> dict:
+    """Most liked, then most answered, then newest, of the posts others can see. One's own withdrawn or hidden posts,
+    which only their author sees, are not trending for anybody. No likes and no comments: not trending."""
+    rows = conn.execute(
+        f"SELECT * FROM ({POST_ROWS} WHERE p.created_at >= :since AND p.state='published' AND NOT {policy.held('post', 'p.id')} "
+        f"AND {policy.post_seen()} ORDER BY p.created_at DESC, p.id DESC LIMIT {TRENDING_CANDIDATES}) q "
+        f"WHERE q.likes + q.comment_count > 0 ORDER BY q.likes DESC, q.comment_count DESC, q.created_at DESC, q.id DESC "
+        f"LIMIT {TRENDING_SHOWN}", {**params, "since": since}).fetchall()
+    return {"posts": [post(conn, row, params) for row in rows], "days": TRENDING_DAYS}

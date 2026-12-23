@@ -418,22 +418,23 @@ async function after(browser) {
   await page.locator('.kt-panel--open .kt-close').click();
   await page.locator('.mobile-nav-back').click();
 
-  await menu(page, 'Home', true).click();
-  const resume = page.locator('.home-workshop-summary .project-card', { hasText: 'Continue project' });
+  // ST-164: the work carries on in My Studio: Continue names the project worked on last and opens its workbench.
+  await openPlace(page, 'studio');
+  const resume = page.locator('[data-studio-continue]');
   await resume.waitFor();
   await page.waitForTimeout(800);
-  await noOverflow(page, 'mobile home');
-  await shot(page, 'mobile-5-home');
-  assert((await resume.innerText()).includes(green.name), 'Home offers the project worked on last');
+  await noOverflow(page, 'mobile studio');
+  await shot(page, 'mobile-5-studio');
+  assert((await resume.innerText()).includes(green.name), 'My Studio offers the project worked on last');
   await resume.click();
-  await expectProject(page, green, 'Continue project opens its own workbench', { mobile: true });
+  await expectProject(page, green, 'Continue opens the project worked on last in its own workbench', { mobile: true });
 
   const desktop = await openPage(browser, { signedIn: true });
   await desktop.goto(base);
-  await menu(desktop, 'Home').click();
-  await desktop.locator('.home-workshop-summary', { hasText: green.name }).waitFor();
+  await openPlace(desktop, 'studio');
+  await desktop.locator('[data-studio-continue]', { hasText: green.name }).waitFor();
   await desktop.waitForTimeout(800);
-  await shot(desktop, 'desktop-8-home-after-recreation');
+  await shot(desktop, 'desktop-8-studio-after-recreation');
   await menu(desktop, 'Settings').click();
   const settings = await desktop.locator('.settings-page').innerText();
   assert(!/GitHub/.test(settings), 'upstream release settings stay hidden');

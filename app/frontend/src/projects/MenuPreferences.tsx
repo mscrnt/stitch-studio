@@ -15,14 +15,14 @@ export default function MenuPreferences() {
   const { preferences, known, save } = usePreferences(visit);
   const [hidden, setHidden] = useState<Section[]>(preferences.hidden);
   const [scale, setScale] = useState(preferences.reading_scale);
-  const [startPage, setStartPage] = useState<StartPage>(preferences.start_page ?? 'resume');
+  const [startPage, setStartPage] = useState<StartPage>(preferences.start_page ?? 'library');
   const [state, setState] = useState<'' | 'busy' | 'saved' | 'stale' | 'failed' | 'offline'>('');
   // The form follows what is saved only when that changes, and can be used only once the server's answer is known:
   // a late answer must never undo a box that the person has just ticked.
   const saved = `${preferences.version}:${preferences.hidden.join()}:${preferences.reading_scale}:${preferences.start_page}`;
   useEffect(() => { setHidden(preferences.hidden); setScale(preferences.reading_scale); setStartPage(preferences.start_page ?? 'resume'); }, [saved]);
   const ready = online && known && state !== 'busy';
-  const changed = hidden.join() !== preferences.hidden.join() || scale !== preferences.reading_scale || startPage !== (preferences.start_page ?? 'resume');
+  const changed = hidden.join() !== preferences.hidden.join() || scale !== preferences.reading_scale || startPage !== (preferences.start_page ?? 'library');
 
   const store = async (change: { hidden: Section[]; reading_scale: number; start_page?: StartPage }) => {
     setState('busy');
@@ -47,11 +47,11 @@ export default function MenuPreferences() {
         <label className="menu-preference menu-preference--scale">
           <span>{t('startPage')}</span>
           <select data-start-page value={startPage} onChange={event => { setState(''); setStartPage(event.target.value as StartPage); }}>
-            {START_PAGES.map(key => <option key={key} value={key}>{t(key === 'resume' ? 'startPageResume' : key === 'home' ? 'navHome' : LABELS[key])}</option>)}
+            {START_PAGES.map(key => <option key={key} value={key}>{t(key === 'resume' ? 'startPageResume' : key === 'library' ? 'navWorkshop' : key === 'home' ? 'navHome' : LABELS[key])}</option>)}
           </select>
           <small>{t('startPageHint')}</small>
         </label>
-        <label className="menu-preference menu-preference--fixed"><input type="checkbox" checked disabled /> {t('navHome')} · {t('settings')} · {t('logout')} <small>{t('menuPreferencesAlways')}</small></label>
+        <label className="menu-preference menu-preference--fixed"><input type="checkbox" checked disabled /> {t('navWorkshop')} · {t('navHome')} · {t('navStudio')} · {t('account')} · {t('settings')} · {t('logout')} <small>{t('menuPreferencesAlways')}</small></label>
         {HIDEABLE.filter(key=>!['community','timeline','shared'].includes(key)).map(key => (
           <label key={key} className="menu-preference">
             <input type="checkbox" data-section={key} checked={!hidden.includes(key)} onChange={() => toggle(key)} /> {t(LABELS[key])}

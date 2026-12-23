@@ -328,7 +328,7 @@ async function main() {
       context = await launch({ offline: true });
       page = await visit(context);
       await bar(page, "You're offline.").waitFor();
-      await menu(page, 'Home').click();
+      await menu(page, 'Social').click();
       await page.locator('.home-continue .project-card').waitFor();
       assert.equal(await page.locator('.home-project-column .project-card').count(), 2);
       const fonts = await page.evaluate(async () => {
@@ -477,7 +477,7 @@ async function main() {
     });
 
     await scenario('work from the earlier version in localStorage is taken over once', async () => {
-      await menu(page, 'Home').click();
+      await menu(page, 'Social').click();
       await disconnect(context);
       const user = (await stored(page)).kept[0].user;
       const prefix = `stitch_project_v1:${user}:${ids.Green}`;
@@ -1551,7 +1551,7 @@ async function main() {
       const before = navigation(member), tabs = [page, await faulty(context, { deaf: true })];   // one that follows the others, and one that does not notice
       const releases = [];
       for (const tab of tabs) {
-        await menu(tab, 'Home').click();
+        await menu(tab, 'Social').click();
         await sleep(500);
         const slow = { match: entry => entry.method === 'PUT' && entry.url.endsWith('/navigation-progress'), times: 1, before: new Promise(resolve => { releases.push(resolve); }) };
         proxy.rules.push(slow);
@@ -1721,7 +1721,7 @@ async function main() {
 
     await scenario('a save that waited since before is not sent, and what is on the page is', async () => {
       const rows = () => database('SELECT data_json FROM app_knitting_tools WHERE user_id=?', idOf(owner)).map(([text]) => JSON.parse(text).currentRow)[0];
-      await menu(page, 'Home').click();
+      await menu(page, 'Social').click();
       await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
       const count = page.locator('.kt-panel--open .kt-counter-side').last();
       await count.click();
@@ -1765,13 +1765,13 @@ async function main() {
       await open();
       await draw();
       await poll(() => drawn().length === 1, 'one line is saved');
-      await menu(page, 'Home').click();
+      await menu(page, 'Social').click();
       const refused = { match: entry => entry.method === 'GET' && strokes(entry), times: 9, status: 503 };
       proxy.rules.push(refused);
       await open();
       await poll(() => refused.times < 9, 'the drawing could not be loaded');
       refused.times = 0;
-      await menu(page, 'Home').click();
+      await menu(page, 'Social').click();
       await sleep(1_000);
       assert.equal(drawn().length, 1, 'an empty page does not replace it');
 

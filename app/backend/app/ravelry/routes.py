@@ -10,6 +10,7 @@ router.add_api_route('/api/admin/integrations/ravelry/cache', service.clear, met
 router.add_api_route('/api/integrations/ravelry', service.status, methods=['GET'])
 router.add_api_route('/api/integrations/ravelry/search', service.search, methods=['POST'])   # the words stay out of addresses and logs
 router.add_api_route('/api/integrations/ravelry/discover', service.discover, methods=['GET'])
+router.add_api_route('/api/integrations/ravelry/friends', service.friends, methods=['GET'])   # ST-164: the member's own
 # ST-152: members' own Ravelry accounts. The operator's OAuth client is set up apart from the read-only search.
 router.add_api_route('/api/admin/integrations/ravelry/accounts', connections.read_setup, methods=['GET'])
 router.add_api_route('/api/admin/integrations/ravelry/accounts', connections.change_setup, methods=['PUT'])

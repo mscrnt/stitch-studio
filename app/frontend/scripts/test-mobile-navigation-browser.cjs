@@ -90,8 +90,8 @@ let browser;
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme && document.querySelector('.surface-view[data-user="QA"]'), theme);
       for (const width of [320, 390, 768, 844]) {
         await page.setViewportSize({ width, height: width > 768 ? 430 : 844 });
-        // ST-159: four places on a phone: Home, My Library (its patterns), My Studio (its projects) and the Menu.
-        for (const [index, view, selected] of [[0, 'home', 0], [1, 'recipes', 1], [2, 'projects', 2]]) {
+        // ST-164: four places on a phone, in this order: My Library (its patterns), Social, My Studio (its projects) and the Menu.
+        for (const [index, view, selected] of [[0, 'recipes', 0], [1, 'home', 1], [2, 'projects', 2]]) {
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
@@ -109,10 +109,10 @@ let browser;
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  // ST-159: My Account is the Menu's first entry, always there, before what the person may hide.
-  for (const [index, view] of [[0, 'account'], [1, 'stats'], [2, 'help'], [3, 'settings']]) {
+  // ST-164: the Menu names the four places in the order of the bar, My Account last of them, then what the person may hide.
+  for (const [index, view] of [[3, 'account'], [4, 'stats'], [5, 'help'], [6, 'settings']]) {
     await main.last().click();
-    if (!index) assert.deepEqual(await page.locator('.app-menu-item').evaluateAll(items => items.map(item => item.dataset.menuItem)), ['account', 'stats', 'help', 'settings']);
+    if (index === 3) assert.deepEqual(await page.locator('.app-menu-item').evaluateAll(items => items.map(item => item.dataset.menuItem)), ['library', 'home', 'studio', 'account', 'stats', 'help', 'settings']);
     await page.locator('.app-menu-item').nth(index).click();
     await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
     await verify(3);
@@ -135,14 +135,14 @@ let browser;
   await create.click();
   await page.locator('.surface-view[data-action="create"]').waitFor();
   // My Library opens one's own patterns, and its three collections are chosen once.
-  await main.nth(1).click();
+  await main.nth(0).click();
   await page.locator('.surface-view[data-view="recipes"]').waitFor();
   assert.equal(await page.locator('[data-pattern-select]').inputValue(),'recipes','My Library opens the patterns');
   assert.equal(await page.locator('[data-workshop-select]').count(),0,'no second, section select in My Library');
   assert.equal(await page.locator('[data-pattern-tab]:visible').count(),0,'phone shows tabs as well as selects');
   await usable('[data-pattern-select]');
   for(const collection of ['sharedPatterns','community'])
-  {await page.locator('[data-pattern-select]').selectOption(collection);await page.locator(`.surface-view[data-view=${collection}]`).waitFor();await verify(1);}
+  {await page.locator('[data-pattern-select]').selectOption(collection);await page.locator(`.surface-view[data-view=${collection}]`).waitFor();await verify(0);}
   await page.locator('[data-pattern-select]').selectOption('recipes');
   await page.locator('.recipe-grid .recipe-card').first().waitFor();
   assert(await page.locator('.recipe-grid .recipe-card').first().evaluate(el=>el.getBoundingClientRect().top<innerHeight-120),'a real pattern card is in the first phone screen');
@@ -195,7 +195,7 @@ let browser;
   await page.locator('.mobile-nav-peek').click();
   await verify(2);   // the tools are part of My Studio
   assert.deepEqual(errors, []);
-  console.log('PASS Home, My Library, My Studio and Menu (My Account first) navigation, Create a pattern in My Studio, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
+  console.log('PASS My Library, Social, My Studio and Menu (the four places first) navigation, Create a pattern in My Studio, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await browser?.close(); server.kill();
 });

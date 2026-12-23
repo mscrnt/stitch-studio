@@ -19,7 +19,7 @@ import re
 import threading
 import time
 
-from fastapi import Body, Depends, HTTPException
+from fastapi import Body, Depends, HTTPException, Query
 
 from app.auth.service import get_current_user, require_admin
 from app.core.database import database
@@ -185,6 +185,38 @@ def discover(user: dict = Depends(get_current_user)):
     return _discovered(_bounded, user)
 
 
+def friends(page: str | None = Query(None), user: dict = Depends(get_current_user)):
+    """ST-164: what this member's own Ravelry friends did lately (client.activities), for their Following list.
+
+    Only through their own connection, under the username Ravelry verified for it, and kept for that connection alone.
+    Without a connection there is nothing: the read-only app key has no friends, and never stands in for the member's.
+    Ravelry refusing this one list (403, 404) is said quietly and ends nothing."""
+    number = int(page) if isinstance(page, str) and page.isascii() and page.isdigit() and 0 < len(page) <= 4 else 1 if page in (None, '') else 0
+    if not 1 <= number <= 1000:
+        fail(400, 'invalid_request', 'page must be a whole number from 1 to 1000')
+    _row, mine = _way(user)
+    if mine == 'reconnect':
+        return {'enabled': True, 'activities': [], 'unavailable': 'ravelry_reconnect'}
+    if mine != 'connected':
+        return {'enabled': False, 'activities': [], 'unavailable': ''}
+    with database() as conn:
+        link = connections._connection(conn, user['id'])
+    if not link or link['status'] != 'connected' or not link['ravelry_username']:
+        return {'enabled': True, 'activities': [], 'unavailable': 'ravelry_connection_changed'}
+    name, pin = link['ravelry_username'], {'connection_id': link['connection_id']}   # only that connection's friends
+    try:
+        answer = _member(pin)(user, ('friends activity', name, number, client.FRIENDS_PAGE),
+                              lambda token, password, tag: client.friends_activity(name, number, token, tag))
+        _member_still(user, pin)
+    except HTTPException as refusal:
+        code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
+        if not code.startswith('ravelry'):
+            raise
+        return {'enabled': True, 'activities': [], 'unavailable': code}
+    return {'enabled': True, 'activities': answer['activities'], 'page': answer['page'], 'pages': answer['pages'],
+            'cached': bool(answer.get('cached')), 'unavailable': ''}
+
+
 def _discovered(asks, user):
     found, trouble, cached = {}, '', True
     for seed in SEEDS:
@@ -198,17 +230,18 @@ def _discovered(asks, user):
         for item in page['items']:
             if item['id'] not in found and len(found) < MOST_DISCOVERED:
                 found[item['id']] = {**{key: item[key] for key in ('id', 'name', 'url', 'credit', 'free')},
-                                     'craft': '', 'published': None, 'price': None, 'currency': None}
+                                     'craft': '', 'published': None, 'price': None, 'currency': None, 'favorites': None}
     if found:   # the days, crafts and prices, which a search does not carry: one request for all of them
         # ST-158: named anew, so that a kept answer from before, without prices, is never read again; it ages out.
-        dates, refused = _seeded(asks, user, ('discover details', *sorted(found)),
+        # ST-164: and again for Ravelry's favourites count, which answers kept before ST-164 do not carry.
+        dates, refused = _seeded(asks, user, ('discover details 2', *sorted(found)),
                                  lambda username, password, tag: client.details(sorted(found), username, password, tag))
         trouble = trouble or refused
         if dates is not None:
             cached = cached and bool(dates['cached'])
             for row in dates['dated']:
                 if row['id'] in found:
-                    found[row['id']].update({key: row.get(key) for key in ('published', 'craft', 'price', 'currency')})
+                    found[row['id']].update({key: row.get(key) for key in ('published', 'craft', 'price', 'currency', 'favorites')})
                     found[row['id']]['craft'] = found[row['id']]['craft'] or ''
                     if found[row['id']]['free'] is True:   # free by the search itself: no price, whatever the details say
                         found[row['id']]['price'] = found[row['id']]['currency'] = None

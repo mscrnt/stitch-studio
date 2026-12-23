@@ -519,18 +519,18 @@ async function before(browser) {
     await own.locator('[data-wake="paused"]').waitFor();
     await own.evaluate(() => window.__show(true));
     await own.locator('[data-wake="active"]').waitFor();
-    await menu(own, 'Home').click();
+    await menu(own, 'Social').click();
     await poll(async () => { const now = await wakeCount(own); return now.requests === counts.requests + 2 && now.released === counts.released + 2; }, 'both locks given back');
     await setFlag(own, 'wake', 'refuse');
     await openProject(own);
     await button(own, 'Keep screen on').click();
     await own.locator('[data-wake="refused"]').waitFor();
     await setFlag(own, 'wake', 'late');
-    await menu(own, 'Home').click();
+    await menu(own, 'Social').click();
     await openProject(own);
     await button(own, 'Keep screen on').click();
     await own.locator('[data-wake="pending"]').waitFor();
-    await menu(own, 'Home').click();
+    await menu(own, 'Social').click();
     const before = await wakeCount(own);
     await own.evaluate(() => window.__wake.late.forEach(answer => answer()));
     await poll(async () => (await wakeCount(own)).released === before.released + 1, 'the late lock given straight back');
@@ -540,31 +540,35 @@ async function before(browser) {
     await setFlag(own, 'wake', null);
   });
 
-  await step('Home: own projects, Continue and the own shopping list; without a connection it says what is missing', async () => {
-    await menu(own, 'Home').click();
+  // ST-164: the projects, the reminders and the shopping list are the work of My Studio; Social only has the feed.
+  await step('My Studio: own projects, Continue and the own shopping list; without a connection it says what is missing', async () => {
+    await place(own, 'projects');
     await own.locator('.home-shopping[data-home-shopping="ready"]', { hasText: 'Wool for the hat' }).waitFor();
     assert.equal(await own.locator('.home-shopping', { hasText: 'Buttons of the owner' }).count(), 0);
-    await own.getByText('Continue project').first().waitFor();
+    await own.locator('[data-studio-continue]').first().waitFor();
     await admin.goto(target);
+    await place(admin, 'projects');
     await admin.locator('.home-shopping[data-home-shopping="ready"]', { hasText: 'Buttons of the owner' }).waitFor();
     assert.equal(await admin.locator('.home-shopping', { hasText: 'Wool' }).count(), 0);
     await disconnect(context);
     await own.reload();
+    await place(own, 'projects');
     await own.locator('.home-shopping[data-home-shopping="offline"]').waitFor();
     await own.locator('.project-card', { hasText: 'Hat' }).first().waitFor();
-    await shot(own, 'desktop-home-offline');
+    await shot(own, 'desktop-studio-offline');
     await connect(context);
   });
 
-  await step('menu preferences are personal, are kept, can be put back, and never hide Home or Settings', async () => {
+  await step('menu preferences are personal, are kept, can be put back, and never hide Social or Settings', async () => {
     await own.reload();
     const shown = async page => page.locator('.desktop-nav-item:visible').count();
     await menu(own, 'Settings').waitFor();
     const all = await shown(own);
-    assert.equal(all, 11, 'every section, Tools and Settings');
+    // ST-164: the four places, then Statistics, Help and Settings. Only the last group can be hidden from the sidebar.
+    assert.equal(all, 7, 'the places, Statistics, Help and Settings');
     await menu(own, 'Settings').click();
     const section = own.locator('[data-menu-preferences]');
-    for (const key of ['community', 'timeline']) await section.locator(`[data-section="${key}"]`).uncheck();
+    for (const key of ['stats', 'help']) await section.locator(`[data-section="${key}"]`).uncheck();
     await section.locator('[data-reading-scale]').selectOption('1.5');
     await section.locator('[data-preferences-save]').click();
     await section.locator('[data-preferences-state="saved"]').waitFor();
@@ -575,10 +579,10 @@ async function before(browser) {
     await own.reload();
     await poll(async () => (await shown(own)) === all - 2, 'the same menu without a connection');
     await connect(context);
-    await menu(own, 'Home').waitFor();
+    await menu(own, 'Social').waitFor();
     await menu(own, 'Settings').waitFor();
     const mine = await api(own, 'GET', '/api/me/preferences');
-    assert.deepEqual([mine.hidden, mine.reading_scale], [['community', 'timeline'], 1.5]);
+    assert.deepEqual([[...mine.hidden].sort(), mine.reading_scale], [['help', 'stats'], 1.5]);
     assert.deepEqual((await api(admin, 'GET', '/api/me/preferences')).hidden, []);
     // Where the person was is saved all the time, and never over the preferences.
     await api(own, 'PUT', '/api/auth/navigation-progress', { activeView: 'home' });
@@ -700,9 +704,10 @@ async function before(browser) {
       for (const who of [phone, narrow]) {
         const size = who === phone ? 'phone' : 'narrow', label = `${language} ${theme} ${size}`;
         await who.goto(target);
-        await who.locator('.mobile-nav-item-main').nth(0).click();
+        // ST-164: the shopping list is in My Studio now, beside the projects and the reminders.
+        await place(who, 'projects');
         await who.locator('.home-shopping[data-home-shopping="ready"]').waitFor();
-        await measured(who, `${label} home`);
+        await measured(who, `${label} studio`);
         await openProject(who);
         await who.locator('.workbench-tabs [data-panel="steps"]').click();
         await who.locator('[data-steps]').waitFor();
@@ -723,10 +728,11 @@ async function before(browser) {
     for (const who of [phone, narrow]) await who.context().close();
   });
 
-  await step('on a phone the menu follows the same choice; Home, the menu, Settings, signing out and the open project stay', async () => {
+  await step('on a phone the places stay, a hidden section changes where My Studio opens, and the last project is one tap away', async () => {
     const phone = await open(browser, ana, 'phone'), narrow = await open(browser, ana, 'narrow');
     const nav = who => who.locator('.mobile-nav .mobile-nav-item-main').evaluateAll(all => all.map(item => item.getAttribute('aria-label')).join());
-    const ALL = 'Home,Projects,Patterns,Stash,Menu';
+    // ST-164: the bottom bar is the places themselves, whatever somebody hides within them.
+    const ALL = 'My Library,Social,My Studio,Menu';
     const settings = async who => {
       await who.locator('.mobile-nav-item-main[aria-label="Menu"]').click();
       await who.locator('.app-menu-logout').waitFor();
@@ -734,7 +740,7 @@ async function before(browser) {
       await who.locator('.settings-mobile-row', { hasText: 'Appearance' }).click();
       await who.locator('[data-menu-preferences]').waitFor();
     };
-    await poll(async () => (await nav(phone)) === ALL, 'every section');
+    await poll(async () => (await nav(phone)) === ALL, 'every place');
     await settings(phone);
     for (const key of ['projects', 'recipes', 'inventory']) await phone.locator(`[data-menu-preferences] [data-section="${key}"]`).uncheck();
     await phone.locator('[data-menu-preferences] [data-preferences-save]').click();
@@ -742,19 +748,25 @@ async function before(browser) {
     await measured(phone, 'phone settings');
     for (const who of [phone, narrow]) {
       await who.goto(target);
-      await who.locator('.mobile-nav-item-main[aria-label="Home"]').click();
-      await poll(async () => (await nav(who)) === 'Home,Menu', 'only Home and the menu');
+      await who.locator('[data-nav=studio]:visible').first().click();
+      await who.locator('[data-workshop=studio]').waitFor();
+      // Projects, the patterns and the stash are hidden, so My Studio opens on the tools and offers nothing else.
+      assert.equal(await who.locator('[data-workshop-section="projects"]').count(), 0, 'Projects stays hidden');
+      assert.equal(await who.locator('.projects-list').count(), 0, 'and its list is not shown');
+      await poll(async () => (await nav(who)) === ALL, 'the same places, whatever is hidden');
     }
     await shot(narrow, 'narrow-menu-hidden');
-    // The open project keeps its place in the menu, and the menu keeps Settings and signing out.
-    await narrow.getByText('Continue project').first().click();
+    // The project worked on last opens from My Studio even with Projects hidden, and that choice stays as it was.
+    await narrow.locator('[data-studio-continue]').click();
     await narrow.locator('.workbench-title h1').waitFor();
-    assert.equal(await nav(narrow), 'Home,Projects,Menu');
+    assert.deepEqual((await api(narrow, 'GET', '/api/me/preferences')).hidden.slice().sort(),
+      ['inventory', 'projects', 'recipes'], 'opening the project hid or unhid nothing');
+    assert.equal(await nav(narrow), ALL);
     await settings(narrow);
     await narrow.locator('[data-menu-preferences] [data-preferences-reset]').click();
     await narrow.locator('[data-preferences-state="saved"]').waitFor();
     await phone.reload();
-    await poll(async () => (await nav(phone)) === ALL, 'every section again');
+    await poll(async () => (await nav(phone)) === ALL, 'every place again');
     assert.deepEqual((await api(admin, 'GET', '/api/me/preferences')).hidden, [], 'the owner chose nothing');
     facts.preferences = await api(phone, 'GET', '/api/me/preferences');
     assert.deepEqual([facts.preferences.hidden, facts.preferences.reading_scale], [[], 1]);

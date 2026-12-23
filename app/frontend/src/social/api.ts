@@ -57,8 +57,21 @@ export function setAvatar(file: Blob): Promise<Mine> {
 export const removeAvatar = () => request<Mine>('DELETE', '/social/me/avatar');
 export const exportAddress = '/api/social/me/export';
 
-export const timeline = (view: 'all' | 'following', before?: string | null) =>
-  request<Page>('GET', `/social/timeline?view=${view}${before ? `&before=${at(before)}` : ''}`);
+/** ST-164: what a timeline holds (Feed, Following, My Posts) and in which order. A place in the list (`before`) belongs
+ * to its order: the server refuses one from another order. */
+export type View = 'all' | 'following' | 'mine';
+export type Sort = 'newest' | 'liked' | 'oldest';
+export const VIEWS: readonly View[] = ['all', 'following', 'mine'];
+export const SORTS: readonly Sort[] = ['newest', 'liked', 'oldest'];
+export const timeline = (view: View, before?: string | null, sort: Sort = 'newest') =>
+  request<Page>('GET', `/social/timeline?view=${view}&sort=${sort}${before ? `&before=${at(before)}` : ''}`);
+/** What people liked or answered most lately, of what one may see (the server says over how many days). */
+export const trending = () => request<{ posts: Post[]; days: number }>('GET', '/social/trending');
+/** Posts of a later page that a page before already showed, as when likes moved them meanwhile, are shown once. */
+export const joined = (shown: Post[], more: Post[]): Post[] => {
+  const known = new Set(shown.map(item => item.id));
+  return [...shown, ...more.filter(item => !known.has(item.id))];
+};
 export const post = (id: string) => request<Full>('GET', `/social/posts/${at(id)}`);
 /** The same `op_id` again makes no second post. */
 export const publish = (body: { op_id: string; audience: Audience; people?: string[]; body: string; pictures: Source[]; broadened_from?: string;patterns?:PatternChoice[];pattern_preview?:string }) =>

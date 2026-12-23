@@ -1,4 +1,5 @@
 import {browserStorage} from './preview.mjs';
+import { forgetPlacedInTab } from '../projects/placed.ts';
 /**
  * AppContext.js
  * Global state that every component in the app can read.
@@ -168,6 +169,7 @@ export function AppProvider({ children }) {
 
   const login = useCallback(async (userData) => {
     browserStorage().removeItem('knitting_token');
+    forgetPlacedInTab();   // ST-164: signing in opens the start page, not the last tab's place
     await remember(userData);
     setSetupRequired(false);
     const sameUser = userIdRef.current === userData.id;

@@ -163,16 +163,17 @@ async function before(browser) {
     }
   });
 
+  // ST-164: signing in opens My Library, so an empty library shows the way there (Library.jsx), not on Social.
   await step('somebody with an empty library is shown the way', async () => {
-    await page.route('**/api/stats*', async route => { const answer = await route.fetch(); await route.fulfill({ response: answer, json: { ...await answer.json(), recipes: 0 } }); });
-    await page.route('**/api/projects*', async route => { const answer = await route.fetch(); await route.fulfill({ response: answer, json: { projects: [] } }); });
+    const own = url => new URL(url).pathname === '/api/recipes';
+    await page.route(own, async route => { const answer = await route.fetch(); await route.fulfill({ response: answer, json: { ...await answer.json(), recipes: [], total: 0, pages: 0 } }); });
     await page.reload();
-    await page.locator('.home-first').waitFor();
+    await page.locator('[data-nav=library]:visible').click();
+    await page.locator('.library-empty').waitFor();
     await measured(page, 'first use', false);
     await shot(page, 'desktop-01-first-use');
-    await page.unroute('**/api/stats*');
-    await page.unroute('**/api/projects*');
-    await button(page.locator('.home-first'), 'Browse Community patterns').click();
+    await page.unroute(own);
+    await button(page.locator('.library-empty'), 'Browse Community patterns').click();
     await page.locator('.community-page').waitFor();
   });
 

@@ -2,7 +2,7 @@
 // and never by anything else.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { answered, craftOf, dated, day, keepsCraft, listedPrice, narrowed, newestFirst, undated } from './discovery.ts';
+import { answered, craftOf, dated, day, keepsCraft, listedPrice, mostFavourited, narrowed, newestFirst, undated } from './discovery.ts';
 
 const pattern = (id, published) => ({ id, name: `Invented ${id}`, credit: 'Invented designer', url: `https://www.ravelry.com/patterns/library/invented-${id}`, free: null, craft: 'crochet', published });
 
@@ -66,4 +66,12 @@ test('an answer from before prices, or from a kept entry without them, shows no 
   const older = answered({ enabled: true, items: [{ ...pattern(1, null), free: false }], unavailable: '' });
   assert.equal(older.items[0].price, undefined);
   assert.equal(listedPrice(older.items[0], 'en'), '');
+});
+
+test('ST-164: the most favourited are the counted ones, most first, five at most', () => {
+  const items = [7, null, 40, 3, undefined, 40, 0, 12, 9, -1, 2.5].map((favorites, at) => ({ ...pattern(at + 1, null), favorites }));
+  assert.deepEqual(mostFavourited(items).map(item => [item.id, item.favorites]), [[3, 40], [6, 40], [8, 12], [9, 9], [1, 7]]);
+  assert.deepEqual(mostFavourited(items, 2).map(item => item.id), [3, 6]);
+  // Without counts there is nothing to rank.
+  assert.deepEqual(mostFavourited([pattern(1, null), { ...pattern(2, null), favorites: null }]), []);
 });

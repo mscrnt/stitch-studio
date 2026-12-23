@@ -20,6 +20,9 @@ export interface Found {
    * An older answer has neither. A missing price never means free: only `free` says that. */
   price?: string | null;
   currency?: string | null;
+  /** ST-164: how many people favour it on Ravelry, as Ravelry counts them, or null when that is not known. Ravelry's
+   * favourites, never this app's likes. */
+  favorites?: number | null;
 }
 export interface Discovery {
   enabled: boolean;
@@ -38,6 +41,13 @@ export interface Dated { at: string; key: string }
  * what was posted that day and over everything older. */
 export const newestFirst = <T extends Dated>(entries: T[]): T[] =>
   [...entries].sort((a, b) => b.at.localeCompare(a.at) || b.key.localeCompare(a.key));
+
+/** ST-164: of the patterns shown, the ones Ravelry says most people favour, most first. Only a known count takes part:
+ * an unknown one is not zero. This ranks what is here, never all of Ravelry. */
+export function mostFavourited(items: Found[], most = 5): Found[] {
+  return items.filter(item => Number.isInteger(item.favorites) && (item.favorites as number) >= 0)
+    .sort((a, b) => (b.favorites as number) - (a.favorites as number) || a.id - b.id).slice(0, most);
+}
 
 /** Patterns with a genuine publication day: these take their place in a dated list. */
 export const dated = (items: Found[]): Found[] => items.filter(item => Boolean(item.published));

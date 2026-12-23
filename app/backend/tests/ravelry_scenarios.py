@@ -29,7 +29,7 @@ PASSWORD = 'invented-app-password'
 # What the invented Ravelry says about the patterns of the seeded searches: real days, a day still to come, a day
 # that is no date and none at all. Only the real days may date anything.
 DAYS = {101: '2024-05-01', 102: '2023-02-14', 103: None, 201: '2025-07-09', 202: '2099-01-01', 203: 'whenever'}
-DISCOVERED = ['id', 'name', 'url', 'credit', 'free', 'craft', 'published', 'price', 'currency']
+DISCOVERED = ['id', 'name', 'url', 'credit', 'free', 'craft', 'published', 'price', 'currency', 'favorites']   # ST-164: favourites
 
 
 def fingerprint(conn):
@@ -66,7 +66,9 @@ class Scenarios(Household):
         upgrade.start(foundation.init_db)
         with database() as conn:
             after = fingerprint(conn)
-            assert {name: value for name, value in after.items() if name in before} == before, 'old records or tables changed'
+            # v0044 widens user_preferences' start-page check: its definition changes on purpose, its rows do not.
+            kept = lambda found: {name: (None if name == 'user_preferences' else sql, rows) for name, (sql, rows) in found.items()}
+            assert {name: value for name, value in kept(after).items() if name in before} == kept(before), 'old records or tables changed'
             # Later migrations of their own may add tables of their own; these two are the ones discovery needs.
             assert {'ravelry_metadata_cache', 'ravelry_settings'} <= after.keys() - before.keys()
             assert conn.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0] >= 39
@@ -437,7 +439,8 @@ class Scenarios(Household):
                          ['2025-07-09', '2024-05-01', '2023-02-14', None, None, None])
         self.assertEqual(first['items'][0], {'id': 201, 'name': 'Invented knitting 1', 'credit': 'Invented knitting designer',
                                              'url': 'https://www.ravelry.com/patterns/library/invented-knitting-1',
-                                             'free': True, 'craft': 'knitting', 'published': '2025-07-09', 'price': None, 'currency': None})
+                                             'free': True, 'craft': 'knitting', 'published': '2025-07-09', 'price': None, 'currency': None,
+                                             'favorites': 34})   # ST-164: Ravelry's favourites count, as the details give it
         # ST-158: the price a pattern is listed at, from the same details request; a free one has none.
         self.assertEqual({item['id']: (item['free'], item['price'], item['currency']) for item in first['items']},
                          {201: (True, None, None), 101: (True, None, None), 102: (False, '5.00', 'USD'), 103: (False, '5.00', 'USD'),

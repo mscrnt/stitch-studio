@@ -170,7 +170,7 @@ async function openView(page, view, shown) {
 const wider = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 /** Social, through the menu as a person goes there: the app reopens where somebody last was, here Connections. */
 async function home(page) {
-  const item = page.viewportSize().width < 700 ? page.locator('.mobile-nav-item-main[aria-label="Home"]') : page.locator('.desktop-nav-item:visible', { hasText: 'Home' }).first();
+  const item = page.viewportSize().width < 700 ? page.locator('.mobile-nav-item-main[data-nav=home]') : page.locator('.desktop-nav-item:visible', { hasText: 'Social' }).first();
   await item.click();
   await page.locator('[data-social-home]').waitFor();
 }
@@ -344,6 +344,61 @@ async function throughRavelry(page, choice, outcome) {
       }
     });
 
+    await step('ST-164: Following shows what the member\'s own Ravelry friends did; Trending ranks Ravelry patterns by their favourites', async () => {
+      for (const size of ['desktop', 'narrow']) {
+        const page = await open(browser, size);
+        // R2: Ravelry's first page holds only a kind this app leaves out, its second the two it shows.
+        const first = await (await page.request.get(`${base}/api/integrations/ravelry/friends`)).json();
+        assert.deepEqual([first.enabled, first.activities, first.page, first.pages], [true, [], 1, 2], 'a kind this app does not know is left out');
+        const friends = await (await page.request.get(`${base}/api/integrations/ravelry/friends?page=2`)).json();
+        assert.deepEqual([friends.enabled, friends.activities.map(item => [item.kind, item.title, item.friend.username, item.friend.url]), friends.unavailable],
+          [true, [['queued_pattern', 'Invented queued shawl', 'invented_friend', 'https://www.ravelry.com/people/invented_friend'],
+            ['added_favorite', 'Invented favourite hat', 'invented_friend', 'https://www.ravelry.com/people/invented_friend']], '']);
+        assert.deepEqual(Object.keys(friends.activities[0]).sort(), ['at', 'friend', 'id', 'kind', 'title'], 'no photos, notes or other addresses');
+        await home(page);
+        // Trending stands beside the feed on a wide screen and is folded into one line on a narrow one.
+        const trending = size === 'desktop' ? page.locator('[data-trending-side]') : page.locator('[data-trending-disclosure]');
+        if (size !== 'desktop') await trending.locator('summary').click();
+        const favourites = trending.locator('[data-ravelry-favourite]');
+        await favourites.first().waitFor();
+        assert.equal(await favourites.count(), 5, 'the five most favourited');
+        assert.match(await favourites.first().innerText(), /Favourites: 121/);
+        if (size !== 'desktop') await trending.locator('summary').click();
+        const show = async (value) => {
+          const tab = page.locator(`[data-tab=${value}]:visible`);
+          if (await tab.count()) await tab.click(); else await page.locator('[data-tab-select] select').selectOption(value);
+        };
+        await show('following');
+        const activity = page.locator('[data-friend-activity]');
+        // Newest first: no posts of followed people and nothing to show on Ravelry's first page, yet More leads on.
+        await page.locator('[data-empty]').waitFor();
+        await page.locator('[data-friends-loading]').waitFor({ state: 'detached' }).catch(() => undefined);
+        assert.equal(await activity.count(), 0);
+        assert.equal(await page.locator('[data-friends-quiet]').count(), 0, 'not "nothing" while Ravelry has more');
+        await page.locator('[data-more]').click();
+        await activity.nth(1).waitFor();
+        assert.equal(await activity.count(), 2, 'the second page, once');
+        assert.equal(await page.locator('[data-more]').count(), 0, 'nothing after the last page');
+        // Most liked first: Ravelry's friends keep their own group, which leads on in the same way.
+        await page.locator('[data-sort-select] select').selectOption('liked');
+        await show('all');
+        await show('following');
+        const group = page.locator('[data-ravelry-friends]');
+        await group.locator('[data-friends-more]').click();
+        await group.locator('[data-friend-activity]').nth(1).waitFor();
+        assert.equal(await group.locator('[data-friend-activity]').count(), 2);
+        assert.equal(await group.locator('[data-friends-more]').count(), 0);
+        await page.locator('[data-sort-select] select').selectOption('newest');
+        await activity.first().waitFor();
+        assert.equal(await activity.count(), 2);
+        assert.match(await activity.first().innerText(), /invented_friend queued a pattern/);
+        assert.equal(await page.locator('[data-friend-activity] img').count(), 0, 'no picture from Ravelry');
+        assert.ok(await wider(page) <= 0, `${size}: wider than the screen`);
+        await shot(page, `social-friends-${size}`);
+        await page.context().close();
+      }
+    });
+
     await step('ST-153: Ravelry turns the token down; Social says Connect again, which opens Connections once', async () => {
       flag('api-refuse', true);
       const cleared = await operator.request.delete(`${base}/api/admin/integrations/ravelry/cache`, { headers: await token(operator.context()) });
@@ -379,7 +434,8 @@ async function throughRavelry(page, choice, outcome) {
       await page.locator('.login-page #password').fill(ben.password);
       await page.locator('.login-btn').click();
       await page.locator('.app-shell').waitFor();
-      await page.locator('[data-social-home]').waitFor();
+      // ST-164: Ben's own start page, My Library: nobody chose another one for him.
+      await page.locator('[data-workshop=library]').waitFor();
       await page.waitForTimeout(800);
       assert.equal(await page.locator('.settings-page').count(), 0, "Ben was sent to Ana's Connections");
       assert.equal(await page.locator('[data-ravelry-quiet], [data-ravelry-item]').count(), 0, 'Ben has no connection and there is no read-only key');
