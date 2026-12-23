@@ -41,7 +41,7 @@ import { loginStartPage, usePreferences } from './projects/preferences.ts';
 import { isCurrent } from './offline/visit.ts';
 import { fill } from './projects/text.ts';
 import { FormDialog } from './stash/parts.tsx';
-import { returned as ravelryReturned } from './ravelry/returned.ts';
+import { connectionsWanted, returned as ravelryReturned } from './ravelry/returned.ts';
 import './App.css';
 import './touch.css';
 
@@ -93,6 +93,7 @@ function AppInner() {
   const invitation = useSyncExternalStore(invited.subscribe, invited.get).code;
   const mailLink = useSyncExternalStore(mailed.subscribe, mailed.get).code;
   const ravelryOutcome = useSyncExternalStore(ravelryReturned.subscribe, ravelryReturned.get).code;
+  const connectionsAsked = useSyncExternalStore(connectionsWanted.subscribe, connectionsWanted.get);
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -316,8 +317,7 @@ function AppInner() {
   };
 
   // Back from Ravelry (ST-152): My Account opens on Connections, which says how it went and clears the word.
-  useEffect(() => {
-    if (!user || !ravelryOutcome) return;
+  const openConnections = () => {
     setSettingsRevision(value=>value+1);
     setSettingsSection('account');
     setSettingsPart('connections');
@@ -327,7 +327,14 @@ function AppInner() {
     setViewingRecipeId(null);
     setViewingYarnId(null);
     persistAppLocation({ activeView: 'settings' });
-  }, [user, ravelryOutcome]);
+  };
+  useEffect(() => { if (user && ravelryOutcome) openConnections(); }, [user, ravelryOutcome]);
+  // Connect again on a page (ST-153 R2): used up at once, and followed only for the sign-in that asked.
+  useEffect(() => {
+    if (!connectionsAsked.at) return;
+    connectionsWanted.set({ at: 0, visit: null });
+    if (user && connectionsAsked.visit === visit) openConnections();
+  }, [connectionsAsked]);
 
   // A link to a post or a person opens it on the timeline, also for somebody who is signed in.
   useEffect(() => { if (user && guestTarget(window.location.hash)) navigateApp('timeline'); }, [user]);

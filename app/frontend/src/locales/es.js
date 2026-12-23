@@ -4495,7 +4495,7 @@ const es = {
     ravelrySetupIntro: "Permite que los miembros busquen patrones e hilos en Ravelry desde su página de Patrones. Solo se muestran nombres, autoría y algunos datos del hilo, cada uno con un enlace a Ravelry.",
     ravelryKindsTitle: "¿Qué tipo de app de Ravelry es esta?",
     ravelryKindsBasic: "Aquí se usa una app de Ravelry del tipo \"Basic Auth: read only access\". Tiene un usuario y una contraseña para este servidor. Puede buscar datos públicos de patrones e hilos, pero no ve la cuenta de Ravelry de nadie.",
-    ravelryKindsOAuth: "Una app OAuth 2.1 es otro tipo. Con ella cada miembro conecta su propia cuenta de Ravelry. Configúrala abajo, en Cuentas de Ravelry para miembros.",
+    ravelryKindsOAuth: "Una app OAuth 2.1 es otro tipo. Con ella cada miembro conecta su propia cuenta de Ravelry. Configúrala abajo, en Cuentas de Ravelry para miembros. Los miembros que conectan su cuenta ven Ravelry en Inicio, en Comunidad y en la búsqueda con su propia cuenta. Esta app de solo lectura solo hace falta para quienes no se han conectado.",
     ravelryKindsStored: "La contraseña se guarda cifrada en este servidor. No se vuelve a mostrar y no se incluye al exportar los ajustes ni en las copias de seguridad.",
     ravelryGetKey: "Crear una app de solo lectura en Ravelry",
     ravelryEnable: "Permitir que los miembros busquen en Ravelry",

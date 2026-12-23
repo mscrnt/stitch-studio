@@ -177,7 +177,7 @@ class SocialTests(StorageCase):
         after_schema, after = self.everything()
         # Only the documented change: social_profiles again with the same columns, keys and checks, but a preferred name that may
         # be missing, and the trigger that gives each new account its profile. Every other table, row and file is as it was.
-        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0042, each with its own tables
+        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0043, each with its own tables
                  if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "project_pattern"))}
         self.assertEqual(later, {"ravelry_settings", "ravelry_metadata_cache", "ravelry_cache_checked", "sqlite_autoindex_ravelry_metadata_cache_1",
                                  "pattern_notes", "pattern_notes_user", "sqlite_autoindex_pattern_notes_1",
@@ -186,7 +186,9 @@ class SocialTests(StorageCase):
                                  "sqlite_autoindex_project_patterns_2", "sqlite_autoindex_project_pattern_positions_1",
                                  "ravelry_oauth_settings", "ravelry_oauth_pending", "ravelry_connections",   # v0042, ST-152
                                  "sqlite_autoindex_ravelry_oauth_pending_1", "sqlite_autoindex_ravelry_oauth_pending_2",
-                                 "sqlite_autoindex_ravelry_connections_1", "sqlite_autoindex_ravelry_connections_2"})
+                                 "sqlite_autoindex_ravelry_connections_1", "sqlite_autoindex_ravelry_connections_2",
+                                 "ravelry_member_cache", "ravelry_member_waits",   # v0043, members' own answers
+                                 "sqlite_autoindex_ravelry_member_cache_1", "sqlite_autoindex_ravelry_member_waits_1"})
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)} - later),
                          ({"social_profiles"}, {"social_profiles", "new_account_has_a_profile"}))
         taken = sorted((self.data / "backups").glob("before-v0038-*.db"))   # one for each attempt

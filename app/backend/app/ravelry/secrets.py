@@ -8,6 +8,9 @@ Keys are derived from it (HKDF-SHA256), one for each purpose, so no key is used 
 - for member connections (ST-152), AES-256-GCM each: the OAuth client secret, bound to its client ID; the PKCE
   verifier of an authorization on its way, bound to its state and member; and a member's tokens, bound to the
   member, the purpose and the generation of the OAuth settings they were given under.
+- for a member's own discovery and search answers, kept apart from the shared ones: the entry names, HMAC-SHA256 of
+  the connection and the search; the entries, AES-256-GCM bound to the connection, the name, the OAuth setup's
+  generation and the search settings' version.
 
 The key is not part of a backup, and a copy of the data has no credentials either (copies.forget), so a copy cannot
 use them on another server. A key that cannot be read is replaced when a new password is saved; what was sealed with
@@ -181,5 +184,28 @@ def seal_entry(data: bytes, name: str, generation: int) -> bytes:
 def open_entry(sealed: bytes, name: str, generation: int) -> bytes:
     try:
         return AESGCM(_key(b'cache')).decrypt(sealed[:NONCE_BYTES], sealed[NONCE_BYTES:], _context('cache', name, generation))
+    except (InvalidTag, ValueError, TypeError):
+        raise Missing() from None
+
+
+# A member's own answers (member.py): keys of their own, and every name and entry bound to the connection it came
+# with, so an entry of one member or connection neither matches nor opens for another.
+def member_entry_name(connection_id: str, *search) -> str:
+    return hmac.new(_key(b'member cache names'), _context('member search', connection_id, *search), hashlib.sha256).hexdigest()
+
+
+def _member_context(connection_id: str, name: str, generation: int, settings_version: int) -> bytes:
+    return _context('member cache', connection_id, name, generation, settings_version)
+
+
+def seal_member_entry(data: bytes, connection_id: str, name: str, generation: int, settings_version: int) -> bytes:
+    nonce = random.token_bytes(NONCE_BYTES)
+    return nonce + AESGCM(_key(b'member cache')).encrypt(nonce, data, _member_context(connection_id, name, generation, settings_version))
+
+
+def open_member_entry(sealed: bytes, connection_id: str, name: str, generation: int, settings_version: int) -> bytes:
+    try:
+        return AESGCM(_key(b'member cache')).decrypt(sealed[:NONCE_BYTES], sealed[NONCE_BYTES:],
+                                                      _member_context(connection_id, name, generation, settings_version))
     except (InvalidTag, ValueError, TypeError):
         raise Missing() from None

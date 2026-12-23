@@ -4530,7 +4530,7 @@ const en = {
     ravelrySetupIntro: "Let members look up patterns and yarns on Ravelry from their Patterns page. Only names, credits and a few yarn facts are shown, each with a link to Ravelry.",
     ravelryKindsTitle: "Which kind of Ravelry app is this?",
     ravelryKindsBasic: "This uses a Ravelry app of the kind \"Basic Auth: read only access\". It has one username and password for this server. It can search public pattern and yarn details, but it can't see anybody's own Ravelry account.",
-    ravelryKindsOAuth: "An OAuth 2.1 app is a different kind. It lets each member connect their own Ravelry account. Set it up below, under Ravelry accounts for members.",
+    ravelryKindsOAuth: "An OAuth 2.1 app is a different kind. It lets each member connect their own Ravelry account. Set it up below, under Ravelry accounts for members. Members who connect see Ravelry on Home, in Community and in search through their own account. This read-only app is then only needed for everyone who has not connected.",
     ravelryKindsStored: "The password is kept encrypted on this server. It's never shown again, and it isn't included in settings exports or backups.",
     ravelryGetKey: "Make a read-only app on Ravelry",
     ravelryEnable: "Let members search Ravelry",

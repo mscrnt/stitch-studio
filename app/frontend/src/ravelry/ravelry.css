@@ -7,9 +7,13 @@
 .ravelry-results a {display:inline-flex;align-items:center;gap:.35rem;min-height:44px;}
 /* Ravelry patterns beside native content, on Home and in Community */
 .ravelry-group {display:grid;gap:.5rem;min-width:0;margin:1.25rem 0 0;max-width:760px;}
+.ravelry-reconnect {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:1.25rem 0 0;max-width:760px;}
+.ravelry-reconnect p {margin:0;}
 .ravelry-group > h2,.ravelry-group > h3 {margin:0;}
 .ravelry-group > p {margin:0;}
 .ravelry-items {display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));min-width:0;}
+/* In a feed they read as the feed does, one under another; Community keeps them side by side. */
+[data-ravelry-suggestions] .ravelry-items {grid-template-columns:minmax(0,1fr);}
 .ravelry-item {display:grid;gap:.35rem;align-content:start;min-width:0;overflow-wrap:anywhere;padding:14px;
   border:1px solid var(--border,#ddd);border-radius:14px;background:var(--surface,#fff);color:inherit;}
 .ravelry-item h3 {margin:0;font-size:1rem;}

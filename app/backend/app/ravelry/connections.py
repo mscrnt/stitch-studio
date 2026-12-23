@@ -342,10 +342,23 @@ def _drop(pending: dict, claimed: str) -> None:
 
 def _over(link: dict) -> None:
     """Ravelry ended this authorization: the tokens go and the member is asked to connect again. Only this very
-    connection, as it was read: a newer one is never touched by an older answer."""
+    connection, as it was read: a newer one is never touched by an older answer. What it was answered goes too."""
     with database(write=True) as conn:
-        conn.execute("UPDATE ravelry_connections SET status='reconnect',access_token='',refresh_token='',version=version+1 "
-                     'WHERE connection_id=? AND version=?', (link['connection_id'], link['version']))
+        if conn.execute("UPDATE ravelry_connections SET status='reconnect',access_token='',refresh_token='',version=version+1 "
+                        'WHERE connection_id=? AND version=?', (link['connection_id'], link['version'])).rowcount:
+            conn.execute('DELETE FROM ravelry_member_cache WHERE connection_id=?', (link['connection_id'],))
+            conn.execute('DELETE FROM ravelry_member_waits WHERE connection_id=?', (link['connection_id'],))
+
+
+def state(conn, user_id: str) -> str:
+    """'connected', 'reconnect' or '' for no connection: which way this member's Ravelry discovery goes (service.py).
+    Reads what is stored and never asks Ravelry."""
+    link = _connection(conn, user_id)
+    if link is None:
+        return ''
+    settings = _settings(conn)
+    usable = link['status'] == 'connected' and link['generation'] == settings['generation'] and _ready(settings)
+    return 'connected' if usable else 'reconnect'
 
 
 def _temporary(failure: oauth.Failed):
@@ -357,9 +370,12 @@ def _reconnect():
     fail(409, 'ravelry_reconnect', 'Connect your Ravelry account again')
 
 
-def fresh(user: dict) -> tuple[str, dict]:
+def fresh(user: dict, refused: str = '') -> tuple[str, dict]:
     """(access token, connection) for this member's own requests to Ravelry, refreshed first when it is about to end.
-    Never anybody else's, and never the operator's or the read-only credentials instead."""
+    Never anybody else's, and never the operator's or the read-only credentials instead.
+
+    `refused` is an access token that Ravelry has just turned down (a 401): it is renewed once now, however long it
+    was meant to last, unless another request renewed it meanwhile."""
     with _lock(user['id']):
         with database() as conn:
             member_now(conn, user)
@@ -375,7 +391,7 @@ def fresh(user: dict) -> tuple[str, dict]:
         except secrets.Missing:   # the key was lost or replaced
             _over(link)
             _reconnect()
-        if link['expires_at'] - EARLY > time.time():
+        if link['expires_at'] - EARLY > time.time() and not (refused and hmac.compare_digest(access.encode(), refused.encode())):
             return access, link
         if not renewal or not _ready(settings):
             _over(link)

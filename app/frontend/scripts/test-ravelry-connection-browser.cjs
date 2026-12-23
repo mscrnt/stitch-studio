@@ -5,6 +5,10 @@
 // again, and connecting again works. An answer used twice changes nothing. Ravelry being down, slow or garbled is told
 // as Ravelry's trouble, keeps the connection, and never makes the app think that this server is unreachable. The page
 // that the callback leads to is asked for with no Referer, so its code and state go nowhere. Disconnect forgets it.
+// ST-153: with no read-only key at all, Social and Community show Ravelry through the member's own connection; Social
+// keeps them in one column at every width, Community side by side. When Ravelry turns the member's token down, Social
+// says Connect again, which opens Connections once; moving on is respected, and another account signing in on the same
+// page gets its own start page, never the first one's request.
 // At 412 and 320 on a touch phone and on a desktop, through an HTTPS front, as Ravelry only returns to https.
 //   node scripts/test-ravelry-connection-browser.cjs <https front> <app's http address> <output dir>
 //   JOURNEY_CONTAINER  the app's container, whose invented Ravelry (a test-only sitecustomize) the flags change
@@ -25,6 +29,7 @@ const [base, upstream, output] = process.argv.slice(2);
 const container = process.env.JOURNEY_CONTAINER || '';
 const admin = { username: 'link-admin', password: 'disposable-admin-password' };
 const ana = { username: 'ana', password: 'disposable-ana-password' };
+const ben = { username: 'ben', password: 'disposable-ben-password' };
 const CLIENT = { id: 'invented-client-id', secret: 'invented-client-secret-zz' };
 const CALLBACK = `${base}/api/integrations/ravelry/callback`;
 const PRIVATE = ['zz-never-crosses-zz', 'zz-access-', 'zz-refresh-', CLIENT.secret, 'code_verifier'];
@@ -152,6 +157,23 @@ async function connections(page) {
   return page.locator('[data-ravelry-connection]');
 }
 const state = async section => section.locator('[data-ravelry-state]').getAttribute('data-ravelry-state');
+/** How many columns a grid lays out. */
+const tracks = locator => locator.evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+/** Straight to a place of the app, as a saved place is opened (test-community-browser.cjs openView). */
+async function openView(page, view, shown) {
+  const me = (await (await page.request.get(`${base}/api/auth/me`)).json()).id;
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`knitting_app_resume_v1_${me}`, JSON.stringify({ activeView: view, unsent: true, updatedAt: Date.now() })]);
+  await page.reload();
+  await page.locator('.app-shell').waitFor();
+  await page.locator(shown).waitFor();
+}
+const wider = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+/** Social, through the menu as a person goes there: the app reopens where somebody last was, here Connections. */
+async function home(page) {
+  const item = page.viewportSize().width < 700 ? page.locator('.mobile-nav-item-main[aria-label="Home"]') : page.locator('.desktop-nav-item:visible', { hasText: 'Home' }).first();
+  await item.click();
+  await page.locator('[data-social-home]').waitFor();
+}
 /** Ravelry's page, then back: the outcome is shown, and the address has none of it. */
 async function throughRavelry(page, choice, outcome) {
   await page.locator('[data-ravelry-connection] .project-button--main').click();
@@ -247,7 +269,11 @@ async function throughRavelry(page, choice, outcome) {
       const page = await open(browser, 'narrow');
       flag('short-tokens', true);
       let section = await connections(page);
+      // ST-153: Social behind Connections asks Ravelry with the new connection too, refreshing the short token; that
+      // answer comes first, so that the refusal below meets Check alone.
+      const settled = page.waitForResponse(answer => answer.url() === `${base}/api/integrations/ravelry/discover`, { timeout: 10_000 }).catch(() => null);
       section = await throughRavelry(page, 'allow', 'connected');
+      await settled;
       flag('refuse-refresh', true);
       await section.locator('button', { hasText: 'Check' }).click();
       await section.locator('[data-ravelry-state="reconnect"]').waitFor();
@@ -284,6 +310,86 @@ async function throughRavelry(page, choice, outcome) {
       await section.locator('button', { hasText: 'Check' }).click();
       await section.locator('[role=status]', { hasText: 'confirmed' }).waitFor();
       await page.context().close();
+    });
+
+    await step('ST-153: Social and Community show Ravelry through the member\'s own connection, with no read-only key', async () => {
+      const operatorSees = await (await operator.request.get(`${base}/api/integrations/ravelry`)).json();
+      assert.deepEqual(operatorSees, { enabled: false, source: '', reconnect: false }, 'no read-only key was ever set up in this run');
+      for (const size of ['desktop', 'narrow']) {
+        const page = await open(browser, size);
+        assert.deepEqual(await (await page.request.get(`${base}/api/integrations/ravelry`)).json(), { enabled: true, source: 'account', reconnect: false });
+        const listed = await (await page.request.get(`${base}/api/integrations/ravelry/discover`)).json();
+        assert.deepEqual([listed.enabled, listed.items.length, listed.unavailable], [true, 6, ''], JSON.stringify(listed).slice(0, 600));
+        await home(page);
+        const suggestions = page.locator('[data-ravelry-suggestions]');
+        await suggestions.locator('[data-ravelry-item]').first().waitFor().catch(async error => {
+          await shot(page, `social-ravelry-missing-${size}`);
+          const seen = await page.evaluate(() => ({ quiet: document.querySelector('[data-ravelry-quiet]')?.outerHTML || '', loading: Boolean(document.querySelector('[data-ravelry-loading]')),
+            tab: document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('data-tab') || '', offline: document.body.innerText.slice(0, 400) }));
+          throw new Error(`${error.message}\n${JSON.stringify(seen)}`);
+        });
+        assert.equal(await suggestions.locator('[data-ravelry-item]').count(), 6, 'the two seeded searches, three each');
+        assert.equal(await tracks(suggestions.locator('.ravelry-items')), 1, `${size}: Social keeps Ravelry in one column`);
+        assert.equal(await page.locator('[data-ravelry-item] img').count(), 0, 'no picture from Ravelry');
+        assert.ok(await wider(page) <= 0, `${size}: wider than the screen`);
+        await shot(page, `social-ravelry-${size}`);
+        if (size === 'desktop') {
+          await openView(page, 'community', '.community-page');
+          const from = page.locator('[data-ravelry-from]');
+          await from.locator('[data-ravelry-item]').first().waitFor();
+          assert.ok(await tracks(from.locator('.ravelry-items')) >= 2, 'Community keeps its grid');
+          await shot(page, 'community-ravelry-desktop');
+        }
+        await page.context().close();
+      }
+    });
+
+    await step('ST-153: Ravelry turns the token down; Social says Connect again, which opens Connections once', async () => {
+      flag('api-refuse', true);
+      const cleared = await operator.request.delete(`${base}/api/admin/integrations/ravelry/cache`, { headers: await token(operator.context()) });
+      assert.equal(cleared.status(), 200, await cleared.text());   // so that Ravelry is asked again, and not a kept answer read
+      const page = await open(browser, 'desktop');
+      await home(page);
+      const quiet = page.locator('[data-ravelry-quiet="reconnect"]');
+      await quiet.waitFor();
+      assert.equal(await page.locator('[data-ravelry-item]').count(), 0, 'nothing of what was found before');
+      await shot(page, 'social-connect-again-desktop');
+      await quiet.locator('button').click();
+      await page.locator('[data-account-panel="connections"] [data-ravelry-state="reconnect"]').waitFor();
+      // Moving on is respected: back on Social, Connections does not come back by itself.
+      await home(page);
+      await quiet.waitFor();
+      await page.waitForTimeout(800);
+      assert.equal(await page.locator('[data-account-panel="connections"]').count(), 0, 'Connections opened again by itself');
+      flag('api-refuse', false);
+      await page.context().close();
+    });
+
+    await step('ST-153 320: another account signing in on the same page gets its own start page, not the first one\'s request', async () => {
+      await addMember(operator, ben);
+      const page = await open(browser, 'narrow');
+      await home(page);
+      const quiet = page.locator('[data-ravelry-quiet="reconnect"]');
+      await quiet.waitFor();
+      await quiet.locator('button').click();
+      await page.locator('[data-ravelry-connection] [data-ravelry-state="reconnect"]').waitFor();
+      await page.locator('.mobile-nav-item-main').last().click();
+      await page.locator('.app-menu-logout').click();
+      await page.locator('.login-page #username').fill(ben.username);
+      await page.locator('.login-page #password').fill(ben.password);
+      await page.locator('.login-btn').click();
+      await page.locator('.app-shell').waitFor();
+      await page.locator('[data-social-home]').waitFor();
+      await page.waitForTimeout(800);
+      assert.equal(await page.locator('.settings-page').count(), 0, "Ben was sent to Ana's Connections");
+      assert.equal(await page.locator('[data-ravelry-quiet], [data-ravelry-item]').count(), 0, 'Ben has no connection and there is no read-only key');
+      assert.ok(await wider(page) <= 0, '320: wider than the screen');
+      await shot(page, 'second-account-start-320');
+      await page.context().close();
+      const again = await open(browser, 'narrow');   // Ana connects again; the journey goes on connected
+      await connections(again);
+      await throughRavelry(again, 'allow', 'connected');
+      await again.context().close();
     });
 
     await step('desktop: Connections beside the list, and disconnecting', async () => {

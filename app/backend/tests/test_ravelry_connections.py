@@ -230,18 +230,25 @@ class Schema(unittest.TestCase):
 
 
 class Integration(unittest.TestCase):
-    def test_connection_scenarios(self):
+    def scenarios(self, module, least, name):
         backend = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temporary:
             env = {key: value for key, value in os.environ.items() if not key.startswith(('KNITTING_', 'STITCH_', 'TRUSTED_', 'ALLOWED_'))}
             env.update(PYTHONPATH=os.pathsep.join([str(backend), str(backend / 'tests')]),
                        KNITTING_DATA_DIR=str(Path(temporary) / 'data'), KNITTING_LOG_DIR=str(Path(temporary) / 'logs'))
-            done = subprocess.run([sys.executable, str(backend / 'tests/ravelry_connection_scenarios.py')], env=env,
+            done = subprocess.run([sys.executable, str(backend / 'tests' / module)], env=env,
                                   capture_output=True, text=True, timeout=300)
             self.assertEqual(done.returncode, 0, done.stdout[-4000:] + done.stderr[-8000:])
             ran = re.search(r'Ran (\d+) tests', done.stderr)
-            self.assertTrue(ran and int(ran.group(1)) >= 14, done.stderr[-2000:])   # each scenario of the module ran
-            print(f'connection scenarios: {ran.group(1)} ran', file=sys.stderr)
+            self.assertTrue(ran and int(ran.group(1)) >= least, done.stderr[-2000:])   # each scenario of the module ran
+            print(f'{name} scenarios: {ran.group(1)} ran', file=sys.stderr)
+
+    def test_connection_scenarios(self):
+        self.scenarios('ravelry_connection_scenarios.py', 14, 'connection')
+
+    def test_content_scenarios(self):
+        # oauth-content-next.md: discovery and search with a member's own connection, and the read-only app for the rest.
+        self.scenarios('ravelry_content_scenarios.py', 12, 'content')
 
 
 if __name__ == '__main__':

@@ -145,10 +145,10 @@ class Scenarios(Household):
         self.assertIn(TestClient(app).post('/api/integrations/ravelry/search', json={'kind': 'patterns', 'query': 'x', 'page': 1}).status_code, (401, 403))
         self.assertEqual(self.ana.get('/api/integrations/ravelry/search', params={'query': 'x'}).status_code, 405, 'never in an address')
         self.refused(self.search(), 409, 'ravelry_not_connected')
-        self.assertEqual(self.ok(self.ana.get('/api/integrations/ravelry')), {'enabled': False})
+        self.assertEqual(self.ok(self.ana.get('/api/integrations/ravelry')), {'enabled': False, 'source': '', 'reconnect': False})
         saved = self.configure()
         self.assertEqual(saved | {'version': 0}, {'version': 0, 'enabled': True, 'username': 'invented-readonly', 'credentials_set': True, 'ttl_minutes': 15})
-        self.assertEqual(self.ok(self.ana.get('/api/integrations/ravelry')), {'enabled': True})
+        self.assertEqual(self.ok(self.ana.get('/api/integrations/ravelry')), {'enabled': True, 'source': 'app', 'reconnect': False})
         with mock.patch.object(client, 'fetch', return_value=self.answer()):
             found = self.search()
             self.ok(found)

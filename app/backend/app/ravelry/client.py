@@ -1,4 +1,5 @@
-"""Requests to Ravelry with the read-only app credentials, and the metadata that may come back from them.
+"""Requests to Ravelry with the read-only app credentials or a member's own access token, and the metadata that may
+come back from them.
 
 Only https://api.ravelry.com, only the pattern and yarn searches and the pattern details of patterns already found,
 no redirects (the Authorization header must not follow one), one bounded answer. `project` and `dated` are closed
@@ -73,10 +74,30 @@ def filtered(filters):
     return chosen
 
 
+class Bearer:
+    """A member's own access token, in place of the read-only app's username and password (member.py)."""
+    def __init__(self, token: str):
+        if not isinstance(token, str) or not token or len(token) > 4096 or not token.isascii() or re.search(r'[\x00-\x20\x7f]', token):
+            raise ValueError('Unusable access token')
+        self.token = token
+
+    def __repr__(self):
+        return 'Bearer(...)'   # never the token itself, also not in a traceback
+
+
+def _authorization(username, password):
+    if isinstance(username, Bearer):
+        if password is not None:
+            raise ValueError('A token goes alone')
+        return 'Bearer ' + username.token
+    return 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
+
+
 def fetch(kind, query, page, username, password, known_etag=None, *, filters=None, size=PAGE_SIZE):
     """(200, projected page, headers) or (304, None, headers). Anything else is Unavailable, without upstream wording.
 
-    An empty query asks for no words: a seeded discovery list says which craft and order it wants instead."""
+    An empty query asks for no words: a seeded discovery list says which craft and order it wants instead. `username`
+    may be a Bearer, with no password: a member's own request, which is projected exactly as the app's."""
     if kind not in KINDS:
         raise ValueError('Unknown discovery kind')
     if type(size) is not int or not 1 <= size <= PAGE_SIZE:
@@ -97,8 +118,9 @@ def details(ids, username, password, known_etag=None):
 
 
 def _asked(url, username, password, known_etag, shape):
+    member = isinstance(username, Bearer)
     headers = {'Accept': 'application/json', 'User-Agent': 'StitchStudio-RavelryDiscovery/1',
-               'Authorization': 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()}
+               'Authorization': _authorization(username, password)}
     if etag(known_etag):
         headers['If-None-Match'] = known_etag
     try:
@@ -109,6 +131,10 @@ def _asked(url, username, password, known_etag, shape):
                 return 304, None, dict(error.headers.items())
             if error.code == 429:
                 raise Unavailable('ravelry_rate_limited', retry_seconds(error.headers.get('Retry-After'))) from None
+            if member:
+                # A member's token that Ravelry no longer takes is renewed once (member.py). A 403 or 404 is about what
+                # was asked, not about the authorization: it never ends the connection.
+                raise Unavailable('ravelry_token_refused' if error.code == 401 else 'ravelry_unavailable') from None
             raise Unavailable('ravelry_credentials_refused' if error.code in (401, 403) else 'ravelry_unavailable') from None
     except (URLError, OSError, ValueError, http.client.HTTPException):   # also BadStatusLine and RemoteDisconnected
         raise Unavailable() from None
@@ -252,7 +278,10 @@ def lifetime(headers, configured, previous=None, now=None):
     again with their ETag); no-store and Vary: * are never kept. s-maxage comes before max-age, and no-cache or a
     max-age of 0 means: keep it only to ask again with its ETag before any reuse. A 304 without new instructions
     keeps the earlier, possibly shorter, limit; new instructions replace it, always within the operator's TTL.
-    A malformed max-age, s-maxage or Age makes the page stale at once."""
+    A malformed max-age, s-maxage or Age makes the page stale at once.
+
+    A member's own answers follow the same rules, kept only in that member's connection's own cache (member.py),
+    which is a private cache in RFC 9111's sense: nobody else ever reads it."""
     headers = {key.lower(): value for key, value in headers.items()}
     control = _directives(headers.get('cache-control'))
     if 'no-store' in control or headers.get('vary', '').strip() == '*':

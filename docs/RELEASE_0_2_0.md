@@ -198,6 +198,25 @@ stood in for the server's token and identity requests, and a browser route for
 Ravelry's authorization page. A real authorization by the owner is still to come.
 The refresh lock holds within one process, and Stitch Studio always runs as one.
 
+### Ravelry content through a member's own connection
+
+A member who has connected sees Ravelry on Home, in Community and in **Search
+Ravelry** through their own account. The read-only Basic Auth app of stage 1 is
+optional: it is only used for members who have not connected. With only the
+OAuth 2.1 app set up, connected members see Ravelry and the others do not.
+
+| Rule | Behaviour |
+|---|---|
+| Which way | A usable connection asks Ravelry with that member's own access token. Without one, the read-only app is used if it is set up. A connection that has to be made again never falls back to the read-only app: the page says **Connect again** and opens **My Account, Connections**. An admin preview always uses the read-only app, never the member's token |
+| What is shown | Exactly the fields of stage 1, from the same projection. Nothing one member's request brings back is shown to anybody else |
+| Token refused | When Ravelry refuses the access token (401), it is renewed once and asked again. A second refusal asks the member to connect again. Ravelry refusing one item (403, 404) or failing (5xx) leaves the connection as it is |
+| Kept answers | In the connection's own encrypted partition, never in the shared one: sealed with AES-256-GCM, bound to the connection, the entry, the setup's generation and the search settings' version, and named by an HMAC-SHA256 under a key of its own. The operator's time limit, 0 included, the caching instructions and ETag rules of stage 1 hold. An expired answer is never shown when Ravelry fails |
+| Ending | Disconnecting, connecting again, Ravelry ending the authorization, a changed OAuth setup, changed or removed search settings, forgetting results, deleting the account and restoring a copy each delete the connection's kept answers. An answer still on its way when the connection ends, goes or is replaced, or the account is turned off, is not shown and not kept: the member is asked to connect again or to try again. One still on its way when only the search settings change or are cleared is shown and not kept. A Home or Community list comes from one connection: if it changes while the list is put together, none of it is shown. A key that cannot seal or name a kept answer is a lost key: the member connects again and nothing is written |
+| Limits | 200 kept answers and 2 MiB for one connection, 5000 and 64 MiB for all members together, oldest and expired first. A `Retry-After` from Ravelry holds for that connection only. The four requests to Ravelry at once are for the whole server |
+| Storage | Database version 43 adds the kept answers and the waits. Both go with their connection; backups, copies and restores keep neither |
+
+An invented Ravelry stood in for these requests in the automated checks.
+
 ## Focused coverage
 
 The existing sharing/privacy tests exercise local identities and file rights.

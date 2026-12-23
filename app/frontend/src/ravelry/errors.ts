@@ -16,6 +16,8 @@ export function errorText(t:Translate,error:unknown):string{
   ravelry_storage_failed:'ravelryStorageFailed',
   ravelry_settings_changed:'ravelryChanged',
   ravelry_not_connected:'ravelryNotConnected',
+  ravelry_reconnect:'ravelryReconnectNeeded',
+  ravelry_connection_changed:'ravelryConnectionChanged',
   ravelry_search_invalid:'ravelrySearchInvalid',
   ravelry_settings_invalid:'ravelryCheckSettings',
   invalid_request:'ravelryCheckSettings',

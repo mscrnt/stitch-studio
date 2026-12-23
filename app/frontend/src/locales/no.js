@@ -4529,7 +4529,7 @@ const no = {
     ravelrySetupIntro: "La medlemmer søke etter oppskrifter og garn på Ravelry fra Oppskrifter-siden sin. Bare navn, opphav og noen garnopplysninger vises, hver med en lenke til Ravelry.",
     ravelryKindsTitle: "Hvilken type Ravelry-app er dette?",
     ravelryKindsBasic: "Dette bruker en Ravelry-app av typen \"Basic Auth: read only access\". Den har ett brukernavn og ett passord for denne serveren. Den kan søke i offentlige opplysninger om oppskrifter og garn, men ser ingen sin egen Ravelry-konto.",
-    ravelryKindsOAuth: "En OAuth 2.1-app er en annen type. Med den kobler hvert medlem til sin egen Ravelry-konto. Sett den opp nedenfor, under Ravelry-kontoer for medlemmer.",
+    ravelryKindsOAuth: "En OAuth 2.1-app er en annen type. Med den kobler hvert medlem til sin egen Ravelry-konto. Sett den opp nedenfor, under Ravelry-kontoer for medlemmer. Medlemmer som kobler til, ser Ravelry på Hjem, i Fellesskap og i søk med sin egen konto. Denne skrivebeskyttede appen trengs da bare for dem som ikke har koblet til.",
     ravelryKindsStored: "Passordet lagres kryptert på denne serveren. Det vises aldri igjen og er ikke med når innstillingene eksporteres eller i sikkerhetskopier.",
     ravelryGetKey: "Lag en skrivebeskyttet app på Ravelry",
     ravelryEnable: "La medlemmer søke på Ravelry",

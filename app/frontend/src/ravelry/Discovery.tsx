@@ -6,6 +6,7 @@ import { request } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
 import { answered, craftOf, day, listedPrice, narrowed, undated, NOTHING, type Discovery, type Found, type Narrowing } from './discovery.ts';
+import { connectionsWanted } from './returned.ts';
 import './ravelry.css';
 
 /** Asked once for a page, not again for every look at it: the server keeps one answer for the installation. */
@@ -53,10 +54,17 @@ export function RavelryCard({ item }: { item: Found }) {
   );
 }
 
-/** One quiet line when Ravelry has nothing to say, and nothing at all when it is not set up. */
+/** One quiet line when Ravelry has nothing to say, and nothing at all when it is not set up. A member whose own
+ * connection has to be made again is told so, with the way to My Account, Connections: the app's key never stands in. */
 function Quiet({ found }: { found: Discovery }) {
-  const { t } = useApp();
+  const { t, visit } = useApp();
   if (!found.enabled || !found.unavailable || found.items.length) return null;
+  if (found.unavailable === 'ravelry_reconnect') return (
+    <div className="ravelry-reconnect" data-ravelry-quiet="reconnect">
+      <p className="project-hint">{t('ravelryReconnectNeeded')}</p>
+      <button type="button" className="project-button" onClick={() => connectionsWanted.set({ at: Date.now(), visit })}>{t('ravelryReconnect')}</button>
+    </div>
+  );
   return <p className="project-hint" data-ravelry-quiet>{t('ravelryQuiet')}</p>;
 }
 

@@ -4495,7 +4495,7 @@ const fr = {
     ravelrySetupIntro: "Les membres peuvent chercher des modèles et des fils sur Ravelry depuis leur page Modèles. Seuls les noms, les auteurs et quelques détails sur le fil sont affichés, chacun avec un lien vers Ravelry.",
     ravelryKindsTitle: "Quel type d’app Ravelry est-ce ?",
     ravelryKindsBasic: "Ceci utilise une app Ravelry du type \"Basic Auth: read only access\". Elle a un nom d’utilisateur et un mot de passe pour ce serveur. Elle peut chercher les informations publiques des modèles et des fils, mais ne voit le compte Ravelry de personne.",
-    ravelryKindsOAuth: "Une app OAuth 2.1 est d’un autre type. Elle permet à chaque membre de connecter son propre compte Ravelry. Configurez-la ci-dessous, dans Comptes Ravelry des membres.",
+    ravelryKindsOAuth: "Une app OAuth 2.1 est d’un autre type. Elle permet à chaque membre de connecter son propre compte Ravelry. Configurez-la ci-dessous, dans Comptes Ravelry des membres. Les membres qui connectent leur compte voient Ravelry dans Accueil, dans Communauté et dans la recherche avec leur propre compte. Cette app en lecture seule n’est alors utile que pour les personnes qui ne sont pas connectées.",
     ravelryKindsStored: "Le mot de passe est conservé chiffré sur ce serveur. Il n’est plus jamais affiché et n’est inclus ni dans l’export des réglages ni dans les sauvegardes.",
     ravelryGetKey: "Créer une app en lecture seule sur Ravelry",
     ravelryEnable: "Permettre aux membres de chercher sur Ravelry",

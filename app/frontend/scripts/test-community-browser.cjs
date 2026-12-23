@@ -216,7 +216,7 @@ async function before(browser) {
     const saved = await api(admin, 'GET', '/api/admin/integrations/ravelry');
     await api(admin, 'PUT', '/api/admin/integrations/ravelry', { version: saved.version, enabled: true,
       username: 'invented-readonly', password: 'disposable-ravelry-password', ttl_minutes: 15 });
-    assert.deepEqual(await api(page, 'GET', '/api/integrations/ravelry'), { enabled: true });
+    assert.deepEqual(await api(page, 'GET', '/api/integrations/ravelry'), { enabled: true, source: 'app', reconnect: false });   // ST-153: and by which way
     // Something of this household's own for them to stand next to.
     const own = await api(page, 'POST', '/api/social/posts', { op_id: crypto.randomUUID(), audience: 'public', body: 'Okapi blanket, finished', pictures: [] });
     const list = await api(page, 'GET', '/api/integrations/ravelry/discover');
@@ -391,7 +391,7 @@ async function before(browser) {
     // The operator switches it off again: the pages are the household's own, with nothing missing and nothing broken.
     const now = await api(admin, 'GET', '/api/admin/integrations/ravelry');
     await api(admin, 'PUT', '/api/admin/integrations/ravelry', { version: now.version, enabled: false, username: now.username, password: '', ttl_minutes: now.ttl_minutes });
-    assert.deepEqual(await api(page, 'GET', '/api/integrations/ravelry'), { enabled: false });
+    assert.deepEqual(await api(page, 'GET', '/api/integrations/ravelry'), { enabled: false, source: '', reconnect: false });
     await openView(page, 'home', '[data-social-home]');
     await page.locator(`[data-post="${own.id}"]`).waitFor();
     assert.equal(await page.locator('[data-ravelry-item], [data-ravelry-note], [data-ravelry-quiet]').count(), 0, 'something of Ravelry is left');

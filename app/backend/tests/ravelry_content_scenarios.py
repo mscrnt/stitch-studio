@@ -1,0 +1,473 @@
+"""Ravelry discovery and search with a member's own connection (oauth-content-next.md), through the API.
+
+Run by test_ravelry_connections.py in a fresh process. Ravelry is never asked: `Provider` is the invented Ravelry of
+ravelry_connection_scenarios.py, which also answers the API's pattern and yarn searches and pattern details. Each
+answer names whose credential asked for it, so a test can see that a member's answers came with their own token, the
+read-only app's with the app's, and that neither was ever used in place of the other."""
+import base64
+import io
+import json
+import time
+import unittest
+from unittest import mock
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+
+from fastapi.testclient import TestClient
+
+from app.backups import archive
+from app.core.database import database
+from app.main import app
+from app.ravelry import client, connections, oauth, secrets
+from ravelry_connection_scenarios import CONNECTION, PRIVATE, Answer, Helpers, Ravelry
+from test_ravelry import full, seeded
+
+APP_USER, APP_PASSWORD = 'invented-app-user', 'invented-app-password'
+DISCOVER, SEARCH, STATUS = '/api/integrations/ravelry/discover', '/api/integrations/ravelry/search', '/api/integrations/ravelry'
+DAYS = {101: '2024-05-01', 102: '2023-02-14', 201: '2025-07-09', 202: '2022-01-01'}
+
+
+class Provider(Ravelry):
+    """`api` answers the API: 200 or an HTTP status for every API request; `refuse_once` turns down the next request
+    with this token with a 401 (a token Ravelry no longer takes, however long it was meant to last); `during` runs
+    inside the next API request, to change something while the server waits."""
+
+    def __init__(self):
+        super().__init__()
+        self.api, self.refuse_once, self.api_during, self.retry_after = 200, None, None, None
+        self.searches = []   # (who asked: the Ravelry username or 'app', path)
+
+    def open(self, request, timeout=None):
+        if request.full_url.startswith(client.API + '/') and request.full_url not in (oauth.TOKEN, oauth.IDENTITY):
+            self.asked.append(request)
+            return self.answer(request)
+        return super().open(request, timeout)
+
+    def asker(self, request):
+        given = request.get_header('Authorization') or ''
+        if given.startswith('Bearer '):
+            token = given.removeprefix('Bearer ')
+            known = self.access.get(token)
+            return known['username'] if known else None, token
+        if given == 'Basic ' + base64.b64encode(f'{APP_USER}:{APP_PASSWORD}'.encode()).decode():
+            return 'app', ''
+        return None, ''
+
+    def answer(self, request):
+        if self.api_during:
+            action, self.api_during = self.api_during, None
+            action()
+        parts = urlsplit(request.full_url)
+        whom, token = self.asker(request)
+        self.searches.append((whom, parts.path))
+        headers = {'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=600', 'ETag': f'"{whom}-{parts.path}"'}
+        if whom is None or (token and token == self.refuse_once):
+            if token == self.refuse_once:
+                self.refuse_once = None
+            raise HTTPError(request.full_url, 401, 'refused', {}, io.BytesIO(b''))
+        if self.api != 200:
+            extra = {'Retry-After': str(self.retry_after)} if self.retry_after else {}
+            raise HTTPError(request.full_url, self.api, 'refused', extra, io.BytesIO(PRIVATE.encode()))
+        if request.get_header('If-none-match') == headers['ETag']:
+            raise HTTPError(request.full_url, 304, 'not modified', headers, io.BytesIO(b''))
+        query = {key: values[0] for key, values in parse_qs(parts.query).items()}
+        if parts.path == '/patterns.json':
+            ids = [int(one) for one in query['ids'].split()]
+            body = {'patterns': {str(one): full(one, DAYS.get(one)) for one in ids}}
+        elif query.get('craft') in client.CRAFTS:
+            first = 101 if query['craft'] == 'crochet' else 201
+            body = seeded(query['craft'], first, count=2)
+            for row in body['patterns']:
+                row['name'] = f"{row['name']} for {whom}"
+        else:
+            kind = parts.path.split('/')[1]
+            body = {kind: [{'id': 7, 'name': f"{query.get('query', '')} for {whom}", 'permalink': 'found', 'free': True,
+                            'pattern_author': {'name': 'Invented designer', 'notes': PRIVATE}, 'notes': PRIVATE,
+                            'first_photo': {'url': f'https://example.test/{PRIVATE}.jpg'}, 'yarn_company_name': 'Invented mill'}],
+                    'paginator': {'page': 1, 'page_count': 1, 'results': 1, 'secret': PRIVATE}}
+        answer = Answer(json.dumps(body).encode())
+        answer.headers = headers
+        return answer
+
+    def asked_by(self, whom):
+        return [path for asker, path in self.searches if asker == whom]
+
+
+class Content(Helpers):
+    def setUp(self):
+        super().setUp()
+        self.ravelry = Provider()   # in place of the connection scenarios' own: the same, and the API besides
+        for module in (oauth, client):
+            patch = mock.patch.object(module, 'build_opener', lambda *handlers: self.ravelry)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.app_search(False)
+        with database(write=True) as conn:
+            for table in ('ravelry_metadata_cache', 'ravelry_member_cache', 'ravelry_member_waits'):
+                conn.execute(f'DELETE FROM {table}')
+
+    # helpers
+    def app_search(self, on, ttl=15):
+        """The read-only app credentials: set up and switched on, or removed."""
+        current = self.ok(self.admin.get('/api/admin/integrations/ravelry'))
+        body = {'version': current['version'], 'enabled': True, 'username': APP_USER, 'password': APP_PASSWORD, 'ttl_minutes': ttl} if on \
+            else {'version': current['version'], 'remove': True}
+        self.ok(self.admin.put('/api/admin/integrations/ravelry', json=body))
+
+    def discover(self, who=None):
+        return self.ok(self.keep((who or self.ana).get(DISCOVER)))
+
+    def search(self, words='hat', who=None, kind='patterns'):
+        return self.keep((who or self.ana).post(SEARCH, json={'kind': kind, 'query': words, 'page': 1}))
+
+    def kept(self):
+        with database() as conn:
+            return conn.execute('SELECT COUNT(*) FROM ravelry_member_cache').fetchone()[0]
+
+    def names(self, answer):
+        return sorted(item['name'] for item in answer['items'])
+
+    # scenarios
+    def test_a_connected_member_sees_ravelry_with_no_read_only_app_at_all(self):
+        self.assertEqual(self.ok(self.ana.get(STATUS)), {'enabled': False, 'source': '', 'reconnect': False})
+        self.assertEqual(self.discover(), {'enabled': False, 'items': [], 'cached': False, 'unavailable': ''})
+        self.refused(self.search(), 409, 'ravelry_not_connected')
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.assertEqual(self.ok(self.ana.get(STATUS)), {'enabled': True, 'source': 'account', 'reconnect': False})
+        found = self.discover()
+        self.assertEqual((found['enabled'], found['unavailable'], len(found['items'])), (True, '', 4))
+        self.assertTrue(all(item['name'].endswith('for invented_ravelry_ana') for item in found['items']), found)
+        # The same projection as the read-only app's: days, crafts and prices from the details, nothing private.
+        self.assertEqual([item['published'] for item in found['items']], ['2025-07-09', '2024-05-01', '2023-02-14', '2022-01-01'])
+        self.assertEqual({item['craft'] for item in found['items']}, {'crochet'})
+        searched = self.ok(self.search('cowl'))
+        self.assertEqual([item['name'] for item in searched['items']], ['cowl for invented_ravelry_ana'])
+        self.assertEqual(set(searched['items'][0]), {'id', 'name', 'url', 'credit', 'free'})
+        self.assertEqual(self.ravelry.asked_by('app'), [])   # the read-only app was never used
+        # Ben, who has not connected, has nothing: the server has no read-only app to use for him.
+        self.assertEqual(self.discover(self.ben)['enabled'], False)
+        self.refused(self.search(who=self.ben), 409, 'ravelry_not_connected')
+        self.nothing_leaked()
+
+    def test_members_without_a_connection_use_the_read_only_app_and_never_somebody_elses(self):
+        self.app_search(True)
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.assertEqual(self.ok(self.ben.get(STATUS)), {'enabled': True, 'source': 'app', 'reconnect': False})
+        for_ben = self.discover(self.ben)
+        self.assertTrue(for_ben['items'] and all(item['name'].endswith('for app') for item in for_ben['items']), for_ben)
+        for_ana = self.discover()
+        self.assertTrue(for_ana['items'] and all(item['name'].endswith('for invented_ravelry_ana') for item in for_ana['items']), for_ana)
+        self.assertEqual([item['name'] for item in self.ok(self.search('hat', self.ben))['items']], ['hat for app'])
+        self.assertEqual([item['name'] for item in self.ok(self.search('hat'))['items']], ['hat for invented_ravelry_ana'])
+        # Disconnected, Ana uses the read-only app like everybody else, and what her connection was answered is gone.
+        self.assertGreater(self.kept(), 0)
+        self.ok(self.ana.delete('/api/integrations/ravelry/connection'))
+        self.assertEqual(self.kept(), 0)
+        self.assertEqual(self.ok(self.ana.get(STATUS))['source'], 'app')
+        self.assertTrue(all(item['name'].endswith('for app') for item in self.discover()['items']))
+        self.nothing_leaked()
+
+    def test_a_connection_to_connect_again_never_falls_back_to_the_read_only_app(self):
+        self.app_search(True)
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.discover()
+        self.ravelry.refresh = 'invalid_grant'
+        self.expire()
+        ended = self.discover()
+        self.assertEqual((ended['enabled'], ended['items'], ended['unavailable']), (True, [], 'ravelry_reconnect'))
+        self.assertEqual(self.kept(), 0)   # what the ended connection was answered went with it
+        self.assertEqual(self.ok(self.ana.get(STATUS)), {'enabled': True, 'source': 'account', 'reconnect': True})
+        self.assertEqual(self.discover()['unavailable'], 'ravelry_reconnect')
+        self.refused(self.search(), 409, 'ravelry_reconnect')
+        app_asked = len(self.ravelry.asked_by('app'))
+        self.discover()
+        self.assertEqual(len(self.ravelry.asked_by('app')), app_asked)   # nothing was asked with the app for Ana
+        self.ravelry.refresh = 'rotate'
+        self.assertEqual(self.connect(), 'connected')
+        self.assertTrue(all(item['name'].endswith('for invented_ravelry_ana') for item in self.discover()['items']))
+
+    def test_each_connection_keeps_its_own_answers_and_nobody_reads_another(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.assertEqual(self.connect(self.ben, as_={'id': 5151, 'username': 'invented_ravelry_ben'}), 'connected')
+        first = self.discover()
+        asked = len(self.ravelry.searches)
+        self.assertTrue(self.discover()['cached'])   # Ana's own answers again, from her own cache
+        self.assertEqual(len(self.ravelry.searches), asked)
+        for_ben = self.discover(self.ben)   # the same seeded searches, but Ben's own: asked with his token, not read from Ana's
+        self.assertFalse(for_ben['cached'])
+        self.assertTrue(all(item['name'].endswith('for invented_ravelry_ben') for item in for_ben['items']), for_ben)
+        self.assertNotEqual(self.names(first), self.names(for_ben))
+        with database() as conn:
+            rows = conn.execute('SELECT c.user_id, m.key, m.payload FROM ravelry_member_cache m JOIN ravelry_connections c USING(connection_id)').fetchall()
+            self.assertEqual({row[0] for row in rows}, {self.ana_user['id'], self.ben_id()})
+            keys = {}
+            for user_id, key, _payload in rows:
+                keys.setdefault(user_id, set()).add(key)
+            self.assertFalse(keys[self.ana_user['id']] & keys[self.ben_id()])   # the same search, under another name
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ravelry_metadata_cache').fetchone()[0], 0)
+            self.assertFalse(any(b'invented_ravelry' in row[2] for row in rows))   # sealed, not readable
+        # A kept answer moved to another connection does not open there.
+        with database(write=True) as conn:
+            ben_connection = conn.execute('SELECT connection_id FROM ravelry_connections WHERE user_id=?', (self.ben_id(),)).fetchone()[0]
+            conn.execute('DELETE FROM ravelry_member_cache WHERE connection_id=?', (ben_connection,))
+            conn.execute('UPDATE ravelry_member_cache SET connection_id=?', (ben_connection,))
+        moved = self.discover(self.ben)
+        self.assertFalse(moved['cached'])
+        self.assertTrue(all(item['name'].endswith('for invented_ravelry_ben') for item in moved['items']))
+        self.nothing_leaked()
+
+    def ben_id(self):
+        return self.ben.get('/api/auth/me').json()['id']
+
+    def test_a_token_ravelry_turns_down_is_renewed_once_and_then_the_member_connects_again(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        token = self.tokens(self.row())[0]
+        self.ravelry.refuse_once = token
+        self.assertEqual([item['name'] for item in self.ok(self.search('hat'))['items']], ['hat for invented_ravelry_ana'])
+        self.assertNotEqual(self.tokens(self.row())[0], token)   # renewed once, though it was not meant to end yet
+        self.assertEqual(len([r for r in self.ravelry.token_requests() if b'refresh_token' in r.data]), 1)
+        self.assertTrue(self.status()['connected'])
+        # Turned down again after the renewal: Ravelry no longer takes this authorization.
+        with mock.patch.object(self.ravelry, 'asker', lambda request: (None, '')):
+            self.refused(self.search('scarf'), 409, 'ravelry_reconnect')
+        self.assertTrue(self.status()['reconnect'])
+        self.assertEqual(self.tokens(self.row()), ('', ''))
+        self.nothing_leaked()
+
+    def test_a_token_that_ran_out_is_refreshed_before_ravelry_is_asked(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.expire()
+        before = self.tokens(self.row())[0]
+        self.assertTrue(self.discover()['items'])
+        self.assertNotEqual(self.tokens(self.row())[0], before)
+        used = {r.get_header('Authorization') for r in self.ravelry.asked if r.full_url.startswith(client.API) and r.full_url != oauth.IDENTITY}
+        self.assertEqual(used, {'Bearer ' + self.tokens(self.row())[0]})   # only the refreshed token was ever sent
+        self.assertTrue(self.status()['connected'])
+
+    def test_ravelry_trouble_with_a_search_does_not_end_the_connection(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        for status, code in ((403, 'ravelry_unavailable'), (404, 'ravelry_unavailable'), (500, 'ravelry_unavailable'), (503, 'ravelry_unavailable')):
+            with self.subTest(status=status):
+                self.ravelry.api = status
+                self.refused(self.search(f'hat {status}'), 409, code)
+                self.assertTrue(self.status()['connected'])
+        self.assertEqual(self.discover()['unavailable'], 'ravelry_unavailable')
+        self.ravelry.api, self.ravelry.retry_after = 429, 30
+        detail = self.refused(self.search('wait'), 429, 'ravelry_rate_limited')
+        self.assertEqual(detail['retry_after'], 30)
+        self.ravelry.api = 200
+        asked = len(self.ravelry.searches)
+        self.refused(self.search('still waiting'), 429, 'ravelry_rate_limited')   # this connection waits, without asking
+        self.assertEqual(len(self.ravelry.searches), asked)
+        # The wait was this connection's: Ben, with the read-only app, is not held up by it.
+        self.app_search(True)
+        self.assertEqual([item['name'] for item in self.ok(self.search('hat', self.ben))['items']], ['hat for app'])
+        self.assertTrue(self.status()['connected'])
+        self.nothing_leaked()
+
+    def test_a_late_answer_is_refused_when_the_connection_ended_and_not_kept_when_only_settings_changed(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        # The same connection, only the search settings changed while Ravelry answered: given, and not kept.
+        self.ravelry.api_during = lambda: self.ok(self.admin.delete('/api/admin/integrations/ravelry/cache'))
+        self.assertEqual(self.names(self.ok(self.search('cleared'))), ['cleared for invented_ravelry_ana'])
+        self.assertEqual(self.kept(), 0)
+        self.ravelry.api_during = lambda: self.app_search(True, ttl=30)
+        self.assertEqual(self.names(self.ok(self.search('longer'))), ['longer for invented_ravelry_ana'])
+        self.assertEqual(self.kept(), 0)
+        self.ok(self.search('kept'))
+        self.assertEqual(self.kept(), 1)
+
+        # The connection ended, went or was replaced meanwhile: nothing of that answer is given, nothing is kept.
+        def ended_by_ravelry():
+            with database(write=True) as conn:
+                conn.execute("UPDATE ravelry_connections SET status='reconnect',access_token='',refresh_token=''")
+
+        def turned_off():
+            with database(write=True) as conn:
+                conn.execute("UPDATE users SET disabled_at='2026-12-23' WHERE id=?", (self.ana_user['id'],))
+
+        cases = (('disconnected', lambda: self.ok(self.ana.delete(CONNECTION)), 409, 'ravelry_connection_changed'),
+                 ('connected again', lambda: (self.ok(self.ana.delete(CONNECTION)), self.connect()), 409, 'ravelry_connection_changed'),
+                 ('set up anew', lambda: self.ready(client_id='another-invented-client'), 409, 'ravelry_connection_changed'),
+                 ('ended by Ravelry', ended_by_ravelry, 409, 'ravelry_reconnect'),
+                 ('account turned off', turned_off, 403, 'account_not_active'))
+        for name, change, status, code in cases:
+            with self.subTest(name):
+                self.ready()
+                if self.status()['connected'] is not True:
+                    self.assertEqual(self.connect(), 'connected')
+                self.ravelry.api_during = change
+                response = self.search(f'late {name}')
+                self.refused(response, status, code)
+                self.assertNotIn('for invented_ravelry_ana', response.text)
+                self.assertEqual(self.kept(), 0)
+                with database(write=True) as conn:
+                    conn.execute('UPDATE users SET disabled_at=NULL')
+        self.nothing_leaked()
+
+    def test_a_kept_answer_or_a_wait_never_outlives_the_connection(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.ok(self.search('hat'))
+        self.assertEqual(self.kept(), 1)
+        real = connections.fresh
+
+        def then_ended(user, refused=''):   # the request had a good connection; it ends before the kept entry is read
+            answer = real(user, refused)
+            with database(write=True) as conn:
+                conn.execute("UPDATE ravelry_connections SET status='reconnect',access_token='',refresh_token=''")   # an entry left behind, as in a race
+            return answer
+
+        asked = len(self.ravelry.searches)
+        with mock.patch.object(connections, 'fresh', then_ended):
+            self.refused(self.search('hat'), 409, 'ravelry_reconnect')
+        self.assertEqual(len(self.ravelry.searches), asked)   # not asked, and the kept page not given
+        self.assertEqual(self.connect(), 'connected')
+        with database(write=True) as conn:
+            conn.execute('INSERT INTO ravelry_member_waits SELECT connection_id, ? FROM ravelry_connections', (time.time() + 600,))
+        with mock.patch.object(connections, 'fresh', then_ended):
+            self.refused(self.search('wait'), 409, 'ravelry_reconnect')   # the connection, not its old wait, says what holds
+        self.nothing_leaked()
+
+    def test_a_discovered_list_comes_from_one_connection_only(self):
+        self.ready()
+        real = connections.fresh
+        for name in ('between two searches', 'while Ravelry answered'):
+            with self.subTest(name):
+                self.assertEqual(self.connect(), 'connected')
+                with database(write=True) as conn:
+                    conn.execute('DELETE FROM ravelry_member_cache')
+                calls = []
+
+                def switch():
+                    self.ok(self.ana.delete(CONNECTION))
+                    self.assertEqual(self.connect(), 'connected')
+
+                def counted(user, refused=''):
+                    calls.append(1)
+                    if name == 'between two searches' and len(calls) == 2:
+                        switch()   # the first page came from the old connection; the second would come from the new one
+                    return real(user, refused)
+
+                if name == 'while Ravelry answered':
+                    self.ravelry.api_during = lambda: setattr(self.ravelry, 'api_during', switch)   # during the second search
+                with mock.patch.object(connections, 'fresh', counted):
+                    found = self.discover()
+                self.assertEqual((found['items'], found['unavailable']), ([], 'ravelry_connection_changed'))
+                self.assertEqual(self.kept(), 0)   # the old connection's entries went with it; none of the new one's were kept
+        mixed = self.discover()   # asked again afterwards: one connection, all of it
+        self.assertTrue(mixed['items'])
+        self.assertTrue(all(item['name'].endswith('for invented_ravelry_ana') for item in mixed['items']))
+        self.nothing_leaked()
+
+    def test_a_key_that_cannot_seal_or_name_an_entry_is_a_lost_key(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.ok(self.search('hat'))
+        self.assertEqual(self.kept(), 1)
+        real = secrets._key
+
+        def without(purpose):
+            def key(asked):
+                if asked == purpose:
+                    raise secrets.Missing()
+                return real(asked)
+            return mock.patch.object(secrets, '_key', key)
+
+        sealing = without(b'member cache')
+        self.ravelry.api_during = sealing.start   # the key goes while Ravelry answers, after the tokens opened
+        try:
+            response = self.search('sealed')
+        finally:
+            sealing.stop()
+        self.refused(response, 409, 'ravelry_reconnect')
+        self.assertNotIn('for invented_ravelry_ana', response.text)
+        self.assertEqual(self.kept(), 0)
+        self.assertTrue(self.status()['reconnect'])
+        self.assertEqual(self.tokens(self.row()), ('', ''))
+        self.assertEqual(self.connect(), 'connected')
+        asked = len(self.ravelry.searches)
+        with without(b'member cache names'):
+            self.refused(self.search('named'), 409, 'ravelry_reconnect')
+        self.assertEqual(len(self.ravelry.searches), asked)   # refused before Ravelry was asked
+        self.nothing_leaked()
+
+    def test_the_operators_ttl_and_clearing_hold_for_members_too(self):
+        self.app_search(True, ttl=0)   # keep nothing
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.ok(self.search('hat'))
+        self.ok(self.search('hat'))
+        self.assertEqual(self.kept(), 0)
+        self.assertEqual(self.ravelry.asked_by('invented_ravelry_ana').count('/patterns/search.json'), 2)
+        self.app_search(True, ttl=15)
+        self.assertFalse(self.ok(self.search('hat'))['cached'])
+        self.assertTrue(self.ok(self.search('hat'))['cached'])
+        self.assertEqual(self.kept(), 1)
+        with database(write=True) as conn:
+            conn.execute('UPDATE ravelry_member_cache SET expires_at=0')
+        self.assertTrue(self.ok(self.search('hat'))['cached'])   # out of date: asked again with its ETag, and 304 kept it
+        self.assertEqual(self.ravelry.asked_by('invented_ravelry_ana').count('/patterns/search.json'), 4)
+        self.ok(self.admin.delete('/api/admin/integrations/ravelry/cache'))
+        self.assertEqual(self.kept(), 0)
+
+    def test_an_expired_answer_is_never_given_because_ravelry_failed(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.ok(self.search('hat'))
+        with database(write=True) as conn:
+            conn.execute('UPDATE ravelry_member_cache SET expires_at=0')
+        self.ravelry.api = 503
+        self.refused(self.search('hat'), 409, 'ravelry_unavailable')
+
+    def test_an_administrators_preview_never_uses_the_members_connection(self):
+        self.app_search(True)
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        grant = self.ok(self.admin.post(f"/api/admin/users/{self.ana_user['id']}/preview"))
+        preview = TestClient(app, headers={'X-Session-Token': grant['token']})
+        mine = len(self.ravelry.asked_by('invented_ravelry_ana'))
+        shown = self.ok(preview.get(DISCOVER))
+        self.assertTrue(all(item['name'].endswith('for app') for item in shown['items']), shown)
+        self.assertEqual(self.ok(preview.get(STATUS))['source'], 'app')
+        self.assertEqual(len(self.ravelry.asked_by('invented_ravelry_ana')), mine)
+        self.ok(preview.post('/api/auth/end-preview'))
+
+    def test_a_copy_of_the_data_keeps_no_members_answers(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.ok(self.search('hat'))
+        self.assertEqual(self.kept(), 1)
+        import sqlite3
+        from app.core.paths import DB_PATH
+        copy = sqlite3.connect(':memory:')
+        with sqlite3.connect(DB_PATH) as source:
+            source.backup(copy)
+        archive.forget_sign_ins(copy)
+        self.assertEqual([copy.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+                          for table in ('ravelry_member_cache', 'ravelry_member_waits', 'ravelry_connections')], [0, 0, 0])
+        copy.close()
+        self.assertEqual(self.kept(), 1)   # the live installation is as it was
+
+    def test_bounds_of_one_connection_and_of_everybody(self):
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        with mock.patch('app.ravelry.member.MOST_ENTRIES', 3):
+            for n in range(5):
+                self.ok(self.search(f'hat {n}'))
+            self.assertEqual(self.kept(), 3)
+        with mock.patch('app.ravelry.member.MOST_ALL_ENTRIES', 2):
+            self.ok(self.search('one more'))
+            self.assertEqual(self.kept(), 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

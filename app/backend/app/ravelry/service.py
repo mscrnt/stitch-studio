@@ -1,7 +1,13 @@
 """Ravelry discovery with the installation's read-only app credentials, and the metadata cache that every member shares.
 
+Which way a member's discovery and search go (_way): a member who connected their own Ravelry account asks with it
+(member.py), and its answers are kept apart, in that connection's own cache. A member whose connection Ravelry ended
+is asked to connect again, and never gets the read-only app's answers in its place. Only members without a
+connection, and an administrator's preview, which never acts with a member's authorization, use the read-only app
+credentials, when they are set up. Either way the same projected metadata comes back.
+
 Only projected metadata (client.project) is kept. Responses that a member's own Ravelry authorization returns never
-enter this cache: when member connections come, theirs are kept apart by member, connection and purpose.
+enter this cache.
 
 The cache follows Ravelry's caching headers within the operator's TTL, asks again with the ETag once an entry is
 out of date, and never answers with an expired entry because Ravelry failed. Each entry belongs to one version of
@@ -21,7 +27,7 @@ from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.moderation.review import admin_now
 from app.projects.service import _fields, _integer, _text
-from app.ravelry import client, secrets
+from app.ravelry import client, connections, secrets
 from app.sharing.access import member_now
 
 _locks = [threading.Lock() for _ in range(32)]   # one request per search at a time: the same search waits for its answer
@@ -59,11 +65,24 @@ def read(admin: dict = Depends(require_admin)):
         return shown(_settings(conn))
 
 
-def status(user: dict = Depends(get_current_user)):
+def _app_ready(row) -> bool:
+    return bool(row['enabled'] and row['credentials'] and row['username'])
+
+
+def _way(user):
+    """(the read-only search settings, 'connected', 'reconnect' or '') for this member. Reads what is stored only."""
     with database() as conn:
         member_now(conn, user)
         row = _settings(conn)
-        return {'enabled': bool(row['enabled'] and row['credentials'] and row['username'])}
+        mine = '' if user.get('preview') else connections.state(conn, user['id'])
+    return row, mine
+
+
+def status(user: dict = Depends(get_current_user)):
+    """Whether this member can search Ravelry here, and with what: their own account or the read-only app."""
+    row, mine = _way(user)
+    way = 'account' if mine else 'app' if _app_ready(row) else ''
+    return {'enabled': bool(way), 'source': way, 'reconnect': mine == 'reconnect'}
 
 
 def change(data: dict = Body(...), admin: dict = Depends(require_admin)):
@@ -80,6 +99,7 @@ def change(data: dict = Body(...), admin: dict = Depends(require_admin)):
         if remove:
             conn.execute("UPDATE ravelry_settings SET version=version+1,enabled=0,username='',credentials='',retry_until=0 WHERE singleton=1")
             conn.execute('DELETE FROM ravelry_metadata_cache')
+            conn.execute('DELETE FROM ravelry_member_cache')   # members' own answers follow the same TTL and clearing
             _log_user_action(conn, admin, 'ravelry_credentials_removed')
             return shown(_settings(conn))
         ttl = _integer(data.get('ttl_minutes'), 'ttl_minutes', 0, 1440) * 60
@@ -107,6 +127,7 @@ def change(data: dict = Body(...), admin: dict = Depends(require_admin)):
                      'retry_until=CASE WHEN ? THEN retry_until ELSE 0 END WHERE singleton=1',
                      (int(data['enabled']), username, credentials, ttl, int(same)))
         conn.execute('DELETE FROM ravelry_metadata_cache')
+        conn.execute('DELETE FROM ravelry_member_cache')
         _log_user_action(conn, admin, 'ravelry_settings_changed',
                          metadata={'enabled': data['enabled'], 'credentials_changed': not same, 'ttl_minutes': ttl // 60})
         return shown(_settings(conn))
@@ -117,6 +138,7 @@ def clear(admin: dict = Depends(require_admin)):
         admin_now(conn, admin)
         conn.execute('UPDATE ravelry_settings SET version=version+1 WHERE singleton=1')   # also for answers still on their way
         conn.execute('DELETE FROM ravelry_metadata_cache')
+        conn.execute('DELETE FROM ravelry_member_cache')
         _log_user_action(conn, admin, 'ravelry_cache_cleared')
         return shown(_settings(conn))
 
@@ -125,7 +147,7 @@ def test(admin: dict = Depends(require_admin)):
     """Asks Ravelry now, even when the cache has the answer, and before discovery is switched on."""
     with database() as conn:
         admin_now(conn, admin)
-    result = _lookup(admin, 'patterns', TEST_QUERY, 1, fresh=True, switched_on=False)
+    result = _lookup(admin, 'patterns', TEST_QUERY, 1, fresh=True, switched_on=False, own=False)
     return {'connected': True, 'revalidated': result['cached']}
 
 
@@ -144,14 +166,29 @@ def discover(user: dict = Depends(get_current_user)):
     The same few seeded searches for everybody, named in the shared cache without anybody's account: nothing here
     depends on who is looking, so one request serves every member and every look until it falls out of date. When
     Ravelry is switched off or cannot be reached, this says so quietly and the pages carry on with their own."""
-    with database() as conn:
-        member_now(conn, user)
-        row = _settings(conn)
-    if not (row['enabled'] and row['credentials'] and row['username']):
+    row, mine = _way(user)
+    if mine == 'reconnect':   # never the read-only app's answers in place of the member's own
+        return {'enabled': True, 'items': [], 'cached': False, 'unavailable': 'ravelry_reconnect'}
+    if not mine and not _app_ready(row):
         return {'enabled': False, 'items': [], 'cached': False, 'unavailable': ''}
+    if mine:   # one connection for the whole list, and still that one when it is given (ST-153 R1)
+        pin = {}
+        try:
+            answer = _discovered(_member(pin), user)
+            _member_still(user, pin)
+        except HTTPException as refusal:
+            code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
+            if code not in ('ravelry_reconnect', 'ravelry_connection_changed'):
+                raise
+            return {'enabled': True, 'items': [], 'cached': False, 'unavailable': code}   # nothing of what was found before
+        return answer
+    return _discovered(_bounded, user)
+
+
+def _discovered(asks, user):
     found, trouble, cached = {}, '', True
     for seed in SEEDS:
-        page, refused = _seeded(user, ('discover', seed['craft'], seed['sort'], SEED_SIZE),
+        page, refused = _seeded(asks, user, ('discover', seed['craft'], seed['sort'], SEED_SIZE),
                                 lambda username, password, tag, seed=seed: client.fetch(
                                     'patterns', '', 1, username, password, tag, filters=seed, size=SEED_SIZE))
         trouble = trouble or refused
@@ -164,7 +201,7 @@ def discover(user: dict = Depends(get_current_user)):
                                      'craft': '', 'published': None, 'price': None, 'currency': None}
     if found:   # the days, crafts and prices, which a search does not carry: one request for all of them
         # ST-158: named anew, so that a kept answer from before, without prices, is never read again; it ages out.
-        dates, refused = _seeded(user, ('discover details', *sorted(found)),
+        dates, refused = _seeded(asks, user, ('discover details', *sorted(found)),
                                  lambda username, password, tag: client.details(sorted(found), username, password, tag))
         trouble = trouble or refused
         if dates is not None:
@@ -180,14 +217,26 @@ def discover(user: dict = Depends(get_current_user)):
     return {'enabled': True, 'items': days + rest, 'cached': cached, 'unavailable': '' if found else trouble}
 
 
-def _seeded(user, parts, ask):
+def _member(pin=None):
+    from app.ravelry import member   # member.py uses this module's bounds and words
+    return lambda user, parts, ask: member.bounded(user, parts, ask, pin)
+
+
+def _member_still(user, pin):
+    from app.ravelry import member
+    member.still(user, pin)
+
+
+def _seeded(asks, user, parts, ask):
     """A seeded request, and what went wrong with Ravelry if it did. Anything else - a sign-in that ended, a member
-    who was turned off, a key that is gone - stays a refusal."""
+    who was turned off, a key that is gone - stays a refusal. A member's own connection that has to be connected again
+    is Ravelry's word too: the page says so and carries on. A member's connection that ended or changed while the list
+    was put together is not: no part of that list is given (discover)."""
     try:
-        return _bounded(user, parts, ask), ''
+        return asks(user, parts, ask), ''
     except HTTPException as refusal:
         code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
-        if not code.startswith('ravelry'):
+        if not code.startswith('ravelry') or code in ('ravelry_reconnect', 'ravelry_connection_changed'):
             raise
         return None, code
 
@@ -200,10 +249,15 @@ def _ready(conn, user, switched_on=True):
     return row
 
 
-def _lookup(user, kind, query, page, fresh=False, switched_on=True):
+def _lookup(user, kind, query, page, fresh=False, switched_on=True, own=True):
     query = ' '.join(query.split()) if isinstance(query, str) else ''
     if kind not in client.KINDS or not 1 <= page <= 1000 or not query or len(query) > 200 or CONTROL.search(query):
         fail(400, 'ravelry_search_invalid', 'Please enter a search of up to 200 characters')
+    mine = _way(user)[1] if own else ''   # the administrator's test is of the read-only app, whoever runs it
+    if mine == 'reconnect':
+        connections._reconnect()
+    if mine:
+        return _member()(user, (kind, query, page), lambda credentials, password, tag: client.fetch(kind, query, page, credentials, password, tag))
     return _bounded(user, (kind, query, page),
                     lambda username, password, tag: client.fetch(kind, query, page, username, password, tag),
                     fresh, switched_on)

@@ -4540,7 +4540,7 @@ const hu = {
     ravelrySetupIntro: "A tagok a Minták oldalukról kereshetnek mintákat és fonalakat a Ravelryn. Csak a nevek, a készítők és néhány fonaladat látszik, mindegyik egy Ravelry-hivatkozással.",
     ravelryKindsTitle: "Milyen fajta Ravelry-alkalmazás ez?",
     ravelryKindsBasic: "Ez egy \"Basic Auth: read only access\" fajtájú Ravelry-alkalmazást használ. Egy felhasználóneve és egy jelszava van ehhez a szerverhez. Nyilvános minta- és fonaladatokat kereshet, de senki saját Ravelry-fiókját nem látja.",
-    ravelryKindsOAuth: "Az OAuth 2.1-alkalmazás egy másik fajta. Ezzel minden tag a saját Ravelry-fiókját kapcsolhatja össze. Lent állíthatod be, a Ravelry-fiókok a tagoknak résznél.",
+    ravelryKindsOAuth: "Az OAuth 2.1-alkalmazás egy másik fajta. Ezzel minden tag a saját Ravelry-fiókját kapcsolhatja össze. Lent állíthatod be, a Ravelry-fiókok a tagoknak résznél. Az összekapcsolt fiókú tagok a saját fiókjukkal látják a Ravelryt a Kezdőlapon, a Közösségben és a keresésben. Ez a csak olvasható alkalmazás így csak azoknak kell, akik nem kapcsolták össze a fiókjukat.",
     ravelryKindsStored: "A jelszót titkosítva tároljuk ezen a szerveren. Soha többé nem jelenik meg, és sem a beállítások exportjában, sem a biztonsági mentésekben nincs benne.",
     ravelryGetKey: "Csak olvasható alkalmazás létrehozása a Ravelryn",
     ravelryEnable: "A tagok kereshetnek a Ravelryn",

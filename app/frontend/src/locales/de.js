@@ -4495,7 +4495,7 @@ const de = {
     ravelrySetupIntro: "Mitglieder können von ihrer Seite „Anleitungen“ aus auf Ravelry nach Anleitungen und Garnen suchen. Gezeigt werden nur Namen, Urheber und einige Garnangaben, jeweils mit einem Link zu Ravelry.",
     ravelryKindsTitle: "Welche Art von Ravelry-App ist das?",
     ravelryKindsBasic: "Hier wird eine Ravelry-App der Art \"Basic Auth: read only access\" verwendet. Sie hat einen Benutzernamen und ein Passwort für diesen Server. Sie kann öffentliche Angaben zu Anleitungen und Garnen suchen, sieht aber kein persönliches Ravelry-Konto.",
-    ravelryKindsOAuth: "Eine OAuth-2.1-App ist eine andere Art. Damit kann jedes Mitglied sein eigenes Ravelry-Konto verbinden. Richten Sie sie unten unter „Ravelry-Konten für Mitglieder“ ein.",
+    ravelryKindsOAuth: "Eine OAuth-2.1-App ist eine andere Art. Damit kann jedes Mitglied sein eigenes Ravelry-Konto verbinden. Richten Sie sie unten unter „Ravelry-Konten für Mitglieder“ ein. Mitglieder, die ihr Konto verbinden, sehen Ravelry auf der Startseite, in der Community und in der Suche über ihr eigenes Konto. Diese App mit Lesezugriff ist dann nur noch für alle nötig, die nicht verbunden sind.",
     ravelryKindsStored: "Das Passwort wird verschlüsselt auf diesem Server gespeichert. Es wird nie wieder angezeigt und ist weder im Export der Einstellungen noch in Sicherungen enthalten.",
     ravelryGetKey: "Read-only-App auf Ravelry anlegen",
     ravelryEnable: "Mitglieder dürfen Ravelry durchsuchen",

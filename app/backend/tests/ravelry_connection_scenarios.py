@@ -133,7 +133,10 @@ class Ravelry:
         return [*self.codes, *self.refreshes, *self.access, self.client[1]]
 
 
-class Scenarios(Household):
+class Helpers(Household):
+    """A household, the invented Ravelry and the steps of connecting; no scenarios of its own (also for
+    ravelry_content_scenarios.py)."""
+
     def setUp(self):
         with database(write=True) as conn:
             conn.execute('DELETE FROM ravelry_connections')
@@ -210,6 +213,8 @@ class Scenarios(Household):
             self.assertNotIn(value, stored)
         self.assertNotIn(PRIVATE, shown + stored)
 
+
+class Scenarios(Helpers):
     # the operator's client
     def test_only_an_administrator_sets_up_the_client_and_its_secret_never_comes_back(self):
         for response in (self.ana.get(SETUP), self.ben.put(SETUP, json={})):
