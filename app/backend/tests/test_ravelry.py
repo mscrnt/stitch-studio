@@ -95,6 +95,52 @@ class Projection(unittest.TestCase):
                 client.dated(data)
             self.assertEqual(raised.exception.code, 'ravelry_response_invalid')
 
+    def test_st165_one_patterns_details_cross_as_facts_and_for_a_member_its_description(self):
+        row = dict(full(41, '2024-05-01', 'knitting'), yarn_weight={'name': 'DK', 'private': 1}, gauge='22', row_gauge='30',
+                   gauge_divisor=4, gauge_pattern='stockinette', yardage=250, yardage_max=300, sizes_available='S, M, L',
+                   notes_html='<p>First <b>line</b> &amp; more</p><ul><li>One</li><li>Two <a href="https://example.test/private">x</a></li></ul>'
+                              '<script>private()</script><style>.private{}</style><img src="https://example.test/private.jpg">',
+                   packs=[{'yarn_id': 1, 'private': 1}], printings=[{'private': 1}], rating_average=4.9, product_id=5)
+        app = client.one_pattern({'patterns': {'41': row}}, 41, member=False)['pattern']
+        self.assertEqual(set(app), {'id', 'name', 'url', 'credit', 'craft', 'published', 'free', 'price', 'currency', 'weight', 'gauge',
+                                    'row_gauge', 'gauge_divisor', 'gauge_pattern', 'yardage', 'yardage_max', 'sizes', 'favorites'})
+        self.assertEqual((app['weight'], app['gauge'], app['gauge_divisor'], app['yardage'], app['yardage_max'], app['favorites']),
+                         ('DK', '22', 4, 250, 300, 34))
+        self.assertEqual(app['url'], 'https://www.ravelry.com/patterns/library/invented-scarf')
+        self.assertNotIn('description', app)
+        self.assertNotIn('example.test', json.dumps(app))
+        member = client.one_pattern({'patterns': {'41': row}}, 41, member=True)['pattern']
+        self.assertEqual(member['description'], ['First line & more', '\u2022 One', '\u2022 Two x'])
+        self.assertNotIn(PRIVATE, json.dumps(member['description']))
+        self.assertNotIn('example.test', json.dumps(member))
+        for key, value in (('gauge_divisor', 3), ('gauge_divisor', True), ('yardage', -1), ('yardage', 10**7), ('gauge', ['x']),
+                           ('yarn_weight', 'DK'), ('craft', {'permalink': 'weaving'})):
+            with self.subTest(key=key, value=value):
+                odd = client.one_pattern({'patterns': {'41': dict(row, **{key: value})}}, 41, member=False)['pattern']
+                self.assertIn(odd[{'yarn_weight': 'weight'}.get(key, key)], (None, ''))
+        smaller = client.one_pattern({'patterns': {'41': dict(row, yardage_max=100)}}, 41, member=False)['pattern']
+        self.assertIsNone(smaller['yardage_max'], 'a maximum below the minimum is no range')
+
+    def test_st165_only_the_pattern_asked_for_is_taken(self):
+        for data in ({'patterns': {'42': full(42, None)}}, {'patterns': {'41': full(41, None), '42': full(42, None)}},
+                     {'patterns': {'41': dict(full(41, None), id='41')}}, {'patterns': {'41': 'x'}}, {'patterns': []}, {'pattern': full(41, None)}, []):
+            with self.subTest(data=str(data)[:60]), self.assertRaises(client.Unavailable) as refused:
+                client.one_pattern(data, 41, member=True)
+            self.assertEqual(refused.exception.code, 'ravelry_response_invalid')
+        with self.assertRaises(client.Unavailable) as missing:
+            client.one_pattern({'patterns': {}}, 41, member=True)
+        self.assertEqual(missing.exception.code, 'ravelry_pattern_missing')
+
+    def test_st165_a_description_is_bounded_plain_text(self):
+        self.assertEqual(client.description(None), [])
+        self.assertEqual(client.description('<p>   </p>'), [])
+        self.assertEqual(client.description('<p>a\u202eb\x00c</p>'), ['abc'])
+        many = ''.join(f'<p>Paragraph {n}</p>' for n in range(200))
+        self.assertEqual(len(client.description(many)), client.MOST_PARAGRAPHS)
+        long = client.description('<p>' + 'x' * 10000 + '</p><p>after</p>')
+        self.assertEqual(sum(map(len, long)), client.MOST_DESCRIPTION)
+        self.assertEqual(client.description('<svg><text>private</text></svg><p>kept</p>'), ['kept'])
+
     def test_friends_activity_crosses_as_a_closed_list(self):
         """ST-164: which friend, what kind of thing, the title and when. Photos, other addresses and descriptions stay."""
         now = datetime(2026, 12, 23, tzinfo=timezone.utc)
@@ -290,6 +336,22 @@ class Transport(unittest.TestCase):
                     client.details(ids, 'u', 'p')
             opener.return_value.open.side_effect = HTTPError('https://api.ravelry.com/patterns.json', 304, '', {'ETag': '"old"'}, io.BytesIO())
             self.assertEqual(client.details([101], 'u', 'p', '"old"')[:2], (304, None))
+
+    def test_st165_one_pattern_is_asked_by_its_number_with_whoever_asks(self):
+        with mock.patch.object(client, 'build_opener') as opener:
+            opener.return_value.open.return_value = self.Answer(json.dumps({'patterns': {'41': dict(full(41, '2024-05-01'), gauge='22')}}).encode())
+            answer, data, _ = client.pattern(41, client.Bearer('zz-access-1'), None, '"old"')
+            self.assertEqual((answer, data['pattern']['id'], data['pattern']['description']), (200, 41, ['private']))
+            self.assertEqual(self.opened(opener).full_url, 'https://api.ravelry.com/patterns.json?ids=41')
+            self.assertEqual(self.opened(opener).get_header('Authorization'), 'Bearer zz-access-1')
+            self.assertEqual(self.opened(opener).get_header('If-none-match'), '"old"')
+            opener.return_value.open.return_value = self.Answer(json.dumps({'patterns': {'41': dict(full(41, '2024-05-01'), gauge='22')}}).encode())
+            answer, data, _ = client.pattern(41, 'app-user', 'app-secret')
+            self.assertNotIn('description', data['pattern'], 'the read-only app never brings a description')
+            self.assertNotIn(PRIVATE, json.dumps(data))
+            for number in (0, -1, '41', True, None, 2**53):
+                with self.subTest(number=number), self.assertRaises(ValueError):
+                    client.pattern(number, 'u', 'p')
 
     def test_friends_activity_is_asked_only_with_the_members_token_for_their_verified_name(self):
         with mock.patch.object(client, 'build_opener') as opener:

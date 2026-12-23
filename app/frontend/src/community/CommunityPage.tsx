@@ -17,6 +17,7 @@ import MySubmissions from '../publishing/MySubmissions.tsx';
 import Queue from '../publishing/Queue.tsx';
 import RemixDialog from '../publishing/RemixDialog.tsx';
 import '../components/chrome.css';
+import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './community.css';
 
 /** `waiting`: the requests of this page that nobody has answered. They outlive the dialog, so that a second try is the same request. */
@@ -118,7 +119,7 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
         * screens with room to spare. */}
       <header className="projects-head community-head">
         <div className="community-title">
-          <h1>{t('communityTitle')}</h1>
+          <LibraryHeading>{t('communityTitle')}</LibraryHeading>
           {user.is_admin && (
             <button type="button" className="project-icon-button community-manage" data-manage aria-pressed={managing}
               aria-label={t(managing ? 'communityBack' : 'communityManage')} title={t(managing ? 'communityBack' : 'communityManage')}

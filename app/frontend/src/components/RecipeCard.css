@@ -360,3 +360,7 @@
 .recipe-card-check {position:absolute;top:6px;left:6px;z-index:3;display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:color-mix(in srgb,var(--card-bg) 88%,transparent);cursor:pointer;}
 .recipe-card-check>input {width:22px;height:22px;accent-color:var(--accent);cursor:pointer;}
 .recipe-card-wrap .recipe-select-btn {display:none;}
+/* ST-165: in a list, the checkbox sits at the card's right, clear of the picture and the title. */
+.recipe-card-wrap--list .recipe-card-check {top:50%;left:auto;right:6px;transform:translateY(-50%);}
+.recipe-card-wrap--list.recipe-card-wrap--selectable .recipe-card--list .recipe-card-info {padding-right:56px;}
+.recipe-status-badge--inline {position:static;align-self:flex-start;max-width:100%;box-shadow:none;border:1px solid var(--border-light, rgba(0,0,0,.12));}

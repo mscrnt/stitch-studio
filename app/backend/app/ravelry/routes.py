@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from app.ravelry import connections, service
 
@@ -11,6 +11,9 @@ router.add_api_route('/api/integrations/ravelry', service.status, methods=['GET'
 router.add_api_route('/api/integrations/ravelry/search', service.search, methods=['POST'])   # the words stay out of addresses and logs
 router.add_api_route('/api/integrations/ravelry/discover', service.discover, methods=['GET'])
 router.add_api_route('/api/integrations/ravelry/friends', service.friends, methods=['GET'])   # ST-164: the member's own
+router.add_api_route('/api/integrations/ravelry/patterns/{pattern_id}', service.pattern, methods=['GET'])   # ST-165: on opening
+router.add_api_route('/api/integrations/ravelry/patterns/{pattern_id}/photos/{photo_id}', service.photo, methods=['GET'],
+                     response_class=Response)   # ST-165: a member's own view of its photos
 # ST-152: members' own Ravelry accounts. The operator's OAuth client is set up apart from the read-only search.
 router.add_api_route('/api/admin/integrations/ravelry/accounts', connections.read_setup, methods=['GET'])
 router.add_api_route('/api/admin/integrations/ravelry/accounts', connections.change_setup, methods=['PUT'])

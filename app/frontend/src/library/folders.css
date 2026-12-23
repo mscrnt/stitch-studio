@@ -34,3 +34,15 @@
  .pattern-folders {padding:4px 0;gap:6px;}
  .folder-phone {align-items:center;}
 }
+/* ST-165: on a phone the four things to do with the selected patterns are one menu (FolderTools), opening under its
+   button over the cards, never over the selection bar at the bottom. */
+.selection-menu {position:relative;flex:1 1 100%;min-width:0;}
+/* It looks like the folder select beside it: a drop down, as the owner asked. */
+.pattern-folder-toolbar .selection-menu-button {width:100%;justify-content:space-between;padding:8px 10px;border:1.5px solid var(--border);border-radius:var(--radius-sm);
+ background:var(--card-bg);color:var(--text-primary);font:600 16px 'DM Sans',sans-serif;}
+.pattern-folder-toolbar .selection-menu-button[aria-expanded=true] {border-color:var(--accent);}
+.selection-menu-list {position:absolute;z-index:120;left:0;right:0;top:calc(100% + 6px);display:grid;gap:2px;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--card-bg);box-shadow:0 12px 32px rgba(0,0,0,.18);}
+.pattern-folder-toolbar .selection-menu-list button {width:100%;justify-content:flex-start;text-align:left;padding:0 12px;border:0;border-radius:8px;background:transparent;
+ color:var(--text-primary);font:500 16px 'DM Sans',sans-serif;}
+.pattern-folder-toolbar .selection-menu-list button:hover {background:color-mix(in srgb,var(--accent) 10%,transparent);}
+.pattern-folder-toolbar .selection-menu-list button:focus-visible,.pattern-folder-toolbar .selection-menu-button:focus-visible {outline:2px solid var(--accent);outline-offset:1px;}

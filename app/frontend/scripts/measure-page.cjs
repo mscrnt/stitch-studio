@@ -126,7 +126,9 @@ function measure({ phone, contrastOnly }) {
   const ids = [...document.querySelectorAll('[id]')].map(item => item.id);
   result.doubleIds = [...new Set(ids.filter((id, at) => ids.indexOf(id) !== at))];
   // Headings count for those who listen, also the ones that are only there for them
-  const headings = [...document.querySelectorAll('h1,h2,h3,h4')].filter(item => item.getClientRects().length && getComputedStyle(item).visibility !== 'hidden' && !item.closest('[aria-hidden=true],[inert]')).map(item => Number(item.tagName[1]));
+  // (ST-165: an element that says it is no heading, role none or presentation, is none for them either.)
+  const headings = [...document.querySelectorAll('h1,h2,h3,h4')].filter(item => item.getClientRects().length && getComputedStyle(item).visibility !== 'hidden' && !item.closest('[aria-hidden=true],[inert]')
+    && !item.matches('[role=none],[role=presentation]')).map(item => Number(item.tagName[1]));
   // A dialog stands in front of the page: the heading of the page is out of reach then, and the dialog has a name of its own (asked for where it is opened).
   const front = document.querySelector(':is([aria-modal=true],[role=alertdialog]):not([inert],[inert] *)');
   result.headings = headings.filter(level => level === 1).length === (front ? 0 : 1) ? [] : [`main headings: ${headings.filter(level => level === 1).length} (${headings.join('')})`];

@@ -18,13 +18,14 @@ from fastapi.testclient import TestClient
 from app.backups import archive
 from app.core.database import database
 from app.main import app
-from app.ravelry import client, connections, oauth, secrets
+from app.ravelry import client, connections, oauth, pictures, secrets
 from ravelry_connection_scenarios import CONNECTION, PRIVATE, Answer, Helpers, Ravelry
 from test_ravelry import activity, friends_page, full, seeded
 
 APP_USER, APP_PASSWORD = 'invented-app-user', 'invented-app-password'
 DISCOVER, SEARCH, STATUS = '/api/integrations/ravelry/discover', '/api/integrations/ravelry/search', '/api/integrations/ravelry'
 FRIENDS = '/api/integrations/ravelry/friends'   # ST-164
+PATTERN = '/api/integrations/ravelry/patterns/'   # ST-165: one pattern's details, on opening
 DAYS = {101: '2024-05-01', 102: '2023-02-14', 201: '2025-07-09', 202: '2022-01-01'}
 
 
@@ -38,6 +39,8 @@ class Provider(Ravelry):
         self.api, self.refuse_once, self.api_during, self.retry_after = 200, None, None, None
         self.friends = 200   # ST-164: the friends' activity alone answers this, as Ravelry may refuse that list only
         self.searches = []   # (who asked: the Ravelry username or 'app', path)
+        self.patterns = {}   # ST-165: what /patterns.json answers for one pattern in place of `full`; None: not listed
+        self.cache_control = 'private, max-age=600'
 
     def open(self, request, timeout=None):
         if request.full_url.startswith(client.API + '/') and request.full_url not in (oauth.TOKEN, oauth.IDENTITY):
@@ -62,7 +65,7 @@ class Provider(Ravelry):
         parts = urlsplit(request.full_url)
         whom, token = self.asker(request)
         self.searches.append((whom, parts.path))
-        headers = {'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=600', 'ETag': f'"{whom}-{parts.path}"'}
+        headers = {'Content-Type': 'application/json', 'Cache-Control': self.cache_control, 'ETag': f'"{whom}-{parts.path}"'}
         if whom is None or (token and token == self.refuse_once):
             if token == self.refuse_once:
                 self.refuse_once = None
@@ -75,13 +78,17 @@ class Provider(Ravelry):
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
         if parts.path.endswith('/friends/activity.json'):
             if self.friends != 200:
-                raise HTTPError(request.full_url, self.friends, 'refused', {}, io.BytesIO(PRIVATE.encode()))
+                raise HTTPError(request.full_url, self.friends, 'refused', {'Retry-After': '40'} if self.friends == 429 else {},
+                                io.BytesIO(PRIVATE.encode()))
             page = int(query['page'])
             body = friends_page(*(dict(activity(page * 100 + n), title=f'{parts.path.split("/")[2]} hat {n} for {whom}') for n in (1, 2)),
                                 page=page, pages=2)
         elif parts.path == '/patterns.json':
             ids = [int(one) for one in query['ids'].split()]
             body = {'patterns': {str(one): full(one, DAYS.get(one)) for one in ids}}
+            if len(ids) == 1 and ids[0] in self.patterns:
+                row = self.patterns[ids[0]]
+                body = {'patterns': {} if row is None else {str(ids[0]): dict(row, name=f"{row['name']} for {whom}")}}
         elif query.get('craft') in client.CRAFTS:
             first = 101 if query['craft'] == 'crochet' else 201
             body = seeded(query['craft'], first, count=2)
@@ -467,6 +474,28 @@ class Content(Helpers):
         self.assertTrue(self.ok(self.ana.get(FRIENDS))['cached'], 'kept for this connection')
         second = self.ok(self.ana.get(FRIENDS, params={'page': 2}))
         self.assertEqual(([item['id'] for item in second['activities']], second['page']), ([201, 202], 2))
+        # ST-165: trouble of the moment on a later page carries no page, so that page stays the one to ask again, with
+        # Ravelry's own break when it gave one; the same page answers once Ravelry does.
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_cache')
+        self.ravelry.friends = 503
+        self.assertEqual(self.ok(self.ana.get(FRIENDS, params={'page': 2})), {'enabled': True, 'activities': [], 'unavailable': 'ravelry_unavailable'})
+        self.ravelry.friends = 429
+        limited = self.ok(self.ana.get(FRIENDS, params={'page': 2}))
+        self.assertEqual((limited['activities'], limited['unavailable'], 'page' in limited), ([], 'ravelry_rate_limited', False))
+        self.assertEqual(limited['retry_after'], 40)
+        self.ravelry.friends = 200
+        asked = len(self.ravelry.asked_by('invented_ravelry_ana'))
+        waiting = self.ok(self.ana.get(FRIENDS, params={'page': 2}))
+        self.assertEqual(waiting['unavailable'], 'ravelry_rate_limited')
+        self.assertTrue(0 < waiting['retry_after'] <= 40, 'the break Ravelry asked for, never shortened')
+        self.assertEqual(len(self.ravelry.asked_by('invented_ravelry_ana')), asked, 'nothing is asked during the break')
+        self.assertTrue(self.ok(self.ana.get(STATUS))['enabled'], 'the connection stays')
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_waits')   # the break is over
+        again = self.ok(self.ana.get(FRIENDS, params={'page': 2}))
+        self.assertEqual(([item['id'] for item in again['activities']], again['page'], again['unavailable']), ([201, 202], 2, ''))
+        self.assertNotIn('retry_after', again)
         for page in ('0', '1001', 'x', '-1', '1.5', '١'):
             self.refused(self.ana.get(FRIENDS, params={'page': page}), 400, 'invalid_request')
         self.assertEqual(self.connect(self.ben, as_={'id': 5151, 'username': 'invented_ravelry_ben'}), 'connected')
@@ -501,6 +530,152 @@ class Content(Helpers):
         self.assertEqual(self.ok(self.ben.get(FRIENDS)), nothing)
         with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ravelry_member_cache').fetchone()[0], 0)
+        self.nothing_leaked()
+
+    def test_st165_a_patterns_details_on_opening(self):
+        """ST-165: one pattern's details when somebody opens them. A member with their own connection asks with it and
+        gets the description too, kept for that connection alone; anybody else gets the facts through the read-only
+        app, or nothing when it is not set up. Never somebody else's connection, never the app for a reconnect."""
+        invented = dict(full(41, '2024-05-01', 'knitting'), gauge='22', row_gauge='30', gauge_divisor=4, yardage=250,
+                        notes_html='<p>Invented notes</p><script>bad()</script><p>Second <a href="https://example.test/x">part</a></p>',
+                        photos=[{'id': 9, 'medium_url': 'https://images.example.test/photo.jpg'}])
+        self.ravelry.patterns = {41: invented, 404: None, 77: dict(full(78, None), gauge='22')}
+        self.ready()
+        self.refused(self.ben.get(PATTERN + '41'), 409, 'ravelry_not_connected')
+        self.assertEqual(self.ravelry.searches, [], 'nothing is asked without a way to ask')
+        self.app_search(True)
+        app_answer = self.ok(self.keep(self.ben.get(PATTERN + '41')))
+        self.assertEqual((app_answer['source'], app_answer['pattern']['name'], app_answer['pattern']['gauge']), ('app', 'Invented scarf for app', '22'))
+        self.assertNotIn('description', app_answer['pattern'], 'the read-only app never brings a description')
+        self.assertNotIn('example.test', json.dumps(app_answer))
+        self.assertEqual(self.ravelry.asked_by('app'), ['/patterns.json'])
+        self.assertEqual(self.connect(), 'connected')
+        mine = self.ok(self.keep(self.ana.get(PATTERN + '41')))
+        self.assertEqual((mine['source'], mine['cached'], mine['pattern']['name']), ('account', False, 'Invented scarf for invented_ravelry_ana'))
+        self.assertEqual(mine['pattern']['description'], ['Invented notes', 'Second part'])
+        self.assertNotIn('example.test', json.dumps(mine), 'no photo or link address reaches the browser')
+        self.assertEqual(self.ravelry.asked_by('invented_ravelry_ana'), ['/patterns.json'], 'with her own token, once')
+        self.assertTrue(self.ok(self.ana.get(PATTERN + '41'))['cached'], 'kept for her connection')
+        self.assertFalse(self.ok(self.ben.get(PATTERN + '41')).get('description'), "Ben still gets the app's facts, never Ana's")
+        with database() as conn:
+            shared = conn.execute('SELECT COUNT(*) FROM ravelry_metadata_cache').fetchone()[0]
+        self.assertEqual(shared, 1, "only the app's facts are in the shared cache")
+        for number in ('0', 'x', '-1', '1.5', '\u0661', '12345678901', '9007199254740992'):
+            with self.subTest(number=number):
+                self.refused(self.ana.get(PATTERN + number), 400, 'invalid_request')
+        self.refused(self.ana.get(PATTERN + '404'), 404, 'ravelry_pattern_missing')
+        self.refused(self.ana.get(PATTERN + '77'), 409, 'ravelry_response_invalid')   # another pattern is never taken for it
+        self.assertEqual(self.ok(self.ana.get(STATUS))['source'], 'account', 'trouble with one pattern ends nothing')
+        # An administrator's preview of Ana never uses her connection: it gets the app's facts.
+        grant = self.ok(self.admin.post(f"/api/admin/users/{self.ana_user['id']}/preview"))
+        preview = TestClient(app, headers={'X-Session-Token': grant['token']})
+        asked = len(self.ravelry.asked_by('invented_ravelry_ana'))
+        self.assertEqual(self.ok(preview.get(PATTERN + '41'))['source'], 'app')
+        self.assertEqual(len(self.ravelry.asked_by('invented_ravelry_ana')), asked)
+        self.ok(preview.post('/api/auth/end-preview'))
+        # A connection that ends while Ravelry answers gets nothing, and nothing of it is kept.
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_cache')
+        self.ravelry.api_during = lambda: self.ok(self.ana.delete('/api/integrations/ravelry/connection'))
+        self.refused(self.ana.get(PATTERN + '41'), 409, 'ravelry_connection_changed')
+        self.assertEqual(self.kept(), 0)
+        # A connection to make again is said, and never answered by the read-only app in its place.
+        self.assertEqual(self.connect(), 'connected')
+        self.ravelry.refresh = 'invalid_grant'
+        self.expire()
+        app_asked = len(self.ravelry.asked_by('app'))
+        self.refused(self.ana.get(PATTERN + '41'), 409, 'ravelry_reconnect')
+        self.assertEqual(len(self.ravelry.asked_by('app')), app_asked)
+        self.nothing_leaked()
+
+    def test_st165_a_patterns_photos_only_with_ones_own_live_connection(self):
+        """ST-165: a pattern's photos, for a member with their own live connection only. The photo must be in that
+        pattern's details as their connection gives them now, asked again when out of date; nobody else's view and no
+        copied address count, and a connection that changes while the photo comes gets nothing of it."""
+        from PIL import Image
+        picture = io.BytesIO()
+        exif = Image.Exif()
+        exif[0x010F] = 'Invented camera'   # Make
+        Image.new('RGB', (40, 30), (200, 80, 40)).save(picture, 'JPEG', exif=exif.tobytes())
+        invented = dict(full(41, '2024-05-01', 'knitting'), gauge='22', photos=[
+            {'id': 9, 'medium2_url': 'https://images4-a.ravelrycache.com/uploads/invented/9.jpg', 'copyright_holder': 'Invented photographer'},
+            {'id': 10, 'medium_url': 'http://images4-b.ravelrycache.com/uploads/invented/10.jpg'},   # http is never made https
+            {'id': 11, 'medium_url': 'https://images.example.test/11.jpg'},                          # not a reviewed host
+            {'id': 12, 'small2_url': 'https://images4-f.ravelrycache.com/uploads/invented/12.jpg', 'copyright_holder': {'odd': PRIVATE}}])
+        other = dict(full(77, None), photos=[{'id': 55, 'medium_url': 'https://images4-a.ravelrycache.com/uploads/invented/55.jpg'}])
+        self.ravelry.patterns = {41: invented, 77: other}
+        downloads, during = [], []
+
+        def download(host, target):
+            downloads.append((host, target))
+            if during:
+                during.pop()()
+            return picture.getvalue()
+        patch = mock.patch.object(pictures, '_download', download)
+        patch.start()
+        self.addCleanup(patch.stop)
+        photo = lambda pattern, number: f'{PATTERN}{pattern}/photos/{number}'
+        self.ready()
+        self.app_search(True)
+        self.refused(self.ben.get(photo(41, 9)), 409, 'ravelry_not_connected')   # the read-only app shows no photos
+        self.assertEqual(self.connect(), 'connected')
+        details = self.ok(self.ana.get(PATTERN + '41'))
+        self.assertEqual(details['pattern']['photos'], [{'id': 9, 'credit': 'Invented photographer'}, {'id': 12, 'credit': ''}])
+        self.assertNotIn('ravelrycache', json.dumps(details), 'the address stays on the server')
+        self.assertNotIn('photos', self.ok(self.ben.get(PATTERN + '41'))['pattern'], "the app's facts carry no photos")
+        shown = self.ana.get(photo(41, 9))
+        self.assertEqual(shown.status_code, 200, shown.text)
+        self.assertEqual((shown.headers['content-type'], shown.headers['cache-control'], shown.headers['x-content-type-options']),
+                         ('image/jpeg', 'private, no-store', 'nosniff'))
+        with Image.open(io.BytesIO(shown.content)) as seen:
+            self.assertEqual((seen.format, seen.size, dict(seen.getexif())), ('JPEG', (40, 30), {}), 'written anew, its camera left out')
+        self.assertEqual(downloads, [('images4-a.ravelrycache.com', '/uploads/invented/9.jpg')])
+        # Only a photo of this very pattern, as this member's connection gives it now: no other, no copied number.
+        self.refused(self.ben.get(photo(41, 9)), 409, 'ravelry_not_connected')
+        for pattern, number in ((41, 10), (41, 11), (41, 55), (77, 9), (41, 999)):
+            with self.subTest(pattern=pattern, number=number):
+                self.refused(self.ana.get(photo(pattern, number)), 404, 'ravelry_photo_missing')
+        for number in ('0', 'x', '1.5', '9007199254740992'):
+            self.refused(self.ana.get(photo(41, number)), 400, 'invalid_request')
+        self.assertEqual(len(downloads), 1)
+        grant = self.ok(self.admin.post(f"/api/admin/users/{self.ana_user['id']}/preview"))
+        preview = TestClient(app, headers={'X-Session-Token': grant['token']})
+        self.refused(preview.get(photo(41, 9)), 409, 'ravelry_not_connected')   # a preview never acts with her connection
+        self.ok(preview.post('/api/auth/end-preview'))
+        # Out of date at once, or not to be kept: the details are asked again, with the ETag, before every photo.
+        for directive in ('private, max-age=0', 'no-cache', 'no-store'):
+            with self.subTest(directive=directive):
+                self.ravelry.cache_control = directive
+                with database(write=True) as conn:
+                    conn.execute('DELETE FROM ravelry_member_cache')
+                asked = len(self.ravelry.asked_by('invented_ravelry_ana'))
+                for _ in range(2):
+                    self.assertEqual(self.ana.get(photo(41, 9)).status_code, 200)
+                self.assertEqual(len(self.ravelry.asked_by('invented_ravelry_ana')), asked + 2)
+                if directive == 'no-store':
+                    self.assertEqual(self.kept(), 0, 'nothing of a no-store answer is kept')
+        # A photo the pattern no longer shows is not shown, though it was a moment ago.
+        self.ravelry.patterns[41] = dict(invented, photos=[])
+        self.refused(self.ana.get(photo(41, 9)), 404, 'ravelry_photo_missing')
+        self.ravelry.patterns[41] = invented
+        # The connection ends while the photo comes: nothing of it is given.
+        during.append(lambda: self.ok(self.ana.delete('/api/integrations/ravelry/connection')))
+        self.refused(self.ana.get(photo(41, 9)), 409, 'ravelry_connection_changed')
+        # A connection made anew does not inherit the older one's answers; one to make again shows nothing.
+        self.ravelry.cache_control = 'private, max-age=600'
+        self.assertEqual(self.connect(), 'connected')
+        asked = len(self.ravelry.asked_by('invented_ravelry_ana'))
+        self.assertEqual(self.ana.get(photo(41, 9)).status_code, 200)
+        self.assertEqual(len(self.ravelry.asked_by('invented_ravelry_ana')), asked + 1, 'asked anew for the new connection')
+        self.ravelry.refresh = 'invalid_grant'
+        self.expire()
+        before = len(downloads)
+        self.refused(self.ana.get(photo(41, 9)), 409, 'ravelry_reconnect')
+        self.assertEqual(len(downloads), before)
+        # What the image host sends is a picture only when its bytes say so.
+        self.assertEqual(self.connect(), 'connected')
+        with mock.patch.object(pictures, '_download', lambda host, target: b'<svg xmlns="http://www.w3.org/2000/svg"><script>bad()</script></svg>'):
+            self.refused(self.ana.get(photo(41, 9)), 409, 'ravelry_response_invalid')
         self.nothing_leaked()
 
     def test_a_copy_of_the_data_keeps_no_members_answers(self):

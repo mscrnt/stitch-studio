@@ -248,7 +248,7 @@ class Integration(unittest.TestCase):
 
     def test_content_scenarios(self):
         # oauth-content-next.md: discovery and search with a member's own connection, and the read-only app for the rest.
-        self.scenarios('ravelry_content_scenarios.py', 12, 'content')
+        self.scenarios('ravelry_content_scenarios.py', 13, 'content')
 
 
 if __name__ == '__main__':

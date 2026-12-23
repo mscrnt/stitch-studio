@@ -35,3 +35,25 @@
 /* ST-164: with Projects hidden, Stash carries the shopping summary, in line with the page under it. */
 .studio-shopping { max-width: 1200px; margin: 0 auto; padding: 16px 16px 0; }
 .studio-shopping .home-shopping { margin: 0; }
+/* ST-165: the heading of a My Library page is the choice between its three collections. It reads as the heading, and
+   shows that it opens: a chevron, a soft background on hover and a clear focus ring, with a 44 px touch height. */
+.library-title { position: relative; display: flex; max-width: 100%; min-width: 0; }
+.library-title-choice { position: relative; display: inline-flex; align-items: center; max-width: calc(100% + 8px); min-width: 0; margin-left: -8px; }
+.library-title-choice select {
+  appearance: none; -webkit-appearance: none; max-width: 100%; min-width: 0; min-height: 44px;
+  margin: 0; padding: 0 36px 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  color: inherit; font: inherit; line-height: 1.2; cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.library-title-choice select:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.library-title-choice select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-title-choice select option { font-size: 16px; font-family: 'DM Sans', sans-serif; font-weight: 500; }
+.library-title-chevron { position: absolute; right: 8px; pointer-events: none; color: var(--text-secondary); }
+/* The name shown, drawn nowhere, to size the select by (LibraryHeading). */
+.library-title-measure { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; pointer-events: none; font: inherit; line-height: 1.2; }
+/* On a phone, a collection's name and Add pattern that do not fit side by side take a row each, so the name is never
+   cut off; ST-135 keeps the words of Add pattern. (field-sizing would size the box by the options' own smaller font.) */
+@media (max-width: 600px) {
+  .collection-toolbar-heading--action:has(.library-title) { flex-wrap: wrap; row-gap: 6px; }
+  .collection-toolbar-heading--action:has(.library-title) .collection-toolbar-heading-copy { flex: 1 1 auto; max-width: 100%; }
+  .collection-toolbar-heading--action:has(.library-title) .collection-primary-action { margin-left: auto; }
+}

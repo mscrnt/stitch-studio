@@ -767,13 +767,16 @@
 .home-social { padding: 24px; }
 /* The phone's bar stands over the end of the page: leave room to scroll the last post and Show more above it. */
 @media(max-width:899px) { .home-social { padding-bottom: calc(var(--app-mobile-nav-space, 96px) + 22px); } }
-.home-social > .projects-head { padding: 0; }
-.home-social-layout { display: grid; grid-template-columns: minmax(0, 680px) minmax(240px, 300px); gap: 28px; align-items: start; justify-content: center; }
+/* ST-165: the heading, Post and both columns in one centred frame, as wide as the two columns together, so they line up. */
+.home-social-frame { width: 100%; max-width: 1008px; margin-inline: auto; }
+.home-social-frame > .projects-head { padding: 0; }
+.home-social-layout { display: grid; grid-template-columns: minmax(0, 680px) minmax(240px, 300px); gap: 28px; align-items: start; justify-content: space-between; }
 .home-feed, .home-trending { min-width: 0; }
 .home-feed > .projects-page { padding: 0; }
-.home-trending { position: sticky; top: 16px; }
+/* Level with the first post, under the feed's bar rather than beside it (HomePage.jsx measures the bar). */
+.home-trending { margin-top: var(--social-chrome-seat, 0px); }
 .home-trending:empty { display: none; }
-@media(max-width:1000px) { .home-social-layout { grid-template-columns: minmax(0, 1fr); } .home-trending { display: none; } }
+@media(max-width:1000px) { .home-social-frame { max-width: 680px; } .home-social-layout { grid-template-columns: minmax(0, 1fr); } .home-trending { display: none; } }
 @media(max-width:600px) { .home-social { padding: 16px 12px calc(var(--app-mobile-nav-space, 96px) + 18px); } }
 /* ST-135: the feed first, under one heading. */
 .home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -792,11 +795,9 @@
 .trending-ravelry li { display: grid; gap: 2px; }
 .trending-ravelry a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-primary); overflow-wrap: anywhere; }
 .trending-people { min-height: 44px; justify-self: start; }
-.social-trending-disclosure { margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); }
-.social-trending-disclosure > summary { min-height: 44px; display: flex; align-items: center; padding: 0 14px; cursor: pointer; font-weight: 600; }
-.social-trending-disclosure > .social-trending { border: 0; padding-top: 0; }
-/* Folded, the line that opens it already says Trending. */
-.social-trending-disclosure > .social-trending > h2 { display: none; }
+/* ST-165: on a narrow screen Trending opens from the feed's bar, in a dialog that already says Trending. */
+.social-trending-sheet .social-trending { border: 0; padding: 0; background: transparent; }
+.social-trending-sheet .social-trending > h2 { display: none; }
 .social-people { display: grid; gap: 12px; }
 .social-people > [data-back-to-posts] { justify-self: start; min-height: 44px; }
 
@@ -806,6 +807,11 @@
 .home-social .scroll-chrome {
   padding-inline: 24px;
   border-bottom: 1px solid var(--border);
+}
+/* ST-165: beside Trending the bar keeps to the posts' own column, so no band of it runs under Trending. */
+@media (min-width: 1001px) {
+  .home-social .scroll-chrome-slot { margin-inline: 0; }
+  .home-social .scroll-chrome { padding-inline: 0; }
 }
 @media (max-width: 600px) {
   .home-social .scroll-chrome-slot { margin-inline: -12px; }

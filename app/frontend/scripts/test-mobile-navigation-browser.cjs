@@ -19,6 +19,7 @@ let browser;
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  if (process.env.QA_FIT_REPORT) await page.addInitScript(() => { window.QA_DEBUG_FIT = true; });
   let language = 'en', theme = 'light';
   await page.route('**/src/App.jsx*', async route => {
     const original = await (await route.fetch()).text();
@@ -28,7 +29,7 @@ let browser;
       import {AppProvider,useApp} from '${contextPath}';
       import AppShell from '/src/components/AppShell.jsx';
       import Library from '/src/pages/Library.jsx';
-      import {LibraryNav,StudioNav} from '/src/projects/WorkshopNav.tsx';
+      import {LibraryHeading,LibraryPlace,StudioNav} from '/src/projects/WorkshopNav.tsx';
       import {primarySection,resolveNavigation} from '/src/projects/navigationModel.ts';
       function Fixture() {
         const {user}=useApp();
@@ -36,12 +37,13 @@ let browser;
         // As the app does: only the My Library and My Studio buttons' own requests are resolved, to the section each opens.
         return React.createElement(AppShell,{activeView:view,onNavigate:asked=>setView(resolveNavigation(asked)),toolsOpen:tools,onOpenTools:()=>setTools(true),
           onImportRecipe:()=>setAction('import'),onAddYarn:()=>setAction('yarn'),onAddTool:()=>setAction('tool')},
+          // ST-165: as App does, My Library's place is given to the pages, whose heading chooses between its collections.
+          React.createElement(LibraryPlace.Provider,{value:primarySection(view)==='library'?{view,onNavigate:setView}:null},
           React.createElement('div',{className:'surface-view','data-view':view,'data-action':action,'data-uploads':uploads,'data-user':user?.username,style:{padding:view==='recipes'?0:'80px 20px'}},
-            primarySection(view)==='library'&&React.createElement(LibraryNav,{view,onNavigate:setView}),
             primarySection(view)==='studio'&&React.createElement(StudioNav,{view,onNavigate:setView,onCreate:()=>setAction('create')}),
-            view==='recipes'?React.createElement(Library,{onRecipeClick:()=>{},onUploadClick:()=>{setAction('recipe');setUploads(n=>n+1);}}):React.createElement('h1',null,view),
+            view==='recipes'?React.createElement(Library,{onRecipeClick:()=>{},onUploadClick:()=>{setAction('recipe');setUploads(n=>n+1);}}):React.createElement(LibraryHeading,null,view),
             view==='calculators'&&React.createElement('button',{className:'surface-tools-open',onClick:()=>setTools(true)},'Open tools'),
-            tools&&React.createElement('button',{className:'surface-tools-close',onClick:()=>setTools(false)},'Close tools')));
+            tools&&React.createElement('button',{className:'surface-tools-close',onClick:()=>setTools(false)},'Close tools'))));
       }
       export default function App(){return React.createElement(AppProvider,null,React.createElement(Fixture));}
     ` });
@@ -95,6 +97,28 @@ let browser;
           await main.nth(index).click();
           await page.locator(`.surface-view[data-view="${view}"]`).waitFor();
           await verify(selected);
+          if (view === 'recipes') {   // ST-165: the heading's choice shows every collection's whole name, beside Add pattern
+            const fit = await page.locator('[data-pattern-select]').evaluate(select => {
+              const style = getComputedStyle(select), probe = document.createElement('span');
+              probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${style.font};letter-spacing:${style.letterSpacing}`;
+              document.body.append(probe);
+              const widest = Math.max(...[...select.options].map(option => { probe.textContent = option.textContent; return probe.getBoundingClientRect().width; }));
+              probe.textContent = select.selectedOptions[0].textContent; const current = probe.getBoundingClientRect().width;
+              const addButton = document.querySelector('.collection-toolbar-heading .collection-primary-action').getBoundingClientRect().width;
+              probe.remove();
+              const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+              const add = document.querySelector('.collection-toolbar-heading .collection-primary-action').getBoundingClientRect();
+              const box = select.getBoundingClientRect();
+              const apart = box.right <= add.left + 1 || box.bottom <= add.top + 1;
+              return { widest: Math.ceil(widest), current: Math.ceil(current), room: Math.floor(room), right: Math.round(box.right), apart, addWide: Math.round(addButton),
+                font: style.fontSize, tall: box.height, screen: innerWidth, wide: document.documentElement.scrollWidth,
+                ...(window.QA_DEBUG_FIT ? { wrap: getComputedStyle(select.closest('.collection-toolbar-heading')).flexWrap, sizing: CSS.supports('field-sizing', 'content'),
+                  selectWide: select.offsetWidth, copy: select.closest('.collection-toolbar-heading-copy').offsetWidth, ua: navigator.userAgent.match(/Chrome\/[\d]+/)?.[0] } : {}) };
+            });
+            if (process.env.QA_FIT_REPORT) console.log('FIT', language, width, JSON.stringify(fit));
+            if (process.env.QA_FIT_REPORT !== 'only') assert(fit.current <= fit.room + 1 && fit.right <= fit.screen && fit.wide <= fit.screen && fit.apart && fit.tall >= 44,
+              `the collection shown is not cut off, and leaves Add pattern its place, at ${width} in ${language}: ${JSON.stringify(fit)}`);
+          }
           if (view === 'projects') {   // ST-159: My Studio's row fits every width and language, wrapping rather than spilling
             const fit = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth, screen: innerWidth,
               create: document.querySelector('[data-studio-create]').getBoundingClientRect().toJSON() }));
@@ -146,16 +170,24 @@ let browser;
   await page.locator('[data-pattern-select]').selectOption('recipes');
   await page.locator('.recipe-grid .recipe-card').first().waitFor();
   assert(await page.locator('.recipe-grid .recipe-card').first().evaluate(el=>el.getBoundingClientRect().top<innerHeight-120),'a real pattern card is in the first phone screen');
-  // ST-157: the owner on the try-out build: "I feel like we take up a lot of space with the menus." The Workshop's two
-  // choices are one short row whose names are read out but not drawn, and the patterns begin in the first third of a
-  // roomy phone screen. Without this the labels and a second row push the first card out of reach.
-  const chrome=await page.locator('[data-workshop-selects]').evaluate(row=>({
-    tops:[...row.querySelectorAll('select')].map(item=>Math.round(item.getBoundingClientRect().top)),
+  // ST-157: the owner on the try-out build: "I feel like we take up a lot of space with the menus." ST-165, by the owner's
+  // choice: the choice of collection is the page's heading itself, beside Add pattern, so there is no row of menus at all.
+  // Its name is read out but not drawn, and the patterns begin in the first third of a roomy phone screen.
+  const chrome=await page.locator('[data-workshop=library]').evaluate(row=>({
+    selects:row.querySelectorAll('select').length,
     names:[...row.querySelectorAll('label > span')].map(item=>({words:item.textContent.trim(),wide:item.getBoundingClientRect().width})),
-    tall:Math.round(row.getBoundingClientRect().height)}));
-  assert.equal(chrome.tops.length,1,'My Library has one choice, its collection');
+    tall:Math.round(row.getBoundingClientRect().height), inHeader:Boolean(row.closest('.collection-toolbar-heading'))}));
+  assert.equal(chrome.selects,1,'My Library has one choice, its collection');
   assert(chrome.names.length===1&&chrome.names.every(name=>name.words&&name.wide<=1),'the choice is named for a screen reader, and that name takes no room: '+JSON.stringify(chrome.names));
-  assert(chrome.tall<=56,'the Workshop chrome is one short row, not '+chrome.tall);
+  assert(chrome.tall<=56&&chrome.inHeader,'the choice is the heading row beside Add pattern: '+JSON.stringify(chrome));
+  // ST-165: the heading says where one is and nothing more; the choice is a combobox of its own, named for what it chooses.
+  assert.equal(await page.getByRole('heading',{level:1}).count(),1,'one heading');
+  const chosen=await page.locator('[data-pattern-select]').evaluate(select=>({current:select.selectedOptions[0].textContent.trim(),
+    name:select.getAttribute('aria-label')?.trim(),label:select.labels[0]?.querySelector('span')?.textContent.trim()}));
+  assert.equal((await page.getByRole('heading',{level:1}).textContent()).trim(),chosen.current,'the heading is the place one is in, not the list of the others');
+  assert.equal(await page.getByRole('heading',{level:1}).locator('select, option').count(),0,'no choices inside the heading');
+  assert(chosen.name&&chosen.name!==chosen.current&&chosen.name===chosen.label,'the choice has a name of its own: '+JSON.stringify(chosen));
+  assert.equal(await page.getByRole('combobox',{name:chosen.name,exact:true}).count(),1,'the choice is one named combobox');
   await page.setViewportSize({width:412,height:915});
   await page.locator('.recipe-grid .recipe-card').first().waitFor();
   const card=await page.locator('.recipe-grid .recipe-card').first().evaluate(el=>Math.round(el.getBoundingClientRect().top));
@@ -178,6 +210,109 @@ let browser;
   await page.locator('.surface-view[data-uploads="2"]').waitFor();
   assert(await page.locator('.collection-compact-search-inner').evaluate(el=>el.scrollWidth<=el.clientWidth),'compact search and Add fit together');
   await page.evaluate(()=>window.scrollTo(0,0));
+  // ST-165, the owner on a phone: "There is a select button that doesn't need to be there. When i check a box, it should
+  // say select all. On mobile, the 4 options should be a drop down" and "The footer gets in the way of selected options".
+  // Every card has its own checkbox, so there is no Select mode; the count is said once, in the singular for one; a phone
+  // has the four things to do with the selection in one menu; and the bar keeps clear of the navigation, shown or folded.
+  const shots=process.env.QA_NAV_SCREENSHOTS;
+  language='en';theme='light';
+  await page.goto(url);
+  await page.waitForFunction(()=>document.querySelector('.surface-view[data-user="QA"]'));
+  await main.nth(0).click();
+  await page.locator('.surface-view[data-view="recipes"]').waitFor();
+  const said=()=>page.evaluate(()=>(document.body.innerText.match(/\bselected\b/gi)||[]).length);
+  const uncovered=()=>page.evaluate(()=>{
+    const bar=document.querySelector('.selection-toolbar');const box=bar.getBoundingClientRect();
+    const hit=element=>{const r=element.getBoundingClientRect();const at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return Boolean(at&&(at===element||element.contains(at)));};
+    const ways=[...document.querySelectorAll('.mobile-nav-collapse, .mobile-nav-peek, .mobile-nav-item-main')].filter(element=>element.getClientRects().length&&getComputedStyle(element).visibility!=='hidden');
+    return {inside:box.top>=0&&box.bottom<=innerHeight&&box.left>=0&&box.right<=innerWidth,
+      actions:[...bar.querySelectorAll('button')].map(button=>({words:button.textContent.trim(),reached:hit(button),tall:Math.round(button.getBoundingClientRect().height)})),
+      ways:ways.map(element=>({way:element.className,reached:hit(element)}))};
+  });
+  // A screenshot waits for the bar to finish sliding in (headless frames are few).
+  const settled=()=>page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished.catch(()=>undefined))));
+  const clear=async()=>{const cancel=page.locator('.selection-toolbar .selection-btn--ghost');if(await cancel.count())await cancel.click();await page.locator('.selection-toolbar').waitFor({state:'detached'});};
+  // ST-165 R2 review: also 640 px tall, where the open menu may overlap the bar: everything must still be reached.
+  const reach=[];
+  for(const [width,height] of [[320,640],[412,640],[320,700],[412,915]]){
+    await page.setViewportSize({width,height});
+    await page.locator('.recipe-grid .recipe-card').first().waitFor();
+    assert.equal(await page.locator('.select-mode-btn').count(),0,'a Select mode button beside cards that have checkboxes');
+    assert.equal(await page.locator('[data-select-all]').count(),0,'Select all before anything is selected');
+    await page.locator('.recipe-card-check input').first().check();
+    await page.locator('[data-selection-count]').waitFor();
+    assert.equal((await page.locator('[data-selection-count]').innerText()).trim(),'1 pattern selected');
+    assert.equal(await said(),1,'the count is said once, not on two bars');
+    assert.equal(await page.locator('[data-select-all=all]').innerText(),'Select all');
+    // The four actions are one menu on a phone; opening and closing it changes nothing that is selected.
+    const menu=page.locator('[data-selection-menu]');
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    assert.equal(await page.locator('[data-offer-selected]').count(),0,'four stacked buttons on a phone');
+    assert(await menu.evaluate(el=>el.getBoundingClientRect().height>=44&&el.getBoundingClientRect().right<=innerWidth),'the menu button is a whole target');
+    await menu.click();
+    const list=page.locator('[data-selection-menu-list]');
+    await list.waitFor();
+    assert.deepEqual(await list.locator('button').allInnerTexts(),['Move to folder','Share in a post','Send to someone','Share with Community']);
+    assert(await list.evaluate(el=>{const r=el.getBoundingClientRect();return r.right<=innerWidth&&r.left>=0;}),'the menu fits the screen');
+    if(shots&&width===412){await settled();await page.screenshot({path:path.join(shots,`selection-menu-${width}.png`)});}
+    await page.keyboard.press('Escape');
+    await list.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>document.activeElement?.hasAttribute('data-selection-menu')),true,'Escape returns to the menu button');
+    assert.equal(await page.locator('.recipe-card-check input:checked').count(),1,'opening the menu changed the selection');
+    // The bar and the navigation: every action and every way out can be reached, shown and folded.
+    // Each of the four in the open menu is reached by a tap, scrolled to when it has to be, the navigation shown or folded.
+    const menuReach=async()=>{
+      await menu.click();await list.waitFor();
+      const found=[];
+      for(const button of await list.locator('button').all()){
+        await button.scrollIntoViewIfNeeded();
+        found.push(await button.evaluate(el=>{const r=el.getBoundingClientRect();const at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+          return {words:el.textContent.trim(),reached:Boolean(at&&(at===el||el.contains(at))),inside:r.top>=0&&r.bottom<=innerHeight};}));
+      }
+      await page.keyboard.press('Escape');await list.waitFor({state:'detached'});
+      return found;
+    };
+    let opened=await menuReach();
+    reach.push({width,height,navigation:'shown',menu:opened});
+    assert(opened.length===4&&opened.every(one=>one.reached&&one.inside),`menu, navigation shown at ${width}x${height}: ${JSON.stringify(opened)}`);
+    let seen=await uncovered();
+    reach.push({width,height,navigation:'shown',bar:seen});
+    assert(seen.inside&&seen.actions.length>=3&&seen.actions.every(one=>one.reached&&one.tall>=44)&&seen.ways.length&&seen.ways.every(one=>one.reached),`navigation shown at ${width}: ${JSON.stringify(seen)}`);
+    if(shots){await settled();await page.screenshot({path:path.join(shots,`selection-${width}-navigation.png`)});}
+    await nav.locator('.mobile-nav-collapse').click();
+    await page.locator('.mobile-nav-peek').waitFor();
+    seen=await uncovered();
+    reach.push({width,height,navigation:'folded',bar:seen});
+    assert(seen.inside&&seen.actions.every(one=>one.reached)&&seen.ways.some(one=>one.way.includes('peek')&&one.reached),`navigation folded at ${width}: ${JSON.stringify(seen)}`);
+    opened=await menuReach();
+    reach.push({width,height,navigation:'folded',menu:opened});
+    assert(opened.length===4&&opened.every(one=>one.reached&&one.inside),`menu, navigation folded at ${width}x${height}: ${JSON.stringify(opened)}`);
+    if(shots&&height===640){await menu.click();await list.waitFor();await settled();await page.screenshot({path:path.join(shots,`selection-menu-${width}x640-folded.png`)});await page.keyboard.press('Escape');await list.waitFor({state:'detached'});}
+
+    if(shots){await settled();await page.screenshot({path:path.join(shots,`selection-${width}-folded.png`)});}
+    await page.locator('.mobile-nav-peek').click();
+    await nav.waitFor();
+    // Select all, then Select none.
+    await page.locator('[data-select-all=all]').click();
+    await page.waitForFunction(()=>document.querySelector('[data-selection-count]')?.textContent.trim()==='40 patterns selected');
+    await page.locator('[data-select-all=none]').click();
+    await page.locator('.selection-toolbar').waitFor({state:'detached'});
+    assert.equal(await page.locator('.recipe-card-check input:checked').count(),0);
+    if(shots){await settled();await page.screenshot({path:path.join(shots,`library-heading-${width}.png`)});}
+  }
+  if(shots)require('node:fs').writeFileSync(path.join(shots,'selection-reach.json'),JSON.stringify(reach,null,1));
+  // A desktop has room for the four actions as a row, and no phone navigation to keep clear of.
+  await page.setViewportSize({width:1280,height:800});
+  await page.locator('.recipe-card-check input').nth(1).check();
+  await page.locator('[data-offer-selected]').waitFor();
+  assert.equal(await page.locator('[data-selection-menu]').count(),0,'a desktop keeps the row');
+  assert.equal(await said(),1);
+  const desk=await uncovered();
+  assert(desk.inside&&desk.actions.every(one=>one.reached),`desktop selection bar: ${JSON.stringify(desk)}`);
+  if(shots){await settled();await page.screenshot({path:path.join(shots,'selection-desktop.png')});}
+  await clear();
+  if(shots){await settled();await page.screenshot({path:path.join(shots,'library-heading-desktop.png')});}
+  await page.setViewportSize({width:390,height:844});
   for (const action of ['import','yarn','tool']) {
     await main.last().click();
     await page.locator('.app-menu-create').click();

@@ -107,3 +107,13 @@
 /* ST-158: one compact craft choice in the feed's bar, on every width. */
 .social-filter-row .craft-select { display: block; flex: 0 0 auto; }
 @media (max-width: 600px) { .social-filter-row .craft-select { flex: 1 1 120px; } }
+
+/* ST-165: Trending's button in the feed's bar on a narrow screen: an icon beside the choices, its name from a tablet up. */
+.social-filter-row .social-trending-open { flex: 0 0 auto; min-height: 44px; min-width: 44px; justify-content: center; }
+@media (max-width: 600px) { .social-filter-row .social-trending-open span { display: none; } }
+/* ST-165: the end of the feed: what is happening, and Show more or Try now for whoever does not scroll. */
+.social-end { display: grid; justify-items: center; gap: 8px; padding: 8px 0 4px; }
+.social-end-watch { width: 100%; height: 1px; }
+.social-end-note { margin: 0; text-align: center; }
+.social-end-note:empty { display: none; }
+.social-end [data-more] { min-height: 44px; }

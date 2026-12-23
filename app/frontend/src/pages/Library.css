@@ -459,6 +459,7 @@
 .select-all-btn {
   display: flex;
   align-items: center;
+  min-height: 44px;
   gap: 6px;
   padding: 5px 12px;
   border-radius: var(--radius);
@@ -661,37 +662,11 @@
   gap: 8px;
 }
 
-/* ── Selection Mode button (in meta row) ──────────────────────────────────── */
+/* ── Select all / Select none (in meta row, once something is selected) ─────── */
 .meta-selection-btns {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.select-mode-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--radius);
-  border: 1.5px solid var(--border);
-  background: var(--card-bg);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-family: 'DM Sans', sans-serif;
-  font-weight: 500;
-  cursor: pointer;
-  transition: var(--transition);
-  white-space: nowrap;
-}
-.select-mode-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.select-mode-btn.active {
-  border-color: var(--accent);
-  background: var(--accent-muted);
-  color: var(--accent);
 }
 
 /* ── Mobile adjustments ──────────────────────────────────────────────────── */
@@ -866,4 +841,12 @@
 /* ST-157: on a phone the count and the selection button sit close to the patterns they belong to. */
 @media (max-width: 600px) {
   .library-meta { padding: 6px 0 2px; }
+}
+
+/* ST-165: on a phone the selection bar keeps clear of the bottom navigation, shown or folded (AppShell.css
+   --mobile-nav-clear), so neither covers a bulk action nor the way out; the last cards can still scroll above it. */
+@media (max-width: 899px) {
+  .selection-toolbar { bottom: var(--mobile-nav-clear, 125px); }
+  .selection-btn { min-height: 44px; }
+  .library--selecting { padding-bottom: calc(var(--mobile-nav-clear, 125px) + 140px); }
 }

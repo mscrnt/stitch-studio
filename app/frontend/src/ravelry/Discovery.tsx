@@ -7,6 +7,7 @@ import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
 import { answered, craftOf, day, listedPrice, narrowed, undated, NOTHING, type Discovery, type Found, type Narrowing } from './discovery.ts';
 import { connectionsWanted } from './returned.ts';
+import { useOpenRavelryDetails } from './PatternDetails.tsx';
 import './ravelry.css';
 
 /** Asked once for a page, not again for every look at it: the server keeps one answer for the installation. */
@@ -33,22 +34,29 @@ function Looking({ found }: { found: Discovery }) {
 }
 
 /** One pattern on Ravelry: its name, its designer, the day Ravelry gives it, what it costs if that is known, and the
- * way there. A known craft gives the card its own quiet colour (ST-158); the source line always says Ravelry. */
+ * way there. A known craft gives the card its own quiet colour (ST-158); the source line always says Ravelry.
+ * ST-165: the source and craft above, the name and designer under them, then the facts as small chips. Where the page
+ * offers the pattern's details (OpenRavelryDetails), the whole card opens them through its name, a real button; Open
+ * on Ravelry stays a link of its own, in a new tab. The designer is credited as such, never as somebody who posted. */
 export function RavelryCard({ item }: { item: Found }) {
   const { t, language } = useApp();
+  const open = useOpenRavelryDetails();
   const craft = craftOf(item.craft);
   const price = listedPrice(item, language);
   const facts = [item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
-    craft ? t(`craft_${craft}`) : '',
-    item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean).join(' · ');
+    item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean);
   return (
-    <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}`} data-ravelry-item={item.id} data-source="ravelry"
+    <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}${open ? ' ravelry-item--opens' : ''}`} data-ravelry-item={item.id} data-source="ravelry"
       data-published={item.published ?? ''} data-craft={craft || undefined} data-price={price ? item.price ?? '' : undefined}>
-      <p className="ravelry-source"><BookMarked size={14} aria-hidden="true" /> {t('ravelrySource')}</p>
-      <h3>{item.name}</h3>
-      {item.credit && <p className="ravelry-credit">{item.credit}</p>}
-      {facts && <p className="project-hint">{facts}</p>}
-      <a href={item.url} target="_blank" rel="noreferrer" aria-label={fill(t('ravelryOpenNamed'), { name: item.name })}>
+      <p className="ravelry-source"><span className="ravelry-chip"><BookMarked size={14} aria-hidden="true" /> {t('ravelrySource')}</span>
+        {craft && <span className="ravelry-chip ravelry-chip--craft">{t(`craft_${craft}`)}</span>}</p>
+      <h3>{open
+        ? <button type="button" className="ravelry-item-open" onClick={() => open({ id: item.id, name: item.name, url: item.url })}
+            aria-haspopup="dialog" data-ravelry-details-of={item.id}>{item.name}</button>
+        : item.name}</h3>
+      {item.credit && <p className="ravelry-credit">{fill(t('ravelryDesignedBy'), { name: item.credit })}</p>}
+      {facts.length > 0 && <ul className="ravelry-chips">{facts.map(fact => <li key={fact}>{fact}</li>)}</ul>}
+      <a className="ravelry-item-link" href={item.url} target="_blank" rel="noreferrer" aria-label={fill(t('ravelryOpenNamed'), { name: item.name })}>
         {t('ravelryOpen')}<ExternalLink size={16} aria-hidden="true" /></a>
     </article>
   );

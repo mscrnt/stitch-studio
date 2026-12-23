@@ -9,6 +9,7 @@ import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
 import { trending, type Post } from './api.ts';
 import { mostFavourited, type Discovery } from '../ravelry/discovery.ts';
+import { useOpenRavelryDetails } from '../ravelry/PatternDetails.tsx';
 
 const SHORT = 120;   // characters of a post shown here; the post itself opens in full
 
@@ -26,6 +27,9 @@ export default function Trending({ ravelry, onOpen, onPeople, ready }: {
     return () => { alive = false; };
   }, [ready, visit]);
   const favourites = mostFavourited(ravelry.items);
+  // ST-165: where the page shows a pattern's details, a favourite opens them here too, as a post does; Open on Ravelry
+  // is in the details. Elsewhere it stays the link to Ravelry.
+  const openDetails = useOpenRavelryDetails();
   return (
     <div className="social-trending" data-trending>
       <h2>{t('trendingTitle')}</h2>
@@ -47,9 +51,17 @@ export default function Trending({ ravelry, onOpen, onPeople, ready }: {
           <h3><BookMarked size={15} aria-hidden="true" /> {t('ravelryFavouritesTitle')}</h3>
           <ol className="trending-list">{favourites.map(item => (
             <li key={item.id} data-ravelry-favourite={item.id}>
-              <a href={item.url} target="_blank" rel="noreferrer" aria-label={fill(t('ravelryOpenNamed'), { name: item.name })}>
-                <strong>{item.name}</strong><ExternalLink size={14} aria-hidden="true" /></a>
-              <small>{fill(t('ravelryFavouritesCount'), { count: item.favorites as number })}</small>
+              {openDetails ? (
+                <button type="button" className="trending-post" aria-haspopup="dialog" data-ravelry-details-of={item.id}
+                  onClick={() => openDetails({ id: item.id, name: item.name, url: item.url })}>
+                  <strong>{item.name}</strong>
+                  <small>{fill(t('ravelryFavouritesCount'), { count: item.favorites as number })}</small>
+                </button>
+              ) : <>
+                <a href={item.url} target="_blank" rel="noreferrer" aria-label={fill(t('ravelryOpenNamed'), { name: item.name })}>
+                  <strong>{item.name}</strong><ExternalLink size={14} aria-hidden="true" /></a>
+                <small>{fill(t('ravelryFavouritesCount'), { count: item.favorites as number })}</small>
+              </>}
             </li>))}</ol>
           <p className="project-hint">{t('ravelryFavouritesNote')}</p>
         </section>

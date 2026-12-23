@@ -5,20 +5,25 @@ Only https://api.ravelry.com, only the pattern and yarn searches, the pattern de
 with a member's own token only, their friends' recent activity (ST-164), no redirects (the Authorization header must
 not follow one), one bounded answer. `project`, `dated` and `activities` are closed lists: photos, notes,
 descriptions, personal attributes, addresses of other answers and anything unknown never cross them, so neither the
-cache nor a browser ever sees them."""
+cache nor a browser ever sees them. One pattern's details (ST-165, `one_pattern`) are closed too; only for a member's
+own connection do they carry its description as plain text and up to six photo addresses on the reviewed image
+hosts (pictures.py), which stay in that connection's own cache and on this server."""
 import base64
 import http.client
 import json
 import math
 import re
 import socket
+import unicodedata
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from app.core.webdata import load_json, text
+from app.ravelry import pictures
 
 API = 'https://api.ravelry.com'
 MOST_RESPONSE = 2 * 1024 * 1024
@@ -123,6 +128,171 @@ def details(ids, username, password, known_etag=None):
         raise ValueError('Unknown patterns')
     return _asked(f'{API}/patterns.json?' + urlencode({'ids': ' '.join(str(one) for one in ids)}),
                   username, password, known_etag, dated)
+
+
+MOST_DESCRIPTION = 6000   # characters of a pattern's description, as plain text (ST-165)
+MOST_PARAGRAPHS = 60
+MOST_FACT = 200           # characters of one written fact, such as a gauge
+GAUGE_DIVISORS = (1, 2, 4)
+
+
+def pattern(pattern_id, username, password, known_etag=None):
+    """ST-165: one pattern, when somebody opens its details: (200, {'pattern': {...}}, headers) or (304, None, headers).
+
+    Asked as GET /patterns.json?ids=<id>, the documented way to Pattern (full) that `details` already uses, for exactly
+    one pattern that somebody already sees. With the read-only app's credentials only its facts cross (`facts`); with a
+    member's own token also its description, as plain text. Photos, notes as written, personal attributes, downloads,
+    PDFs, products, packs, printings, ratings and comments stay on Ravelry."""
+    if type(pattern_id) is not int or not 0 < pattern_id <= 2**53 - 1:
+        raise ValueError('Unknown pattern')
+    member = isinstance(username, Bearer)
+    return _asked(f'{API}/patterns.json?' + urlencode({'ids': str(pattern_id)}), username, password, known_etag,
+                  lambda data: one_pattern(data, pattern_id, member))
+
+
+def one_pattern(data, pattern_id, member):
+    """The asked pattern from a Pattern (full) map, or Unavailable: another pattern, or more than one, is never taken
+    for it. A pattern Ravelry does not list is `ravelry_pattern_missing`."""
+    if not isinstance(data, dict) or not isinstance(data.get('patterns'), dict) or len(data['patterns']) > 1:
+        raise Unavailable('ravelry_response_invalid')
+    rows = list(data['patterns'].values())
+    if not rows:
+        raise Unavailable('ravelry_pattern_missing')
+    row = rows[0]
+    if not isinstance(row, dict) or row.get('id') != pattern_id or type(row.get('id')) is not int:
+        raise Unavailable('ravelry_response_invalid')
+    found = facts(row)
+    if member:
+        found['description'] = description(row.get('notes_html'))
+        found['photos'] = photos(row.get('photos'))
+    result = {'pattern': found}
+    if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MOST_ITEM:
+        raise Unavailable('ravelry_response_invalid')
+    return result
+
+
+def photos(value):
+    """ST-165: up to six of a pattern's photos, for its member's own view: the photo's number, its address on one of the
+    reviewed image hosts (pictures.usable) and the credit Ravelry gives it, if any. The address stays on the server, in
+    the member's own sealed cache (service.photo); a photo on any other host is left out. The credit is the photo's own
+    (copyright_holder): a pattern's designer is not taken for the owner of its photos."""
+    found, seen = [], set()
+    for item in value[:pictures.MOST_LISTED] if isinstance(value, list) else []:
+        if len(found) >= pictures.MOST:
+            break
+        number = item.get('id') if isinstance(item, dict) else None
+        if type(number) is not int or not 1 <= number <= 2**53 - 1 or number in seen:
+            continue
+        url = next((one for one in (pictures.usable(item.get(size)) for size in pictures.SIZES) if one), None)
+        if url is None:
+            continue
+        seen.add(number)
+        holder = item.get('copyright_holder')
+        found.append({'id': number, 'url': url, 'credit': _fact(holder) if isinstance(holder, str) else ''})
+    return found
+
+
+def _fact(value, limit=MOST_FACT):
+    return text(value, limit) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ''
+
+
+def facts(row):
+    """What anybody who sees a Ravelry pattern may read in its details: its name and designer, its craft, when it was
+    published, whether it is free or what it is listed at, its yarn weight, gauge, yardage and sizes, and how many
+    favour it. Each one only when Ravelry says it in the documented shape; nothing is guessed or worked out."""
+    slug = row.get('permalink')
+    slug = slug if isinstance(slug, str) and re.fullmatch(r'[A-Za-z0-9-]{1,200}', slug) else str(row['id'])
+    author = row.get('pattern_author') if isinstance(row.get('pattern_author'), dict) else row.get('designer')
+    craft = row.get('craft')
+    craft = craft.get('permalink') if isinstance(craft, dict) else ''
+    weight = row.get('yarn_weight')
+    weight = text(weight.get('name'), 100) if isinstance(weight, dict) and isinstance(weight.get('name'), str) else ''
+    price, currency = listed(row)
+    divisor = row.get('gauge_divisor')
+    least, most = _count(row.get('yardage'), None), _count(row.get('yardage_max'), None)
+    return {
+        'id': row['id'],
+        'name': text(row.get('name'), 300) or str(row['id']),
+        'url': 'https://www.ravelry.com/patterns/library/' + quote(slug, safe=''),
+        'credit': text(author.get('name'), 200) if isinstance(author, dict) and isinstance(author.get('name'), str) else '',
+        'craft': craft if craft in CRAFTS else '',
+        'published': published(row.get('published')),
+        'free': row['free'] if type(row.get('free')) is bool else None,
+        'price': price, 'currency': currency,
+        'weight': weight or _fact(row.get('yarn_weight_description'), 100),
+        'gauge': _fact(row.get('gauge'), 40),
+        'row_gauge': _fact(row.get('row_gauge'), 40),
+        'gauge_divisor': divisor if type(divisor) is int and divisor in GAUGE_DIVISORS else None,
+        'gauge_pattern': _fact(row.get('gauge_pattern')),
+        'yardage': least if least and least <= 100000 else None,
+        'yardage_max': most if most and most <= 100000 and (not least or most >= least) else None,
+        'sizes': _fact(row.get('sizes_available')),
+        'favorites': _count(row.get('favorites_count'), None),
+    }
+
+
+class _Paragraphs(HTMLParser):
+    """Pattern notes as Ravelry renders them (notes_html), read as text: a block ends a paragraph, a list item starts
+    with a bullet, and every tag, attribute, link address, image, script and style is left out."""
+    BLOCKS = {'p', 'div', 'br', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'table', 'tr', 'hr'}
+    SKIPPED = {'script', 'style', 'template', 'noscript', 'iframe', 'object', 'svg', 'math'}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.line, self.skipping = [], [], 0
+
+    def _end(self):
+        line = ' '.join(''.join(self.line).split())
+        if line:
+            self.parts.append(line)
+        self.line = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIPPED:
+            self.skipping += 1
+        elif tag in self.BLOCKS:
+            self._end()
+            if tag == 'li' and not self.skipping:
+                self.line.append('\u2022 ')
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in self.BLOCKS:
+            self._end()
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIPPED:
+            self.skipping = max(0, self.skipping - 1)
+        elif tag in self.BLOCKS:
+            self._end()
+
+    def handle_data(self, data):
+        if not self.skipping:
+            self.line.append(data)
+
+
+def description(value):
+    """A pattern's notes as paragraphs of plain text, at most MOST_PARAGRAPHS of them and MOST_DESCRIPTION characters
+    together, or []. The browser shows them as text, never as markup."""
+    if not isinstance(value, str) or not value.strip():
+        return []
+    reader = _Paragraphs()
+    try:
+        reader.feed(value[:200_000])
+        reader.close()
+    except (AssertionError, ValueError):   # markup too broken to read: no description rather than a wrong one
+        return []
+    reader._end()
+    found, left = [], MOST_DESCRIPTION
+    for part in reader.parts:
+        plain = ''.join(char for char in part if unicodedata.category(char)[0] != 'C' or char == '\u2022').strip()
+        if plain == '\u2022' or not plain:
+            continue
+        if len(found) == MOST_PARAGRAPHS or left <= 0:
+            break
+        plain = plain[:left]
+        found.append(plain)
+        left -= len(plain)
+    return found
 
 
 def friends_activity(name, page, token, known_etag=None, *, size=FRIENDS_PAGE):

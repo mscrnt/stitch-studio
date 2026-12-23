@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
-import {Folder,FolderCog,Plus,Pencil,Trash2} from 'lucide-react';
+import {useEffect,useId,useRef,useState} from 'react';
+import {ChevronDown,Folder,FolderCog,Plus,Pencil,Trash2} from 'lucide-react';
 import {useApp} from '../projects/app.ts';
 import {isCurrent} from '../offline/visit.ts';
 import {newId} from '../projects/api.ts';
@@ -9,6 +9,13 @@ import {useQuestions} from '../components/dialog.tsx';
 import {fetchRecipes} from '../utils/api.js';
 import {folders,createFolder,deleteFolder,renameFolder,movePatterns,type PatternFolder} from './folders.ts';
 import './folders.css';
+
+/** ST-165: whether the screen is a phone's, as folders.css draws it (max-width 600px). */
+function useNarrow(query='(max-width:600px)'){
+ const [narrow,setNarrow]=useState(()=>typeof window!=='undefined'&&window.matchMedia(query).matches);
+ useEffect(()=>{const media=window.matchMedia(query),change=()=>setNarrow(media.matches);change();media.addEventListener('change',change);return()=>media.removeEventListener('change',change);},[query]);
+ return narrow;
+}
 
 export default function FolderTools({active,onOpen,selected,onSelection,onChanged,onShare,refreshKey}:{
  active:string;onOpen:(id:string)=>void;selected:Set<string>;onSelection:(ids:Set<string>)=>void;
@@ -22,6 +29,25 @@ export default function FolderTools({active,onOpen,selected,onSelection,onChange
  const reload=async()=>{const turn=++ticket.current;try{const result=await folders();if(isCurrent(visit)&&turn===ticket.current)setItems(result);}catch{if(isCurrent(visit))setError(t('projectActionFailed'));}};
  useEffect(()=>{void reload();return()=>{ticket.current++;};},[visit,refreshKey]);
  const run=async(work:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await work();if(isCurrent(visit)){await reload();onChanged();}}catch(problem){if(isCurrent(visit))setError(t((problem as {code?:string}).code==='folder_name_used'?'folderNameUsed':'folderActionFailed'));}finally{if(isCurrent(visit))setBusy(false);}};
+ // ST-165: the four things to do with what is selected. A phone has them in one menu (Move or share) so they do not
+ // stack up as four wide buttons; opening or closing it changes nothing that is selected.
+ const narrow=useNarrow(),menuId=useId(),[menu,setMenu]=useState(false);
+ const menuBox=useRef<HTMLDivElement>(null),menuButton=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{if(!selected.size)setMenu(false);},[selected.size]);
+ useEffect(()=>{
+  if(!menu)return undefined;
+  const away=(event:PointerEvent)=>{if(!menuBox.current?.contains(event.target as Node))setMenu(false);};
+  const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();setMenu(false);menuButton.current?.focus();}};
+  document.addEventListener('pointerdown',away,true);document.addEventListener('keydown',key,true);
+  return()=>{document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',key,true);};
+ },[menu]);
+ const chosen=(work:()=>void)=>()=>{setMenu(false);work();};
+ const actions=<>
+  <button type="button" className="btn-secondary" onClick={chosen(()=>{setDestination(active==='@unfiled'?'':active);setMoving(true);})}>{t('folderMove')}</button>
+  <button type="button" className="btn-secondary" onClick={chosen(()=>onShare('post'))}>{t('folderPost')}</button>
+  <button type="button" className="btn-secondary" onClick={chosen(()=>onShare('direct'))}>{t('folderSend')}</button>
+  <button type="button" className="btn-secondary" data-offer-selected onClick={chosen(()=>onShare('community'))}>{t('publishBulkAction')}</button>
+ </>;
  const edit=(folder:PatternFolder|null)=>{operation.current=newId();setName(folder?.name??'');setEditing(folder);};
  const save=()=>run(async()=>{if(editing)await renameFolder(editing,name);else await createFolder(operation.current,name);if(isCurrent(visit))setEditing(undefined);});
  const select=async(folder:PatternFolder)=>{
@@ -64,11 +90,11 @@ export default function FolderTools({active,onOpen,selected,onSelection,onChange
    {items.length>0&&<><p className="project-hint">{t('folderSelectHint')}</p><div className="pattern-folder-list pattern-folder-list--dialog">{folderRows}</div></>}
   </FormDialog>}
   {selected.size>0&&<div className="pattern-folder-toolbar" data-pattern-selection>
-   <span>{fill(t('folderSelected'),{n:selected.size})}</span>
-   <button type="button" className="btn-secondary" onClick={()=>{setDestination(active==='@unfiled'?'':active);setMoving(true);}}>{t('folderMove')}</button>
-   <button type="button" className="btn-secondary" onClick={()=>onShare('post')}>{t('folderPost')}</button>
-   <button type="button" className="btn-secondary" onClick={()=>onShare('direct')}>{t('folderSend')}</button>
-   <button type="button" className="btn-secondary" data-offer-selected onClick={()=>onShare('community')}>{t('publishBulkAction')}</button>
+   {narrow?<div className="selection-menu" ref={menuBox}>
+    <button type="button" className="btn-secondary selection-menu-button" ref={menuButton} aria-expanded={menu} aria-controls={menuId}
+     onClick={()=>setMenu(open=>!open)} data-selection-menu>{t('folderSelectionMenu')}<ChevronDown size={18} aria-hidden="true"/></button>
+    {menu&&<div id={menuId} className="selection-menu-list" role="group" aria-label={t('folderSelectionMenu')} data-selection-menu-list>{actions}</div>}
+   </div>:actions}
   </div>}
   {error&&<p className="project-error" role="alert">{error}</p>}
   {editing!==undefined&&<FormDialog title={t(editing?'folderRename':'folderNew')} action={t('saveChanges')} t={t} busy={busy} error={error}

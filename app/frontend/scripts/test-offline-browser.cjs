@@ -1524,8 +1524,8 @@ async function main() {
         await page.reload();
         await page.locator('.app-shell').waitFor();
         await menu(page, 'Patterns').click();
-        await page.locator('.select-mode-btn').click();
-        for (const title of names) await page.locator('.recipe-card', { hasText: title }).first().click();
+        // ST-165: every card has its own checkbox; there is no Select mode to turn on first.
+        for (const title of names) await page.locator('.recipe-card-wrap', { hasText: title }).first().locator('input[type=checkbox]').check();
         let release;
         const first = { match: entry => entry.method === 'DELETE', times: 1, hold: new Promise(resolve => { release = resolve; }) };
         proxy.rules.push(first);
@@ -1700,8 +1700,8 @@ async function main() {
         assert.equal(made.status(), 200, await made.text());
       }
       await menu(page, 'Patterns').click();
-      await page.locator('.select-mode-btn').click();
-      for (const title of names) await page.locator('.recipe-card', { hasText: title }).first().click();
+      // ST-165: every card has its own checkbox; there is no Select mode to turn on first.
+      for (const title of names) await page.locator('.recipe-card-wrap', { hasText: title }).first().locator('input[type=checkbox]').check();
       const since = proxy.log.length;
       const { release } = late(entry => entry.method === 'DELETE', 'content');
       await page.locator('.selection-btn--danger').click();

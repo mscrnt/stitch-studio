@@ -19,7 +19,7 @@ import re
 import threading
 import time
 
-from fastapi import Body, Depends, HTTPException, Query
+from fastapi import Body, Depends, HTTPException, Query, Response
 
 from app.auth.service import get_current_user, require_admin
 from app.core.database import database
@@ -27,7 +27,7 @@ from app.core.errors import fail
 from app.core.foundation import _log_user_action
 from app.moderation.review import admin_now
 from app.projects.service import _fields, _integer, _text
-from app.ravelry import client, connections, secrets
+from app.ravelry import client, connections, pictures, secrets
 from app.sharing.access import member_now
 
 _locks = [threading.Lock() for _ in range(32)]   # one request per search at a time: the same search waits for its answer
@@ -42,11 +42,15 @@ SEED_SIZE = 6   # patterns per seed
 # Patterns in one list, however many seeds there are: one bounded request covers all their days.
 MOST_DISCOVERED = client.MOST_DETAILS
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
-STATUS = {'ravelry_rate_limited': 429, 'ravelry_credentials_refused': 400, 'ravelry_unavailable': 409, 'ravelry_response_invalid': 409}
+STATUS = {'ravelry_rate_limited': 429, 'ravelry_credentials_refused': 400, 'ravelry_unavailable': 409, 'ravelry_response_invalid': 409,
+          'ravelry_pattern_missing': 404, 'ravelry_photo_missing': 404, 'ravelry_busy': 429}
 WORDS = {'ravelry_rate_limited': 'Ravelry asked for a short break. Please try again later',
          'ravelry_credentials_refused': 'Ravelry did not accept the read-only app credentials',
          'ravelry_unavailable': 'Ravelry could not be reached. Please try again later',
-         'ravelry_response_invalid': 'Ravelry sent an answer that cannot be used'}
+         'ravelry_response_invalid': 'Ravelry sent an answer that cannot be used',
+         'ravelry_pattern_missing': 'Ravelry does not list this pattern',
+         'ravelry_photo_missing': 'This photo is not one this pattern shows here',
+         'ravelry_busy': 'Several photos are on their way. Please try again in a moment'}
 
 
 def _settings(conn):
@@ -190,7 +194,8 @@ def friends(page: str | None = Query(None), user: dict = Depends(get_current_use
 
     Only through their own connection, under the username Ravelry verified for it, and kept for that connection alone.
     Without a connection there is nothing: the read-only app key has no friends, and never stands in for the member's.
-    Ravelry refusing this one list (403, 404) is said quietly and ends nothing."""
+    Ravelry refusing this one list (403, 404) is said quietly and ends nothing. Trouble of the moment carries no page,
+    so the page asked for stays the one to ask again, and Ravelry's own break (retry_after) is passed on."""
     number = int(page) if isinstance(page, str) and page.isascii() and page.isdigit() and 0 < len(page) <= 4 else 1 if page in (None, '') else 0
     if not 1 <= number <= 1000:
         fail(400, 'invalid_request', 'page must be a whole number from 1 to 1000')
@@ -212,9 +217,86 @@ def friends(page: str | None = Query(None), user: dict = Depends(get_current_use
         code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
         if not code.startswith('ravelry'):
             raise
-        return {'enabled': True, 'activities': [], 'unavailable': code}
+        wait = refusal.detail.get('retry_after') if code == 'ravelry_rate_limited' else None
+        return {'enabled': True, 'activities': [], 'unavailable': code,
+                **({'retry_after': wait} if isinstance(wait, int) and wait > 0 else {})}
     return {'enabled': True, 'activities': answer['activities'], 'page': answer['page'], 'pages': answer['pages'],
             'cached': bool(answer.get('cached')), 'unavailable': ''}
+
+
+def _number(value, what):
+    number = int(value) if isinstance(value, str) and value.isascii() and value.isdigit() and 0 < len(value) <= 10 else 0
+    if not 1 <= number <= 2**53 - 1:
+        fail(400, 'invalid_request', f'The {what} must be a whole number')
+    return number
+
+
+def pattern(pattern_id: str, user: dict = Depends(get_current_user)):
+    """ST-165: one Ravelry pattern's details, when somebody opens them (client.pattern). One request, for this one
+    pattern, never for every card of a list.
+
+    A member with their own connection asks with it, and gets the description too; it is kept only in that connection's
+    own cache. Anybody else gets the facts alone, through the read-only app when the operator set it up, from the
+    shared cache that holds facts only. A connection that has to be made again is never stood in for by the app."""
+    number = _number(pattern_id, 'pattern')
+    row, mine = _way(user)
+    if mine == 'reconnect':
+        connections._reconnect()
+    parts = ('pattern', number)
+    if mine:
+        pin = {}
+        answer = _member(pin)(user, parts, lambda token, password, tag: client.pattern(number, token, password, tag))
+        _member_still(user, pin)   # still this member's very connection when it is given
+    elif _app_ready(row):
+        answer = _bounded(user, parts, lambda username, password, tag: client.pattern(number, username, password, tag))
+        answer = {**answer, 'pattern': {key: value for key, value in answer['pattern'].items() if key != 'description'}}
+    else:
+        fail(409, 'ravelry_not_connected', 'Ravelry is not set up yet')
+    shown = dict(answer['pattern'])
+    if 'photos' in shown:   # the photo's number and credit; its address stays here (photo)
+        shown['photos'] = [{'id': one['id'], 'credit': one['credit']} for one in shown['photos']]
+    return {'pattern': shown, 'source': 'account' if mine else 'app', 'cached': bool(answer.get('cached'))}
+
+
+def _bound(user, pin):
+    """(connection, its OAuth generation, the Ravelry settings version) that this request is answered under."""
+    with database() as conn:
+        row = conn.execute('SELECT generation FROM ravelry_connections WHERE connection_id=? AND user_id=?',
+                           (pin.get('connection_id'), user['id'])).fetchone()
+        return pin.get('connection_id'), row['generation'] if row else None, _settings(conn)['version']
+
+
+def photo(pattern_id: str, photo_id: str, user: dict = Depends(get_current_user)):
+    """ST-165: one photo of a pattern, for a member with their own live Ravelry connection only (pictures.py).
+
+    The photo is found in that pattern's details as this member's own connection gives them now: an entry that is out
+    of date is asked again first, with its ETag, as for the details themselves, and the photo's number must be in that
+    very answer. Nobody else's view of the pattern, no copied address and no address from the browser count. The whole
+    request belongs to one connection under one OAuth generation and one settings version, checked again once the
+    photo has come; a connection that ended, changed or has to be made again meanwhile gets nothing of it."""
+    number, wanted = _number(pattern_id, 'pattern'), _number(photo_id, 'photo')
+    _row, mine = _way(user)
+    if mine == 'reconnect':
+        connections._reconnect()
+    if mine != 'connected':
+        fail(409, 'ravelry_not_connected', 'Photos are shown with your own Ravelry connection')
+    pin = {}
+    answer = _member(pin)(user, ('pattern', number), lambda token, password, tag: client.pattern(number, token, password, tag))
+    _member_still(user, pin)
+    bound = _bound(user, pin)
+    found = next((one for one in answer['pattern'].get('photos', []) if one['id'] == wanted), None)
+    if found is None:
+        _refuse('ravelry_photo_missing')
+    try:
+        body, kind = pictures.fetch(found['url'])
+    except pictures.Refused as refusal:
+        _refuse(refusal.code)
+    _member_still(user, pin)
+    if _bound(user, pin) != bound:
+        from app.ravelry import member
+        member._changed()
+    return Response(body, media_type=kind, headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+                                                     'Content-Security-Policy': "default-src 'none'", 'Referrer-Policy': 'no-referrer'})
 
 
 def _discovered(asks, user):

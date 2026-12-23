@@ -15,7 +15,7 @@ import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import SharedPage from './sharing/SharedPage.tsx';
-import { LibraryNav, StudioNav } from './projects/WorkshopNav.tsx';
+import { LibraryPlace, StudioNav } from './projects/WorkshopNav.tsx';
 import { STUDIO_ENTRY, patternOrigin, placeOf, primarySection, resolveNavigation, startView } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
@@ -401,6 +401,8 @@ function AppInner() {
   if (setupRequired) return <SetupPage />;
   if (!user) return <LoginPage />;
 
+  // ST-165: where one is in My Library, for the heading that chooses between its collections (WorkshopNav LibraryHeading).
+  const libraryPlace = primarySection(activeView) === 'library' && !viewingRecipeId ? { view: activeView, onNavigate: navigateApp } : null;
   const shellProps = {
     onNavigate: navigateApp,
     onAddRecipe: handleImportRecipe,
@@ -497,8 +499,8 @@ function AppInner() {
         {...shellProps}
       >
         {notices}
-
-        {primarySection(activeView) === 'library' && !viewingRecipeId && <LibraryNav view={activeView} onNavigate={navigateApp} />}
+        {/* ST-165: the pages of My Library choose between their three collections in their own heading. */}
+        <LibraryPlace.Provider value={libraryPlace}>
         {primarySection(activeView) === 'studio' && !viewingProjectId && !viewingYarnId &&
           <StudioNav view={activeView} onNavigate={navigateApp} onCreate={() => handleImportRecipe('create')} onOpenProject={openProject} />}
 
@@ -508,7 +510,6 @@ function AppInner() {
             onOpenRecipe={openRecipe}
             onOpenProject={openProject}
             onNavigate={navigateApp}
-            onAddRecipe={handleImportRecipe}
             workQueueDock={(
               <WorkQueueDock
                 queue={workQueue}
@@ -602,6 +603,7 @@ function AppInner() {
           )
         )}
 
+        </LibraryPlace.Provider>
       </AppShell>
       {globalToolsPanel}
       {dialogs}

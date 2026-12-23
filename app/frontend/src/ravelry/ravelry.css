@@ -44,3 +44,37 @@
 .ravelry-include input {width:20px;height:20px;margin:0;accent-color:var(--accent);}
 .ravelry-alongside {max-width:none;margin:1.5rem 0;}
 .ravelry-pages {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;}
+/* ST-165: a card reads source and craft first, then the name and designer, then its facts as small chips. A card that
+   opens its details does so from anywhere on it, through its name; Open on Ravelry stays above that, a link of its own. */
+.ravelry-item {position:relative;gap:.45rem;}
+.ravelry-item .ravelry-source {display:flex;flex-wrap:wrap;gap:.35rem;}
+.ravelry-chip {display:inline-flex;align-items:center;gap:.3rem;padding:2px 8px;border-radius:999px;font-size:.78rem;font-weight:600;
+  background:color-mix(in srgb, var(--accent, #7a5c99) 10%, transparent);color:var(--text-primary);}
+.ravelry-chip--craft {background:color-mix(in srgb, var(--craft-tone, var(--accent, #7a5c99)) 16%, transparent);}
+.ravelry-item h3 {font-family:'Playfair Display', Georgia, serif;font-size:1.08rem;line-height:1.25;}
+.ravelry-item-open {all:unset;cursor:pointer;color:inherit;border-radius:6px;}
+.ravelry-item-open::after {content:"";position:absolute;inset:0;border-radius:14px;}
+.ravelry-item-open:focus-visible {outline:none;}
+.ravelry-item-open:focus-visible::after {outline:2px solid var(--accent);outline-offset:2px;}
+.ravelry-item--opens:hover {border-color:color-mix(in srgb, var(--accent, #7a5c99) 45%, var(--border, #ddd));}
+.ravelry-item .ravelry-credit {color:var(--text-secondary);}
+.ravelry-chips {display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none;}
+.ravelry-chips li {padding:2px 8px;border:1px solid var(--border, #ddd);border-radius:999px;font-size:.8rem;color:var(--text-secondary);}
+.ravelry-item .ravelry-item-link {position:relative;z-index:1;justify-self:start;}
+/* ST-165: the details dialog: the facts in two columns where there is room, the description as plain paragraphs. */
+.ravelry-details .ravelry-facts {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:.75rem 1rem;margin:0;}
+.ravelry-details .ravelry-facts dt {font-size:.8rem;font-weight:700;color:var(--text-secondary);}
+.ravelry-details .ravelry-facts dd {margin:2px 0 0;overflow-wrap:anywhere;}
+.ravelry-details .ravelry-about {margin-top:1rem;}
+.ravelry-details .ravelry-about h3 {margin:0;font-size:1rem;}
+.ravelry-details .ravelry-about p {white-space:pre-line;overflow-wrap:anywhere;}
+.ravelry-details-problem {display:grid;gap:.5rem;justify-items:start;}
+.ravelry-details-note, [data-ravelry-details-more] {margin:1rem 0 0;}
+.ravelry-details footer a {display:inline-flex;align-items:center;gap:.35rem;}
+/* ST-165: a pattern's photos in its details, for a member's own connection: up to six, never wider than the dialog. */
+.ravelry-details .ravelry-photos {display:grid;grid-auto-flow:column;grid-auto-columns:min(62%,12rem);gap:.75rem;margin:0 0 1rem;padding:0 0 .25rem;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;}
+.ravelry-details .ravelry-photos > li {scroll-snap-align:start;min-width:0;}
+.ravelry-details .ravelry-photos figure {margin:0;}
+.ravelry-details .ravelry-photos img, .ravelry-details .ravelry-photo-wait {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:var(--surface-sunken, rgba(0,0,0,.05));}
+.ravelry-details .ravelry-photo-failed {display:flex;align-items:center;justify-content:center;padding:.5rem;text-align:center;font-size:.8rem;color:var(--text-secondary);}
+.ravelry-details .ravelry-photos figcaption {margin-top:.25rem;font-size:.75rem;color:var(--text-secondary);overflow-wrap:anywhere;}

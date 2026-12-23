@@ -15,9 +15,8 @@ async function openPlace(page, where) {
 async function place(page, view) {
   if (view in COLLECTIONS) {
     await openPlace(page, 'library');
-    const select = page.locator('[data-pattern-select]');
-    if (await select.isVisible()) await select.selectOption(view);
-    else await page.locator(`[data-pattern-tab=${COLLECTIONS[view]}]`).click();
+    // ST-165: the page's heading chooses the collection, on every screen.
+    await page.locator('[data-pattern-select]').selectOption(view);
     return;
   }
   await openPlace(page, 'studio');

@@ -13,6 +13,7 @@ import ShareChooser from './ShareChooser.tsx';
 import { isCurrent } from '../offline/visit.ts';
 import ShownThing from './Shown.tsx';
 import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
+import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './sharing.css';
 
 /** One share, read only. `waiting`: copy requests that nobody answered, so that a second try is the same request. */
@@ -120,7 +121,7 @@ export default function SharedPage({ onOpenRecipe, embedded=false, library=false
   return (
     <div className="projects-page shared-page" data-shared-patterns={library ? '' : undefined}>
       <header className="projects-head">
-        <div>{embedded?<h2>{t('shareTitlePage')}</h2>:<h1>{t(library ? 'navShared' : 'shareTitlePage')}</h1>}<p>{t('shareIntro')}</p></div>
+        <div>{embedded?<h2>{t('shareTitlePage')}</h2>:library ? <LibraryHeading>{t('navShared')}</LibraryHeading> : <h1>{t('shareTitlePage')}</h1>}<p>{t('shareIntro')}</p></div>
         {library && online && <div className="household-actions">
           <button type="button" className="project-button project-button--main" data-share-new onClick={() => setChoosing(true)}><Share2 size={16} aria-hidden="true" /> {t('shareNew')}</button>
           <button type="button" className="project-button" onClick={load} disabled={busy} data-refresh><RefreshCw size={16} aria-hidden="true" /> {t('refresh')}</button>

@@ -3,7 +3,7 @@
  * anybody's patterns, stash or projects. ST-164: what is shared with one is in My Library > Shared now. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PenSquare } from 'lucide-react';
+import { PenSquare, TrendingUp } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { explain, joined, mine as loadMine, setState, SORTS, timeline, VIEWS, type Full, type Mine, type Person, type Post, type Sort, type View } from './api.ts';
@@ -17,6 +17,10 @@ import { RavelryCard, RavelryFrom, RavelryInFeed, useDiscovery } from '../ravelr
 import { CRAFTS, dated, keepsCraft, newestFirst, type Craft } from '../ravelry/discovery.ts';
 import { FriendCard, FriendsQuiet, useFriends } from '../ravelry/Friends.tsx';
 import Trending from './Trending.tsx';
+import { FormDialog } from '../stash/parts.tsx';
+import type { Step } from './endless.ts';
+import { useEndless } from './useEndless.ts';
+import { OpenRavelryDetails, RavelryPatternDialog, type Opening } from '../ravelry/PatternDetails.tsx';
 import './social.css';
 
 /** Whether the page is wide enough for Trending to stand beside the posts (as HomePage.css lays them out). */
@@ -36,7 +40,7 @@ function useWide(query = '(min-width: 1001px)'): boolean {
  * button and the composer stay this feed's own, so there is one of each. `trendingSlot`: where the page keeps Trending
  * beside the posts on a wide screen (ST-164); on a narrow one Trending folds into one line above the posts instead. */
 export default function TimelinePage({ onSettings, embedded=false, postSlot=null, trendingSlot=null }: { onSettings: () => void; embedded?:boolean; onOpenRecipe?:(id:string)=>void; postSlot?:HTMLElement|null; trendingSlot?:HTMLElement|null }) {
-  const { t, language } = useApp();
+  const { t, language, visit } = useApp();
   const { online } = useStatus();
   const [view, setView] = useState<View>('all');
   const [sort, setSort] = useState<Sort>('newest');
@@ -53,16 +57,24 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
   const turn = useRef(0);
   const wide = useWide();
 
-  const load = useCallback(async (shown: View, order: Sort, before?: string | null) => {
+  /** ST-165: a later page (`before`) answers whether it came, and its refusal reaches endless loading, which asks once
+   * more or waits for Try now: the posts shown so far stay, with no message over them. */
+  const load = useCallback(async (shown: View, order: Sort, before?: string | null): Promise<boolean> => {
     const mine = ++turn.current;
     try {
       const [own, page] = await Promise.all([before ? Promise.resolve(null) : loadMine(), timeline(shown, before, order)]);
-      if (mine !== turn.current) return;   // an answer for an earlier look, or for whoever was signed in before
+      if (mine !== turn.current) return true;   // an answer for an earlier look, or for whoever was signed in before
       if (own) setMe(own);
       setPosts(now => (before && now ? joined(now, page.posts) : page.posts));
       setNext(page.next);
       setFailed('');
-    } catch (problem) { if (mine === turn.current) setFailed(explain(problem, t, 'socialLoadFailed')); }
+      return true;
+    } catch (problem) {
+      if (mine !== turn.current) return true;
+      if (before) throw problem;
+      setFailed(explain(problem, t, 'socialLoadFailed'));
+      return false;
+    }
   }, [language]);
   useEffect(() => { if (online && !people) void load(view, sort); return () => { turn.current += 1; }; }, [online, view, sort, people, load]);
   useEffect(() => { if (people) loadMine().then(setMe, () => undefined); }, [people]);
@@ -87,10 +99,19 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
     ...(view === 'all' ? dated(ravelry.items).filter(item => keepsCraft(item.craft, chosenCraft)).map(item => ({ kind: 'ravelry' as const, at: item.published as string, key: `ravelry:${item.id}`, item })) : []),
     ...(view === 'following' ? friends.found.activities.map(item => ({ kind: 'friend' as const, at: item.at, key: `friend:${item.id}`, item })) : []),
   ]) : native;
-  const more = next || (byDate && view === 'following' && friends.more) ? () => {
-    if (next) void load(view, sort, next);
-    if (byDate && view === 'following') friends.more?.();
-  } : null;
+  // ST-165: the next pages load as the reader reaches the end (useEndless). In date order the posts and the friends'
+  // activity stand among each other, so both go on together; in another order the friends keep their own group under
+  // the posts, and go on once the posts have all come.
+  const friendsNext = view === 'following' && !people && friends.more && friends.next && (byDate || !next) ? friends.next : null;
+  const steps: Step[] = [];
+  if (next && !people) { const before = next; steps.push({ key: `native:${before}`, run: () => load(view, sort, before) }); }
+  if (friendsNext && friends.more) steps.push({ key: `friends:${friendsNext}`, run: friends.more });
+  const going = useEndless(steps, `${view}:${sort}:${people}:${visit.user ?? ''}:${visit.person}`);
+  const [trendingOpen, setTrendingOpen] = useState(false);
+  // ST-165: a Ravelry pattern's details, in this page's own dialog. Choosing another view, order or account closes it.
+  const [ravelryOpen, setRavelryOpen] = useState<Opening | null>(null);
+  useEffect(() => { setRavelryOpen(null); }, [view, sort, visit]);
+  const openRavelry = useCallback((pattern: Opening) => { setTrendingOpen(false); setRavelryOpen(pattern); }, []);
 
   const taking = Boolean(me?.profile && me.profile.state === 'on');
   const [turning, setTurning] = useState(false);
@@ -107,8 +128,23 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
         aria-label={t('socialNewPost')}><PenSquare size={18} aria-hidden="true" /><span>{t('socialPostShort')}</span></button>
     : <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>);
   const trending = <Trending ravelry={ravelry} ready={online} onOpen={setOpen} onPeople={() => setPeople(true)} />;
-  const moreButton = more && <button type="button" className="project-button" onClick={more} data-more>{t('socialMore')}</button>;
+  const busy = going.state === 'loading' || going.state === 'waiting';
+  const shownSomething = feed.length > 0 || (view === 'following' && friends.found.activities.length > 0);
+  // One end of the list: watched for endless loading, saying what happens, with Show more (or Try now) for whoever does
+  // not scroll. It stands where the next page comes: under the posts, or under the friends' group in another order.
+  const endBlock = (
+    <div className="social-end" data-feed-end={steps.length ? going.state : 'end'}>
+      <div ref={going.end} className="social-end-watch" aria-hidden="true" />
+      <p className="project-hint social-end-note" role="status" aria-live="polite">
+        {busy ? t('socialMoreLoading') : going.state === 'failed' ? t('socialMoreFailed') : !steps.length && shownSomething && posts !== null ? t('socialEnd') : ''}</p>
+      {steps.length > 0 && !busy && <button type="button" className="project-button" onClick={going.ask} data-more>
+        {t(going.state === 'failed' ? 'saveRetryNow' : 'socialMore')}</button>}
+    </div>
+  );
+  const friendsGroupLast = !byDate && view === 'following' && !next;
+  const moreButton = friendsGroupLast ? null : endBlock;
   return (
+    <OpenRavelryDetails.Provider value={openRavelry}>
     <div className={`projects-page social-page${embedded ? ' social-page--embedded' : ''}`}>
       {/* On Social the page has its own heading: the feed comes first, with one way to write a post. */}
       {embedded ? <h2 className="visually-hidden">{t('socialTitle')}</h2> : (
@@ -152,14 +188,18 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
               </select>
             </label>
           )}
+          {/* ST-165: on a narrow screen Trending opens from this bar, so it adds no row above the posts. */}
+          {online && !(wide && trendingSlot) && !people && (
+            <button type="button" className="project-button social-trending-open" onClick={() => setTrendingOpen(true)} data-trending-open
+              aria-haspopup="dialog" aria-label={t('trendingTitle')}><TrendingUp size={18} aria-hidden="true" /><span>{t('trendingTitle')}</span></button>
+          )}
           {embedded && !postSlot && newPost}
         </div>
       </ScrollChrome>
-      {online && !(wide && trendingSlot) && (
-        <details className="social-trending-disclosure" data-trending-disclosure>
-          <summary>{t('trendingTitle')}</summary>
-          {trending}
-        </details>
+      {trendingOpen && online && !(wide && trendingSlot) && (
+        <FormDialog title={t('trendingTitle')} t={t} onClose={() => setTrendingOpen(false)} className="social-trending-sheet">
+          <div data-trending-sheet>{trending}</div>
+        </FormDialog>
       )}
       {!online && <p className="project-hint">{t('socialNeedsConnection')}</p>}
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={() => void load(view, sort)}>{t('saveRetryNow')}</button></p>}
@@ -192,9 +232,9 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
             <section className="ravelry-group" data-ravelry-friends>
               <h2>{t('ravelryFriendsTitle')}</h2>
               {friends.found.activities.length > 0 && <div className="ravelry-items">{friends.found.activities.map(item => <FriendCard key={item.id} item={item} />)}</div>}
-              {friends.more && <button type="button" className="project-button" onClick={friends.more} data-friends-more>{t('socialMore')}</button>}
+              {friendsGroupLast && endBlock}
             </section>
-          ) : <FriendsQuiet found={friends.found} />))}
+          ) : <><FriendsQuiet found={friends.found} />{friendsGroupLast && endBlock}</>))}
       </>}
       {open && <PostView key={open} id={open} me={me} onClose={() => setOpen(null)} onChanged={() => void load(view, sort)} onSettings={onSettings}
         onPerson={person => { setOpen(null); setWho(person); }} onWiden={post => { setOpen(null); setWriting({ from: post }); }} />}
@@ -202,6 +242,8 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
       {postSlot && newPost && createPortal(newPost, postSlot)}
       {online && wide && trendingSlot && createPortal(trending, trendingSlot)}
       {writing && me && <Composer me={me} from={writing.from} onClose={() => setWriting(null)} onPosted={post => { void load(view, sort); setOpen(post.id); }} />}
+      {ravelryOpen && <RavelryPatternDialog key={ravelryOpen.id} pattern={ravelryOpen} onClose={() => setRavelryOpen(null)} />}
     </div>
+    </OpenRavelryDetails.Provider>
   );
 }

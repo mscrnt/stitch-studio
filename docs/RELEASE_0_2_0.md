@@ -227,7 +227,7 @@ on a phone, where the Menu lists the same four first.
 | Place | What it holds |
 |---|---|
 | My Library | One's own patterns, **Shared** and Community patterns. Shared shows what others shared with the member and what the member shared, and **Share** opens a chooser of the member's own patterns and stash items before the usual share form. One button sets the card size: each press moves to the next size, and the choice is kept per member on this device |
-| Social | The posts, what was called Home before. **Feed**, **Following** and **My posts**, each newest first, most liked first or oldest first, a page at a time in every order. **Trending** lists up to five posts the member may see that were liked or answered in the last seven days, among the 200 newest, with the same audience, block and hold rules as the feed. It stands beside the posts on a wide screen and is folded into one line on a narrow one. People to follow are found from Trending |
+| Social | The posts, what was called Home before. **Feed**, **Following** and **My posts**, each newest first, most liked first or oldest first, a page at a time in every order. **Trending** lists up to five posts the member may see that were liked or answered in the last seven days, among the 200 newest, with the same audience, block and hold rules as the feed. It stands beside the posts on a wide screen; on a narrow one a **Trending** button in the feed's bar opens it. People to follow are found from Trending. Further pages load by themselves as the end of the feed comes into view: at most three in a row without the reader scrolling, then **Show more**. A page that failed is asked once more by itself, after the wait Ravelry or the server asked for, then **Try now** |
 | My Studio | Projects, the stash and the tools, with the member's own reminders and shopping list beside the projects. **Continue** opens the latest project that is not finished, also when Projects is hidden in the menu, and hides or shows nothing |
 
 With a Ravelry connection, Trending also lists the five patterns with the most
@@ -250,6 +250,25 @@ without a connection, and the read-only app, never ask for it.
 The friends activity request follows Ravelry's API documentation. Like the rest of
 stage 2 it was checked against an invented Ravelry only; no real Ravelry account
 was used.
+
+### Pattern details and photos
+
+Opening a Ravelry pattern on Social or from Trending shows its details in Stitch
+Studio, with **Open on Ravelry** beside them. The details are asked for only when
+the dialog opens, one request for that one pattern.
+
+| Rule | Behaviour |
+|---|---|
+| Facts | Designer, craft, publication day, price or Free, yarn weight, gauge, yardage, sizes and favourites, each only when Ravelry gives it in the documented shape. Anybody who may see Ravelry here gets these |
+| Description | Only through the member's own connection: up to 6000 characters of plain text. Markup, scripts, styles and links are left out |
+| Photos | Only through the viewer's own live connection: up to six, each with the credit Ravelry gives it. The browser asks Stitch Studio for photo N of that pattern; the server takes the address only from that pattern's details as the member's connection gives them now, asked again first when out of date |
+| Image hosts | Only `images4-a`, `images4-b`, `images4-d` and `images4-f.ravelrycache.com`, over HTTPS on port 443. A photo elsewhere is left out and only its host name is logged. This is a reviewed, deliberately short list; some real photos may not show |
+| Fetching | No redirects, no credentials, cookie or Referer to the image host. The host's address is checked to be public at the very connection made; TLS is verified for its name. Five seconds, 3 MiB and two downloads at once |
+| What is served | JPEG, PNG or WebP by its own bytes, at most 2000 by 2000 pixels, decoded and written anew without its embedded data, `Cache-Control: private, no-store`. Nothing is kept on the server, and photos are never in offline copies |
+| Ending | A connection that ends, changes or has to be made again while a photo comes gets nothing of it. A preview never shows photos |
+
+An invented Ravelry and invented image hosts stood in for these requests in the
+automated checks.
 
 ## Focused coverage
 

@@ -23,7 +23,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
   const statusLabel = status === 'none' ? '' : t(`project_${status}`);
 
   return (
-    <div className="recipe-card-wrap">
+    <div className={`recipe-card-wrap${variant === 'list' ? ' recipe-card-wrap--list' : ''}${onToggleSelect ? ' recipe-card-wrap--selectable' : ''}`}>
     <button
       className={[
         'recipe-card fade-in',
@@ -70,7 +70,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
           {{ pdf: 'PDF', text: 'TXT' }[recipe.file_type] || 'IMG'}
         </span>
         {recipe.favorite && <span className="recipe-favorite-badge"><Heart size={14} fill="currentColor" /></span>}
-        {statusLabel && (
+        {statusLabel && variant !== 'list' && (
           <span className={`recipe-status-badge recipe-status-badge--${status}`}>
             {status === 'completed' ? <CheckCircle size={12} /> : status === 'active' ? <Play size={12} /> : null} {statusLabel}
           </span>
@@ -84,6 +84,12 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
 
       <div className="recipe-card-info">
         <h3 className="recipe-card-title">{recipe.title}</h3>
+        {/* In a list the picture stays clear: how far the project is stands under the title (ST-165). */}
+        {statusLabel && variant === 'list' && (
+          <span className={`recipe-status-badge recipe-status-badge--${status} recipe-status-badge--inline`} data-card-status={status}>
+            {status === 'completed' ? <CheckCircle size={12} /> : status === 'active' ? <Play size={12} /> : null} {statusLabel}
+          </span>
+        )}
         {recipe.categories.length > 0 && (
           <p className="recipe-card-categories">
             {recipe.categories.join(' · ')}

@@ -2053,3 +2053,7 @@
 }
 
 .account-top .user-badge { margin: 0; }
+
+/* ST-165: one's own profile picture in the badge, the same size as the letter it replaces. */
+.user-badge-picture { display: inline-flex; flex: 0 0 auto; }
+.user-badge-picture .social-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }

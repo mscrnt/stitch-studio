@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Boxes, FilePlus2, FolderHeart, PlayCircle, Wrench } from 'lucide-react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Boxes, ChevronDown, FilePlus2, FolderHeart, PlayCircle, Wrench } from 'lucide-react';
 import { useApp } from './app.ts';
 import { isShown, usePreferences } from './preferences.ts';
 import { PATTERN_COLLECTIONS, workshopSection } from './navigationModel.ts';
@@ -11,26 +11,61 @@ import { useStatus } from '../offline/Offline.tsx';
 import './workshop.css';
 
 /**
- * ST-159: where one is in My Library: one's own patterns, Shared or Community. The three choices are there
- * once, as buttons on a wide screen and as one select on a phone, so the patterns themselves fit on the first screen.
+ * ST-159: where one is in My Library: one's own patterns, Shared or Community.
+ * ST-165, by the owner's choice: the page's own heading is the choice between the three, on every screen, beside its
+ * main action (Add pattern on My patterns). The heading says where one is and opens the other two, so there is no
+ * second row of tabs or selects above the page. App puts the place here (LibraryPlace); a page outside My Library, or
+ * with no place given, shows its plain heading.
  */
-export function LibraryNav({view,onNavigate}:{view:string;onNavigate:(view:string)=>void}) {
+export const LibraryPlace = createContext<{ view: string; onNavigate: (view: string) => void } | null>(null);
+
+/** ST-165: the heading of a My Library page, and in My Library the choice between its collections.
+ *
+ * The heading stays a heading of the place one is in and nothing else: a screen reader reads "My patterns, heading",
+ * never the list of the other places as part of it. The choice beside it is a select of its own, named for what it
+ * chooses (Pattern collection). Both are drawn as one: the visible heading-sized box holds the select and is no
+ * heading itself (role none), while the heading is kept for assistive technology alone. */
+export function LibraryHeading({ as: Tag = 'h1', className, children }: { as?: 'h1' | 'h2'; className?: string; children: ReactNode }) {
   const {t}=useApp();
+  const place=useContext(LibraryPlace);
+  // A select is as wide as its longest option; this one is as wide as the collection it shows, in the heading's own
+  // font, so its chevron sits right after the name and a phone row wraps only when that name needs it (workshop.css).
+  const select=useRef<HTMLSelectElement>(null),probe=useRef<HTMLSpanElement>(null);
+  const [wide,setWide]=useState<number>();
+  useLayoutEffect(()=>{
+    const box=select.current,name=probe.current;
+    if(!box||!name)return undefined;
+    const measure=()=>{
+      // In the select's own font; a select draws its text in a box a little narrower than its own, hence the slack.
+      const style=getComputedStyle(box);
+      name.style.font=style.font;name.style.letterSpacing=style.letterSpacing;
+      setWide(Math.ceil(name.getBoundingClientRect().width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight))+14);
+    };
+    measure();
+    const watch=new ResizeObserver(measure);   // the font arriving
+    watch.observe(name);
+    window.addEventListener('resize',measure);   // the heading's size changing with the screen
+    return()=>{watch.disconnect();window.removeEventListener('resize',measure);};
+  },[place?.view]);
+  if (!place || !(PATTERN_COLLECTIONS as readonly string[]).includes(place.view)) return <Tag className={className}>{children}</Tag>;
   // ST-164: Shared holds what is shared with one and by one, both kinds (sharing/SharedPage.tsx).
   const collections=PATTERN_COLLECTIONS.map(key=>({key,label:key==='recipes'?'patternsMine':key==='sharedPatterns'?'navShared':'communityTitle'}));
-  return <div className="workshop-navigation" data-workshop="library">
-    <p className="workshop-kicker">{t('navWorkshop')}</p>
-    <nav className="pattern-tabs" aria-label={t('patternCollection')}>
-      {collections.map(({key,label})=><button type="button" key={key} className="project-button" data-pattern-tab={key==='recipes'?'mine':key==='sharedPatterns'?'shared':'community'}
-        aria-current={view===key?'page':undefined} onClick={()=>onNavigate(key)}>{t(label)}</button>)}
-    </nav>
-    <div className="workshop-selects" data-workshop-selects>
-      <label><span className="visually-hidden">{t('patternCollection')}</span>
-        <select value={view} onChange={event=>onNavigate(event.target.value)} data-pattern-select>
+  // The heading heard is the collection's name as the choice shows it, so what is read and what is seen are the same.
+  const current=collections.find(({key})=>key===place.view)!;
+  return <>
+    <Tag className="visually-hidden" data-library-heading>{t(current.label)}</Tag>
+    <Tag role="none" className={`library-title${className ? ` ${className}` : ''}`} data-workshop="library">
+      <label className="library-title-choice">
+        <span className="visually-hidden">{t('patternCollection')}</span>
+        <select ref={select} value={place.view} onChange={event=>place.onNavigate(event.target.value)} aria-label={t('patternCollection')}
+          style={wide?{width:`${wide}px`}:undefined} data-pattern-select>
           {collections.map(({key,label})=><option key={key} value={key}>{t(label)}</option>)}
-        </select></label>
-    </div>
-  </div>;
+        </select>
+        <ChevronDown className="library-title-chevron" size={22} aria-hidden="true" />
+      </label>
+      <span ref={probe} className="library-title-measure" aria-hidden="true">{t(current.label)}</span>
+    </Tag>
+  </>;
 }
 
 /**

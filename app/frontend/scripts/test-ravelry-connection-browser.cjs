@@ -45,6 +45,8 @@ async function step(name, work) {
   try { await Promise.race([work(), limit]); } catch (error) { throw new Error(`${name}: ${error.message}`, { cause: error }); } finally { clearTimeout(timer); }
   steps.push({ name, ms: Date.now() - started });
 }
+/** ST-165: what the invented Ravelry and its image hosts were asked, by request, never a token. */
+const ravelryLog = () => execFileSync('docker', ['exec', container, 'sh', '-c', 'cat /tmp/fake-ravelry/log 2>/dev/null || true']).toString();
 const flag = (name, on) => execFileSync('docker', ['exec', container, 'sh', '-c', on ? `mkdir -p /tmp/fake-ravelry && touch /tmp/fake-ravelry/${name}` : `rm -f /tmp/fake-ravelry/${name}`]);
 
 /** The disposable HTTPS front: what a reverse proxy does, telling the app it was asked over https. */
@@ -347,47 +349,60 @@ async function throughRavelry(page, choice, outcome) {
     await step('ST-164: Following shows what the member\'s own Ravelry friends did; Trending ranks Ravelry patterns by their favourites', async () => {
       for (const size of ['desktop', 'narrow']) {
         const page = await open(browser, size);
-        // R2: Ravelry's first page holds only a kind this app leaves out, its second the two it shows.
-        const first = await (await page.request.get(`${base}/api/integrations/ravelry/friends`)).json();
-        assert.deepEqual([first.enabled, first.activities, first.page, first.pages], [true, [], 1, 2], 'a kind this app does not know is left out');
-        const friends = await (await page.request.get(`${base}/api/integrations/ravelry/friends?page=2`)).json();
-        assert.deepEqual([friends.enabled, friends.activities.map(item => [item.kind, item.title, item.friend.username, item.friend.url]), friends.unavailable],
-          [true, [['queued_pattern', 'Invented queued shawl', 'invented_friend', 'https://www.ravelry.com/people/invented_friend'],
-            ['added_favorite', 'Invented favourite hat', 'invented_friend', 'https://www.ravelry.com/people/invented_friend']], '']);
-        assert.deepEqual(Object.keys(friends.activities[0]).sort(), ['at', 'friend', 'id', 'kind', 'title'], 'no photos, notes or other addresses');
+        // R2: Ravelry's first page holds only a kind this app leaves out, its second the two it shows. Asked here on the
+        // narrow pass, after the wide one, so that the wide one's page 2 is not kept already (ST-165 trouble below).
+        if (size !== 'desktop') {
+          const first = await (await page.request.get(`${base}/api/integrations/ravelry/friends`)).json();
+          assert.deepEqual([first.enabled, first.activities, first.page, first.pages], [true, [], 1, 2], 'a kind this app does not know is left out');
+          const friends = await (await page.request.get(`${base}/api/integrations/ravelry/friends?page=2`)).json();
+          assert.deepEqual([friends.enabled, friends.activities.map(item => [item.kind, item.title, item.friend.username, item.friend.url]), friends.unavailable],
+            [true, [['queued_pattern', 'Invented queued shawl', 'invented_friend', 'https://www.ravelry.com/people/invented_friend'],
+              ['added_favorite', 'Invented favourite hat', 'invented_friend', 'https://www.ravelry.com/people/invented_friend']], '']);
+          assert.deepEqual(Object.keys(friends.activities[0]).sort(), ['at', 'friend', 'id', 'kind', 'title'], 'no photos, notes or other addresses');
+        }
+        // ST-165: the next pages come by themselves as the end of the feed is reached: each page is asked once. On the
+        // wide screen Ravelry has trouble with page 2 once: the server says so in a plain answer, the cards and the
+        // cursor stay, and the same page is asked once more by itself, and comes.
+        if (size === 'desktop') flag('friends-trouble', true);
+        const pages = [];
+        page.on('request', request => { const found = /\/api\/integrations\/ravelry\/friends\?page=(\d+)/.exec(request.url()); if (found) pages.push(Number(found[1])); });
         await home(page);
-        // Trending stands beside the feed on a wide screen and is folded into one line on a narrow one.
-        const trending = size === 'desktop' ? page.locator('[data-trending-side]') : page.locator('[data-trending-disclosure]');
-        if (size !== 'desktop') await trending.locator('summary').click();
+        // Trending stands beside the feed on a wide screen; on a narrow one it opens from the feed's bar (ST-165).
+        if (size !== 'desktop') {
+          assert.equal(await page.locator('[data-trending-disclosure]').count(), 0, 'ST-165: no Trending row above the posts');
+          await page.locator('[data-trending-open]').click();
+        }
+        const trending = size === 'desktop' ? page.locator('[data-trending-side]') : page.locator('[data-trending-sheet]');
         const favourites = trending.locator('[data-ravelry-favourite]');
         await favourites.first().waitFor();
         assert.equal(await favourites.count(), 5, 'the five most favourited');
         assert.match(await favourites.first().innerText(), /Favourites: 121/);
-        if (size !== 'desktop') await trending.locator('summary').click();
+        if (size !== 'desktop') { await page.keyboard.press('Escape'); await trending.waitFor({ state: 'detached' }); }
         const show = async (value) => {
           const tab = page.locator(`[data-tab=${value}]:visible`);
           if (await tab.count()) await tab.click(); else await page.locator('[data-tab-select] select').selectOption(value);
         };
         await show('following');
+        if (size === 'desktop') await page.locator('[data-feed-end=waiting]').waitFor();
         const activity = page.locator('[data-friend-activity]');
-        // Newest first: no posts of followed people and nothing to show on Ravelry's first page, yet More leads on.
-        await page.locator('[data-empty]').waitFor();
-        await page.locator('[data-friends-loading]').waitFor({ state: 'detached' }).catch(() => undefined);
-        assert.equal(await activity.count(), 0);
-        assert.equal(await page.locator('[data-friends-quiet]').count(), 0, 'not "nothing" while Ravelry has more');
-        await page.locator('[data-more]').click();
+        // Newest first: no posts of followed people and nothing to show on Ravelry's first page, yet the feed goes on:
+        // ST-165, the next page comes by itself, since the end of the feed is in view.
         await activity.nth(1).waitFor();
-        assert.equal(await activity.count(), 2, 'the second page, once');
+        assert.equal(await activity.count(), 2, 'the second page');
+        await page.locator('[data-feed-end=end]').waitFor();
         assert.equal(await page.locator('[data-more]').count(), 0, 'nothing after the last page');
+        await page.waitForTimeout(800);   // a loop would ask again meanwhile
+        assert.deepEqual(pages, size === 'desktop' ? [1, 2, 2] : [1, 2], 'each page asked once, page 2 again after trouble: ' + JSON.stringify(pages));
+        if (size === 'desktop') assert.match(ravelryLog(), /friends activity page 2 answered 503 once/);
         // Most liked first: Ravelry's friends keep their own group, which leads on in the same way.
         await page.locator('[data-sort-select] select').selectOption('liked');
         await show('all');
         await show('following');
         const group = page.locator('[data-ravelry-friends]');
-        await group.locator('[data-friends-more]').click();
         await group.locator('[data-friend-activity]').nth(1).waitFor();
         assert.equal(await group.locator('[data-friend-activity]').count(), 2);
-        assert.equal(await group.locator('[data-friends-more]').count(), 0);
+        await group.locator('[data-feed-end=end]').waitFor();
+        assert.equal(await page.locator('[data-more]').count(), 0);
         await page.locator('[data-sort-select] select').selectOption('newest');
         await activity.first().waitFor();
         assert.equal(await activity.count(), 2);
@@ -395,6 +410,114 @@ async function throughRavelry(page, choice, outcome) {
         assert.equal(await page.locator('[data-friend-activity] img').count(), 0, 'no picture from Ravelry');
         assert.ok(await wider(page) <= 0, `${size}: wider than the screen`);
         await shot(page, `social-friends-${size}`);
+        await page.context().close();
+      }
+    });
+
+    await step('ST-165: a Ravelry pattern opens its details here, asked only on opening, with the member\'s own connection', async () => {
+      for (const size of ['desktop', 'narrow']) {
+        const page = await open(browser, size);
+        const asked = [], photosAsked = [];
+        page.on('request', request => {
+          const url = request.url();
+          if (url.includes('/api/integrations/ravelry/patterns/')) (url.includes('/photos/') ? photosAsked : asked).push(url);
+        });
+        await home(page);
+        const suggestions = page.locator('[data-ravelry-suggestions]');
+        await suggestions.locator('[data-ravelry-item]').first().waitFor();
+        await page.waitForTimeout(400);
+        assert.equal(asked.length, 0, 'no details are asked for cards nobody opened');
+        const card = suggestions.locator('[data-ravelry-item]').nth(1);
+        const id = await card.getAttribute('data-ravelry-item');
+        const opener = card.locator('[data-ravelry-details-of]');
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.locator(`[data-ravelry-details="${id}"][data-state=shown]`);
+        await dialog.waitFor();
+        assert.equal(asked.length, 1, 'one request on opening');
+        const fact = name => dialog.locator(`[data-fact=${name}] dd`).innerText();
+        assert.equal(await fact('designer'), 'Invented designer');
+        assert.equal(await fact('gauge'), '22 stitches and 30 rows to 4 inches (10 cm), stockinette');
+        assert.equal(await fact('yardage'), '250 to 300 yards');
+        assert.equal(await fact('weight'), 'DK');
+        assert.deepEqual(await dialog.locator('[data-ravelry-description] p').allInnerTexts(),
+          ['Invented notes for the details dialog.', '\u2022 Invented first step', '\u2022 Invented second step']);
+        // ST-165: the photos on the reviewed hosts, asked of this server by number, written anew, with their own credit.
+        // The one on another host and the one over plain http are left out.
+        const photos = dialog.locator('[data-ravelry-photo]');
+        await dialog.locator('[data-ravelry-photo][data-state=shown]').nth(1).waitFor();
+        assert.deepEqual(await photos.evaluateAll(items => items.map(item => item.getAttribute('data-ravelry-photo'))), ['6', '7']);
+        const pictures = dialog.locator('[data-ravelry-photo] img');
+        const title = await page.locator('form.ravelry-details h2').first().innerText();
+        assert.deepEqual(await pictures.evaluateAll(items => items.map(item => [item.src.startsWith('blob:'), item.alt, item.naturalWidth])),
+          [[true, `Photo 1 of ${title}`, 64], [true, `Photo 2 of ${title}`, 64]]);
+        assert.deepEqual(await dialog.locator('[data-ravelry-photo] figcaption').allInnerTexts(), ['Photo: Invented photographer']);
+        assert.deepEqual(photosAsked.map(url => new URL(url).pathname).sort(),
+          [`/api/integrations/ravelry/patterns/${id}/photos/6`, `/api/integrations/ravelry/patterns/${id}/photos/7`]);
+        const served = await page.request.get(photosAsked[0]);
+        assert.deepEqual([served.status(), served.headers()['content-type'], served.headers()['cache-control'], served.headers()['x-content-type-options']],
+          [200, 'image/jpeg', 'private, no-store', 'nosniff']);
+        const hosts = ravelryLog().split('\n').filter(line => line.startsWith('image host:'));
+        assert.ok(hosts.length >= 2 && hosts.every(line => /^image host: images4-[af]\.ravelrycache\.com \/uploads\/invented\/\d+\/[67]\.jpg$/.test(line)), hosts.join('; '));
+        const whole = await page.locator('form.ravelry-details').evaluate(box => box.outerHTML);
+        assert.ok(!whole.includes('zz-never-crosses-zz'), 'no script, link, photo address, caption, PDF or personal attribute crossed');
+        assert.ok(!whole.includes('ravelrycache'), 'no image host address reaches the browser');
+        const link = page.locator('[data-ravelry-details-open]');
+        assert.equal(await link.getAttribute('href'), `https://www.ravelry.com/patterns/library/invented-${id}`);
+        assert.equal(await link.getAttribute('target'), '_blank');
+        assert.ok(await wider(page) <= 0, `${size}: the details are wider than the screen`);
+        await shot(page, `ravelry-details-${size}`);
+        await measured(page, `Ravelry details, ${size}`);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-ravelry-details-of')), id, 'the focus returns to the card');
+        // The card's own link still goes to Ravelry, and opening the card again asks again (Ravelry says max-age=0).
+        assert.equal(await card.locator('.ravelry-item-link').getAttribute('target'), '_blank');
+        // From Trending too.
+        if (size !== 'desktop') await page.locator('[data-trending-open]').click();
+        const favourite = page.locator(size === 'desktop' ? '[data-trending-side] [data-ravelry-details-of]' : '[data-trending-sheet] [data-ravelry-details-of]').first();
+        const favouriteId = await favourite.getAttribute('data-ravelry-details-of');
+        await favourite.click();
+        await page.locator(`[data-ravelry-details="${favouriteId}"][data-state=shown]`).waitFor();
+        assert.equal(asked.length, 2);
+        await page.keyboard.press('Escape');
+        if (size === 'narrow') {
+          // Details that come after their dialog closed are dropped: nothing opens again and no photo is asked for.
+          let release;
+          await page.route(`**/api/integrations/ravelry/patterns/${id}`, route => { release = () => route.continue(); });
+          const photosBefore = photosAsked.length;
+          if (await page.locator('[data-trending-sheet]').count()) { await page.keyboard.press('Escape'); await page.locator('[data-trending-sheet]').waitFor({ state: 'detached' }); }
+          await opener.click();
+          await page.waitForFunction(() => document.querySelector('[data-ravelry-details][data-state=loading]'));
+          await page.keyboard.press('Escape');
+          await page.locator('[data-ravelry-details]').waitFor({ state: 'detached' });
+          release();
+          await page.waitForTimeout(800);
+          assert.equal(await page.locator('[data-ravelry-details]').count(), 0, 'a late answer opened nothing');
+          assert.equal(photosAsked.length, photosBefore, 'nor asked for its photos');
+          await page.unroute(`**/api/integrations/ravelry/patterns/${id}`);
+          // A photo whose answer comes after the member disconnected is not shown: the server checks the connection
+          // when the photo is asked for and again once it came.
+          let releasePhoto;
+          await page.route(`**/api/integrations/ravelry/patterns/${id}/photos/6`, route => { releasePhoto = () => route.continue(); });
+          await opener.click();
+          await page.locator(`[data-ravelry-details="${id}"][data-state=shown]`).waitFor();
+          await page.waitForFunction(() => document.querySelector('[data-ravelry-photo="6"][data-state=loading]'));
+          const gone = await page.request.delete(`${base}/api/integrations/ravelry/connection`, { headers: await token(page.context()) });
+          assert.equal(gone.status(), 200, await gone.text());
+          releasePhoto();
+          await page.locator('[data-ravelry-photo="6"][data-state=failed]').waitFor();
+          assert.equal(await page.locator('[data-ravelry-photo="6"] img').count(), 0);
+          await shot(page, 'ravelry-details-photo-after-disconnect-narrow');
+          await page.keyboard.press('Escape');
+          await page.unroute(`**/api/integrations/ravelry/patterns/${id}/photos/6`);
+          await page.context().close();
+          const again = await open(browser, 'narrow');   // Ana connects again; the journey goes on connected
+          await connections(again);
+          await throughRavelry(again, 'allow', 'connected');
+          await again.context().close();
+          continue;
+        }
         await page.context().close();
       }
     });

@@ -2,6 +2,9 @@
   --mobile-nav-height: 64px;
   --mobile-nav-gap: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
   --app-mobile-nav-space: calc(var(--mobile-nav-height) + max(9px, env(safe-area-inset-bottom, 9px)) + 8px);
+  /* ST-165: what floats at the bottom of a phone screen (the Library selection bar) sits above this: the navigation
+     and the handle that folds it, or, folded, its round button. */
+  --mobile-nav-clear: calc(var(--app-mobile-nav-space) + 44px);
   min-height: 100dvh;
   background-color: var(--app-background-color, var(--bg-primary));
   background-image: var(--app-background-image, none);
@@ -16,6 +19,7 @@
 
 .app-shell--nav-collapsed {
   --mobile-nav-height: 48px;
+  --mobile-nav-clear: var(--app-mobile-nav-space);
 }
 
 @media (max-width: 899px) {

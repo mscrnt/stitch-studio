@@ -7,6 +7,7 @@ import './CollectionToolbar.css';
 
 export default function CollectionToolbar({
   title,
+  heading,
   subtitle,
   searchValue,
   onSearchChange,
@@ -77,7 +78,7 @@ export default function CollectionToolbar({
         {title && (
           <div className={`collection-toolbar-heading ${primaryAction ? 'collection-toolbar-heading--action' : ''}`}>
             <div className="collection-toolbar-heading-copy">
-              <h1>{title}</h1>
+              {heading ?? <h1>{title}</h1>}
               {subtitle && <p>{subtitle}</p>}
             </div>
             {primaryAction && <button type="button" className="collection-primary-action" onClick={primaryAction.onClick}

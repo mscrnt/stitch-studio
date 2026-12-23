@@ -570,7 +570,7 @@ async function before(browser) {
     await page.locator('[data-nav=library]:visible').click();
     await page.locator('.needs-connection').waitFor();
     await page.context().setOffline(false);
-    await page.locator('[data-pattern-tab=community]').click({ timeout: 30_000 });
+    await page.locator('[data-pattern-select]').selectOption('community', { timeout: 30_000 });   // ST-165: the heading chooses
     await page.locator('.community-page .community-card').first().waitFor({ timeout: 30_000 });
     const project = (await api(page, 'GET', '/api/projects')).projects.find(item => item.name === 'Rugs for the market');
     facts.project = project.id;

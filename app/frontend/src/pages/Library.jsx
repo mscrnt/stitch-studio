@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import {
   SlidersHorizontal, X, Grid2X2, LayoutGrid, Square, List,
   Trash2, CheckSquare, Square as SquareIcon, Settings2,
-  MousePointer2, Tag, ArrowUpDown, ChevronDown, Plus, Heart,
+  Tag, ArrowUpDown, ChevronDown, Plus, Heart,
 } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
 import CollectionToolbar from '../components/CollectionToolbar';
@@ -21,6 +21,7 @@ import FolderTools from '../library/FolderTools.tsx';
 import BulkPatternShare from '../library/BulkPatternShare.tsx';
 import BulkCommunityDialog from '../publishing/BulkCommunityDialog.tsx';
 import { IncludeRavelry, RavelryAlongside, useRavelryOn } from '../ravelry/RavelryAlongside.tsx';
+import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './Library.css';
 
 const LIBRARY_RETURN_PREFIX = 'library_return_state_v1';
@@ -235,7 +236,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   // ── Selection state ───────────────────────────────────────────────────────
   // selectedIds is a Set of recipe IDs the user has ticked
   const [selectedIds, setSelectedIds]               = useState(new Set());
-  const [selectionModeActive, setSelectionModeActive] = useState(false); // explicit toggle
+  const [selectionModeActive, setSelectionModeActive] = useState(false); // kept open while an error about it is shown
   const [deleting, setDeleting]                     = useState(false);
 
   // ── Bulk tag/category state ───────────────────────────────────────────────
@@ -246,7 +247,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   const [bulkDone, setBulkDone]       = useState(false);
   const [bulkError, setBulkError]     = useState('');
 
-  // Derived: cards are selectable if the explicit toggle is on OR ≥1 card is already checked
+  // Derived: cards are selectable while one is checked, or while the bar still says what went wrong with them
   const selectionMode = selectionModeActive || selectedIds.size > 0;
 
   // ── Load categories & tags ────────────────────────────────────────────────
@@ -367,14 +368,6 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
     setBulkError('');
   };
 
-  const toggleSelectionMode = () => {
-    if (selectionModeActive || selectedIds.size > 0) {
-      clearSelection();
-    } else {
-      setSelectionModeActive(true);
-    }
-  };
-
   // ── Bulk apply tags/categories ────────────────────────────────────────────
   const handleBulkApply = async () => {
     const tags = bulkTags.map(s => s.trim()).filter(Boolean);
@@ -441,11 +434,12 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="library">
+    <div className={`library${selectionMode ? ' library--selecting' : ''}`}>
       {shareMode==='community'?<BulkCommunityDialog ids={[...selectedIds]} onClose={()=>setShareMode(null)} onSent={()=>{setShareMode(null);clearSelection();}}/>
         :shareMode&&<BulkPatternShare ids={[...selectedIds]} mode={shareMode} onClose={()=>setShareMode(null)} onShared={()=>{setShareMode(null);clearSelection();}}/>}
       <CollectionToolbar
         title={t('recipeLibraryTitle')}
+        heading={<LibraryHeading>{t('recipeLibraryTitle')}</LibraryHeading>}
         subtitle={t('recipeLibrarySubtitle')}
         primaryAction={{ label: t('addRecipe'), icon: <Plus size={20} />, onClick: onUploadClick }}
         searchType="text"
@@ -627,19 +621,14 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
         {!loading && <p className="recipe-count">{recipeCountLabel()}</p>}
         {!loading && recipes.length > 0 && (
           <div className="meta-selection-btns">
-            {/* Selection Mode toggle — enter click-to-select mode */}
-            <button
-              className={`select-mode-btn ${selectionMode ? 'active' : ''}`}
-              onClick={toggleSelectionMode}
-            >
-              <MousePointer2 size={15} />
-              {selectionMode ? t('selectionModeOff') : t('selectionModeOn')}
-            </button>
-            {/* Select All — only shown while in selection mode */}
+            {/* ST-165: every card has its own checkbox, so there is no Select mode to turn on: once one is ticked,
+              * Select all (or Select none, when all are) is offered here. */}
             {selectionMode && (
               <button
+                type="button"
                 className={`select-all-btn ${allSelected ? 'active' : ''}`}
                 onClick={toggleSelectAll}
+                data-select-all={allSelected ? 'none' : 'all'}
               >
                 {allSelected
                   ? <><CheckSquare size={15} /> {t('selectNone')}</>
@@ -729,9 +718,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
       {selectionMode && (
         <div className="selection-toolbar">
           <div className="selection-toolbar-inner">
-            <span className="selection-count">
+            <span className="selection-count" data-selection-count>
               <CheckSquare size={16} />
-              {selectedIds.size} {t('bulkSelected')}
+              {selectedIds.size === 1 ? t('folderSelected_one') : fill(t('folderSelected'), { n: selectedIds.size })}
             </span>
 
             <div className="selection-actions">
@@ -768,7 +757,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           {bulkModal && (
             <div className="bulk-tag-panel">
               <p className="bulk-tag-hint">
-                {t('bulkAddTags')} &amp; {t('bulkAddCategories')} · {t('bulkSelected')}: {selectedIds.size}
+                {t('bulkAddTags')} &amp; {t('bulkAddCategories')}
               </p>
               <TaxonomyField
                 type="tag"

@@ -9,7 +9,7 @@ import { request } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
 import './ravelry.css';
-import { friendsAnswered, friendsHaveMore, KINDS, type Activity, type Friends } from './friendsAnswer.ts';
+import { friendsAgain, friendsAnswered, friendsHaveMore, friendsPaged, KINDS, type Activity, type Friends } from './friendsAnswer.ts';
 export { friendsAnswered, friendsHaveMore, KINDS, type Activity, type Friends };
 
 const NONE: Friends = { enabled: false, activities: [], unavailable: '' };
@@ -20,19 +20,29 @@ export function useFriends(ready: boolean) {
   const [found, setFound] = useState<Friends>(NONE);
   const [loading, setLoading] = useState(false);
   const turn = useRef(0);
-  const load = useCallback(async (page: number) => {
+  /** ST-165: a later page answers whether it came, and a refusal of it reaches the caller (social/endless.ts), so it is
+   * asked once more or waits for Try now; the activities shown so far stay. Ravelry trouble of the moment is said in a
+   * plain answer (service.friends), and counts as a refusal too, with Ravelry's own break (friendsPaged). */
+  const load = useCallback(async (page: number): Promise<boolean> => {
     const mine = ++turn.current;
     setLoading(true);
     try {
       const answer = friendsAnswered(await request<Partial<Friends>>('GET', `/integrations/ravelry/friends?page=${page}`));
-      if (mine !== turn.current || !isCurrent(visit)) return;
-      setFound(now => page > 1 ? { ...answer, activities: [...now.activities, ...answer.activities.filter(item => !now.activities.some(known => known.id === item.id))] } : answer);
-    } catch { if (mine === turn.current && isCurrent(visit)) setFound(now => page > 1 ? now : NONE); }
-    if (mine === turn.current) setLoading(false);
+      if (mine !== turn.current || !isCurrent(visit)) return true;   // for an earlier look: nothing of it is used
+      if (friendsAgain(answer, page)) throw { code: answer.unavailable, detail: { retry_after: answer.retryAfter ?? 0 } };
+      setFound(now => friendsPaged(now, answer, page).found);
+      return true;
+    } catch (problem) {
+      if (mine !== turn.current || !isCurrent(visit)) return true;
+      if (page > 1) throw problem;
+      setFound(NONE);
+      return false;
+    } finally { if (mine === turn.current) setLoading(false); }
   }, [visit]);
   useEffect(() => { setFound(NONE); if (ready) void load(1); return () => { turn.current += 1; }; }, [ready, load]);
-  const more = friendsHaveMore(found) ? () => void load((found.page ?? 1) + 1) : null;
-  return { found: loading ? { ...found, loading } : found, more };
+  const next = friendsHaveMore(found) ? (found.page ?? 1) + 1 : null;
+  const more = next ? () => load(next) : null;
+  return { found: loading ? { ...found, loading } : found, more, next };
 }
 
 /** One thing a Ravelry friend did, marked as Ravelry's, with the way to that friend on Ravelry. */

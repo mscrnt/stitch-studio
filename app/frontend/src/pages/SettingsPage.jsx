@@ -35,6 +35,9 @@ import AboutSection from '../about/AboutSection';
 import EmailPanel from '../mail/EmailPanel';
 import MenuPreferences from '../projects/MenuPreferences.tsx';
 import ProfileSection from '../social/ProfileSection.tsx';
+import { Avatar } from '../social/parts.tsx';
+import { mine as loadOwnProfile } from '../social/api.ts';
+import { isCurrent } from '../offline/visit.ts';
 import MySafety from '../moderation/MySafety.tsx';
 import ReportsSection from '../moderation/ReportsSection.tsx';
 import CatalogSection from '../stash/CatalogSection.tsx';
@@ -741,8 +744,16 @@ function accountParts(t) {
 }
 
 function AccountSection({onServerSettings,refreshKey=0,wide,part,onPart,parts}) {
-  const { user, t, logout } = useApp();
+  const { user, t, logout, visit } = useApp();
   const shown = part ?? (wide ? 'profile' : null);
+  // ST-165: the badge shows one's own profile picture, from the Social profile (social/profiles.py), the same picture
+  // posts show; the first letter stands in without one. Read again when a section changes, so a new picture shows.
+  const [ownProfile, setOwnProfile] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    loadOwnProfile().then(found => { if (alive && isCurrent(visit)) setOwnProfile(found?.profile ?? null); }, () => undefined);
+    return () => { alive = false; };
+  }, [visit, shown]);
   const focusNext = useRef(null);
   const partHeading = useRef(null);
   const choose = (id) => { focusNext.current = 'heading'; onPart(id); };
@@ -816,7 +827,9 @@ function AccountSection({onServerSettings,refreshKey=0,wide,part,onPart,parts}) 
   const label = parts.find(item => item.id === shown)?.label;
   const badge = (
     <div className="user-badge">
-      <div className="user-badge-avatar">{user?.username?.[0]?.toUpperCase()}</div>
+      {ownProfile?.avatar != null
+        ? <span className="user-badge-picture" data-badge-picture><Avatar who={ownProfile} size={44} /></span>
+        : <div className="user-badge-avatar">{user?.username?.[0]?.toUpperCase()}</div>}
       <div>
         <p className="user-badge-name">{user?.username}</p>
         <p className="user-badge-role">{user?.is_admin ? t('admin') : t('member')}</p>

@@ -221,9 +221,11 @@ async function before(browser) {
     // ST-164: Shared is in My Library now, so the bar holds the feed's view and its order.
     for (const control of ['[data-tab-select]', '[data-sort-select]'])
       assert.equal(await bar.locator(control).count(), 1, `${control} belongs to the bar`);
-    // ST-158: writing a post is beside Import pattern in the header, so the bar keeps only the feed's own choices.
+    // ST-158: writing a post is in the header, so the bar keeps only the feed's own choices. ST-165, by the owner's
+    // choice: Social is a feed, and adding a pattern belongs to My Library, so Import pattern is not here any more.
     assert.equal(await bar.locator('[data-new-post]').count(), 0, 'New post is not in the bar');
-    assert.equal(await page.locator('.home-head-actions:has([data-home-import]) [data-new-post]').count(), 1, 'New post sits beside Import pattern');
+    assert.equal(await page.locator('.home-head-actions [data-new-post]').count(), 1, 'New post sits in the header');
+    assert.equal(await page.locator('[data-home-import]').count(), 0, 'Import pattern on Social');
     const seat = () => bar.evaluate(item => ({ top: Math.round(item.getBoundingClientRect().top), bottom: Math.round(item.getBoundingClientRect().bottom) }));
     const state = () => bar.getAttribute('data-scroll-chrome');
     const tall = () => page.evaluate(() => document.documentElement.scrollHeight);
@@ -264,7 +266,9 @@ async function before(browser) {
 
   await step('adding patterns on a phone: a labelled choice, drafts kept, one short sentence, the rest when asked', async () => {
     const page = pages.ana;
-    await page.locator('[data-home-import]').click();
+    // ST-165: patterns are added from My Library, its Add pattern beside the heading.
+    await go(page, 'recipes');
+    await page.locator('.collection-toolbar-heading .collection-primary-action').click();
     const way = page.locator('[data-import-way-select] select');
     await way.waitFor();
     assert.equal(await page.locator('.import-way-tabs:visible').count(), 0);
@@ -306,6 +310,7 @@ async function before(browser) {
     await question.waitFor();   // nothing chosen goes without asking
     await question.locator('.project-button--danger').click();
     await page.locator('.iw-overlay').waitFor({ state: 'detached' });
+    await go(page, 'home');   // where the next steps expect ana, as when this began on Social
   });
 
   await step('patterns on a phone: labelled choices, folders as an action, real cards in the first screen', async () => {
@@ -319,6 +324,11 @@ async function before(browser) {
     }
     // ST-164: Shared holds what one received and what one sent, with its own Share button.
     assert.deepEqual(await page.locator('[data-pattern-select] option').allInnerTexts(), ['My patterns', 'Shared', 'Community patterns']);
+    // ST-165, by the owner's choice: that choice is the page's heading, beside Add pattern. The heading says where one
+    // is, and the choice is a combobox of its own.
+    assert.equal(await page.locator('.collection-toolbar-heading [data-workshop=library] [data-pattern-select]').count(), 1, 'the choice is the heading');
+    assert.equal((await page.getByRole('heading', { level: 1 }).textContent()).trim(), 'My patterns');
+    assert.equal(await page.getByRole('combobox', { name: 'Collection', exact: true }).count(), 1);
     // ST-164: the card size is one button in the row of actions. It names the size in use and the next one, and each press moves on.
     const size = page.locator('[data-view-cycle]:visible');
     assert.equal(await size.count(), 1, 'one card size button');
@@ -469,8 +479,9 @@ async function before(browser) {
       await shot(page, `home-${size}-${theme}`);
       await go(page, 'recipes');
       if (size === 'desktop') {
-        assert.equal(await page.locator('[data-workshop-selects]:visible').count(), 0, 'phone selects on a desktop');
-        assert.equal(await page.locator('[data-pattern-tab]').count(), 3);
+        // ST-165: a desktop chooses the collection from the same heading, with no row of tabs or selects above it.
+        assert.equal(await page.locator('[data-workshop-selects]:visible, [data-pattern-tab]').count(), 0, 'a second way to choose the collection');
+        assert.equal(await page.locator('.collection-toolbar-heading [data-pattern-select]').count(), 1);
       }
       await measured(page, `patterns, ${size}, ${theme}`);
       await shot(page, `patterns-${size}-${theme}`);
@@ -739,6 +750,9 @@ async function before(browser) {
       const answer=await page.request.post(`${base}/api/recipes`,{headers:await token(page.context()),multipart:{title,description:'An invented small crochet make.',files:{name:'make.txt',mimeType:'text/plain',buffer:Buffer.from('US crochet terms\nRound 1: 6 sc in a magic ring. (6 sts)')}}});
       assert(answer.ok(),await answer.text());patterns.push((await answer.json()).id);
     }
+    // The page opened on My Library before these were made through the API, so it is drawn again with them.
+    await page.reload();
+    await page.locator('.app-shell').waitFor();
     await go(page,'recipes');
     await page.locator('.recipe-card',{hasText:titles[0]}).click();
     // ST-157: a pattern opens to its reading, so Share waits in the reading menu, not in a bar of its own.
@@ -762,7 +776,23 @@ async function before(browser) {
     await dialog(page).locator('footer button[type=submit]').click();
     await page.locator('[data-read-back]').click();
     await go(page,'recipes');
+    // ST-165 (owner): no Select mode beside cards that have checkboxes; Select all once one is ticked; the count said
+    // once; on a phone the four things to do with the selection are one menu, and opening it changes nothing selected.
+    assert.equal(await page.locator('.select-mode-btn').count(),0,'a Select mode button');
     for(const title of titles.slice(1))await page.locator('.recipe-card-wrap',{hasText:title}).locator('input[type=checkbox]').check();
+    assert.equal((await page.locator('[data-selection-count]').innerText()).trim(),'2 patterns selected');
+    assert.equal(await page.evaluate(()=>(document.body.innerText.match(/\bselected\b/gi)||[]).length),1,'the count is said once');
+    await page.locator('[data-select-all=all]').waitFor();
+    assert.equal(await page.locator('[data-offer-selected]').count(),0,'four stacked buttons on a phone');
+    await page.locator('[data-selection-menu]').click();
+    await page.locator('[data-selection-menu-list]').waitFor();
+    assert.equal(await page.locator('.recipe-card-check input:checked').count(),2,'opening the menu changed the selection');
+    await page.keyboard.press('Escape');   // closed again, nothing of the bar or the navigation is covered
+    await page.locator('[data-selection-menu-list]').waitFor({state:'detached'});
+    const barReach=await page.evaluate(()=>[...document.querySelectorAll('.selection-toolbar button, .mobile-nav-collapse, .mobile-nav-peek')].filter(one=>one.getClientRects().length)
+      .map(one=>{const r=one.getBoundingClientRect();const at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {one:one.className,reached:Boolean(at&&(at===one||one.contains(at)))};}));
+    assert(barReach.length>=4&&barReach.every(item=>item.reached),'the selection bar and the navigation cover each other: '+JSON.stringify(barReach));
+    await page.locator('[data-selection-menu]').click();
     await page.locator('[data-offer-selected]').click();
     await dialog(page).locator('[data-community-item]').nth(1).waitFor();
     await measured(page,'bulk Community, 320');await shot(page,'bulk-community-320');
@@ -786,6 +816,7 @@ async function before(browser) {
     }
     await dialog(page).locator('footer button[type=submit]').click();
     for(const title of titles.slice(1))await page.locator('.recipe-card-wrap',{hasText:title}).locator('input[type=checkbox]').check();
+    await page.locator('[data-selection-menu]').click();   // ST-165: the phone's menu of what to do with the selection
     await page.locator('[data-offer-selected]').click();
     await dialog(page).locator('[data-community-item][data-state=sent]').nth(1).waitFor();
     assert.equal((await api(page,'GET','/api/publishing/submissions')).submissions.filter(row=>patterns.includes(row.recipe_id)).length,3,'reopening a batch recognises its pending submissions');
