@@ -72,8 +72,8 @@
 .visually-hidden {
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+/* ST-168: a post keeps its 14px padding on the narrowest phone too, as a Ravelry card does beside it. */
 @media (max-width: 400px) {
-  .social-post { padding: 10px; }
   .social-post-foot .project-button { margin-left: 0; }
   .social-pictures { grid-template-columns: minmax(0, 1fr); }
 }

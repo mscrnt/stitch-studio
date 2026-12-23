@@ -6,12 +6,13 @@
 .ravelry-results nav {display:flex;align-items:center;justify-content:space-between;gap:.75rem;}
 .ravelry-results a {display:inline-flex;align-items:center;gap:.35rem;min-height:44px;}
 /* Ravelry patterns beside native content, on Home and in Community */
-.ravelry-group {display:grid;gap:.5rem;min-width:0;margin:1.25rem 0 0;max-width:760px;}
+/* ST-168: a group's heading stands apart from what came before it and close to its own cards. */
+.ravelry-group {display:grid;gap:10px;min-width:0;margin:28px 0 0;max-width:760px;}
 .ravelry-reconnect {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:1.25rem 0 0;max-width:760px;}
 .ravelry-reconnect p {margin:0;}
 .ravelry-group > h2,.ravelry-group > h3 {margin:0;}
 .ravelry-group > p {margin:0;}
-.ravelry-items {display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));min-width:0;}
+.ravelry-items {display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));min-width:0;}   /* ST-168: as between posts and Community cards */
 /* In a feed they read as the feed does, one under another; Community keeps them side by side. */
 [data-ravelry-suggestions] .ravelry-items {grid-template-columns:minmax(0,1fr);}
 .ravelry-item {display:grid;gap:.35rem;align-content:start;min-width:0;overflow-wrap:anywhere;padding:14px;
@@ -34,7 +35,8 @@
 [data-ravelry-connection] .household-actions {flex-wrap:wrap;}
 /* ST-158: a known craft gives a card its own quiet colour, ours and no picture of anybody's. The words stay as readable
    as on any card, and a Ravelry card still says where it comes from. */
-.craft-card {border-left:4px solid var(--craft-tone);background:color-mix(in srgb, var(--craft-tone) 7%, var(--card-bg, var(--surface, #fff)));}
+/* ST-168: a quieter edge than before (4px at full strength): the tint and the craft chip still say which craft it is. */
+.craft-card {border-left:3px solid color-mix(in srgb, var(--craft-tone) 72%, var(--card-bg, var(--surface, #fff)));background:color-mix(in srgb, var(--craft-tone) 7%, var(--card-bg, var(--surface, #fff)));}
 .craft-card--crochet {--craft-tone:#b5654a;}
 .craft-card--knitting {--craft-tone:#4f7f9a;}
 [data-theme="dark"] .craft-card--crochet {--craft-tone:#d98f76;}
@@ -81,15 +83,15 @@
 
 /* My Library, Ravelry favourites: the heading shrinks to the screen, so its choice ends in an ellipsis and the intro wraps. */
 .ravelry-favorites .projects-head > div { min-width: 0; max-width: 100%; }
-/* ST-167: a card's large picture, for a member with their own Ravelry connection. It runs edge to edge at the top of
-   the card, in the photo's own shape (set on the element) and no taller than most of the screen. Its box is there from
+/* ST-167: a card's large picture, for a member with their own Ravelry connection. ST-168: framed inside the card, as a
+   post's own pictures are, at the card's full inner width, in the photo's own shape (set on the element) and no taller
+   than most of the screen. Its box is there from
    the start, so the card does not move when the picture comes; a photo that cannot be had leaves a quiet box. The
    name above the facts stays the card's one button, over the picture too. */
-.ravelry-cover {margin:-14px -14px .3rem;max-height:min(78vh, 680px);overflow:hidden;border-radius:13px 13px 0 0;
+.ravelry-cover {margin:0 0 .3rem;max-height:min(78vh, 680px);overflow:hidden;border-radius:10px;
   background:color-mix(in srgb, var(--craft-tone, var(--accent, #7a5c99)) 12%, var(--surface-sunken, #f1eee9));position:relative;}
 .ravelry-cover img, .ravelry-cover .ravelry-cover-wait {display:block;width:100%;height:100%;object-fit:cover;}
 .ravelry-cover .ravelry-cover-wait {display:flex;align-items:center;justify-content:center;padding:.75rem;text-align:center;font-size:.82rem;color:var(--text-secondary);}
 .ravelry-cover figcaption {position:absolute;left:0;right:0;bottom:0;padding:.35rem .6rem;font-size:.75rem;line-height:1.3;
   color:#fff;background:linear-gradient(transparent, rgba(0,0,0,.62));text-shadow:0 1px 2px rgba(0,0,0,.6);}
-.craft-card.ravelry-item--cover .ravelry-cover {margin-left:-14px;}
 .social-list .ravelry-item--cover {max-width:560px;}

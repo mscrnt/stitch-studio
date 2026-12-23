@@ -778,6 +778,9 @@
 .home-trending:empty { display: none; }
 @media(max-width:1000px) { .home-social-frame { max-width: 680px; } .home-social-layout { grid-template-columns: minmax(0, 1fr); } .home-trending { display: none; } }
 @media(max-width:600px) { .home-social { padding: 16px 12px calc(var(--app-mobile-nav-space, 96px) + 18px); } }
+/* ST-168: the end of the feed (Show more, Try now) stands above the phone's bar and the handle that folds it, or folded,
+   above its round button: --mobile-nav-clear counts both (AppShell.css). Phones only; the desktop has no such bar. */
+@media(max-width:899px) { .home-social { padding-bottom: calc(var(--mobile-nav-clear, 125px) + 12px); } }
 /* ST-135: the feed first, under one heading. */
 .home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .home-head h1 { margin: 0; }
@@ -813,9 +816,14 @@
   .home-social .scroll-chrome-slot { margin-inline: 0; }
   .home-social .scroll-chrome { padding-inline: 0; }
 }
+/* ST-168: on a phone Social keeps a 16px gutter beside the safe area (over safeAreas.css's 14px for .home-page), and the
+   bar bleeds by exactly that much, so its choices line up with the posts under it. */
+@media (max-width: 899px) {
+  .home-page.home-social { padding-left: calc(16px + var(--safe-left, 0px)); padding-right: calc(16px + var(--safe-right, 0px)); }
+  .home-social .scroll-chrome-slot { margin-left: calc(-16px - var(--safe-left, 0px)); margin-right: calc(-16px - var(--safe-right, 0px)); }
+  .home-social .scroll-chrome { padding-left: calc(16px + var(--safe-left, 0px)); padding-right: calc(16px + var(--safe-right, 0px)); }
+}
 @media (max-width: 600px) {
-  .home-social .scroll-chrome-slot { margin-inline: -12px; }
-  .home-social .scroll-chrome { padding-inline: 12px; }
   .home-head h1 { font-size: 24px; }
 }
 /* ST-158: Import pattern and a short Post side by side; the feed's bar below keeps only its own choices. */

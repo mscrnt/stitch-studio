@@ -49,7 +49,15 @@
 .community-page .community-chrome .scroll-chrome { padding-inline: 16px; border-bottom: 1px solid var(--border); }
 .community-chrome .community-tabs, .community-chrome .community-search { margin: 0; }
 .community-filters > :first-child { grid-column: auto; }
+/* ST-168: on a phone the list's end (Show more, Try now) stands above the bar and its fold handle as well: .app-content
+   keeps room for the bar alone (--mobile-nav-gap + 14px), so the page adds what --mobile-nav-clear needs beyond it. */
+@media (max-width: 899px) {
+  .app-shell--compact .community-page { padding-bottom: max(24px, calc(var(--mobile-nav-clear) + 12px - var(--mobile-nav-gap) - 14px)); }
+}
 @media (max-width: 600px) {
+  .community-page { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+  .community-card { gap: 8px; padding: 14px; }
+  .community-card strong { font-size: 18px; }
   .community-page .projects-head h1 { font-size: 24px; }
   .community-intro { display: none; }
   .community-search { gap: 8px; }
