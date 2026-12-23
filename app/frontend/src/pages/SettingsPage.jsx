@@ -9,7 +9,7 @@ import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
   RefreshCw, Send, CheckCircle, XCircle, Smartphone, Palette, Bot, ExternalLink,
   Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen, Flag, ScanBarcode, Server,
-  UserRound, KeyRound, ShieldCheck, Receipt,
+  UserRound, KeyRound, ShieldCheck, Receipt, Link2,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -43,8 +43,9 @@ import ImportAISettings from '../ai-import/ImportAISettings.tsx';
 import UsagePanel from '../ai-import/UsagePanel.tsx';
 import OcrSettings from '../ocr/OcrSettings.tsx';
 import ServerSettings from '../operator/ServerSettings.tsx';
+import RavelryConnection from '../ravelry/RavelryConnection.tsx';
 
-export default function SettingsPage({ onBack, initialSection = 'appearance', refreshKey = 0 }) {
+export default function SettingsPage({ onBack, initialSection = 'appearance', initialPart = null, refreshKey = 0 }) {
   const { user, t, branding } = useApp();
   const [activeSection, setActiveSection] = useState(initialSection);
   const [mobileSectionOpen, setMobileSectionOpen] = useState(initialSection === 'account');
@@ -52,8 +53,8 @@ export default function SettingsPage({ onBack, initialSection = 'appearance', re
   const [applicants, setApplicants] = useState(user?.applicants_waiting || 0);
   // My Account in sections: with the list of settings beside the page, its sections are listed under it there.
   const wideSettings = useWide('(min-width: 769px)');
-  const [accountPart, setAccountPart] = useState(null);
-  useEffect(() => { setAccountPart(null); }, [initialSection, refreshKey]);   // My Account chosen again: its list or first section
+  const [accountPart, setAccountPart] = useState(initialPart);
+  useEffect(() => { setAccountPart(initialPart); }, [initialSection, initialPart, refreshKey]);   // My Account chosen again: its list or first section, or the part asked for
   const parts = accountParts(t);
 
   const navItems = [
@@ -735,6 +736,7 @@ function accountParts(t) {
     { id: 'privacy',  icon: <ShieldCheck size={18} />, label: t('accountPrivacy'),  sub: t('accountPrivacySub') },
     { id: 'import',   icon: <Bot size={18} />,         label: t('importAiTitle'),   sub: t('accountImportSub') },
     { id: 'usage',    icon: <Receipt size={18} />,     label: t('importAiUsage'),   sub: t('accountUsageSub') },
+    { id: 'connections', icon: <Link2 size={18} />,    label: t('accountConnections'), sub: t('accountConnectionsSub') },
   ];
 }
 
@@ -922,6 +924,7 @@ function AccountSection({onServerSettings,refreshKey=0,wide,part,onPart,parts}) 
             {shown === 'privacy' && <MySafety />}
             {shown === 'import' && <ImportAISettings mode="personal" usage={false} refreshKey={refreshKey} onServerSettings={onServerSettings} />}
             {shown === 'usage' && <UsagePanel administrator={false} />}
+            {shown === 'connections' && <RavelryConnection />}
           </div>
         )}
     </div>

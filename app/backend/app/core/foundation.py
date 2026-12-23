@@ -57,7 +57,10 @@ _CSP_API = "default-src 'none'; frame-ancestors 'none'"
 def _apply_security_headers(response, is_html=False):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # A route may ask for no referrer at all, such as the Ravelry callback, whose address carries a one-time code and
+    # state. Nothing can weaken the ordinary policy: any other value becomes strict-origin-when-cross-origin.
+    stricter = response.headers.get("Referrer-Policy") == "no-referrer"
+    response.headers["Referrer-Policy"] = "no-referrer" if stricter else "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = f"camera=({'self' if is_html else ''}), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"] = _CSP_HTML if is_html else _CSP_API
     response.headers["Server"] = "webserver"

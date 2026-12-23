@@ -303,6 +303,23 @@ not have to be public: a proxy at home is enough. The app asks for four things:
 - **Trusted proxies** names the exact address that the proxy connects from. Steps 2 to 4 below are the same for every proxy.
 - It neither changes nor stores what the app answers, and lets uploads of the size through that you need.
 
+**The Ravelry callback in the proxy's log.** When a member connects Ravelry, Ravelry sends their browser to
+`/api/integrations/ravelry/callback?code=…&state=…`. The code works only together with the client secret and a
+one-time verifier that only this server has, but it still should not be kept anywhere. The app leaves that query out
+of its own access log; it cannot change the log of your proxy. Pass the address on to the app unchanged, query
+included, and keep the query out of the proxy's log, or do not log that one path. In nginx, for example:
+
+```nginx
+location = /api/integrations/ravelry/callback {
+    access_log off;
+    proxy_pass http://192.168.1.20:8480;   # with the same proxy_set_header lines as for the rest of the app
+}
+```
+
+Other proxies and tunnels have their own way: a log filter that removes the query of an address, or a rule that does
+not log one path. The proxy, and anything in front of it such as a tunnel or CDN, still sees the address while it
+passes it on.
+
 **Before the address is public:** create the administrator at the private address. Until then, whoever opens the
 page first becomes the administrator. Nothing else is open to visitors at first. Before you change that under **Settings → Guests and registration**,
 [read what each setting does](../README.md#guests-and-new-members): **Open to everybody** lets in whoever has an email address. Limits for guests and registration are counted per visitor only if **Trusted proxies** is right.
@@ -391,8 +408,18 @@ from their Patterns page. It needs a Ravelry app of the kind **"Basic Auth: read
 only access"**, made at [Ravelry's developer page](https://www.ravelry.com/pro/developer).
 Enter that app's username and password, use **Test the connection**, then turn
 searching on. This kind of app searches public details only; it can't see anyone's
-own Ravelry account. Connecting a member's own account needs a separate OAuth 2.1
-app, which this version doesn't use yet. The password is encrypted (AES-256-GCM)
+own Ravelry account.
+
+**Ravelry accounts for members** lets each member connect their own Ravelry
+account from **My Account, Connections**. It needs a separate Ravelry app of the
+kind OAuth 2.1. Enter its client ID and secret and the `https://` address members
+open Stitch Studio with, then register the redirect URI the page shows, exactly.
+Ravelry only returns to `https://` addresses. Changing the client, the secret or
+the address ends every member's connection, and they connect again.
+Keep the callback's query out of your proxy's log: see
+[the Ravelry callback in the proxy's log](#4-an-https-address).
+
+The password and the client secret are encrypted (AES-256-GCM)
 with a key kept in `DATA_ROOT/.ravelry.key`, readable by the app alone. Neither is
 shown again, written to logs, included in a settings export or kept in a backup;
 keep that key file out of shared folders. Results are kept encrypted for 15 minutes

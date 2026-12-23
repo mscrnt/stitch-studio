@@ -14,6 +14,9 @@ from app.core.paths import DATA_ROOT, LOG_DIR
 from app.core.redaction import redact_credentials
 
 
+RAVELRY_CALLBACK = "/api/integrations/ravelry/callback"   # app/ravelry/oauth.py CALLBACK_PATH
+
+
 class AccessFilter(logging.Filter):
     """Drop health probes and redact tokens that legacy asset URLs carry.
 
@@ -25,6 +28,8 @@ class AccessFilter(logging.Filter):
             client, method, path, version, status = record.args
             if path == "/api/health" and status == 200:
                 return False
+            if path.startswith(RAVELRY_CALLBACK + "?"):   # its authorization code and state, never written down
+                path = RAVELRY_CALLBACK + "?[REDACTED]"
             record.args = (client, method, redact_credentials(path), version, status)
         return True
 

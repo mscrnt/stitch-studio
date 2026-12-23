@@ -21,6 +21,13 @@
 .ravelry-remove {margin-top:.75rem;}
 .ravelry-remove p {margin:0 0 .5rem;}
 [data-ravelry-settings] .status-success {color:var(--text-primary);}
+/* ST-152: the address Ravelry sends members back to, which the operator copies into their Ravelry app. On a phone it
+   breaks anywhere rather than pushing the page wider. */
+.ravelry-callback {margin:.75rem 0;}
+.ravelry-callback p {margin:0 0 .5rem;}
+.ravelry-callback code {display:block;overflow-wrap:anywhere;word-break:break-all;padding:.5rem .625rem;border-radius:8px;background:var(--surface-muted, rgba(0,0,0,.05));font-size:.875rem;}
+[data-ravelry-accounts] .status-success, [data-ravelry-connection] .status-success {color:var(--text-primary);}
+[data-ravelry-connection] .household-actions {flex-wrap:wrap;}
 /* ST-158: a known craft gives a card its own quiet colour, ours and no picture of anybody's. The words stay as readable
    as on any card, and a Ravelry card still says where it comes from. */
 .craft-card {border-left:4px solid var(--craft-tone);background:color-mix(in srgb, var(--craft-tone) 7%, var(--card-bg, var(--surface, #fff)));}

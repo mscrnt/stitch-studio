@@ -45,6 +45,8 @@ PUBLIC = {
     ("GET", "/api/public/social/timeline"), ("GET", "/api/public/social/posts/{post_id}"), ("GET", "/api/public/social/people/{public_id}"),
     ("GET", "/api/public/social/people/{public_id}/avatar"), ("GET", "/api/public/social/media/{media_id}/{side}"),   # likewise, and only what is Public
     ('GET','/api/public/social/posts/{post_id}/patterns/{attachment_id}/files/{asset_id}'),
+    ("GET", "/api/integrations/ravelry/callback"),   # the browser comes back from Ravelry: it only sends to /#ravelry=..., and
+    # connects only for the signed-in, active member whose own one-time state it was (ravelry_connection_scenarios.py)
 }
 
 

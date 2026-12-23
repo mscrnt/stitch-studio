@@ -16,7 +16,8 @@ This is not distribution approval for the whole release.
 
 The image itself carries the inventory: `/licenses/inventory.tsv` is written while
 the image is built, from what is installed in it and from the modules that the
-frontend build really used. It names 193 packages with version, license and source.
+frontend build really used. It names every package with version, license and source;
+how many there are belongs to that one image.
 [licenses/README.md](licenses/README.md) explains the folder and is part of it.
 `scripts/check_package.py IMAGE --part image` compares the list with the image and
 the lock files, and the notices and sources that `scripts/third_party.py` collected with both. The snapshots under `docs/licensing/` are from the first ST-001
@@ -41,6 +42,7 @@ are fixed. So an inventory belongs to one image, never to a commit.
 | reportlab | 5.1.3 | BSD; retain notice. Its sample fonts are removed from the image |
 | markdown-it-py / mdurl | 4.3.0 / 0.1.2 | MIT; retain notices |
 | charset-normalizer | 3.5.3 | MIT; needed by reportlab |
+| oauthlib | 4.0.1 | BSD-3-Clause; retain notice. Builds the OAuth requests and reads the token answers of members' Ravelry connections; no dependencies of its own |
 | Poppler / poppler-utils | image package snapshot | GPL-2.0-or-later; native programs are actually shipped in the image |
 | cairo | image package snapshot | LGPL-2.1-or-later OR MPL-1.1, as declared by the package |
 | nss / certifi | image/environment snapshot | MPL-2.0, as declared by package metadata |
@@ -59,7 +61,7 @@ a registry or as a file, does. State on 2026-12-16, after PUBLICATION-PREP-001:
 |---|---|
 | App license and Knitting Library notice | In the image |
 | Notices of the 84 npm packages, fonts and the barcode reader | In the image |
-| Notices of the 38 Python packages and of Python | In the image, as their packages ship them. Pillow's includes the libraries inside it |
+| Notices of the Python packages and of Python | In the image, as their packages ship them. Pillow's includes the libraries inside it |
 | Full text of every license that an Alpine package names | In the image, from Alpine's SPDX package |
 | Own copyright notices of the Alpine packages | In the image, from the sources of their 57 recipes. ca-certificates has them at the beginning of two files. Four have none: alpine-base, alpine-baselayout, alpine-keys, krb5-conf |
 | Notices of the Rust libraries inside bcrypt, cryptography, pydantic_core and watchfiles | In the image, for all that their lock files name. One has none: wit-bindgen-rt 0.39.0, whose lock entry is for WebAssembly |

@@ -29,10 +29,12 @@ def token_of(request):
 
 def _allowed(request):
     # 2FA setup writes a pending secret despite being a GET in the legacy API.
-    # OAuth endpoints and credentials are outside a visual preview as well.
+    # OAuth endpoints and credentials are outside a visual preview as well, Ravelry's member authorization too:
+    # a preview sees whether the person is connected, never acts as their Ravelry connection.
     path=request.url.path
     return request.method in ('GET','HEAD','OPTIONS') and not (
-        path.startswith(('/api/auth/2fa/','/api/chatgpt/','/api/admin/ai/chatgpt','/api/admin/backups/')))
+        path.startswith(('/api/auth/2fa/','/api/chatgpt/','/api/admin/ai/chatgpt','/api/admin/backups/',
+                         '/api/integrations/ravelry/callback','/api/admin/integrations/ravelry/accounts')))
 
 
 def authenticate(request,token):

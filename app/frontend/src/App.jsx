@@ -41,6 +41,7 @@ import { loginStartPage, usePreferences } from './projects/preferences.ts';
 import { isCurrent } from './offline/visit.ts';
 import { fill } from './projects/text.ts';
 import { FormDialog } from './stash/parts.tsx';
+import { returned as ravelryReturned } from './ravelry/returned.ts';
 import './App.css';
 import './touch.css';
 
@@ -91,6 +92,7 @@ function AppInner() {
   const signingIn                             = useSigningIn();
   const invitation = useSyncExternalStore(invited.subscribe, invited.get).code;
   const mailLink = useSyncExternalStore(mailed.subscribe, mailed.get).code;
+  const ravelryOutcome = useSyncExternalStore(ravelryReturned.subscribe, ravelryReturned.get).code;
   const [activeView, setActiveView]           = useState('home');
   const [viewingRecipeId, setViewingRecipeId] = useState(null);
   const [viewingYarnId, setViewingYarnId]     = useState(null);
@@ -100,6 +102,7 @@ function AppInner() {
   const [importWay,setImportWay] = useState('files');
   const [importCount, setImportCount]         = useState(0);
   const [settingsSection, setSettingsSection] = useState('appearance');
+  const [settingsPart, setSettingsPart]       = useState(null);   // a part of My Account to open, or its list
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [showSettings, setShowSettings]       = useState(false);
   const [showStats, setShowStats]             = useState(false);
@@ -208,6 +211,7 @@ function AppInner() {
     if (view === 'settings' || view === 'account') {
       setSettingsRevision(value=>value+1);
       setSettingsSection(view === 'account' ? 'account' : 'appearance');
+      setSettingsPart(null);
       setShowSettings(true);
       setShowStats(false);
       setShowHelp(false);
@@ -310,6 +314,20 @@ function AppInner() {
     if (online) setInventoryAddRequest({ type: 'tool', nonce: Date.now() });
     persistAppLocation({ activeView: 'inventory' });
   };
+
+  // Back from Ravelry (ST-152): My Account opens on Connections, which says how it went and clears the word.
+  useEffect(() => {
+    if (!user || !ravelryOutcome) return;
+    setSettingsRevision(value=>value+1);
+    setSettingsSection('account');
+    setSettingsPart('connections');
+    setShowSettings(true);
+    setShowStats(false);
+    setShowHelp(false);
+    setViewingRecipeId(null);
+    setViewingYarnId(null);
+    persistAppLocation({ activeView: 'settings' });
+  }, [user, ravelryOutcome]);
 
   // A link to a post or a person opens it on the timeline, also for somebody who is signed in.
   useEffect(() => { if (user && guestTarget(window.location.hash)) navigateApp('timeline'); }, [user]);
@@ -424,7 +442,7 @@ function AppInner() {
     <div className="app">
       <AppShell key={user.library} activeView="settings" {...shellProps}>
         {notices}
-        <SettingsPage initialSection={settingsSection} refreshKey={settingsRevision} onBack={() => setShowSettings(false)} />
+        <SettingsPage initialSection={settingsSection} initialPart={settingsPart} refreshKey={settingsRevision} onBack={() => setShowSettings(false)} />
       </AppShell>
       {globalToolsPanel}
       {dialogs}

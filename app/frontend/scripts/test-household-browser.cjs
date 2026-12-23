@@ -312,7 +312,7 @@ async function before(browser) {
     await enterAgain(tablet, 'nora', nora.password);
     await inside(tablet);
     await settings(phone, 'My Account');
-    assert.deepEqual(await phone.locator('[data-account-part]').evaluateAll(rows => rows.map(row => row.dataset.accountPart)), ['profile', 'security', 'privacy', 'import', 'usage']);
+    assert.deepEqual(await phone.locator('[data-account-part]').evaluateAll(rows => rows.map(row => row.dataset.accountPart)), ['profile', 'security', 'privacy', 'import', 'usage', 'connections']);
     await fits(phone, 'account list');
     await shot(phone, 'phone-04-account-list');
     await accountPart(phone, 'security');
@@ -336,7 +336,7 @@ async function before(browser) {
     await settings(admin, 'My Account');
     // Wide: the sections are listed under My Account in the list of settings, and the first one is open.
     await admin.locator('[data-account-sections=wide] [data-account-panel=profile] [data-social-profile]').waitFor();
-    assert.deepEqual(await admin.locator('.settings-nav [data-account-part]').evaluateAll(rows => rows.map(row => row.dataset.accountPart)), ['profile', 'security', 'privacy', 'import', 'usage']);
+    assert.deepEqual(await admin.locator('.settings-nav [data-account-part]').evaluateAll(rows => rows.map(row => row.dataset.accountPart)), ['profile', 'security', 'privacy', 'import', 'usage', 'connections']);
     assert.equal(await admin.locator('[data-account-sections=wide] .account-top .btn-logout').isVisible(), true, 'signing out stays in sight');
     await accountPart(admin, 'import');
     assert.equal(await admin.locator('.settings-nav [data-account-part=import]').getAttribute('aria-current'), 'true');

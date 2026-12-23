@@ -1,5 +1,6 @@
 import {ApiError} from '../projects/api.ts';
 import {duration,fill,type Translate} from '../projects/text.ts';
+import {problemOf} from './connection.ts';
 
 /** Words for a failed Ravelry step, saying what to do next. Upstream text is never shown. */
 export function errorText(t:Translate,error:unknown):string{
@@ -21,4 +22,10 @@ export function errorText(t:Translate,error:unknown):string{
   ravelry_response_invalid:'ravelryResponseInvalid',
  };
  return t(key[code]??'ravelryUnavailable');
+}
+
+/** The same for a member's own connection and the operator's setup for it (ST-152). */
+export function connectionError(t:Translate,error:unknown):string{
+ const {key,wait}=problemOf(error);
+ return wait>0?fill(t('ravelryWaitFor'),{time:duration(wait,t)}):t(key);
 }

@@ -1,9 +1,10 @@
 # 0.2.0: Bring your Ravelry library into Stitch Studio
 
-Status: development, 2026-12-21. Stage 1 (operator setup and metadata search)
-is implemented on this branch and waiting for review; see
-[Stage 1 as built](#stage-1-as-built). Member accounts and PDF import are not
-implemented yet.
+Status: development, 2026-12-23. Stage 1 (operator setup and metadata search)
+is built; see [Stage 1 as built](#stage-1-as-built). Stage 2 (members connect
+their own Ravelry accounts) is built and waiting for review; see
+[Stage 2 as built](#stage-2-as-built). Choosing and importing personal-library
+PDFs is not implemented yet.
 The starting point is released 0.1.1, commit
 `3a4072434a0830d3d52c19d4e822388c764ea4cd`. Development is on
 `feature/0.2.0-ravelry`, with version `0.2.0-dev.1`.
@@ -96,19 +97,23 @@ General metadata access uses separate credentials: a Ravelry app of the kind
 the methods not marked as authenticated, which include pattern and yarn search.
 Do not assume that OAuth client credentials authorize API reads.
 
-Reserve `/api/integrations/ravelry/callback` as the application's callback path.
-For the current server that would be
-`https://stitchstud.io/api/integrations/ravelry/callback`. This is a planned route,
-not a working connection yet. Register that exact value for this installation;
-other installations use their own configured HTTPS origin.
+`/api/integrations/ravelry/callback` is the application's callback path. For the
+current server that is `https://stitchstud.io/api/integrations/ravelry/callback`.
+The operator's setup shows the exact value to register for an installation, built
+from its configured HTTPS address; other installations use their own.
 
 Application secrets and member tokens stay server-side, using established secret
 storage. Configuration must be possible in the app. Backups, settings exports,
 logs and browser responses must not expose credentials. Members need connection
 status, reconnect and disconnect controls; operators need a test-connection action.
 
-The remaining provider details to verify are the resource scopes, refresh-token
-rotation/revocation behavior, and personal-library/download endpoints. The
+The operator-provided API documentation also names the personal-library
+endpoints for stage 3: `GET /people/{username}/library/search.json` to list a
+member's library, and `POST /product_attachments/{id}/generate_download_link.json`
+to download a file, which needs the `library-pdf` scope and is limited to 100
+requests a day. Still unverified against Ravelry itself: whether a refresh
+returns a new refresh token (both cases are handled), and how an authorization
+is withdrawn. The documentation names no revocation endpoint. The
 [API documentation](https://www.ravelry.com/api) redirects this development browser
 to sign-in; the operator-provided excerpt establishes the authentication facts
 above. Do not infer library permissions from `offline_access`, which provides
@@ -160,9 +165,38 @@ are passed on.
 | Encryption | The key file holds 32 random bytes, readable by the app's user only. Separate keys are derived from it (HKDF-SHA256): the password is sealed with AES-256-GCM and bound to its username; each kept page is sealed with AES-256-GCM and bound to its entry and settings version; entries are named by an HMAC-SHA256 of the search, so the database does not show what anybody searched for. A lost or replaced key means entering the password again; kept pages are then asked for again |
 | Search words | Sent in the body of a POST, so they are in no address, access log, proxy log or browser history. Answers say `Cache-Control: no-store` and the offline worker never keeps API answers |
 
-Not in this stage: member Ravelry accounts (OAuth 2.1), personal libraries, PDF
+Not in stage 1: member Ravelry accounts (OAuth 2.1), personal libraries, PDF
 downloads and imports. No real Ravelry account was used in the automated checks;
 a mocked Ravelry stood in for it.
+
+## Stage 2 as built
+
+An administrator opens **Settings, Server settings, Ravelry accounts for members**
+and enters the OAuth 2.1 app's client ID and secret and the installation's
+`https://` address. The page then shows the exact redirect URI to register with
+Ravelry, with a copy button. A member opens **My Account, Connections**, chooses
+**Connect Ravelry**, allows it on Ravelry's own page and comes back to the same
+section, which says how it went. Stitch Studio never asks for a Ravelry password.
+The section shows the connected Ravelry username, **Check the connection**,
+**Connect again** when Ravelry needs it, and **Disconnect**.
+
+| Rule | Behaviour |
+|---|---|
+| Authorization | Authorization code with S256 PKCE and a fresh verifier every time, scope `offline_access` only, client ID and secret in the Basic Authorization header at exchange and refresh, never in the body. Built with oauthlib 4.0.1 (BSD-3-Clause) |
+| Callback | Its state is single-use and expires after ten minutes. It is bound to the member, their sign-in, its purpose, the setup's generation and the exact redirect URI. It is claimed atomically before Ravelry is asked, so a replayed, parallel or late answer connects nothing. Another member, another sign-in, a signed-out or disabled member, or a changed setup each end it. The answer is a 303 to `/#ravelry=<outcome>`, which the app takes out of the address at once, with `Referrer-Policy: no-referrer`, so the page it leads to is asked for without a Referer. The app's access log shows the callback without its query; a reverse proxy's own log needs the same (DEPLOYMENT.md, section 4) |
+| Identity | Read from `current_user.json`; only the Ravelry id and username are kept. A later check that finds another Ravelry account asks the member to connect again |
+| Token answers | Each field is checked before oauthlib reads it: string tokens without control characters, a bearer token type, a string scope, and a positive whole number of seconds. A lifetime Ravelry leaves out is the documented hour; a given one is used, at most an hour; one that is no duration (null, 0, negative, words, a fraction) is a broken answer, not an hour. A broken answer makes no connection at the callback |
+| Tokens | Sealed with AES-256-GCM under keys derived from `DATA_ROOT/.ravelry.key`, bound to the member, the purpose and the setup's generation. They are never sent to the browser, logged, exported or backed up. A lost or replaced key means connecting again |
+| Refresh | Shortly before the hour ends, one at a time per member, without retry loops. A new refresh token replaces the old one, and without one the old one is kept. Only Ravelry's own refusal (`invalid_grant`, `invalid_client`, `unauthorized_client`, `access_denied`, `invalid_scope`, `unsupported_grant_type`) asks the member to connect again. A busy, unreachable or garbled Ravelry, or an answer of the wrong shape, keeps the stored connection unchanged and says so; the server answers 409 with Ravelry's code, never the 502, 503 or 504 that mean this server could not be reached. A change made meanwhile is never overwritten |
+| Setup changes | A different client ID, secret or address, or removing the setup, ends every connection and every authorization on its way. The administrator is asked first when members are connected |
+| Admin preview | Shows whether a connection exists, not whose, and changes nothing |
+| Storage | Database version 42 adds the setup, pending authorizations and connections. Connections have a purpose: only `normal` is written now; `library-pdf` is kept for stage 3's separate PDF token, so that it never replaces the normal one. Deleting an account deletes its rows; backups, copies and restores drop the secret, the pending authorizations and the connections |
+| Disconnect | Erases the connection here. Ravelry may still list the app as allowed; the member can remove it there |
+
+No real Ravelry account was used in the automated checks. An invented Ravelry
+stood in for the server's token and identity requests, and a browser route for
+Ravelry's authorization page. A real authorization by the owner is still to come.
+The refresh lock holds within one process, and Stitch Studio always runs as one.
 
 ## Focused coverage
 

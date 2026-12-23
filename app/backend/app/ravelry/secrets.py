@@ -1,10 +1,13 @@
 """Everything about Ravelry that this server keeps is encrypted with a key that only this installation has:
 DATA_ROOT/.ravelry.key, 32 random bytes, readable by the app's user alone.
 
-Three keys are derived from it (HKDF-SHA256), one for each purpose, so no key is used for two things:
+Keys are derived from it (HKDF-SHA256), one for each purpose, so no key is used for two things:
 - the read-only app password: AES-256-GCM, bound to its username, so a sealed password does not open under another;
 - kept search results: AES-256-GCM, bound to the entry's name and the settings version it belongs to;
-- the names of kept results: HMAC-SHA256 of the search, so the database does not show what anybody searched for.
+- the names of kept results: HMAC-SHA256 of the search, so the database does not show what anybody searched for;
+- for member connections (ST-152), AES-256-GCM each: the OAuth client secret, bound to its client ID; the PKCE
+  verifier of an authorization on its way, bound to its state and member; and a member's tokens, bound to the
+  member, the purpose and the generation of the OAuth settings they were given under.
 
 The key is not part of a backup, and a copy of the data has no credentials either (copies.forget), so a copy cannot
 use them on another server. A key that cannot be read is replaced when a new password is saved; what was sealed with
@@ -97,9 +100,8 @@ def _context(*parts):
     return b'\x00'.join(str(part).encode() for part in parts)
 
 
-def seal(value: str, username: str) -> str:
-    """The password, sealed for this username. Makes the installation key the first time, and replaces one that
-    cannot be read."""
+def _writable_master():
+    """The installation key, made the first time, and replaced when the one there cannot be read."""
     with _lock:
         try:
             if _load() is None:
@@ -112,19 +114,50 @@ def seal(value: str, username: str) -> str:
             raise Unwritable() from None
         if master is None:
             raise Unwritable()
+    return master
+
+
+def _sealed(key, value: str, context: bytes) -> str:
     nonce = random.token_bytes(NONCE_BYTES)
-    sealed = AESGCM(_derived(master, b'credentials')).encrypt(nonce, value.encode(), _context('credentials', username))
-    return PREFIX + base64.urlsafe_b64encode(nonce + sealed).decode()
+    return PREFIX + base64.urlsafe_b64encode(nonce + AESGCM(key).encrypt(nonce, value.encode(), context)).decode()
 
 
-def open_secret(value: str, username: str) -> str:
+def _opened(key_of, value: str, context: bytes) -> str:
     if not value or not value.startswith(PREFIX):
         raise Missing()
     try:
         raw = base64.urlsafe_b64decode(value[len(PREFIX):].encode())
-        return AESGCM(_key(b'credentials')).decrypt(raw[:NONCE_BYTES], raw[NONCE_BYTES:], _context('credentials', username)).decode()
+        return AESGCM(key_of()).decrypt(raw[:NONCE_BYTES], raw[NONCE_BYTES:], context).decode()
     except (InvalidTag, ValueError, UnicodeError):
         raise Missing() from None
+
+
+def seal(value: str, username: str) -> str:
+    """The password, sealed for this username. Makes the installation key the first time, and replaces one that
+    cannot be read."""
+    return _sealed(_derived(_writable_master(), b'credentials'), value, _context('credentials', username))
+
+
+def open_secret(value: str, username: str) -> str:
+    return _opened(lambda: _key(b'credentials'), value, _context('credentials', username))
+
+
+# Member connections (ST-152). Each purpose has its own derived key, and each value is bound to what it belongs to,
+# so a sealed value cannot be moved to another client, member, purpose or settings generation and still open.
+PURPOSES = (b'oauth client', b'oauth pending', b'member tokens')
+
+
+def seal_for(purpose: bytes, value: str, *owner) -> str:
+    if purpose not in PURPOSES:
+        raise ValueError('Unknown purpose')
+    return _sealed(_derived(_writable_master(), purpose), value, _context(purpose.decode(), *owner))
+
+
+def open_for(purpose: bytes, value: str, *owner) -> str:
+    """The value, or Missing: no key, another key, another owner or nothing saved."""
+    if purpose not in PURPOSES:
+        raise ValueError('Unknown purpose')
+    return _opened(lambda: _key(purpose), value, _context(purpose.decode(), *owner))
 
 
 def same_secret(value: str, username: str, password: str) -> bool:

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.ravelry import service
+from app.ravelry import connections, service
 
 router = APIRouter()
 router.add_api_route('/api/admin/integrations/ravelry', service.read, methods=['GET'])
@@ -10,3 +10,11 @@ router.add_api_route('/api/admin/integrations/ravelry/cache', service.clear, met
 router.add_api_route('/api/integrations/ravelry', service.status, methods=['GET'])
 router.add_api_route('/api/integrations/ravelry/search', service.search, methods=['POST'])   # the words stay out of addresses and logs
 router.add_api_route('/api/integrations/ravelry/discover', service.discover, methods=['GET'])
+# ST-152: members' own Ravelry accounts. The operator's OAuth client is set up apart from the read-only search.
+router.add_api_route('/api/admin/integrations/ravelry/accounts', connections.read_setup, methods=['GET'])
+router.add_api_route('/api/admin/integrations/ravelry/accounts', connections.change_setup, methods=['PUT'])
+router.add_api_route('/api/integrations/ravelry/connection', connections.status, methods=['GET'])
+router.add_api_route('/api/integrations/ravelry/connection', connections.disconnect, methods=['DELETE'])
+router.add_api_route('/api/integrations/ravelry/connection/check', connections.check, methods=['POST'])
+router.add_api_route('/api/integrations/ravelry/connect', connections.connect, methods=['POST'])
+router.add_api_route('/api/integrations/ravelry/callback', connections.callback, methods=['GET'])   # oauth.CALLBACK_PATH

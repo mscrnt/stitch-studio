@@ -5,6 +5,7 @@ import AppErrorBoundary from './components/AppErrorBoundary';
 import { startShell } from './offline/shell';
 import { invited } from './access/invite.ts';
 import { mailed } from './mail/link.ts';
+import { returned as ravelryReturned } from './ravelry/returned.ts';
 import './index.css';
 import './safeAreas.css';
 import './recipeSurface.css';
@@ -20,6 +21,7 @@ import '@fontsource/dm-sans/600.css';
 startShell(import.meta.env.PROD);
 invited.watch();
 mailed.watch();
+ravelryReturned.watch();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
