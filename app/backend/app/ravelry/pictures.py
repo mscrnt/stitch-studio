@@ -25,8 +25,10 @@ import time
 import warnings
 from urllib.parse import urlsplit
 
+# ST-167: g and h serve the smaller sizes (medium_url, small2_url) of Ravelry's own answers, seen there and reviewed.
 HOSTS = frozenset({'images4-a.ravelrycache.com', 'images4-b.ravelrycache.com',
-                   'images4-d.ravelrycache.com', 'images4-f.ravelrycache.com'})
+                   'images4-d.ravelrycache.com', 'images4-f.ravelrycache.com',
+                   'images4-g.ravelrycache.com', 'images4-h.ravelrycache.com'})
 SIZES = ('medium2_url', 'medium_url', 'small2_url')   # 640, 500 and 320 pixels on the longest side, in that order
 MOST = 6              # photos of one pattern
 MOST_LISTED = 60      # entries of a pattern's photo list looked at

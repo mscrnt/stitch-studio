@@ -4588,6 +4588,7 @@ const hu = {
     ravelryDetailsAbout: "A mintáról",
     ravelryDetailsConnectForMore: "Kapcsold össze a saját Ravelry-fiókodat a Fiókom oldalon, hogy lásd a minta leírását.",
     ravelryPhotoOf: "{number}. fotó: {name}",
+    ravelryCoverOf: "Fotó: {name}",
     ravelryPhotoBy: "Fotó: {credit}",
     ravelryPhotoUnavailable: "Ezt a fotót most nem lehet megjeleníteni.",
     ravelryGaugeOver1: "1 hüvelyk (2,5 cm)",

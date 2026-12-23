@@ -211,6 +211,85 @@ class Community(Household):
         self.refused(self.ben.get("/api/community/entries/stitch-studio/none"), 404, "community_not_found")
         self.assertEqual(self.state(), before)
 
+    def test_st167_the_catalog_a_page_at_a_time(self):
+        """ST-167: POST /api/community/page and its guest twin: the offered catalog in its own order, a keyset cursor
+        that holds while entries come and go, filters and folded words applied by the server, facets of what is
+        offered only. GET /api/community is unchanged."""
+        page = lambda client=None, **body: (client or self.ana).post("/api/community/page", json=body)
+        publish = lambda entry: self.ok(self.admin.put(f"/api/admin/community/state/{entry['id']}",
+                                                       json={"action": "publish", "revision": entry["revision"], "version": 1}))
+        made = {}
+        for key, title, more in (("echarpe-one", "Écharpe", {}), ("echarpe-two", "écharpe", {"language": "fr"}),
+                                 ("zebra-knit", "Zebra knit", {"craft": "knitting", "details": {"difficulty": "advanced", "terminology": "uk"}}),
+                                 ("omega-cowl", "Ωmega", {}), ("tie-mug-rug", "Mug rug", {})):
+            made[key] = publish(self.ok(self.admin.post("/api/admin/community", json={"key": key, **written(title=title, **more)})))
+        self.ok(self.admin.post("/api/admin/community", json={"key": "secret-draft", **written(title="Hidden draft", summary="queued words")}))
+        whole = self.ok(self.ana.get("/api/community"))["entries"]
+        order = [entry["id"] for entry in whole]
+        self.assertNotIn("local/secret-draft", order)
+
+        def read_all(limit, **choice):
+            seen, after = [], None
+            while True:
+                answer = self.ok(page(limit=limit, **choice, **({"after": after} if after else {})))
+                seen += [entry["id"] for entry in answer["entries"]]
+                after = answer["next"]
+                if not after:
+                    return seen, answer
+        for limit in (1, 3, 48):
+            with self.subTest(limit=limit):
+                seen, last = read_all(limit)
+                self.assertEqual(seen, order, "the GET's own order, nothing twice and nothing missed")
+                self.assertEqual(last["total"], len(order))
+        self.assertEqual(self.ok(page(limit=48))["entries"], whole, "the same fields as the whole list")
+        facets = self.ok(page(limit=1))["facets"]
+        self.assertEqual(set(facets), {"craft", "difficulty", "language", "terminology"})
+        self.assertEqual((facets["craft"], "advanced" in facets["difficulty"], facets["terminology"]), (["crochet", "knitting"], True, ["uk", "us"]))
+        self.assertNotIn("Hidden", json.dumps(self.ok(page(limit=48, words="queued"))), "a draft is in no page, facet or total")
+        self.assertEqual(self.ok(page(limit=48, words="queued"))["total"], 0)
+        # Words folded as the browser folds them, filters as exact values, together.
+        self.assertEqual(sorted(read_all(2, words="ECHARPE")[0]), ["local/echarpe-one", "local/echarpe-two"])
+        self.assertEqual(read_all(2, words="echarpe", language="fr")[0], ["local/echarpe-two"])
+        self.assertEqual(read_all(2, craft="knitting")[0], ["local/zebra-knit"])
+        self.assertEqual(read_all(2, difficulty="advanced", terminology="uk")[0], ["local/zebra-knit"])
+        self.assertEqual(self.ok(page(limit=5, craft="knitting", words="nothing-like-this")), {"entries": [], "total": 0, "next": None, "facets": facets})
+        # Entries published or withdrawn between two pages neither repeat nor push others out.
+        first = self.ok(page(limit=3))
+        shown = [entry["id"] for entry in first["entries"]]
+        self.ok(self.admin.put(f"/api/admin/community/state/{shown[0]}", json={"action": "archive", "revision": self.ok(
+            self.admin.get(f"/api/admin/community/entries/{shown[0]}"))["revision"]}))
+        publish(self.ok(self.admin.post("/api/admin/community", json={"key": "aardvark", **written(title="Aardvark cowl")})))
+        rest, after = [], first["next"]
+        while after:
+            answer = self.ok(page(limit=3, after=after))
+            rest += [entry["id"] for entry in answer["entries"]]
+            after = answer["next"]
+        now = [entry["id"] for entry in self.ok(self.ana.get("/api/community"))["entries"]]
+        self.assertEqual(rest, [one for one in now if one not in shown and now.index(one) > now.index(shown[-1])])
+        self.assertFalse(set(rest) & set(shown))
+        self.assertIn("local/aardvark", now)
+        self.assertNotIn("local/aardvark", rest, "published before the cursor: it comes with the next fresh reading")
+        for body in ({"limit": 0}, {"limit": 49}, {"limit": "3"}, {"limit": True}, {"after": "!!"}, {"after": "e30"}, {"after": "x" * 3000},
+                     {"after": 5}, {"more": 1}, {"words": 5}, {"words": "w" * 201}, {"craft": "c" * 41}, {"craft": None}):
+            with self.subTest(body=body):
+                self.refused(page(**{"limit": 3, **body}), 400, "invalid_request")
+        # Guests: refused until an administrator opens Community to them, then the guest fields only.
+        guest = TestClient(app)
+        self.assertEqual(guest.post("/api/community/page", json={"limit": 3}).status_code, 401)
+        self.refused(guest.post("/api/public/community/page", json={"limit": 3}), 403, "community_not_public")
+        current = self.ok(self.admin.get("/api/admin/access"))
+        opened = {"revision": current["revision"], "registration_mode": current["registration_mode"],
+                  "allow_guest_browsing": True, "community_visible_to_guests": True}
+        changed = self.ok(self.admin.put("/api/admin/access", json=opened))
+        self.addCleanup(lambda: self.admin.put("/api/admin/access", json={**opened, "revision": self.ok(self.admin.get("/api/admin/access"))["revision"],
+                                                                            "allow_guest_browsing": False, "community_visible_to_guests": False}))
+        self.assertTrue(changed["community_visible_to_guests"])
+        looked = self.ok(guest.post("/api/public/community/page", json={"limit": 48}))
+        listed = self.ok(guest.get("/api/public/community"))["entries"]
+        self.assertEqual(looked["entries"], listed, "the guest page lists exactly what the guest list lists")
+        self.assertTrue(all("mine" not in entry and "version" not in entry for entry in looked["entries"]))
+        self.assertEqual(guest.post("/api/public/community/page", json={"limit": 2}).headers["cache-control"], "no-store")
+
     # ── one's own copy ──
     def test_a_copy_is_an_ordinary_pattern_of_one_person(self):
         earlier = self.pattern(title="Single Crochet Mug Rug")

@@ -4543,6 +4543,7 @@ const de = {
     ravelryDetailsAbout: "Über diese Anleitung",
     ravelryDetailsConnectForMore: "Verbinden Sie unter Mein Konto Ihr eigenes Ravelry-Konto, um die Beschreibung dieser Anleitung zu sehen.",
     ravelryPhotoOf: "Foto {number} von {name}",
+    ravelryCoverOf: "Foto von {name}",
     ravelryPhotoBy: "Foto: {credit}",
     ravelryPhotoUnavailable: "Dieses Foto kann gerade nicht angezeigt werden.",
     ravelryGaugeOver1: "1 Zoll (2,5 cm)",

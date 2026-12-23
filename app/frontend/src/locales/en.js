@@ -4578,6 +4578,7 @@ const en = {
     ravelryDetailsAbout: "About this pattern",
     ravelryDetailsConnectForMore: "Connect your own Ravelry account in My Account to see this pattern's description.",
     ravelryPhotoOf: "Photo {number} of {name}",
+    ravelryCoverOf: "Photo of {name}",
     ravelryPhotoBy: "Photo: {credit}",
     ravelryPhotoUnavailable: "This photo can't be shown right now.",
     ravelryGaugeOver1: "1 inch (2.5 cm)",

@@ -2,7 +2,7 @@
 // and never by anything else.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { answered, craftOf, dated, day, keepsCraft, listedPrice, mostFavourited, narrowed, newestFirst, undated } from './discovery.ts';
+import { answered, coverOf, coverPath, craftOf, dated, day, discoveryPaged, keepsCraft, listed, listedPrice, mostFavourited, narrowed, newestFirst, undated } from './discovery.ts';
 
 const pattern = (id, published) => ({ id, name: `Invented ${id}`, credit: 'Invented designer', url: `https://www.ravelry.com/patterns/library/invented-${id}`, free: null, craft: 'crochet', published });
 
@@ -74,4 +74,94 @@ test('ST-164: the most favourited are the counted ones, most first, five at most
   assert.deepEqual(mostFavourited(items, 2).map(item => item.id), [3, 6]);
   // Without counts there is nothing to rank.
   assert.deepEqual(mostFavourited([pattern(1, null), { ...pattern(2, null), favorites: null }]), []);
+});
+
+const found167 = (id, extra = {}) => ({ id, name: `Invented ${id}`, credit: 'Invented designer', url: `https://www.ravelry.com/patterns/library/p${id}`,
+  free: null, craft: 'crochet', published: null, ...extra });
+
+test('ST-167: a cover keeps only its closed shape, and its shape stays within what a card shows', () => {
+  const found = answered({ enabled: true, unavailable: '', next: '2.2', items: [
+    found167(1, { cover: { id: 10, credit: 'Invented photographer', ratio: 0.2, from: 'crochet', page: 1, url: 'https://images4-a.ravelrycache.com/x.jpg' } }),
+    found167(2, { cover: { id: 20, credit: 5, ratio: Infinity, from: 'knitting', page: 3 } }),
+    found167(3, { cover: { id: 30, from: 'yarns', page: 1 } }), found167(4, { cover: { id: 0, from: 'crochet', page: 1 } }),
+    found167(5, { cover: { id: 50, from: 'crochet', page: 1001 } })] });
+  assert.deepEqual(found.items[0].cover, { id: 10, credit: 'Invented photographer', ratio: 0.8, from: 'crochet', page: 1 }, 'no address, ever');
+  assert.deepEqual(found.items[1].cover, { id: 20, credit: '', ratio: null, from: 'knitting', page: 3 });
+  assert.deepEqual(found.items.slice(2).map(item => 'cover' in item), [false, false, false]);
+  assert.equal(found.next, '2.2');
+  assert.equal(coverPath(found.items[0].cover, 1), '/integrations/ravelry/covers/crochet/1/1/10');
+  assert.equal(coverOf({ id: 1, from: 'friends', page: 1, ratio: 3 }).ratio, 1.91);
+  assert.equal(answered({ enabled: true, items: [], unavailable: '', next: '../x' }).next, null, 'a cursor of another shape ends the list');
+  assert.equal('next' in answered({ enabled: true, items: [], unavailable: 'ravelry_unavailable' }), false);
+});
+
+test('ST-167: later pages of discovery: a seed in trouble keeps its page, nothing-came keeps the cursor, an empty page goes on', () => {
+  const first = answered({ enabled: true, unavailable: '', next: '2.2', items: [found167(1), found167(2)] });
+  // One seed in trouble: the other's cards come, the failed seed's page stays in the cursor.
+  const partial = discoveryPaged(first, answered({ enabled: true, unavailable: '', next: '2.3', items: [found167(2), found167(21)] }), '2.2');
+  assert.deepEqual(partial.found.items.map(item => item.id), [1, 2, 21], 'no card twice');
+  assert.equal(partial.again, false);
+  assert.equal(partial.found.next, '2.3');
+  // Both in trouble: nothing came, so the cards and the cursor stay, and Ravelry's break is passed on.
+  const failed = discoveryPaged(partial.found, answered({ enabled: true, unavailable: 'ravelry_rate_limited', retry_after: 30, items: [] }), '2.3');
+  assert.equal(failed.again, true);
+  assert.deepEqual((failed.found.items.map(item => item.id)), [1, 2, 21]);
+  assert.equal((failed.found.next), '2.3');
+  assert.equal(failed.found.retryAfter, 30);
+  // Recovered, then a valid page whose rows all projected out still goes on, then the end.
+  const empty = discoveryPaged(failed.found, answered({ enabled: true, unavailable: '', next: '3.4', items: [] }), '2.3');
+  assert.equal((empty.again), false);
+  assert.equal(empty.found.next, '3.4');
+  assert.equal(empty.found.items.length, 3);
+  const end = discoveryPaged(empty.found, answered({ enabled: true, unavailable: '', next: null, items: [found167(31)] }), '3.4');
+  assert.equal(end.found.next, null);
+  assert.equal(end.found.items.length, 4);
+});
+
+test('ST-167: Ravelry off, or a connection to make again or that changed, keeps nothing of the remote list', () => {
+  const first = answered({ enabled: true, unavailable: '', next: '2.2', items: [found167(1, { cover: { id: 10, from: 'crochet', page: 1 } })] });
+  for (const answer of [{ enabled: false, items: [], unavailable: '' }, { enabled: true, items: [], unavailable: 'ravelry_reconnect' },
+    { enabled: true, items: [], unavailable: 'ravelry_connection_changed' }]) {
+    const ended = discoveryPaged(first, answered(answer), '2.2');
+    assert.deepEqual(ended.found.items, [], JSON.stringify(answer));
+    assert.equal(ended.again, false);
+    assert.equal(ended.found.next ?? null, null);
+  }
+  assert.deepEqual(discoveryPaged(first, answered({ enabled: true, items: [found167(9)], unavailable: '', next: null })).found.items.map(item => item.id), [9],
+    'a first page starts the list anew');
+});
+
+test('ST-167: a later page through another connection is never added to the list; the list starts again', () => {
+  assert.equal(answered({ enabled: true, items: [], next: '2.2', connection: 'account:aaaaaaaaaaaaaaaaaaaa' }).connection, 'account:aaaaaaaaaaaaaaaaaaaa');
+  assert.equal(answered({ enabled: true, items: [], next: '2.2', connection: 'app:cccccccccccccccccccc' }).connection, 'app:cccccccccccccccccccc');
+  for (const odd of ['account:12', 'account:AAAAAAAAAAAAAAAAAAAA', 'app', 'user-7', 7, null]) assert.equal('connection' in answered({ enabled: true, items: [], connection: odd }), false, String(odd));
+  const first = answered({ enabled: true, items: [found167(1)], next: '2.2', connection: 'account:aaaaaaaaaaaaaaaaaaaa' });
+  const same = discoveryPaged(first, answered({ enabled: true, items: [found167(2)], next: '3.3', connection: 'account:aaaaaaaaaaaaaaaaaaaa' }), '2.2');
+  assert.deepEqual([same.found.items.map(item => item.id), same.restart], [[1, 2], undefined]);
+  const other = discoveryPaged(first, answered({ enabled: true, items: [found167(3)], next: '3.3', connection: 'account:bbbbbbbbbbbbbbbbbbbb' }), '2.2');
+  assert.deepEqual([other.found.items, other.again, other.restart], [[], false, true], 'nothing of either: the first page again');
+  const app = discoveryPaged(first, answered({ enabled: true, items: [found167(3)], next: '3.3', connection: 'app:cccccccccccccccccccc' }), '2.2');
+  assert.equal(app.restart, true, 'the read-only app in place of her own connection');
+  const trouble = discoveryPaged(first, answered({ enabled: true, items: [], unavailable: 'ravelry_unavailable' }), '2.2');
+  assert.deepEqual([trouble.found.items.map(item => item.id), trouble.again, trouble.restart], [[1], true, undefined], 'trouble keeps the cursor as before');
+  const cover = { id: 10, credit: '', ratio: 1, from: 'crochet', page: 1 };
+  assert.deepEqual(listed([found167(1, { cover })], 4, 'account:aaaaaaaaaaaaaaaaaaaa')[0].cover, { ...cover, list: 4, via: 'account:aaaaaaaaaaaaaaaaaaaa' }, 'a cover knows its list and connection');
+});
+
+test('ST-167 R1: trouble of the same source keeps the list; trouble of a known new source clears it first; an unknown source is no change', () => {
+  const first = answered({ enabled: true, items: [found167(1)], next: '2.2', connection: 'account:aaaaaaaaaaaaaaaaaaaa' });
+  for (const [code, wait] of [['ravelry_rate_limited', 42], ['ravelry_unavailable', undefined]]) {
+    const same = discoveryPaged(first, answered({ enabled: true, items: [], unavailable: code, retry_after: wait, connection: 'account:aaaaaaaaaaaaaaaaaaaa' }), '2.2');
+    assert.deepEqual([same.found.items.map(item => item.id), same.found.next, same.found.retryAfter, same.again, same.restart], [[1], '2.2', wait, true, undefined], code);
+    const moved = discoveryPaged(first, answered({ enabled: true, items: [], unavailable: code, retry_after: wait, connection: 'account:bbbbbbbbbbbbbbbbbbbb' }), '2.2');
+    assert.deepEqual([moved.found.items, moved.found.next, moved.again, moved.restart], [[], undefined, false, true], `${code} of another source`);
+    const unknown = discoveryPaged(first, answered({ enabled: true, items: [], unavailable: code }), '2.2');
+    assert.deepEqual([unknown.found.items.map(item => item.id), unknown.again, unknown.restart], [[1], true, undefined], `${code}, source not said`);
+  }
+  const empty = discoveryPaged(first, answered({ enabled: true, items: [], next: '3.3', connection: 'account:aaaaaaaaaaaaaaaaaaaa' }), '2.2');
+  assert.deepEqual([empty.found.items.map(item => item.id), empty.found.next, empty.again], [[1], '3.3', false], 'a valid empty page goes on');
+  const off = discoveryPaged(first, answered({ enabled: false, items: [], unavailable: '' }), '2.2');
+  assert.deepEqual([off.found.items, off.found.enabled, off.restart], [[], false, undefined], 'off keeps nothing');
+  const app = answered({ enabled: true, items: [found167(1)], next: '2.2', connection: 'app:cccccccccccccccccccc' });
+  assert.equal(discoveryPaged(app, answered({ enabled: true, items: [found167(2)], next: '3.3', connection: 'app:dddddddddddddddddddd' }), '2.2').restart, true, 'new settings of the read-only app');
 });

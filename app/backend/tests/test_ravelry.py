@@ -569,7 +569,13 @@ class Favorites(unittest.TestCase):
         url = asked.call_args.args[0]
         self.assertEqual(url, 'https://api.ravelry.com/people/invented_knitter/favorites/list.json?types=pattern&page=2&page_size=24')
         self.assertIs(asked.call_args.args[1], token)
-        self.assertIs(asked.call_args.args[4], client.saved)
+        # ST-167: the member's own favourites, projected as client.saved does for a member (with covers).
+        shape = asked.call_args.args[4]
+        page = {'favorites': [{'id': 1, 'type': 'pattern', 'favorited': {'id': 7, 'name': 'Invented', 'first_photo': {
+            'id': 70, 'medium2_url': 'https://images4-a.ravelrycache.com/uploads/x/medium2.jpg', 'copyright_holder': 'Invented Photographer'}}}],
+            'paginator': {'page': 1, 'page_count': 1, 'results': 1}}
+        self.assertEqual(shape(page), client.saved(page, member=True))
+        self.assertEqual(shape(page)['items'][0]['cover']['id'], 70)
         for name, page, who in (('a/b', 1, token), ('invented_knitter', 0, token), ('invented_knitter', 1001, token),
                                 ('invented_knitter', 1, 'app-user')):
             with self.subTest(name=name, page=page):

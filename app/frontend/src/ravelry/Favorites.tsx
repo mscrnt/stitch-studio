@@ -13,6 +13,7 @@ import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import { useEndless } from '../social/useEndless.ts';
 import type { Step } from '../social/endless.ts';
 import { RavelryCard } from './Discovery.tsx';
+import { listed, newList, otherConnection } from './discovery.ts';
 import { OpenRavelryDetails, RavelryPatternDialog, type Opening } from './PatternDetails.tsx';
 import { connectionsWanted } from './returned.ts';
 import { favoritesAnswered, favoritesHaveMore, favoritesPaged, NO_FAVORITES, savedOn, type Favorites } from './favoritesAnswer.ts';
@@ -27,12 +28,17 @@ function useFavorites(ready: boolean, again: number) {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const turn = useRef(0);
+  const list = useRef(0);
+  const via = useRef<string | undefined>(undefined);   // ST-167: the connection the list's first page came through
   const load = useCallback(async (page: number): Promise<boolean> => {
     const mine = ++turn.current;
     setLoading(true);
     try {
-      const answer = favoritesAnswered(await request<Partial<Favorites>>('GET', `/integrations/ravelry/favorites?page=${page}`));
+      const came = favoritesAnswered(await request<Partial<Favorites>>('GET', `/integrations/ravelry/favorites?page=${page}`));
       if (mine !== turn.current || !isCurrent(visit)) return true;   // for an earlier look: nothing of it is used
+      if (page <= 1) { list.current = newList(); via.current = came.connection; }   // ST-167: the covers of this loading are its own
+      if (page > 1 && otherConnection(via.current, came)) { setFound(NO_FAVORITES); void load(1); return true; }   // nothing of either list is mixed
+      const answer = { ...came, items: listed(came.items, list.current, came.connection) };
       // Whether the page is asked again depends on the answer alone, never on what is shown so far.
       if (favoritesPaged(NO_FAVORITES, answer, page).again) throw { code: answer.unavailable, detail: { retry_after: answer.retryAfter ?? 0 } };
       setFound(now => favoritesPaged(now, answer, page).found);

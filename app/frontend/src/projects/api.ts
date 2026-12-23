@@ -133,9 +133,9 @@ export const fetchFile = (path: string): Promise<{ data: Blob; name: string }> =
 }, { timeout: 300_000, cache: 'no-store' });
 
 /** A picture and what the server says about it in a header (a chart page: its size and how many pages there are). */
-export const fetchPicture = (path: string, header: string): Promise<{ data: Blob; about: string | null }> => call(path, async response => (
+export const fetchPicture = (path: string, header: string, signal?: AbortSignal): Promise<{ data: Blob; about: string | null }> => call(path, async response => (
   { data: await response.blob(), about: response.headers.get(header) }
-), { timeout: 60_000, cache: 'no-store' });
+), { timeout: 60_000, cache: 'no-store', signal });
 
 /** Whose pinned files: the project's own version, or (ST-160) a pattern added to it. A device keeps both under the project. */
 export type Pinned = string | { project: string; pattern: string };

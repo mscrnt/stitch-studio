@@ -106,6 +106,10 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
   const steps: Step[] = [];
   if (next && !people) { const before = next; steps.push({ key: `native:${before}`, run: () => load(view, sort, before) }); }
   if (friendsNext && friends.more) steps.push({ key: `friends:${friendsNext}`, run: friends.more });
+  // ST-167: the Feed's Ravelry patterns go on as well: among the posts by their own day in date order, and in another
+  // order in their own group under the posts, once the posts have all come. Never in Following or My Posts.
+  const ravelryNext = view === 'all' && !people && ravelry.more && (byDate || !next) ? ravelry.next : null;
+  if (ravelryNext && ravelry.more) steps.push({ key: `ravelry:${ravelryNext}`, run: ravelry.more });
   const going = useEndless(steps, `${view}:${sort}:${people}:${visit.user ?? ''}:${visit.person}`);
   const [trendingOpen, setTrendingOpen] = useState(false);
   // ST-165: a Ravelry pattern's details, in this page's own dialog. Choosing another view, order or account closes it.
@@ -129,7 +133,7 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
     : <button type="button" className="project-button project-button--main" onClick={() => setWriting({})} data-new-post><PenSquare size={18} /> {t('socialNewPost')}</button>);
   const trending = <Trending ravelry={ravelry} ready={online} onOpen={setOpen} onPeople={() => setPeople(true)} />;
   const busy = going.state === 'loading' || going.state === 'waiting';
-  const shownSomething = feed.length > 0 || (view === 'following' && friends.found.activities.length > 0);
+  const shownSomething = feed.length > 0 || (view === 'following' && friends.found.activities.length > 0) || (view === 'all' && ravelry.items.length > 0);
   // One end of the list: watched for endless loading, saying what happens, with Show more (or Try now) for whoever does
   // not scroll. It stands where the next page comes: under the posts, or under the friends' group in another order.
   const endBlock = (
@@ -142,7 +146,10 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
     </div>
   );
   const friendsGroupLast = !byDate && view === 'following' && !next;
-  const moreButton = friendsGroupLast ? null : endBlock;
+  // ST-167: in the Feed the end stands after everything shown: after the Suggestions (the patterns without a day) in
+  // date order, and in another order under the Ravelry group once the posts have all come, since that is what goes on.
+  const ravelryGroupLast = view === 'all' && posts !== null && (byDate || !next);
+  const moreButton = friendsGroupLast || ravelryGroupLast ? null : endBlock;
   return (
     <OpenRavelryDetails.Provider value={openRavelry}>
     <div className={`projects-page social-page${embedded ? ' social-page--embedded' : ''}`}>
@@ -227,6 +234,7 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
         {view === 'all' && online && (byDate
           ? <RavelryInFeed found={posts === null ? { ...ravelry, loading: false } : ravelry} by={{ craft: chosenCraft }} />   /* one turning line at a time */
           : posts !== null && <RavelryFrom found={ravelry} by={{ craft: chosenCraft }} />)}
+        {ravelryGroupLast && endBlock}
         {view === 'following' && online && posts !== null && (byDate ? <FriendsQuiet found={friends.found} /> : (
           friends.found.activities.length > 0 || friends.more ? (
             <section className="ravelry-group" data-ravelry-friends>

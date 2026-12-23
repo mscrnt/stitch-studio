@@ -1,11 +1,43 @@
 /** The Ravelry pattern metadata that Home and Community may show beside native Stitch Studio content, and how it
  * takes its place among them.
  *
- * Names, designers, the day Ravelry says a pattern was published, and a link that opens on Ravelry: no pictures, no
- * notes and nothing of any Ravelry member. The server builds one bounded list for the whole installation from a few
+ * Names, designers, the day Ravelry says a pattern was published, and a link that opens on Ravelry: no notes and
+ * nothing of any Ravelry member. ST-167: for a member with their own Ravelry connection only, a card may also have one
+ * cover (`cover`), which this server shows from that connection (covers.ts); never its address. The server builds one bounded list for the whole installation from a few
  * seeded searches of its own, so a page asks for it once and everybody is shown the same. */
 
+/** ST-167: a card's one cover, for a member with their own Ravelry connection: which photo, whose it is, its shape,
+ * and the list it came with (`from`, `page`), which is where this server looks for it again. Never an address. */
+export interface Cover {
+  id: number; credit: string; ratio: number | null; from: 'crochet' | 'knitting' | 'favorites' | 'friends'; page: number;
+  /** Which loading of its list it came with (listed): a picture of one list is never shown for another, such as after
+   * connecting another Ravelry account. Set in this browser, never by the server. */
+  list?: number;
+  /** ST-167: and the connection that list came through (connectionOf). */
+  via?: string;
+}
+let lists = 0;
+/** A new loading of a list: its covers are its own. */
+export const newList = () => ++lists;
+/** The covers of these entries, marked as belonging to `list`, which came through the connection `via`. */
+export function listed<T extends { cover?: Cover }>(entries: T[], list: number, via?: string): T[] {
+  return entries.map(entry => (entry.cover ? { ...entry, cover: { ...entry.cover, list, ...(via ? { via } : {}) } } : entry));
+}
+const SOURCES = new Set(['crochet', 'knitting', 'favorites', 'friends']);
+/** A cover as this app accepts it, or undefined: anything of another shape shows no picture. */
+export function coverOf(value: unknown): Cover | undefined {
+  const found = value as Partial<Cover> | null | undefined;
+  if (!found || !Number.isSafeInteger(found.id) || (found.id as number) < 1 || !SOURCES.has(found.from as string)
+      || !Number.isInteger(found.page) || (found.page as number) < 1 || (found.page as number) > 1000) return undefined;
+  const ratio = typeof found.ratio === 'number' && Number.isFinite(found.ratio) && found.ratio > 0 ? Math.min(1.91, Math.max(0.8, found.ratio)) : null;
+  return { id: found.id as number, credit: typeof found.credit === 'string' ? found.credit : '', ratio, from: found.from as Cover['from'], page: found.page as number };
+}
+/** Where this server gives a card's cover (service.cover). */
+export const coverPath = (cover: Cover, item: number) => `/integrations/ravelry/covers/${cover.from}/${cover.page}/${item}/${cover.id}`;
+
 export interface Found {
+  /** ST-167: only with the member's own connection. */
+  cover?: Cover;
   id: number;
   name: string;
   /** The designer, as Ravelry credits them. */
@@ -31,6 +63,13 @@ export interface Discovery {
   unavailable: string;
   /** Still asked, not answered yet: the page says that more is on its way (ST-157). Never part of an answer. */
   loading?: boolean;
+  /** ST-167: the cursor of the next page, null at the end. Absent from an answer in which nothing came: that page is to
+   * be asked again. */
+  next?: string | null;
+  /** Seconds Ravelry asked for a break, with ravelry_rate_limited. */
+  retryAfter?: number;
+  /** ST-167: which connection a page came through (connectionOf), with a page that came. */
+  connection?: string;
 }
 export const NOTHING: Discovery = { enabled: false, items: [], unavailable: '' };
 
@@ -61,12 +100,44 @@ export function day(value: string, language: string): string {
   catch { return value; }
 }
 
+/** ST-167: the source a page came through, as the server names it (service.source_of): the read-only app under its
+ * settings, or a digest of the member's own connection. */
+export const connectionOf = (value: unknown): string | undefined =>
+  (typeof value === 'string' && /^(app|account):[0-9a-f]{20}$/.test(value) ? value : undefined);
+/** ST-167: whether a later page is known to come through another source than the list it would be added to (a
+ * disconnect and a new connection in another tab between two pages, or new settings of the read-only app), also when
+ * it met trouble of the moment: that trouble is the new source's, so nothing of the old list is kept and the list starts
+ * again from its first page, once. A source that is not known on either side is no change. */
+export const otherConnection = (list: string | undefined, later: { connection?: string }): boolean =>
+  Boolean(list && later.connection && list !== later.connection);
+
 /** What the server said, as this app uses it: an answer of another shape shows nothing. */
-export const answered = (answer: Partial<Discovery> | null | undefined): Discovery => ({
-  enabled: Boolean(answer?.enabled),
-  items: Array.isArray(answer?.items) ? answer.items.filter(item => item && typeof item.id === 'number' && typeof item.url === 'string') : [],
-  unavailable: typeof answer?.unavailable === 'string' ? answer.unavailable : '',
-});
+export const answered = (answer: Partial<Discovery> | null | undefined): Discovery => {
+  const items = Array.isArray(answer?.items) ? answer.items.filter(item => item && typeof item.id === 'number' && typeof item.url === 'string')
+    .map(item => { const { cover, ...rest } = item; const shown = coverOf(cover); return shown ? { ...rest, cover: shown } : rest; }) : [];
+  const wait = Number((answer as { retry_after?: unknown } | null | undefined)?.retry_after);
+  return {
+    enabled: Boolean(answer?.enabled), items, unavailable: typeof answer?.unavailable === 'string' ? answer.unavailable : '',
+    ...(answer && 'next' in answer ? { next: typeof answer.next === 'string' && /^[0-9]{1,4}\.[0-9]{1,4}$/.test(answer.next) ? answer.next : null } : {}),
+    ...(wait > 0 ? { retryAfter: wait } : {}),
+    ...(connectionOf(answer?.connection) ? { connection: connectionOf(answer?.connection) } : {}),
+  };
+};
+
+/** Codes no remote card outlives: the connection has to be made again, or it is not the one it was. */
+const ENDS = new Set(['ravelry_reconnect', 'ravelry_connection_changed']);
+/** ST-167: what the list shows after asking for the page after `after` (undefined: the first page), and whether that
+ * page is to be asked again. As friendsPaged (friendsAnswer.ts): an answer that says Ravelry is off, or a connection to
+ * make again or that changed, keeps nothing of the old list; a page in which nothing came keeps the cards and the
+ * cursor; a valid page, also one that held nothing to show, goes on, without a card twice. */
+export function discoveryPaged(now: Discovery, answer: Discovery, after?: string): { found: Discovery; again: boolean; restart?: boolean } {
+  if (!after || !answer.enabled || ENDS.has(answer.unavailable)) return { found: answer, again: false };
+  // Before trouble keeps anything: a page of another source clears the list, which starts again.
+  if (otherConnection(now.connection, answer)) return { found: { ...NOTHING, enabled: true }, again: false, restart: true };
+  if (!('next' in answer)) return { found: { ...now, retryAfter: answer.retryAfter }, again: true };
+  const known = new Set(now.items.map(item => item.id));
+  return { found: { ...answer, items: [...now.items, ...answer.items.filter(item => !known.has(item.id))] }, again: false };
+}
 
 /** ST-158: what one may narrow Home and Community to. Only a craft that is known counts: posts, shares and anything
  * whose craft nobody stated are unknown, and are shown only under All. */

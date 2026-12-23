@@ -4,9 +4,12 @@ Every saved change is a new version, and a version never changes. What everybody
 version that was published last. Nothing here touches the library: a person gets a copy only
 by asking for one (adoption.py), and it stays as it is whatever happens to the entry.
 """
+import base64
+import binascii
 import hashlib
 import json
 import re
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote
 
@@ -211,6 +214,87 @@ def browse(current_user: dict = Depends(get_current_user)):
     with database() as conn:
         mine = _mine(conn, current_user)
         return {"entries": [{"id": row["entry_id"], **public(dict(row), full=False, conn=conn), "mine": mine.get(row["entry_id"])} for row in offered(conn)]}
+
+
+# ST-167: the same catalog a page at a time. The existing GET /api/community answers everything, as before.
+PAGE_MOST = 48
+FACETS = ("craft", "difficulty", "language", "terminology")
+_CURSOR_MOST = 2048
+
+
+def _fold(text: str) -> str:
+    """As the browser folds a search (community/Catalog.tsx): compatibility forms, no marks, lower case."""
+    return "".join(char for char in unicodedata.normalize("NFKD", text) if not unicodedata.category(char).startswith("M")).lower()
+
+
+def _after(value):
+    """(the server's own ordering key, entry id) after which a page starts, or None. The key is SQLite's LOWER(title)
+    exactly as ORDER BY used it, sent back as it was given: never worked out anew with another lower case."""
+    if value is None:
+        return None
+    try:
+        if not isinstance(value, str) or not 0 < len(value) <= _CURSOR_MOST:
+            raise ValueError
+        found = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)).decode("utf-8"))
+        if not (isinstance(found, list) and len(found) == 2 and all(isinstance(part, str) for part in found)):
+            raise ValueError
+    except (ValueError, binascii.Error, UnicodeError, RecursionError):
+        fail(400, "invalid_request", "after must be a cursor that an earlier page gave")
+    return found[0], found[1]
+
+
+def _cursor(key: str, entry_id: str) -> str:
+    return base64.urlsafe_b64encode(json.dumps([key, entry_id], ensure_ascii=True, separators=(",", ":")).encode()).decode().rstrip("=")
+
+
+def _choice(body: dict) -> dict:
+    _fields(body, {"limit", "after", "words", *FACETS})
+    limit = body.get("limit", 24)
+    if type(limit) is not int or not 1 <= limit <= PAGE_MOST:
+        fail(400, "invalid_request", f"limit must be a whole number from 1 to {PAGE_MOST}")
+    words = body.get("words", "")
+    chosen = {name: body.get(name, "") for name in FACETS}
+    if not isinstance(words, str) or len(words) > 200 or any(not isinstance(value, str) or len(value) > 40 for value in chosen.values()):
+        fail(400, "invalid_request", "Please check the search and filters")
+    return {"limit": limit, "after": _after(body.get("after")), "words": [word for word in _fold(words).split() if word], "chosen": chosen}
+
+
+def paged(conn, body: dict, shown):
+    """One page of what is offered now: filters and words applied by the server, in the catalog's own order
+    (LOWER(title), id), from a keyset cursor. Facets and the total count only what is offered, nothing in the queue,
+    a draft or an archived entry. `shown(row)` makes each entry of the page as its caller may show it.
+
+    The cursor names the last entry given by its ordering key, so entries added or withdrawn meanwhile neither repeat
+    nor push others out. A title edited meanwhile may move an entry across the cursor: it can then be missed or come
+    twice in one reading, which the browser also deduplicates by id."""
+    choice = _choice(body)
+    rows = conn.execute("SELECT v.*, LOWER(v.title) AS sort_key FROM community_entries e JOIN community_versions v "
+                        f"ON v.entry_id=e.id AND v.number=e.published_version WHERE {OFFERED} ORDER BY LOWER(v.title), e.id").fetchall()
+    facets, matched = {name: set() for name in FACETS}, []
+    for row in rows:
+        facts = json.loads(row["details_json"])
+        values = {"craft": row["craft"], "language": row["language"], "difficulty": facts.get("difficulty") or "", "terminology": facts.get("terminology") or ""}
+        for name in FACETS:
+            if isinstance(values[name], str) and values[name]:
+                facets[name].add(values[name])
+        if any(choice["chosen"][name] and values[name] != choice["chosen"][name] for name in FACETS):
+            continue
+        text = _fold(f'{row["title"]} {row["summary"]} {row["attribution"]}')
+        if all(word in text for word in choice["words"]):
+            matched.append(row)
+    after = choice["after"]
+    later = [row for row in matched if after is None or (row["sort_key"], row["entry_id"]) > after]
+    page = later[:choice["limit"]]
+    return {"entries": [shown(row) for row in page], "total": len(matched),
+            "next": _cursor(page[-1]["sort_key"], page[-1]["entry_id"]) if len(later) > len(page) else None,
+            "facets": {name: sorted(values) for name, values in facets.items()}}
+
+
+def browse_page(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    """POST, so that the words of a search are in no address (as Ravelry search)."""
+    with database() as conn:
+        mine = _mine(conn, current_user)
+        return paged(conn, body, lambda row: {"id": row["entry_id"], **public(dict(row), full=False, conn=conn), "mine": mine.get(row["entry_id"])})
 
 
 def contributed_by(conn, entry_id: str, user: dict) -> bool:

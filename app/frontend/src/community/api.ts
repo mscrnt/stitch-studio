@@ -44,6 +44,12 @@ export const NEEDED = ['title', 'summary', 'content', 'attribution', 'permission
 const at = (id: string) => id.split('/').map(encodeURIComponent).join('/');
 
 export const browse = () => request<{ entries: Entry[] }>('GET', '/community').then(answer => answer.entries);
+/** ST-167: what may narrow a page of the catalog, and what the whole offered catalog holds to narrow it by. */
+export type Facet = 'craft' | 'difficulty' | 'language' | 'terminology';
+export interface CatalogPage { entries: Entry[]; next: string | null; total: number; facets: Partial<Record<Facet, string[]>> }
+/** ST-167: one page of the catalog, narrowed by the server. A POST, so the words are in no address. */
+export const browsePage = (body: { limit: number; after?: string; words?: string } & Partial<Record<Facet, string>>) =>
+  request<CatalogPage>('POST', '/community/page', body);
 export const preview = (id: string) => request<Preview>('GET', `/community/entries/${at(id)}`);
 /** The same `operation_id` again never makes a second copy. `version` is the one the person has looked at. */
 export const adopt = (operation_id: string, entry_id: string, version: number) =>

@@ -6,6 +6,7 @@ from app.community import adoption, catalog
 router = APIRouter()
 
 router.add_api_route("/api/community", catalog.browse, methods=["GET"])
+router.add_api_route("/api/community/page", catalog.browse_page, methods=["POST"])   # ST-167: a page at a time
 router.add_api_route("/api/community/adoptions", adoption.add, methods=["POST"])
 router.add_api_route("/api/community/entries/{entry_id:path}", catalog.preview, methods=["GET"])
 router.add_api_route("/api/community/files/{position}/{entry_id:path}", catalog.file, methods=["GET"])

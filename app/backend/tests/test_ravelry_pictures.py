@@ -25,7 +25,7 @@ def jpeg(size=(40, 30)):
 
 
 class Addresses(unittest.TestCase):
-    def test_only_the_four_reviewed_hosts_over_https_as_written(self):
+    def test_only_the_reviewed_hosts_over_https_as_written(self):
         for host in sorted(pictures.HOSTS):
             self.assertEqual(pictures.usable(f'https://{host}/uploads/a/b.jpg'), f'https://{host}/uploads/a/b.jpg')
         self.assertEqual(pictures.usable(f'https://{HOST}:443/x.jpg'), f'https://{HOST}:443/x.jpg')
@@ -37,6 +37,30 @@ class Addresses(unittest.TestCase):
                         f'https://{HOST}/' + 'a' * 2100, None, 7, ['https://' + HOST + '/x.jpg']):
             with self.subTest(refused=refused):
                 self.assertIsNone(pictures.usable(refused))
+
+    def test_st167_the_two_smaller_size_hosts_are_reviewed_exactly(self):
+        """images4-g and images4-h, where Ravelry's own answers put medium_url and small2_url: by their exact names
+        only, never a wider pattern of names."""
+        self.assertEqual(pictures.HOSTS, {f'images4-{n}.ravelrycache.com' for n in 'abdfgh'})
+        for host in ('images4-g.ravelrycache.com', 'images4-h.ravelrycache.com'):
+            for size in ('medium_url', 'small2_url'):
+                with self.subTest(host=host, size=size):
+                    url = f'https://{host}/uploads/invented/{size}.jpg'
+                    self.assertEqual(pictures.usable(url), url)
+                    self.assertEqual(client.cover({'id': 5, size: url, 'aspect_ratio': 1.0}),
+                                     {'id': 5, 'url': url, 'credit': '', 'ratio': 1.0}, 'the next size when there is no medium2_url')
+                    self.assertEqual(client.photos([{'id': 6, size: url}]), [{'id': 6, 'url': url, 'credit': ''}])
+        both = {'id': 7, 'medium2_url': f'https://{HOST}/large.jpg', 'medium_url': 'https://images4-g.ravelrycache.com/m.jpg'}
+        self.assertEqual(client.cover(both)['url'], f'https://{HOST}/large.jpg', 'the large photo when there is one')
+        for refused in ('https://images4-c.ravelrycache.com/x.jpg', 'https://images4-e.ravelrycache.com/x.jpg',
+                        'https://images4-i.ravelrycache.com/x.jpg', 'https://images4-gg.ravelrycache.com/x.jpg',
+                        'https://images4-g.ravelrycache.com.evil.test/x.jpg', 'https://evil.images4-h.ravelrycache.com/x.jpg',
+                        'https://images4-h.ravelrycache.co/x.jpg', 'https://images4-g-ravelrycache.com/x.jpg',
+                        'https://images5-g.ravelrycache.com/x.jpg', 'http://images4-g.ravelrycache.com/x.jpg',
+                        'https://images4-h.ravelrycache.com:8443/x.jpg', 'https://example.test/images4-g.ravelrycache.com/x.jpg'):
+            with self.subTest(refused=refused):
+                self.assertIsNone(pictures.usable(refused))
+                self.assertIsNone(client.cover({'id': 5, 'medium_url': refused, 'small2_url': refused}))
 
     def test_another_host_is_noted_by_its_name_alone_and_only_once(self):
         pictures._heard.clear()

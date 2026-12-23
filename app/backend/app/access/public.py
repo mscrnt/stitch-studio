@@ -6,7 +6,7 @@ anew, and none may be kept: what is withdrawn is gone with the next request.
 """
 import json
 
-from fastapi import Request, Response
+from fastapi import Body, Request, Response
 
 from app.access import policy
 from app.community import catalog
@@ -33,6 +33,17 @@ def browse(response: Response):
         _allowed(conn)
         found = [(row["entry_id"], catalog.public(dict(row), full=False, conn=conn)) for row in catalog.offered(conn)]
         return {"entries": [{"id": entry_id, **{name: shown[name] for name in IN_A_LIST}} for entry_id, shown in found]}
+
+
+def browse_page(response: Response, body: dict = Body(...)):
+    """ST-167: the same list a page at a time (catalog.paged), with the same fields, after the same policy."""
+    response.headers["Cache-Control"] = "no-store"
+    with database() as conn:
+        _allowed(conn)
+        def shown(row):
+            entry = catalog.public(dict(row), full=False, conn=conn)
+            return {"id": row["entry_id"], **{name: entry[name] for name in IN_A_LIST}}
+        return catalog.paged(conn, body, shown)
 
 
 def preview(entry_id: str, response: Response):

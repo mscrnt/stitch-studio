@@ -12,6 +12,7 @@ enter this cache.
 The cache follows Ravelry's caching headers within the operator's TTL, asks again with the ETag once an entry is
 out of date, and never answers with an expired entry because Ravelry failed. Each entry belongs to one version of
 the settings: a change or a clear makes the older entries unusable, and an answer that arrives after it is not kept."""
+import hashlib
 import json
 import logging
 import math
@@ -164,12 +165,31 @@ def search(data: dict = Body(...), user: dict = Depends(get_current_user)):
     return _lookup(user, kind, query, page)
 
 
-def discover(user: dict = Depends(get_current_user)):
+AFTER = re.compile(r'([0-9]{1,4})\.([0-9]{1,4})')   # ST-167: "<crochet page>.<knitting page>", 0 for a seed that ended
+
+
+def _cursor(after):
+    """The page each seed asks next. No cursor is the first page of both; a seed at 0 has ended."""
+    if after in (None, ''):
+        return {seed['craft']: 1 for seed in SEEDS}
+    found = AFTER.fullmatch(after) if isinstance(after, str) and after.isascii() else None
+    pages = [int(found[1]), int(found[2])] if found else []
+    if not found or any(page > 1000 for page in pages) or not any(pages):
+        fail(400, 'invalid_request', 'after must name the next page of each seeded list')
+    return {seed['craft']: page for seed, page in zip(SEEDS, pages)}
+
+
+def discover(after: str | None = Query(None), user: dict = Depends(get_current_user)):
     """The Ravelry pattern metadata that Home and Community may show beside native Stitch Studio content.
 
     The same few seeded searches for everybody, named in the shared cache without anybody's account: nothing here
     depends on who is looking, so one request serves every member and every look until it falls out of date. When
-    Ravelry is switched off or cannot be reached, this says so quietly and the pages carry on with their own."""
+    Ravelry is switched off or cannot be reached, this says so quietly and the pages carry on with their own.
+
+    ST-167: a page at a time. `after` is the cursor an earlier page gave (`next`): each seed has its own page, a seed
+    that met trouble keeps its page so that it is asked again, and a page whose rows all projected out still leads on.
+    When every seed of the page met trouble, the answer has no `next`, so whoever asked keeps their own cursor."""
+    at = _cursor(after)
     row, mine = _way(user)
     if mine == 'reconnect':   # never the read-only app's answers in place of the member's own
         return {'enabled': True, 'items': [], 'cached': False, 'unavailable': 'ravelry_reconnect'}
@@ -178,15 +198,90 @@ def discover(user: dict = Depends(get_current_user)):
     if mine:   # one connection for the whole list, and still that one when it is given (ST-153 R1)
         pin = {}
         try:
-            answer = _discovered(_member(pin), user)
+            answer = _discovered(_member(pin), user, at, own=True)
             _member_still(user, pin)
+            source = source_of(user, pin)   # also with a page that met trouble: whose trouble it was
         except HTTPException as refusal:
             code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
             if code not in ('ravelry_reconnect', 'ravelry_connection_changed'):
                 raise
             return {'enabled': True, 'items': [], 'cached': False, 'unavailable': code}   # nothing of what was found before
-        return answer
-    return _discovered(_bounded, user)
+        return {**answer, 'connection': source} if source else answer
+    return {**_discovered(_bounded, user, at), 'connection': source_of(user)}
+
+
+def _digest(*parts) -> str:
+    return hashlib.sha256(' '.join(str(part) for part in parts).encode()).hexdigest()[:20]
+
+
+def source_of(user, pin=None) -> str | None:
+    """ST-167: the source a list's page came through, read live as the answer is given, so that a browser never adds a
+    page of one source to a list of another (a disconnect and a new connection in another tab between two pages, or an
+    administrator's new settings), also when that page met trouble of the moment: its trouble is the new source's.
+
+    'account:' and a digest of the member's connection, its OAuth generation and the settings version, which stay while
+    its tokens are renewed; 'app:' and a digest of the settings version for the read-only app (`pin` None). Never the
+    connection's number, a token or a secret, and it selects nothing: every request is answered with this member's
+    live connection alone. None when there is no live connection to name; a live connection other than the one the
+    request was answered under (`pin`) is a change (ravelry_connection_changed)."""
+    with database() as conn:
+        version = _settings(conn)['version']
+        if pin is None:
+            return 'app:' + _digest('ravelry app', version)
+        link = connections._connection(conn, user['id'])
+    if not link or link['status'] != 'connected':
+        return None
+    if pin.get('connection_id') and pin['connection_id'] != link['connection_id']:
+        from app.ravelry import member
+        member._changed()
+    return 'account:' + _digest('ravelry list', link['connection_id'], link['generation'], version)
+
+
+def _troubled(user, pin, refusal, rows):
+    """A page of the member's own list that met Ravelry's trouble of the moment: said quietly, with Ravelry's break and
+    the source that met it (source_of), unless the connection ended or changed meanwhile, which keeps nothing.
+
+    ST-167: the same live checks as an answer that came (member.still), also when the trouble came while the member
+    disconnected, connected anew or has to connect again: that is said as it is (ravelry_connection_changed,
+    ravelry_reconnect) and never as trouble of the moment, which a browser waits out with the cards it has. Anything
+    else those checks refuse (a member who was turned off) stays a refusal."""
+    code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
+    if not code.startswith('ravelry'):
+        raise refusal
+    wait = refusal.detail.get('retry_after') if code == 'ravelry_rate_limited' else None
+    source = None
+    if code not in ('ravelry_reconnect', 'ravelry_connection_changed'):
+        try:
+            _member_still(user, pin)
+            source = source_of(user, pin)
+        except HTTPException as ended:
+            code = ended.detail.get('code', '') if isinstance(ended.detail, dict) else ''
+            if code not in ('ravelry_reconnect', 'ravelry_connection_changed'):
+                raise
+        else:
+            if source is None:   # no live connection to name: it is not the one this page was asked through
+                code = 'ravelry_connection_changed'
+    return {'enabled': True, rows: [], 'unavailable': code,
+            **({'retry_after': wait} if isinstance(wait, int) and wait > 0 and code == 'ravelry_rate_limited' else {}),
+            **({'connection': source} if source else {})}
+
+
+def shown_cover(found, source, page):
+    """ST-167: what a browser learns of a cover: its number, credit and shape, and where to ask for it (cover). Never
+    its address, which stays in the member's own cache on this server."""
+    if not isinstance(found, dict) or type(found.get('id')) is not int:
+        return None
+    return {'id': found['id'], 'credit': found.get('credit') or '', 'ratio': found.get('ratio'), 'from': source, 'page': page}
+
+
+def _shown(row, source, page):
+    """A list row as it leaves the server: its cover, if it has one, without the address."""
+    row = dict(row)
+    if 'cover' in row:
+        row['cover'] = shown_cover(row['cover'], source, page)
+        if row['cover'] is None:
+            del row['cover']
+    return row
 
 
 def friends(page: str | None = Query(None), user: dict = Depends(get_current_user)):
@@ -210,17 +305,14 @@ def friends(page: str | None = Query(None), user: dict = Depends(get_current_use
         return {'enabled': True, 'activities': [], 'unavailable': 'ravelry_connection_changed'}
     name, pin = link['ravelry_username'], {'connection_id': link['connection_id']}   # only that connection's friends
     try:
-        answer = _member(pin)(user, ('friends activity', name, number, client.FRIENDS_PAGE),
+        answer = _member(pin)(user, _friends_parts(name, number),
                               lambda token, password, tag: client.friends_activity(name, number, token, tag))
         _member_still(user, pin)
+        source = source_of(user, pin)
     except HTTPException as refusal:
-        code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
-        if not code.startswith('ravelry'):
-            raise
-        wait = refusal.detail.get('retry_after') if code == 'ravelry_rate_limited' else None
-        return {'enabled': True, 'activities': [], 'unavailable': code,
-                **({'retry_after': wait} if isinstance(wait, int) and wait > 0 else {})}
-    return {'enabled': True, 'activities': answer['activities'], 'page': answer['page'], 'pages': answer['pages'],
+        return _troubled(user, pin, refusal, 'activities')
+    return {'enabled': True, 'activities': [_shown(row, 'friends', number) for row in answer['activities']],
+            'page': answer['page'], 'pages': answer['pages'], **({'connection': source} if source else {}),
             'cached': bool(answer.get('cached')), 'unavailable': ''}
 
 
@@ -245,18 +337,34 @@ def favorites(page: str | None = Query(None), user: dict = Depends(get_current_u
         return {'enabled': True, 'items': [], 'unavailable': 'ravelry_connection_changed'}
     name, pin = link['ravelry_username'], {'connection_id': link['connection_id']}
     try:
-        answer = _member(pin)(user, ('favorites', name, number, client.FAVORITES_PAGE),
+        answer = _member(pin)(user, _favorites_parts(name, number),
                               lambda token, password, tag: client.favorites(name, number, token, tag))
         _member_still(user, pin)
+        source = source_of(user, pin)
     except HTTPException as refusal:
-        code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
-        if not code.startswith('ravelry'):
-            raise
-        wait = refusal.detail.get('retry_after') if code == 'ravelry_rate_limited' else None
-        return {'enabled': True, 'items': [], 'unavailable': code,
-                **({'retry_after': wait} if isinstance(wait, int) and wait > 0 else {})}
-    return {'enabled': True, 'items': answer['items'], 'page': answer['page'], 'pages': answer['pages'],
-            'total': answer['total'], 'cached': bool(answer.get('cached')), 'unavailable': ''}
+        return _troubled(user, pin, refusal, 'items')
+    return {'enabled': True, 'items': [_shown(row, 'favorites', number) for row in answer['items']],
+            'page': answer['page'], 'pages': answer['pages'], 'total': answer['total'], **({'connection': source} if source else {}),
+            'cached': bool(answer.get('cached')), 'unavailable': ''}
+
+
+# ST-167: named anew where the kept shape gained covers, so an answer kept before is never read for one; it ages out.
+def _friends_parts(name, number):
+    return ('friends activity 2', name, number, client.FRIENDS_PAGE)
+
+
+def _favorites_parts(name, number):
+    return ('favorites 2', name, number, client.FAVORITES_PAGE)
+
+
+def _seed_parts(seed, page):
+    return ('discover 2', seed['craft'], seed['sort'], SEED_SIZE, page)
+
+
+def _seed_ask(seed, page):
+    """The seeded search; with a member's own token it brings covers along (client.fetch), with the app's never."""
+    return lambda username, password, tag: client.fetch('patterns', '', page, username, password, tag, filters=seed, size=SEED_SIZE,
+                                                        covers=isinstance(username, client.Bearer))
 
 
 def _number(value, what):
@@ -322,8 +430,14 @@ def photo(pattern_id: str, photo_id: str, user: dict = Depends(get_current_user)
     found = next((one for one in answer['pattern'].get('photos', []) if one['id'] == wanted), None)
     if found is None:
         _refuse('ravelry_photo_missing')
+    return _picture(user, pin, bound, found['url'])
+
+
+def _picture(user, pin, bound, url):
+    """The photo itself (pictures.py), given only while the request's connection, OAuth generation and settings version
+    are still the ones it began under; nothing of it is kept."""
     try:
-        body, kind = pictures.fetch(found['url'])
+        body, kind = pictures.fetch(url)
     except pictures.Refused as refusal:
         _refuse(refusal.code)
     _member_still(user, pin)
@@ -334,25 +448,115 @@ def photo(pattern_id: str, photo_id: str, user: dict = Depends(get_current_user)
                                                      'Content-Security-Policy': "default-src 'none'", 'Referrer-Policy': 'no-referrer'})
 
 
-def _discovered(asks, user):
-    found, trouble, cached = {}, '', True
+COVER_SOURCES = (*client.CRAFTS, 'favorites', 'friends')
+# ST-167: covers being worked on at once, for each member and for everybody. A browser that stops waiting does not stop
+# the work here, so a cover holds its place until its own work ends, and one more is refused as busy at once, before
+# anything is asked of Ravelry: there is no line of them to wait in.
+COVERS_EACH, COVERS_ALL = 2, 4
+_covering: dict[str, int] = {}
+_covering_lock = threading.Lock()
+
+
+def _cover_place(user_id: str) -> bool:
+    with _covering_lock:
+        if sum(_covering.values()) >= COVERS_ALL or _covering.get(user_id, 0) >= COVERS_EACH:
+            return False
+        _covering[user_id] = _covering.get(user_id, 0) + 1
+        return True
+
+
+def _cover_done(user_id: str) -> None:
+    with _covering_lock:
+        _covering[user_id] -= 1
+        if not _covering[user_id]:
+            del _covering[user_id]
+
+
+def cover(source: str, page: str, item_id: str, photo_id: str, user: dict = Depends(get_current_user)):
+    """ST-167: the one cover of a card in a list this member's own connection gave them: a seeded discovery page,
+    their favourites or their friends' activity, named by the source and page the card came with.
+
+    The server asks for that very list again as the page did, with its own parts (the fixed seeds, or the username the
+    connection verified): a kept entry that is still fresh, or Ravelry once with its ETag. The card's row must be in
+    that answer with this photo as its cover. No address, username or batch comes from the browser. The rest is the
+    photo of service.photo: one connection under one OAuth generation and settings version, checked again after."""
+    if source not in COVER_SOURCES:
+        fail(400, 'invalid_request', 'Unknown list')
+    number, item, wanted = _number(page, 'page'), _number(item_id, 'card'), _number(photo_id, 'photo')
+    if number > 1000:
+        fail(400, 'invalid_request', 'page must be a whole number from 1 to 1000')
+    if not _cover_place(user['id']):
+        _refuse('ravelry_busy')
+    try:
+        return _cover(source, number, item, wanted, user)
+    finally:
+        _cover_done(user['id'])
+
+
+def _cover(source, number, item, wanted, user):
+    _row, mine = _way(user)
+    if mine == 'reconnect':
+        connections._reconnect()
+    if mine != 'connected':
+        fail(409, 'ravelry_not_connected', 'Photos are shown with your own Ravelry connection')
+    pin, rows = {}, 'items'
+    if source in client.CRAFTS:
+        seed = next(one for one in SEEDS if one['craft'] == source)
+        parts, ask = _seed_parts(seed, number), _seed_ask(seed, number)
+    else:
+        with database() as conn:
+            link = connections._connection(conn, user['id'])
+        if not link or link['status'] != 'connected' or not link['ravelry_username']:
+            from app.ravelry import member
+            member._changed()
+        name, pin = link['ravelry_username'], {'connection_id': link['connection_id']}
+        if source == 'favorites':
+            parts = _favorites_parts(name, number)
+            ask = lambda token, password, tag: client.favorites(name, number, token, tag)
+        else:
+            parts, rows = _friends_parts(name, number), 'activities'
+            ask = lambda token, password, tag: client.friends_activity(name, number, token, tag)
+    answer = _member(pin)(user, parts, ask)
+    _member_still(user, pin)
+    bound = _bound(user, pin)
+    found = next((row['cover'] for row in answer.get(rows) or [] if isinstance(row, dict) and row.get('id') == item
+                  and isinstance(row.get('cover'), dict) and row['cover'].get('id') == wanted), None)
+    if found is None:
+        _refuse('ravelry_photo_missing')
+    return _picture(user, pin, bound, found['url'])
+
+
+def _discovered(asks, user, at, own=False):
+    """One page of the seeded list: each live seed's own page, then one request for all their days. `own`: through the
+    member's own connection, so covers come along, shown without their addresses."""
+    found, trouble, wait, cached, later, answered = {}, '', 0, True, {}, False
     for seed in SEEDS:
-        page, refused = _seeded(asks, user, ('discover', seed['craft'], seed['sort'], SEED_SIZE),
-                                lambda username, password, tag, seed=seed: client.fetch(
-                                    'patterns', '', 1, username, password, tag, filters=seed, size=SEED_SIZE))
-        trouble = trouble or refused
-        if page is None:
+        number = at[seed['craft']]
+        later[seed['craft']] = 0
+        if not number:
             continue
+        page, refused, waited = _seeded(asks, user, _seed_parts(seed, number), _seed_ask(seed, number))
+        if page is None:
+            later[seed['craft']] = number   # asked again with the next page of the list
+            trouble, wait = trouble or refused, wait or waited
+            continue
+        answered = True
         cached = cached and bool(page['cached'])
+        later[seed['craft']] = number + 1 if number < min(page['pages'], 1000) else 0
         for item in page['items']:
             if item['id'] not in found and len(found) < MOST_DISCOVERED:
                 found[item['id']] = {**{key: item[key] for key in ('id', 'name', 'url', 'credit', 'free')},
                                      'craft': '', 'published': None, 'price': None, 'currency': None, 'favorites': None}
+                if own and (shown := shown_cover(item.get('cover'), seed['craft'], number)):
+                    found[item['id']]['cover'] = shown
+    if not answered and any(at.values()):   # nothing came: no cursor, so the page is asked again as it was
+        return {'enabled': True, 'items': [], 'cached': False, 'unavailable': trouble,
+                **({'retry_after': wait} if wait else {})}
     if found:   # the days, crafts and prices, which a search does not carry: one request for all of them
         # ST-158: named anew, so that a kept answer from before, without prices, is never read again; it ages out.
         # ST-164: and again for Ravelry's favourites count, which answers kept before ST-164 do not carry.
-        dates, refused = _seeded(asks, user, ('discover details 2', *sorted(found)),
-                                 lambda username, password, tag: client.details(sorted(found), username, password, tag))
+        dates, refused, _waited = _seeded(asks, user, ('discover details 2', *sorted(found)),
+                                          lambda username, password, tag: client.details(sorted(found), username, password, tag))
         trouble = trouble or refused
         if dates is not None:
             cached = cached and bool(dates['cached'])
@@ -364,7 +568,9 @@ def _discovered(asks, user):
                         found[row['id']]['price'] = found[row['id']]['currency'] = None
     days = sorted((item for item in found.values() if item['published']), key=lambda item: (item['published'], item['id']), reverse=True)
     rest = sorted((item for item in found.values() if not item['published']), key=lambda item: (item['name'], item['id']))
-    return {'enabled': True, 'items': days + rest, 'cached': cached, 'unavailable': '' if found else trouble}
+    following = [later[seed['craft']] for seed in SEEDS]
+    return {'enabled': True, 'items': days + rest, 'cached': cached, 'unavailable': '' if found else trouble,
+            'next': '.'.join(str(page) for page in following) if any(following) else None}
 
 
 def _member(pin=None):
@@ -377,18 +583,19 @@ def _member_still(user, pin):
     member.still(user, pin)
 
 
-def _seeded(asks, user, parts, ask):
+def _seeded(asks, user, parts, ask):   # (answer, code, Ravelry's break in seconds)
     """A seeded request, and what went wrong with Ravelry if it did. Anything else - a sign-in that ended, a member
     who was turned off, a key that is gone - stays a refusal. A member's own connection that has to be connected again
     is Ravelry's word too: the page says so and carries on. A member's connection that ended or changed while the list
     was put together is not: no part of that list is given (discover)."""
     try:
-        return asks(user, parts, ask), ''
+        return asks(user, parts, ask), '', 0
     except HTTPException as refusal:
         code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
         if not code.startswith('ravelry') or code in ('ravelry_reconnect', 'ravelry_connection_changed'):
             raise
-        return None, code
+        wait = refusal.detail.get('retry_after') if code == 'ravelry_rate_limited' else 0
+        return None, code, wait if isinstance(wait, int) and wait > 0 else 0
 
 
 def _ready(conn, user, switched_on=True):

@@ -458,7 +458,10 @@ class Scenarios(Household):
         self.configure()
         with mock.patch.object(client, 'fetch', side_effect=client.Unavailable('ravelry_rate_limited', 42)) as fetch:
             quiet = self.ok(self.discover())
-            self.assertEqual(quiet, {'enabled': True, 'items': [], 'cached': True, 'unavailable': 'ravelry_rate_limited'},
+            # ST-167: nothing came, so no cursor (the page is asked again as it was) and Ravelry's own break is passed on.
+            source = quiet.pop('connection')   # ST-167 R1: whose trouble it was, also when nothing came
+            self.assertRegex(source, r'^app:[0-9a-f]{20}$')
+            self.assertEqual(quiet, {'enabled': True, 'items': [], 'cached': False, 'unavailable': 'ravelry_rate_limited', 'retry_after': 42},
                              'the pages carry on with their own, without a refusal')
             self.ok(self.discover(self.ben))
             self.assertEqual(fetch.call_count, 1, 'nobody asks again while Ravelry wants a break')

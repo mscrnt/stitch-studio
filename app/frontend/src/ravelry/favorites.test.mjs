@@ -65,3 +65,24 @@ test('ST-166 R1: a later page answered "not connected" clears the list, so the w
   const empty = favoritesPaged(shown, favoritesAnswered({ enabled: true, page: 2, pages: 3, items: [] }), 2);
   assert.deepEqual([empty.again, empty.found.page, empty.found.items.map(item => item.id)], [false, 2, [1]]);
 });
+
+test('ST-167: a later page of favourites through another connection starts the list again', () => {
+  const first = favoritesAnswered({ enabled: true, items: [pattern(1)], page: 1, pages: 3, unavailable: '', connection: 'account:aaaaaaaaaaaaaaaaaaaa' });
+  const same = favoritesPaged(first, favoritesAnswered({ enabled: true, items: [pattern(2)], page: 2, pages: 3, unavailable: '', connection: 'account:aaaaaaaaaaaaaaaaaaaa' }), 2);
+  assert.deepEqual(same.found.items.map(item => item.id), [1, 2]);
+  const other = favoritesPaged(first, favoritesAnswered({ enabled: true, items: [pattern(3)], page: 2, pages: 3, unavailable: '', connection: 'account:bbbbbbbbbbbbbbbbbbbb' }), 2);
+  assert.deepEqual([other.found.items, other.again, other.restart], [[], false, true]);
+});
+
+test('ST-167 R1: trouble of a known new source clears the favourites; of the same source keeps them; unknown is no change', () => {
+  const first = favoritesAnswered({ enabled: true, items: [pattern(1)], page: 1, pages: 3, unavailable: '', connection: 'account:aaaaaaaaaaaaaaaaaaaa' });
+  const trouble = (connection) => favoritesAnswered({ enabled: true, items: [], unavailable: 'ravelry_unavailable', ...(connection ? { connection } : {}) });
+  const same = favoritesPaged(first, trouble('account:aaaaaaaaaaaaaaaaaaaa'), 2);
+  assert.deepEqual([same.found.items.map(item => item.id), same.again, same.restart], [[1], true, undefined]);
+  const moved = favoritesPaged(first, trouble('account:bbbbbbbbbbbbbbbbbbbb'), 2);
+  assert.deepEqual([moved.found.items, moved.again, moved.restart], [[], false, true]);
+  const unknown = favoritesPaged(first, trouble(), 2);
+  assert.deepEqual([unknown.found.items.map(item => item.id), unknown.again, unknown.restart], [[1], true, undefined]);
+  const empty = favoritesPaged(first, favoritesAnswered({ enabled: true, items: [], page: 2, pages: 3, unavailable: '', connection: 'account:aaaaaaaaaaaaaaaaaaaa' }), 2);
+  assert.deepEqual([empty.found.items.map(item => item.id), empty.found.page, empty.again], [[1], 2, false]);
+});

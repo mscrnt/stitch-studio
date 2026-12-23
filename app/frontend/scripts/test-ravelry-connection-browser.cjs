@@ -24,6 +24,7 @@ const { execFileSync } = require('node:child_process');
 const { chromium, request: requests } = require('playwright');
 const { setUp, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { place } = require('./places.cjs');   // ST-167 R2: Community in the read-only preview
 
 const [base, upstream, output] = process.argv.slice(2);
 const container = process.env.JOURNEY_CONTAINER || '';
@@ -649,6 +650,510 @@ async function throughRavelry(page, choice, outcome) {
       await shot(page, 'favorites-not-connected-narrow');
       await page.context().close();
     });
+
+    // ST-167: large covers for the member's own connection, endless Ravelry and Community, and a disconnect while more
+    // is on its way. The invented Ravelry gives three pages per seed, documented photos and publication days (st167).
+    const coverAsks = page => {
+      const asked = [];
+      page.on('request', request => { const found = /\/api\/integrations\/ravelry\/covers\/(\w+)\/(\d+)\/(\d+)\/(\d+)$/.exec(request.url()); if (found) asked.push({ from: found[1], page: Number(found[2]), item: Number(found[3]), photo: Number(found[4]) }); });
+      return asked;
+    };
+    const covers = page => page.evaluate(() => [...document.querySelectorAll('[data-cover]')].map(box => {
+      const card = box.closest('[data-ravelry-item], [data-friend-activity]');
+      const { top, height } = box.getBoundingClientRect();
+      return { photo: Number(box.getAttribute('data-cover')), item: Number(card?.getAttribute('data-ravelry-item') || card?.getAttribute('data-friend-activity')),
+        state: box.getAttribute('data-cover-state'), top, height };
+    }));
+    const wheelTo = async (page, target) => {   // the reader's own scrolling, as a wheel does it
+      for (let n = 0; n < 40; n += 1) {
+        await page.mouse.wheel(0, 500);
+        await page.waitForTimeout(60);
+        if (await target()) return;
+      }
+    };
+    const fresh = async () => {
+      const cleared = await operator.request.delete(`${base}/api/admin/integrations/ravelry/cache`, { headers: await token(operator.context()) });
+      assert.equal(cleared.status(), 200, await cleared.text());
+    };
+    flag('st167', true);
+    await fresh();
+
+    await step('ST-167: covers come only near the screen, in their own shape, and only with the member\'s own connection', async () => {
+      {   // Without a connection: no picture, and nothing asked for one.
+        const page = await open(browser, 'narrow', ben);
+        const asked = coverAsks(page);
+        await home(page);
+        await page.waitForTimeout(800);
+        assert.equal(await page.locator('[data-cover]').count(), 0);
+        assert.deepEqual(asked, []);
+        await page.context().close();
+      }
+      for (const size of ['narrow', 'large', 'desktop']) {
+        const page = await open(browser, size);
+        const asked = coverAsks(page);
+        // At 320 the crochet search has trouble with page 2 once, which endless loading asks for by itself.
+        if (size === 'narrow') flag('seed-trouble', true);
+        await home(page);
+        await page.locator('[data-cover-state=shown]').first().waitFor();
+        await page.waitForTimeout(500);
+        const height = page.viewportSize().height;
+        const now = await covers(page);
+        assert.ok(now.length >= 4, `covers on the cards: ${JSON.stringify(now)}`);
+        assert.equal(await page.locator('[data-ravelry-item="303"] [data-cover], [data-ravelry-item="403"] [data-cover]').count(), 0, 'a photo on another host is no cover');
+        // Once the page has settled: every cover near the screen was asked for, and (at 320) one far below was not yet.
+        // A card is judged where it stands now; one asked while posts above it were still coming may stand lower now.
+        const near = () => covers(page).then(boxes => boxes.filter(box => box.top < height + 300 && box.top + box.height > -300));
+        for (const box of await near()) assert.ok(asked.some(one => one.photo === box.photo), `${size}: cover ${box.photo} near the screen was not asked: ${JSON.stringify(box)}`);
+        if (size === 'narrow') {
+          const far = now.filter(box => box.top > height + 400 + 300 && !asked.some(one => one.photo === box.photo));
+          assert.ok(far.length > 0, `320: a cover far below waits until it comes near (${asked.length} asked of ${now.length}): ${JSON.stringify(now)}`);
+        }
+        // Its box has the photo's shape before the picture comes: the card does not move when it does.
+        const first = now.find(entry => entry.state === 'shown');
+        const card = page.locator(`[data-cover="${first.photo}"]`);
+        const shape = await card.evaluate(box => box.getBoundingClientRect().width / box.getBoundingClientRect().height);
+        assert.ok(Math.abs(shape - 0.8) < 0.02 || Math.abs(shape - 1.5) < 0.02, `the shape Ravelry gives: ${shape}`);
+        assert.match(await card.locator('img').getAttribute('src'), /^blob:/, 'shown from this browser\'s memory, never a Ravelry address');
+        assert.equal(await card.locator('img').getAttribute('alt'), `Photo of ${await page.locator(`[data-ravelry-item]:has([data-cover="${first.photo}"]) [data-ravelry-details-of]`).innerText()}`);
+        if (first.photo === 3010) assert.match(await card.locator('figcaption').innerText(), /Photo: Invented photographer 301/);
+        for (const link of await page.locator('[data-ravelry-item] .ravelry-item-link').all()) {
+          const box = await link.boundingBox();
+          if (box) assert.ok(box.height >= 44, `Open on Ravelry is ${box.height}px tall`);
+        }
+        assert.ok(await wider(page) <= 0, `${size}: wider than the screen`);
+        await shot(page, `st167-social-covers-${size}`);
+        if (size === 'narrow') {
+          // Endless: the crochet page 2 met trouble; the knitting page came, crochet keeps its page and is asked once
+          // more by itself a little later. The reader scrolls down meanwhile: that later page's newer day stands above
+          // them, and the card at the top of their screen stays where it was.
+          const anchorAt = async () => page.evaluate(() => {
+            const card = [...document.querySelectorAll('[data-ravelry-item]')].find(one => one.getBoundingClientRect().top > 0);
+            return card ? { id: card.getAttribute('data-ravelry-item'), top: card.getBoundingClientRect().top } : null;
+          });
+          await page.waitForFunction(() => document.querySelector('[data-ravelry-item="411"]'), null, { timeout: 20_000 });
+          assert.match(ravelryLog(), /crochet search page 2 answered 503 once/);
+          assert.equal(await page.locator('[data-ravelry-item="311"]').count(), 0, 'crochet page 2 has not come yet');
+          // The page is asked again as the reader comes to the end of the feed, under the Suggestions.
+          await wheelTo(page, async () => page.evaluate(() => { const end = document.querySelector('[data-feed-end]'); return Boolean(end) && end.getBoundingClientRect().top < innerHeight; }));
+          await page.waitForTimeout(150);
+          const before = await anchorAt();
+          await page.locator('[data-ravelry-item="311"]').waitFor({ state: 'attached', timeout: 20_000 });
+          await page.waitForTimeout(300);
+          const log = ravelryLog();
+          assert.match(log, /crochet search page 2 answered 503 once/);
+          assert.equal((log.match(/api: crochet search page 2\n/g) || []).length, 2, 'crochet page 2 asked again, once');
+          assert.equal((log.match(/api: knitting search page 2\n/g) || []).length, 1, 'knitting page 2 not asked twice');
+          const sorted = await page.evaluate(() => [...document.querySelectorAll('.social-list [data-ravelry-item]')].map(card => card.getAttribute('data-ravelry-item')));
+          assert.ok(sorted.indexOf('311') > -1 && sorted.indexOf('311') < sorted.indexOf('301'), `a later page's newer day stands above: ${sorted}`);
+          const after = await page.evaluate(id => document.querySelector(`[data-ravelry-item="${id}"]`)?.getBoundingClientRect().top ?? null, before.id);
+          await page.waitForTimeout(600);
+          for (const box of await near()) assert.ok(asked.some(one => one.photo === box.photo), `320, scrolled: cover ${box.photo} near the screen was not asked`);
+          assert.ok(after !== null && Math.abs(after - before.top) <= 4, `the card at the top of the screen stays where it was: ${before.top} -> ${after}`);
+          await shot(page, 'st167-social-later-pages-narrow');
+        }
+        if (size === 'desktop') {
+          // The keyboard alone: the name opens the details, and More loads the next page.
+          const name = page.locator('[data-ravelry-details-of]').first();
+          await name.focus();
+          await page.keyboard.press('Enter');
+          await page.locator('[data-ravelry-details][data-state=shown]').waitFor();
+          await page.keyboard.press('Escape');
+          await page.locator('[data-ravelry-details]').waitFor({ state: 'detached' });
+          const more = page.locator('[data-more]');
+          if (await more.count()) {
+            const nextPages = [];
+            page.on('request', request => { if (/\/api\/integrations\/ravelry\/discover\?after=|\/api\/social\/timeline\?.*before=/.test(request.url())) nextPages.push(request.url()); });
+            await more.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForTimeout(1500);
+            assert.ok(nextPages.length >= 1, 'More, by keyboard, asks the next page');
+          }
+        }
+        await page.context().close();
+      }
+      for (const seen of (await Promise.all(answers)).filter(Boolean)) assert.ok(!/ravelrycache|caption_html/.test(seen.text), `${seen.url} names a picture's address`);
+    });
+
+    await step('ST-167: in date order the end of the Feed stands after the patterns without a day, and four pages come by scrolling to the last card', async () => {
+      await fresh();
+      flag('seed-undated', true);
+      const since = ravelryLog().length;
+      const page = await open(browser, 'narrow');
+      await home(page);
+      const cards = page.locator('[data-ravelry-suggestions] [data-ravelry-item]');
+      await cards.first().waitFor();
+      const ends = [];
+      for (let n = 0; n < 60 && !(await page.locator('[data-feed-end=end]').count()); n += 1) {
+        // As a reader does: on to the last card shown, and a little further.
+        await cards.last().scrollIntoViewIfNeeded();
+        await page.mouse.wheel(0, 500);
+        await page.waitForTimeout(250);
+        ends.push(await page.evaluate(() => {
+          const end = document.querySelector('[data-feed-end]');
+          const all = document.querySelectorAll('[data-ravelry-item]');
+          const last = all[all.length - 1];
+          return { count: document.querySelectorAll('[data-feed-end]').length,
+            after: Boolean(end && last && last.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING) };
+        }));
+      }
+      await page.locator('[data-feed-end=end]').waitFor();
+      assert.ok(ends.length && ends.every(one => one.count === 1 && one.after), `one end, always after the last card: ${JSON.stringify(ends)}`);
+      const log = ravelryLog().slice(since);
+      for (const craft of ['crochet', 'knitting']) {
+        for (const n of [1, 2, 3, 4]) assert.equal((log.match(new RegExp(`api: ${craft} search page ${n}\\n`, 'g')) || []).length, 1, `${craft} page ${n} once`);
+        assert.doesNotMatch(log, new RegExp(`api: ${craft} search page 5`));
+      }
+      assert.equal(await cards.count(), 24, 'four pages of three, of each seed, all without a day');
+      assert.equal(await page.locator('.social-list [data-ravelry-item]').count(), 0, 'none of them gets a day it does not have');
+      const last = await cards.last().boundingBox();
+      const end = await page.locator('[data-feed-end=end]').boundingBox();
+      assert.ok(end.y >= last.y + last.height - 1, `the end is under the last card: ${JSON.stringify({ last, end })}`);
+      assert.match(await page.locator('[data-feed-end=end]').innerText(), /everything for now/);
+      await shot(page, 'st167-feed-end-undated-narrow');
+      await page.context().close();
+      flag('seed-undated', false);
+      await fresh();
+    });
+
+    await step('ST-167: a connection made anew before a later page starts the list again, and nothing of the old one is added', async () => {
+      await fresh();
+      const page = await open(browser, 'large');
+      const asks = [];
+      const named = [];
+      const held = [];
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      // Page 2 is held in this browser until the connection was made anew elsewhere: the server meets it only after.
+      await page.route(/\/api\/integrations\/ravelry\/discover\?after=/, async route => { held.push(route.request().url()); await gate; await route.continue(); });
+      page.on('request', request => { const found = /\/api\/integrations\/ravelry\/discover(?:\?after=([0-9.]+))?$/.exec(request.url()); if (found) asks.push(found[1] ?? 'first'); });
+      page.on('response', response => { if (/\/api\/integrations\/ravelry\/discover/.test(response.url())) named.push(response.json().then(body => body.connection ?? null, () => null)); });
+      await home(page);
+      await page.locator('[data-cover-state=shown]').first().waitFor();
+      await wheelTo(page, async () => held.length > 0);
+      assert.deepEqual(asks, ['first', '2.2']);
+      const before = await page.locator('[data-cover-state=shown] img').evaluateAll(images => images.map(image => image.getAttribute('src')));
+      const other = await open(browser, 'desktop');
+      const section = await connections(other);
+      await section.locator('button', { hasText: 'Disconnect' }).click();
+      await section.locator('[role=group] button', { hasText: 'Disconnect' }).click();
+      await section.locator('[data-ravelry-state="none"]').waitFor();
+      await throughRavelry(other, 'allow', 'connected');
+      await other.context().close();
+      const again = page.waitForResponse(response => /\/api\/integrations\/ravelry\/discover$/.test(response.url()), { timeout: 20_000 });
+      release();
+      await again;
+      await page.locator('[data-cover-state=shown]').first().waitFor();
+      assert.deepEqual(asks.slice(0, 3), ['first', '2.2', 'first'], 'the later page of the new connection: the list from its first page');
+      const said = await Promise.all(named.slice(0, 3));
+      assert.ok(said.every(one => /^account:[0-9a-f]{20}$/.test(one)) && said[0] !== said[1] && said[1] === said[2], JSON.stringify(said));
+      const ids = await page.evaluate(() => [...document.querySelectorAll('[data-ravelry-item]')].map(card => card.getAttribute('data-ravelry-item')));
+      assert.equal(new Set(ids).size, ids.length, `no card twice: ${ids}`);
+      assert.ok(ids.includes('301'), 'the first page of the new connection');
+      const after = await page.locator('[data-cover-state=shown] img').evaluateAll(images => images.map(image => image.getAttribute('src')));
+      assert.ok(before.length && after.length && after.every(src => !before.includes(src)), `no picture of the old connection is shown again: ${JSON.stringify({ before, after })}`);
+      assert.equal(await page.locator('.project-error[role=alert]').count(), 0);
+      await page.unroute(/\/api\/integrations\/ravelry\/discover\?after=/);
+      await page.context().close();
+    });
+
+    await step('ST-167: Community comes a page at a time, filters and words apply without a Search, then Ravelry goes on', async () => {
+      const headers = await token(operator.context());
+      for (let n = 0; n < 30; n += 1) {
+        const made = await operator.request.post(`${base}/api/admin/community`, { headers, data: { key: `st167-invented-${n}`, title: `Invented cowl ${String(n).padStart(2, '0')}`,
+          summary: 'An invented pattern for paging.', content: 'Row 1: invented.\n', format: 'plain', craft: n % 3 ? 'crochet' : 'knitting', language: 'en', tested: false,
+          details: { difficulty: n % 2 ? 'easy' : 'intermediate', terminology: 'us' }, attribution: 'Invented designer', permission: 'Invented for this test.',
+          terms_name: 'Invented terms', terms: 'Invented terms for this test.' } });
+        assert.equal(made.status(), 200, await made.text());
+        const entry = await made.json();
+        const shown = await operator.request.put(`${base}/api/admin/community/state/${entry.id}`, { headers, data: { action: 'publish', revision: entry.revision, version: 1 } });
+        assert.equal(shown.status(), 200, await shown.text());
+      }
+      const page = await open(browser, 'narrow');
+      const bodies = [];
+      page.on('request', request => {
+        if (request.url() === `${base}/api/community/page`) bodies.push(JSON.parse(request.postData() || '{}'));
+        if (/\/api\/integrations\/ravelry\/search/.test(request.url())) problems.push('typed words went to Ravelry');
+      });
+      await openView(page, 'community', '.community-page [data-entry] >> nth=0');
+      const cards = page.locator('.community-list [data-entry]');
+      assert.equal(await cards.count(), 24, 'the first page');
+      await wheelTo(page, async () => (await cards.count()) > 24);
+      await page.waitForFunction(() => document.querySelectorAll('.community-list [data-entry]').length === 36);
+      assert.ok(bodies.some(body => typeof body.after === 'string'), 'the next page by its cursor');
+      // A filter applies at once, and asks for its own first page.
+      bodies.length = 0;
+      for (let n = 0; n < 30 && await page.evaluate(() => scrollY > 0); n += 1) await page.mouse.wheel(0, -800);   // the bar comes back on the way up
+      await page.locator('[data-filters]').click();
+      await page.locator('select[data-filter=craft]').selectOption('knitting');
+      await page.waitForFunction(() => [...document.querySelectorAll('.community-list [data-entry]')].every(card => card.getAttribute('data-craft') === 'knitting'));
+      await page.waitForTimeout(600);
+      assert.ok(bodies.length >= 1 && bodies.every(body => body.craft === 'knitting' && !body.after), JSON.stringify(bodies));
+      // Words too, with no Search to press, and never to Ravelry.
+      bodies.length = 0;
+      await page.locator('.community-search input[type=search]').fill('cowl 0');
+      await page.waitForTimeout(900);
+      assert.ok(bodies.length >= 1 && bodies.at(-1).words === 'cowl 0' && bodies.at(-1).craft === 'knitting', JSON.stringify(bodies));
+      assert.ok(!/query/.test(ravelryLog()), 'no words were sent to Ravelry');
+      await shot(page, 'st167-community-filtered-narrow');
+      await page.context().close();
+      // Desktop: the whole catalog, then Ravelry's pages under it, with their covers.
+      const wide = await open(browser, 'desktop');
+      await openView(wide, 'community', '.community-page [data-entry] >> nth=0');
+      await wheelTo(wide, async () => (await wide.locator('.community-list [data-entry]').count()) === 36);
+      assert.equal(await wide.locator('.community-list [data-entry]').count(), 36, 'the catalog\'s pages first');
+      await wheelTo(wide, async () => (await wide.locator('[data-ravelry-from] [data-cover-state=shown]').count()) > 0);
+      await wide.locator('[data-ravelry-from] [data-cover-state=shown]').first().waitFor();
+      await shot(wide, 'st167-community-covers-desktop');
+      await wide.context().close();
+    });
+
+    await step('ST-167 R3: an answer for an earlier choice, come during the pause for the new one, changes nothing, nor is its cursor used', async () => {
+      const headers = await token(operator.context());
+      for (let n = 0; n < 10; n += 1) {   // crochet holds more than a page, so its own next page comes after the race
+        const made = await operator.request.post(`${base}/api/admin/community`, { headers, data: { key: `st167-r3-crochet-${n}`, title: `Invented shawl ${n}`,
+          summary: 'An invented pattern for paging.', content: 'Row 1: invented.\n', format: 'plain', craft: 'crochet', language: 'en', tested: false,
+          details: { difficulty: 'easy', terminology: 'us' }, attribution: 'Invented designer', permission: 'Invented for this test.',
+          terms_name: 'Invented terms', terms: 'Invented terms for this test.' } });
+        assert.equal(made.status(), 200, await made.text());
+        const entry = await made.json();
+        const shown = await operator.request.put(`${base}/api/admin/community/state/${entry.id}`, { headers, data: { action: 'publish', revision: entry.revision, version: 1 } });
+        assert.equal(shown.status(), 200, await shown.text());
+      }
+      const page = await open(browser, 'desktop');
+      const asked = [];   // every page asked: its body, and when
+      page.on('request', request => { if (request.url() === `${base}/api/community/page`) asked.push({ body: JSON.parse(request.postData() || '{}'), at: Date.now() }); });
+      let release, held = null;
+      const gate = new Promise(resolve => { release = resolve; });
+      await page.route(`${base}/api/community/page`, async route => {
+        const body = JSON.parse(route.request().postData() || '{}');
+        if (body.craft !== 'knitting' || held) return route.continue();
+        const response = await route.fetch();   // the server's answer for the earlier choice, held in this browser
+        held = { next: (await response.json()).next };
+        await gate;
+        held.at = Date.now();
+        return route.fulfill({ response });
+      });
+      await openView(page, 'community', '.community-page [data-entry] >> nth=0');
+      const cards = page.locator('.community-list [data-entry]');
+      const before = await cards.evaluateAll(all => all.map(card => card.getAttribute('data-entry')));
+      await page.locator('[data-filters]').click();
+      await page.locator('select[data-filter=craft]').selectOption('knitting');
+      for (let n = 0; n < 50 && !held; n += 1) await page.waitForTimeout(100);
+      assert.ok(held, 'the knitting page was asked and is held');
+      // Crochet is chosen; the knitting answer comes during the pause before the crochet page is asked.
+      await page.locator('select[data-filter=craft]').selectOption('crochet');
+      const chosen = Date.now();
+      release();
+      await page.waitForTimeout(120);
+      const during = await cards.evaluateAll(all => all.map(card => [card.getAttribute('data-entry'), card.getAttribute('data-craft')]));
+      assert.ok(held.at && held.at - chosen < 250, `the earlier answer came within the pause: ${held.at - chosen} ms`);
+      assert.ok(during.length > 0 && during.every(([id, craft]) => craft === 'crochet' && before.includes(id)),
+        `meanwhile the earlier list, narrowed here; nothing of the knitting answer: ${JSON.stringify(during)}`);
+      await page.waitForFunction(() => [...document.querySelectorAll('.community-list [data-entry]')].every(card => card.getAttribute('data-craft') === 'crochet'));
+      await page.waitForTimeout(700);
+      const crochet = asked.filter(one => one.body.craft === 'crochet');
+      assert.ok(crochet.length >= 1 && !crochet[0].body.after && crochet[0].at > held.at, `then the crochet page, after it: ${JSON.stringify(asked)}`);
+      assert.ok(asked.every(one => !held.next || one.body.after !== held.next), 'the knitting cursor is never used');
+      assert.equal(await page.locator('select[data-filter=craft]').inputValue(), 'crochet');
+      // Its own next page comes normally, as the reader goes on.
+      assert.equal(await cards.count(), 24, 'the first crochet page');
+      await wheelTo(page, async () => asked.some(one => one.body.craft === 'crochet' && one.body.after));
+      const later = asked.find(one => one.body.craft === 'crochet' && one.body.after);
+      assert.ok(later && later.body.after !== held.next, `the crochet list goes on by its own cursor: ${JSON.stringify(asked)}`);
+      await page.waitForFunction(() => document.querySelectorAll('.community-list [data-entry]').length > 24);
+      const ids = await cards.evaluateAll(all => all.map(card => [card.getAttribute('data-entry'), card.getAttribute('data-craft')]));
+      assert.ok(new Set(ids.map(([id]) => id)).size === ids.length && ids.every(([, craft]) => craft === 'crochet'), 'its next page, no card twice');
+      fs.writeFileSync(path.join(output, 'st167-r3-race.json'), JSON.stringify({ heldNext: held.next, msAfterChoice: held.at - chosen, during: during.length, shownAfter: ids.length, asked }));
+      await page.unroute(`${base}/api/community/page`);
+      await page.context().close();
+    });
+
+    await step('ST-167 R2: guests browse a page at a time, choose without addresses, and are shut out when guests are', async () => {
+      const headers = await token(operator.context());
+      const policy = async on => {
+        const { effective: _, ...now } = await (await operator.request.get(`${base}/api/admin/access`, { headers })).json();
+        const changed = await operator.request.put(`${base}/api/admin/access`, { headers, data: { ...now, allow_guest_browsing: on, community_visible_to_guests: on } });
+        assert.equal(changed.status(), 200, await changed.text());
+      };
+      await policy(true);
+      try {
+        const guest = await open(browser, 'narrow', null);
+        const bodies = [];
+        guest.on('request', request => {
+          const url = request.url();
+          if (url === `${base}/api/public/community/page`) bodies.push(JSON.parse(request.postData() || '{}'));
+          if (url.startsWith(`${base}/api/`) && /cowl|knitting/i.test(url)) problems.push(`a guest's choice in an address: ${url}`);
+          if (/\/api\/integrations\/ravelry/.test(url)) problems.push(`a guest asked Ravelry: ${url}`);
+          if (url === `${base}/api/public/community`) problems.push('the whole guest list was asked');
+        });
+        await guest.locator('[data-guest]').click();
+        const cards = guest.locator('.guest-page [data-entry]');
+        await cards.first().waitFor();
+        assert.equal(await cards.count(), 24, 'the first page');
+        // The keyboard alone: More, focused and pressed. Its page meets trouble twice (asked once more by itself): the
+        // cards and the cursor stay, Try now is offered, and pressing it brings the page.
+        let troubled = 0;
+        await guest.route(`${base}/api/public/community/page`, route => {
+          const body = JSON.parse(route.request().postData() || '{}');
+          if (body.after && troubled < 2) { troubled += 1; return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: { code: 'invented_trouble', message: 'Invented trouble' } }) }); }
+          return route.continue();
+        });
+        const more = guest.locator('.guest-page [data-more]');
+        await more.focus();
+        await guest.keyboard.press('Enter');
+        await guest.locator('.guest-page [data-feed-end=failed]').waitFor({ timeout: 20_000 });
+        assert.equal(troubled, 2, 'asked once more by itself, then it waits for the reader');
+        assert.equal(await cards.count(), 24, 'the cards stay');
+        assert.equal(await guest.getByText('Sign in to explore the Community patterns on this server.').count(), 0);
+        await more.focus();
+        await guest.keyboard.press('Enter');   // Try now
+        await guest.waitForFunction(() => document.querySelectorAll('.guest-page [data-entry]').length > 24);
+        await guest.unroute(`${base}/api/public/community/page`);
+        await guest.waitForTimeout(600);
+        const cursors = bodies.filter(body => body.after).map(body => body.after);
+        const times = cursors.reduce((all, one) => ({ ...all, [one]: (all[one] ?? 0) + 1 }), {});
+        assert.ok(times[cursors[0]] === 3 && Object.entries(times).every(([one, count]) => one === cursors[0] || count === 1),
+          `page 2 by the same cursor: twice in trouble, then Try now; any later page once: ${JSON.stringify(bodies)}`);
+        const ids = await cards.evaluateAll(all => all.map(card => card.getAttribute('data-entry')));
+        assert.equal(new Set(ids).size, ids.length, 'no card twice');
+        // A filter and words: shown narrowed at once, then their own first page, in the body only.
+        bodies.length = 0;
+        for (let n = 0; n < 30 && await guest.evaluate(() => scrollY > 0); n += 1) await guest.mouse.wheel(0, -800);
+        await guest.locator('[data-filters]').click();
+        await guest.locator('select[data-filter=craft]').selectOption('knitting');
+        await guest.locator('.community-search input[type=search]').fill('cowl 0');
+        await guest.waitForTimeout(900);
+        assert.ok(bodies.length >= 1 && bodies.every(body => !body.after) && bodies.at(-1).craft === 'knitting' && bodies.at(-1).words === 'cowl 0', JSON.stringify(bodies));
+        await guest.waitForFunction(() => [...document.querySelectorAll('.guest-page [data-entry]')].every(card => card.getAttribute('data-craft') === 'knitting'));
+        assert.ok(await cards.count() > 0);
+        await shot(guest, 'st167-guest-filtered-narrow');
+        // Guests are shut out: the next look says so, and nothing of the list stays.
+        await policy(false);
+        await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await guest.getByText('Sign in to explore the Community patterns on this server.').waitFor();
+        assert.equal(await cards.count(), 0);
+        const refused = await guest.request.post(`${base}/api/public/community/page`, { data: { limit: 3 } });
+        assert.equal(refused.status(), 403);
+        assert.equal((await refused.json()).detail.code, 'community_not_public');
+        await guest.context().close();
+        // Shut out while the next page is on its way, with a pattern open: the refusal of that page ends everything at once.
+        await policy(true);
+        const late = await open(browser, 'narrow', null);
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        let heldAfter = false;
+        await late.route(`${base}/api/public/community/page`, async route => {
+          if (!JSON.parse(route.request().postData() || '{}').after) return route.continue();
+          heldAfter = true;
+          await gate;
+          return route.continue();
+        });
+        await late.locator('[data-guest]').click();
+        const shown = late.locator('.guest-page [data-entry]');
+        await shown.first().waitFor();
+        await late.locator('.guest-page [data-more]').click();
+        for (let n = 0; n < 50 && !heldAfter; n += 1) await late.waitForTimeout(100);
+        assert.ok(heldAfter, 'the next page is on its way');
+        await shown.first().click();
+        await late.locator('.project-dialog').waitFor();
+        await policy(false);
+        release();
+        await late.getByText('Sign in to explore the Community patterns on this server.').waitFor();
+        assert.equal(await shown.count(), 0, 'no card of the list stays');
+        assert.equal(await late.locator('.project-dialog, .guest-page [data-more], .guest-page [data-feed-end]').count(), 0, 'no open pattern, no More and no Try now');
+        await late.waitForTimeout(800);
+        assert.equal(await late.locator('.guest-page [data-entry], .project-dialog').count(), 0, 'and nothing comes back');
+        await shot(late, 'st167-guest-shut-out-during-more-narrow');
+        await late.context().close();
+      } finally { await policy(false); }
+    });
+
+    await step('ST-167 R2: an administrator\'s read-only preview keeps the whole catalog, narrowed in the page, with no unsafe request', async () => {
+      await operator.locator('.desktop-nav-item:visible', { hasText: 'My Account' }).click();
+      await operator.locator('[data-settings-section=users]:visible').click();
+      const account = operator.locator('[data-members]>li', { has: operator.getByText(ana.username, { exact: true }) });
+      await account.locator('summary').click();
+      const created = operator.waitForEvent('popup');
+      await account.getByRole('button', { name: 'View as user', exact: true }).click();
+      const tab = await created;
+      tab.setDefaultTimeout(15_000);
+      const unsafe = [], lists = [];
+      tab.on('request', request => {
+        const url = request.url();
+        if (request.method() !== 'GET' && request.method() !== 'HEAD' && url.startsWith(`${base}/api/`)) unsafe.push(`${request.method()} ${url}`);
+        if (url === `${base}/api/community`) lists.push(url);
+        if (/\/api\/integrations\/ravelry\/covers\//.test(url)) unsafe.push(`a cover in the preview: ${url}`);
+      });
+      await tab.locator('[data-admin-preview] .app-shell').waitFor();
+      await place(tab, 'community');   // a collection of My Library (places.cjs)
+      const cards = tab.locator('.community-list [data-entry]');
+      await cards.first().waitFor();
+      assert.ok(await cards.count() >= 30, 'the whole catalog, by GET');
+      assert.ok(lists.length >= 1, 'the GET catalog was asked');
+      await tab.locator('[data-filters]').click();
+      await tab.locator('select[data-filter=craft]').selectOption('knitting');
+      await tab.waitForFunction(() => { const all = [...document.querySelectorAll('.community-list [data-entry]')]; return all.length > 0 && all.every(card => card.getAttribute('data-craft') === 'knitting'); });
+      await tab.waitForTimeout(600);
+      assert.deepEqual(unsafe, [], 'no POST, no cover');
+      assert.equal(await tab.locator('[data-cover]').count(), 0);
+      const guard = await tab.evaluate(async () => {
+        const saved = JSON.parse(sessionStorage.getItem('stitch_admin_preview'));
+        return (await fetch('/api/community/page', { method: 'POST', headers: { 'X-Session-Token': saved.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ limit: 3 }) })).status;
+      });
+      assert.equal(guard, 403, 'the read-only guard still refuses a POST, also one that would only read');
+      await shot(tab, 'st167-preview-catalog-desktop');
+      await tab.getByRole('button', { name: 'Return to my account', exact: true }).click();
+      await tab.locator('[data-admin-preview]').waitFor({ state: 'detached' });
+      await tab.close();
+    });
+
+    await step('ST-167: favourites and friends carry covers; a disconnect while covers and a page are on their way leaves nothing of them', async () => {
+      await fresh();
+      const page = await open(browser, 'large');
+      await openView(page, 'ravelryFavorites', '[data-ravelry-favorites] [data-ravelry-item] >> nth=0');
+      await page.locator('[data-ravelry-favorites] [data-cover-state=shown]').first().waitFor();
+      await shot(page, 'st167-favorites-covers-large');
+      await home(page);
+      if (await page.locator('[data-tab=following]:visible').count()) await page.locator('[data-tab=following]:visible').click(); else await page.locator('[data-tab-select] select').selectOption('following');
+      await page.locator('[data-friend-activity="9001"] [data-cover-state=shown]').waitFor({ timeout: 30_000 });
+      await shot(page, 'st167-following-covers-large');
+      await page.context().close();
+      // Page 3 of the friends' activity and the covers are slow; the connection goes meanwhile (another tab, say).
+      await fresh();
+      flag('friends-slow', true);
+      flag('slow-pictures', true);
+      const slow = await open(browser, 'large');
+      const coverAnswers = [];
+      slow.on('response', response => { if (/\/api\/integrations\/ravelry\/covers\//.test(response.url())) coverAnswers.push(response.status()); });
+      await home(slow);
+      if (await slow.locator('[data-tab=following]:visible').count()) await slow.locator('[data-tab=following]:visible').click(); else await slow.locator('[data-tab-select] select').selectOption('following');
+      await slow.locator('[data-friend-activity="9001"] [data-cover-state=waiting]').waitFor({ timeout: 30_000 });
+      await wheelTo(slow, async () => /friends activity page 3/.test(ravelryLog()));
+      assert.match(ravelryLog(), /friends activity page 3/);
+      const pending = await slow.locator('[data-friend-activity="9001"] [data-cover-state=waiting]').count();
+      const gone = await slow.request.delete(`${base}/api/integrations/ravelry/connection`, { headers: await token(slow.context()) });
+      assert.equal(gone.status(), 200, await gone.text());
+      const shownLater = [];
+      const watch = setInterval(() => { slow.locator('[data-friend-activity] img').count().then(count => { if (count) shownLater.push(count); }, () => undefined); }, 100);
+      await slow.locator('[data-friend-activity]').first().waitFor({ state: 'detached', timeout: 20_000 });
+      await slow.waitForTimeout(3500);   // the slow cover and page 3 have answered by now
+      clearInterval(watch);
+      assert.equal(pending, 1, 'the cover was still on its way when the connection went');
+      assert.deepEqual(shownLater, [], 'no picture of the old connection was shown after it went');
+      assert.equal(await slow.locator('[data-friend-activity]').count(), 0, 'no activity of the old connection stays');
+      assert.equal(await slow.locator('.project-error[role=alert]').count(), 0, 'the native feed carries on without an error');
+      assert.ok(coverAnswers.every(status => status === 200 || status === 409), JSON.stringify(coverAnswers));
+      await shot(slow, 'st167-disconnected-while-loading-large');
+      flag('friends-slow', false);
+      flag('slow-pictures', false);
+      fs.writeFileSync(path.join(output, 'st167-disconnect.json'), JSON.stringify({ pendingCovers: pending, coverAnswers }));
+      // Connecting again, for the steps after this one.
+      const section = await connections(slow);
+      await throughRavelry(slow, 'allow', 'connected');
+      await section.locator('[data-ravelry-state="connected"]').waitFor();
+      await slow.context().close();
+    });
+    flag('st167', false);
 
     await step('desktop: Connections beside the list, and disconnecting', async () => {
       const page = await open(browser, 'desktop');

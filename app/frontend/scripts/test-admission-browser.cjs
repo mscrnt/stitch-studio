@@ -296,6 +296,7 @@ async function before(browser) {
 
   // Answers that overtake each other. The proxy holds the body of one back, when its first lines have arrived already.
   const LIST = '/api/public/community', SQUARE = 'stitch-studio/granny-square';
+  const PAGE = '/api/public/community/page';   // ST-167: the guest list comes a page at a time
   const late = async (page, url, ask) => {
     let release;
     const from = proxy.log.length;
@@ -319,7 +320,7 @@ async function before(browser) {
 
   await step('late: an older list does not undo that guests are shut out', async () => {
     const page = await visit();
-    const release = await late(page, LIST, () => back(page));
+    const release = await late(page, PAGE, () => back(page));
     await guests(false);
     await back(page);
     await isClosed(page);
@@ -332,7 +333,7 @@ async function before(browser) {
   await step('late: an older refusal does not close what was opened again', async () => {
     const page = await visit();
     await guests(false);
-    const release = await late(page, LIST, () => back(page));
+    const release = await late(page, PAGE, () => back(page));
     await guests(true);
     await back(page);
     await page.waitForTimeout(400);
@@ -399,7 +400,7 @@ async function before(browser) {
     assert.equal(await dialog(page).locator('.community-text').count(), 1);
     await closeBox(page);
 
-    release = await late(page, LIST, () => back(page));
+    release = await late(page, PAGE, () => back(page));
     await button(page, 'Sign in').click();
     await page.locator('#username').waitFor();
     await release();

@@ -7,7 +7,9 @@ not follow one), one bounded answer. `project`, `dated` and `activities` are clo
 descriptions, personal attributes, addresses of other answers and anything unknown never cross them, so neither the
 cache nor a browser ever sees them. One pattern's details (ST-165, `one_pattern`) are closed too; only for a member's
 own connection do they carry its description as plain text and up to six photo addresses on the reviewed image
-hosts (pictures.py), which stay in that connection's own cache and on this server."""
+hosts (pictures.py), which stay in that connection's own cache and on this server. ST-167: with a member's own token,
+the seeded lists, their favourites and their friends' activity also carry each row's one documented photo (`cover`),
+under the same rules; a search of words never does."""
 import base64
 import http.client
 import json
@@ -106,19 +108,23 @@ def _authorization(username, password):
     return 'Basic ' + base64.b64encode(f'{username}:{password}'.encode()).decode()
 
 
-def fetch(kind, query, page, username, password, known_etag=None, *, filters=None, size=PAGE_SIZE):
+def fetch(kind, query, page, username, password, known_etag=None, *, filters=None, size=PAGE_SIZE, covers=False):
     """(200, projected page, headers) or (304, None, headers). Anything else is Unavailable, without upstream wording.
 
     An empty query asks for no words: a seeded discovery list says which craft and order it wants instead. `username`
-    may be a Bearer, with no password: a member's own request, which is projected exactly as the app's."""
+    may be a Bearer, with no password: a member's own request, which is projected exactly as the app's.
+    `covers` (ST-167): only the fixed seeded lists ask for them, and only with a member's own token; a search of
+    words never carries one, so no photo of it is kept or reaches a browser."""
     if kind not in KINDS:
         raise ValueError('Unknown discovery kind')
     if type(size) is not int or not 1 <= size <= PAGE_SIZE:
         raise ValueError('Unknown discovery size')
     fields = {} if query == '' else {'query': query}
     fields.update({'page': page, 'page_size': size, **filtered(filters)})
+    if covers and not (isinstance(username, Bearer) and query == '' and filters):
+        raise ValueError('Covers come only with a seeded list of a member')
     return _asked(f'{API}/{kind}/search.json?' + urlencode(fields), username, password, known_etag,
-                  lambda data: project(kind, data))
+                  lambda data: project(kind, data, covers))
 
 
 def details(ids, username, password, known_etag=None):
@@ -305,7 +311,7 @@ def friends_activity(name, page, token, known_etag=None, *, size=FRIENDS_PAGE):
     if type(page) is not int or not 1 <= page <= 1000 or type(size) is not int or not 1 <= size <= MOST_FRIENDS_PAGE:
         raise ValueError('Unknown page')
     return _asked(f'{API}/people/{quote(name, safe="")}/friends/activity.json?' + urlencode({'page': page, 'page_size': size}),
-                  token, None, known_etag, activities)
+                  token, None, known_etag, lambda data: activities(data, member=True))
 
 
 FAVORITES_PAGE = 24   # favourites per page: whole rows of the Library's grid at 2, 3, 4 and 6 across
@@ -323,10 +329,11 @@ def favorites(name, page, token, known_etag=None, *, size=FAVORITES_PAGE):
     if type(page) is not int or not 1 <= page <= 1000 or type(size) is not int or not 1 <= size <= MOST_FAVORITES_PAGE:
         raise ValueError('Unknown page')
     return _asked(f'{API}/people/{quote(name, safe="")}/favorites/list.json?'
-                  + urlencode({'types': 'pattern', 'page': page, 'page_size': size}), token, None, known_etag, saved)
+                  + urlencode({'types': 'pattern', 'page': page, 'page_size': size}), token, None, known_etag,
+                  lambda data: saved(data, member=True))
 
 
-def saved(data, now=None):
+def saved(data, now=None, member=False):
     """A page of Bookmark (list) entries as My Library may show them: each favourited pattern through the same closed
     list as a search row (project), and when it was saved, which is not when the pattern was published. The member's
     own comment and tags on the favourite, the pattern's photos and anything else stay on Ravelry. An entry of another
@@ -343,7 +350,7 @@ def saved(data, now=None):
                 or not isinstance(found.get('name'), str) or found['id'] in seen:
             continue
         seen.add(found['id'])
-        item = project('patterns', {'patterns': [found], 'paginator': {}})['items'][0]
+        item = project('patterns', {'patterns': [found], 'paginator': {}}, member)['items'][0]
         item['saved'] = moment(row.get('created_at'), now)
         items.append(item)
     paginator = data['paginator']
@@ -407,8 +414,32 @@ def _count(value, default=0):
     return value if type(value) is int and 0 <= value <= 2**53 - 1 else default
 
 
-def project(kind, data):
-    """The page as members may see it with general app credentials: metadata from a closed list, nothing else."""
+def cover(value):
+    """ST-167: the one photo a list row documents (Pattern (list) first_photo, Activity (list) photo), for a member's own
+    view only: its number, its address on a reviewed image host (pictures.usable), the photo's own credit
+    (copyright_holder, never the designer) and its shape (aspect_ratio, within what a card shows). The address stays on
+    the server, in that member's connection's own sealed cache; the browser gets the rest (service.shown_cover). None
+    when there is no usable photo."""
+    if not isinstance(value, dict):
+        return None
+    number = value.get('id')
+    if type(number) is not int or not 1 <= number <= 2**53 - 1:
+        return None
+    url = next((one for one in (pictures.usable(value.get(size)) for size in pictures.SIZES) if one), None)
+    if url is None:
+        return None
+    holder, ratio = value.get('copyright_holder'), value.get('aspect_ratio')
+    ratio = float(ratio) if type(ratio) in (int, float) and math.isfinite(ratio) and ratio > 0 else None
+    return {'id': number, 'url': url, 'credit': _fact(holder) if isinstance(holder, str) else '',
+            'ratio': round(min(COVER_RATIOS[1], max(COVER_RATIOS[0], ratio)), 3) if ratio else None}
+
+
+COVER_RATIOS = (0.8, 1.91)   # width to height: from upright 4:5 to wide 1.91:1, as a picture feed shows them
+
+
+def project(kind, data, member=False):
+    """The page as members may see it with general app credentials: metadata from a closed list, nothing else.
+    ST-167: with a member's own token, a pattern also carries its one cover (`cover`), for that member alone."""
     if not isinstance(data, dict) or not isinstance(data.get(kind), list) or len(data[kind]) > PAGE_SIZE \
             or not isinstance(data.get('paginator'), dict):
         raise Unavailable('ravelry_response_invalid')
@@ -424,6 +455,8 @@ def project(kind, data):
             author = row.get('pattern_author') if isinstance(row.get('pattern_author'), dict) else row.get('designer')
             item['credit'] = text(author.get('name'), 200) if isinstance(author, dict) and isinstance(author.get('name'), str) else ''
             item['free'] = row['free'] if type(row.get('free')) is bool else None
+            if member and (shown := cover(row.get('first_photo'))):
+                item['cover'] = shown
         else:
             item['credit'] = text(row['yarn_company_name'], 200) if isinstance(row.get('yarn_company_name'), str) else ''
             weight = row.get('yarn_weight')
@@ -517,7 +550,7 @@ def moment(value, now=None):
     return at.isoformat() if datetime(2007, 1, 1, tzinfo=timezone.utc) <= at <= now else None
 
 
-def activities(data, now=None):
+def activities(data, now=None, member=False):
     """Friends' activity as a Following list may show it: which friend, what kind of thing they did, the title of what
     they did it to, and when. Their photos, the addresses of other answers (target_uri) and the descriptive title are
     left on Ravelry. An activity of a kind this app does not know, without a time or without a friend, is left out."""
@@ -537,6 +570,8 @@ def activities(data, now=None):
         found.append({'id': row['id'], 'kind': kind, 'at': at, 'title': text(row.get('title'), 200),
                       'friend': {'id': _count(who.get('id'), None), 'username': name,
                                  'url': 'https://www.ravelry.com/people/' + quote(name, safe='')}})
+        if member and (shown := cover(row.get('photo'))):
+            found[-1]['cover'] = shown
     paginator = data['paginator']
     pages = _count(paginator.get('page_count'))
     result = {'activities': found, 'page': max(1, min(_count(paginator.get('page'), 1), max(pages, 1))), 'pages': pages}

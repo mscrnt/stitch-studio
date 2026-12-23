@@ -1,7 +1,7 @@
 /** The patterns a member saved as favourites on Ravelry, as this app accepts them (Favorites.tsx shows them). Asked
  * only through the member's own connection, for the username it verified (app/backend/app/ravelry/service.py
  * favorites). Nothing here reaches the network or the page, so it is tested on its own (favorites.test.mjs). */
-import type { Found } from './discovery.ts';
+import { connectionOf, coverOf, otherConnection, type Found } from './discovery.ts';
 
 export interface Saved extends Found {
   /** When the member saved it on Ravelry (ISO), or null when Ravelry does not say. Not when it was published. */
@@ -11,6 +11,8 @@ export interface Favorites {
   enabled: boolean; items: Saved[]; page?: number; pages?: number; total?: number; unavailable: string; loading?: boolean;
   /** Seconds Ravelry asked for a break, with ravelry_rate_limited. */
   retryAfter?: number;
+  /** ST-167: which connection a page came through (connectionOf). */
+  connection?: string;
 }
 export const NO_FAVORITES: Favorites = { enabled: false, items: [], unavailable: '' };
 
@@ -31,10 +33,12 @@ export function favoritesAnswered(answer: Partial<Favorites> | null | undefined)
     published: typeof item.published === 'string' && item.published ? item.published : null,
     price: typeof item.price === 'string' ? item.price : null, currency: typeof item.currency === 'string' ? item.currency : null,
     saved: typeof item.saved === 'string' && item.saved && !Number.isNaN(Date.parse(item.saved)) ? item.saved : null,
+    ...(() => { const cover = coverOf(item.cover); return cover && cover.from === 'favorites' ? { cover } : {}; })(),   // ST-167
   }));
   const retry = Number((answer as { retry_after?: unknown } | null | undefined)?.retry_after);
   return { enabled: Boolean(answer?.enabled), items, page: Number(answer?.page) || 1, pages: Number(answer?.pages) || 0,
     total: Number(answer?.total) || 0, unavailable: typeof answer?.unavailable === 'string' ? answer.unavailable : '',
+    ...(connectionOf(answer?.connection) ? { connection: connectionOf(answer?.connection) } : {}),
     ...(retry > 0 ? { retryAfter: retry } : {}) };
 }
 
@@ -44,8 +48,12 @@ const ENDS = new Set(['ravelry_reconnect', 'ravelry_connection_changed']);
 /** What My Library shows after asking for `page`, and whether that page is to be asked again: as Following does
  * (friendsAnswer.ts). A later page that met trouble of the moment keeps the cards and the cursor; a connection that has
  * to be made again, or changed, or is not there any more, ends the list and keeps nothing that came through it. */
-export function favoritesPaged(now: Favorites, answer: Favorites, page: number): { found: Favorites; again: boolean } {
+export function favoritesPaged(now: Favorites, answer: Favorites, page: number): { found: Favorites; again: boolean; restart?: boolean } {
   if (page <= 1) return { found: answer, again: false };
+  // ST-167: a page of another source, also one that met trouble, keeps nothing of this list: it starts again.
+  if (answer.enabled && !ENDS.has(answer.unavailable) && otherConnection(now.connection, answer)) {
+    return { found: { enabled: true, items: [], unavailable: '' }, again: false, restart: true };
+  }
   // ST-166 R1: "not connected" (the connection went before this request, in another tab say) is the answer itself, not
   // trouble of the moment: it replaces the list, so no card of the old connection stays and the way to connect shows.
   if (!answer.enabled) return { found: answer, again: false };

@@ -4577,6 +4577,7 @@ const no = {
     ravelryDetailsAbout: "Om denne oppskriften",
     ravelryDetailsConnectForMore: "Koble til din egen Ravelry-konto under Min konto for å se beskrivelsen av oppskriften.",
     ravelryPhotoOf: "Bilde {number} av {name}",
+    ravelryCoverOf: "Bilde av {name}",
     ravelryPhotoBy: "Foto: {credit}",
     ravelryPhotoUnavailable: "Dette bildet kan ikke vises akkurat nå.",
     ravelryGaugeOver1: "1 tomme (2,5 cm)",

@@ -2,6 +2,7 @@
 import { ApiError, request } from '../projects/api.ts';
 import { ask, type Account, type SignedIn } from '../household/api.ts';
 import type { Facts, Full } from '../community/api.ts';
+import type { CatalogAnswer, PageBody } from '../community/useCatalogPages.ts';
 
 export const MODES = ['invite_only', 'approval_required', 'open'] as const;
 export type Mode = typeof MODES[number];
@@ -33,10 +34,13 @@ export type PublicPattern = PublicFacts & Full;
  * For guests. It sends no sign-in, also if this browser still has one, and nothing of it is kept: not by the browser,
  * not on this device. So a page for guests can never show what belongs to whoever used this browser before.
  */
-async function look<T>(path: string): Promise<T> {
+async function look<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await window.fetch(`/api${path}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    // ST-167: a page of the catalog is asked with its choice in the body, never in the address. Without a sign-in no
+    // CSRF token is due (the server asks one only of a request that carries the sign-in cookie).
+    response = await window.fetch(`/api${path}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(20_000),
+      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
   } catch { throw new ApiError(0, 'unreachable', 'No connection'); }
   const data = await response.json().catch(() => null);
   if (response.ok && data) return data as T;
@@ -47,6 +51,8 @@ async function look<T>(path: string): Promise<T> {
 const at = (id: string) => id.split('/').map(encodeURIComponent).join('/');
 export const access = () => look<Access>('/access');
 export const guestBrowse = () => look<{ entries: PublicFacts[] }>('/public/community').then(answer => answer.entries);
+/** ST-167: one page of what guests see, narrowed by the server (access/public.py browse_page). */
+export const guestPage = (body: PageBody) => look<CatalogAnswer<PublicFacts>>('/public/community/page', body);
 export const guestPreview = (id: string) => look<PublicPattern>(`/public/community/entries/${at(id)}`);
 /** Bytes for guests, such as a written pattern of an offered version: also without a sign-in, and nothing is kept. */
 export async function guestBytes(path: string): Promise<ArrayBuffer> {

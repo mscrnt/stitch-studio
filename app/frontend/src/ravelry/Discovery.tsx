@@ -1,30 +1,103 @@
 /** Ravelry patterns as cards beside native Stitch Studio content, each marked with where it comes from. */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookMarked, ExternalLink } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
-import { request } from '../projects/api.ts';
+import { fetchPicture, request } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
-import { answered, craftOf, day, listedPrice, narrowed, undated, NOTHING, type Discovery, type Found, type Narrowing } from './discovery.ts';
+import { answered, coverPath, craftOf, day, discoveryPaged, listed, listedPrice, narrowed, newList, undated, NOTHING, type Cover, type Discovery, type Found, type Narrowing } from './discovery.ts';
+import { covers, type Covers } from './covers.ts';
 import { connectionsWanted } from './returned.ts';
 import { useOpenRavelryDetails } from './PatternDetails.tsx';
 import './ravelry.css';
 
-/** Asked once for a page, not again for every look at it: the server keeps one answer for the installation. */
-export function useDiscovery(ready = true): Discovery {
+/** What a page has of the seeded list, and (ST-167) `more`: the next page, for endless loading (useEndless), while
+ * there is one. */
+export type DiscoveryList = Discovery & { more?: () => Promise<boolean> };
+
+/** The first page once for a look at a page; later pages as the reader goes on (ST-167, discoveryPaged). An answer
+ * for an earlier look, or for whoever was signed in before, changes nothing. */
+export function useDiscovery(ready = true): DiscoveryList {
   const { visit } = useApp();
   const [found, setFound] = useState<Discovery>(NOTHING);
   const [loading, setLoading] = useState(ready);
+  const turn = useRef(0);
+  const list = useRef(0);
+  const [round, setRound] = useState(0);   // ST-167: the list again from its first page, after a page of another connection
   useEffect(() => {
+    const mine = ++turn.current;
+    setFound(NOTHING);
     if (!ready) { setLoading(false); return undefined; }
-    let active = true;
     setLoading(true);
     request<Partial<Discovery>>('GET', '/integrations/ravelry/discover')
-      .then(answer => { if (active && isCurrent(visit)) setFound(answered(answer)); }, () => undefined)
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [visit, ready]);
-  return loading ? { ...found, loading } : found;
+      .then(answer => {
+        if (mine !== turn.current || !isCurrent(visit)) return;
+        list.current = newList();
+        const first = answered(answer);
+        setFound({ ...first, items: listed(first.items, list.current, first.connection) });
+      }, () => undefined)
+      .finally(() => { if (mine === turn.current) setLoading(false); });
+    return () => { turn.current += 1; };
+  }, [visit, ready, round]);
+  const after = !loading && found.enabled && typeof found.next === 'string' ? found.next : null;
+  const more = useCallback(async (): Promise<boolean> => {
+    if (!after) return true;
+    const mine = turn.current;
+    const came = answered(await request<Partial<Discovery>>('GET', `/integrations/ravelry/discover?after=${encodeURIComponent(after)}`));
+    if (mine !== turn.current || !isCurrent(visit)) return true;
+    const answer = { ...came, items: listed(came.items, list.current, came.connection) };
+    const { found: next, again, restart } = discoveryPaged(found, answer, after);
+    setFound(next);
+    if (restart) { setRound(value => value + 1); return true; }   // nothing of either is added to the other
+    if (again) throw Object.assign(new Error('ravelry_more'), { detail: { retry_after: answer.retryAfter } });   // endless.waitOf
+    return true;
+  }, [after, found, visit]);
+  const shown: DiscoveryList = loading ? { ...found, loading } : found;
+  return after ? { ...shown, more } : shown;
+}
+
+/** ST-167: one store of covers for the whole tab, started anew for each signed-in look (account and visit). */
+let store: Covers | null = null;
+let storeFor = '';
+function coversFor(who: string): Covers {
+  if (!store) store = covers((path, signal) => fetchPicture(path, 'x-content-type-options', signal).then(({ data }) => data));
+  if (who !== storeFor) { store.reset(); storeFor = who; }
+  return store;
+}
+
+/** ST-167: a card's large picture, for a member with their own Ravelry connection. Its box keeps the photo's shape
+ * from the start, so nothing moves when it comes; it is asked for as the card comes near the screen, and let go far
+ * from it (covers.ts). A photo that cannot be had leaves a quiet box in the same place. */
+export function RavelryCover({ cover, item, name }: { cover: Cover; item: number; name: string }) {
+  const { t, visit } = useApp();
+  const box = useRef<HTMLElement>(null);
+  const [state, setState] = useState<string>('waiting');   // 'waiting', 'failed' or the picture's object URL
+  const path = coverPath(cover, item);
+  const who = `${visit.user ?? ''}:${visit.person ?? ''}`;
+  useEffect(() => {
+    const element = box.current;
+    const shared = coversFor(who);
+    const key = `${who}|${cover.via ?? ''}|${cover.list ?? 0}|${path}`;   // this look, connection and loading of the list
+    const holder = { shown: (url: string) => setState(url), failed: () => setState('failed'), dropped: () => setState('waiting') };
+    setState('waiting');
+    if (!element || typeof IntersectionObserver === 'undefined') { shared.want(key, path, holder); return () => shared.leave(key); }
+    const watch = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) shared.want(key, path, holder); else shared.near(key, false);
+    }, { rootMargin: '400px 0px' });
+    watch.observe(element);
+    return () => { watch.disconnect(); shared.leave(key); };
+  }, [path, who, cover.list, cover.via]);
+  const label = fill(t('ravelryCoverOf'), { name });
+  const shown = state !== 'waiting' && state !== 'failed';
+  return (
+    <figure ref={box} className="ravelry-cover" data-cover={cover.id} data-cover-state={shown ? 'shown' : state}
+      style={{ aspectRatio: String(cover.ratio ?? 1) }}>
+      {shown ? <img src={state} alt={label} decoding="async" />
+        : <div className="ravelry-cover-wait" role="img" aria-label={label} aria-busy={state === 'waiting'}>
+          {state === 'failed' && <span>{t('ravelryPhotoUnavailable')}</span>}</div>}
+      {cover.credit && <figcaption>{fill(t('ravelryPhotoBy'), { credit: cover.credit })}</figcaption>}
+    </figure>
+  );
 }
 
 /** While more patterns are still being asked for: one turning line, gone as soon as there is an answer of any kind. */
@@ -47,8 +120,9 @@ export function RavelryCard({ item, saved = '' }: { item: Found; saved?: string 
   const facts = [saved, item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
     item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean);
   return (
-    <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}${open ? ' ravelry-item--opens' : ''}`} data-ravelry-item={item.id} data-source="ravelry"
+    <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}${open ? ' ravelry-item--opens' : ''}${item.cover ? ' ravelry-item--cover' : ''}`} data-ravelry-item={item.id} data-source="ravelry"
       data-published={item.published ?? ''} data-craft={craft || undefined} data-price={price ? item.price ?? '' : undefined}>
+      {item.cover && <RavelryCover cover={item.cover} item={item.id} name={item.name} />}
       <p className="ravelry-source"><span className="ravelry-chip"><BookMarked size={14} aria-hidden="true" /> {t('ravelrySource')}</span>
         {craft && <span className="ravelry-chip ravelry-chip--craft">{t(`craft_${craft}`)}</span>}</p>
       <h3>{open

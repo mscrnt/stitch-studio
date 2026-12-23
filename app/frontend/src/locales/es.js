@@ -4543,6 +4543,7 @@ const es = {
     ravelryDetailsAbout: "Sobre este patrón",
     ravelryDetailsConnectForMore: "Conecta tu propia cuenta de Ravelry en Mi cuenta para ver la descripción de este patrón.",
     ravelryPhotoOf: "Foto {number} de {name}",
+    ravelryCoverOf: "Foto de {name}",
     ravelryPhotoBy: "Foto: {credit}",
     ravelryPhotoUnavailable: "Esta foto no se puede mostrar ahora.",
     ravelryGaugeOver1: "1 pulgada (2,5 cm)",

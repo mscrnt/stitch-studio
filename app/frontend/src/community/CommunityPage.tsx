@@ -5,12 +5,16 @@ import { newId } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
-import { adopt, browse, communityNative, explain, isUnsure, preview, type Entry, type Mine, type Preview } from './api.ts';
+import { adopt, browse, browsePage, communityNative, explain, isUnsure, preview, type CatalogPage, type Entry, type Mine, type Preview } from './api.ts';
 import { Catalog, NO_CHOICE, ravelryNarrowing, type Choice } from './Catalog.tsx';
 import Curation from './Curation.tsx';
 import Pattern from './Pattern.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import { RavelryFrom, useDiscovery } from '../ravelry/Discovery.tsx';
+import { useEndless } from '../social/useEndless.ts';
+import { useCatalogPages } from './useCatalogPages.ts';
+import type { Step } from '../social/endless.ts';
+import '../social/social.css';
 import { narrowed } from '../ravelry/discovery.ts';
 import { communityFile } from '../publishing/api.ts';
 import MySubmissions from '../publishing/MySubmissions.tsx';
@@ -80,8 +84,8 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
 export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe: string) => void }) {
   const { t, user, language } = useApp();
   const { online } = useStatus();
-  const [entries, setEntries] = useState<Entry[] | null>(null);
-  const [failed, setFailed] = useState('');
+  const [listed, setListed] = useState<Entry[] | null>(null);   // the whole list, for an administrator's preview
+  const [listFailed, setListFailed] = useState('');
   const [open, setOpen] = useState<Entry | null>(null);
   const [managing, setManaging] = useState(false);
   const [tab, setTab] = useState<'browse' | 'mine' | 'catalog' | 'queue'>('browse');
@@ -89,19 +93,40 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   // ST-158: one choice for both lists: what narrows the Community patterns narrows the Ravelry ones too, at once.
   const [choice, setChoice] = useState<Choice>(NO_CHOICE);
   const waiting = useRef(new Map<string, string>()).current;
+  // ST-167: a page at a time, narrowed by the server as the choice changes. An administrator's read-only preview keeps
+  // the whole list (GET), narrowed here: the preview takes no POST, not even one that only reads.
+  const paged = !user.preview;
+  const choiceKey = JSON.stringify(choice);
+  const settled = useCallback((found: Entry[]) => { found.forEach(entry => { if (entry.mine) waiting.delete(entry.id); }); }, [waiting]);
 
   const load = useCallback(() => {
+    if (paged) return;
     browse().then(found => {
-      found.forEach(entry => { if (entry.mine) waiting.delete(entry.id); });
-      setEntries(found);
-      setFailed('');
-    }, reason => setFailed(explain(reason, t, 'communityLoadFailed')));
-  }, [waiting, language]);
+      settled(found);
+      setListed(found);
+      setListFailed('');
+    }, reason => setListFailed(explain(reason, t, 'communityLoadFailed')));
+  }, [settled, language, paged]);
   useEffect(() => { if (online && !managing) load(); }, [online, managing, load]);
+  // A filter applies as soon as it is chosen; words wait for a short pause in typing (useCatalogPages). What is shown
+  // meanwhile is narrowed here at once (Catalog), so nothing of an earlier choice stays in view.
+  const pages = useCatalogPages(browsePage, choice, online && !managing && paged, settled);
+  const entries = paged ? pages.entries : listed;
+  const setEntries = paged ? pages.setEntries : setListed;
+  const failed = paged ? (pages.failed ? explain(pages.failed, t, 'communityLoadFailed') : '') : listFailed;
+  const facets: CatalogPage['facets'] = paged ? pages.facets : {};
+  const reload = paged ? pages.reload : load;
 
   const mine = open && (entries?.find(entry => entry.id === open.id)?.mine ?? null);
   // Patterns on Ravelry, under the Community patterns and clearly apart from them: metadata and a link, nothing else.
   const found = useDiscovery(online && !managing && tab !== 'mine');
+  // ST-167: the catalog's own pages first, then Ravelry's, while the choice can show any of them.
+  const steps: Step[] = [];
+  const browsing = online && !managing && tab === 'browse' && entries !== null;
+  if (browsing && paged && pages.step) steps.push(pages.step);
+  else if (browsing && found.more && found.next && !ravelryNarrowing(choice).unknownToRavelry) steps.push({ key: `ravelry:${found.next}`, run: found.more });
+  const going = useEndless(steps, `${choiceKey}:${tab}:${managing}:${user.id}`);
+  const busy = going.state === 'loading' || going.state === 'waiting';
 
   const tabs = (
     <div className="segmented community-tabs" role="group" aria-label={t('communityTitle')}>
@@ -134,17 +159,24 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
       {(managing || tab === 'mine') && <ScrollChrome className="community-chrome" label={t('communityTitle')}>{tabs}</ScrollChrome>}
       {managing ? (tab === 'queue' ? <Queue /> : <Curation />) : tab === 'mine' ? <MySubmissions /> : (
         <>
-          <Catalog entries={entries} failed={failed} online={online} onRetry={load} onOpen={setOpen} leading={tabs} choice={choice} onChoice={setChoice}
-            offered={{ craft: found.items.map(item => item.craft).filter(Boolean) }}
+          <Catalog entries={entries} failed={failed} online={online} onRetry={reload} onOpen={setOpen} leading={tabs} choice={choice} onChoice={setChoice}
+            offered={{ ...facets, craft: [...(facets.craft ?? []), ...found.items.map(item => item.craft).filter(Boolean)] }}
             beside={found.loading || !found.enabled ? 0 : narrowed(found.items, ravelryNarrowing(choice)).length}
             mark={entry => entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>} />
           <RavelryFrom found={found} by={ravelryNarrowing(choice)} />
+          {entries !== null && (entries.length > 0 || steps.length > 0) && <div className="social-end" data-feed-end={steps.length ? going.state : 'end'}>
+            <div ref={going.end} className="social-end-watch" aria-hidden="true" />
+            <p className="project-hint social-end-note" role="status" aria-live="polite">
+              {busy ? t('socialMoreLoading') : going.state === 'failed' ? t('socialMoreFailed') : !steps.length ? t('socialEnd') : ''}</p>
+            {steps.length > 0 && !busy && <button type="button" className="project-button" onClick={going.ask} data-more>
+              {t(going.state === 'failed' ? 'saveRetryNow' : 'socialMore')}</button>}
+          </div>}
         </>
       )}
       {remixing && <RemixDialog source={{ community: remixing.id, version: remixing.version }} title={remixing.title} onClose={() => setRemixing(null)}
         onOpen={recipe => { setRemixing(null); onOpenRecipe(recipe); }} />}
       {open && !managing && !remixing && tab !== 'mine' && (
-        <PreviewDialog key={open.id} entry={open} mine={mine} waiting={waiting} onStale={load} onOpen={onOpenRecipe} onRemix={setRemixing} onClose={() => setOpen(null)}
+        <PreviewDialog key={open.id} entry={open} mine={mine} waiting={waiting} onStale={reload} onOpen={onOpenRecipe} onRemix={setRemixing} onClose={() => setOpen(null)}
           onMine={copy => setEntries(all => all?.map(entry => (entry.id === open.id ? { ...entry, mine: copy } : entry)) ?? null)} />
       )}
     </div>

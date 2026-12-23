@@ -42,6 +42,7 @@ PUBLIC = {
     ("GET", "/api/public/community/files/{position}/{entry_id:path}"), ("GET", "/api/public/community/native/{entry_id:path}"),
     ('GET', '/api/public/community/charts/{chart_position}/{entry_id:path}'),
     ('GET', '/api/public/community/chart-previews/{chart_position}/{entry_id:path}'),
+    ("POST", "/api/public/community/page"),   # ST-167: the same list a page at a time, and refused the same way
     ("GET", "/api/public/social/timeline"), ("GET", "/api/public/social/trending"), ("GET", "/api/public/social/posts/{post_id}"), ("GET", "/api/public/social/people/{public_id}"),
     ("GET", "/api/public/social/people/{public_id}/avatar"), ("GET", "/api/public/social/media/{media_id}/{side}"),   # likewise, and only what is Public
     ('GET','/api/public/social/posts/{post_id}/patterns/{attachment_id}/files/{asset_id}'),
