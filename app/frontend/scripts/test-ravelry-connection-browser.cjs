@@ -571,6 +571,85 @@ async function throughRavelry(page, choice, outcome) {
       await again.context().close();
     });
 
+    await step('Favourites: My Library offers the member\'s own Ravelry favourites, a page at a time, with their details', async () => {
+      for (const size of ['desktop', 'narrow']) {
+        const page = await open(browser, size);
+        const pages = [];
+        page.on('request', request => { const found = /\/api\/integrations\/ravelry\/favorites\?page=(\d+)/.exec(request.url()); if (found) pages.push(Number(found[1])); });
+        // On the wide screen Ravelry has trouble with page 2 once: the cards stay and the same page is asked again.
+        if (size === 'desktop') flag('favorites-trouble', true);
+        await openView(page, 'recipes', '[data-pattern-select]');
+        const choice = page.locator('[data-pattern-select]');
+        await choice.locator('option[value=ravelryFavorites]').waitFor({ state: 'attached' });
+        await choice.selectOption('ravelryFavorites');
+        const list = page.locator('[data-ravelry-favorites]');
+        await list.waitFor();
+        assert.equal(await page.locator('[data-library-heading]').innerText(), 'Ravelry favourites');
+        const cards = list.locator('[data-ravelry-item]');
+        await cards.nth(3).waitFor();
+        await list.locator('[data-feed-end=end]').waitFor();
+        await page.waitForTimeout(800);   // a loop would ask again meanwhile
+        // ST-166: three pages; the second holds only a yarn, shows nothing, and the list still goes on to the third.
+        assert.equal(await cards.count(), 4, 'two patterns on the first and third pages, and no yarn');
+        assert.deepEqual(pages, size === 'desktop' ? [1, 2, 2, 3] : [1, 2, 3], 'each page once, page 2 again after trouble: ' + JSON.stringify(pages));
+        if (size === 'desktop') assert.match(ravelryLog(), /favorites page 2 answered 503 once/);
+        assert.match(ravelryLog(), /favorites page 1 size 24 types pattern/);
+        const first = cards.first();
+        assert.equal(await first.getAttribute('data-ravelry-item'), '501');
+        assert.match(await first.innerText(), /Invented favourite 501/);
+        assert.match(await first.innerText(), /Designed by Invented favourite designer/);
+        assert.match(await first.innerText(), /Saved Dec 1, 2026/);
+        assert.equal(await list.locator('img').count(), 0, 'no picture on the cards');
+        assert.match(await list.locator('[data-favorites-total]').innerText(), /Saved on Ravelry: 5/);
+        // The details open in this page's own dialog, asked only on opening.
+        await first.locator('[data-ravelry-details-of]').click();
+        await page.locator('[data-ravelry-details="501"][data-state=shown]').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('[data-ravelry-details]').waitFor({ state: 'detached' });
+        assert.ok(await wider(page) <= 0, `${size}: wider than the screen`);
+        await shot(page, `favorites-${size}`);
+        // A reload opens the favourites again.
+        await page.reload();
+        await page.locator('[data-ravelry-favorites] [data-ravelry-item]').nth(3).waitFor();
+        assert.equal(await page.locator('[data-pattern-select]').inputValue(), 'ravelryFavorites');
+        await page.context().close();
+      }
+      // ST-166 R1: the connection goes (in another tab, say) while page 2 waits for its retry. The retry's real answer,
+      // "not connected", clears the cards and the cursor and shows the way to connect; then connecting again works.
+      {
+        const cleared = await operator.request.delete(`${base}/api/admin/integrations/ravelry/cache`, { headers: await token(operator.context()) });
+        assert.equal(cleared.status(), 200, await cleared.text());   // so that page 2 is asked of Ravelry again
+        flag('favorites-trouble', true);
+        const page = await open(browser, 'desktop');
+        await openView(page, 'ravelryFavorites', '[data-ravelry-favorites] [data-ravelry-item] >> nth=0');
+        await page.locator('[data-ravelry-favorites] [data-feed-end=waiting]').waitFor();
+        const gone = await page.request.delete(`${base}/api/integrations/ravelry/connection`, { headers: await token(page.context()) });
+        assert.equal(gone.status(), 200, await gone.text());
+        const connect = page.locator('[data-ravelry-favorites] [data-favorites-quiet="none"]', { hasText: 'Connect your own Ravelry account' });
+        await connect.waitFor({ timeout: 30_000 });
+        assert.equal(await page.locator('[data-ravelry-favorites] [data-ravelry-item]').count(), 0, 'no card of the old connection stays');
+        assert.equal(await page.locator('[data-ravelry-favorites] [data-more], [data-ravelry-favorites] [data-feed-end]').count(), 0, 'no More');
+        assert.match(ravelryLog(), /favorites page 2 answered 503 once/);
+        await shot(page, 'favorites-connection-gone-desktop');
+        await connect.locator('button').click();
+        const section = page.locator('[data-ravelry-connection]');
+        await section.waitFor();
+        await throughRavelry(page, 'allow', 'connected');
+        await section.locator('[data-ravelry-state="connected"]').waitFor();
+        await page.context().close();
+      }
+      // A member without a Ravelry connection is not offered it, and opening it anyway says how to connect.
+      const page = await open(browser, 'narrow', ben);
+      await openView(page, 'recipes', '[data-pattern-select]');
+      await page.waitForTimeout(600);
+      assert.equal(await page.locator('[data-pattern-select] option[value=ravelryFavorites]').count(), 0, 'not offered without a connection');
+      await openView(page, 'ravelryFavorites', '[data-favorites-quiet="none"], [data-favorites-quiet]');
+      assert.equal(await page.locator('[data-ravelry-favorites] [data-ravelry-item]').count(), 0);
+      assert.match(await page.locator('[data-ravelry-favorites]').innerText(), /Connect your own Ravelry account to see the patterns you favorited there/);
+      await shot(page, 'favorites-not-connected-narrow');
+      await page.context().close();
+    });
+
     await step('desktop: Connections beside the list, and disconnecting', async () => {
       const page = await open(browser, 'desktop');
       const section = await connections(page);

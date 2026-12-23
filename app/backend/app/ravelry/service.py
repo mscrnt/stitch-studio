@@ -224,6 +224,41 @@ def friends(page: str | None = Query(None), user: dict = Depends(get_current_use
             'cached': bool(answer.get('cached')), 'unavailable': ''}
 
 
+def favorites(page: str | None = Query(None), user: dict = Depends(get_current_user)):
+    """The patterns this member saved as favourites on Ravelry (client.favorites), for My Library, a page at a time.
+
+    Only through their own connection, under the username Ravelry verified for it, kept for that connection alone and
+    gone with it, like the friends' activity. Nobody else's favourites, no browser-given username, and never the
+    read-only app or an administrator's preview. Ravelry refusing this one list (403, 404) is said quietly and ends
+    nothing; trouble of the moment carries no page, so the page asked for stays the one to ask again."""
+    number = int(page) if isinstance(page, str) and page.isascii() and page.isdigit() and 0 < len(page) <= 4 else 1 if page in (None, '') else 0
+    if not 1 <= number <= 1000:
+        fail(400, 'invalid_request', 'page must be a whole number from 1 to 1000')
+    _row, mine = _way(user)
+    if mine == 'reconnect':
+        return {'enabled': True, 'items': [], 'unavailable': 'ravelry_reconnect'}
+    if mine != 'connected':
+        return {'enabled': False, 'items': [], 'unavailable': ''}
+    with database() as conn:
+        link = connections._connection(conn, user['id'])
+    if not link or link['status'] != 'connected' or not link['ravelry_username']:
+        return {'enabled': True, 'items': [], 'unavailable': 'ravelry_connection_changed'}
+    name, pin = link['ravelry_username'], {'connection_id': link['connection_id']}
+    try:
+        answer = _member(pin)(user, ('favorites', name, number, client.FAVORITES_PAGE),
+                              lambda token, password, tag: client.favorites(name, number, token, tag))
+        _member_still(user, pin)
+    except HTTPException as refusal:
+        code = refusal.detail.get('code', '') if isinstance(refusal.detail, dict) else ''
+        if not code.startswith('ravelry'):
+            raise
+        wait = refusal.detail.get('retry_after') if code == 'ravelry_rate_limited' else None
+        return {'enabled': True, 'items': [], 'unavailable': code,
+                **({'retry_after': wait} if isinstance(wait, int) and wait > 0 else {})}
+    return {'enabled': True, 'items': answer['items'], 'page': answer['page'], 'pages': answer['pages'],
+            'total': answer['total'], 'cached': bool(answer.get('cached')), 'unavailable': ''}
+
+
 def _number(value, what):
     number = int(value) if isinstance(value, str) and value.isascii() and value.isdigit() and 0 < len(value) <= 10 else 0
     if not 1 <= number <= 2**53 - 1:

@@ -15,6 +15,7 @@ import { askSignIn, useSigningIn } from './offline/Ended.tsx';
 import { renewKept } from './offline/keep';
 import CommunityPage from './community/CommunityPage';
 import SharedPage from './sharing/SharedPage.tsx';
+import FavoritesPage from './ravelry/Favorites.tsx';
 import { LibraryPlace, StudioNav } from './projects/WorkshopNav.tsx';
 import { STUDIO_ENTRY, patternOrigin, placeOf, primarySection, resolveNavigation, startView } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
@@ -564,6 +565,7 @@ function AppInner() {
 
         {activeView === 'community' && <CommunityPage onOpenRecipe={id => openRecipe(id, 'original', 'community')} />}
         {activeView === 'sharedPatterns' && <SharedPage library onOpenRecipe={id => openRecipe(id, 'original', 'sharedPatterns')} />}
+        {activeView === 'ravelryFavorites' && <FavoritesPage />}
 
         {/* ── Inventory ── */}
         {/* ST-164: the shopping summary lives on Projects; for whoever hid Projects, Stash carries it instead. */}

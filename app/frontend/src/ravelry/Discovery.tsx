@@ -37,13 +37,14 @@ function Looking({ found }: { found: Discovery }) {
  * way there. A known craft gives the card its own quiet colour (ST-158); the source line always says Ravelry.
  * ST-165: the source and craft above, the name and designer under them, then the facts as small chips. Where the page
  * offers the pattern's details (OpenRavelryDetails), the whole card opens them through its name, a real button; Open
- * on Ravelry stays a link of its own, in a new tab. The designer is credited as such, never as somebody who posted. */
-export function RavelryCard({ item }: { item: Found }) {
+ * on Ravelry stays a link of its own, in a new tab. The designer is credited as such, never as somebody who posted.
+ * `saved`: in My Library's Ravelry favourites, the words for when the member saved it, as the first fact. */
+export function RavelryCard({ item, saved = '' }: { item: Found; saved?: string }) {
   const { t, language } = useApp();
   const open = useOpenRavelryDetails();
   const craft = craftOf(item.craft);
   const price = listedPrice(item, language);
-  const facts = [item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
+  const facts = [saved, item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
     item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean);
   return (
     <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}${open ? ' ravelry-item--opens' : ''}`} data-ravelry-item={item.id} data-source="ravelry"

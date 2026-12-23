@@ -26,6 +26,7 @@ APP_USER, APP_PASSWORD = 'invented-app-user', 'invented-app-password'
 DISCOVER, SEARCH, STATUS = '/api/integrations/ravelry/discover', '/api/integrations/ravelry/search', '/api/integrations/ravelry'
 FRIENDS = '/api/integrations/ravelry/friends'   # ST-164
 PATTERN = '/api/integrations/ravelry/patterns/'   # ST-165: one pattern's details, on opening
+FAVORITES = '/api/integrations/ravelry/favorites'   # the member's own Ravelry favourites, for My Library
 DAYS = {101: '2024-05-01', 102: '2023-02-14', 201: '2025-07-09', 202: '2022-01-01'}
 
 
@@ -41,6 +42,8 @@ class Provider(Ravelry):
         self.searches = []   # (who asked: the Ravelry username or 'app', path)
         self.patterns = {}   # ST-165: what /patterns.json answers for one pattern in place of `full`; None: not listed
         self.cache_control = 'private, max-age=600'
+        self.favorites = 200   # what favorites/list.json answers: 200 or an HTTP status
+        self.favorites_yarn_page = None   # ST-166: a page of the favourites that holds only a yarn
 
     def open(self, request, timeout=None):
         if request.full_url.startswith(client.API + '/') and request.full_url not in (oauth.TOKEN, oauth.IDENTITY):
@@ -83,6 +86,18 @@ class Provider(Ravelry):
             page = int(query['page'])
             body = friends_page(*(dict(activity(page * 100 + n), title=f'{parts.path.split("/")[2]} hat {n} for {whom}') for n in (1, 2)),
                                 page=page, pages=2)
+        elif parts.path.endswith('/favorites/list.json'):
+            if self.favorites != 200:
+                raise HTTPError(request.full_url, self.favorites, 'refused', {'Retry-After': '40'} if self.favorites == 429 else {},
+                                io.BytesIO(PRIVATE.encode()))
+            assert query['types'] == 'pattern' and query['page_size'] == '24' and set(query) == {'types', 'page', 'page_size'}, query
+            page, owner = int(query['page']), parts.path.split('/')[2]
+            body = {'favorites': [{'id': page * 100 + n, 'type': 'pattern', 'created_at': f'2026/12/0{n} 10:00:00 -0500',
+                                   'comment': PRIVATE, 'tag_list': PRIVATE,
+                                   'favorited': dict(full(page * 10 + n, None), name=f'{owner} favourite {page * 10 + n} for {whom}')}
+                                  for n in (1, 2) if page != self.favorites_yarn_page]
+                    + [{'id': page * 100 + 9, 'type': 'yarn', 'favorited': {'id': 5, 'name': PRIVATE}}],
+                    'paginator': {'page': page, 'page_count': 2, 'results': 4}}
         elif parts.path == '/patterns.json':
             ids = [int(one) for one in query['ids'].split()]
             body = {'patterns': {str(one): full(one, DAYS.get(one)) for one in ids}}
@@ -528,6 +543,91 @@ class Content(Helpers):
         self.assertEqual(self.ok(self.ana.get(FRIENDS)), {'enabled': True, 'activities': [], 'unavailable': 'ravelry_reconnect'})
         self.ok(self.ben.delete('/api/integrations/ravelry/connection'))
         self.assertEqual(self.ok(self.ben.get(FRIENDS)), nothing)
+        with database() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ravelry_member_cache').fetchone()[0], 0)
+        self.nothing_leaked()
+
+    def test_favorites_are_the_members_own_through_their_own_connection(self):
+        """The patterns a member saved as favourites on Ravelry, for My Library: asked with their own token under the
+        username Ravelry verified, kept for that connection alone and gone with it. Never anybody else's, never the app's,
+        never a preview's; the member's own comment and tags on a favourite stay on Ravelry."""
+        self.app_search(True)
+        self.ready()
+        nothing = {'enabled': False, 'items': [], 'unavailable': ''}
+        self.assertEqual(self.ok(self.ben.get(FAVORITES)), nothing, 'not connected: the read-only app has no favourites')
+        self.assertEqual(self.connect(), 'connected')
+        first = self.ok(self.ana.get(FAVORITES))
+        self.assertEqual((first['page'], first['pages'], first['total'], first['cached'], first['unavailable']), (1, 2, 4, False, ''))
+        self.assertEqual([item['name'] for item in first['items']],
+                         ['invented_ravelry_ana favourite 11 for invented_ravelry_ana', 'invented_ravelry_ana favourite 12 for invented_ravelry_ana'],
+                         'only the patterns, newest saved first as Ravelry gives them; the yarn is left out')
+        self.assertEqual(set(first['items'][0]), {'id', 'name', 'url', 'credit', 'free', 'saved'})
+        self.assertEqual(first['items'][0]['saved'], '2026-12-01T15:00:00+00:00', 'when it was saved, not when it was published')
+        self.assertEqual(first['items'][0]['url'], 'https://www.ravelry.com/patterns/library/invented-scarf')
+        self.assertNotIn(PRIVATE, json.dumps(first))
+        self.assertNotIn('private', json.dumps(first))
+        self.assertEqual(self.ravelry.asked_by('invented_ravelry_ana')[-1], '/people/invented_ravelry_ana/favorites/list.json')
+        self.assertTrue(self.ok(self.ana.get(FAVORITES))['cached'], 'kept for this connection')
+        second = self.ok(self.ana.get(FAVORITES, params={'page': 2}))
+        self.assertEqual(([item['id'] for item in second['items']], second['page']), ([21, 22], 2))
+        for page in ('0', '1001', 'x', '-1', '1.5', '\u0661'):
+            self.refused(self.ana.get(FAVORITES, params={'page': page}), 400, 'invalid_request')
+        named = self.ok(self.ana.get(FAVORITES, params={'username': 'invented_ravelry_ben'}))   # a browser cannot name somebody else
+        self.assertTrue(all(item['name'].endswith('for invented_ravelry_ana') for item in named['items']), named)
+        self.assertEqual(self.connect(self.ben, as_={'id': 5151, 'username': 'invented_ravelry_ben'}), 'connected')
+        for_ben = self.ok(self.ben.get(FAVORITES))
+        self.assertFalse(for_ben['cached'], "Ben's own, not read from Ana's")
+        self.assertTrue(all(item['name'].startswith('invented_ravelry_ben favourite') and item['name'].endswith('for invented_ravelry_ben')
+                            for item in for_ben['items']), for_ben)
+        self.assertEqual(self.ravelry.asked_by('app'), [], 'the read-only app never asked about anybody')
+        # Ravelry turning this list down ends nothing; trouble of the moment carries no page, and Ravelry's own break.
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_cache')
+        for status in (403, 404, 503):
+            self.ravelry.favorites = status
+            refused = self.ok(self.ana.get(FAVORITES, params={'page': 2}))
+            self.assertEqual(refused, {'enabled': True, 'items': [], 'unavailable': 'ravelry_unavailable'})
+            self.assertEqual(self.ok(self.ana.get(STATUS)), {'enabled': True, 'source': 'account', 'reconnect': False})
+        self.ravelry.favorites = 429
+        limited = self.ok(self.ana.get(FAVORITES))
+        self.assertEqual((limited['unavailable'], limited['retry_after'], 'page' in limited), ('ravelry_rate_limited', 40, False))
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_waits')
+        self.ravelry.favorites = 200
+        # ST-166: a page whose every entry is left out is still that page, with the way on to the next.
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_cache')
+        self.ravelry.favorites_yarn_page = 1
+        empty = self.ok(self.ana.get(FAVORITES))
+        self.assertEqual((empty['items'], empty['page'], empty['pages'], empty['total'], empty['unavailable']), ([], 1, 2, 4, ''))
+        self.ravelry.favorites_yarn_page = None
+        # ST-166: the connection changing while Ravelry answers keeps nothing of the old one's answer.
+        with database(write=True) as conn:
+            conn.execute('DELETE FROM ravelry_member_cache')
+        def switch():
+            self.ok(self.ana.delete('/api/integrations/ravelry/connection'))
+            self.assertEqual(self.connect(), 'connected')
+        self.ravelry.api_during = switch
+        changed = self.ok(self.ana.get(FAVORITES, params={'page': 2}))
+        self.assertEqual((changed['items'], changed['unavailable']), ([], 'ravelry_connection_changed'))
+        with database() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM ravelry_member_cache').fetchone()[0], 0, 'nothing of it kept')
+        again = self.ok(self.ana.get(FAVORITES, params={'page': 2}))
+        self.assertEqual(([item['id'] for item in again['items']], again['unavailable']), ([21, 22], ''))
+        # An administrator's preview of Ana never uses her connection.
+        grant = self.ok(self.admin.post(f"/api/admin/users/{self.ana_user['id']}/preview"))
+        preview = TestClient(app, headers={'X-Session-Token': grant['token']})
+        asked = len(self.ravelry.searches)
+        self.assertEqual(self.ok(preview.get(FAVORITES)), nothing)
+        self.assertEqual(len(self.ravelry.searches), asked)
+        self.ok(preview.post('/api/auth/end-preview'))
+        # A connection to make again is said; one that ended leaves nothing kept.
+        self.ok(self.ana.get(FAVORITES))
+        self.ravelry.refresh = 'invalid_grant'
+        self.expire()
+        self.assertEqual(self.ok(self.ana.get(FAVORITES)), {'enabled': True, 'items': [], 'unavailable': 'ravelry_reconnect'})
+        self.ok(self.ben.delete('/api/integrations/ravelry/connection'))
+        self.assertEqual(self.ok(self.ben.get(FAVORITES)), nothing)
         with database() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM ravelry_member_cache').fetchone()[0], 0)
         self.nothing_leaked()

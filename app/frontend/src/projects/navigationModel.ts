@@ -1,7 +1,8 @@
 /** Group existing routes without breaking saved places, links or offline projects. */
-export const WORKSHOP_VIEWS = ['projects', 'recipes', 'sharedPatterns', 'community', 'inventory', 'shopping', 'calculators', 'yarnDatabase'] as const;
-/** Three related collections of patterns: one's own, what others shared with one, and the Community. */
-export const PATTERN_COLLECTIONS = ['recipes', 'sharedPatterns', 'community'] as const;
+export const WORKSHOP_VIEWS = ['projects', 'recipes', 'sharedPatterns', 'community', 'ravelryFavorites', 'inventory', 'shopping', 'calculators', 'yarnDatabase'] as const;
+/** Related collections of patterns: one's own, what others shared with one, the Community, and the patterns one saved
+ * as favourites on Ravelry, offered only with one's own Ravelry connection (WorkshopNav.tsx). */
+export const PATTERN_COLLECTIONS = ['recipes', 'sharedPatterns', 'community', 'ravelryFavorites'] as const;
 /**
  * ST-159: the Workshop is two places. My Library is for reading and finding patterns; My Studio is where one works
  * on them: projects, the stash with its shopping list and yarn database, and the tools.
@@ -16,7 +17,7 @@ export function primarySection(view: string): string {
 }
 /** The part of My Studio a view belongs to: the stash also holds the shopping list and the yarn database. */
 export function workshopSection(view: string): string {
-  if (view === 'community' || view === 'sharedPatterns') return 'recipes';
+  if (view === 'community' || view === 'sharedPatterns' || view === 'ravelryFavorites') return 'recipes';
   if (['shopping', 'yarnDatabase'].includes(view)) return 'inventory';
   return view;
 }

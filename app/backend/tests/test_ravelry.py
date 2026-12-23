@@ -535,5 +535,47 @@ class Integration(unittest.TestCase):
             self.assertRegex(done.stderr, r'Ran [1-9]\d* tests')
 
 
+class Favorites(unittest.TestCase):
+    """The member's own Ravelry favourites (client.saved and client.favorites)."""
+
+    def test_saved_patterns_cross_as_search_rows_with_when_they_were_saved(self):
+        page = {'favorites': [
+            {'id': 1, 'type': 'pattern', 'created_at': '2026/12/01 10:00:00 -0500', 'comment': 'private', 'tag_list': 'private',
+             'favorited': full(41, None)},
+            {'id': 2, 'type': 'yarn', 'favorited': {'id': 5, 'name': 'private'}},
+            {'id': 3, 'type': 'pattern', 'favorited': full(41, None)},             # the same pattern again
+            {'id': 4, 'type': 'pattern', 'favorited': {'id': 'x', 'name': 'private'}},
+            {'id': 5, 'type': 'pattern', 'created_at': 'soon', 'favorited': dict(full(42, None), name='Second')}],
+            'paginator': {'page': 1, 'page_count': 3, 'results': 61, 'secret': 'private'}}
+        found = client.saved(page)
+        self.assertEqual([item['id'] for item in found['items']], [41, 42])
+        row = client.project('patterns', {'patterns': [full(41, None)], 'paginator': {}})['items'][0]
+        self.assertEqual(found['items'][0], dict(row, saved=client.moment('2026/12/01 10:00:00 -0500')))
+        self.assertTrue(found['items'][0]['saved'])
+        self.assertIsNone(found['items'][1]['saved'], 'no usable time is no time')
+        self.assertEqual((found['page'], found['pages'], found['total']), (1, 3, 61))
+        self.assertNotIn('private', json.dumps(found))
+        for broken in (None, {}, {'favorites': {}, 'paginator': {}}, {'favorites': [], 'paginator': None},
+                       {'favorites': ['x'], 'paginator': {}}, {'favorites': [{'id': 0}], 'paginator': {}},
+                       {'favorites': [{'id': n, 'type': 'pattern'} for n in range(1, 102)], 'paginator': {}}):
+            with self.subTest(broken=str(broken)[:40]):
+                with self.assertRaises(client.Unavailable):
+                    client.saved(broken)
+
+    def test_only_a_member_asks_for_their_own_favourites_and_only_patterns(self):
+        token = client.Bearer('invented-token')
+        with mock.patch.object(client, '_asked', return_value=(200, {}, {})) as asked:
+            client.favorites('invented_knitter', 2, token, '"etag"')
+        url = asked.call_args.args[0]
+        self.assertEqual(url, 'https://api.ravelry.com/people/invented_knitter/favorites/list.json?types=pattern&page=2&page_size=24')
+        self.assertIs(asked.call_args.args[1], token)
+        self.assertIs(asked.call_args.args[4], client.saved)
+        for name, page, who in (('a/b', 1, token), ('invented_knitter', 0, token), ('invented_knitter', 1001, token),
+                                ('invented_knitter', 1, 'app-user')):
+            with self.subTest(name=name, page=page):
+                with self.assertRaises(ValueError):
+                    client.favorites(name, page, who)
+
+
 if __name__ == '__main__':
     unittest.main()

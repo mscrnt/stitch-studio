@@ -308,6 +308,53 @@ def friends_activity(name, page, token, known_etag=None, *, size=FRIENDS_PAGE):
                   token, None, known_etag, activities)
 
 
+FAVORITES_PAGE = 24   # favourites per page: whole rows of the Library's grid at 2, 3, 4 and 6 across
+MOST_FAVORITES_PAGE = 100   # what Ravelry's documentation accepts
+
+
+def favorites(name, page, token, known_etag=None, *, size=FAVORITES_PAGE):
+    """One page of the patterns this member saved as favourites on Ravelry, newest saved first: (200, {'items': [...],
+    'page', 'pages', 'total'}, headers) or (304, None, headers). Only with the member's own token, for the username
+    their connection verified, and only patterns (types=pattern)."""
+    if not isinstance(token, Bearer):
+        raise ValueError('Only a member asks about their own favourites')
+    if not isinstance(name, str) or not _USERNAME.fullmatch(name):
+        raise ValueError('Unknown Ravelry username')
+    if type(page) is not int or not 1 <= page <= 1000 or type(size) is not int or not 1 <= size <= MOST_FAVORITES_PAGE:
+        raise ValueError('Unknown page')
+    return _asked(f'{API}/people/{quote(name, safe="")}/favorites/list.json?'
+                  + urlencode({'types': 'pattern', 'page': page, 'page_size': size}), token, None, known_etag, saved)
+
+
+def saved(data, now=None):
+    """A page of Bookmark (list) entries as My Library may show them: each favourited pattern through the same closed
+    list as a search row (project), and when it was saved, which is not when the pattern was published. The member's
+    own comment and tags on the favourite, the pattern's photos and anything else stay on Ravelry. An entry of another
+    type, or without a usable pattern, is left out; a page of another shape is no answer."""
+    if not isinstance(data, dict) or not isinstance(data.get('favorites'), list) or len(data['favorites']) > MOST_FAVORITES_PAGE \
+            or not isinstance(data.get('paginator'), dict):
+        raise Unavailable('ravelry_response_invalid')
+    items, seen = [], set()
+    for row in data['favorites']:
+        if not isinstance(row, dict) or not _count(row.get('id')):
+            raise Unavailable('ravelry_response_invalid')
+        found = row.get('favorited')
+        if row.get('type') != 'pattern' or not isinstance(found, dict) or not _count(found.get('id')) \
+                or not isinstance(found.get('name'), str) or found['id'] in seen:
+            continue
+        seen.add(found['id'])
+        item = project('patterns', {'patterns': [found], 'paginator': {}})['items'][0]
+        item['saved'] = moment(row.get('created_at'), now)
+        items.append(item)
+    paginator = data['paginator']
+    pages = _count(paginator.get('page_count'))
+    result = {'items': items, 'page': max(1, min(_count(paginator.get('page'), 1), max(pages, 1))), 'pages': pages,
+              'total': _count(paginator.get('results'))}
+    if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MOST_ITEM:
+        raise Unavailable('ravelry_response_invalid')
+    return result
+
+
 def _asked(url, username, password, known_etag, shape):
     member = isinstance(username, Bearer)
     headers = {'Accept': 'application/json', 'User-Agent': 'StitchStudio-RavelryDiscovery/1',

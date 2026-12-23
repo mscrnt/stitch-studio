@@ -357,8 +357,9 @@
 }
 .recipe-card-wrap {position:relative;min-width:0;height:100%;}
 .recipe-card-wrap>.recipe-card {height:100%;}
-.recipe-card-check {position:absolute;top:6px;left:6px;z-index:3;display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:color-mix(in srgb,var(--card-bg) 88%,transparent);cursor:pointer;}
-.recipe-card-check>input {width:22px;height:22px;accent-color:var(--accent);cursor:pointer;}
+.recipe-card-check {position:absolute;top:0;left:0;z-index:3;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;}
+/* The 44px label is the target; only the box itself shows, with a thin halo to stay readable on a cover picture. */
+.recipe-card-check>input {width:20px;height:20px;margin:0;border-radius:5px;accent-color:var(--accent);cursor:pointer;background:var(--card-bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--card-bg) 80%,transparent),0 1px 3px rgba(0,0,0,.28);}
 .recipe-card-wrap .recipe-select-btn {display:none;}
 /* ST-165: in a list, the checkbox sits at the card's right, clear of the picture and the title. */
 .recipe-card-wrap--list .recipe-card-check {top:50%;left:auto;right:6px;transform:translateY(-50%);}

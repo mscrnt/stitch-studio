@@ -78,3 +78,6 @@
 .ravelry-details .ravelry-photos img, .ravelry-details .ravelry-photo-wait {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:var(--surface-sunken, rgba(0,0,0,.05));}
 .ravelry-details .ravelry-photo-failed {display:flex;align-items:center;justify-content:center;padding:.5rem;text-align:center;font-size:.8rem;color:var(--text-secondary);}
 .ravelry-details .ravelry-photos figcaption {margin-top:.25rem;font-size:.75rem;color:var(--text-secondary);overflow-wrap:anywhere;}
+
+/* My Library, Ravelry favourites: the heading shrinks to the screen, so its choice ends in an ellipsis and the intro wraps. */
+.ravelry-favorites .projects-head > div { min-width: 0; max-width: 100%; }

@@ -3,7 +3,7 @@ import { Boxes, ChevronDown, FilePlus2, FolderHeart, PlayCircle, Wrench } from '
 import { useApp } from './app.ts';
 import { isShown, usePreferences } from './preferences.ts';
 import { PATTERN_COLLECTIONS, workshopSection } from './navigationModel.ts';
-import { browseProjects } from './api.ts';
+import { browseProjects, request } from './api.ts';
 import { isEnded, type ProjectSummary } from './types.ts';
 import { fill } from './text.ts';
 import { isCurrent } from '../offline/visit.ts';
@@ -19,6 +19,20 @@ import './workshop.css';
  */
 export const LibraryPlace = createContext<{ view: string; onNavigate: (view: string) => void } | null>(null);
 
+/** Whether this member has their own Ravelry connection (or one to make again), so that My Library offers their Ravelry
+ * favourites. Asked of this server only, never of Ravelry; without an answer the collection is not offered. */
+function useRavelryMember(asked: boolean): boolean {
+  const {visit}=useApp();
+  const [member,setMember]=useState(false);
+  useEffect(()=>{
+    let alive=true;setMember(false);
+    if(asked)request<{connected?:boolean;reconnect?:boolean}>('GET','/integrations/ravelry/connection')
+      .then(answer=>{if(alive&&isCurrent(visit))setMember(Boolean(answer?.connected||answer?.reconnect));},()=>undefined);
+    return ()=>{alive=false;};
+  },[visit,asked]);
+  return member;
+}
+
 /** ST-165: the heading of a My Library page, and in My Library the choice between its collections.
  *
  * The heading stays a heading of the place one is in and nothing else: a screen reader reads "My patterns, heading",
@@ -28,6 +42,7 @@ export const LibraryPlace = createContext<{ view: string; onNavigate: (view: str
 export function LibraryHeading({ as: Tag = 'h1', className, children }: { as?: 'h1' | 'h2'; className?: string; children: ReactNode }) {
   const {t}=useApp();
   const place=useContext(LibraryPlace);
+  const member=useRavelryMember(Boolean(place));
   // A select is as wide as its longest option; this one is as wide as the collection it shows, in the heading's own
   // font, so its chevron sits right after the name and a phone row wraps only when that name needs it (workshop.css).
   const select=useRef<HTMLSelectElement>(null),probe=useRef<HTMLSpanElement>(null);
@@ -49,7 +64,9 @@ export function LibraryHeading({ as: Tag = 'h1', className, children }: { as?: '
   },[place?.view]);
   if (!place || !(PATTERN_COLLECTIONS as readonly string[]).includes(place.view)) return <Tag className={className}>{children}</Tag>;
   // ST-164: Shared holds what is shared with one and by one, both kinds (sharing/SharedPage.tsx).
-  const collections=PATTERN_COLLECTIONS.map(key=>({key,label:key==='recipes'?'patternsMine':key==='sharedPatterns'?'navShared':'communityTitle'}));
+  // The Ravelry favourites only with one's own connection, or while one is there.
+  const collections=PATTERN_COLLECTIONS.filter(key=>key!=='ravelryFavorites'||member||place.view===key)
+    .map(key=>({key,label:key==='recipes'?'patternsMine':key==='sharedPatterns'?'navShared':key==='ravelryFavorites'?'ravelrySavedTitle':'communityTitle'}));
   // The heading heard is the collection's name as the choice shows it, so what is read and what is seen are the same.
   const current=collections.find(({key})=>key===place.view)!;
   return <>
