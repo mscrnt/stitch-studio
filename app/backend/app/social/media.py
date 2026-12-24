@@ -20,7 +20,7 @@ from app.projects import revisions
 from app.projects.photos import FULL, SMALL
 from app.projects.revisions import now
 from app.projects.service import _EVENT_ID, _identifier
-from app.social import policy, shown
+from app.social import gravatar, policy, shown
 
 AVATAR = 512
 KEEP = timedelta(days=1)
@@ -166,11 +166,21 @@ def guest_post_picture(media_id: str, side: str, request: Request):
 
 
 def _avatar(conn, seen: dict, public_id: str, request: Request) -> Response:
-    row = conn.execute(f"SELECT sp.avatar_sha256, sp.avatar_size FROM social_profiles sp WHERE sp.public_id=:person AND sp.avatar_sha256 IS NOT NULL "
-                       f"AND {policy.identity_seen('sp.user_id')}", {**seen, "person": public_id}).fetchone()
-    if not row:
+    row = conn.execute(f"SELECT sp.user_id, sp.avatar_sha256, sp.avatar_size, sp.gravatar, "
+                       f"(SELECT m.verified_at FROM mail_identities m WHERE m.user_id=sp.user_id) AS verified "
+                       f"FROM social_profiles sp WHERE sp.public_id=:person AND {policy.identity_seen('sp.user_id')}",
+                       {**seen, "person": public_id}).fetchone()
+    if row and row["avatar_sha256"]:
+        return answer(request, row["avatar_sha256"], row["avatar_size"])
+    # ST-172: the member's own picture wins; else the Gravatar picture they chose, checked again now, from memory only.
+    found = gravatar.shown(row["user_id"], row["gravatar"], row["verified"]) if row else None
+    if not found:
         fail(404, "social_person_not_found", "Nobody can be found here")
-    return answer(request, row["avatar_sha256"], row["avatar_size"])
+    data, tag = found
+    headers = {"ETag": f'"{tag}"', **AGAIN}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return Response(data, media_type="image/jpeg", headers=headers)
 
 
 def avatar(public_id: str, request: Request, current_user: dict = Depends(get_current_user)):

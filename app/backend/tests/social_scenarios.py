@@ -222,7 +222,8 @@ class Social(Household):
         me = self.ok(self.ana.get("/api/social/me"))
         self.assertEqual({key: value for key, value in me["profile"].items() if key != "id"},
                          {"username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "members", "state": "on", "avatar": None,
-                          "version": 1})
+                          "version": 1, "own_avatar": False,
+                          "gravatar": {"enabled": False, "available": False, "status": "needs_address"}})   # ST-172: off, and no address yet
         self.assertEqual((len(me["profile"]["id"]), me["counts"]["posts"], me["held"]), (22, 0, False))   # nothing is posted for her
         self.assertEqual(self.ok(self.ben.get("/api/social/timeline"))["posts"], [])
         # She posts straight away, under her username: the same name she shares under.
@@ -746,7 +747,8 @@ class Social(Household):
         with database() as conn:
             files = [sha for row in conn.execute("SELECT sha256, thumb_sha256 FROM social_media") for sha in row]
         self.refused(self.ana.post("/api/social/me/delete", json={"id": "x" * 22}), 409, "stale")
-        closed = {"id": self.ana_id, "username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "private", "state": "off", "avatar": None}
+        closed = {"id": self.ana_id, "username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "private", "state": "off", "avatar": None,
+                  "own_avatar": False, "gravatar": {"enabled": False, "available": False, "status": "needs_address"}}
         left = self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"]
         self.assertEqual({key: value for key, value in left.items() if key != "version"}, closed)
         self.assertEqual(self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"], left)   # the same answer again

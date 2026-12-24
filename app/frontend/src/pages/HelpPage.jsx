@@ -169,6 +169,7 @@ function useSections(t) {
         { labelKey: 'language',               key: 'helpS10Language' },
         { labelKey: 'currency',               key: 'helpS10Currency' },
         { labelKey: 'password',               key: 'helpS10Password' },
+        { labelKey: 'helpLabelGravatar',      key: 'helpS10Gravatar' },
         { labelKey: 'accessTitle',            key: 'helpS10Access' },
         { labelKey: 'helpLabelTwoFactorAuth', key: 'helpS10TwoFA' },
         { labelKey: 'statistics',             key: 'helpS10Stats' },

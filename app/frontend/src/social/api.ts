@@ -33,7 +33,12 @@ export type PatternChoice={recipe_id:string;basis?:string;statement?:string}|{po
 export const previewPatterns=(patterns:PatternChoice[],audience:Audience,people?:string[])=>request<{preview:string;patterns:PostPattern[]}>('POST','/social/pattern-preview',{patterns,audience,...(audience==='selected'?{people}: {})},60_000);
 export interface Full extends Post { thread: Comment[] }
 export interface Page { posts: Post[]; next: string | null }
-export interface Profile { id: string; username: string; name: string; preferred_name: string | null; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number }
+/** ST-172: whether the profile shows the Gravatar picture of the verified address until a picture of one's own is added. */
+export type GravatarStatus = 'off' | 'shown' | 'none' | 'unavailable' | 'pending' | 'own_picture' | 'needs_address';
+export interface Gravatar { enabled: boolean; available: boolean; status: GravatarStatus }
+export interface Profile { id: string; username: string; name: string; preferred_name: string | null; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number;
+  /** A picture of one's own; `avatar` is also set while a Gravatar picture stands in for it. */
+  own_avatar?: boolean; gravatar?: Gravatar }
 export interface Counts { posts: number; published: number; pictures: number; comments: number; likes: number; followers: number; following: number; requests: number; waiting: number }
 export interface Mine { profile: Profile | null; counts: Counts | null; held?: boolean; limits: { body: number; pictures: number; comment: number; bio: number; name: number } }
 export interface PersonPage extends Page { person: Person; open: boolean; mine: boolean; bio?: string; following?: 'none' | 'pending' | 'approved' }
@@ -55,6 +60,7 @@ export function setAvatar(file: Blob): Promise<Mine> {
   return send<Mine>('/social/me/avatar', body);
 }
 export const removeAvatar = () => request<Mine>('DELETE', '/social/me/avatar');
+export const setGravatar = (enabled: boolean, version: number) => request<Mine>('PUT', '/social/me/gravatar', { enabled, version }, 20_000);
 export const exportAddress = '/api/social/me/export';
 
 /** ST-164: what a timeline holds (Feed, Following, My Posts) and in which order. A place in the list (`before`) belongs
@@ -128,7 +134,7 @@ export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error
 const OWN = new Set(['social_not_member', 'social_not_public', 'social_profile_needed', 'social_post_not_found', 'social_person_not_found', 'social_media_not_found',
   'social_upload_not_found', 'social_uploads_full', 'social_comment_not_found', 'social_comments_full', 'social_follow_not_found', 'social_post_withdrawn',
   'audience_broader', 'operation_reused', 'stale', 'photo_not_found', 'photo_too_large', 'unreadable_photo', 'social_post_held',
-  'post_pattern_limit','post_patterns_changed','publication_not_permitted','publication_credit_private']);
+  'post_pattern_limit','post_patterns_changed','publication_not_permitted','publication_credit_private','verified_email_needed']);
 
 /** What went wrong, in words for the person. */
 export function explain(error: unknown, t: Translate, unsure = 'socialUnsure'): string {

@@ -8,7 +8,7 @@ import { fetchFile } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
-import { explain, leave, mine as loadMine, named, nicknamed, removeAvatar, saveProfile, setAvatar, setState, VISIBILITIES, type Mine, type Visibility } from './api.ts';
+import { explain, leave, mine as loadMine, named, nicknamed, removeAvatar, saveProfile, setAvatar, setGravatar, setState, VISIBILITIES, type Mine, type Visibility } from './api.ts';
 import { Avatar } from './parts.tsx';
 import './social.css';
 
@@ -56,6 +56,9 @@ export default function ProfileSection() {
     } catch (problem) { setFailed(explain(problem, t)); }
   };
   const counts = own?.counts;
+  // ST-172: a Gravatar picture may stand in for a missing one; only one's own can be changed or removed here.
+  const ownPicture = profile ? profile.own_avatar ?? profile.avatar !== null : false;
+  const gravatar = profile?.gravatar;
   return (
     <section className="social-profile" data-social-profile>
       <h4 className="subsection-heading">{t('socialProfile')}</h4>
@@ -70,15 +73,24 @@ export default function ProfileSection() {
         <p className="project-hint" data-visibility={profile.visibility}>{t(`socialVisibilityText_${profile.visibility}`)}</p>
         <div className="household-actions">
           <button type="button" className="project-button" onClick={() => begin('edit')} data-profile-edit>{t('socialProfileEdit')}</button>
-          <button type="button" className="project-button" onClick={() => file.current?.click()} disabled={busy} data-avatar-add>{t(profile.avatar ? 'socialAvatarChange' : 'socialAvatarAdd')}</button>
+          <button type="button" className="project-button" onClick={() => file.current?.click()} disabled={busy} data-avatar-add>{t(ownPicture ? 'socialAvatarChange' : 'socialAvatarAdd')}</button>
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => { const one = event.target.files?.[0]; event.target.value = ''; if (one) void run(() => setAvatar(one), false); }} />
-          {profile.avatar !== null && <button type="button" className="project-button" onClick={() => void run(removeAvatar, false)} disabled={busy} data-avatar-remove>{t('socialAvatarRemove')}</button>}
+          {ownPicture && <button type="button" className="project-button" onClick={() => void run(removeAvatar, false)} disabled={busy} data-avatar-remove>{t('socialAvatarRemove')}</button>}
           {profile.state === 'on'
             ? <button type="button" className="project-button" onClick={() => begin('off')} data-profile-off>{t('socialTurnOff')}</button>
             : <button type="button" className="project-button" onClick={() => void run(() => setState('on'), false)} disabled={busy} data-profile-on>{t('socialTurnOn')}</button>}
           <button type="button" className="project-button" onClick={() => void download()} data-social-export><Download size={16} /> {t('socialExport')}</button>
           <button type="button" className="project-button" onClick={() => begin('delete')} data-profile-delete>{t('socialProfileDelete')}</button>
         </div>
+        {gravatar && <div className="social-gravatar" data-gravatar={gravatar.status}>
+          <label className="social-gravatar-choice">
+            <input type="checkbox" checked={gravatar.enabled} disabled={busy || (!gravatar.available && !gravatar.enabled)} data-gravatar-choice
+              onChange={event => { const on = event.target.checked; void run(() => setGravatar(on, profile.version), false); }} />
+            <span>{t('socialGravatar')}</span>
+          </label>
+          <p className="social-gravatar-status" role="status" data-gravatar-status>{t(`socialGravatarStatus_${gravatar.status}`)}</p>
+          <p className="project-hint">{t('socialGravatarText')}</p>
+        </div>}
       </> : <>
         <p className="project-hint" data-no-profile>{t('socialProfileNone')}</p>
         <button type="button" className="project-button" onClick={() => void run(() => setState('on'), false)} disabled={busy} data-profile-make>{t('socialTurnOn')}</button>

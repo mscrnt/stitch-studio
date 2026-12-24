@@ -252,7 +252,8 @@ class TransferScenarios(StorageCase):
                  'received_charts', 'submission_charts', 'community_charts', 'native_import_', 'ai_import_', 'image_readings', 'native_formats',
                  'import_assistance_preferences', 'native_assistance_', 'pattern_folder', 'social_post_patterns', 'pattern_authoring_',
                  'pattern_authored_versions', 'admin_previews', 'ravelry_', 'pattern_notes', 'project_pattern',
-                 'pattern_provider', 'users_username_key')   # later additive sidecars (v0021-v0037, v0039-v0046)
+                 'pattern_provider', 'users_username_key',
+                 'removed_mailbox_ends_gravatar', 'replaced_mailbox_ends_gravatar')   # later additive sidecars (v0021-v0037, v0039-v0047)
         schema_before, kept = {row[1]: row[3] for row in before[0]}, {name: sql for name, sql in schema_after.items()
                                                                       if not name.removeprefix("sqlite_autoindex_").startswith((*ADDED, *later))}
         self.assertEqual((set(schema_before) - set(kept), set(kept) - set(schema_before)), (set(), set()))

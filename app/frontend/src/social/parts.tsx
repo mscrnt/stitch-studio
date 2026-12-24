@@ -1,13 +1,19 @@
 /** Small pieces that every social page uses: a person's name and picture, a post in a list, its pictures and audience. */
+import { useState } from 'react';
 import { Globe2, Heart, Lock, MessageCircle, UserCheck, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import PostPatterns from './PostPatterns.tsx';
 import { fill } from '../projects/text.ts';
 import { avatarAddress, mediaAddress, named, nicknamed, type Audience, type Person, type Picture, type Post } from './api.ts';
 
+/** The person's picture from this server, or their first letter: also when the picture cannot be had (ST-172: a
+ * Gravatar copy may end between the answer that named it and the picture's own request). A failed address is not
+ * asked again; another person, picture or version is. */
 export function Avatar({ who, guest = false, size = 36 }: { who: Person; guest?: boolean; size?: number }) {
-  return who.avatar !== null
-    ? <img className="social-avatar" src={avatarAddress(who, guest)} alt="" width={size} height={size} />
+  const address = who.avatar !== null ? avatarAddress(who, guest) : '';
+  const [failed, setFailed] = useState('');
+  return address && failed !== address
+    ? <img className="social-avatar" src={address} alt="" width={size} height={size} onError={() => setFailed(address)} />
     : <span className="social-avatar social-avatar--letter" style={{ width: size, height: size }} aria-hidden="true">{[...named(who)][0]?.toUpperCase() ?? ''}</span>;
 }
 

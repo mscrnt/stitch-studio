@@ -16,16 +16,26 @@ from app.core.foundation import _log_user_action
 from app.projects import revisions
 from app.projects.revisions import now
 from app.projects.service import _fields, _integer, _text
-from app.social import media, policy, shown
+from app.social import gravatar, media, policy, shown
 
 VISIBILITY = ("private", "members", "public")
 
 
-def _own(row, username: str) -> dict:
+def _own(row, username: str, verified: str | None = None) -> dict:
     # name stays text for apps opened before schema 38, which draw its first letter: the preferred name, else the username.
+    # ST-172: gravatar says whether the member chose their Gravatar picture and what came of it, never the address.
+    fallback = not row["avatar_sha256"] and gravatar.shown(row["user_id"], row["gravatar"], verified)
     return {"id": row["public_id"], "username": username, "name": row["display_name"] or username, "preferred_name": row["display_name"],
             "bio": row["bio"], "visibility": row["visibility"], "state": row["state"],
-            "avatar": row["version"] if row["avatar_sha256"] else None, "version": row["version"]}
+            "avatar": row["version"] if row["avatar_sha256"] or fallback else None, "version": row["version"],
+            "own_avatar": bool(row["avatar_sha256"]),
+            "gravatar": {"enabled": bool(row["gravatar"]), "available": bool(verified),
+                         "status": gravatar.status(row["user_id"], row["gravatar"], verified, bool(row["avatar_sha256"]))}}
+
+
+def _verified(conn, user_id: str) -> str | None:
+    found = conn.execute("SELECT verified_at FROM mail_identities WHERE user_id=?", (user_id,)).fetchone()
+    return found["verified_at"] if found else None
 
 
 def _preferred(body: dict, username: str):
@@ -57,14 +67,57 @@ def _counts(conn, user_id: str) -> dict:
 def _mine(conn, user: dict) -> dict:
     row = conn.execute("SELECT * FROM social_profiles WHERE user_id=?", (user["id"],)).fetchone()
     held = bool(conn.execute(f"SELECT {policy.held('profile', '?')}", (user["id"],)).fetchone()[0])
-    return {"profile": _own(row, user["username"]) if row else None, "counts": _counts(conn, user["id"]) if row else None, "held": held,
+    return {"profile": _own(row, user["username"], _verified(conn, user["id"])) if row else None,
+            "counts": _counts(conn, user["id"]) if row else None, "held": held,
             "limits": {"body": 5000, "pictures": 8, "comment": 2000, "bio": 500, "name": 60}}
 
 
 def mine(current_user: dict = Depends(get_current_user)):
     with database() as conn:
         policy.member(conn, current_user)
+        answer = _mine(conn, current_user)
+        verified = _verified(conn, current_user["id"])
+    profile = answer["profile"]
+    # ST-172: the member's own page is the one request that asks Gravatar again, when their picture is due; never a
+    # preview, which only looks. The answer does not wait: the picture shows from the next request on.
+    if (profile and profile["gravatar"]["enabled"] and not profile["own_avatar"] and verified and not current_user.get("preview")
+            and gravatar.due(current_user["id"], verified)):
+        gravatar.refresh(current_user["id"])
+    return answer
+
+
+def set_gravatar(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
+    """Body: enabled (true or false), version. ST-172: whether the profile shows the Gravatar picture of the verified
+    address until the member adds their own. Turning it on asks Gravatar once, here, and answers with what came of it."""
+    _fields(body, {"enabled", "version"})
+    if not isinstance(body.get("enabled"), bool):
+        fail(400, "invalid_request", "enabled must be true or false")
+    version, enabled = _integer(body.get("version"), "version", 0, 2**53), body["enabled"]
+    with database(write=True) as conn:
+        policy.member(conn, current_user)
+        row = conn.execute("SELECT * FROM social_profiles WHERE user_id=?", (current_user["id"],)).fetchone()
+        if not row:
+            fail(409, "social_profile_needed", "Make your profile first")
+        changed = bool(row["gravatar"]) != enabled
+        if changed:
+            if row["version"] != version:
+                fail(409, "stale", "Your profile was changed somewhere else", current=_mine(conn, current_user))
+            if enabled and not _verified(conn, current_user["id"]):
+                fail(409, "verified_email_needed", "Confirm an email address for your account first")
+            conn.execute("UPDATE social_profiles SET gravatar=?, version=version+1, updated_at=? WHERE user_id=?",
+                         (int(enabled), now(), current_user["id"]))
+            _log_user_action(conn, current_user, "social_gravatar_" + ("on" if enabled else "off"), metadata={})
+    if changed:
+        gravatar.forget(current_user["id"])   # after the commit: whatever was asked before does not count any more
+    if enabled and (changed or gravatar.due(current_user["id"], _verified_now(current_user["id"]))):
+        gravatar.refresh(current_user["id"], wait=True)
+    with database() as conn:
         return _mine(conn, current_user)
+
+
+def _verified_now(user_id: str) -> str | None:
+    with database() as conn:
+        return _verified(conn, user_id)
 
 
 def save(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -111,6 +164,7 @@ def set_avatar(file: UploadFile = File(...), current_user: dict = Depends(get_cu
                 answer = _mine(conn, current_user)
         finally:
             media.discard([*gone, sha] if sha else gone)
+    gravatar.forget(current_user["id"])   # ST-172: their own picture wins; one from Gravatar on its way is dropped
     return answer
 
 
@@ -125,6 +179,8 @@ def remove_avatar(current_user: dict = Depends(get_current_user)):
                              (now(), current_user["id"]))
             answer = _mine(conn, current_user)
         media.discard(gone)
+    if gone and answer["profile"] and answer["profile"]["gravatar"]["enabled"]:
+        gravatar.refresh(current_user["id"])   # ST-172: their own request; the Gravatar picture they chose stands in again
     return answer
 
 
@@ -160,7 +216,7 @@ def leave(body: dict = Body(...), current_user: dict = Depends(get_current_user)
                 return _mine(conn, current_user)   # gone with the account
             if body.get("id") != row["public_id"]:
                 fail(409, "stale", "This is not your current profile")
-            closed = (row["state"], row["visibility"], row["display_name"], row["bio"], row["avatar_sha256"]) == ("off", "private", None, "", None)
+            closed = (row["state"], row["visibility"], row["display_name"], row["bio"], row["avatar_sha256"], row["gravatar"]) == ("off", "private", None, "", None, 0)
             if closed and not any(_counts(conn, current_user["id"]).values()):
                 return _mine(conn, current_user)   # left already, and the answer got lost
             gone = media.hashes_of_user(conn, current_user["id"])
@@ -170,6 +226,7 @@ def leave(body: dict = Body(...), current_user: dict = Depends(get_current_user)
             _log_user_action(conn, current_user, "social_profile_deleted", metadata={})
             answer = _mine(conn, current_user)
         media.discard(gone)
+    gravatar.forget(current_user["id"])   # ST-172: the choice went with the profile, and so does what was kept of it
     return answer
 
 

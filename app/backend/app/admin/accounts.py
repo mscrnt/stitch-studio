@@ -204,4 +204,6 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin)):
 
             gone += native_stored.sweep(conn)   # written patterns that only their shares passed on (version 20)
         social_media.discard(gone)
+    from app.social import gravatar
+    gravatar.forget(user_id)   # ST-172: a Gravatar picture kept in memory for them goes too, and one on its way is dropped
     return {"message": "User deleted"}

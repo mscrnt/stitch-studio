@@ -531,6 +531,12 @@ name. The app does not work around a refusal, sign in to shops or buy anything.
 - A shop's page and picture, or a pattern's web page, are fetched only when you ask for them. The
   other side sees the server's internet address and the page you asked for, but no name, cookie or stock. Addresses
   inside your own network are refused.
+- A member may choose under **My Account, Profile** to show the Gravatar picture of the email address this server
+  confirmed for them until they add a picture of their own. It starts off. The server, not the browser, asks Gravatar
+  with an identifier made from that address, so Gravatar (Automattic) sees the server's address and that identifier. The
+  address is not added to the profile. The picture is redrawn, kept in memory only and used for up to a day; a
+  restart forgets it. Only that member's own visits ask again. Backups and personal exports keep the choice, never the picture.
+  Automattic's privacy policy is at https://automattic.com/privacy.
 - Turn on optional AI help under **Settings, Server settings**. It starts off.
   An operator configures the shared default, which can be a local model and is
   usable by all members. If the operator allows personal hosted connections,

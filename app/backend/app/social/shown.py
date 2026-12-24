@@ -5,11 +5,13 @@ import json
 import secrets
 
 from app.core.errors import fail
-from app.social import policy
+from app.social import gravatar, policy
 
 # The account's username is the public identity (ST-135); the preferred name is optional. Never the address, id or role.
 AUTHOR = ("sp.public_id AS a_id, sp.display_name AS a_name, (SELECT u_.username FROM users u_ WHERE u_.id=sp.user_id) AS a_user, "
-          "sp.version AS a_version, sp.avatar_sha256 IS NOT NULL AS a_avatar")
+          "sp.version AS a_version, sp.avatar_sha256 IS NOT NULL AS a_avatar, "
+          # ST-172: only to decide whether a Gravatar picture stands in for a missing one; none of these is ever shown.
+          "sp.user_id AS a_uid, sp.gravatar AS a_gravatar, (SELECT m_.verified_at FROM mail_identities m_ WHERE m_.user_id=sp.user_id) AS a_verified")
 PAGE, MOST_PAGE = 20, 50
 
 
@@ -21,7 +23,8 @@ def identity(row, prefix: str = "a_") -> dict:
     """Somebody's public identity: their username, the name they prefer if any, and their picture. Never their address or role."""
     # name is always text, as apps opened before schema 38 expect: the preferred name, else the username.
     return {"id": row[f"{prefix}id"], "username": row[f"{prefix}user"], "name": row[f"{prefix}name"] or row[f"{prefix}user"],
-            "avatar": row[f"{prefix}version"] if row[f"{prefix}avatar"] else None}
+            "avatar": row[f"{prefix}version"] if row[f"{prefix}avatar"] or gravatar.shown(
+                row[f"{prefix}uid"], row[f"{prefix}gravatar"], row[f"{prefix}verified"]) else None}
 
 
 # ST-164: the orders a list of posts can be read in. A place in the list names its order, so a place from one order is

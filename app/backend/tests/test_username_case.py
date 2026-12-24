@@ -59,7 +59,7 @@ class UsernameCaseTests(StorageCase):
         after = self.upgraded(before[1])   # checks every key against the app's own fold, then sets it aside
         for table, rows in before[1].items():
             if table not in ("schema_migrations", "sessions", "user_action_log"):   # the sign-ins above add sessions and their log
-                self.assertEqual(after[table], rows, table)
+                self.assertEqual(after[table], [{**row, **self.ADDED.get(table, {})} for row in rows] if table == "social_profiles" else rows, table)   # v0047 adds the Gravatar choice, off
         self.assertEqual([row for row in after["sessions"] if row["token"] in {old["token"] for old in before[1]["sessions"]}], before[1]["sessions"])
         self.assertEqual(after["user_action_log"][:len(before[1]["user_action_log"])], before[1]["user_action_log"])
         self.assertEqual(after["schema_migrations"][:45], before[1]["schema_migrations"])

@@ -55,6 +55,9 @@ ids['post'], ids['media'] = post.json()['id'], post.json()['media'][0]['id']
 assert ben.post(f"/api/social/posts/{ids['post']}/comments", json={'op_id': 'op-comment-0001', 'body': 'Nice'}).status_code == 200
 waiting = ana.post('/api/social/uploads', data={'op_id': 'op-upload-0002'}, files={'file': ('p.png', buffer.getvalue(), 'image/png')})
 assert waiting.status_code == 200, waiting.text
+from app.core.database import database
+with database(write=True) as conn:   # ST-172: Ana chose her Gravatar picture; a backup keeps the choice, never a picture
+    conn.execute('UPDATE social_profiles SET gravatar=1 WHERE public_id=?', (ids['Ana'],))
 print(json.dumps(ids))
 """
 # What Ben finds, signed in anew; and the same post and comment again from a retry.
@@ -82,6 +85,9 @@ from app.core.database import database
 at = '2026-11-01T00:00:00+00:00'
 with database(write=True) as conn:
     assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 38))
+    # Today's profile answers ask about the Gravatar choice (v0047), which version 37 did not have: off while it is made, and gone after.
+    released = conn.execute("SELECT sql FROM sqlite_master WHERE name='social_profiles'").fetchone()[0]
+    conn.execute('ALTER TABLE social_profiles ADD COLUMN gravatar INTEGER NOT NULL DEFAULT 0')
     ids = dict(conn.execute('SELECT username, id FROM users').fetchall())
     for name, public, shown, visibility, state in (('ana', 'A' * 22, 'Ana Invented', 'public', 'on'), ('ben', 'B' * 22, 'Ben', 'members', 'off'),
                                                    ('dan', 'D' * 22, 'Dan Anew', 'private', 'on')):
@@ -107,6 +113,24 @@ with database(write=True) as conn:
                      (f'invented-log-{number}', ids[name], name, action, when + 'T00:00:00'))
     conn.execute('INSERT INTO blocks (blocker_id, blocked_id, handle, label, created_at) VALUES (?,?,?,?,?)', (ids['ben'], ids['ana'], 'H' * 22, 'ana', at))
     conn.execute("INSERT INTO social_holds (id, kind, subject_id, subject_user_id, created_at) VALUES (?,'profile',?,?,?)", ('S' * 22, ids['ana'], ids['ana'], at))
+    conn.execute('ALTER TABLE social_profiles DROP COLUMN gravatar')
+    assert conn.execute("SELECT sql FROM sqlite_master WHERE name='social_profiles'").fetchone()[0] == released   # version 37's own table again
+print(json.dumps(ids))
+"""
+# ST-172: a database of version 46 with Ana's confirmed address, before the Gravatar choice existed.
+FORTY_SIX = """
+from app.db import upgrade
+earlier = [upgrade.Upgrade(path) for path in sorted(upgrade.VERSIONS.glob('v*.sql'))][:46]
+upgrade.available = lambda: earlier
+""" + PRELUDE + """
+owner = setup()
+for name in ('ana', 'ben'):
+    add_member(owner, name)
+from app.core.database import database
+with database(write=True) as conn:
+    assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 47))
+    ids = dict(conn.execute('SELECT username, id FROM users').fetchall())
+    conn.execute("INSERT INTO mail_identities VALUES (?,?,?,?)", (ids['ana'], 'ana.v46@example.invalid', 'ana.v46@example.invalid', '2026-12-01T00:00:00'))
 print(json.dumps(ids))
 """
 # Today: a new account takes part with nothing to set up; Cara stays out until she turns hers on herself.
@@ -134,7 +158,9 @@ def assert_profiles_upgraded(case, after, before, left=()):
     """Every profile there was is kept as it was; every other account has the default one, closed for those who left."""
     kept = {row["user_id"]: row for row in after["social_profiles"]}
     for row in before["social_profiles"]:
-        case.assertEqual(kept.pop(row["user_id"]), row)
+        now = kept.pop(row["user_id"])
+        case.assertEqual({name: value for name, value in now.items() if name in row}, row)
+        case.assertEqual(now.get("gravatar", 0), row.get("gravatar", 0))   # ST-172, v0047: off for everybody who had not chosen it
     case.assertEqual(sorted(kept), sorted(user["id"] for user in after["users"] if user["id"] not in {row["user_id"] for row in before["social_profiles"]}))
     for user_id, row in kept.items():
         shut = user_id in left
@@ -149,6 +175,11 @@ class SocialTests(StorageCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Ran 0 tests", result.stderr)
 
+    def test_gravatar_scenarios(self):
+        result = self.python(str(BACKEND / "tests" / "gravatar_scenarios.py"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Ran 0 tests", result.stderr)
+
     def test_the_upgrade_gives_every_account_its_profile_and_posts_nothing(self):
         self.run_step(ELEVEN)
         before = self.dump()
@@ -158,6 +189,8 @@ class SocialTests(StorageCase):
         self.assertEqual(json.loads(after["schema_migrations"][11]["report_json"]), {"profiles": 0, "posts": 0, "follows": 0, "shares_kept": 2})
         accounts = len(after["users"])
         self.assertEqual(json.loads(after["schema_migrations"][37]["report_json"]), {"accounts": accounts, "profiles": accounts, "made_open": accounts, "kept_closed": 0})
+        self.assertEqual(json.loads(after["schema_migrations"][46]["report_json"]), {"profiles": accounts, "on": 0})   # ST-172: off for all
+        self.assertEqual({row["gravatar"] for row in after["social_profiles"]}, {0})
         for table in ("shares", "share_names", "share_requests", "pattern_copies", "users", "recipes", "inventory_items"):
             self.assertEqual(after[table], before[table], table)
         self.assertEqual(len(assert_profiles_upgraded(self, after, {"social_profiles": []})), accounts)
@@ -177,8 +210,9 @@ class SocialTests(StorageCase):
         after_schema, after = self.everything()
         # Only the documented change: social_profiles again with the same columns, keys and checks, but a preferred name that may
         # be missing, and the trigger that gives each new account its profile. Every other table, row and file is as it was.
-        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0046, each with its own tables, index or triggers
-                 if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "pattern_provider", "project_pattern", "users_username_key"))}
+        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0047, each with its own tables, index or triggers
+                 if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "pattern_provider", "project_pattern", "users_username_key",
+                                                                         "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"))}
         self.assertEqual(later, {"ravelry_settings", "ravelry_metadata_cache", "ravelry_cache_checked", "sqlite_autoindex_ravelry_metadata_cache_1",
                                  "pattern_notes", "pattern_notes_user", "sqlite_autoindex_pattern_notes_1",
                                  "project_patterns", "project_patterns_recipe", "project_patterns_revision", "project_pattern_is_ones_own",
@@ -192,7 +226,8 @@ class SocialTests(StorageCase):
                                  "ravelry_library_imports", "ravelry_library_import_once", "ravelry_library_import_recipe",   # v0045, ST-169
                                  "sqlite_autoindex_ravelry_library_imports_1", "pattern_provider_origins",
                                  "pattern_provider_origins_are_immutable", "sqlite_autoindex_pattern_provider_origins_1",
-                                 "users_username_key", "users_username_key_insert", "users_username_key_update"})   # v0046, ST-170
+                                 "users_username_key", "users_username_key_insert", "users_username_key_update",   # v0046, ST-170
+                                 "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"})   # v0047, ST-172
         # v0044 rebuilds user_preferences so that the start page defaults to My Library: the same columns, a wider check.
         # v0046 adds the sign-in key to users, which SQLite writes into the table's definition.
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)} - later),
@@ -203,7 +238,9 @@ class SocialTests(StorageCase):
             self.assertEqual(self.everything(snapshot), (schema, before), snapshot.name)
         with closing(sqlite3.connect(snapshot)) as old, closing(sqlite3.connect(self.db)) as new:
             shape = lambda conn, pragma: conn.execute(f"PRAGMA {pragma}(social_profiles)").fetchall()
-            self.assertEqual([row for row in shape(new, "table_info") if row[1] != "display_name"], [row for row in shape(old, "table_info") if row[1] != "display_name"])
+            # v0047 (ST-172) adds the Gravatar choice at the end, off by default.
+            self.assertEqual([row for row in shape(new, "table_info") if row[1] not in ("display_name", "gravatar")], [row for row in shape(old, "table_info") if row[1] != "display_name"])
+            self.assertEqual([row[2:] for row in shape(new, "table_info") if row[1] == "gravatar"], [("INTEGER", 1, "0", 0)])
             for pragma in ("index_list", "foreign_key_list"):
                 self.assertEqual(shape(new, pragma), shape(old, pragma), pragma)
             self.assertEqual((new.execute("PRAGMA foreign_key_check").fetchall(), new.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
@@ -217,6 +254,46 @@ class SocialTests(StorageCase):
         self.assertEqual(sorted(made), sorted((ids["owner"], ids["cara"], ids["eve"])))
         self.start(AFTER_THIRTY_SEVEN)
         self.assertEqual(len(self.dump()["social_profiles"]), 7)
+
+    def test_v47_adds_the_gravatar_choice_off_for_everybody_or_nothing_at_all(self):
+        ids = json.loads(self.run_step(FORTY_SIX).strip().splitlines()[-1])
+        schema, before = self.everything()
+        for failure in ("migration", "crash"):   # it fails, or the server stops in the middle: everything is as it was
+            self.fail_to_start(failure, "v0047_gravatar_choice")
+            self.assertEqual(self.everything(), (schema, before), failure)
+        self.start()
+        after_schema, after = self.everything()
+        # Only the documented change: the choice added to social_profiles, and the two triggers that end it with the address.
+        self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)}),
+                         ({"social_profiles"}, {"social_profiles", "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"}))
+        for table in set(before) - {"schema_migrations", "social_profiles"}:
+            self.assertEqual(after[table], before[table], table)
+        self.assertEqual([{**row, "gravatar": 0} for row in before["social_profiles"]], after["social_profiles"])
+        self.assertEqual(after["schema_migrations"][:46], before["schema_migrations"])   # versions 1 to 46 as they were installed
+        made = after["schema_migrations"][46]
+        files = BACKEND / "app" / "db" / "versions" / "v0047_gravatar_choice"
+        self.assertEqual((made["version"], made["name"], json.loads(made["report_json"]), made["checksum"]),
+                         (47, "v0047_gravatar_choice", {"profiles": len(after["social_profiles"]), "on": 0},
+                          hashlib.sha256(files.with_suffix(".sql").read_bytes() + b"\0" + files.with_suffix(".py").read_bytes()).hexdigest()))
+        # The triggers on the upgraded database: an address that goes or changes ends the choice once, and only when it was on.
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            ana = lambda: conn.execute("SELECT version, gravatar FROM social_profiles WHERE user_id=?", (ids["ana"],)).fetchone()
+            first = ana()
+            for change in ("UPDATE mail_identities SET verified_at='2026-12-02T00:00:00' WHERE user_id=?",
+                           "UPDATE mail_identities SET address='b@example.invalid', address_key='b@example.invalid' WHERE user_id=?",
+                           "DELETE FROM mail_identities WHERE user_id=?"):
+                conn.execute(change, (ids["ana"],))
+                self.assertEqual(ana(), first, change)   # off already: nothing changes, not even the version
+            conn.execute("INSERT INTO mail_identities VALUES (?,?,?,?)", (ids["ana"], 'ana.v46@example.invalid', 'ana.v46@example.invalid', '2026-12-03T00:00:00'))
+            for change, ends in (("UPDATE mail_identities SET verified_at='2026-12-04T00:00:00' WHERE user_id=?", False),
+                                 ("UPDATE mail_identities SET address='ANA.v46@example.invalid' WHERE user_id=?", False),
+                                 ("UPDATE mail_identities SET address='c@example.invalid', address_key='c@example.invalid' WHERE user_id=?", True),
+                                 ("DELETE FROM mail_identities WHERE user_id=?", True)):
+                conn.execute("UPDATE social_profiles SET gravatar=1 WHERE user_id=?", (ids["ana"],))
+                chosen = ana()
+                conn.execute(change, (ids["ana"],))
+                self.assertEqual(ana(), (chosen[0] + 1, 0) if ends else chosen, change)
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
     def test_posts_outlast_a_restart_and_a_restore(self):
         self.start("owner = setup()\nfor name in ('ana', 'ben'):\n    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200\n")
@@ -234,6 +311,7 @@ class SocialTests(StorageCase):
         for table in ("social_profiles", "social_posts", "social_media", "social_follows", "social_comments"):
             self.assertEqual(after[table], before[table], table)
         self.assertEqual((after["social_uploads"], after["sessions"]), ([], []))   # a picture waiting for a post is not part of a backup
+        self.assertEqual(sorted(row["gravatar"] for row in after["social_profiles"]).count(1), 1)   # her Gravatar choice came back with it
         self.start(READ.replace("os.environ['IDS']", repr(ids)))
 
 

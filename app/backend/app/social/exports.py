@@ -62,7 +62,8 @@ def export(current_user: dict = Depends(get_current_user)):
                           **({"hidden_by_administrators": True} if conn.execute(f"SELECT {policy.held('post', '?')}", (post["id"],)).fetchone()[0] else {})})
         data = {"format": FORMAT, "exported_at": now(),
                 "profile": {"id": me["public_id"], "username": current_user["username"], "name": me["display_name"] or current_user["username"], "preferred_name": me["display_name"], "bio": me["bio"], "visibility": me["visibility"], "state": me["state"],
-                            "avatar": "avatar.jpg" if me["avatar_sha256"] else None, "created_at": me["created_at"]},
+                            "avatar": "avatar.jpg" if me["avatar_sha256"] else None, "created_at": me["created_at"],
+                            "gravatar": bool(me["gravatar"])},   # ST-172: the choice only; Gravatar's picture is not this server's to hand out
                 "posts": posts,
                 "comments": [dict(row) for row in conn.execute("SELECT post_id AS post, body, created_at, updated_at FROM social_comments "
                                                                "WHERE author_id=? ORDER BY created_at, id", (current_user["id"],))],

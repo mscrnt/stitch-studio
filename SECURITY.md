@@ -17,6 +17,9 @@ http and https on their usual ports, refuses every address that is not public, c
 to exactly the address it checked, checks each redirect again, and limits time and size.
 It sends no cookies, credentials or stock data. A page's text is data: it is parsed with
 a depth limit, shown as suggestions, and its picture is redrawn before it is stored.
+The opt-in Gravatar picture (`app/social/gravatar.py`) is no address a user gives: one fixed HTTPS request to
+gravatar.com that the server builds itself, with no redirect followed, through the same public-address, TLS, time and
+size checks as Ravelry's photos. Its picture is redrawn and kept in memory only.
 
 Every pattern, yarn, lot, purchase, tool, shopping entry, project, photo and waiting import belongs to one account, and the server decides from the
 signed-in account, never from a field of the request, what may be read or written. One module, `app/core/visibility.py`, says which records those are, and lists, pages, files,
