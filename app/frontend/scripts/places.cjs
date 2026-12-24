@@ -1,7 +1,7 @@
 /**
  * ST-159: the patterns are in My Library, and the projects, the stash and the tools in My Studio. Both buttons are found
  * by their data-nav, so a step in any language finds them, on a phone (bottom bar) as on a wide screen (sidebar).
- * A phone chooses within the place from a labelled select, a wide screen from buttons.
+ * Within the place, the page's own heading chooses (ST-165 for My Library, ST-171 for My Studio), on every screen.
  */
 const COLLECTIONS = { recipes: 'mine', sharedPatterns: 'shared', community: 'community' };
 
@@ -20,9 +20,8 @@ async function place(page, view) {
     return;
   }
   await openPlace(page, 'studio');
-  const select = page.locator('[data-workshop-select]');
-  if (await select.isVisible()) await select.selectOption(view);
-  else await page.locator(`[data-workshop-section=${view}]`).click();
+  // ST-171: as My Library's, a My Studio page's heading chooses its section, on every screen.
+  await page.locator('[data-workshop-select]').selectOption(view);
 }
 
 module.exports = { openPlace, place };

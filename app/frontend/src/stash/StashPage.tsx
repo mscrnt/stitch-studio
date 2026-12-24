@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Calculator, Download, Package, Plus, ScanBarcode, Send, ShoppingBasket } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
+import { StudioHeading } from '../projects/WorkshopNav.tsx';
 import { useStatus } from '../offline/Offline.tsx';
 import { fetchYarns, yarnImageUrl } from '../utils/api.js';
 import { exportUrl, listLots, type Lot, type LotType } from './api.ts';
@@ -99,7 +100,7 @@ export default function StashPage({ onRequestAddYarn, addRequest, refreshKey, on
     <div className="projects-page stash-page">
       <StashTabs view="inventory" onNavigate={onNavigate} />
       <header className="projects-head">
-        <div><h1>{t('inventoryViewTitle')}</h1><p>{t('stashIntro')}</p></div>
+        <div><StudioHeading>{t('inventoryViewTitle')}</StudioHeading><p>{t('stashIntro')}</p></div>
         <div className="lot-actions">
           {online && <RavelrySearch />}
           <button type="button" className="project-button" disabled={!online} onClick={() => setScanning(true)}><ScanBarcode size={18} /> {t('scanTitle')}</button>

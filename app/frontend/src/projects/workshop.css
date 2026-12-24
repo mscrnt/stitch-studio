@@ -1,41 +1,19 @@
-.workshop-navigation { padding: 16px 24px 0; min-width: 0; }
-.workshop-kicker { margin: 0 0 8px; color: var(--text-secondary); font-weight: 600; }
-.workshop-tabs, .pattern-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
-.workshop-tabs .project-button { gap: 8px; }
-.workshop-tabs [aria-current="page"], .pattern-tabs [aria-current="page"] { border-color: var(--accent); background: var(--accent-muted); color: var(--text-primary); }
-.pattern-tabs { border-bottom: 1px solid var(--border); }
-/* ST-159: My Studio's sections, then its one action, Create a pattern, at the end of the same row. */
-.workshop-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding-bottom: 12px; }
-.workshop-row .workshop-tabs { padding-bottom: 0; }
-.workshop-create { gap: 8px; min-height: 44px; margin-left: auto; }
-/* ST-164: Continue, with the name of the project worked on last, follows Create a pattern. A long name is cut with an
-   ellipsis instead of widening the row, and the button keeps its touch height. */
+/* ST-171: My Studio's sections are chosen in each page's own heading (StudioHeading, below with My Library's), so the
+   row above the page holds only Continue, with the name of the project worked on last, and only when there is one. */
+.workshop-navigation { padding: 16px 24px 0; min-width: 0; display: flex; }
+/* ST-164: a long name is cut with an ellipsis instead of widening the row, and the button keeps its touch height. */
 .workshop-continue { gap: 8px; min-height: 44px; min-width: 0; max-width: 100%; }
 .workshop-continue > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workshop-continue > svg { flex: none; }
-@media(max-width:600px) { .workshop-navigation { padding: 12px 12px 0; } .workshop-tabs .project-button { flex: 1 1 42%; } }
-/* ST-135: on a phone the same choices are selects, so pattern cards come into the first screen.
-   ST-157: one compact row of them. Their names are read out but not drawn, and the row keeps the touch height of a
-   select while giving the patterns the rest. */
-.workshop-selects { display: none; }
-.workshop-selects label { display: grid; min-width: 0; }
-.workshop-selects select { width: 100%; min-height: 44px; font-size: 16px; padding: 6px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--card-bg); color: var(--text-primary); }
-.pattern-tabs .project-button { min-height: 44px; }
+/* A phone gives Continue a line of its own, so the project's name has room and nothing is pushed off the side. */
 @media(max-width:600px) {
   .workshop-navigation { padding: 6px 12px 0; }
-  .workshop-kicker, .workshop-tabs, .pattern-tabs { display: none; }
-  .workshop-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; padding-bottom: 6px; }
-  /* The select takes the room the create button leaves; on the narrowest phones the button wraps under it. */
-  .workshop-row { flex-wrap: wrap; gap: 8px; padding-bottom: 6px; }
-  .workshop-row .workshop-selects { flex: 1 1 150px; padding-bottom: 0; }
-  .workshop-create { margin-left: 0; flex: 0 1 auto; }
-  /* A phone gives Continue a line of its own, so the project's name has room and nothing is pushed off the side. */
   .workshop-continue { flex: 1 1 100%; justify-content: flex-start; }
 }
 /* ST-164: with Projects hidden, Stash carries the shopping summary, in line with the page under it. */
 .studio-shopping { max-width: 1200px; margin: 0 auto; padding: 16px 16px 0; }
 .studio-shopping .home-shopping { margin: 0; }
-/* ST-165: the heading of a My Library page is the choice between its three collections. It reads as the heading, and
+/* ST-165: the heading of a My Library page is the choice between its collections; ST-171: a My Studio page's, between its sections. It reads as the heading, and
    shows that it opens: a chevron, a soft background on hover and a clear focus ring, with a 44 px touch height. */
 .library-title { position: relative; display: flex; max-width: 100%; min-width: 0; }
 .library-title-choice { position: relative; display: inline-flex; align-items: center; max-width: calc(100% + 8px); min-width: 0; margin-left: -8px; }
@@ -48,7 +26,7 @@
 .library-title-choice select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .library-title-choice select option { font-size: 16px; font-family: 'DM Sans', sans-serif; font-weight: 500; }
 .library-title-chevron { position: absolute; right: 8px; pointer-events: none; color: var(--text-secondary); }
-/* The name shown, drawn nowhere, to size the select by (LibraryHeading). */
+/* The name shown, drawn nowhere, to size the select by (LibraryHeading, StudioHeading). */
 .library-title-measure { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; pointer-events: none; font: inherit; line-height: 1.2; }
 /* On a phone, a collection's name and Add pattern that do not fit side by side take a row each, so the name is never
    cut off; ST-135 keeps the words of Add pattern. (field-sizing would size the box by the options' own smaller font.) */
@@ -57,3 +35,14 @@
   .collection-toolbar-heading--action:has(.library-title) .collection-toolbar-heading-copy { flex: 1 1 auto; max-width: 100%; }
   .collection-toolbar-heading--action:has(.library-title) .collection-primary-action { margin-left: auto; }
 }
+
+/* ST-171: the Pattern Editor chooser (PatternEditor.tsx). Its ways and patterns are full-width rows of at least 44px that
+   wrap long names instead of widening the dialog. */
+.pattern-editor-ways { display: flex; flex-direction: column; gap: 10px; }
+.pattern-editor-ways .project-button { justify-content: flex-start; gap: 10px; min-height: 48px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.pattern-editor-ways svg, .pattern-editor-pattern svg { flex: none; }
+.pattern-editor-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: min(50vh, 320px); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pattern-editor-list li + li { border-top: 1px solid var(--border); }
+.pattern-editor-pattern { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.pattern-editor-pattern:hover, .pattern-editor-pattern:focus-visible { background: var(--accent-muted); }
+.pattern-editor-pattern span { min-width: 0; }

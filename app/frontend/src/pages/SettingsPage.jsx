@@ -1,6 +1,6 @@
 /**
  * SettingsPage.js
- * User settings (appearance, account, about) + admin panel (users, backups, logs, mail).
+ * User settings (appearance, preferences, account, about) + admin panel (users, backups, logs, mail).
  * Admin sections are only rendered when user.is_admin === true.
  */
 
@@ -9,7 +9,7 @@ import {
   Sun, Moon, Lock, Users, X, ChevronLeft, ChevronRight, LogOut, Terminal, Mail,
   RefreshCw, Send, CheckCircle, XCircle, Smartphone, Palette, Bot, ExternalLink,
   Github, ImagePlus, RotateCcw, FileText, HardDriveDownload, Info, DoorOpen, Flag, ScanBarcode, Server,
-  UserRound, KeyRound, ShieldCheck, Receipt, Link2,
+  UserRound, KeyRound, ShieldCheck, Receipt, Link2, SlidersHorizontal,
 } from 'lucide-react';
 import { CURRENCIES, useApp } from '../utils/AppContext';
 import { getLanguageLocale, LANGUAGE_OPTIONS } from '../utils/translations';
@@ -62,6 +62,8 @@ export default function SettingsPage({ onBack, initialSection = 'appearance', in
 
   const navItems = [
     { id: 'appearance', icon: <Sun size={18} />,        label: t('appearance'), sub: t('settingsAppearanceSub') },
+    // ST-171: the start page, the menu's sections and the reading size have a place of their own, so they can be found.
+    { id: 'preferences', icon: <SlidersHorizontal size={18} />, label: t('preferencesTitle'), sub: t('settingsPreferencesSub') },
     { id: 'account',    icon: <Lock size={18} />,       label: t('account'), sub: t('settingsAccountSub') },
     { id: 'about',      icon: <Info size={18} />,       label: t('settingsAbout'), sub: t('settingsAboutSub') },
     ...(user?.is_admin ? [
@@ -156,6 +158,7 @@ export default function SettingsPage({ onBack, initialSection = 'appearance', in
 
         <div className="settings-content">
           {activeSection === 'appearance' && <AppearanceSection />}
+          {activeSection === 'preferences' && <PreferencesSection />}
           {activeSection === 'account'    && <AccountSection refreshKey={refreshKey} onServerSettings={() => openSection('server')}
             wide={wideSettings} part={accountPart} onPart={setAccountPart} parts={parts} />}
           {user?.is_admin && activeSection === 'import-ai' && <ImportAISettings mode="server" refreshKey={refreshKey} onServerSettings={() => openSection('server')} />}
@@ -706,6 +709,17 @@ function AppearanceSection() {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ─── Preferences Section (ST-171) ───────────────────────────────────────── */
+/** The start page, which menu sections show and the reading size: the same form and store as before, in a section of its own. */
+function PreferencesSection() {
+  const { t } = useApp();
+  return (
+    <div className="settings-section" data-settings-preferences>
+      <h3 className="section-heading">{t('preferencesTitle')}</h3>
       <MenuPreferences />
     </div>
   );

@@ -589,14 +589,15 @@ async function before(browser) {
     await desk.context().close();
   });
 
-  await step('ST-159: My Studio opens Projects and makes a pattern in the same form as anywhere else; My Account is first in the Menu', async () => {
+  await step('ST-159: My Studio opens Projects and makes a pattern in the same form as anywhere else (ST-171: from its Pattern Editor); My Account is first in the Menu', async () => {
     const page = pages.ana;
     await place(page, 'projects');
     await page.locator('.projects-list').waitFor();
     assert.equal(await page.locator('.mobile-nav-item-main:visible').count(), 4, 'My Library, Social, My Studio and the Menu');
     assert.deepEqual(await page.locator('.mobile-nav-item-main:visible').evaluateAll(all => all.map(item => item.dataset.nav)), ['library', 'home', 'studio', 'menu']);
     assert.equal(await page.locator('[data-nav=studio].active:visible').count(), 1);
-    await page.locator('[data-studio-create]').click();
+    await page.locator('[data-workshop-select]').selectOption('pattern-editor');
+    await page.locator('[data-pattern-editor-way=write]').click();
     const wizard = page.locator('.iw-modal');
     await wizard.waitFor();
     assert.equal(await wizard.locator('[data-import-way-select] select').inputValue(), 'create', 'the create-from-scratch way of the one import form');

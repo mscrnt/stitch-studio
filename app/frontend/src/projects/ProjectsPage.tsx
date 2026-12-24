@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useApp } from './app.ts';
+import { StudioHeading } from './WorkshopNav.tsx';
 import { LeftBehind, useStatus } from '../offline/Offline.tsx';
 import { browseProjects } from './api.ts';
 import { fetchRecipes, thumbnailUrl } from '../utils/api.js';
@@ -53,7 +54,7 @@ export default function ProjectsPage({ onOpen, onShopping }: { onOpen: (id: stri
     <div className="projects-page projects-list">
       <header className="projects-head">
         <div>
-          <h1>{t('tabProjects')}</h1>
+          <StudioHeading>{t('tabProjects')}</StudioHeading>
           <p className="projects-intro">{t('projectsIntro')}</p>
         </div>
         <button type="button" className="project-button project-button--main" disabled={!online} title={online ? undefined : t('needsConnection')} onClick={() => { setPattern(undefined); setCreating(true); }}>

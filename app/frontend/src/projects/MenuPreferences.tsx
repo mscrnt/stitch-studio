@@ -44,14 +44,14 @@ export default function MenuPreferences() {
       {online && !known && <p className="project-hint">{t('loading')}</p>}
       <fieldset className="menu-preferences-list" disabled={!ready}>
         <legend>{t('menuPreferencesShown')}</legend>
-        <label className="menu-preference menu-preference--scale">
+        <label className="menu-preference menu-preference--scale menu-preference--start">
           <span>{t('startPage')}</span>
           <select data-start-page value={startPage} onChange={event => { setState(''); setStartPage(event.target.value as StartPage); }}>
             {START_PAGES.map(key => <option key={key} value={key}>{t(key === 'resume' ? 'startPageResume' : key === 'library' ? 'navWorkshop' : key === 'home' ? 'navHome' : LABELS[key])}</option>)}
           </select>
           <small>{t('startPageHint')}</small>
         </label>
-        <label className="menu-preference menu-preference--fixed"><input type="checkbox" checked disabled /> {t('navWorkshop')} · {t('navHome')} · {t('navStudio')} · {t('account')} · {t('settings')} · {t('logout')} <small>{t('menuPreferencesAlways')}</small></label>
+        <label className="menu-preference menu-preference--fixed"><input type="checkbox" checked disabled /> <span className="menu-preference-names">{t('navWorkshop')} · {t('navHome')} · {t('navStudio')} · {t('account')} · {t('settings')} · {t('logout')}</span> <small>{t('menuPreferencesAlways')}</small></label>
         {HIDEABLE.filter(key=>!['community','timeline','shared'].includes(key)).map(key => (
           <label key={key} className="menu-preference">
             <input type="checkbox" data-section={key} checked={!hidden.includes(key)} onChange={() => toggle(key)} /> {t(LABELS[key])}

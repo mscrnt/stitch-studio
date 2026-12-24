@@ -315,6 +315,18 @@
 .menu-preference { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
 .menu-preference small { color: var(--text-secondary); }
 .menu-preference--scale select { min-height: 44px; margin-left: auto; }
+/* ST-171: words break between words, never letter by letter. On a wide screen the start page, its choice and the hint
+   share one row as before; on a phone the label, a full-width choice that shows its whole name, and the hint stack, and
+   "always shown" sits beside the fixed sections when they leave it room, below them otherwise. */
+.menu-preference > span, .menu-preference small { overflow-wrap: break-word; }
+.menu-preference--fixed { flex-wrap: wrap; row-gap: 2px; }
+.menu-preference-names { flex: 1 1 10rem; min-width: 0; }
+.menu-preference--fixed small { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 600px) {
+  .menu-preferences-list { padding: 8px 10px; }
+  .menu-preference--start { flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 0 8px; }
+  .menu-preference--start select { width: 100%; margin-left: 0; }
+}
 .form-why { margin: 0 16px; color: var(--text-secondary); }
 
 @media (max-width: 899px) {

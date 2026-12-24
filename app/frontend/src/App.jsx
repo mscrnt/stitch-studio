@@ -17,7 +17,8 @@ import CommunityPage from './community/CommunityPage';
 import SharedPage from './sharing/SharedPage.tsx';
 import FavoritesPage from './ravelry/Favorites.tsx';
 import LibraryPage from './ravelry/Library.tsx';
-import { LibraryPlace, StudioNav } from './projects/WorkshopNav.tsx';
+import { LibraryPlace, StudioNav, StudioPlace } from './projects/WorkshopNav.tsx';
+import PatternEditor from './projects/PatternEditor.tsx';
 import { STUDIO_ENTRY, patternOrigin, placeOf, primarySection, resolveNavigation, startView } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
 import { invited } from './access/invite.ts';
@@ -108,6 +109,7 @@ function AppInner() {
   const [yarnUploadOpen, setYarnUploadOpen]   = useState(false);
   const [importOpen, setImportOpen]           = useState(false);
   const [importWay,setImportWay] = useState('files');
+  const [patternEditorOpen, setPatternEditorOpen] = useState(false);
   const [importCount, setImportCount]         = useState(0);
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [settingsPart, setSettingsPart]       = useState(null);   // a part of My Account to open, or its list
@@ -123,6 +125,8 @@ function AppInner() {
   const [recipeInitialView, setRecipeInitialView] = useState('original');
   // The collection the open pattern was reached from, so Back goes there. Kept on this device only.
   const [recipeOrigin, setRecipeOrigin] = useState('recipes');
+  // ST-171: a pattern opened from the Pattern Editor opens to be edited; this is never kept for the next visit.
+  const [recipeMode, setRecipeMode] = useState('read');
   const [globalToolsOpen, setGlobalToolsOpen] = useState(false);
   const resumeCheckedRef = useRef(false);
   const savingRef = useRef(Promise.resolve());
@@ -249,8 +253,9 @@ function AppInner() {
     handleNavigate(view);
   };
 
-  const openRecipe = (id, initialView = 'original', from = 'recipes') => {
+  const openRecipe = (id, initialView = 'original', from = 'recipes', mode = 'read') => {
     setActiveView('recipes');
+    setRecipeMode(mode === 'edit' ? 'edit' : 'read');
     setGlobalToolsOpen(false);
     setShowSettings(false);
     setShowStats(false);
@@ -405,6 +410,9 @@ function AppInner() {
 
   // ST-165: where one is in My Library, for the heading that chooses between its collections (WorkshopNav LibraryHeading).
   const libraryPlace = primarySection(activeView) === 'library' && !viewingRecipeId ? { view: activeView, onNavigate: navigateApp } : null;
+  // ST-171: the pages of My Studio choose their section, or the Pattern Editor, in their own heading (WorkshopNav StudioHeading).
+  const studioPlace = primarySection(activeView) === 'studio' && !viewingProjectId && !viewingYarnId
+    ? { view: activeView, onNavigate: navigateApp, onPatternEditor: () => setPatternEditorOpen(true) } : null;
   const shellProps = {
     onNavigate: navigateApp,
     onAddRecipe: handleImportRecipe,
@@ -503,8 +511,8 @@ function AppInner() {
         {notices}
         {/* ST-165: the pages of My Library choose between their three collections in their own heading. */}
         <LibraryPlace.Provider value={libraryPlace}>
-        {primarySection(activeView) === 'studio' && !viewingProjectId && !viewingYarnId &&
-          <StudioNav view={activeView} onNavigate={navigateApp} onCreate={() => handleImportRecipe('create')} onOpenProject={openProject} />}
+        <StudioPlace.Provider value={studioPlace}>
+        {studioPlace && <StudioNav onOpenProject={openProject} />}
 
         {['home', 'timeline'].includes(activeView) && (
           <HomePage
@@ -545,6 +553,7 @@ function AppInner() {
             <RecipeViewer
               recipeId={viewingRecipeId}
               initialViewMode={recipeInitialView}
+              initialMode={recipeMode}
               onBack={closeRecipe}
               onDeleted={() => { setRefreshKey(k => k + 1); closeRecipe(); }}
               onTextJobQueued={refreshWorkQueue}
@@ -609,6 +618,7 @@ function AppInner() {
           )
         )}
 
+        </StudioPlace.Provider>
         </LibraryPlace.Provider>
       </AppShell>
       {globalToolsPanel}
@@ -625,6 +635,14 @@ function AppInner() {
             setInventoryRefreshKey(k => k + 1);
             setActiveView('inventory');
           }}
+        />
+      )}
+      {patternEditorOpen && (
+        <PatternEditor
+          onClose={() => setPatternEditorOpen(false)}
+          onWrite={() => handleImportRecipe('create')}
+          onImport={() => handleImportRecipe()}
+          onEdit={id => openRecipe(id, 'original', 'recipes', 'edit')}
         />
       )}
       {importOpen && (

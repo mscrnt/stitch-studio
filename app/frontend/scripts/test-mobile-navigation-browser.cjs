@@ -29,7 +29,7 @@ let browser;
       import {AppProvider,useApp} from '${contextPath}';
       import AppShell from '/src/components/AppShell.jsx';
       import Library from '/src/pages/Library.jsx';
-      import {LibraryHeading,LibraryPlace,StudioNav} from '/src/projects/WorkshopNav.tsx';
+      import {LibraryHeading,LibraryPlace,StudioHeading,StudioNav,StudioPlace} from '/src/projects/WorkshopNav.tsx';
       import {primarySection,resolveNavigation} from '/src/projects/navigationModel.ts';
       function Fixture() {
         const {user}=useApp();
@@ -39,11 +39,14 @@ let browser;
           onImportRecipe:()=>setAction('import'),onAddYarn:()=>setAction('yarn'),onAddTool:()=>setAction('tool')},
           // ST-165: as App does, My Library's place is given to the pages, whose heading chooses between its collections.
           React.createElement(LibraryPlace.Provider,{value:primarySection(view)==='library'?{view,onNavigate:setView}:null},
+          // ST-171: and My Studio's, whose heading chooses its section or asks for the Pattern Editor.
+          React.createElement(StudioPlace.Provider,{value:primarySection(view)==='studio'?{view,onNavigate:setView,onPatternEditor:()=>setAction('pattern-editor')}:null},
           React.createElement('div',{className:'surface-view','data-view':view,'data-action':action,'data-uploads':uploads,'data-user':user?.username,style:{padding:view==='recipes'?0:'80px 20px'}},
-            primarySection(view)==='studio'&&React.createElement(StudioNav,{view,onNavigate:setView,onCreate:()=>setAction('create')}),
-            view==='recipes'?React.createElement(Library,{onRecipeClick:()=>{},onUploadClick:()=>{setAction('recipe');setUploads(n=>n+1);}}):React.createElement(LibraryHeading,null,view),
+            primarySection(view)==='studio'&&React.createElement(StudioNav,{onOpenProject:()=>{}}),
+            view==='recipes'?React.createElement(Library,{onRecipeClick:()=>{},onUploadClick:()=>{setAction('recipe');setUploads(n=>n+1);}})
+              :React.createElement(primarySection(view)==='studio'?StudioHeading:LibraryHeading,null,view),
             view==='calculators'&&React.createElement('button',{className:'surface-tools-open',onClick:()=>setTools(true)},'Open tools'),
-            tools&&React.createElement('button',{className:'surface-tools-close',onClick:()=>setTools(false)},'Close tools'))));
+            tools&&React.createElement('button',{className:'surface-tools-close',onClick:()=>setTools(false)},'Close tools')))));
       }
       export default function App(){return React.createElement(AppProvider,null,React.createElement(Fixture));}
     ` });
@@ -119,10 +122,10 @@ let browser;
             if (process.env.QA_FIT_REPORT !== 'only') assert(fit.current <= fit.room + 1 && fit.right <= fit.screen && fit.wide <= fit.screen && fit.apart && fit.tall >= 44,
               `the collection shown is not cut off, and leaves Add pattern its place, at ${width} in ${language}: ${JSON.stringify(fit)}`);
           }
-          if (view === 'projects') {   // ST-159: My Studio's row fits every width and language, wrapping rather than spilling
+          if (view === 'projects') {   // ST-171: My Studio's heading choice fits every width and language, a whole target
             const fit = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth, screen: innerWidth,
-              create: document.querySelector('[data-studio-create]').getBoundingClientRect().toJSON() }));
-            assert(fit.wide <= fit.screen && fit.create.right <= fit.screen && fit.create.height >= 44, `My Studio at ${width} in ${language}: ${JSON.stringify(fit)}`);
+              choice: document.querySelector('[data-workshop-select]').getBoundingClientRect().toJSON(), create: document.querySelectorAll('[data-studio-create]').length }));
+            assert(fit.wide <= fit.screen && fit.choice.right <= fit.screen && fit.choice.height >= 44 && fit.create === 0, `My Studio at ${width} in ${language}: ${JSON.stringify(fit)}`);
           }
           if (process.env.QA_NAV_SCREENSHOTS && language === 'no' && theme === 'light' && width === 390) {
             await nav.screenshot({ path: path.join(process.env.QA_NAV_SCREENSHOTS, `navigation-${view}.png`) });
@@ -143,21 +146,24 @@ let browser;
   }
   const usable=async selector=>{const box=await page.locator(selector).evaluate(el=>({h:el.getBoundingClientRect().height,font:parseFloat(getComputedStyle(el).fontSize),
     label:el.closest('label')?.querySelector('span')?.textContent?.trim()}));assert(box.h>=44&&box.font>=16&&box.label,'a usable labelled select '+selector+' '+JSON.stringify(box));};
-  // My Studio opens Projects; its places are one labelled select, with Create a pattern beside it.
+  // My Studio opens Projects; its heading is one labelled select of its places and the Pattern Editor, Tools last (ST-171).
   await main.nth(2).click();
   await page.locator('.surface-view[data-view="projects"]').waitFor();
   assert.equal(await page.locator('[data-workshop-select]').inputValue(),'projects','My Studio opens the projects');
-  assert.deepEqual(await page.locator('[data-workshop-select] option').evaluateAll(items=>items.map(item=>item.value)),['projects','inventory','calculators'],'Projects, the stash, then the tools');
+  assert.deepEqual(await page.locator('[data-workshop-select] option').evaluateAll(items=>items.map(item=>item.value)),['projects','inventory','pattern-editor','calculators'],'Projects, the stash, the Pattern Editor, then the tools, last');
+  assert.equal(await page.locator('[data-studio-heading]').textContent(),await page.locator('[data-workshop-select] option:checked').textContent(),'heard as the section shown, a heading');
   assert.equal(await page.locator('[data-pattern-select]').count(),0,'no pattern collections in My Studio');
   assert.equal(await page.locator('[data-workshop-section]:visible').count(),0,'phone shows tabs as well as selects');
   await usable('[data-workshop-select]');
   for(const route of ['inventory','calculators','projects']){
     await page.locator('[data-workshop-select]').selectOption(route);await page.locator(`.surface-view[data-view="${route}"]`).waitFor();await verify(2);
   }
-  const create=page.locator('[data-studio-create]');
-  assert(await create.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.right<=innerWidth;}),'Create a pattern is a whole target on the screen');
-  await create.click();
-  await page.locator('.surface-view[data-action="create"]').waitFor();
+  assert.equal(await page.locator('[data-studio-create]').count(),0,'ST-171: no separate Create a pattern button');
+  // Choosing the Pattern Editor asks for it and stays on the section one is in: it is no place.
+  await page.locator('[data-workshop-select]').selectOption('pattern-editor');
+  await page.locator('.surface-view[data-action="pattern-editor"]').waitFor();
+  assert.equal(await page.locator('[data-workshop-select]').inputValue(),'projects','the heading still names Projects');
+  await page.locator('.surface-view[data-view="projects"]').waitFor();
   // My Library opens one's own patterns, and its three collections are chosen once.
   await main.nth(0).click();
   await page.locator('.surface-view[data-view="recipes"]').waitFor();
@@ -330,7 +336,7 @@ let browser;
   await page.locator('.mobile-nav-peek').click();
   await verify(2);   // the tools are part of My Studio
   assert.deepEqual(errors, []);
-  console.log('PASS My Library, Social, My Studio and Menu (the four places first) navigation, Create a pattern in My Studio, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
+  console.log('PASS My Library, Social, My Studio and Menu (the four places first) navigation, the Pattern Editor in My Studio, related pattern tabs, contextual Add, six locales, light/dark themes, Tools and collapse');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await browser?.close(); server.kill();
 });

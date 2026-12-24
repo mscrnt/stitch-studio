@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
+import { StudioHeading } from '../projects/WorkshopNav.tsx';
 import { fill } from '../projects/text.ts';
 import { getLanguageLocale } from '../utils/translations.js';
 import {
@@ -253,7 +254,7 @@ export default function CalculatorsPage({ onNavigate, onOpenTools }: { onNavigat
   return (
     <div className="projects-page stash-page">
       <StashTabs view="calculators" onNavigate={onNavigate} />
-      <header className="projects-head"><div><h1>{t('calcTitle')}</h1><p>{t('calcIntro')}</p></div>
+      <header className="projects-head"><div><StudioHeading>{t('calcTitle')}</StudioHeading><p>{t('calcIntro')}</p></div>
         {onOpenTools&&<button type="button" className="project-button" onClick={onOpenTools}>{t('toolbarTitleGlobal')}</button>}
       </header>
       <div className="projects-filter" role="group" aria-label={t('calcTitle')}>

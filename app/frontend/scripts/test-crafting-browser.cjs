@@ -567,6 +567,8 @@ async function before(browser) {
     // ST-164: the four places, then Statistics, Help and Settings. Only the last group can be hidden from the sidebar.
     assert.equal(all, 7, 'the places, Statistics, Help and Settings');
     await menu(own, 'Settings').click();
+    // ST-171: the menu choices are a section of Settings of their own, Preferences.
+    await own.locator('.settings-nav-btn[data-settings-section="preferences"]').click();
     const section = own.locator('[data-menu-preferences]');
     for (const key of ['stats', 'help']) await section.locator(`[data-section="${key}"]`).uncheck();
     await section.locator('[data-reading-scale]').selectOption('1.5');
@@ -737,7 +739,7 @@ async function before(browser) {
       await who.locator('.mobile-nav-item-main[aria-label="Menu"]').click();
       await who.locator('.app-menu-logout').waitFor();
       await who.locator('.app-menu .app-menu-item', { hasText: 'Settings' }).click();
-      await who.locator('.settings-mobile-row', { hasText: 'Appearance' }).click();
+      await who.locator('.settings-mobile-row[data-settings-section="preferences"]').click();
       await who.locator('[data-menu-preferences]').waitFor();
     };
     await poll(async () => (await nav(phone)) === ALL, 'every place');
@@ -751,7 +753,9 @@ async function before(browser) {
       await who.locator('[data-nav=studio]:visible').first().click();
       await who.locator('[data-workshop=studio]').waitFor();
       // Projects, the patterns and the stash are hidden, so My Studio opens on the tools and offers nothing else.
-      assert.equal(await who.locator('[data-workshop-section="projects"]').count(), 0, 'Projects stays hidden');
+      // ST-171: the heading offers the tools and the Pattern Editor alone.
+      assert.deepEqual(await who.locator('[data-workshop-select] option').evaluateAll(all => all.map(item => item.value)),
+        ['pattern-editor', 'calculators'], 'Projects stays hidden');
       assert.equal(await who.locator('.projects-list').count(), 0, 'and its list is not shown');
       await poll(async () => (await nav(who)) === ALL, 'the same places, whatever is hidden');
     }
