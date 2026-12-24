@@ -1,6 +1,8 @@
 // ST-157: private notes for one person on one pattern. No project needed, and nobody else ever reads them.
-import { X } from 'lucide-react';
+import { useMemo } from 'react';
+import { ExternalLink, X } from 'lucide-react';
 import { MAX_NOTES, type NoteState, usePatternNotes } from './notes.ts';
+import { noteLinks } from './noteLinks.ts';
 import './library.css';
 
 type Translate = (key: string, values?: Record<string, unknown>) => string;
@@ -30,6 +32,9 @@ const ALERT: NoteState[] = ['refused', 'long'];
 
 export default function PatternNotes({ recipeId, t, onClose, className = '', heading = false, autoFocus = false }: PatternNotesProps) {
   const { text, state, known, edit, flush } = usePatternNotes(recipeId);
+  // ST-161: the web addresses written in the notes, to open while reading. Read from the box as it is, never written
+  // back; nothing is fetched for them, and a page opens only when the person clicks it (noteLinks.ts).
+  const links = useMemo(() => noteLinks(text), [text]);
 
   return (
     <div className={`pattern-notes ${className}`.trim()} data-pattern-notes={state}>
@@ -48,6 +53,22 @@ export default function PatternNotes({ recipeId, t, onClose, className = '', hea
         aria-live={ALERT.includes(state) ? undefined : 'polite'}>
         {known || state !== 'saved' ? t(WORD[state]) : ''}
       </p>
+      {links.length > 0 && (
+        <section className="pattern-notes-links" aria-label={t('patternNotesLinks')} data-pattern-notes-links>
+          <h3>{t('patternNotesLinks')}</h3>
+          <ul>
+            {links.map(link => (
+              <li key={link.href}>
+                <a href={link.href} target="_blank" rel="noopener noreferrer" data-pattern-notes-link>
+                  <span>{link.text}</span>
+                  <ExternalLink size={14} aria-hidden="true" />
+                  <span className="visually-hidden">{` (${t('opensInNewTab')})`}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

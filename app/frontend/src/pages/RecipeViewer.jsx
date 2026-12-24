@@ -1091,8 +1091,8 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
         <button className="viewer-action-btn" data-read-info onClick={showDetails} title={t('showInfo')} aria-label={t('showInfo')}>
           <Info size={18} /><span>{t('showInfo')}</span>
         </button>
-        <button className="viewer-action-btn" data-read-notes aria-pressed={notesOpen} onClick={() => setNotesOpen(open => !open)} aria-label={t('projectNotes')}>
-          <StickyNote size={18} /><span>{t('projectNotes')}</span>
+        <button className="viewer-action-btn" data-read-notes aria-pressed={notesOpen} onClick={() => setNotesOpen(open => !open)} aria-label={t('readNotesLinks')}>
+          <StickyNote size={18} /><span>{t('readNotesLinks')}</span>
         </button>
         <button className={`viewer-action-btn ${recipe.favorite ? 'viewer-action-btn--favorite' : ''}`} onClick={toggleFavorite} aria-pressed={!!recipe.favorite} title={t('favorite')} aria-label={t('favorite')}
           data-stays-immersive>
@@ -1138,11 +1138,12 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
       <div className="viewer-actions">{readMenu}</div>
     </div>
   );
-  // The private notes go beside whatever is being read: the pages, the text, or a pattern made here (ST-157).
+  // The private notes go beside whatever is being read: the pages, the text, or a pattern made here (ST-157). ST-161: named
+  // Notes and links, for the errata and stitch references kept there (not the project notes, which keep their own name).
   const readNotes = notesOpen && (
-    <section className="reading-aside" aria-label={t('projectNotes')} data-reading-notes>
+    <section className="reading-aside" aria-label={t('readNotesLinks')} data-reading-notes>
       <div className="reading-aside-head">
-        <h2>{t('projectNotes')}</h2>
+        <h2>{t('readNotesLinks')}</h2>
         <button type="button" className="viewer-action-btn" onClick={() => setNotesOpen(false)} aria-label={t('close')}><X size={18} /></button>
       </div>
       <PatternNotes recipeId={recipeId} t={t} onClose={() => setNotesOpen(false)} />

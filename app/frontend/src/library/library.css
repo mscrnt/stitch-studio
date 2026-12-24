@@ -233,6 +233,13 @@ button.iw-queue-item:not(.active) { background: none; }
 .pattern-notes-box:focus-visible { outline: 2px solid var(--accent, #49664c); outline-offset: 1px; }
 .pattern-notes-state { margin: 0; min-height: 1.2em; font-size: 0.85rem; color: var(--muted, #5c5c5c); }
 .pattern-notes-state[data-pattern-notes-state="refused"], .pattern-notes-state[data-pattern-notes-state="offline"] { color: var(--danger, #8a2f2f); }
+/* ST-161: the links written in the notes, under the box, to open in a new tab. Long addresses wrap anywhere. */
+.pattern-notes-links { display: grid; gap: 4px; min-width: 0; }
+.pattern-notes-links h3 { margin: 0; font-size: 0.9rem; }
+.pattern-notes-links ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.pattern-notes-links a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; color: var(--accent, #49664c); }
+.pattern-notes-links a > span:first-child { min-width: 0; }
+.pattern-notes-links a svg { flex: none; }
 
 @media (max-width: 420px) {
   .pattern-notes-box { min-height: 40vh; }
