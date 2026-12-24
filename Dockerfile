@@ -5,7 +5,7 @@
 
 # Which version this is, and from which source. The first is a copy of the file VERSION, and a build that is told something
 # else fails. The second is a full commit only if nothing differs from it: see "source" in scripts/version.py.
-ARG PRODUCT_VERSION=0.2.0
+ARG PRODUCT_VERSION=0.2.1
 ARG SOURCE_REVISION=unknown
 
 FROM node:24-alpine3.24@sha256:f777d4615e9f225aa23d72dc05bd8454a0fadcb033e00417c5b9257f5585677b AS builder

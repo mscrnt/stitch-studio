@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1, a steady preview
+
+Database version 47, as in 0.2.0: nothing changes on update.
+
+- When an administrator views the app as a member, the phone's bottom bar and
+  the wide screen's side bar stay in place while the page scrolls.
+
 ## 0.2.0, your Ravelry library
 
 Database version 47. An update from 0.1.1 raises it from 38 on the first start;
