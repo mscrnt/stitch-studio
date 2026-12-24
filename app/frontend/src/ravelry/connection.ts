@@ -7,6 +7,8 @@
 export interface Connection {
   available: boolean; connected: boolean; reconnect: boolean;
   ravelry_username: string; connected_at: string; read_only: boolean;
+  /** ST-169: the separate permission to download PDFs of one's own library. An older server does not say. */
+  pdf?: { connected: boolean; reconnect: boolean };
 }
 
 export interface Accounts {
@@ -16,6 +18,9 @@ export interface Accounts {
 
 const OUTCOMES: Record<string, string> = {
   connected: 'ravelryOutcomeConnected',
+  pdf_allowed: 'ravelryOutcomePdfAllowed',   // ST-169
+  pdf_not_granted: 'ravelryOutcomePdfNotGranted',
+  other_account: 'ravelryOutcomeOtherAccount',
   cancelled: 'ravelryOutcomeCancelled',
   expired: 'ravelryOutcomeExpired',
   other_session: 'ravelryOutcomeOtherSession',
@@ -28,7 +33,7 @@ const OUTCOMES: Record<string, string> = {
 export const outcomeKey = (outcome: string): string => (Object.hasOwn(OUTCOMES, outcome) && OUTCOMES[outcome]) || '';
 
 /** Whether the member reads it as done, or as something to try again. */
-export const outcomeGood = (outcome: string): boolean => outcome === 'connected';
+export const outcomeGood = (outcome: string): boolean => outcome === 'connected' || outcome === 'pdf_allowed';
 
 /** Which words a failed step with the member's connection or the operator's setup is told in, and how long Ravelry
  * asked to wait (seconds, 0 when it did not say). Upstream text is never shown: errors.ts turns this into words. */
@@ -44,6 +49,8 @@ export function problemOf(error: unknown): { key: string; wait: number } {
     ravelry_setup_missing: 'ravelryAccountsMissing',
     ravelry_reconnect: 'ravelryReconnectNeeded',
     ravelry_not_connected: 'ravelryNotConnectedYet',
+    ravelry_pdf_needed: 'ravelryPdfNeeded',
+    ravelry_pdf_reconnect: 'ravelryPdfRenewNeeded',
     ravelry_connection_changed: 'ravelryConnectionChanged',
     ravelry_setup_changed: 'ravelryAccountsChanged',
     ravelry_setup_invalid: 'ravelryAccountsInvalid',

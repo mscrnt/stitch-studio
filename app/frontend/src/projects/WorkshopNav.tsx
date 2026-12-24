@@ -64,9 +64,11 @@ export function LibraryHeading({ as: Tag = 'h1', className, children }: { as?: '
   },[place?.view]);
   if (!place || !(PATTERN_COLLECTIONS as readonly string[]).includes(place.view)) return <Tag className={className}>{children}</Tag>;
   // ST-164: Shared holds what is shared with one and by one, both kinds (sharing/SharedPage.tsx).
-  // The Ravelry favourites only with one's own connection, or while one is there.
-  const collections=PATTERN_COLLECTIONS.filter(key=>key!=='ravelryFavorites'||member||place.view===key)
-    .map(key=>({key,label:key==='recipes'?'patternsMine':key==='sharedPatterns'?'navShared':key==='ravelryFavorites'?'ravelrySavedTitle':'communityTitle'}));
+  // The Ravelry favourites and (ST-169) library PDFs only with one's own connection, or while one is there.
+  const ravelry=(key:string)=>key==='ravelryFavorites'||key==='ravelryLibrary';
+  const collections=PATTERN_COLLECTIONS.filter(key=>!ravelry(key)||member||place.view===key)
+    .map(key=>({key,label:key==='recipes'?'patternsMine':key==='sharedPatterns'?'navShared':key==='ravelryFavorites'?'ravelrySavedTitle'
+      :key==='ravelryLibrary'?'ravelryLibraryTitle':'communityTitle'}));
   // The heading heard is the collection's name as the choice shows it, so what is read and what is seen are the same.
   const current=collections.find(({key})=>key===place.view)!;
   return <>

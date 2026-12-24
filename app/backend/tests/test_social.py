@@ -178,7 +178,7 @@ class SocialTests(StorageCase):
         # Only the documented change: social_profiles again with the same columns, keys and checks, but a preferred name that may
         # be missing, and the trigger that gives each new account its profile. Every other table, row and file is as it was.
         later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0043, each with its own tables
-                 if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "project_pattern"))}
+                 if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "pattern_provider", "project_pattern"))}
         self.assertEqual(later, {"ravelry_settings", "ravelry_metadata_cache", "ravelry_cache_checked", "sqlite_autoindex_ravelry_metadata_cache_1",
                                  "pattern_notes", "pattern_notes_user", "sqlite_autoindex_pattern_notes_1",
                                  "project_patterns", "project_patterns_recipe", "project_patterns_revision", "project_pattern_is_ones_own",
@@ -188,7 +188,10 @@ class SocialTests(StorageCase):
                                  "sqlite_autoindex_ravelry_oauth_pending_1", "sqlite_autoindex_ravelry_oauth_pending_2",
                                  "sqlite_autoindex_ravelry_connections_1", "sqlite_autoindex_ravelry_connections_2",
                                  "ravelry_member_cache", "ravelry_member_waits",   # v0043, members' own answers
-                                 "sqlite_autoindex_ravelry_member_cache_1", "sqlite_autoindex_ravelry_member_waits_1"})
+                                 "sqlite_autoindex_ravelry_member_cache_1", "sqlite_autoindex_ravelry_member_waits_1",
+                                 "ravelry_library_imports", "ravelry_library_import_once", "ravelry_library_import_recipe",   # v0045, ST-169
+                                 "sqlite_autoindex_ravelry_library_imports_1", "pattern_provider_origins",
+                                 "pattern_provider_origins_are_immutable", "sqlite_autoindex_pattern_provider_origins_1"})
         # v0044 rebuilds user_preferences so that the start page defaults to My Library: the same columns, a wider check.
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)} - later),
                          ({"social_profiles", "user_preferences"}, {"social_profiles", "new_account_has_a_profile", "user_preferences"}))

@@ -277,7 +277,7 @@ class Scenarios(Helpers):
     def test_connect_status_check_and_disconnect(self):
         self.ready()
         self.assertEqual(self.status(), {'available': True, 'connected': False, 'reconnect': False, 'ravelry_username': '',
-                                         'connected_at': '', 'read_only': False})
+                                         'connected_at': '', 'read_only': False, 'pdf': {'connected': False, 'reconnect': False}})
         address = self.start()
         self.assertEqual(self.pending(), 1)
         code, state = self.ravelry.approve(address)

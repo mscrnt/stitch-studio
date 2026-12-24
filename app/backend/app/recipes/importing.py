@@ -98,8 +98,11 @@ def _write_note(folder: Path, recipe_id: str, hashes: list[str]) -> None:
 
 
 def stage(user: dict, file_type: str, incoming: list[dict], title: str, *, origin: str = "upload", group_name: str = "",
-          source_url: str = "", text: str = "", stated: dict | None = None) -> str:
-    """Make a pattern that only `user` sees, in the import queue. Either all of it exists afterwards or nothing."""
+          source_url: str = "", text: str = "", stated: dict | None = None, within=None) -> str:
+    """Make a pattern that only `user` sees, in the import queue. Either all of it exists afterwards or nothing.
+
+    within(conn, recipe_id), when given, runs last in the very transaction that makes the import wait (ST-169: the
+    Ravelry library import checks its connections again and records itself there). If it raises, nothing waits."""
     import hashlib
 
     recipe_id = str(uuid.uuid4())
@@ -134,6 +137,8 @@ def stage(user: dict, file_type: str, incoming: list[dict], title: str, *, origi
             search.update(conn, recipe_id)
             conn.execute("INSERT INTO import_queue (recipe_id, group_name, status, user_id) VALUES (?,?,'staged',?)",
                          (recipe_id, group_name or title, user["id"]))
+            if within is not None:
+                within(conn, recipe_id)
     except BaseException:
         _forget_folder(folder)
         raise

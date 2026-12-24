@@ -270,6 +270,33 @@ the dialog opens, one request for that one pattern.
 An invented Ravelry and invented image hosts stood in for these requests in the
 automated checks.
 
+## Stage 3 as built: PDFs from a member's own library
+
+A connected member opens **My Library, Ravelry library PDFs**. It lists the PDFs in
+their own Ravelry library, 24 a page, with covers. **Files** shows a pattern's
+files. Importing needs a second, separate permission. **Allow PDF downloads** asks
+Ravelry for `offline_access library-pdf` on Ravelry's own page. Connections shows
+that permission, with **Allow again** and **Remove PDF downloads**. **Import** on a
+PDF brings that one file into the member's import queue. There they review it as
+any upload and save it to My Library. The original PDF is kept and opens in the
+reader. Nothing makes a project, post, share or AI request by itself.
+
+| Rule | Behaviour |
+|---|---|
+| Whose library | Only the member's own: the list is asked under the username Ravelry verified for their connection. A volume's files are asked only for a volume that their own library page lists. No username, address or other member's library comes from the browser |
+| PDF permission | A connection row of its own (`library-pdf`), for the same Ravelry person as the ordinary connection. A refused, expired or narrowed PDF token ends only that permission, and the ordinary connection carries on. A new ordinary connection, disconnect, account removal or a new OAuth setup ends it |
+| Download links | Asked for only when the member presses Import on one file, never for a card, a list or a check. The address Ravelry gives is used once in memory. It is never logged, kept, answered, cached or written into provenance. When Ravelry asks to wait (429), that wait is kept for the PDF permission alone, and no link is asked for until it ends |
+| Download host | Only `pdf.ravelrycache.com`, exactly, over HTTPS on port 443. It was reviewed from the host name a real member's import named. Any other host is refused, and only its name is logged |
+| Fetching | The photo transport's checks: one lookup, a public address checked at the very connection, verified TLS for the name, no redirects, no credentials, cookie or Referer. One 120-second deadline and two downloads at once for the server. `application/pdf` only, which the bytes must confirm (`%PDF-`, then the PDF reader), at most the upload limit. The file on its way is readable by the server's user only and removed when the download ends or the server starts |
+| One import, once | The device names each import. Asking again after a lost answer gives the same import, and the same file is never downloaded twice while it waits or is in the library. An import is recorded before Ravelry is asked anything, so its status and Cancel work from the start. Cancel stops it before a download link, during the download or before it waits. The page follows a running import for up to three minutes, then offers **Check again**, which never starts a second download |
+| Staying private | An imported pattern carries a permanent private origin (`pattern_provider_origins`), kept in exports, backups and copies and following the pattern into the library. Sharing, remixing and Community publication refuse it. A source name typed by hand never makes a pattern one of these |
+| Storage | Database version 45 adds `ravelry_library_imports` (no token or address; dropped from copies of the data) and `pattern_provider_origins`. Earlier records are untouched, and a failed or interrupted upgrade leaves version 44 as it was |
+| Preview | An administrator's preview of a member lists nothing and imports nothing |
+
+An invented Ravelry, an invented download host and a local TLS host stood in for
+these requests in the automated checks. A real member's import through Ravelry
+was used to learn the download host.
+
 ## Focused coverage
 
 The existing sharing/privacy tests exercise local identities and file rights.

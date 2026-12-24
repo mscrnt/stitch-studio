@@ -43,6 +43,7 @@ from app.conversion import service as conversion
 from app.db import upgrade
 from app.projects import revisions
 from app.recipes import importing, search
+from app.ravelry import library as ravelry_library
 from app.social import media as social_media
 from app.moderation import retention
 
@@ -63,6 +64,7 @@ native.recover()
 charts.recover()
 conversion.recover()
 importing.recover()
+ravelry_library.recover()   # ST-169: downloads a stopped server left unfinished
 search.fill()
 backups.recover()
 import_ai_worker.install()

@@ -362,6 +362,105 @@ def saved(data, now=None, member=False):
     return result
 
 
+LIBRARY_PAGE = 24   # library PDFs per page, as favourites: whole rows of the Library's grid
+MOST_LIBRARY_PAGE = 100   # Ravelry's documented default page size; no larger page is asked for
+MOST_ATTACHMENTS = 50   # files of one volume looked at
+_FILE_NAME = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]')
+
+
+def library(name, page, token, known_etag=None, *, size=LIBRARY_PAGE):
+    """ST-169: one page of the PDFs in this member's own Ravelry library (library/search, type=pdf), newest added
+    first: (200, {'items': [...], 'page', 'pages', 'total'}, headers) or (304, None, headers). Ravelry lists PDFs only
+    when people search their own library, so only with the member's own token and the username their connection
+    verified."""
+    if not isinstance(token, Bearer):
+        raise ValueError('Only a member asks about their own library')
+    if not isinstance(name, str) or not _USERNAME.fullmatch(name):
+        raise ValueError('Unknown Ravelry username')
+    if type(page) is not int or not 1 <= page <= 1000 or type(size) is not int or not 1 <= size <= MOST_LIBRARY_PAGE:
+        raise ValueError('Unknown page')
+    return _asked(f'{API}/people/{quote(name, safe="")}/library/search.json?'
+                  + urlencode({'type': 'pdf', 'sort': 'added', 'page': page, 'page_size': size}), token, None, known_etag, volumes)
+
+
+def _volume(row):
+    """A Volume (list or full) as a card shows it: its number, title, author, the pattern it is of and its cover.
+    Notes, prices, trade and sale flags, and the volume's own image addresses stay on Ravelry."""
+    item = {'id': row['id'], 'name': text(row['title'], 300) if isinstance(row.get('title'), str) else '',
+            'credit': text(row['author_name'], 200) if isinstance(row.get('author_name'), str) else '',
+            'pattern_id': _count(row.get('pattern_id'), None) or None,
+            'files': row['has_downloads'] if type(row.get('has_downloads')) is bool else None}
+    item['name'] = item['name'] or str(row['id'])
+    if (shown := cover(row.get('first_photo'))):
+        item['cover'] = shown
+    return item
+
+
+def volumes(data):
+    """A page of Volume (list) entries, or Unavailable. A page of another shape is no answer."""
+    if not isinstance(data, dict) or not isinstance(data.get('volumes'), list) or len(data['volumes']) > MOST_LIBRARY_PAGE \
+            or not isinstance(data.get('paginator'), dict):
+        raise Unavailable('ravelry_response_invalid')
+    items, seen = [], set()
+    for row in data['volumes']:
+        if not isinstance(row, dict) or not _count(row.get('id')):
+            raise Unavailable('ravelry_response_invalid')
+        if row['id'] in seen:
+            continue
+        seen.add(row['id'])
+        items.append(_volume(row))
+    paginator = data['paginator']
+    pages = _count(paginator.get('page_count'))
+    result = {'items': items, 'page': max(1, min(_count(paginator.get('page'), 1), max(pages, 1))), 'pages': pages,
+              'total': _count(paginator.get('results'))}
+    if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MOST_ITEM:
+        raise Unavailable('ravelry_response_invalid')
+    return result
+
+
+def volume(volume_id, token, known_etag=None):
+    """ST-169: the files of one volume (volumes/show, Volume (full)): (200, {'volume': {...}}, headers) or (304, None,
+    headers). Volume (full) does not say whose it is: library.py asks only for a volume that this member's own library
+    page listed. Only with the member's own token."""
+    if not isinstance(token, Bearer):
+        raise ValueError('Only a member asks about their own library')
+    if type(volume_id) is not int or not 0 < volume_id <= 2**53 - 1:
+        raise ValueError('Unknown volume')
+    return _asked(f'{API}/volumes/{volume_id}.json', token, None, known_etag, lambda data: one_volume(data, volume_id))
+
+
+def one_volume(data, volume_id):
+    """The asked volume and its PDFs (VolumeAttachment): each file's attachment number, a safe name, its size, its
+    type and its language. Ravelry's browser download address, the thumbnail address and the seller's notes stay
+    there. A file is `importable` only when it is a PDF of a size this app takes (at most `most` bytes, or of a size
+    Ravelry did not say); the volume being free is never a reason."""
+    from app.core.foundation import MAX_PDF_BYTES
+    found = data.get('volume') if isinstance(data, dict) else None
+    if not isinstance(found, dict) or found.get('id') != volume_id or type(found.get('id')) is not int:
+        raise Unavailable('ravelry_response_invalid')
+    listed = found.get('volume_attachments')
+    if listed is None:
+        listed = []
+    if not isinstance(listed, list):
+        raise Unavailable('ravelry_response_invalid')
+    files, seen = [], set()
+    for row in listed[:MOST_ATTACHMENTS]:
+        if not isinstance(row, dict) or not _count(row.get('product_attachment_id')) or row['product_attachment_id'] in seen:
+            continue
+        seen.add(row['product_attachment_id'])
+        name = row.get('filename') if isinstance(row.get('filename'), str) else ''
+        name = _FILE_NAME.sub('_', text(name, 200)).strip(' .') or 'pattern.pdf'
+        size = _count(row.get('bytes'), None) or None
+        kind = row.get('content_type') if isinstance(row.get('content_type'), str) else ''
+        language = row.get('language_code') if isinstance(row.get('language_code'), str) and re.fullmatch(r'[A-Za-z-]{2,12}', row['language_code']) else ''
+        files.append({'id': row['product_attachment_id'], 'name': name, 'bytes': size, 'pdf': kind.lower() == 'application/pdf',
+                      'language': language, 'importable': kind.lower() == 'application/pdf' and (size is None or size <= MAX_PDF_BYTES)})
+    result = {'volume': {**_volume(found), 'attachments': files}}
+    if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MOST_ITEM:
+        raise Unavailable('ravelry_response_invalid')
+    return result
+
+
 def _asked(url, username, password, known_etag, shape):
     member = isinstance(username, Bearer)
     headers = {'Accept': 'application/json', 'User-Agent': 'StitchStudio-RavelryDiscovery/1',

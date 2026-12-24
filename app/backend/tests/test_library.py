@@ -166,6 +166,56 @@ for path,body in (('notes',{'base_revision':0,'body':'Earlier words'}),('positio
         self.assertEqual(json.loads(after['schema_migrations'][40]['report_json']), {'project_patterns': 0, 'projects_kept': 1, 'positions_kept': 1})
         self.assertEqual(self.library_files(), files)
 
+    def test_v44_upgrade_adds_only_empty_ravelry_imports_and_keeps_every_pattern_and_connection(self):
+        """ST-169's v45 on a library of the version before it: every row and file stays, the two new tables start empty,
+        and an upgrade that fails or stops at v45 leaves the version-44 library exactly as it was."""
+        for name, digest in (('v0044_library_start', 'd90af084c2bd7bc4e84d1e1d05bc38abb81c6c3c139b3240336276aaa01281d6'),
+                             ('v0045_ravelry_library_imports', 'f2627be5ee6a870df0f1b2e56ca8d8350f75e801cf2c7121358eab2eb6a918c9')):
+            source = BACKEND / 'app/db/versions' / name
+            self.assertEqual(hashlib.sha256(source.with_suffix('.sql').read_bytes() + b'\0' + source.with_suffix('.py').read_bytes()).hexdigest(),
+                             digest, name)
+        seeded = self.python('-c', 'from app.db import upgrade\nreal=upgrade.available\nupgrade.available=lambda:real()[:44]\n' + PRELUDE + """
+import os
+owner=setup()
+uploaded=owner.post('/api/recipes',data={'title':'Earlier uploaded pattern'},files=[('files',('earlier.pdf',os.environ['PDF'].encode('latin-1'),'application/pdf'))])
+assert uploaded.status_code==200,uploaded.text
+staged=owner.post('/api/import/text',json={'text':'Cast on 4 sts.\\nRow 1: k4 (4 sts).','title':'Earlier typed pattern','format':'plain'}).json()
+made=owner.post(f"/api/import/confirm/{staged['recipe_id']}",json={'title':'Earlier typed pattern'})
+assert made.status_code==200,made.text
+started=owner.post('/api/projects',json={'recipe_id':made.json()['recipe_id'],'creation_key':'ravelry-upgrade'})
+assert started.status_code==200,started.text
+written=owner.put(f"/api/projects/{started.json()['id']}/notes",json={'base_revision':0,'body':'Earlier project words'})
+assert written.status_code==200,written.text
+from app.core.database import database
+with database(write=True) as conn:
+    user=conn.execute('SELECT id FROM users').fetchone()[0]
+    conn.execute("INSERT INTO ravelry_connections (user_id,purpose,connection_id,generation,status,ravelry_user_id,ravelry_username,"
+                 "access_token,refresh_token,expires_at,scope,connected_at) VALUES (?,'normal','invented-connection-44',1,'connected',4242,"
+                 "'invented_ravelry_ana','invented-sealed-access','invented-sealed-refresh',4102444800,'offline_access','2026-12-01T10:00:00')",(user,))
+    conn.execute("INSERT INTO ravelry_member_waits VALUES ('invented-connection-44', 4102444800)")
+    conn.execute('DELETE FROM sessions')
+""")
+        self.assertEqual(seeded.returncode, 0, seeded.stdout + seeded.stderr)
+        before, files = self.everything(), self.library_files()
+        self.assertEqual(len(before[1]['schema_migrations']), 44)
+        self.assertEqual([len(before[1][table]) for table in ('ravelry_connections', 'ravelry_member_waits', 'project_notes')], [1, 1, 1])
+        self.assertEqual(sum(1 for row in before[1]['recipes'] if row['file_type'] == 'pdf'), 1)
+        self.assertFalse({'ravelry_library_imports', 'pattern_provider_origins'} & set(before[1]))
+        for failure in ('migration', 'crash'):
+            self.fail_to_start(failure, 'v0045_ravelry_library_imports')
+            self.assertEqual((self.everything(), self.library_files()), (before, files), failure)
+        self.start()
+        after = self.upgraded(before[1])
+        for table, rows in before[1].items():
+            if table != 'schema_migrations':
+                self.assertEqual(after[table], rows, table)
+        self.assertEqual((after['ravelry_library_imports'], after['pattern_provider_origins']), ([], []))
+        self.assertEqual(after['schema_migrations'][:44], before[1]['schema_migrations'])
+        self.assertEqual(json.loads(after['schema_migrations'][44]['report_json']), {'ravelry_connections': 1, 'imports': 0, 'origins': 0})
+        schema = set(self.everything()[0])
+        self.assertTrue(set(before[0]) <= schema, 'every earlier table, index and trigger stays as it was defined')
+        self.assertEqual(self.library_files(), files)
+
     def test_library_scenarios(self):
         result = self.python(str(BACKEND / "tests" / "library_scenarios.py"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

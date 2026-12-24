@@ -24,6 +24,7 @@ from app.community import adoption, catalog
 from app.core import visibility
 from app.core.errors import fail
 from app.projects import revisions
+from app.ravelry import origins
 from app.recipes import details
 from app.sharing import access, copies
 
@@ -327,4 +328,8 @@ def own(conn, user: dict, recipe_id: str) -> dict:
         return {**common, "basis": "shared_copy", "rights": {right: held["rights"][right] for right in access.RIGHTS}, "lineage": lineage}
     if remix := remix_of(conn, recipe_id):
         return {**common, "basis": "remix", "rights": {**NONE, **remix["rights"]}, "lineage": _copy(remix["lineage"]), "depth": remix["depth"]}
+    if origins.of(conn, recipe_id):
+        # ST-169: imported from the owner's own Ravelry library, for their own use. Importing grants nothing more, and no
+        # statement of the owner's can: it is never shared, remixed or published from here.
+        return {**common, "basis": origins.RESTRICTED, "rights": dict(NONE), "lineage": empty()}
     return {**common, "basis": "unknown", "rights": dict(NONE), "lineage": empty()}

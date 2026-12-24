@@ -179,9 +179,15 @@ class Protocol(unittest.TestCase):
             with self.subTest(given=given), self.assertRaises(oauth.Failed) as raised:
                 oauth.lifetime({'expires_in': given}, 'normal')
             self.assertEqual((raised.exception.code, raised.exception.finished), ('ravelry_response_invalid', False))
-        # Another purpose states its own lifetime; it never borrows the ordinary hour.
+        # Another purpose states its own lifetime; it never borrows the ordinary hour. ST-169: a library-pdf token, which
+        # Ravelry says ends sooner without saying when, is used for a quarter of an hour unless Ravelry says, and never
+        # for more than the ordinary hour.
+        self.assertEqual(oauth.lifetime({}, 'library-pdf'), 900)
+        for given, seconds in ((None, 900), (120, 120), (1800, 1800), (7200, 3600)):
+            with self.subTest(pdf=given):
+                self.assertEqual(oauth.lifetime({'expires_in': given}, 'library-pdf'), seconds)
         with self.assertRaises(KeyError):
-            oauth.lifetime({}, 'library-pdf')
+            oauth.lifetime({}, 'patternstore-pdf')
 
     def test_an_omitted_and_a_given_lifetime_from_the_token_endpoint(self):
         for answer, expected in (({'access_token': 'a', 'token_type': 'Bearer'}, None),
@@ -249,6 +255,10 @@ class Integration(unittest.TestCase):
     def test_content_scenarios(self):
         # oauth-content-next.md: discovery and search with a member's own connection, and the read-only app for the rest.
         self.scenarios('ravelry_content_scenarios.py', 26, 'content')
+
+    def test_library_scenarios(self):
+        # ST-169: a member's own library PDFs, the separate PDF permission and importing one privately.
+        self.scenarios('ravelry_library_scenarios.py', 18, 'library')
 
 
 if __name__ == '__main__':

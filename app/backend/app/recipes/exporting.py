@@ -27,6 +27,7 @@ from app.projects import records, revisions
 from app.projects import service as projects
 from app.projects.revisions import SOURCE_LOCK, fail
 from app.projects.service import database
+from app.ravelry import origins
 from app.recipes import details, originals, printing, texts
 from app.recipes import files as library
 
@@ -76,7 +77,7 @@ def pattern(conn, recipe_id: str) -> dict:
             "images": [{"filename": name, "media_type": library.IMAGE_TYPES[Path(name).suffix.lower()], "path": folder / name,
                         "sha256": library._file_sha256(folder / name), "size": (folder / name).stat().st_size} for name in names],
             "text": texts.current(conn, recipe_id), "text_state": texts.state(conn, recipe_id), "community": adoption.provenance(conn, recipe_id),
-            "shared_copy": copies.provenance(conn, recipe_id), "remix": _remix(conn, recipe_id)}
+            "shared_copy": copies.provenance(conn, recipe_id), "remix": _remix(conn, recipe_id), "provider_origin": origins.of(conn, recipe_id)}
 
 
 def _remix(conn, recipe_id: str) -> dict | None:
@@ -120,7 +121,7 @@ def revision(conn, recipe_id: str, revision_id: str, user: dict) -> dict:
             "details": {**dict.fromkeys(details.LIMITS, ""), **facts.get("details", {})}, **(_labels(conn, recipe_id) if own else {"categories": [], "tags": []}),
             "originals": sources, "images": role("image"), "text": text, "text_state": text["origin"] if text else "none",
             "community": adoption.provenance(conn, recipe_id) if own else None, "shared_copy": copies.provenance(conn, recipe_id) if own else None,
-            "remix": _remix(conn, recipe_id) if own else None}
+            "remix": _remix(conn, recipe_id) if own else None, "provider_origin": origins.of(conn, recipe_id) if own else None}
 
 
 def _native(conn, revision_id: str) -> dict | None:
@@ -449,7 +450,9 @@ def _package(subject: dict, project: dict | None, with_files: bool, attached: li
     def described(subject: dict) -> dict:
         return {**{key: subject[key] for key in ("id", "title", "description", "kind", "categories", "tags")},
                 "details": {key: value or None for key, value in subject["details"].items()}, "community": subject["community"],
-                "shared_copy": subject.get("shared_copy"), **({"remix": subject["remix"]} if subject.get("remix") else {})}
+                "shared_copy": subject.get("shared_copy"), **({"remix": subject["remix"]} if subject.get("remix") else {}),
+                # ST-169: imported from the owner's own Ravelry library, for their own use (pattern_provider_origins).
+                **({"provider_origin": subject["provider_origin"]} if subject.get("provider_origin") else {})}
 
     def written(subject: dict, text) -> dict:
         return {"state": subject["text_state"], "format": text["format"] if text else None, "unreadable_characters": text["unreadable"] if text else 0,

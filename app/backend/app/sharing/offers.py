@@ -22,6 +22,7 @@ from app.projects import revisions
 from app.projects.revisions import SOURCE_LOCK, now
 from app.projects.service import _fields, _identifier, _text
 from app.publishing import rights
+from app.ravelry import origins
 from app.sharing import access, copies, names
 
 SHARE = {"kind", "id", "recipient", "fields", "rights", "basis", "statement", "public_credit", "public_conditions", "native", "charts"}
@@ -55,6 +56,8 @@ def _rights(conn, recipe_id: str, body: dict) -> tuple[str, str, dict]:
     elif remix := rights.remix_of(conn, recipe_id):
         # A remix passes on at most what its sources allowed; who made what is in its lineage, not in a statement.
         basis, allowed, statement = "permitted", {right for right in access.RIGHTS if remix["rights"].get(right)}, ""
+    elif origins.of(conn, recipe_id):   # ST-169: imported from the owner's own Ravelry library, for their own use
+        fail(409, "share_not_permitted", "Patterns imported from your Ravelry library are for your own use and cannot be shared")
     else:
         basis = body.get("basis", "unknown")
         if basis not in BASES:

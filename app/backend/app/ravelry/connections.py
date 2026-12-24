@@ -15,7 +15,12 @@ The settings generation, each connection's own id and its version make every wri
 compare-and-set: a disconnect, another connection, a change of the client or a restored copy in between means the
 late answer is dropped and nothing comes back.
 
-Refreshes of one member's connection wait for each other (one process serves the app; serve.py has one worker)."""
+Refreshes of one member's connection wait for each other (one process serves the app; serve.py has one worker).
+
+ST-169: a member who imports PDFs from their own Ravelry library allows that in a second authorization, with the
+library-pdf scope, kept in a row of its own (purpose 'library-pdf'). Ravelry says such tokens end sooner and may end at
+a rate limit, so it never replaces or ends the ordinary connection: it can be made only while that one is connected,
+it must be the very same Ravelry account, and a new ordinary connection, a disconnect or a changed client removes it."""
 import hashlib
 import hmac
 import re
@@ -39,11 +44,14 @@ from app.ravelry import oauth, secrets
 from app.sharing.access import ACTIVE, member_now
 
 NORMAL = 'normal'
+PDF = 'library-pdf'
+PURPOSES = (NORMAL, PDF)
 PENDING_MINUTES = 10
 EARLY = 60   # seconds before an access token ends when it is refreshed
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 # What a callback can end in. Only one of these words goes back to the browser, never Ravelry's wording.
-OUTCOMES = ('connected', 'cancelled', 'expired', 'other_session', 'setup_changed', 'failed', 'unavailable')
+OUTCOMES = ('connected', 'cancelled', 'expired', 'other_session', 'setup_changed', 'failed', 'unavailable',
+            'pdf_allowed', 'other_account', 'pdf_not_granted')   # ST-169: the PDF authorization's own
 _locks = [threading.Lock() for _ in range(32)]
 # As the read-only search (service.py): Ravelry's trouble is a 409 with its code. 502, 503 and 504 mean that this
 # server could not be reached, and the app then checks its own connection instead of reading the code.
@@ -185,19 +193,22 @@ def _same_secret(row, secret: str) -> bool:
 
 # ── A member's connection ────────────────────────────────────────────────────
 
-def _connection(conn, user_id: str):
-    row = conn.execute('SELECT * FROM ravelry_connections WHERE user_id=? AND purpose=?', (user_id, NORMAL)).fetchone()
+def _connection(conn, user_id: str, purpose: str = NORMAL):
+    row = conn.execute('SELECT * FROM ravelry_connections WHERE user_id=? AND purpose=?', (user_id, purpose)).fetchone()
     return dict(row) if row else None
 
 
 def _status(conn, user_id: str, preview: bool = False) -> dict:
     """What the member sees. In an administrator's preview: whether there is a connection, not whose it is."""
-    link = _connection(conn, user_id)
+    link, pdf = _connection(conn, user_id), _connection(conn, user_id, PDF)
     connected = bool(link and link['status'] == 'connected')
     return {'available': _ready(_settings(conn)), 'connected': connected,
             'reconnect': bool(link and link['status'] == 'reconnect'),
             'ravelry_username': link['ravelry_username'] if link and not preview else '',
             'connected_at': (link['connected_at'] + 'Z') if link and not preview else '',
+            # ST-169: whether PDF downloads are allowed, as stored. It needs the ordinary connection too.
+            'pdf': {'connected': bool(connected and pdf and state(conn, user_id, PDF) == 'connected'),
+                    'reconnect': bool(pdf and not (connected and state(conn, user_id, PDF) == 'connected'))},
             'read_only': preview}
 
 
@@ -213,9 +224,18 @@ def _not_in_preview(user: dict) -> None:
         fail(403, 'preview_read_only', 'You are viewing a read-only preview. Return to your account to make changes')
 
 
-def connect(request: Request, user: dict = Depends(get_current_user)):
-    """A new authorization: its address, which the browser opens. A waiting one of this member is replaced."""
+def connect(request: Request, data: dict | None = Body(None), user: dict = Depends(get_current_user)):
+    """A new authorization: its address, which the browser opens. A waiting one of this member is replaced.
+
+    ST-169: {"purpose": "library-pdf"} asks Ravelry for PDF downloads as well, for a member whose ordinary connection is
+    connected now; without a body it is the ordinary connection."""
     _not_in_preview(user)
+    purpose = NORMAL
+    if data is not None:
+        _fields(data, {'purpose'})
+        purpose = data.get('purpose', NORMAL)
+        if purpose not in PURPOSES:
+            fail(400, 'invalid_request', 'Unknown Ravelry permission')
     session = request.cookies.get(SESSION_COOKIE, '')
     given = request.headers.get('X-Session-Token', '')
     if not session or (given and not hmac.compare_digest(given, session)):
@@ -227,18 +247,22 @@ def connect(request: Request, user: dict = Depends(get_current_user)):
         row = _settings(conn)
         if not _ready(row):
             fail(409, 'ravelry_setup_missing', 'Ravelry accounts are not set up on this server yet')
-        state = random.token_urlsafe(32)
+        if purpose == PDF:
+            now = state(conn, user['id'])
+            if now != 'connected':
+                _reconnect() if now else fail(409, 'ravelry_not_connected', 'Connect your Ravelry account first')
+        nonce = random.token_urlsafe(32)
         redirect = oauth.callback(row['origin'])
-        address, verifier = oauth.begin(row['client_id'], redirect, state)
+        address, verifier = oauth.begin(row['client_id'], redirect, nonce, purpose)
         try:
-            sealed = secrets.seal_for(b'oauth pending', verifier, _sha(state), user['id'])
+            sealed = secrets.seal_for(b'oauth pending', verifier, _sha(nonce), user['id'])
         except secrets.Unwritable:
             fail(409, 'ravelry_storage_failed', 'This server cannot store the authorization at the moment')
         stamp = datetime.utcnow()
         conn.execute('DELETE FROM ravelry_oauth_pending WHERE user_id=? OR expires_at<=?', (user['id'], stamp.isoformat()))
         conn.execute('INSERT INTO ravelry_oauth_pending (state_sha256,user_id,session_sha256,purpose,generation,redirect_uri,'
                      'verifier,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)',
-                     (_sha(state), user['id'], _sha(session), NORMAL, row['generation'], redirect, sealed,
+                     (_sha(nonce), user['id'], _sha(session), purpose, row['generation'], redirect, sealed,
                       stamp.isoformat(), (stamp + timedelta(minutes=PENDING_MINUTES)).isoformat()))
     return JSONResponse({'address': address}, headers={'Cache-Control': 'no-store'})
 
@@ -266,13 +290,13 @@ def _still(conn, pending: dict, session: str, settings: dict):
     return None
 
 
-def _returned(request: Request, state: str, code: str, error: str) -> str:
-    if not isinstance(state, str) or not 20 <= len(state) <= 256:
+def _returned(request: Request, given: str, code: str, error: str) -> str:
+    if not isinstance(given, str) or not 20 <= len(given) <= 256:
         return 'expired'
     claimed = _now()
     with database(write=True) as conn:
         found = conn.execute('UPDATE ravelry_oauth_pending SET claimed_at=? WHERE state_sha256=? AND claimed_at IS NULL '
-                             'RETURNING *', (claimed, _sha(state))).fetchone()
+                             'RETURNING *', (claimed, _sha(given))).fetchone()
     if found is None:
         return 'expired'   # unknown, used already, replaced or removed
     pending = dict(found)
@@ -301,13 +325,17 @@ def _returned(request: Request, state: str, code: str, error: str) -> str:
     except secrets.Missing:
         _drop(pending, claimed)
         return 'failed'
+    purpose = pending['purpose'] if pending['purpose'] in PURPOSES else NORMAL
     try:
         tokens = oauth.exchange(settings['client_id'], secret, code, verifier, pending['redirect_uri'])
-        seconds = oauth.lifetime(tokens, NORMAL)   # a broken lifetime makes no connection
+        seconds = oauth.lifetime(tokens, purpose)   # a broken lifetime makes no connection
         who = oauth.identity(tokens['access_token'])
     except oauth.Failed as failure:
         _drop(pending, claimed)
         return 'failed' if failure.finished else 'unavailable'
+    if not oauth.granted(tokens['scope'], purpose):   # the member allowed the account, not PDF downloads
+        _drop(pending, claimed)
+        return 'pdf_not_granted'
     with database(write=True) as conn:
         settings = _settings(conn)
         why = _still(conn, pending, session, settings)
@@ -315,24 +343,33 @@ def _returned(request: Request, state: str, code: str, error: str) -> str:
         if why is None and not conn.execute('DELETE FROM ravelry_oauth_pending WHERE state_sha256=? AND claimed_at=?',
                                             (pending['state_sha256'], claimed)).rowcount:
             why = 'expired'
+        if why is None and purpose == PDF:
+            # ST-169: only beside the member's ordinary connection as it is now, and only for the very same Ravelry person.
+            normal = _connection(conn, pending['user_id'])
+            if normal is None or state(conn, pending['user_id']) != 'connected':
+                why = 'failed'
+            elif normal['ravelry_user_id'] != who['id']:
+                why = 'other_account'
         if why:
             return why
-        owner = (pending['user_id'], NORMAL, settings['generation'])
+        owner = (pending['user_id'], purpose, settings['generation'])
         try:
             access = secrets.seal_for(b'member tokens', tokens['access_token'], *owner)
             renewal = secrets.seal_for(b'member tokens', tokens['refresh_token'], *owner) if tokens['refresh_token'] else ''
         except secrets.Unwritable:
             return 'failed'
-        had = conn.execute('DELETE FROM ravelry_connections WHERE user_id=? AND purpose=?', (pending['user_id'], NORMAL)).rowcount
+        had = conn.execute('DELETE FROM ravelry_connections WHERE user_id=? AND purpose=?', (pending['user_id'], purpose)).rowcount
+        if purpose == NORMAL:   # ST-169: PDF downloads were allowed for the connection before, perhaps another person's
+            conn.execute('DELETE FROM ravelry_connections WHERE user_id=? AND purpose=?', (pending['user_id'], PDF))
         stamp = _now()
         conn.execute('INSERT INTO ravelry_connections (user_id,purpose,connection_id,generation,version,status,ravelry_user_id,'
                      'ravelry_username,access_token,refresh_token,expires_at,scope,connected_at,refreshed_at) '
                      "VALUES (?,?,?,?,1,'connected',?,?,?,?,?,?,?,?)",
-                     (pending['user_id'], NORMAL, str(uuid.uuid4()), settings['generation'], who['id'], who['username'],
+                     (pending['user_id'], purpose, str(uuid.uuid4()), settings['generation'], who['id'], who['username'],
                       access, renewal, int(time.time()) + seconds, tokens['scope'], stamp, stamp))
         member = conn.execute('SELECT id, username FROM users WHERE id=?', (pending['user_id'],)).fetchone()
-        _log_user_action(conn, dict(member), 'ravelry_connected', metadata={'again': bool(had)})
-    return 'connected'
+        _log_user_action(conn, dict(member), 'ravelry_connected' if purpose == NORMAL else 'ravelry_pdf_allowed', metadata={'again': bool(had)})
+    return 'connected' if purpose == NORMAL else 'pdf_allowed'
 
 
 def _drop(pending: dict, claimed: str) -> None:
@@ -350,10 +387,10 @@ def _over(link: dict) -> None:
             conn.execute('DELETE FROM ravelry_member_waits WHERE connection_id=?', (link['connection_id'],))
 
 
-def state(conn, user_id: str) -> str:
+def state(conn, user_id: str, purpose: str = NORMAL) -> str:
     """'connected', 'reconnect' or '' for no connection: which way this member's Ravelry discovery goes (service.py).
     Reads what is stored and never asks Ravelry."""
-    link = _connection(conn, user_id)
+    link = _connection(conn, user_id, purpose)
     if link is None:
         return ''
     settings = _settings(conn)
@@ -370,39 +407,53 @@ def _reconnect():
     fail(409, 'ravelry_reconnect', 'Connect your Ravelry account again')
 
 
-def fresh(user: dict, refused: str = '') -> tuple[str, dict]:
+def _pdf_reconnect():
+    fail(409, 'ravelry_pdf_reconnect', 'Allow PDF downloads from Ravelry again')
+
+
+def fresh(user: dict, refused: str = '', purpose: str = NORMAL) -> tuple[str, dict]:
     """(access token, connection) for this member's own requests to Ravelry, refreshed first when it is about to end.
     Never anybody else's, and never the operator's or the read-only credentials instead.
 
     `refused` is an access token that Ravelry has just turned down (a 401): it is renewed once now, however long it
-    was meant to last, unless another request renewed it meanwhile."""
+    was meant to last, unless another request renewed it meanwhile.
+
+    ST-169: `purpose` PDF is the member's PDF-download authorization. Its trouble is its own: a refusal ends that
+    row alone, and the member is asked to allow PDF downloads again (ravelry_pdf_reconnect), never to connect again."""
+    reconnect = _reconnect if purpose == NORMAL else _pdf_reconnect
     with _lock(user['id']):
         with database() as conn:
             member_now(conn, user)
-            settings, link = _settings(conn), _connection(conn, user['id'])
+            settings, link = _settings(conn), _connection(conn, user['id'], purpose)
         if link is None:
+            if purpose == PDF:
+                fail(409, 'ravelry_pdf_needed', 'Allow PDF downloads from Ravelry first')
             fail(409, 'ravelry_not_connected', 'Connect your Ravelry account first')
         if link['status'] != 'connected' or link['generation'] != settings['generation']:
-            _reconnect()
-        owner = (user['id'], NORMAL, link['generation'])
+            reconnect()
+        owner = (user['id'], purpose, link['generation'])
         try:
             access = secrets.open_for(b'member tokens', link['access_token'], *owner)
             renewal = secrets.open_for(b'member tokens', link['refresh_token'], *owner) if link['refresh_token'] else ''
         except secrets.Missing:   # the key was lost or replaced
             _over(link)
-            _reconnect()
+            reconnect()
         if link['expires_at'] - EARLY > time.time() and not (refused and hmac.compare_digest(access.encode(), refused.encode())):
             return access, link
         if not renewal or not _ready(settings):
             _over(link)
-            _reconnect()
+            reconnect()
         try:
             tokens = oauth.refresh(settings['client_id'], _client_secret(settings), renewal)
-            seconds = oauth.lifetime(tokens, NORMAL)   # a broken answer leaves the stored connection as it is
+            seconds = oauth.lifetime(tokens, purpose)   # a broken answer leaves the stored connection as it is
+            if not oauth.granted(tokens['scope'], purpose):
+                # ST-169: a renewed PDF token that Ravelry says no longer allows PDF downloads. A scope left out of the
+                # answer keeps the one it had; only this authorization ends, never the ordinary connection.
+                raise oauth.Failed('ravelry_authorization_refused', finished=True)
         except oauth.Failed as failure:
             if failure.finished:
                 _over(link)
-                _reconnect()
+                reconnect()
             _temporary(failure)   # the credentials stay: they may well still be good
         try:
             sealed = secrets.seal_for(b'member tokens', tokens['access_token'], *owner)
@@ -417,10 +468,10 @@ def fresh(user: dict, refused: str = '') -> tuple[str, dict]:
                 "WHERE user_id=? AND purpose=? AND connection_id=? AND version=? AND status='connected' "
                 'AND generation=(SELECT generation FROM ravelry_oauth_settings WHERE singleton=1)',
                 (sealed, kept, int(time.time()) + seconds, tokens['scope'] or link['scope'], _now(),
-                 user['id'], NORMAL, link['connection_id'], link['version'])).rowcount
+                 user['id'], purpose, link['connection_id'], link['version'])).rowcount
             if not written:
                 fail(409, 'ravelry_connection_changed', 'The Ravelry connection changed meanwhile. Please try again')
-            return tokens['access_token'], _connection(conn, user['id'])
+            return tokens['access_token'], _connection(conn, user['id'], purpose)
 
 
 def check(user: dict = Depends(get_current_user)):
@@ -454,4 +505,17 @@ def disconnect(user: dict = Depends(get_current_user)):
         conn.execute('DELETE FROM ravelry_oauth_pending WHERE user_id=?', (user['id'],))
         if had:
             _log_user_action(conn, user, 'ravelry_disconnected')
+        return JSONResponse(_status(conn, user['id']), headers={'Cache-Control': 'no-store'})
+
+
+def forbid_pdf(user: dict = Depends(get_current_user)):
+    """ST-169: Stitch Studio stops downloading PDFs for this member and erases that authorization alone. The ordinary
+    connection, and every pattern already imported, stay as they are."""
+    _not_in_preview(user)
+    with database(write=True) as conn:
+        member_now(conn, user)
+        had = conn.execute('DELETE FROM ravelry_connections WHERE user_id=? AND purpose=?', (user['id'], PDF)).rowcount
+        conn.execute('DELETE FROM ravelry_oauth_pending WHERE user_id=? AND purpose=?', (user['id'], PDF))
+        if had:
+            _log_user_action(conn, user, 'ravelry_pdf_removed')
         return JSONResponse(_status(conn, user['id']), headers={'Cache-Control': 'no-store'})

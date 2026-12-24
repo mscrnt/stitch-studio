@@ -448,7 +448,7 @@ def _picture(user, pin, bound, url):
                                                      'Content-Security-Policy': "default-src 'none'", 'Referrer-Policy': 'no-referrer'})
 
 
-COVER_SOURCES = (*client.CRAFTS, 'favorites', 'friends')
+COVER_SOURCES = (*client.CRAFTS, 'favorites', 'friends', 'library')   # ST-169: the member's library PDFs
 # ST-167: covers being worked on at once, for each member and for everybody. A browser that stops waiting does not stop
 # the work here, so a cover holds its place until its own work ends, and one more is refused as busy at once, before
 # anything is asked of Ravelry: there is no line of them to wait in.
@@ -513,6 +513,9 @@ def _cover(source, number, item, wanted, user):
         if source == 'favorites':
             parts = _favorites_parts(name, number)
             ask = lambda token, password, tag: client.favorites(name, number, token, tag)
+        elif source == 'library':
+            from app.ravelry import library
+            parts, ask = library._list_parts(name, number), library._list_ask(name, number)
         else:
             parts, rows = _friends_parts(name, number), 'activities'
             ask = lambda token, password, tag: client.friends_activity(name, number, token, tag)

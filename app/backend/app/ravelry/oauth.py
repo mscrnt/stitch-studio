@@ -6,8 +6,10 @@ read-only search (client.py): only https://auth.ravelry.com and https://api.rave
 Authorization header must not follow one), ten seconds, a bounded answer, and no wording of Ravelry's passed on.
 
 The client ID and secret go in the Authorization header for the code exchange and every refresh, as Ravelry asks;
-never in a body or an address. Only the "offline_access" scope is asked for: the ordinary authorization with a refresh
-token. Nothing here asks for PDF, store, message or forum permissions.
+never in a body or an address. The ordinary authorization asks for the "offline_access" scope alone: a refresh token.
+ST-169: a member who chooses to import their own library PDFs gives a second, separate authorization with
+"library-pdf" as well (connections.py keeps it in a row of its own). Nothing here asks for store, message or forum
+permissions.
 
 Ravelry documents its access tokens as lasting an hour and asks for "offline_access" to get a refresh token. It does
 not document whether a refresh gives a new refresh token or how revocation shows itself; the handling of both
@@ -38,15 +40,21 @@ IDENTITY = 'https://api.ravelry.com/current_user.json'
 ORIGINS = ('https://auth.ravelry.com/', 'https://api.ravelry.com/')
 CALLBACK_PATH = '/api/integrations/ravelry/callback'
 SCOPE = 'offline_access'
+PDF_SCOPE = 'library-pdf'
+SCOPES = {'normal': (SCOPE,), 'library-pdf': (SCOPE, PDF_SCOPE)}
+DOWNLOAD_LINK = 'https://api.ravelry.com/product_attachments/{}/generate_download_link.json'
+MOST_LINK = 16 * 1024
+MOST_URL = 4096
 VERIFIER_LENGTH = 64   # RFC 7636 allows 43 to 128 characters
 MOST_TOKEN = 64 * 1024
 MOST_IDENTITY = 256 * 1024
 TIMEOUT = client.TIMEOUT
 HOUR = 3600
 # How long a token of each purpose is used when Ravelry does not say, and at most. Only the ordinary authorization is
-# known: an hour (Ravelry's documentation). A later purpose such as library-pdf, whose tokens Ravelry says end sooner,
-# states its own instead of borrowing this one.
-LIFETIMES = {'normal': (HOUR, HOUR)}
+# known: an hour (Ravelry's documentation). ST-169: Ravelry says library-pdf tokens end sooner, without saying when, so
+# one is used for a quarter of an hour when Ravelry does not say, and never for longer than the ordinary hour. That is
+# this app's assumption, not a fact Ravelry documents.
+LIFETIMES = {'normal': (HOUR, HOUR), 'library-pdf': (15 * 60, HOUR)}
 MOST_SECONDS = 10 ** 9   # a supplied expires_in beyond this is not a duration but a broken answer
 MOST_FIELD = 4096
 USER_AGENT = 'StitchStudio-RavelryConnection/1'
@@ -73,11 +81,11 @@ def callback(origin: str) -> str:
     return origin + CALLBACK_PATH
 
 
-def begin(client_id: str, redirect_uri: str, state: str) -> tuple[str, str]:
+def begin(client_id: str, redirect_uri: str, state: str, purpose: str = 'normal') -> tuple[str, str]:
     """(authorization address, PKCE verifier) for a fresh state. A new verifier every time."""
     oauth = WebApplicationClient(client_id)
     verifier = oauth.create_code_verifier(VERIFIER_LENGTH)
-    address = oauth.prepare_request_uri(AUTHORIZE, redirect_uri=redirect_uri, scope=[SCOPE], state=state,
+    address = oauth.prepare_request_uri(AUTHORIZE, redirect_uri=redirect_uri, scope=list(SCOPES[purpose]), state=state,
                                         code_challenge=oauth.create_code_challenge(verifier, 'S256'),
                                         code_challenge_method='S256')
     return address, verifier
@@ -108,6 +116,29 @@ def identity(access_token: str) -> dict:
             or not 1 <= len(name) <= 128 or _CONTROL.search(name) or name != name.strip():
         raise Failed('ravelry_response_invalid')
     return {'id': number, 'username': name}
+
+
+def granted(scope: str, purpose: str) -> bool:
+    """Whether the scope Ravelry reported allows what this purpose needs. A scope it left out says nothing against it;
+    one it sent without library-pdf means the member did not allow PDF downloads."""
+    if purpose != 'library-pdf' or not scope:
+        return True
+    return PDF_SCOPE in scope.split()
+
+
+def download_link(access_token: str, attachment_id: int) -> str:
+    """ST-169: the address of one PDF of this member's own library, made by Ravelry for this request
+    (product_attachments/generate_download_link, library-pdf). It is a capability that expires: it is held in memory
+    for the one download (library.py) and never logged, kept, shown or used for anything else. Ravelry counts these
+    requests, at most 100 a day; nothing here asks twice by itself."""
+    if type(attachment_id) is not int or not 0 < attachment_id <= 2**53 - 1:
+        raise ValueError('Unknown attachment')
+    data = _json(_ask(DOWNLOAD_LINK.format(attachment_id), '', 'Bearer ' + access_token, MOST_LINK, missing='ravelry_download_refused')[1])
+    link = data.get('download_link') if isinstance(data, dict) else None
+    url = link.get('url') if isinstance(link, dict) else None
+    if not isinstance(url, str) or not 0 < len(url) <= MOST_URL or not url.isascii() or _CONTROL.search(url) or ' ' in url:
+        raise Failed('ravelry_response_invalid')
+    return url
 
 
 def _seconds(value):
@@ -192,7 +223,7 @@ def _token(oauth: WebApplicationClient, status: int, raw: bytes) -> dict:
             'expires_in': shown.get('expires_in'), 'scope': shown.get('scope', '')}
 
 
-def _ask(url: str, body, authorization: str, most: int, *, token=False) -> tuple[int, bytes]:
+def _ask(url: str, body, authorization: str, most: int, *, token=False, missing='') -> tuple[int, bytes]:
     """(HTTP status, body) of one bounded request; a refusal of the token endpoint (400, 401) comes back to be read."""
     if not url.startswith(ORIGINS):
         raise ValueError('Only Ravelry')
@@ -222,6 +253,8 @@ def _ask(url: str, body, authorization: str, most: int, *, token=False) -> tuple
                 raise Failed('ravelry_response_invalid') from None
             if not token and error.code in (401, 403):   # Ravelry: a 401 means the member authorizes again
                 raise Failed('ravelry_authorization_refused', finished=True) from None
+            if missing and error.code == 404:   # ST-169: the file is no longer there for this member
+                raise Failed(missing) from None
             raise Failed('ravelry_unavailable') from None
     except (URLError, OSError, ValueError, http.client.HTTPException):
         raise Failed('ravelry_unavailable') from None

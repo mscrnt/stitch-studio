@@ -6,9 +6,10 @@ import { fill } from '../projects/text.ts';
 import { outcomeGood, outcomeKey, type Connection } from './connection.ts';
 import { connectionError } from './errors.ts';
 import { returned } from './returned.ts';
+import { allowPdfDownloads } from './Library.tsx';
 import './ravelry.css';
 
-type Step = 'connect' | 'check' | 'disconnect';
+type Step = 'connect' | 'check' | 'disconnect' | 'pdf' | 'pdfRemove';
 
 const since = (value: string, language: string) => {
   try { return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(value)); } catch { return value.slice(0, 10); }
@@ -31,6 +32,12 @@ export default function RavelryConnection() {
   const run = async (step: Step) => {
     setBusy(step); setError(''); setNotice(''); setOutcome('');
     try {
+      if (step === 'pdf') { await allowPdfDownloads(); return; }   // ST-169: Ravelry sends the browser back here
+      if (step === 'pdfRemove') {
+        const result = await request<Connection>('DELETE', '/integrations/ravelry/connection/pdf');
+        if (isCurrent(visit)) { setShown(result); setNotice(t('ravelryPdfRemoved')); setBusy(null); }
+        return;
+      }
       if (step === 'connect') {
         const { address } = await request<{ address: string }>('POST', '/integrations/ravelry/connect');
         if (!address.startsWith('https://auth.ravelry.com/')) throw new Error('not Ravelry');
@@ -68,6 +75,16 @@ export default function RavelryConnection() {
           {shown.connected && <button type="button" className="project-button" disabled={!!busy} onClick={() => void run('check')}>{t(busy === 'check' ? 'ravelryChecking' : 'ravelryCheck')}</button>}
           {linked && !leaving && <button type="button" className="project-button" disabled={!!busy} onClick={() => setLeaving(true)}>{t('ravelryDisconnect')}</button>}
         </div>
+        {shown.connected && shown.pdf && <div className="ravelry-pdf-line" data-ravelry-pdf={shown.pdf.connected ? 'allowed' : shown.pdf.reconnect ? 'renew' : 'none'}>
+          <p className={shown.pdf.reconnect && !shown.pdf.connected ? 'project-error' : 'settings-row-sub'} role={shown.pdf.reconnect && !shown.pdf.connected ? 'alert' : undefined}>
+            {t(shown.pdf.connected ? 'ravelryPdfAllowed' : shown.pdf.reconnect ? 'ravelryPdfRenewIntro' : 'ravelryPdfIntro')}</p>
+          <div className="household-actions">
+            {!shown.pdf.connected && <button type="button" className="project-button" disabled={!!busy} onClick={() => void run('pdf')}>
+              {t(busy === 'pdf' ? 'ravelryOpening' : shown.pdf.reconnect ? 'ravelryPdfRenew' : 'ravelryPdfAllow')}</button>}
+            {(shown.pdf.connected || shown.pdf.reconnect) && <button type="button" className="project-button" disabled={!!busy} onClick={() => void run('pdfRemove')}>
+              {t('ravelryPdfRemove')}</button>}
+          </div>
+        </div>}
         {leaving && <div role="group" aria-label={t('ravelryDisconnect')} className="ravelry-remove">
           <p>{t('ravelryDisconnectConfirm')}</p>
           <div className="household-actions">

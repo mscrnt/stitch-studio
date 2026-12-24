@@ -91,6 +91,9 @@ def _choices(body: dict) -> dict:
 
 def _authority(found: dict, chosen: dict) -> tuple[str, str]:
     """basis and permission statement, from what is recorded; or, for a pattern with nothing recorded, what the person states."""
+    if found["basis"] == "ravelry_import":   # ST-169: whatever the person states, an import from Ravelry stays private
+        fail(409, "publication_not_permitted", "Patterns imported from your Ravelry library are for your own use. They stay private",
+             basis=found["basis"])
     if found["basis"] == "unknown":
         if chosen["basis"] not in BASES:
             fail(409, "publication_basis_needed", "Say whether this is your own work or you have permission to publish it")

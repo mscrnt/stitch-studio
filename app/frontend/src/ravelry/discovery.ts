@@ -9,7 +9,7 @@
 /** ST-167: a card's one cover, for a member with their own Ravelry connection: which photo, whose it is, its shape,
  * and the list it came with (`from`, `page`), which is where this server looks for it again. Never an address. */
 export interface Cover {
-  id: number; credit: string; ratio: number | null; from: 'crochet' | 'knitting' | 'favorites' | 'friends'; page: number;
+  id: number; credit: string; ratio: number | null; from: 'crochet' | 'knitting' | 'favorites' | 'friends' | 'library'; page: number;
   /** Which loading of its list it came with (listed): a picture of one list is never shown for another, such as after
    * connecting another Ravelry account. Set in this browser, never by the server. */
   list?: number;
@@ -23,7 +23,7 @@ export const newList = () => ++lists;
 export function listed<T extends { cover?: Cover }>(entries: T[], list: number, via?: string): T[] {
   return entries.map(entry => (entry.cover ? { ...entry, cover: { ...entry.cover, list, ...(via ? { via } : {}) } } : entry));
 }
-const SOURCES = new Set(['crochet', 'knitting', 'favorites', 'friends']);
+const SOURCES = new Set(['crochet', 'knitting', 'favorites', 'friends', 'library']);   // ST-169: the member's own library too
 /** A cover as this app accepts it, or undefined: anything of another shape shows no picture. */
 export function coverOf(value: unknown): Cover | undefined {
   const found = value as Partial<Cover> | null | undefined;

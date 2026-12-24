@@ -34,7 +34,8 @@ from app.sharing import access
 TITLE, CREDIT, CHANGES = 300, 300, 2000
 WHY = {"unknown": "Nothing recorded allows remixing this pattern. Patterns you imported or wrote yourself are already yours to edit",
        "community": "This Community pattern does not allow remixes", "shared": "This was shared with you without the right to remix it",
-       "shared_copy": "This was shared with you without the right to remix it", "remix": "What this remix was made from does not allow further remixes"}
+       "shared_copy": "This was shared with you without the right to remix it", "remix": "What this remix was made from does not allow further remixes",
+       "ravelry_import": "Patterns imported from your Ravelry library are for your own use and cannot be remixed here"}
 
 
 def _source(body) -> tuple[str, dict]:

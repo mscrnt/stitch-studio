@@ -48,11 +48,13 @@ const ENDS = new Set(['ravelry_reconnect', 'ravelry_connection_changed']);
 /** What My Library shows after asking for `page`, and whether that page is to be asked again: as Following does
  * (friendsAnswer.ts). A later page that met trouble of the moment keeps the cards and the cursor; a connection that has
  * to be made again, or changed, or is not there any more, ends the list and keeps nothing that came through it. */
-export function favoritesPaged(now: Favorites, answer: Favorites, page: number): { found: Favorites; again: boolean; restart?: boolean } {
+/** ST-169: also for a member's library PDFs (Library.tsx), a list of the same kind. */
+export type Paged = Pick<Favorites, 'enabled' | 'unavailable' | 'connection'> & { items: { id: number }[] };
+export function favoritesPaged<F extends Paged = Favorites>(now: F, answer: F, page: number): { found: F; again: boolean; restart?: boolean } {
   if (page <= 1) return { found: answer, again: false };
   // ST-167: a page of another source, also one that met trouble, keeps nothing of this list: it starts again.
   if (answer.enabled && !ENDS.has(answer.unavailable) && otherConnection(now.connection, answer)) {
-    return { found: { enabled: true, items: [], unavailable: '' }, again: false, restart: true };
+    return { found: { enabled: true, items: [], unavailable: '' } as unknown as F, again: false, restart: true };
   }
   // ST-166 R1: "not connected" (the connection went before this request, in another tab say) is the answer itself, not
   // trouble of the moment: it replaces the list, so no card of the old connection stays and the way to connect shows.
