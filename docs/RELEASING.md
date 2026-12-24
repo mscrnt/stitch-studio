@@ -1,8 +1,8 @@
 # Versions and releases
 
-**0.1.1 is the current published release.** The first release, 0.1.0, and its
-0.1.1 update were published on 2026-12-21. Development for 0.2.0 is on a separate
-branch; changing its version does not publish or deploy it. Each version is
+**0.2.0 is the current published release,** published on 2026-12-24. The first
+release, 0.1.0, and its 0.1.1 update were published on 2026-12-21. Changing the
+version of a branch does not publish or deploy it. Each version is
 released only after the steps [below](#from-a-commit-to-a-name) have run for its
 reviewed commit. Earlier images and releases keep their identities.
 
@@ -111,7 +111,7 @@ On a server, [use the digest](DEPLOYMENT.md#1-get-the-image) also when there is 
 
 ## What was not tried yet
 
-The second workflow never ran. `scripts/test_release.py` runs its script against a pretend GitHub and a pretend registry on one computer, with every refusal above, and with
+The second workflow named 0.1.1 and 0.2.0. `scripts/test_release.py` runs its script against a pretend GitHub and a pretend registry on one computer, with every refusal above, and with
 interruptions after every step. It also has somebody else change names and drafts meanwhile. GitHub has no way to publish a draft only if nobody changed it since: between
 the last look and the publishing there is one moment that cannot be closed. Whether GitHub lets a workflow's own token make a tag for a commit that is older than the newest one is known only after the first time. If
 it does not, nothing is published, and the message says so.

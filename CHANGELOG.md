@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.2.0, your Ravelry library (candidate, not yet published)
+## 0.2.0, your Ravelry library
 
-This is the candidate for 0.2.0. The published release is still 0.1.1 until
-0.2.0 is reviewed and released. Database version 47. The details of every
+Database version 47. An update from 0.1.1 raises it from 38 on the first start;
+see [DEPLOYMENT.md](docs/DEPLOYMENT.md#3-update-and-go-back). The details of every
 Ravelry rule are in [the 0.2.0 notes](docs/RELEASE_0_2_0.md).
 
 ### Ravelry
@@ -242,7 +242,7 @@ and home-server checks remain part of the owner walkthrough. Packaged iPhone,
 
 ## Development history
 
-These notes record earlier implementation slices. The candidate summary above
+These notes record earlier implementation slices. The 0.2.0 summary above
 describes the current scope; older notes can describe an earlier stage.
 
 Chart drafts now use the same friendly save language as written patterns.

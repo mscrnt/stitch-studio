@@ -4,11 +4,11 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: in preparation, not complete.** Some [project and workbench features](docs/RELEASE_READINESS.md#still-to-be-built-before-the-release)
-are still to be built. What exists was tested in containers, not yet on real phones or a server. The images that
-GitHub builds are interim versions for trying it, not the finished release, which will be [0.1.0](docs/RELEASING.md). Each person has a
-[library of their own](#people); images from before this was built do not have that. See [what is ready and what is not](docs/RELEASE_READINESS.md), the
-[walkthrough](docs/OWNER_WALKTHROUGH.md) to try it, and the [limitations](#current-limitations).
+**Status: 0.2.0, published on 2026-12-24.** The [changelog](CHANGELOG.md) says what it does, and
+[RELEASING.md](docs/RELEASING.md) how a version is made and named. Use a published version by its digest, as
+[DEPLOYMENT.md](docs/DEPLOYMENT.md) shows. Each person has a [library of their own](#people). See
+[what is ready and what is not](docs/RELEASE_READINESS.md), the [walkthrough](docs/OWNER_WALKTHROUGH.md) to try it,
+and the [limitations](#current-limitations).
 
 ## Run it
 

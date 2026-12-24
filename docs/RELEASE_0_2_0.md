@@ -1,14 +1,13 @@
 # 0.2.0: Bring your Ravelry library into Stitch Studio
 
-Status: candidate for review, 2026-12-23. Stages 1 to 3 are built: operator
+Status: released as 0.2.0 on 2026-12-24. Stages 1 to 3 are built: operator
 setup and metadata search ([stage 1](#stage-1-as-built)), members connecting
 their own Ravelry accounts ([stage 2](#stage-2-as-built)) and importing PDFs from
 their own Ravelry libraries ([stage 3](#stage-3-as-built-pdfs-from-a-members-own-library)).
-The candidate has version `0.2.0` and database version 47. It is not published:
-0.1.1 stays the published release until 0.2.0 is reviewed and released.
+Version `0.2.0` has database version 47.
 The starting point is released 0.1.1, commit
 `3a4072434a0830d3d52c19d4e822388c764ea4cd`. Development was on
-`feature/0.2.0-ravelry`; the candidate is prepared on
+`feature/0.2.0-ravelry`; the release was prepared on
 `feature/0.2.0-release-candidate`.
 
 ## What someone should be able to do

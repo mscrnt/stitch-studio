@@ -1,13 +1,11 @@
 # Roadmap
 
-Current release: **0.1.1**, published and deployed on 2026-12-21. Its simpler
-sharing, bulk Community submissions and empty-Projects suggestions are available
-for feedback. See [CHANGELOG.md](CHANGELOG.md) for the delivered behavior.
+Current release: **0.2.0**, published on 2026-12-24: an optional Ravelry
+connection, discovery and imports from each member's own Ravelry library. See
+[CHANGELOG.md](CHANGELOG.md) for the delivered behavior.
 
-Next release: **0.2.0**, beginning with an optional Ravelry connection, discovery
-and personal-library imports. The [0.2.0 plan](docs/RELEASE_0_2_0.md) records the
-permission boundaries, implementation order and checks. Development starts from
-0.1.1 on `feature/0.2.0-ravelry`; it does not update the live site.
+The [0.2.0 notes](docs/RELEASE_0_2_0.md) record its permission boundaries,
+implementation order and checks.
 
 The original [0.1.0 plan](docs/RELEASE_PLAN.md) and the table below retain the
 earlier implementation history. Their dates and pre-publication states describe
