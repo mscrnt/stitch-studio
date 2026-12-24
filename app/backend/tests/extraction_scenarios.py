@@ -286,7 +286,13 @@ class Extraction(Household):
             release.set()
             done = self.wait(made["id"], until=("cancelled", "complete", "failed"))
         self.assertEqual((done["status"], done["has_result"]), ("cancelled", False))
-        self.assertTrue(all(not revisions.blob_path(digest).exists() for digest in seen))
+        # The job says cancelled when that is committed; the late result's file is let go of just after, under the same
+        # lock (service._publish). Wait for that, a bounded time, and then still require that every file is gone.
+        self.assertTrue(seen, "the late result was stored before it was let go of")
+        deadline = time.monotonic() + 10
+        while any(revisions.blob_path(digest).exists() for digest in seen) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(all(not revisions.blob_path(digest).exists() for digest in seen), "a cancelled result's file is still kept")
         retry = self.wait(self.ok(self.create(recipe, revision, asset))["id"])   # a new extraction of the same file
         self.assertEqual((retry["status"], retry["source_sha256"], retry["revision_id"]), ("complete", asset["sha256"], revision))
 

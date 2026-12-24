@@ -1,7 +1,7 @@
 /* On a phone or a small tablet everything that can be touched is at least 44 pixels high and wide. One rule for the whole
    app instead of a size in every component; what has a shape of its own is below. */
 @media (max-width: 899px) {
-  :is(.app-shell, [role="dialog"], [role="alertdialog"], .login-page, .kt-panel) :is(button, a[class], summary, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])) {
+  :is(.app-shell, [role="dialog"], [role="alertdialog"], .login-page, .guest-page, .kt-panel) :is(button, a[class], summary, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])) {
     min-width: 44px;
     min-height: 44px;
   }

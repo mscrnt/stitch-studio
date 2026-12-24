@@ -1,15 +1,67 @@
 # Changelog
 
-## 0.2.0-dev.1, in development
+## 0.2.0, your Ravelry library (candidate, not yet published)
 
-Development for the next release has started. Built so far: Ravelry search,
-which an administrator sets up, and members connecting their own Ravelry accounts
-under **My Account, Connections**. Connected members see Ravelry on Social, in
-Community and in search through their own account, so the read-only app is only
-needed for members who have not connected. Signing in now opens My Library;
-Home is called Social, with views, orders and Trending, and shows what your
-Ravelry friends did when you connected Ravelry. Personal-library imports are still planned; see
-[the 0.2.0 plan](docs/RELEASE_0_2_0.md). The live release remains 0.1.1.
+This is the candidate for 0.2.0. The published release is still 0.1.1 until
+0.2.0 is reviewed and released. Database version 47. The details of every
+Ravelry rule are in [the 0.2.0 notes](docs/RELEASE_0_2_0.md).
+
+### Ravelry
+
+- An administrator sets up Ravelry under **Settings, Server settings**: search
+  with the read-only app, and **Ravelry accounts for members**. Nothing is asked
+  of Ravelry until then.
+- Members connect their own Ravelry accounts under **My Account, Connections**.
+  Connected members see Ravelry on Social, in Community and in search through
+  their own account, with covers, pattern details and, through their own
+  connection only, photos and descriptions. A Ravelry account is not a way to
+  sign in to Stitch Studio.
+- **My Library, Ravelry library PDFs** lists the PDFs in a connected member's own
+  Ravelry library. After **Allow PDF downloads**, **Import** brings one file into
+  the import queue, where it is reviewed and saved like an upload. The original
+  PDF is kept and opens in the reader. An imported pattern stays private:
+  sharing, remixing and Community publication refuse it.
+- My Library shows a member's Ravelry favourites, and Social can show what their
+  Ravelry friends did.
+
+### Reading and places
+
+- Signing in opens **My Library**: your patterns, Shared and Community. **Social**
+  is the feed, with Feed, Following, My posts, orders and Trending, and loads
+  further posts as you reach the end. **My Studio** holds projects, the stash,
+  the tools and the Pattern Editor.
+- Patterns open straight into a reader, without making a project. Your private
+  notes on a pattern, with their links, open from **Notes and links** while reading. A project can pin
+  further patterns, each with its own reading place.
+- **Settings, Preferences** has the menu, the start page and the reading size.
+- Sign-in names match in any case: `Admin` and `admin` are one account.
+  Passwords stay case-sensitive.
+- A member can choose under **My Account, Profile** to show the Gravatar picture
+  of their confirmed email address until they add their own. It starts off, and
+  the server, not the browser, asks Gravatar.
+- Phone layouts for Social and Community were tidied, and the controls of the
+  page for guests are as large as everywhere else on a phone.
+
+### Update
+
+- Make and download a backup in **Settings > Backups** first. The update raises
+  the database from version 38 to 47 at the first start, completely or not at
+  all, and an older image refuses to start on the updated folder. Going back
+  means restoring that backup with the older image.
+- If two accounts have names that differ only in case, the update refuses to
+  start and says how many there are, naming nobody. The database stays at
+  version 38 until an administrator settles which account keeps the name.
+- Backups leave out Ravelry secrets and connections. After a restore, enter the
+  secrets again and members connect again.
+
+### Known limits
+
+- Ravelry was checked against an invented Ravelry in the automated checks. The
+  owner connected a real Ravelry account and imported one real PDF on one
+  server. Other real Ravelry behaviour, such as an expired or withdrawn
+  authorization, was not tried.
+- Tested in containers on one computer, in desktop browsers at phone, tablet and
+  desktop sizes. Real phones and tablets were not tried.
 
 ## 0.1.1, easier sharing
 

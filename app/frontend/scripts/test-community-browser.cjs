@@ -228,6 +228,8 @@ async function before(browser) {
     // Her window was open before any of this: a fresh look at Home asks anew.
     await openView(page, 'home', '[data-social-home]');
     const feed = page.locator('.social-list[data-timeline=all]');
+    // The feed's More (ST-165/ST-167) stands in the end block under the list, which says what happens, not inside the list.
+    const MORE = '[data-social-home] [data-feed-end] [data-more]';
     await feed.locator(`[data-post="${own.id}"]`).waitFor();
     await poll(async () => (await feed.locator('[data-ravelry-item]').count()) === 10, 'the dated patterns are in Latest');
     const order = await feed.evaluate(item => [...item.querySelectorAll('[data-post],[data-ravelry-item]')].map(entry => entry.dataset.post ? 'post' : entry.dataset.published || 'no day'));
@@ -259,7 +261,7 @@ async function before(browser) {
     assert.equal(await feed.locator('.craft-card--knitting').count(), 5);
     // Posts have no known craft, so none is shown; the knitting patterns fill the list, and More stays there when there is more.
     assert.equal(await page.locator('[data-empty-craft]').count(), 0, 'the list is not empty, so it does not say so');
-    for (const more of await page.locator('[data-timeline] [data-more]').all()) assert(await more.isEnabled(), 'More stays usable');
+    for (const more of await page.locator(MORE).all()) assert(await more.isEnabled(), 'More stays usable');
     await shot(page, 'desktop-17b-home-knitting');
     await page.locator('[data-craft-filter] select').selectOption('');
     await feed.locator(`[data-post="${own.id}"]`).waitFor();
@@ -293,17 +295,20 @@ async function before(browser) {
       assert.deepEqual(await page.locator('[data-ravelry-suggestions] [data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), ['knitting', 'knitting'], 'the knitting patterns without a day stay');
       assert.equal(await page.locator('[data-empty-craft]').count(), 0, 'Latest says there is nothing of this craft while its patterns are shown');
       await shot(page, 'desktop-17c-home-knitting-undated');
-      await page.locator('[data-timeline] [data-more]').click();
-      await poll(async () => further.length === 1, 'More asks for the posts further back');
-      await page.locator('[data-timeline] [data-more]').waitFor({ state: 'detached' });
-      // Nothing of this craft at all: Latest says so, and More and All are still there.
+      // ST-165: the end of this short list is in view, so the posts further back are asked for by themselves (endless
+      // loading) and nobody has to press More. Then the end says that is everything, and no More is left.
+      await poll(async () => further.length === 1, 'the posts further back are asked for');
+      await page.locator('[data-social-home] [data-feed-end=end]').waitFor();
+      assert.equal(await page.locator(MORE).count(), 0, 'no More once everything has come');
+      // Nothing of this craft at all: Latest says so, the posts further back are still reached, and All is still there.
       invented = invented.filter(item => item.craft === 'crochet');
       await openView(page, 'home', '[data-social-home]');
       await feed.locator(`[data-post="${own.id}"]`).waitFor();
       await page.locator('[data-craft-filter] select').selectOption('knitting');
       await page.locator('[data-empty-craft]').waitFor();
       assert.equal(await page.locator('[data-ravelry-item]').count(), 0, 'no crochet pattern under Knitting');
-      assert(await page.locator('[data-timeline] [data-more]').isEnabled(), 'More stays when nothing of this craft is loaded');
+      await poll(async () => further.length === 2, 'the posts further back are still asked for when nothing of this craft is loaded');
+      await page.locator('[data-social-home] [data-feed-end=end]').waitFor();
       await shot(page, 'desktop-17d-home-knitting-none');
       await page.locator('[data-craft-filter] select').selectOption('');
       await page.locator(`[data-post="${own.id}"]`).waitFor();
@@ -369,8 +374,9 @@ async function before(browser) {
     await poll(async () => (await from.count()) === 12 && (await page.locator('.community-card').count()) === 6, 'Clear filters restores both lists');
     page.off('request', listen);
     assert.deepEqual(asked, [], 'choosing asked Ravelry, or this server, for anything');
-    // The price a pattern is listed at, when Ravelry says it; a free one says Free and nothing else.
-    const told = await from.evaluateAll(all => all.map(one => [one.dataset.price ?? '', one.querySelector('.project-hint')?.textContent ?? '']));
+    // The price a pattern is listed at, when Ravelry says it; a free one says Free and nothing else. ST-165: a card's facts
+    // are its chips.
+    const told = await from.evaluateAll(all => all.map(one => [one.dataset.price ?? '', one.querySelector('.ravelry-chips')?.textContent ?? '']));
     assert.equal(told.filter(([price]) => price === '5.00').length, 10, JSON.stringify(told));
     assert(told.every(([price, text]) => (price ? text.includes('Listed at $5.00') && !text.includes('Free') : text.includes('Free'))), JSON.stringify(told));
     await page.locator('[data-filters]').click();   // closed again, as the rest of this run expects

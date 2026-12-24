@@ -10,6 +10,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
+const { place } = require('./places.cjs');   // ST-159: patterns in My Library, projects in My Studio
 const { startProxy, database: query } = require('./proxy.cjs');
 
 const [phase, target, fixture, output, container] = process.argv.slice(2);
@@ -88,7 +89,13 @@ async function measured(page, label, phone) {
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
 }
 async function settings(page, section) {
-  if (page.viewportSize().width < 700) {
+  // Settings from the menu always opens afresh (App.jsx, navigateApp). When this section is open already, stay in it, so a
+  // choice made here and not saved yet is still there for the step that saves it.
+  const phone = page.viewportSize().width < 700;
+  const open = phone ? page.locator('.settings-page--section-open .settings-title', { hasText: section })
+    : page.locator('.settings-page .settings-nav-btn.active', { hasText: section });
+  if (await open.count()) return;
+  if (phone) {
     await page.locator('.mobile-nav-item-main').last().click();
     await page.locator('.app-menu-item', { hasText: 'Settings' }).click();
     if (await page.locator('.settings-page--section-open').count()) await page.locator('.settings-back').click();
@@ -613,7 +620,7 @@ async function before(browser) {
     const row = () => database('SELECT COUNT(*) FROM project_counter_events WHERE project_id=?', project.id)[0][0];
     await page.reload();
     await inside(page);
-    await page.locator('.desktop-nav-item', { hasText: 'Projects' }).click();
+    await place(page, 'projects');
     await page.locator('.project-card', { hasText: 'Blue cowl of Ana' }).click();
     const plus = page.locator('.workbench-counters [data-counter="row"]').getByRole('button', { name: /add one/ });
     await plus.waitFor();
@@ -664,7 +671,7 @@ async function before(browser) {
     await page.goto(link);   // in the window with the page for guests
     await join(page, person('fay'));
     await inside(page);
-    await page.locator('.desktop-nav-item', { hasText: 'Projects' }).click();
+    await place(page, 'projects');
     await page.locator('.projects-empty').waitFor();
     assert.equal(JSON.stringify((await onDevice(page)).rows.outbox), waiting, 'a new member leaves it alone too');
     assert.equal(row(), counted, 'and nobody sent it');
@@ -759,7 +766,7 @@ async function after(browser) {
   await step('closing everything again changes nothing for members and requests', async () => {
     await allow(admin, { mode: 'invite_only', guests: false, community: false });
     const page = await open(browser, ana);
-    await page.locator('.desktop-nav-item', { hasText: /^Community$/ }).click();
+    await place(page, 'community');   // a collection of My Library
     await entry(page, RUG).waitFor();
     await settings(admin, 'User Management');
     await applicant(admin, 'waits').waitFor();

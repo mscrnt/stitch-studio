@@ -1,13 +1,15 @@
 # 0.2.0: Bring your Ravelry library into Stitch Studio
 
-Status: development, 2026-12-23. Stage 1 (operator setup and metadata search)
-is built; see [Stage 1 as built](#stage-1-as-built). Stage 2 (members connect
-their own Ravelry accounts) is built and waiting for review; see
-[Stage 2 as built](#stage-2-as-built). Choosing and importing personal-library
-PDFs is not implemented yet.
+Status: candidate for review, 2026-12-23. Stages 1 to 3 are built: operator
+setup and metadata search ([stage 1](#stage-1-as-built)), members connecting
+their own Ravelry accounts ([stage 2](#stage-2-as-built)) and importing PDFs from
+their own Ravelry libraries ([stage 3](#stage-3-as-built-pdfs-from-a-members-own-library)).
+The candidate has version `0.2.0` and database version 47. It is not published:
+0.1.1 stays the published release until 0.2.0 is reviewed and released.
 The starting point is released 0.1.1, commit
-`3a4072434a0830d3d52c19d4e822388c764ea4cd`. Development is on
-`feature/0.2.0-ravelry`, with version `0.2.0-dev.1`.
+`3a4072434a0830d3d52c19d4e822388c764ea4cd`. Development was on
+`feature/0.2.0-ravelry`; the candidate is prepared on
+`feature/0.2.0-release-candidate`.
 
 ## What someone should be able to do
 
@@ -311,6 +313,16 @@ Passwords stay case-sensitive. A Ravelry connection is not a way to sign in.
 | Who decides | Database version 46 stores each account's key (`users.username_key`) under a unique index, so of two accounts made at the same time only one gets the name. A trigger refuses an account without a key |
 | Upgrade | Version 46 gives every account its key. If two accounts already share a name in different cases, it refuses to upgrade and says how many, naming nobody, and version 45 stays as it was. Which account keeps the name is for an administrator to decide |
 | Elsewhere | The attempt limit, sharing by username and the reset-password command use the same key |
+
+## Notes, Preferences and pictures
+
+| Change | Behaviour |
+|---|---|
+| Notes and links while reading | A member's private notes on a pattern (database version 40) can be opened while reading it, from **Notes and links**. An address written plainly in the notes as `http://` or `https://` becomes a link that opens in a new tab. Nothing is fetched for a link, and the notes themselves are not changed |
+| Patterns in projects | A project can pin further patterns (database version 41), each with its own reading place |
+| Preferences | **Settings, Preferences** holds the menu, the start page and the reading size. My Library, Social, My Studio, the account, Settings and signing out are always in the menu |
+| Pattern Editor | My Studio's heading offers the Pattern Editor: write a new pattern, import one, or choose one of one's own patterns to edit. It only shows the ways into the existing forms; opening it makes nothing |
+| Gravatar picture | Database version 47 adds a choice under **My Account, Profile**, off by default, to show the Gravatar picture of the member's confirmed email address until they add a picture of their own. The server, not the browser, asks Gravatar with an identifier made from that address, and only pictures rated G are used. The redrawn picture is kept in memory only and used for up to a day. It stops being used when the choice is turned off, the address changes, the member adds their own picture or deletes their profile. Backups keep the choice, never the picture |
 
 ## Focused coverage
 
