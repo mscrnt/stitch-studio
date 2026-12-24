@@ -634,9 +634,11 @@ async function before(browser) {
       made[name] = (await api(page, 'POST', `/api/import/confirm/${recipe_id}`, { title: name })).recipe_id;
     }
     const tags = async name => (await api(page, 'GET', `/api/recipes/${made[name]}`)).tags;
+    // Made through the API behind the page's back, so the list is read again, as after any reload.
+    await page.reload();
     await library(page);
-    await button(page, 'Select').click();
-    for (const name of Object.keys(made)) await card(page, name).click();
+    // ST-165: every card has its own checkbox, "Select <title>"; there is no Select mode to enter first.
+    for (const name of Object.keys(made)) await page.getByRole('checkbox', { name: `Select ${name}`, exact: true }).check();
     const bar = page.locator('.selection-toolbar');
     await button(bar, 'Add tags').click();
     await bar.locator('.taxonomy-open-btn').first().click();

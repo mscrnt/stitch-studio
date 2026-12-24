@@ -14,7 +14,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
-const { editPattern } = require('./reading.cjs');
+const { editPattern, readingMenu } = require('./reading.cjs');
+const { place } = require('./places.cjs');
 
 const [target, fixture, output, container, wanted] = process.argv.slice(2);
 const owner = { username: 'offline-owner', password: 'disposable-offline-password' };
@@ -78,7 +79,13 @@ async function disconnect(context) { proxy.up = false; await context.setOffline(
 async function connect(context) { proxy.up = true; await context.setOffline(false); }
 
 const heading = (page, name) => page.locator('.workbench-title h1', { hasText: name });
-const menu = (page, label) => page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible', { hasText: label }).first();
+// ST-159/171: the projects are in My Studio and the patterns in My Library, each opened by its own button and chosen in
+// the page's heading (places.cjs); the other entries are still entries of their own.
+const PLACES = { Projects: 'projects', Patterns: 'recipes' };
+const menu = (page, label) => (label in PLACES ? { click: () => place(page, PLACES[label]) }
+  : page.locator('.desktop-nav-item:visible, .mobile-nav-item-main:visible', { hasText: label }).first());
+/** The knitting tools open from My Studio's Tools page, its button beside the heading (03051e5, ST-171; ST-173). */
+const openTools = async page => { await place(page, 'calculators'); await page.locator('.stash-page .projects-head .project-button').click(); };
 const card = (page, name) => page.locator('.projects-page .project-card', { hasText: name });
 const state = (page, kind) => page.locator(`.save-state[data-save="${kind}"]`).waitFor();
 const notes = page => page.locator('.notes-panel textarea');
@@ -329,8 +336,10 @@ async function main() {
       page = await visit(context);
       await bar(page, "You're offline.").waitFor();
       await menu(page, 'Social').click();
-      await page.locator('.home-continue .project-card').waitFor();
-      assert.equal(await page.locator('.home-project-column .project-card').count(), 2);
+      // 03051e5 took the project card off Home (now the Social page); Home still opens without a connection, and the
+      // two kept projects are counted on Projects below (ST-173).
+      await page.locator('.home-page').waitFor();
+      assert.equal(await page.locator('.needs-connection').count(), 0, 'Home opens without a connection');
       const fonts = await page.evaluate(async () => {
         await document.fonts.ready;
         return [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family.replace(/"/g, ''));
@@ -343,7 +352,8 @@ async function main() {
       assert.equal(await page.locator('.projects-page .project-card').count(), 2, 'only kept projects are offered');
       await sleep(300);
       await shot(page, '04-projects-without-connection');
-      await menu(page, 'Patterns').click();
+      // Offline My Library asks for a connection, so its button is pressed as it is, without waiting for its page (ST-173).
+      await page.locator('[data-nav=library]:visible').first().click();
       await page.locator('.needs-connection').waitFor();
       await shot(page, '05-needs-connection');
     });
@@ -1387,7 +1397,7 @@ async function main() {
     await scenario('a short loss of connection leaves an open pattern page alone', async () => {
       await openProject(page, 'Blue');
       await page.getByText('Open pattern page').click();
-      const pattern = page.locator('.pdf-pages-wrap');
+      const pattern = page.locator('[data-reading-surface]');   // the pattern page opens in the reader (ST-157; ST-173)
       await pattern.waitFor();
       await sleep(1_000);
       await pattern.evaluate(element => { element.sameElement = true; });   // a reload of the page's content would replace it, and unsaved text with it
@@ -1487,7 +1497,13 @@ async function main() {
       const yarn = (await made.json()).id;
       await api(page, 'PUT', '/api/auth/navigation-progress', { activeView: 'yarnDatabase', yarnId: yarn });
       await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('knitting_app_resume')).forEach(key => localStorage.removeItem(key)));
+      const me = (await api(page, 'GET', '/api/auth/me')).id;
       const deaf = await faulty(context, { deaf: true });
+      // ST-164: a new window opens the start page, and a reload in a window that was placed goes back to its place (ST-173).
+      await deaf.waitForFunction(who => sessionStorage.getItem(`stitch_placed_${who}`) === '1', me);
+      await deaf.evaluate(([key, value]) => localStorage.setItem(key, value),
+        [`knitting_app_resume_v1_${me}`, JSON.stringify({ activeView: 'yarnDatabase', yarnId: yarn, updatedAt: Date.now() })]);
+      await deaf.reload();
       await deaf.locator('.yv-name', { hasText: 'Shared merino' }).waitFor();
       // Its regular question to the server would tell it. That answer does not come.
       const hold = new Promise(() => undefined), polls = { match: entry => entry.url === '/api/work-queue' && entry.user !== idOf(member), times: 99, before: hold };
@@ -1596,8 +1612,14 @@ async function main() {
       release();
       await sleep(1_500);
       assert.deepEqual(navigation(owner), inBackup);
+      // ST-164: the saved place opens on its own only for whoever starts where they left off, so this case chooses that,
+      // and gives back the earlier choice after (ST-173). The old place in this tab leads nowhere after the restore.
+      const chosen = await api(page, 'GET', '/api/me/preferences');
+      await api(page, 'PUT', '/api/me/preferences', { schema: 1, base_version: chosen.version, start_page: 'resume' });
       await page.reload();
       await heading(page, 'Green').waitFor();
+      const now = await api(page, 'GET', '/api/me/preferences');
+      await api(page, 'PUT', '/api/me/preferences', { schema: 1, base_version: now.version, start_page: chosen.start_page });
       restoreAs(library);
       await page.reload();
       await page.locator('.app-shell').waitFor();
@@ -1617,7 +1639,7 @@ async function main() {
         await belongsTo(page, owner);
       };
       const loaded = page.waitForResponse(answer => answer.url().endsWith('/api/auth/knitting-tools'));
-      await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
+      await openTools(page);
       await loaded;
       await page.locator('.kt-panel--open .kt-counter-side').last().click();
       await poll(() => database('SELECT data_json FROM app_knitting_tools WHERE user_id=?', idOf(owner)).some(([text]) => JSON.parse(text).currentRow === 1), 'the owner has a count');
@@ -1625,7 +1647,7 @@ async function main() {
 
       await openProject(page, 'Blue');
       await page.getByText('Open pattern page').click();
-      await page.locator('.pdf-pages-wrap').waitFor();
+      await page.locator('[data-reading-surface]').waitFor();
       await poll(() => rows(owner)[2].length === 1, 'the owner has a place in the pattern');
       await switched();
       const left = await page.evaluate(() => Object.keys(localStorage));
@@ -1722,7 +1744,7 @@ async function main() {
     await scenario('a save that waited since before is not sent, and what is on the page is', async () => {
       const rows = () => database('SELECT data_json FROM app_knitting_tools WHERE user_id=?', idOf(owner)).map(([text]) => JSON.parse(text).currentRow)[0];
       await menu(page, 'Social').click();
-      await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
+      await openTools(page);
       const count = page.locator('.kt-panel--open .kt-counter-side').last();
       await count.click();
       await poll(() => rows() === 1, 'one row is saved');
@@ -1731,7 +1753,7 @@ async function main() {
       await menu(page, 'Projects').click();
       await poll(() => rule.times === 0, 'the first place is on its way');
       await menu(page, 'Patterns').click();   // this one waits for it
-      await page.locator('.desktop-nav-item', { hasText: 'Tools' }).click();
+      await openTools(page);
       endSignIn();
       await count.click();
       await hasEnded(page);
@@ -1756,10 +1778,21 @@ async function main() {
       };
       const draw = async () => {
         if (!await page.locator('.iac-canvas.drawing').count()) await page.locator('.annotation-toggle').first().click();
-        const { x, width } = await page.locator('.iac-canvas').first().boundingBox();
-        await page.mouse.move(x + width / 4, 220);   // the page may be scrolled, this is always on it
+        // The page may be scrolled, and the editor's sticky bars cover its top (ST-157/159): draw where the drawing
+        // page itself is under the pointer at both ends of the line (ST-173).
+        const spot = await page.locator('.iac-canvas').first().evaluate(canvas => {
+          const box = canvas.getBoundingClientRect(), left = box.left + box.width / 4, right = box.left + box.width / 2;
+          const on = (x, y) => canvas === document.elementFromPoint(x, y);
+          for (let top = Math.max(box.top, 0) + 10; top + 90 < Math.min(box.bottom, innerHeight); top += 10) {
+            if (on(left, top) && on(right, top + 80)) return { left, right, top };
+          }
+          return null;
+        });
+        assert.ok(spot, 'part of the drawing page shows');
+        const { left, right, top } = spot;
+        await page.mouse.move(left, top);
         await page.mouse.down();
-        await page.mouse.move(x + width / 2, 300, { steps: 4 });
+        await page.mouse.move(right, top + 80, { steps: 4 });
         await page.mouse.up();
       };
       await open();
@@ -1844,7 +1877,7 @@ async function main() {
     for (const [how, end, change] of ways) {
       await scenario(`${how}: the pattern page says so, and keeps what is typed in the window over it`, async () => {
         await viewer(page);
-        await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+        await readingMenu(page, '.viewer-action-btn[aria-label="Edit pattern"]');   // in the editor's More actions (ST-173)
         const edit = page.locator('.edit-modal'), before = titleOf(recipe), title = `Offline square, ${how}`;
         await edit.locator('#edit-title').fill(title);
         await edit.locator('#edit-notes').fill('Typed before it ended');
@@ -1876,8 +1909,10 @@ async function main() {
       ids.text = (await made.json()).id;
       await page.reload();
       await viewer(page, ids.text);
+      // 29026f0: the editable copy has its own Edit beside its heading; the reader's document panel keeps only the history note (ST-173).
       await page.locator('[data-reader-panel="document"]').click();
-      await page.locator('.recipe-reader-document').getByRole('button', { name: 'Edit', exact: true }).click();
+      await page.locator('.recipe-reader-document .recipe-reader-hint').waitFor();
+      await page.locator('.text-version-header .text-version-actions').getByRole('button', { name: 'Edit', exact: true }).click();
       const field = page.locator('textarea.text-version-editor');
       await field.fill('Row 1: ch 20\nRow 2: written while signed in\n');
       endSignIn();
@@ -1945,7 +1980,7 @@ async function main() {
       await viewer(page);
       const { release } = late(entry => entry.method === 'GET' && entry.url.includes(`/api/recipes/${ids.text}/`) && entry.url.includes('project'), 'content');
       await viewer(page, ids.text);
-      await page.locator('.viewer-action-btn.danger').click();
+      await readingMenu(page, '.viewer-action-btn.danger');   // Delete is in the editor's More actions (ST-173)
       await poll(() => proxy.log.some(entry => entry.begun && entry.url.includes(ids.text)), 'the first lines of the answer');
       endSignIn();
       await renew(page);
@@ -1954,7 +1989,7 @@ async function main() {
       await sleep(1_500);
       assert.equal(await question(page).count(), 0, 'nobody asks');
       assert.deepEqual(changes(since).filter(entry => entry.startsWith('DELETE')), []);
-      await page.locator('.viewer-action-btn.danger').click();
+      await readingMenu(page, '.viewer-action-btn.danger');   // Delete is in the editor's More actions (ST-173)
       await question(page).waitFor();   // asked anew, it works
       await page.keyboard.press('Escape');
       await stayed(page);
@@ -1962,7 +1997,7 @@ async function main() {
 
     await scenario('another window, and starting anew while the sign-in is over', async () => {
       await viewer(page);
-      await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+      await readingMenu(page, '.viewer-action-btn[aria-label="Edit pattern"]');   // in the editor's More actions (ST-173)
       await page.locator('.edit-modal #edit-notes').fill('Typed in the first window');
       other = await visit(context);
       await other.locator('.app-shell').waitFor();
@@ -1971,7 +2006,7 @@ async function main() {
       await other.reload();   // here nothing was open that could stay
       await other.locator('.login-page', { hasText: 'ended' }).waitFor();
       await signIn(other, owner);
-      await other.locator('.viewer').waitFor();   // back on the pattern, where this person was last
+      await other.locator('[data-workshop=library]').waitFor();   // ST-164: signing in opens the start page, My Library (ST-173)
       await ended(page).waitFor({ state: 'detached' });
       await stayed(page);
       assert.equal(await page.locator('.edit-modal #edit-notes').inputValue(), 'Typed in the first window');
@@ -1982,7 +2017,7 @@ async function main() {
 
     await scenario('no connection is something else, and nothing typed is lost there either', async () => {
       await viewer(page);
-      await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+      await readingMenu(page, '.viewer-action-btn[aria-label="Edit pattern"]');   // in the editor's More actions (ST-173)
       await page.locator('.edit-modal #edit-notes').fill('Typed without a connection');
       await disconnect(context);
       await page.locator('.notice-bar', { hasText: "You're offline." }).waitFor();
@@ -2002,7 +2037,8 @@ async function main() {
       assert.equal(made.status(), 200, await made.text());
       ids.photo = (await made.json()).id;
       await page.reload();
-      const top = name => page.locator(`.viewer-action-btn[aria-label="${name}"]`), button = name => page.getByRole('button', { name, exact: true }).locator('visible=true').first();
+      const top = name => ({ click: () => readingMenu(page, `.viewer-action-btn[aria-label="${name}"]`) }), button =   // in the editor's More actions (ST-173)
+        name => page.getByRole('button', { name, exact: true }).locator('visible=true').first();
       const windows = [
         [recipe, 'history', top('Originals and versions')], [recipe, 'export', top('Export')], [recipe, 'project', button('Start another project')],
         [ids.text, 'reader', button('Focus reading')], [ids.photo, 'crop', button('Crop')], [ids.photo, 'adjust', button('Adjust image')],
@@ -2063,7 +2099,7 @@ async function main() {
 
     await scenario('somebody else signs in there: nothing of the first person stays or is saved', async () => {
       await viewer(page);
-      await page.locator('.viewer-action-btn[aria-label="Edit pattern"]').click();
+      await readingMenu(page, '.viewer-action-btn[aria-label="Edit pattern"]');   // in the editor's More actions (ST-173)
       await page.locator('.edit-modal #edit-notes').fill('Only for the owner to see');
       endSignIn();
       const since = proxy.log.length, before = navigation(owner);

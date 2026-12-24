@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { setUp, addMember } = require('./accounts.cjs');
+const { readingMenu } = require('./reading.cjs');
 
 const [phase, base, fixture, output] = process.argv.slice(2);
 const owner = { username: 'stock-owner', password: 'disposable-smoke-password' };
@@ -416,6 +417,9 @@ async function before(browser) {
     await shot(page, 'desktop-17-statistics');
     await project(page, 'Blue blanket');
     await button(page, 'Open pattern page').click();
+    // d6129fa: the pattern opens in the clean reader, where Pattern info (which holds the project's details) starts closed;
+    // it is opened from the reader's own menu (reading.cjs).
+    await readingMenu(page, '[data-read-info]');
     await page.locator('.ps-finish-hint:visible', { hasText: 'releases material' }).waitFor();
     await page.locator('.ps-finish-hint:visible').scrollIntoViewIfNeeded();
     await shot(page, 'desktop-18-pattern-page');

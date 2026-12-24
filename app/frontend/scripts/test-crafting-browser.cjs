@@ -592,6 +592,8 @@ async function before(browser) {
     assert.deepEqual(await refused(own, 'PUT', '/api/me/preferences', { base_version: mine.version, hidden: ['settings'] }), [400, 'invalid_request']);
     assert.deepEqual((await refused(own, 'PUT', '/api/me/preferences', { base_version: 0, hidden: [] }))[0], 409);
     await menu(own, 'Settings').click();
+    // Settings opens afresh at its first section, so Preferences is chosen again, as above.
+    await own.locator('.settings-nav-btn[data-settings-section="preferences"]').click();
     await own.locator('[data-menu-preferences] [data-preferences-reset]').click();
     await own.locator('[data-preferences-state="saved"]').waitFor();
     await poll(async () => (await shown(own)) === all, 'every section again');

@@ -22,7 +22,8 @@ module.exports=async function organisation({page,api,send,library,pattern,step,s
   await page.waitForFunction(()=>document.querySelector('.pattern-folder input')?.checked);await page.keyboard.press('Escape');await box().waitFor({state:'hidden'});
   await folder().locator('[data-pattern-selection]').waitFor();assert.equal(await page.locator('.recipe-card-check input:checked').count(),2);
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await shot(page,'folders-selection-phone');
-  await folder().getByRole('button',{name:'Share in a post',exact:true}).click();
+  // 6821760: on a phone the selection's actions wait in its own menu (ST-173).
+  await folder().locator('[data-selection-menu]').click();await folder().getByRole('button',{name:'Share in a post',exact:true}).click();
   // The choices for each pattern wait under More options since ee596c2 (a stale step, fixed with ST-157).
   await box().locator('.sharing-options > summary').click();
   await box().locator('.bulk-pattern-list select').first().waitFor();

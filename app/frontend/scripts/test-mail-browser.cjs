@@ -12,6 +12,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token, code } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
+const { place } = require('./places.cjs');
 
 const [phase, target, fixture, output, container] = process.argv.slice(2);
 const proxy = startProxy(target);
@@ -128,6 +129,10 @@ async function settings(page, icon) {
   if (page.viewportSize().width < 700) {
     await page.locator('.mobile-nav-item-main').last().click();
     await page.locator('.app-menu-item:has(svg.lucide-settings)').click();
+    // ST-173: Settings chosen again closes an open section after it has drawn; look only once it has settled,
+    // or Back (by then the page's way to the Library) is pressed.
+    await page.locator('.app-menu').waitFor({ state: 'hidden' });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     if (await page.locator('.settings-page--section-open').count()) await page.locator('.settings-back').click();
     await page.locator(`.settings-mobile-row:has(svg.lucide-${icon})`).click();
   } else {
@@ -434,7 +439,14 @@ async function before() {
     behave();
     const look = link => answer(page, 'POST', '/api/access/enroll/check', { link: link.split('=')[1] });
     assert.deepEqual(await look(first), [200, null], 'the one that arrived still works');
-    const second = linkIn(await mail(() => page.locator('.login-btn').click()));
+    // The letter is in the mailbox before the server has noted that it arrived (mail/join.py ask(): send, then
+    // grants.delivered, then the answer). Only the completed answer says the older link is gone, so wait for that too.
+    let resent;
+    const second = linkIn(await mail(async () => {
+      [resent] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === '/api/access/enroll' && r.request().method() === 'POST'),
+        page.locator('.login-btn').click()]);
+    }));
+    assert.equal(resent.status(), 202, 'the second letter was sent');
     assert.deepEqual([await look(first), await look(second)], [[403, 'link_invalid'], [200, null]]);
 
     // The answer gets lost after the account was made.
@@ -703,7 +715,7 @@ async function before() {
     const row = () => database('SELECT COUNT(*) FROM project_counter_events WHERE project_id=?', project.id)[0][0];
     await tablet.reload();
     await inside(tablet);
-    await tablet.locator('.desktop-nav-item', { hasText: 'Projects' }).click();
+    await place(tablet, 'projects');   // ST-159/171: Projects is in My Studio
     await tablet.locator('.project-card', { hasText: 'Blue cowl of Ana' }).click();
     const plus = tablet.locator('.workbench-counters [data-counter="row"]').getByRole('button', { name: /add one/ });
     await plus.waitFor();

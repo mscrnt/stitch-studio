@@ -115,12 +115,18 @@ async function readPassed(page) {
   await page.locator('[data-passed-chart-open]').click(); await page.locator('[data-chart-reader]').waitFor();
   assert(!((await page.locator('[data-chart-reader]').innerText()).includes('PRIVATE')));
 }
+/** ee596c2: the optional sharing details (rights, the written pattern, the charts) are under "More options", opened as a
+ * person opens them; a dialog that already shows them is left as it is. */
+async function moreOptions(dialog) {
+  const options = dialog.locator('[data-share-options]');
+  if (!(await options.evaluate(details => details.open))) await options.locator(':scope > summary').click();
+}
 async function before(browser) {
   const page = await open(browser, ana), other = await open(browser, ben);
   await step('deliberate chart choice, exact native preview, original-file consent and share replacement', async () => {
     await show(page, 'shared'); await page.locator('[data-tab=by]').click();
     await page.locator(`[data-made="${facts.share}"] [data-change]`).click();
-    const dialog=box(page); await dialog.locator('[data-chart-pick]').first().waitFor();
+    const dialog=box(page); await moreOptions(dialog); await dialog.locator('[data-chart-pick]').first().waitFor();
     assert.equal(await dialog.locator('[data-chart-pick]:checked').count(),0);
     await dialog.locator('[data-chart-pick]').first().check(); await dialog.locator('[data-chart-source-warning]').waitFor();
     await submit(page); await readPassed(page);

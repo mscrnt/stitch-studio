@@ -39,7 +39,9 @@ export function useHideOnScroll<T extends HTMLElement = HTMLDivElement>({ away =
     const seat = slot.current;
     const node = ref.current;
     if (!seat || !node) return undefined;
-    const target = scrollerOf(seat);
+    // ST-173: which box scrolls can change after this mounts (a window made narrower, a phone or tablet turned: the app
+    // shell scrolls on a wide screen, the page itself on a phone), so it is found again each time and every scroll counts.
+    let target = scrollerOf(seat);
     let last = topOf(target);
     let turn = last;             // where the direction last changed: the row waits for a whole push, not every pixel
     let frame = 0;
@@ -58,6 +60,8 @@ export function useHideOnScroll<T extends HTMLElement = HTMLDivElement>({ away =
     };
     const read = () => {
       frame = 0;
+      const scroller = scrollerOf(seat);
+      if (scroller !== target) { target = scroller; last = turn = Math.max(0, topOf(target)); }
       const now = Math.max(0, topOf(target));
       const down = now > last;
       if (down !== (last > turn)) turn = last;
@@ -68,7 +72,7 @@ export function useHideOnScroll<T extends HTMLElement = HTMLDivElement>({ away =
     };
     const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(read); };
     const onFocus = () => { if (busy()) setHidden(false); };
-    target.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });   // the window's and any box's
     window.addEventListener('resize', onScroll, { passive: true });
     node.addEventListener('focusin', onFocus);
     node.addEventListener('click', onFocus);
@@ -79,7 +83,7 @@ export function useHideOnScroll<T extends HTMLElement = HTMLDivElement>({ away =
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       watch.disconnect();
-      target.removeEventListener('scroll', onScroll);
+      document.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', onScroll);
       node.removeEventListener('focusin', onFocus);
       node.removeEventListener('click', onFocus);

@@ -382,15 +382,24 @@ async function after(browser) {
   await other.locator('.login-page #username').fill(member.name);
   await other.locator('.login-page #password').fill(member.password);
   await other.locator('.login-btn').click();
-  await other.locator('.home-page').waitFor();
+  // ST-164/171: a fresh sign-in lands on the start page, My Library unless the member chose another.
+  await other.locator('[data-workshop=library]').waitFor();
+  await other.locator('.library .library-meta, .library .library-empty').first().waitFor();
   assert.deepEqual((await getJson(other, '/api/projects')).projects, []);
   const deniedToMember = await refused(other, facts, await csrf(other));
   assert(Object.values(deniedToMember).every(status => status === 404), JSON.stringify(deniedToMember));
+  assert(!(await other.locator('.library').innerText()).includes('blanket'));
+  // Home, through its own button, shows nothing of the other member's either.
+  await other.locator('[data-nav=home]:visible').first().click();
+  await other.locator('.home-page').waitFor();
   assert(!(await other.locator('.home-page').innerText()).includes('blanket'));
 
-  // The session itself survived the restart; the phone returns to the open project.
+  // The session itself survived the restart. ST-164: a new tab opens the start page (My Library), signed in, and the
+  // project opened from My Studio is back at its own place.
   const page = await openPage(browser, { mobile: true, signedIn: true });
   await page.goto(base);
+  await page.locator('[data-workshop=library]').waitFor();
+  await openProject(page, green.name, true);
   await expectProject(page, green, 'second project after recreation', { mobile: true });
   await page.waitForTimeout(500);
   await noOverflow(page, 'mobile workbench');

@@ -17,6 +17,7 @@ const { setUp, addMember, token } = require('./accounts.cjs');
 const { measure } = require('./measure-page.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 const { readingMenu } = require('./reading.cjs');
+const { place } = require('./places.cjs');
 
 const [phase, target, , output, container] = process.argv.slice(2);
 const owner = { username: 'transfer-owner', password: 'disposable-smoke-password' };
@@ -135,7 +136,10 @@ async function nothingOf(page, label) {
   }
 }
 async function measured(page, label) {
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
+  // ST-173: only what is drawn can move what is measured. A transition inside a closed <details> is never drawn, so it never
+  // starts or finishes (Chromium keeps it pending); waiting for it would wait for ever (r2/probe/transfer-reach.jsonl).
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.effect.getComputedTiming().endTime !== Infinity
+    && (!item.effect.target || item.effect.target.checkVisibility())).map(item => item.finished.catch(() => undefined))));
   const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture' && kind !== 'headings')
     .flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
@@ -155,7 +159,7 @@ async function readPassedOn(scope, explanation) {
 }
 async function openProject(page, name) {
   await page.locator('.app-shell').waitFor();
-  await page.locator('.desktop-nav-item:visible', { hasText: 'Projects' }).first().click();
+  await place(page, 'projects');   // ST-159/171: Projects is in My Studio
   await page.locator('.projects-page .project-card', { hasText: name }).click();
   await page.locator('.workbench-title h1', { hasText: name }).waitFor();
 }
@@ -231,6 +235,12 @@ async function earlier(browser) {
 
 // ── The work ───────────────────────────────────────────────────────────────
 
+/** ee596c2: the optional sharing details (rights, the written pattern, the charts) are under "More options", opened as a
+ * person opens them; a dialog that already shows them is left as it is. */
+async function moreOptions(dialog, which = '[data-share-options]') {
+  const options = dialog.locator(which);
+  if (!(await options.evaluate(details => details.open))) await options.locator(':scope > summary').click();
+}
 async function before(browser) {
   const page = await open(browser, ana), admin = await open(browser, owner);
   facts.ana = await myId(page);
@@ -246,6 +256,7 @@ async function before(browser) {
     await page.locator('[data-tab=by]').click();
     await page.locator(`[data-made="${facts.share}"] [data-change]`).click();
     const box = dialog(page);
+    await moreOptions(box);
     await box.locator('[data-native-choice]').waitFor();
     assert(await box.locator('[data-native-none]').isChecked(), 'no written pattern until she chooses one');
     // With the keyboard: from "none" to the written pattern.
@@ -359,6 +370,7 @@ async function before(browser) {
     const box = dialog(page);
     await box.locator('[data-publish-credit]').fill('Ana Invented Designs');
     await box.locator('[data-publish-summary]').fill('An invented mitt');
+    await moreOptions(box, '[data-publish-options]');   // ST-173: terms sit under More options
     await box.locator('[data-publish-terms-name]').fill('Invented terms');
     await box.locator('[data-publish-terms]').fill('Invented terms text: credit Ana Invented Designs.');
     await box.locator('[data-native-pick]').first().check();
@@ -475,6 +487,7 @@ async function before(browser) {
       await show(phone, 'recipes', { recipeId: facts.recipe });
       await readingMenu(phone, '[data-share-pattern]');
       const box = dialog(phone);
+      await moreOptions(box);   // ST-173: the choice waits under More options
       await box.locator('[data-native-pick]').first().check();
       await box.locator('[data-native-explain="c1"]').waitFor();
       for (const size of ['phone', 'narrow']) {

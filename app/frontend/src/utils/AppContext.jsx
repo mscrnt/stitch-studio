@@ -1,5 +1,5 @@
 import {browserStorage} from './preview.mjs';
-import { forgetPlacedInTab } from '../projects/placed.ts';
+import { forgetPlacedInTab, markPlacedInTab } from '../projects/placed.ts';
 /**
  * AppContext.js
  * Global state that every component in the app can read.
@@ -169,10 +169,12 @@ export function AppProvider({ children }) {
 
   const login = useCallback(async (userData) => {
     browserStorage().removeItem('knitting_token');
+    const sameUser = userIdRef.current === userData.id;
     forgetPlacedInTab();   // ST-164: signing in opens the start page, not the last tab's place
+    // ST-173: signed in again on top of open work, this tab stays where it is, so a reload keeps that place.
+    if (sameUser) markPlacedInTab(userData.id);
     await remember(userData);
     setSetupRequired(false);
-    const sameUser = userIdRef.current === userData.id;
     applyUser(userData);
     if (sameUser) resumeWaiting(userData.id);   // signed in again on top of open work
   }, [applyUser]);

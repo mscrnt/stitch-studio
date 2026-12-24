@@ -6,6 +6,22 @@ import unittest
 
 from test_projects import BACKEND, FIXTURE, PRELUDE, StorageCase, as_upgraded
 
+# What an upgrade after the one under test adds to an older table's rows: v0047 (ST-172) the Gravatar choice, off for
+# everybody. (v0046's sign-in key is checked against the app's own fold and set aside by StorageCase.keys_checked.)
+LATER = {"social_profiles": {"gravatar": 0}}
+# SQLite writes an added column into the definition after the last column, before the table's own CHECK.
+LAST_PROFILE_COLUMN = "updated_at    TEXT NOT NULL"
+GRAVATAR = ", gravatar INTEGER NOT NULL DEFAULT 0 CHECK (gravatar IN (0, 1))"
+
+
+def as_now(name, sql):
+    """An older definition once today's upgrades ran: as_upgraded, and v0047's column in social_profiles."""
+    sql = as_upgraded(name, sql)
+    if name == "social_profiles" and "gravatar" not in sql:
+        assert sql.count(LAST_PROFILE_COLUMN) == 1, sql
+        return sql.replace(LAST_PROFILE_COLUMN, LAST_PROFILE_COLUMN + GRAVATAR)
+    return sql
+
 
 class WebpageStructure(unittest.TestCase):
     def test_html_sections_survive_without_turning_heading_instructions_into_labels(self):
@@ -105,6 +121,14 @@ with database(write=True) as conn:conn.execute('DELETE FROM sessions')
         self.assertEqual(after['schema_migrations'][:34],before[1]['schema_migrations'])
         self.assertEqual(self.library_files(),files)
 
+    def assert_rows_kept(self, after, before):
+        """Every older row is still there exactly, column by column; a column a later upgrade added holds exactly its value."""
+        for table, rows in before.items():
+            if table != 'schema_migrations':
+                for row in rows:
+                    self.assertFalse(set(LATER.get(table, {})) & set(row), table)
+                self.assertEqual(after[table], [{**row, **LATER.get(table, {})} for row in rows], table)
+
     def test_v39_upgrade_adds_only_empty_private_pattern_notes_and_keeps_project_notes(self):
         previous = BACKEND / 'app/db/versions/v0039_ravelry_discovery'
         self.assertEqual(hashlib.sha256(previous.with_suffix('.sql').read_bytes() + b'\0' + previous.with_suffix('.py').read_bytes()).hexdigest(),
@@ -127,9 +151,7 @@ assert written.status_code==200,written.text
             self.assertEqual((self.everything(), self.library_files()), (before, files))
         self.start()
         after = self.upgraded(before[1])
-        for table, rows in before[1].items():
-            if table != 'schema_migrations':
-                self.assertEqual(after[table], rows, table)
+        self.assert_rows_kept(after, before[1])
         self.assertEqual(after['pattern_notes'], [])   # nobody had any, and nobody gets any without writing one
         self.assertEqual(after['schema_migrations'][:39], before[1]['schema_migrations'])
         self.assertEqual(json.loads(after['schema_migrations'][39]['report_json']), {'pattern_notes': 0, 'project_notes_kept': 1})
@@ -158,9 +180,7 @@ for path,body in (('notes',{'base_revision':0,'body':'Earlier words'}),('positio
             self.assertEqual((self.everything(), self.library_files()), (before, files))
         self.start()
         after = self.upgraded(before[1])
-        for table, rows in before[1].items():
-            if table != 'schema_migrations':
-                self.assertEqual(after[table], rows, table)
+        self.assert_rows_kept(after, before[1])
         self.assertEqual((after['project_patterns'], after['project_pattern_positions']), ([], []))
         self.assertEqual(after['schema_migrations'][:40], before[1]['schema_migrations'])
         self.assertEqual(json.loads(after['schema_migrations'][40]['report_json']), {'project_patterns': 0, 'projects_kept': 1, 'positions_kept': 1})
@@ -206,14 +226,12 @@ with database(write=True) as conn:
             self.assertEqual((self.everything(), self.library_files()), (before, files), failure)
         self.start()
         after = self.upgraded(before[1])
-        for table, rows in before[1].items():
-            if table != 'schema_migrations':
-                self.assertEqual(after[table], rows, table)
+        self.assert_rows_kept(after, before[1])
         self.assertEqual((after['ravelry_library_imports'], after['pattern_provider_origins']), ([], []))
         self.assertEqual(after['schema_migrations'][:44], before[1]['schema_migrations'])
         self.assertEqual(json.loads(after['schema_migrations'][44]['report_json']), {'ravelry_connections': 1, 'imports': 0, 'origins': 0})
         schema = set(self.everything()[0])
-        earlier = {(kind, name, table, as_upgraded(name, sql) if sql else sql) for kind, name, table, sql in before[0]}   # v0046 adds a column to users
+        earlier = {(kind, name, table, as_now(name, sql) if sql else sql) for kind, name, table, sql in before[0]}   # v0046 users, v0047 social_profiles
         self.assertTrue(earlier <= schema, 'every earlier table, index and trigger stays as it was defined')
         self.assertEqual(self.library_files(), files)
 

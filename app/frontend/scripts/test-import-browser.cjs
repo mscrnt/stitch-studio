@@ -60,6 +60,26 @@ async function pattern(page, recipe) {
     JSON.stringify({ activeView: 'recipes', recipeId: recipe, initialViewMode: 'original', unsent: true, updatedAt: Date.now() })]);
   await page.reload(); await page.locator('.viewer').waitFor();
 }
+/** Edit, then Organise steps: a draft waiting there opens in its guided review (29026f0; NativeImport.tsx review()). */
+async function organise(page) {
+  await editPattern(page);
+  // Beside Edit on a wide screen; on a phone, in the pattern's Actions panel (as the phone step below).
+  const wide = page.locator('.viewer-actions [data-native-convert]');
+  if (await wide.isVisible()) await wide.click();
+  else { await page.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click(); await page.locator('.mobile-panel--actions.mobile-panel--open [data-native-convert]').click(); }
+  const review = page.locator('.project-dialog[role=dialog]:not([inert])').last();
+  await review.locator('[data-guided-import]').waitFor({ timeout: 60_000 });
+  return review;
+}
+/** The detailed review of a draft is the guided review's Advanced tools, behind its More options (ST-173). */
+async function advancedTools(page, review) {
+  const options = review.locator('.import-guide-options');
+  if (await options.getAttribute('open') === null) await options.locator('summary').click();
+  await review.locator('[data-native-mode=guided]').click();
+  const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
+  await dialog.locator('[data-native-mode=advanced]').waitFor();
+  return dialog;
+}
 async function earlier(browser) {
   await step('a previous-version private pattern and project', async () => {
     const admin = await open(browser); await setUp(admin, owner); await admin.locator('.login-btn').click(); await admin.locator('.app-shell').waitFor();
@@ -99,7 +119,14 @@ async function before(browser) {
     assert.equal(answer.request().postDataJSON().native_import, true);
     await page.locator('.viewer').waitFor();
     assert.equal(await wizard.count(),0,'a saved single import opens directly');
-    await page.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });
+    // 29026f0/d6129fa: it opens on its original in the clean reader, and a draft waiting there is never opened by itself.
+    const waiting = await poll(async () => { const { run } = await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`); return run?.state === 'review' && run; });
+    assert.equal(await page.locator('[data-native-import]').count(), 0, 'reading does not open the waiting draft');
+    // Edit, then Organise steps, takes up that same waiting draft: the same run and version, nothing replaced or approved.
+    const review = await organise(page);
+    const resumed = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
+    assert.deepEqual([resumed.id, resumed.version, resumed.revision_id, resumed.draft_id, resumed.state],
+      [waiting.id, waiting.version, waiting.revision_id, waiting.draft_id, 'review'], 'the same waiting draft');
     assert.equal(await page.locator('.viewer-content .text-version-panel, .viewer-content .pdf-viewer').count(), 0);
     assert.equal(database('SELECT COUNT(*) FROM pattern_revision_native WHERE revision_id IN (SELECT id FROM pattern_revisions WHERE recipe_id=?)', facts.recipe)[0][0], 0);
     facts.run = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
@@ -115,8 +142,7 @@ async function before(browser) {
     assert.equal(seventh.clauses[0].type,'repeat');assert.equal(seventh.clauses[0].count,null);
     assert.deepEqual(seventh.clauses[0].body.map(c=>c.name),['dc(tr)','ch','dc(tr)']);
     assert.deepEqual(seventh.computed,[null]);
-    await page.locator('[data-review-import]').click();
-    const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
+    const dialog = await advancedTools(page, review);   // the outline and approval are in its Advanced tools
     await dialog.locator('.native-outline').waitFor();
     await dialog.getByRole('button', { name: 'Use this pattern…', exact: true }).click();
     await dialog.getByRole('button', { name: 'Save this version', exact: true }).click();
@@ -142,9 +168,20 @@ async function before(browser) {
     assert.equal(database('SELECT COUNT(*) FROM project_sessions WHERE recipe_id=?', facts.recipe)[0][0], 0);
   });
   await step('the source is secondary and the project starts on the reviewed native version', async () => {
-    await page.locator('[data-native-source]').click();
+    const shape = run => [run.id, run.version, run.revision_id, run.draft_id, run.approved_revision_id, run.state];
+    const approved = (await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run;
+    const started = [], asked = request => { const where = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && (/\/native-import\/(start|choices)$/.test(where) || /^\/api\/pattern-authoring\/[^/]+\/retry$/.test(where))) started.push(where); };
+    page.on('request', asked);
+    // 29026f0: a pasted pattern has no pages, so its source is the editable copy (no Original tab).
+    await page.locator('[data-editable-copy]').click();
     await page.locator('.text-version-panel, .markdown-view').first().waitFor();
-    await page.locator('[data-native-primary]').click(); await page.locator('[data-native-result]').waitFor();
+    // ST-173: the Steps tab goes back to the approved steps; the copy's own Organise steps would start again.
+    await page.locator('.viewer-native-tabs [data-native-primary]').click(); await page.locator('[data-native-result]').waitFor();
+    page.off('request', asked);
+    assert.deepEqual(shape((await api(page, 'GET', `/api/recipes/${facts.recipe}/native-import`)).run), shape(approved), 'the same approved steps');
+    assert.equal(approved.state, 'approved');
+    assert.deepEqual(started, [], 'going back to the steps starts nothing');
     await page.locator('[data-import-project]').click();   // Add to project (ST-160): the chooser, then New project
     await page.locator('[data-project-chooser] [data-chooser-new]').click();
     const dialog = page.locator('.project-dialog[role=dialog]:not([inert])').last();
@@ -172,14 +209,16 @@ async function before(browser) {
     const run=await poll(async()=>{const v=(await api(page,'GET',`/api/recipes/${facts.sourceRecipe}/native-import`)).run;return v?.state==='review'&&v;});
     facts.sourceDraft=run.draft_id;const original=await api(page,'GET',`/api/native-drafts/${facts.sourceDraft}/document`);
     assert.equal((await api(page,'GET','/api/auth/me')).is_admin,false);
-    assert.equal((await page.request.get(target+'/api/import-ai/settings')).status(),404);
+    // 03051e5: every member has personal import AI settings now; this one has no AI at hand and cannot manage the server's (ST-173).
+    const aiSettings=await page.request.get(target+'/api/import-ai/settings');assert.equal(aiSettings.status(),200);
+    const ai=await aiSettings.json();assert.deepEqual([ai.personal,ai.server,ai.default.connection_id,ai.can_manage_server],[[],[],null,false]);
     const form=()=>page.locator('.project-dialog[role=dialog]:not([inert])').last();
     const openSource=async()=>{
-      await pattern(page,facts.sourceRecipe);await page.locator('[data-review-import]').click();
+      await pattern(page,facts.sourceRecipe);await advancedTools(page,await organise(page));
       await form().locator('[data-native-source-tools]').click();await form().locator('[data-ai-image-choice] img').waitFor();
       return form();
     };
-    await pattern(page,facts.sourceRecipe);await page.locator('[data-review-import]').click();
+    await pattern(page,facts.sourceRecipe);await advancedTools(page,await organise(page));
     const review=form(),row2=review.locator('.native-item').filter({hasText:'2. rd:'}),row3=review.locator('.native-item').filter({hasText:'3. rd:'});
     await row2.click();await review.getByLabel('Your wording',{exact:true}).fill('Round 2: 10 sc (10 sts)');
     await review.getByLabel('Note about this change',{exact:true}).fill('Checked beside the original.');
@@ -285,9 +324,10 @@ async function before(browser) {
       await api(reader, 'PUT', '/api/auth/settings', { language, theme: language === 'en' ? 'light' : 'dark', currency: 'EUR', colour_theme: 'studio' });
       await reader.setViewportSize({ width, height: 844 }); await pattern(reader, facts.recipe);
       await reader.locator('[data-native-result] .native-step').waitFor();
-      await reader.locator('[data-native-source]').click();
+      await editPattern(reader);   // the source tabs are part of Edit (ST-157)
+      await reader.locator('[data-editable-copy]').click();   // the pasted pattern's source (29026f0)
       await reader.locator('.text-version-panel, .markdown-view').first().waitFor();
-      await reader.locator('[data-native-primary]').click();
+      await reader.locator('.viewer-native-tabs [data-native-primary]').click();
       await reader.locator('[data-native-result] .native-step').waitFor();
       const sizes = await reader.evaluate(() => [document.body.scrollWidth, innerWidth]); assert(sizes[0] <= sizes[1] + 1, JSON.stringify(sizes));
       await reader.screenshot({ path: path.join(output, `import-${language}-${width}.png`) });
@@ -299,7 +339,10 @@ async function before(browser) {
     await editPattern(reader);   // ST-157: converting is an Edit action
     await reader.locator('.mobile-nav--recipe .mobile-nav-item-main').last().click();
     await reader.locator('.mobile-panel--actions.mobile-panel--open .mobile-action-row:has(svg.lucide-book-open-check)').click();
-    await reader.locator('[data-native-import=review]').waitFor({ timeout: 60_000 });
+    // The new draft opens in its guided review; closed, it waits in the pattern with Stop reading (ST-173).
+    await reader.locator('.project-dialog[role=dialog]:not([inert]) [data-guided-import]').waitFor({ timeout: 60_000 });
+    await reader.keyboard.press('Escape');
+    await reader.locator('[data-native-import=review]').waitFor();
     await reader.getByRole('button', { name: 'Stop reading', exact: true }).click();
     await reader.locator('[data-native-import=cancelled]').waitFor();
   });

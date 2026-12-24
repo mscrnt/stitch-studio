@@ -228,6 +228,10 @@
   .reading-notes-head { display: flex; align-items: center; justify-content: space-between; }
   .reading-notes-head h2 { margin: 0; font-size: 16px; }
   .reading-notes .notes-panel textarea { min-height: 22dvh; }
+  /* ST-173: native reading scrolls inside the pattern area, as the pages do (.pattern-scroll). Left to the page, its end
+     (the diagrams and their buttons) ran under the navigation, with no room to scroll it clear. The end keeps room for
+     the navigation's own button over the middle of the bottom edge, as .dock-show does. */
+  :is(.workbench-pattern, .added-pattern) > .native-reader { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 48px; }
 }
 @media (max-width: 379px) {
   .workbench-back-label, .dock-hide-label { display: none; }

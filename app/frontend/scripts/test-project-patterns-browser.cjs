@@ -396,6 +396,9 @@ async function run() {
       // Another project has the yoke already, as it was before the chart: it keeps that version.
       const earlier = facts.cowlProject ?? (await api(page, 'POST', '/api/projects', { recipe_id: facts.cowl, name: 'Invented cowl project' })).id;
       const plain = (await api(page, 'POST', `/api/projects/${earlier}/patterns`, { recipe_id: chart.recipe })).pattern;
+      // The pattern was made through the API after My Library (the start page) had already read its list, so the page is
+      // reloaded first, as a person refreshes it; the app's own upload refreshes the list by itself.
+      await page.reload();
       await openPattern(page, 'Invented chart yoke');
       if (await page.locator('[data-read-chart]:visible').count()) await page.locator('[data-read-chart]:visible').first().click();
       else await editorAction(page, '[data-read-chart]', 'layout-grid');

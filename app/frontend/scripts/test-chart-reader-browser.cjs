@@ -8,6 +8,7 @@ const { chromium } = require('playwright');
 const { setUp, addMember, token } = require('./accounts.cjs');
 const { startProxy, database: query } = require('./proxy.cjs');
 const { measure } = require('./measure-page.cjs');
+const { place } = require('./places.cjs');
 const [phase, target, , output, container] = process.argv.slice(2);
 const factsFile = path.join(output, 'facts.json'), profile = path.join(output, 'profile');
 const facts = phase === 'earlier' ? { secrets: ['Invented chart cardigan', 'Chart work', 'Private source words'] } : JSON.parse(fs.readFileSync(factsFile, 'utf8'));
@@ -42,11 +43,16 @@ async function api(page, method, url, data) {
   assert(response.ok(), `${url}: ${await response.text()}`); return response.json();
 }
 async function project(page, reload = true) {
-  const me = (await api(page, 'GET', '/api/auth/me')).id;
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`knitting_app_resume_v1_${me}`,
-    JSON.stringify({ activeView: 'projects', projectId: facts.project, updatedAt: Date.now() })]);
+  // ST-164: signing in and a new tab open the start page; only a reload in the same tab returns to the place the app
+  // itself marked there (projects/placed.ts). So the project is opened as a person opens it, then reloaded as before.
+  const title = page.locator('.workbench-title h1', { hasText: 'Chart work' });
+  if (!(await title.isVisible())) {
+    await place(page, 'projects');
+    await page.locator('.projects-page .project-card', { hasText: 'Chart work' }).click();
+    await title.waitFor();
+  }
   if (reload) await page.reload();
-  await page.locator('.workbench-title h1', { hasText: 'Chart work' }).waitFor();
+  await title.waitFor();
 }
 async function keep(page) {
   await page.locator('.offline-control:not([data-keep="unknown"])').click();

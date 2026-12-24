@@ -56,6 +56,9 @@ async function poll(check, what, seconds = 8) {
 
 /** Shows one page of the app the way a person comes back to it. */
 async function show(page, facts, view, place = {}) {
+  // ST-164: a reload returns to the saved place only in a tab the app has already placed since sign-in (projects/placed.ts);
+  // a page reloaded before that opens the start page. So wait for that first.
+  await page.waitForFunction(me => sessionStorage.getItem(`stitch_placed_${me}`) === '1', facts.me);
   await page.evaluate(([key, value]) => localStorage.setItem(key, value),
     [`knitting_app_resume_v1_${facts.me}`, JSON.stringify({ activeView: view, ...place, unsent: true, updatedAt: Date.now() })]);
   await page.reload();
@@ -170,7 +173,7 @@ async function windows(browser, facts) {
       ['stash entry', 'inventory', {}, press(/Sea Cotton/)],
       ['received', 'shopping', {}, press('Received')],
       ['filters', 'recipes', {}, press('Filters')],
-      ['chosen patterns', 'recipes', {}, press('Select'), tap('.recipe-card')],
+      ['chosen patterns', 'recipes', {}, page => page.locator('.recipe-card-check input').first().check()],   // ST-173: each card has its own checkbox
       ['paste text', 'recipes', {}, press('Add pattern'), way('Paste text')],
       ['web address', 'recipes', {}, press('Add pattern'), way('Web address')],
       ['new counter', 'workbench', project, tab('Counters'), press('New counter')],
@@ -456,6 +459,9 @@ async function phone(browser, facts) {
       note('first account', await page.evaluate(measure, {}));
       await setUp(page, owner);
       await page.locator('.login-btn').click();
+      // ST-164/171: signing in lands on the start page, My Library by default; Home is opened by its own button.
+      await page.locator('[data-workshop=library]').waitFor();
+      await page.locator('[data-nav=home]:visible').first().click();
       await page.locator('[data-social-home]').waitFor();   // .home-first has not been drawn since 03051e5
       await settled(page);
       note('empty home', await page.evaluate(measure, {}));

@@ -1290,7 +1290,9 @@ export default function RecipeViewer({ recipeId, initialViewMode = 'original', i
       {!readMode && (recipe.native_import||['pdf','images'].includes(recipe.file_type)) && <div className="viewer-mode-tabs viewer-native-tabs" role="group" aria-label={t('recipeViewTabs')}>
         {!textOnly&&<button type="button" className={`viewer-mode-tab ${sourceShown&&viewMode==='original' ? 'active' : ''}`} aria-pressed={sourceShown&&viewMode==='original'} data-native-source onClick={() => {setSourceShown(true);updateViewMode('original');}}>{t('patternReadOriginal')}</button>}
         <button type="button" className={`viewer-mode-tab ${sourceShown&&viewMode==='text' ? 'active' : ''}`} aria-pressed={sourceShown&&viewMode==='text'} data-editable-copy onClick={() => {setSourceShown(true);setDesktopInfoOpen(false);updateViewMode('text');}}>{t('patternEditableCopy')}</button>
-        {!sourceShown&&<span className="viewer-mode-tab active" data-native-primary>{t('patternSteps')}</span>}
+        {/* ST-173: from the original or the editable copy, approved steps are one press away again (lost in 29026f0). */}
+        {!sourceShown ? <span className="viewer-mode-tab active" data-native-primary>{t('patternSteps')}</span>
+          : recipe.native_import?.state === 'approved' && <button type="button" className="viewer-mode-tab" aria-pressed={false} data-native-primary onClick={() => setSourceShown(false)}>{t('patternSteps')}</button>}
       </div>}
       {!readMode && showTabs && !['pdf','images'].includes(recipe.file_type) && (!recipe.native_import || sourceShown) && <div className="viewer-mode-tabs" role="tablist" aria-label={t('recipeViewTabs')}>
         <button

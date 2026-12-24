@@ -869,6 +869,21 @@ async function referenceFigures(browser) {
     await panel.getByRole('button',{name:'Show full size',exact:true}).click();
     assert.equal(await page.locator('[data-native-reader]').getAttribute('data-native-node'),node);
     assert.deepEqual((await api(page,'GET',`/api/projects/${project.id}`)).counters,before.counters);
+    // ST-173: the end of the reader is in reach on a desktop and at 412 px as well, with and without motion: focused, it is
+    // on the screen and nothing covers it, and an ordinary click works. Then the original 320 px click below.
+    for(const motion of ['reduce','no-preference'])for(const size of [SIZES.desktop,{width:412,height:915}]){
+      await page.emulateMedia({reducedMotion:motion});await page.setViewportSize(size);
+      const fit=panel.getByRole('button',{name:'Fit to screen',exact:true});
+      // A fresh focus at each size: the same button stays focused from the size before, and focusing it again scrolls nothing.
+      await page.evaluate(()=>document.activeElement?.blur());await fit.focus();
+      // With motion, focusing scrolls smoothly: measure once the button has stopped moving (three still frames).
+      await fit.evaluate(el=>new Promise(done=>{let last=null,still=0;const tick=()=>{const top=el.getBoundingClientRect().top;still=top===last?still+1:0;last=top;if(still>=3)done();else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
+      const seen=await fit.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return {focused:document.activeElement===el,inside:r.top>=0&&r.bottom<=innerHeight,own:!!hit&&(hit===el||el.contains(hit)),hit:hit?.outerHTML.slice(0,80)};});
+      assert.deepEqual([seen.focused,seen.inside,seen.own],[true,true,true],`Fit to screen at ${size.width} px, ${motion}: ${JSON.stringify(seen)}`);
+      await fit.click();await panel.getByRole('button',{name:'Show full size',exact:true}).click();
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
     await page.setViewportSize(SIZES.narrow);await panel.scrollIntoViewIfNeeded();await measured(page,'diagrams at 320 pixels');await shot(page,'diagram-320');
     await panel.getByRole('button',{name:'Fit to screen',exact:true}).click();await page.context().close();
   });

@@ -692,6 +692,34 @@ async function before(browser) {
     await looks(page, 'en');
   });
 
+  await step('after the screen changes size, the feed bar is back in its seat at the top, with and without motion', async () => {
+    // ST-173: a wide screen scrolls the app shell, a phone the page itself; the bar must follow whichever scrolls, or it
+    // stays held over Home's own header once one is back at the top. The same real click as above, never forced.
+    const page = pages.ben;
+    const top = () => page.evaluate(() => window.scrollY + (document.querySelector('.app-shell')?.scrollTop || 0));
+    for (const motion of ['reduce', 'no-preference']) {
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.setViewportSize(SIZES.desktop);
+      await show(page, facts.ben, 'timeline');
+      await page.locator(`[data-post="${facts.public}"]`).waitFor();
+      for (const size of [{ width: 412, height: 915 }, SIZES.narrow]) {
+        await page.setViewportSize(size);
+        await page.mouse.move(Math.round(size.width / 2), Math.round(size.height / 2));
+        await page.mouse.wheel(0, 900);   // reading down the feed
+        await page.waitForTimeout(300);
+        await page.locator('[data-scroll-chrome] [data-tab-select] select').focus();   // the keyboard brings the bar back
+        await page.locator('[data-scroll-chrome=here] [data-tab-select]').waitFor();
+        for (let push = 0; push < 30 && await top() > 0; push += 1) { await page.mouse.wheel(0, -400); await page.waitForTimeout(100); }
+        assert.equal(await top(), 0, `${motion} ${size.width}: back at the top`);
+        await page.locator('.home-head [data-new-post]').click({ timeout: 5000 });
+        await dialog(page).locator('[data-audience-select]').waitFor();
+        await page.keyboard.press('Escape');
+      }
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize(SIZES.phone);
+  });
+
   await step('cara deletes her profile, after a preview of what goes', async () => {
     const page = pages.cara;
     await settingsProfile(page);
