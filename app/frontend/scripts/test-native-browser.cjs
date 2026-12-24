@@ -874,6 +874,11 @@ async function referenceFigures(browser) {
     for(const motion of ['reduce','no-preference'])for(const size of [SIZES.desktop,{width:412,height:915}]){
       await page.emulateMedia({reducedMotion:motion});await page.setViewportSize(size);
       const fit=panel.getByRole('button',{name:'Fit to screen',exact:true});
+      // The workbench takes its layout from a media query, after the resize: wait (bounded) until it shows the layout of this
+      // size, the tools beside the pattern on a desktop and one column at 412 px, or focus scrolls for the layout before.
+      const alone=size.width<900;
+      await page.waitForFunction(alone=>document.querySelector('.workbench')?.classList.contains('workbench--alone')===alone,alone,{timeout:10000})
+        .catch(error=>{throw new Error(`workbench at ${size.width} px, ${motion} never showed ${alone?'one column':'the tools beside the pattern'}: ${error.message}`);});
       // A fresh focus at each size: the same button stays focused from the size before, and focusing it again scrolls nothing.
       await page.evaluate(()=>document.activeElement?.blur());await fit.focus();
       // With motion, focusing scrolls smoothly: measure once the button has stopped moving (three still frames).
