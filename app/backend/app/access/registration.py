@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 
 from app.access import policy
 from app.admin.accounts import _LISTED, _audit, _change, _public
-from app.auth import attempts
+from app.auth import attempts, identity
 from app.auth.service import _given, _open_session, _signed_in, _try, new_password_hash, new_username, require_admin
 from app.core.database import database
 from app.core.errors import fail
@@ -48,8 +48,9 @@ def _looks(name: str) -> str:
 
 def _free(conn, username: str) -> None:
     """Who picks a name for themselves cannot pick one that is taken for another member's."""
+    identity.free(conn, username)
     if _looks(username) in {_looks(row["username"]) for row in conn.execute("SELECT username FROM users")}:
-        fail(400, "username_taken", "Username already exists")
+        fail(400, *identity.TAKEN)
 
 
 def _open_invitation(conn, code: str):
@@ -114,8 +115,8 @@ def register(request: Request, body: dict = Body(...)):
         password_hash, user_id, token = new_password_hash(body.get("password")), str(uuid.uuid4()), None
         with database(write=True) as conn:   # of two at the same time, one waits here and then finds what the other did
             admission, invitation = _way_in(conn, code, username)
-            conn.execute("INSERT INTO users (id, username, password_hash, is_admin, language, created_date, admission) VALUES (?,?,?,0,?,?,?)",
-                         (user_id, username, password_hash, language, _now(), admission))
+            identity.add_user(conn, id=user_id, username=username, password_hash=password_hash, is_admin=0, language=language,
+                              created_date=_now(), admission=admission)
             if invitation:
                 conn.execute("UPDATE invitations SET grant_sha256=NULL, closed_at=?, closed_as='used', used_by=? WHERE id=?", (_now(), user_id, invitation["id"]))
             user = dict(conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone())

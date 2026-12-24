@@ -21,7 +21,7 @@ upgrade.available = lambda: earlier
 from app.core.database import database
 owner = setup()
 for name in ('ana', 'ben'):
-    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200
+    add_member(owner, name)
 ana = sign_in(TestClient(app), 'ana')
 def ok(answer):
     assert answer.status_code == 200, answer.text

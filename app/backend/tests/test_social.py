@@ -77,7 +77,7 @@ upgrade.available = lambda: earlier
 """ + PRELUDE + """
 owner = setup()
 for name in ('ana', 'ben', 'cara', 'dan', 'eve'):
-    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200
+    add_member(owner, name)
 from app.core.database import database
 at = '2026-11-01T00:00:00+00:00'
 with database(write=True) as conn:
@@ -112,7 +112,7 @@ print(json.dumps(ids))
 # Today: a new account takes part with nothing to set up; Cara stays out until she turns hers on herself.
 AFTER_THIRTY_SEVEN = """
 owner = sign_in(TestClient(app))
-assert owner.post('/api/admin/users', json={'username': 'fay', 'password': PASSWORD}).status_code == 200
+add_member(owner, 'fay')
 fay, cara, eve = (sign_in(TestClient(app), name) for name in ('fay', 'cara', 'eve'))
 assert fay.get('/api/social/me').json()['profile']['state'] == 'on'
 made = fay.post('/api/social/posts', json={'op_id': 'op-post-fay1', 'audience': 'followers', 'body': 'Invented first post'})
@@ -177,8 +177,8 @@ class SocialTests(StorageCase):
         after_schema, after = self.everything()
         # Only the documented change: social_profiles again with the same columns, keys and checks, but a preferred name that may
         # be missing, and the trigger that gives each new account its profile. Every other table, row and file is as it was.
-        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0043, each with its own tables
-                 if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "pattern_provider", "project_pattern"))}
+        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0046, each with its own tables, index or triggers
+                 if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "pattern_provider", "project_pattern", "users_username_key"))}
         self.assertEqual(later, {"ravelry_settings", "ravelry_metadata_cache", "ravelry_cache_checked", "sqlite_autoindex_ravelry_metadata_cache_1",
                                  "pattern_notes", "pattern_notes_user", "sqlite_autoindex_pattern_notes_1",
                                  "project_patterns", "project_patterns_recipe", "project_patterns_revision", "project_pattern_is_ones_own",
@@ -191,10 +191,12 @@ class SocialTests(StorageCase):
                                  "sqlite_autoindex_ravelry_member_cache_1", "sqlite_autoindex_ravelry_member_waits_1",
                                  "ravelry_library_imports", "ravelry_library_import_once", "ravelry_library_import_recipe",   # v0045, ST-169
                                  "sqlite_autoindex_ravelry_library_imports_1", "pattern_provider_origins",
-                                 "pattern_provider_origins_are_immutable", "sqlite_autoindex_pattern_provider_origins_1"})
+                                 "pattern_provider_origins_are_immutable", "sqlite_autoindex_pattern_provider_origins_1",
+                                 "users_username_key", "users_username_key_insert", "users_username_key_update"})   # v0046, ST-170
         # v0044 rebuilds user_preferences so that the start page defaults to My Library: the same columns, a wider check.
+        # v0046 adds the sign-in key to users, which SQLite writes into the table's definition.
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)} - later),
-                         ({"social_profiles", "user_preferences"}, {"social_profiles", "new_account_has_a_profile", "user_preferences"}))
+                         ({"social_profiles", "user_preferences", "users"}, {"social_profiles", "new_account_has_a_profile", "user_preferences", "users"}))
         taken = sorted((self.data / "backups").glob("before-v0038-*.db"))   # one for each attempt
         self.assertTrue(taken)
         for snapshot in taken:

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.auth import passwords
+from app.auth.identity import username_key
 from app.core.paths import DATA_ROOT, DB_PATH
 
 DEFAULT_DB_PATH = DB_PATH
@@ -38,8 +39,11 @@ def reset_password(db_path: Path, username: str, new_password: str, *, reset_two
         conn = sqlite3.connect(db_path, timeout=15, isolation_level=None)
         conn.row_factory = sqlite3.Row
         conn.execute("BEGIN IMMEDIATE")
+        # In any case from version 46 on, as at sign-in. An older database has only the exact spelling to go by.
+        keyed = any(column["name"] == "username_key" for column in conn.execute("PRAGMA table_info(users)"))
         user = conn.execute(
-            "SELECT * FROM users WHERE username = ?", (username,)
+            "SELECT * FROM users WHERE username_key = ?" if keyed else "SELECT * FROM users WHERE username = ?",
+            (username_key(username) if keyed else username,),
         ).fetchone()
         if user is None:
             raise PasswordResetError(f"User '{username}' was not found.")

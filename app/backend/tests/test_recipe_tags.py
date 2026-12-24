@@ -51,7 +51,7 @@ class RecipeTagTests(unittest.TestCase):
                 "INSERT INTO recipes (id,title,file_type,created_date) VALUES (?,?,?,?)",
                 [(name, name.title(), "pdf", "2026-11-13") for name in ("socks", "hat")],
             )
-            conn.execute("INSERT INTO users (id,username,password_hash,is_admin,created_date) VALUES ('tag-tester','tag-tester','',1,'2026-11-13')")
+            conn.execute("INSERT INTO users (id,username,username_key,password_hash,is_admin,created_date) VALUES ('tag-tester','tag-tester','tag-tester','',1,'2026-11-13')")
             conn.executemany("INSERT INTO pattern_owners (recipe_id,user_id) VALUES (?,'tag-tester')", [("socks",), ("hat",)])
             conn.execute("INSERT INTO tags (name) VALUES ('existing')")
             conn.execute("INSERT INTO label_owners (kind,name,user_id) VALUES ('tag','existing','tag-tester')")

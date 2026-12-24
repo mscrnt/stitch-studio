@@ -10,7 +10,7 @@ import uuid
 from fastapi import Body, Request
 
 from app.access import policy, registration
-from app.auth import attempts
+from app.auth import attempts, identity
 from app.auth.service import _given, _try, new_password_hash, new_username
 from app.core.database import database
 from app.core.errors import fail
@@ -91,8 +91,8 @@ def complete(request: Request, body: dict = Body(...)):
             grant = _may_join(conn, link, username)
             grants.redeem(conn, grant)
             now = registration._now()
-            conn.execute("INSERT INTO users (id, username, password_hash, is_admin, email, language, created_date) VALUES (?,?,?,0,?,?,?)",
-                         (user_id, username, password_hash, grant["address"], grant["language"], now))
+            identity.add_user(conn, id=user_id, username=username, password_hash=password_hash, is_admin=0, email=grant["address"],
+                              language=grant["language"], created_date=now)
             conn.execute("INSERT INTO mail_identities VALUES (?,?,?,?)", (user_id, grant["address"], grant["address_key"], now))
             _log_user_action(conn, {"id": user_id, "username": username}, "account_registered",
                              metadata={"target_id": user_id, "target": username, "outcome": "active", "email_verified": True})

@@ -487,8 +487,8 @@ class Mail(Household):
         with database(write=True) as conn:
             conn.execute("UPDATE users SET email=username || '@example.com'")
             for number in range(6):
-                conn.execute("INSERT INTO users (id, username, password_hash, email, created_date, admission, disabled_at) VALUES (?,?,'x',?,'2026-01-01',?,?)",
-                             (f"n{number}", f"n{number}", f"n{number}@example.com", "pending" if number == 0 else "active", "2026-02-01" if number == 1 else None))
+                conn.execute("INSERT INTO users (id, username, username_key, password_hash, email, created_date, admission, disabled_at) VALUES (?,?,?,'x',?,'2026-01-01',?,?)",
+                             (f"n{number}", f"n{number}", f"n{number}", f"n{number}@example.com", "pending" if number == 0 else "active", "2026-02-01" if number == 1 else None))
         note = lambda: (self.ok(self.admin.post("/api/admin/announcements", json={"title": "New\r\nBcc: x@example.com", "body": "Wool!"})), post._waiting.join())
         note()
         self.assertEqual(sorted(message["to"][0] for message in self.server.messages), sorted(f"{name}@example.com" for name in ("admin", "ana", "ben", "n2", "n3", "n4", "n5")))
@@ -537,7 +537,8 @@ class Mail(Household):
         link = self.link_in(message)
         for _ in range(12):   # opening it, also by a program that looks at mail
             self.assertEqual(self.ok(self.send("/api/access/enroll/check", link=link))["email"], "Kim@Example.com")
-        for name, password, code in (("", PASSWORD, "username_invalid"), ("ANA", PASSWORD, "username_taken"), ("kim", "short", "password_too_short")):
+        for name, password, code in (("", PASSWORD, "username_invalid"), ("ANA", PASSWORD, "username_taken"), ("aNa", PASSWORD, "username_taken"),
+                                     ("kim", "short", "password_too_short")):
             self.refused(self.finish(link, name, password), 400, code)
         self.assertEqual(self.send("/api/access/enroll/complete", link=link, username="kim", password=PASSWORD, is_admin=True).status_code, 400)
         answer = self.finish(link, "kim", PASSWORD, client)
@@ -546,6 +547,7 @@ class Mail(Household):
         self.assertEqual(self.rows("SELECT COUNT(*) FROM sessions WHERE user_id=?", self.id_of("kim")), [(0,)])
         self.refused(self.finish(link, "lee"), 403, "link_invalid")
         self.assertEqual(self.ok(self.enter("kim"))["user"]["is_admin"], False)
+        self.assertEqual(self.ok(self.enter("KIM"))["user"]["id"], self.id_of("kim"))   # ST-170: in any case, the same member
         [listed] = [person for person in self.ok(self.admin.get("/api/admin/users")) if person["username"] == "kim"]
         self.assertEqual((listed["email"], listed["verified_email"], listed["admission"]), ("Kim@Example.com", "Kim@Example.com", "active"))
 

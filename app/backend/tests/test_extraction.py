@@ -435,7 +435,7 @@ from app.projects import service as projects
 projects._position = lambda conn, project_id: dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
                                                                 "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
 owner = setup()
-assert owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD}).status_code == 200
+add_member(owner, 'ana')
 ana = sign_in(TestClient(app), 'ana')
 files = [('files', ('sheet.pdf', os.environ['PDF'].encode('latin-1'), 'application/pdf'))]
 recipe = ana.post('/api/recipes', data={'title': 'Invented sheet'}, files=files).json()['id']

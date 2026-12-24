@@ -1,5 +1,5 @@
 """Authentication endpoints and account security workflows."""
-from app.auth import attempts, passwords
+from app.auth import attempts, identity, passwords
 from app.core import library
 from app.core.database import database
 from app.core.errors import fail
@@ -89,8 +89,7 @@ def setup_admin(data: dict, request: Request):
         if conn.execute("SELECT 1 FROM users").fetchone():
             fail(409, "setup_done", "Setup has already been completed")
         uid = str(uuid.uuid4())
-        conn.execute("INSERT INTO users (id, username, password_hash, is_admin, created_date) VALUES (?,?,?,1,?)",
-                     (uid, username, password_hash, datetime.utcnow().isoformat()))
+        identity.add_user(conn, id=uid, username=username, password_hash=password_hash, is_admin=1, created_date=datetime.utcnow().isoformat())
         token = _open_session(conn, uid)
         user = dict(conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
     return _signed_in(request, token, user)
@@ -158,7 +157,7 @@ def login(data: dict, request: Request):
     ip = _try(request, username)
 
     conn = get_db()
-    user = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+    user = conn.execute("SELECT * FROM users WHERE username_key=?", (identity.username_key(username),)).fetchone()   # one at most: v0046
     conn.close()
     # An unknown name takes as long as a known one and gets the same answer.
     if not passwords.matches(password, user["password_hash"] if user else None):

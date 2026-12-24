@@ -526,7 +526,7 @@ class Admission(Household):
         self.invite()
         wrong = (("INSERT INTO sessions (token, user_id, created_date, expires_at) VALUES ('t', ?, '', '2099')", kim), ("UPDATE users SET is_admin=1 WHERE id=?", kim),
                  ("UPDATE users SET admission='pending' WHERE id=?", ana), ("UPDATE users SET admission='rejected' WHERE id=?", ana), ("UPDATE users SET admission='member' WHERE id=?", kim),
-                 ("INSERT INTO users (id, username, password_hash, is_admin, created_date, admission) VALUES (?, 'x', '', 1, '', 'pending')", "x"),
+                 ("INSERT INTO users (id, username, username_key, password_hash, is_admin, created_date, admission) VALUES (?, 'x', 'x', '', 1, '', 'pending')", "x"),
                  ("INSERT INTO access_policy (id) VALUES (?)", 2), ("UPDATE access_policy SET registration_mode=?", "closed"), ("UPDATE access_policy SET allow_guest_browsing=?", 2),
                  ("UPDATE invitations SET closed_at=?", "2026"), ("UPDATE invitations SET used_by=?", ana))
         for statement, value in wrong:

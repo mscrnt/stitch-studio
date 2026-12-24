@@ -21,13 +21,27 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from app.main import app
 PASSWORD = 'a-disposable-password'
+import app as _package   # tests/ is not always on the path of a script that runs this
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(_package.__file__)), 'tests'))
+import earlier_accounts   # a database of a schema before v0046, while a test fills it: see there
+earlier_accounts.readers()
 def sign_in(client, username='owner', path='/api/auth/login'):
+    if path == '/api/auth/login' and earlier_accounts.earlier():
+        return earlier_accounts.signed_in(client, username)
     response = client.post(path, json={'username': username, 'password': PASSWORD})
     assert response.status_code == 200, response.text
     client.headers['X-CSRF-Token'] = client.cookies['knitting_csrf']
     return client
 def setup():
+    if earlier_accounts.earlier():
+        earlier_accounts.account('owner', is_admin=True)
+        return earlier_accounts.signed_in(TestClient(app), 'owner')
     return sign_in(TestClient(app), path='/api/setup/admin')
+def add_member(owner, username, **more):
+    if earlier_accounts.earlier():
+        return earlier_accounts.account(username, more.get('is_admin', False))
+    answer = owner.post('/api/admin/users', json={'username': username, 'password': PASSWORD, **more})
+    assert answer.status_code == 200, answer.text
 """
 
 PUBLIC = {

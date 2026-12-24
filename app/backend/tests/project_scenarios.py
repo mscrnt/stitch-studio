@@ -17,6 +17,7 @@ from PIL import Image
 from app.core.paths import DATA_DIR, DB_PATH
 from app.main import app
 from app.projects import revisions, service
+import earlier_accounts
 from test_stitch_foundation import tiny_pdf
 
 PASSWORD = "a-disposable-password"
@@ -41,14 +42,22 @@ class Household(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.admin = cls.sign_in("/api/setup/admin", "admin")
-        for name in ("ana", "ben"):
-            assert cls.admin.post("/api/admin/users", json={"username": name, "password": PASSWORD}).status_code == 200
+        earlier_accounts.readers()
+        if earlier_accounts.earlier():   # a test fills a database of a schema before v0046 with these: see there
+            for name in ("admin", "ana", "ben"):
+                earlier_accounts.account(name, is_admin=name == "admin")
+            cls.admin = cls.sign_in("/api/auth/login", "admin")
+        else:
+            cls.admin = cls.sign_in("/api/setup/admin", "admin")
+            for name in ("ana", "ben"):
+                assert cls.admin.post("/api/admin/users", json={"username": name, "password": PASSWORD}).status_code == 200
         cls.ana, cls.ben = (cls.sign_in("/api/auth/login", name) for name in ("ana", "ben"))
         cls.ana_user = cls.ana.get("/api/auth/me").json()
 
     @staticmethod
     def sign_in(path, username):
+        if path == "/api/auth/login" and earlier_accounts.earlier():
+            return earlier_accounts.signed_in(TestClient(app), username)
         client = TestClient(app)
         response = client.post(path, json={"username": username, "password": PASSWORD})
         assert response.status_code == 200, response.text

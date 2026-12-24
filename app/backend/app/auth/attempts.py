@@ -6,6 +6,8 @@ import ipaddress
 import threading
 import time
 
+from app.auth.identity import username_key
+
 WINDOW = 15 * 60
 MOST = 10
 _attempts: dict[str, list[tuple[float, str]]] = {}
@@ -30,7 +32,7 @@ def start(ip: str, username: str, what: str = "") -> bool:
         recent = [item for item in _attempts.get(place, []) if item[0] > now - WINDOW]
         if len(recent) >= MOST:
             return False
-        _attempts[place] = [*recent, (now, username.casefold())]
+        _attempts[place] = [*recent, (now, username_key(username))]
         return True
 
 
@@ -38,7 +40,7 @@ def succeeded(ip: str, username: str, what: str = "") -> None:
     """Forgets the guesses for this account only: signing in to one's own gives no new guesses at somebody else's."""
     place = what + _place(ip)
     with _lock:
-        left = [item for item in _attempts.get(place, []) if item[1] != username.casefold()]
+        left = [item for item in _attempts.get(place, []) if item[1] != username_key(username)]
         if left:
             _attempts[place] = left
         else:

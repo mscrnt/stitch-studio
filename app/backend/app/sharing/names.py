@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 
 from fastapi import Body, Depends
 
+from app.auth.identity import username_key
 from app.auth.service import get_current_user
 from app.core.database import database
 from app.core.errors import fail
@@ -57,16 +58,20 @@ def _count(user_id: str) -> None:
         tries.append(moment)
 
 
+def _named(conn, name: str):
+    """The active account with this name in any case, as at sign-in (one at most for each key), also written as @name."""
+    query = f"SELECT u.id, u.username AS name FROM users u WHERE u.username_key=? AND {ACTIVE}"
+    row = conn.execute(query, (username_key(name),)).fetchone()
+    if row is None and name.startswith('@') and name[1:]:
+        row = conn.execute(query, (username_key(name[1:]),)).fetchone()
+    return row
+
+
 def recipient(conn, value, user: dict) -> dict:
     """The person with this name who can be shared with, or the same 404 for any other reason. Every lookup by name
     counts against the person's budget: finding, previewing and sharing alike. A replayed request looks up nothing."""
     _count(user["id"])
-    name = _name(value)
-    row = conn.execute(f"SELECT u.id, u.username AS name FROM users u WHERE u.username=? AND {ACTIVE}", (name,)).fetchone()
-    if row is None:
-        candidate = name[1:] if name.startswith('@') else name
-        matches = conn.execute(f"SELECT u.id, u.username AS name FROM users u WHERE u.username=? COLLATE NOCASE AND {ACTIVE} LIMIT 2", (candidate,)).fetchall()
-        row = matches[0] if len(matches) == 1 else None
+    row = _named(conn, _name(value))
     if row and row["id"] == user["id"]:
         fail(409, "share_self", "This is your own username")
     if row and not conn.execute(f"SELECT {unblocked('?', '?')}", (row["id"], user["id"], user["id"], row["id"])).fetchone()[0]:

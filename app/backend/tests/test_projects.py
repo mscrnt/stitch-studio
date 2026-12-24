@@ -131,8 +131,13 @@ START_PAGE = ", start_page TEXT NOT NULL DEFAULT 'resume'\nCHECK (start_page IN 
 
 
 def as_upgraded(name, sql):
-    """An older schema object's definition once later released upgrades ran: v0032 adds the start-page choice."""
-    return sql[:-1] + START_PAGE if name == "user_preferences" else sql
+    """An older schema object's definition once later upgrades ran: v0032 adds the start-page choice, and v0046 the key
+    that an account signs in with in any case (SQLite writes an added column into the table's definition)."""
+    if name == "user_preferences" and "start_page" not in sql:
+        return sql[:-1] + START_PAGE
+    if name == "users" and "username_key" not in sql:
+        return sql[:-1] + ", username_key TEXT)"
+    return sql
 NEWEST = len(list((BACKEND / "app" / "db" / "versions").glob("v*.py")))
 
 
@@ -166,7 +171,17 @@ class StorageCase(unittest.TestCase):
             conn.row_factory = sqlite3.Row
             names = tables or [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
             # ai/cleanup bookkeeping aside, startup must not touch anything
-            return {name: [dict(row) for row in conn.execute(f'SELECT * FROM "{name}"')] for name in names}
+            return self.keys_checked({name: [dict(row) for row in conn.execute(f'SELECT * FROM "{name}"')] for name in names})
+
+    def keys_checked(self, content):
+        """Schema 46 gives every account the key it signs in with, in any case. Every dump checks each key against the
+        app's own fold and then leaves it out, so that a test of an earlier upgrade still compares everything it had."""
+        if any("username_key" in row for row in content.get("users", [])):
+            from app.auth.identity import username_key
+            for row in content["users"]:
+                self.assertEqual(row["username_key"], username_key(row["username"]), "the sign-in key of an account")
+            content["users"] = [{key: value for key, value in row.items() if key != "username_key"} for row in content["users"]]
+        return content
 
     # What later upgrades add to every row of an older table.
     ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None, "admission": "active"}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},

@@ -4,7 +4,7 @@ import json
 import textwrap
 import unittest
 
-from test_projects import BACKEND, FIXTURE, PRELUDE, StorageCase
+from test_projects import BACKEND, FIXTURE, PRELUDE, StorageCase, as_upgraded
 
 
 class WebpageStructure(unittest.TestCase):
@@ -213,7 +213,8 @@ with database(write=True) as conn:
         self.assertEqual(after['schema_migrations'][:44], before[1]['schema_migrations'])
         self.assertEqual(json.loads(after['schema_migrations'][44]['report_json']), {'ravelry_connections': 1, 'imports': 0, 'origins': 0})
         schema = set(self.everything()[0])
-        self.assertTrue(set(before[0]) <= schema, 'every earlier table, index and trigger stays as it was defined')
+        earlier = {(kind, name, table, as_upgraded(name, sql) if sql else sql) for kind, name, table, sql in before[0]}   # v0046 adds a column to users
+        self.assertTrue(earlier <= schema, 'every earlier table, index and trigger stays as it was defined')
         self.assertEqual(self.library_files(), files)
 
     def test_library_scenarios(self):

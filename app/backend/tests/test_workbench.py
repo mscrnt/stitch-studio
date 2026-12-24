@@ -29,7 +29,7 @@ from app.projects import service as projects
 projects._position = lambda conn, project_id: dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
                                                                 "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
 owner = setup()
-assert owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD}).status_code == 200
+add_member(owner, 'ana')
 ana = sign_in(TestClient(app), 'ana')
 def ok(answer):
     assert answer.status_code == 200, answer.text
@@ -79,7 +79,7 @@ upgrade.available = lambda: earlier
 from app.core.database import database
 owner = setup()
 for name in ('ana', 'ben', 'cara', 'dan'):
-    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200
+    add_member(owner, name)
 with database(write=True) as conn:
     rows = {'ana': (3, '[]', 'resume'), 'ben': (2, '[]', 'projects'), 'cara': (5, '["stats"]', 'home')}
     for name, (version, hidden, start) in rows.items():

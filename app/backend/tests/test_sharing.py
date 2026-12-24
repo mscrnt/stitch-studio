@@ -12,7 +12,7 @@ BEFORE = TEN_BEFORE.replace("[:9]", "[:10]").replace("7, 8, 9]", "7, 8, 9, 10]")
 SHARED = """
 owner = setup()
 for name in ('ana', 'ben'):
-    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200
+    add_member(owner, name)
 ana, ben = (sign_in(TestClient(app), name) for name in ('ana', 'ben'))
 for client, name in ((ana, 'ana'), (ben, 'ben')):
     assert client.put('/api/sharing/name', json={'name': name}).status_code == 200

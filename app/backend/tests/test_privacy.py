@@ -168,7 +168,7 @@ class PrivacyTests(StorageCase):
     def test_an_unclear_mapping_changes_nothing(self):
         self.upgraded()
         with closing(sqlite3.connect(self.db)) as conn, conn:
-            conn.execute("INSERT INTO users (id, username, password_hash, is_admin, created_date, disabled_at) VALUES ('left', 'left', 'x', 0, '2026-01-03', '2026-03-01')")
+            conn.execute("INSERT INTO users (id, username, username_key, password_hash, is_admin, created_date, disabled_at) VALUES ('left', 'left', 'left', 'x', 0, '2026-01-03', '2026-03-01')")
         before = self.everything()
         ids = lambda **lists: {"assign": {"owner": lists}}
         for mapping, reason in (

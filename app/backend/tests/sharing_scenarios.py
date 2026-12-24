@@ -77,11 +77,12 @@ class Sharing(Household):
             self.refused(self.ana.post('/api/sharing/find',json={'name':wrong}),400,'share_name_invalid')
         long_name='B'+('long user name '*5)+'é'
         with database(write=True) as conn:
-            conn.execute('UPDATE users SET username=? WHERE id=?',(long_name,self.ben_user['id']))
+            from app.auth.identity import username_key   # no route renames anybody; this test does, as v0046 requires
+            conn.execute('UPDATE users SET username=?, username_key=? WHERE id=?',(long_name,username_key(long_name),self.ben_user['id']))
         try:
             self.assertEqual(self.ok(self.ana.post('/api/sharing/find',json={'name':long_name})),{'name':long_name})
         finally:
-            with database(write=True) as conn:conn.execute("UPDATE users SET username='ben' WHERE id=?",(self.ben_user['id'],))
+            with database(write=True) as conn:conn.execute("UPDATE users SET username='ben', username_key='ben' WHERE id=?",(self.ben_user['id'],))
         with database(write=True) as conn:
             conn.execute("UPDATE users SET disabled_at='2026-12-01' WHERE username='cara'")
         self.refused(self.ana.post('/api/sharing/find',json={'name':'cara'}),404,'share_name_unknown')
@@ -336,9 +337,9 @@ class Sharing(Household):
                      409, "operation_reused")
         self.assertEqual(count(), 1)
         # Ben chooses another name: the answer that got lost is still the answer to the same request.
-        with database(write=True) as conn:conn.execute("UPDATE users SET username='ben.two' WHERE id=?",(self.ben_user['id'],))
+        with database(write=True) as conn:conn.execute("UPDATE users SET username='ben.two', username_key='ben.two' WHERE id=?",(self.ben_user['id'],))
         def restore_username():
-            with database(write=True) as conn:conn.execute("UPDATE users SET username='ben' WHERE id=?",(self.ben_user['id'],))
+            with database(write=True) as conn:conn.execute("UPDATE users SET username='ben', username_key='ben' WHERE id=?",(self.ben_user['id'],))
         self.addCleanup(restore_username)
         again = self.ok(self.ana.post("/api/shares", json=sent))
         self.assertEqual((again["created"], again["share"]["id"], again["share"]["to"]), (False, first["id"], "ben.two"))

@@ -297,6 +297,21 @@ An invented Ravelry, an invented download host and a local TLS host stood in for
 these requests in the automated checks. A real member's import through Ravelry
 was used to learn the download host.
 
+## Sign-in names in any case
+
+A Stitch Studio username now signs in whatever its case: `Admin`, `admin` and
+`ADMIN` are one account. The account keeps the spelling it was made with, and
+its ID, password, two-step check, admission and being turned off are unchanged.
+Passwords stay case-sensitive. A Ravelry connection is not a way to sign in.
+
+| Rule | Behaviour |
+|---|---|
+| Which names are one | Unicode's canonical caseless match: NFD, full case folding, then NFC for the stored key. `Straße` is `STRASSE`, a final `ς` is `σ`, the ligature `ﬁ` is `fi`, and an `é` typed as one character or as `e` with an accent is one name. Nothing else is folded: full-width `Ａ` stays apart from `A`, `²` from `2`, and spaces inside a name count |
+| Making accounts | Setup, an administrator's new account, registering and joining by mail all refuse a name that differs from an existing one only in case. Registering for oneself still also refuses lookalikes, as before. An invitation for one name is still used with exactly that spelling |
+| Who decides | Database version 46 stores each account's key (`users.username_key`) under a unique index, so of two accounts made at the same time only one gets the name. A trigger refuses an account without a key |
+| Upgrade | Version 46 gives every account its key. If two accounts already share a name in different cases, it refuses to upgrade and says how many, naming nobody, and version 45 stays as it was. Which account keeps the name is for an administrator to decide |
+| Elsewhere | The attempt limit, sharing by username and the reset-password command use the same key |
+
 ## Focused coverage
 
 The existing sharing/privacy tests exercise local identities and file rights.

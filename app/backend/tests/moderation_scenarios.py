@@ -346,12 +346,12 @@ class Moderation(social_scenarios.Social):
         handle = self.block(self.ben, share=given["id"])["block"]["handle"]
         # Both choose other names after the block. Neither history, ending nor an answer given again tells them.
         with database(write=True) as conn:
-            conn.execute("UPDATE users SET username='ana.after' WHERE id=?",(self.ana_user['id'],))
-            conn.execute("UPDATE users SET username='ben.after' WHERE id=?",(self.ben_user['id'],))
+            conn.execute("UPDATE users SET username='ana.after', username_key='ana.after' WHERE id=?",(self.ana_user['id'],))
+            conn.execute("UPDATE users SET username='ben.after', username_key='ben.after' WHERE id=?",(self.ben_user['id'],))
         def restore_usernames():
             with database(write=True) as conn:
-                conn.execute("UPDATE users SET username='ana' WHERE id=?",(self.ana_user['id'],))
-                conn.execute("UPDATE users SET username='ben' WHERE id=?",(self.ben_user['id'],))
+                conn.execute("UPDATE users SET username='ana', username_key='ana' WHERE id=?",(self.ana_user['id'],))
+                conn.execute("UPDATE users SET username='ben', username_key='ben' WHERE id=?",(self.ben_user['id'],))
         self.addCleanup(restore_usernames)
         answers = [self.shares_of(self.ana)[given["id"]], self.shares_of(self.ben)[back["id"]], self.ok(self.ana.post(f"/api/shares/{given['id']}/end")),
                    self.ok(self.ben.post(f"/api/shares/{back['id']}/end")),

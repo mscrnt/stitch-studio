@@ -348,7 +348,7 @@ from app.projects import service as projects
 projects._position = lambda conn, project_id: dict(conn.execute("SELECT source, page, page_offset, scroll_y, zoom, section, cue, revision "
                                                                 "FROM project_positions WHERE project_id=?", (project_id,)).fetchone())
 owner = setup()
-assert owner.post('/api/admin/users', json={'username': 'ana', 'password': PASSWORD}).status_code == 200
+add_member(owner, 'ana')
 ana = sign_in(TestClient(app), 'ana')
 waiting = ana.post('/api/import/text', json={'text': 'Cast on 4 sts.\\n\\nRow 1: k4 (4 sts).\\n', 'title': 'Invented strip', 'format': 'plain'}).json()
 recipe = ana.post(f"/api/import/confirm/{waiting['recipe_id']}", json={'title': 'Invented strip'}).json()['recipe_id']

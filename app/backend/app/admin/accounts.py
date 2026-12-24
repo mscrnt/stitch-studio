@@ -11,7 +11,7 @@ from datetime import datetime
 
 from fastapi import Body, Depends, HTTPException
 
-from app.auth import passwords
+from app.auth import identity, passwords
 from app.auth.service import MAY_SIGN_IN, new_password_hash, new_username, require_admin
 from app.core.database import database
 from app.core.errors import fail
@@ -103,10 +103,9 @@ def create_user(body: dict = Body(...), admin: dict = Depends(require_admin)):
     made = None if body.get("password") is not None else passwords.temporary()
     password_hash, uid = new_password_hash(made or body["password"]), str(uuid.uuid4())
     with _change(admin, "account_created", None) as (conn, _):
-        if conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
-            fail(400, "username_taken", "Username already exists")
-        conn.execute("INSERT INTO users (id, username, password_hash, is_admin, email, created_date) VALUES (?,?,?,?,?,?)",
-                     (uid, username, password_hash, int(body.get("is_admin", False)), email, datetime.utcnow().isoformat()))
+        identity.free(conn, username)   # Admin and admin are the same sign-in
+        identity.add_user(conn, id=uid, username=username, password_hash=password_hash, is_admin=int(body.get("is_admin", False)),
+                          email=email, created_date=datetime.utcnow().isoformat())
         secret = _temporary(conn, uid, made, password_hash) if made else {}
         row = conn.execute(_LISTED + "WHERE u.id=?", (uid,)).fetchone()
         _audit(conn, admin, "account_created", row, "done", role="administrator" if row["is_admin"] else "member")
