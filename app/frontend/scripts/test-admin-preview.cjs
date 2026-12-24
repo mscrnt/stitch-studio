@@ -33,6 +33,18 @@ module.exports=async function preview({page,api,step,shot,library,open,browser,m
   assert.equal(refused,403);assert.equal((await api(other,'GET','/api/auth/me')).theme,'dark');
   await tab.setViewportSize({width:390,height:844});
   await place(tab,'recipes');   // ST-159: My Library; a phone chooses the collection from a labelled list
+  // The phone's bottom bar stays at the bottom of the screen while the preview scrolls, shown or tucked below it (owner, 2026-12-24).
+  const bar=tab.locator('.mobile-nav:visible').first();await bar.waitFor();
+  const edge=async()=>{const box=await bar.boundingBox();return box.y+box.height;};
+  const resting=await edge();assert(resting>844-120&&resting<=845,`bottom bar rests at the bottom: ${resting}`);
+  // The outermost part of the preview that scrolls, whichever element that is.
+  const scroller="[...document.querySelectorAll('[data-admin-preview] *')].find(e=>['auto','scroll'].includes(getComputedStyle(e).overflowY))";
+  await tab.evaluate(`{const box=${scroller},pad=document.createElement('div');pad.dataset.testPad='';pad.style.height='3000px';box.append(pad);box.scrollTop=2500;}`);
+  assert(await tab.evaluate(`${scroller}.scrollTop>2000`),'the preview scrolls');
+  await tab.waitForTimeout(400);
+  assert((await bar.boundingBox()).y>844/2,'the bottom bar must not scroll up with the page');
+  await tab.evaluate(`{document.querySelector('[data-test-pad]').remove();${scroller}.scrollTop=0;}`);
+  await tab.waitForFunction(want=>{const box=[...document.querySelectorAll('.mobile-nav')].find(n=>n.getClientRects().length)?.getBoundingClientRect();return box&&Math.abs(box.bottom-want)<2;},resting);
   await tab.locator('.recipe-card-title',{hasText:privatePattern.title}).click();
   // ST-157: the pattern opens to its own pages; the first one must show real ink in the read-only preview.
   await tab.locator('[data-reading-page] img').first().waitFor();

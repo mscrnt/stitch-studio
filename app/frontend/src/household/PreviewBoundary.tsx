@@ -32,8 +32,11 @@ export default function PreviewBoundary({children}:{children:ReactNode}){
    <div><strong>{user?.preview?fill(t('previewViewing'),{name:user.username}):t('previewTitle')}</strong><p>{t('previewReadOnly')}</p></div>
    <button className="project-button" type="button" onClick={()=>void exit()}>{t('previewReturn')}</button>
   </aside>
-  <div className="admin-preview-content" onClickCapture={protectLink}>
-   {loading?<p role="status">{t('loading')}</p>:!user?.preview||expired?<p role="alert">{t('previewEnded')}</p>:children}
+  {/* The frame holds the app's fixed bars below the banner and never moves; only the part inside it scrolls. */}
+  <div className="admin-preview-content">
+   <div className="admin-preview-scroll" data-admin-preview-scroll onClickCapture={protectLink}>
+    {loading?<p role="status">{t('loading')}</p>:!user?.preview||expired?<p role="alert">{t('previewEnded')}</p>:children}
+   </div>
   </div>
  </div>;
 }
