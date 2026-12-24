@@ -478,8 +478,12 @@ class Scenarios(Household):
             self.assertRegex(source, r'^app:[0-9a-f]{20}$')
             self.assertEqual(quiet, {'enabled': True, 'items': [], 'cached': False, 'unavailable': 'ravelry_rate_limited', 'retry_after': 42},
                              'the pages carry on with their own, without a refusal')
+            # ST-175: the seeds' searches go together, so the second may already be on its way when the first hears of
+            # the break; once it is known, nobody asks again.
+            first = fetch.call_count
+            self.assertIn(first, (1, 2), 'at most one search for each seed')
             self.ok(self.discover(self.ben))
-            self.assertEqual(fetch.call_count, 1, 'nobody asks again while Ravelry wants a break')
+            self.assertEqual(fetch.call_count, first, 'nobody asks again while Ravelry wants a break')
         with mock.patch.object(client, 'fetch', side_effect=client.Unavailable()):
             self.assertEqual(self.ok(self.discover())['unavailable'], 'ravelry_rate_limited', 'the wait still holds')
 

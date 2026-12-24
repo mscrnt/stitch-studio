@@ -19,6 +19,7 @@ import math
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import Body, Depends, HTTPException, Query, Response
 
@@ -208,6 +209,18 @@ def discover(after: str | None = Query(None), user: dict = Depends(get_current_u
             return {'enabled': True, 'items': [], 'cached': False, 'unavailable': code}   # nothing of what was found before
         return {**answer, 'connection': source} if source else answer
     return {**_discovered(_bounded, user, at), 'connection': source_of(user)}
+
+
+def _together(calls):
+    """ST-175: the seeds' searches of one page go to Ravelry at the same time, not one after another. Each search has its
+    own kept answer and its own lock, and a member's token is renewed under that member's own lock (connections.fresh),
+    so neither waits for the other. The answers come back in the order asked; when one is refused, that refusal is
+    raised once all have finished, so nothing is left running."""
+    if len(calls) < 2:
+        return [call() for call in calls]
+    with ThreadPoolExecutor(max_workers=len(calls), thread_name_prefix='ravelry-seed') as pool:
+        running = [pool.submit(call) for call in calls]
+    return [one.result() for one in running]
 
 
 def _digest(*parts) -> str:
@@ -533,12 +546,13 @@ def _discovered(asks, user, at, own=False):
     """One page of the seeded list: each live seed's own page, then one request for all their days. `own`: through the
     member's own connection, so covers come along, shown without their addresses."""
     found, trouble, wait, cached, later, answered = {}, '', 0, True, {}, False
+    live = [seed for seed in SEEDS if at[seed['craft']]]
+    asked = _together([lambda seed=seed: _seeded(asks, user, _seed_parts(seed, at[seed['craft']]), _seed_ask(seed, at[seed['craft']]))
+                       for seed in live])
     for seed in SEEDS:
-        number = at[seed['craft']]
         later[seed['craft']] = 0
-        if not number:
-            continue
-        page, refused, waited = _seeded(asks, user, _seed_parts(seed, number), _seed_ask(seed, number))
+    for seed, (page, refused, waited) in zip(live, asked):   # in the order of SEEDS, as before
+        number = at[seed['craft']]
         if page is None:
             later[seed['craft']] = number   # asked again with the next page of the list
             trouble, wait = trouble or refused, wait or waited
