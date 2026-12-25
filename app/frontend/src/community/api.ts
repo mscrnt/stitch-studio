@@ -20,6 +20,8 @@ export interface Facts {
   /** Since version 20: a written pattern goes with it. A member's list says whether; a version shown in full says which. */
   native?: boolean | PassedOn | null;
   charts?: PassedChart[];
+  /** ST-179: whether its card can show a picture (communityCover), and the day it was added to the catalog. */
+  cover?: boolean; shared?: string;
 }
 export interface Entry extends Facts { mine: Mine | null }
 /** A member's look also says whether a member contributed it. */

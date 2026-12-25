@@ -1,5 +1,6 @@
 /** Remixes and Community submissions. Online only: nothing of it is kept in this browser. */
 import { ApiError, isOver, isUnreachable, request } from '../projects/api.ts';
+import { previewUrl } from '../utils/preview.mjs';
 import type { Translate } from '../projects/text.ts';
 import type { Details } from '../library/api.ts';
 import type { TextFormat } from '../projects/types.ts';
@@ -94,6 +95,8 @@ export const snapshotFile = (id: string, round: number, position: number, admin 
 /** The written pattern of a round, for its contributor or for administrators: below /api. */
 export const snapshotNative = (id: string, round: number, admin = false) => `/${admin ? 'admin' : 'publishing'}/submissions/${at(id)}/native/${round}`;
 export const communityFile = (entry: string, position: number, guest = false) => `/api/${guest ? 'public/' : ''}community/files/${position}/${path(entry)}`;
+/** ST-179: the picture of a Community pattern's card: its first picture, or the first page of its PDF. */
+export const communityCover = (entry: string, guest = false) => previewUrl(`/api/${guest ? 'public/' : ''}community/covers/${path(entry)}`);   // an administrator's preview signs in as the member
 
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
 const OWN = new Set([

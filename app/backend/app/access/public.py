@@ -15,7 +15,8 @@ from app.core.errors import fail
 
 # Named one by one, so that a new column of the catalog stays inside until somebody decides about it. The number of the
 # version is not among them: from gaps in it a guest could tell that there are drafts.
-IN_A_LIST = ("title", "summary", "craft", "language", "attribution", "terms_name", "tested", "difficulty", "terminology", "instructions", "remix_of")
+IN_A_LIST = ("title", "summary", "craft", "language", "attribution", "terms_name", "tested", "difficulty", "terminology", "instructions", "remix_of",
+             "cover", "shared")   # ST-179
 # The lineage is public by construction (publishing.rights.public); the files are those of the version offered now.
 IN_FULL = (*IN_A_LIST, "content", "format", "permission", "terms", "lineage", "files", "allows", "native")   # native: version 20
 DETAILS = ("designer", "source_name", "source_url", "difficulty", "terminology", "materials", "gauge", "hook_sizes", "dimensions")
@@ -61,6 +62,14 @@ def file(entry_id: str, position: str, request: Request):
         _allowed(conn)
         row = catalog.media_row(conn, entry_id, position)
     return catalog.answer_file(request, row)
+
+
+def cover(entry_id: str, request: Request):
+    """ST-179: the picture of a card, if guests may see Community: decided before any byte or 304 is answered."""
+    with database() as conn:
+        _allowed(conn)
+        row = catalog.cover_row(conn, entry_id)
+    return catalog.answer_cover(request, row)
 
 
 def native(entry_id: str, request: Request):

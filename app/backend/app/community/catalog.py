@@ -7,9 +7,12 @@ by asking for one (adoption.py), and it stays as it is whatever happens to the e
 import base64
 import binascii
 import hashlib
+import io
 import json
 import re
+import threading
 import unicodedata
+from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote
 
@@ -136,6 +139,11 @@ def public(version: dict, full: bool = True, conn=None) -> dict:
         if charts := charts_of(conn, version['entry_id'], version['number']):
             from app.charts import passing
             shown['charts'] = [{'position': row['position'], **passing.described(row)} for row in charts] if full else len(charts)
+        # ST-179: whether a card can show a picture of it (its first picture, or the first page of its PDF), and the day it was added.
+        shown["cover"] = conn.execute("SELECT 1 FROM community_version_media WHERE entry_id=? AND number=? AND role IN ('pdf', 'image') LIMIT 1",
+                                      (version["entry_id"], version["number"])).fetchone() is not None
+        entry = conn.execute("SELECT created_at FROM community_entries WHERE id=?", (version["entry_id"],)).fetchone()
+        shown["shared"] = (entry["created_at"] if entry else version.get("created_at") or "")[:10]   # when the entry came, not its newest version
         shown.update(instructions=version.get("instructions") or "text", remix_of=bool(steps and steps.get("steps")),
                      allows={"remix": bool(allowed and allowed["derive"]), "publish": bool(allowed and allowed["publish"])})
     if full:
@@ -385,6 +393,87 @@ def file(entry_id: str, position: str, request: Request, current_user: dict = De
         access.member_now(conn, current_user)
         row = media_row(conn, entry_id, position)
     return answer_file(request, row)
+
+
+# ── ST-179: a picture for a card ─────────────────────────────────────────────
+
+COVER_SIDE = 640   # wide enough for a card on a phone at twice its size; JPEG, a few tens of KB
+COVERS_KEPT = 96   # made covers kept in memory, the oldest given up first: nothing is written to the data folder
+FAILED_KEPT = 256  # files that could not be made into a cover, so that asking again does not make the server try again
+_covers: OrderedDict[str, bytes] = OrderedDict()
+_failed: OrderedDict[str, bool] = OrderedDict()
+_covers_lock = threading.Lock()
+_making = threading.BoundedSemaphore(2)   # at most two covers made at once, whoever asks: the other requests stay free
+
+
+def cover_row(conn, entry_id: str):
+    """The first picture or PDF of the version offered now; asked for anything else, the same answer as for a pattern
+    that is not offered."""
+    version = offered_version(conn, entry_id)
+    row = conn.execute("SELECT * FROM community_version_media WHERE entry_id=? AND number=? AND role IN ('pdf', 'image') "
+                       "ORDER BY position LIMIT 1", (entry_id, version["number"])).fetchone()
+    if not row:
+        fail(404, "community_not_found", "This pattern is not offered")
+    return row
+
+
+def _cover_of(row) -> bytes:
+    from app.projects import revisions
+    data = revisions.read_asset({"sha256": row["sha256"], "size": row["size"]})
+    if row["role"] != "pdf":   # read small from the start, with the same limits as any picture brought here
+        from app.inventory import pictures
+        return pictures.redraw(data, COVER_SIDE)[0]
+    from pdf2image import convert_from_bytes
+    # The longer side at COVER_SIDE, whatever the page's shape: a strip of a page is never drawn at full length.
+    pages = convert_from_bytes(data, first_page=1, last_page=1, size=COVER_SIDE, timeout=30)
+    if not pages:
+        raise ValueError("no first page")
+    picture = pages[0].convert("RGB")
+    picture.thumbnail((COVER_SIDE, COVER_SIDE))
+    made = io.BytesIO()
+    picture.save(made, "JPEG", quality=82, optimize=True)
+    return made.getvalue()
+
+
+def answer_cover(request: Request, row) -> Response:
+    """After every check: the cover, made once per file and kept in memory, or 304 when the browser has it."""
+    headers = {"ETag": f'"cover-{row["sha256"]}"', "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    with _covers_lock:
+        made = _covers.get(row["sha256"])
+        if made is not None:
+            _covers.move_to_end(row["sha256"])
+    if made is None:
+        with _covers_lock:
+            failed = row["sha256"] in _failed
+        if failed:
+            fail(404, "community_cover_missing", "This pattern has no picture to show")
+        if not _making.acquire(timeout=15):
+            fail(429, "community_cover_busy", "Pictures are being made. Please try again in a moment")
+        try:
+            made = _cover_of(row)
+        except Exception:   # a file that cannot be read as a picture: the card stays without one, and it is not tried again
+            with _covers_lock:
+                _failed[row["sha256"]] = True
+                while len(_failed) > FAILED_KEPT:
+                    _failed.popitem(last=False)
+            fail(404, "community_cover_missing", "This pattern has no picture to show")
+        finally:
+            _making.release()
+        with _covers_lock:
+            _covers[row["sha256"]] = made
+            while len(_covers) > COVERS_KEPT:
+                _covers.popitem(last=False)
+    return Response(made, media_type="image/jpeg", headers=headers)
+
+
+def cover(entry_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    from app.sharing import access
+    with database() as conn:
+        access.member_now(conn, current_user)
+        row = cover_row(conn, entry_id)
+    return answer_cover(request, row)
 
 
 # ── Looking after it ─────────────────────────────────────────────────────────

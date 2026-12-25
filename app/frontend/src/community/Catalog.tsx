@@ -1,14 +1,15 @@
 /** The list of Community patterns with its search, the same for members and for guests. */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { GitFork, SlidersHorizontal, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field } from '../stash/parts.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import type { Facts } from './api.ts';
-import { craftOf, type Narrowing } from '../ravelry/discovery.ts';
-import { Badges, languageName } from './Pattern.tsx';
+import { craftOf, day, type Narrowing } from '../ravelry/discovery.ts';
+import { languageName } from './Pattern.tsx';
 import '../components/CollectionToolbar.css';
+import '../ravelry/ravelry.css';   // ST-179: the same chips and craft tones as a Ravelry card, for guests too
 import './community.css';
 
 const FILTERS = ['craft', 'difficulty', 'language', 'terminology'] as const;
@@ -25,8 +26,18 @@ export const ravelryNarrowing = ({ search, chosen }: Choice): Narrowing => ({
 });
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function Catalog<Item extends Omit<Facts, 'version'>>({ entries, failed, online = true, onRetry, onOpen, mark, leading, choice: given, onChoice, offered, beside = 0 }: {
+/** ST-179: the picture at the top of a card. Its box is there from the start, so the card does not move when the picture
+ * comes; one that cannot be had takes its box away. The card's words name it, so the picture itself says nothing. */
+function Cover({ src }: { src: string }) {
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  return <span className="community-cover"><img src={src} alt="" loading="lazy" decoding="async" onError={() => setGone(true)} /></span>;
+}
+
+export function Catalog<Item extends Omit<Facts, 'version'> & { id: string }>({ entries, failed, online = true, onRetry, onOpen, mark, leading, choice: given, onChoice, offered, beside = 0, cover }: {
   entries: Item[] | null; failed: string; online?: boolean; onRetry: () => void; onOpen: (entry: Item) => void;
+  /** ST-179: where a card's picture is, for a pattern that has one. */
+  cover?: (entry: Item) => string;
   /** The page's choice, when the page keeps it (ST-158); otherwise the list keeps its own. */
   choice?: Choice; onChoice?: (choice: Choice) => void;
   /** More values a filter may offer, such as the crafts of the page's Ravelry patterns. */
@@ -102,18 +113,33 @@ export function Catalog<Item extends Omit<Facts, 'version'>>({ entries, failed, 
         </div>
       ))}
       <ul className="projects-grid community-list">
-        {shown?.map(entry => (
-          <li key={entry.id}>
-            <button type="button" className={`community-card${entry.craft === 'crochet' || entry.craft === 'knitting' ? ` craft-card craft-card--${entry.craft}` : ''}`}
-              data-entry={entry.id} data-craft={entry.craft} onClick={() => onOpen(entry)}>
-              <strong lang={entry.language}>{entry.title}</strong>
-              <span lang={entry.language}>{entry.summary}</span>
-              <Badges entry={entry} />
-              {!entry.tested && <small>{t('communityUntested')}</small>}
-              {mark?.(entry)}
-            </button>
-          </li>
-        ))}
+        {shown?.map(entry => {
+          // ST-179: as a Ravelry pattern's card: its picture, where it is from and its craft, the name, whose it is, and
+          // a few facts. The whole card stays one button that opens the pattern.
+          const facts = [entry.shared ? fill(t('communityAddedOn'), { date: day(entry.shared, language) }) : '',
+            entry.difficulty ? t(`difficulty_${entry.difficulty}`) : '', languageName(entry.language, language),
+            entry.terminology ? t(`terminology_${entry.terminology}`) : ''].filter(Boolean);
+          const pictured = Boolean(entry.cover && cover);
+          return (
+            <li key={entry.id}>
+              <button type="button" className={`community-card${entry.craft === 'crochet' || entry.craft === 'knitting' ? ` craft-card craft-card--${entry.craft}` : ''}${pictured ? ' community-card--cover' : ''}`}
+                data-entry={entry.id} data-craft={entry.craft} data-cover={pictured || undefined} onClick={() => onOpen(entry)}>
+                {pictured && cover && <Cover src={cover(entry)} />}
+                <span className="community-source">
+                  <span className="ravelry-chip"><Users size={14} aria-hidden="true" /> {t('communitySource')}</span>
+                  <span className="ravelry-chip ravelry-chip--craft">{t(`craft_${entry.craft}`)}</span>
+                  {entry.remix_of && <span className="ravelry-chip" data-remix-badge><GitFork size={13} aria-hidden="true" /> {t('lineageKind_remix')}</span>}
+                </span>
+                <strong lang={entry.language}>{entry.title}</strong>
+                {entry.attribution && <span className="community-credit">{fill(t('communityBy'), { name: entry.attribution })}</span>}
+                <span className="community-summary" lang={entry.language}>{entry.summary}</span>
+                {facts.length > 0 && <span className="community-badges">{facts.map(fact => <span key={fact} className="community-fact">{fact}</span>)}</span>}
+                {!entry.tested && <small>{t('communityUntested')}</small>}
+                {mark?.(entry)}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

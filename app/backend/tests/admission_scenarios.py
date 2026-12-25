@@ -27,7 +27,7 @@ from test_stitch_foundation import PUBLIC
 MODES = ("invite_only", "approval_required", "open")
 RUG, BALL, UNKNOWN = "stitch-studio/sc-mug-rug", "stitch-studio/amigurumi-ball", "stitch-studio/never-was"
 FACTS = {"id", "title", "summary", "craft", "language", "attribution", "terms_name", "tested", "difficulty", "terminology",
-         "instructions", "remix_of"}
+         "instructions", "remix_of", "cover", "shared"}   # ST-179: whether a card has a picture, and the day it was added
 DETAILS = {"source_name", "source_url", "designer", "difficulty", "materials", "gauge", "hook_sizes", "dimensions", "terminology"}
 OFTEN = {"If-None-Match": "*", "If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"}
 

@@ -93,7 +93,12 @@ const KNOWN_ON_PATTERN_PAGES = ['headings'];
 async function measured(page, label, known = []) {
   // Closing More actions cancels its hover transitions. An idle transition's new
   // `finished` promise never settles; only running, finite motion can affect this measurement.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.playState === 'running' && item.effect.getComputedTiming().endTime !== Infinity).map(item => item.finished.catch(() => undefined))));
+  // A running one can stay unsettled too, such as an icon's transition when its menu closes: each is waited for
+  // no longer than it has left to run, and a moment more.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(item => item.playState === 'running' && item.effect.getComputedTiming().endTime !== Infinity).map(item => {
+    const left = Math.max(0, item.effect.getComputedTiming().endTime - (Number(item.currentTime) || 0));
+    return Promise.race([item.finished.catch(() => undefined), new Promise(done => setTimeout(done, left + 250))]);
+  })));
   const lines = Object.entries(await page.evaluate(measure, { phone: page.viewportSize().width < 900 })).filter(([kind]) => kind !== 'onPicture' && !known.includes(kind)).flatMap(([kind, list]) => list.map(line => `  ${kind}: ${line}`));
   assert.equal(lines.length, 0, `${label}\n${lines.slice(0, 12).join('\n')}`);
 }
@@ -280,6 +285,34 @@ async function before(browser) {
     await submit(pages.cara);
     await dialog(pages.cara).locator('[role=status]').first().waitFor();
     await nothingOf(pages.cara, PRIVATE, 'cara after approval');
+  });
+
+  // ST-179: as a Ravelry pattern shows its photo. Cara sends it, so that what ana sent stays exactly facts.sent.
+  await step('a PDF pattern shows its first page on its Community card and first when it opens; a text one has no picture', async () => {
+    const sender = pages.cara, curator = pages.admin, reader = pages.ben;
+    const made = await api(sender, 'POST', '/api/recipes', undefined, { multipart: { title: 'Pictured tapir ball', files: { name: 'ball.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) } } });
+    const choices = { recipe: made.id, basis: 'own_work', credit: 'Cara Invented Designs', summary: 'An invented pictured summary', craft: 'crochet', language: 'en',
+                      terms_name: 'Invented terms', terms: 'Invented terms text.', others_may: { remix: false, publish: false } };
+    const seen = await api(sender, 'POST', '/api/publishing/preview', choices);
+    const sent = (await api(sender, 'POST', '/api/publishing/submissions', { ...choices, op_id: randomUUID(), expect: seen.expect, confirm: true })).submission;
+    const looked = await api(curator, 'GET', `/api/admin/submissions/${sent.id}`);
+    const entry = (await api(curator, 'POST', `/api/admin/submissions/${sent.id}/decision`, { version: looked.version, round: looked.round, action: 'approve' })).entry_id;
+    await show(reader, facts.ben, 'community');
+    const card = reader.locator(`.community-card[data-entry="${entry}"]`);
+    await card.waitFor();
+    const loaded = selector => reader.waitForFunction(found => { const image = document.querySelector(found); return Boolean(image?.complete && image.naturalWidth > 0); }, selector);
+    await loaded(`.community-card[data-entry="${entry}"] .community-cover img`);
+    assert.match(await card.innerText(), /Cara Invented Designs/);
+    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .community-cover`).count(), 0, 'a text pattern has no picture');
+    await card.click();
+    const box = dialog(reader);
+    await loaded('[data-community-cover] img');
+    const order = await box.evaluate(node => [...node.querySelectorAll('[data-community-cover], .community-facts, [data-community-files]')]
+      .map(part => part.matches('[data-community-cover]') ? 'cover' : part.matches('.community-facts') ? 'facts' : 'files'));
+    assert.deepEqual(order, ['cover', 'facts', 'files'], 'the picture first, then the facts, the file last');
+    await shot(reader, 'community-pdf-cover');
+    await reader.keyboard.press('Escape');
+    await box.waitFor({ state: 'detached' });
   });
 
   await step('a share that allows publishing shows exactly what Community may show of it, and nothing of a private network', async () => {

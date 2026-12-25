@@ -7,7 +7,7 @@ import { LogIn } from 'lucide-react';
 import AppBrand from '../components/AppBrand.jsx';
 import { Catalog, NO_CHOICE, type Choice } from '../community/Catalog.tsx';
 import Pattern from '../community/Pattern.tsx';
-import { communityFile } from '../publishing/api.ts';
+import { communityCover, communityFile } from '../publishing/api.ts';
 import { communityNative } from '../community/api.ts';
 import { useCatalogPages } from '../community/useCatalogPages.ts';
 import { ApiError } from '../projects/api.ts';
@@ -93,7 +93,7 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
         <header className="projects-head"><div><h1>{t('communityTitle')}</h1>{!closed && <p>{t('guestIntro')}</p>}</div></header>
         {closed ? <p className="project-note" role="status">{t('guestClosed')}</p> : <>
           <Catalog entries={entries} failed={failed} onRetry={pages.reload} onOpen={entry => void look(entry)}
-            choice={choice} onChoice={setChoice} offered={pages.facets} />
+            choice={choice} onChoice={setChoice} offered={pages.facets} cover={entry => communityCover(entry.id, true)} />
           {entries !== null && (entries.length > 0 || steps.length > 0) && <div className="social-end" data-feed-end={steps.length ? going.state : 'end'}>
             <div ref={going.end} className="social-end-watch" aria-hidden="true" />
             <p className="project-hint social-end-note" role="status" aria-live="polite">
@@ -105,7 +105,7 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
       </main>
       {open && (
         <FormDialog title={shown?.title ?? open.title} action={t('guestSignIn')} t={t} wide local done error={problem} onSubmit={onSignIn} onClose={() => void look(null)}>
-          {shown ? <Pattern entry={shown} file={position => communityFile(open.id, position, true)} native={communityNative(open.id, true)} nativeLoad={guestBytes} /> : !problem && <p role="status">{t('loading')}</p>}
+          {shown ? <Pattern entry={shown} file={position => communityFile(open.id, position, true)} native={communityNative(open.id, true)} nativeLoad={guestBytes} cover={communityCover(open.id, true)} /> : !problem && <p role="status">{t('loading')}</p>}
         </FormDialog>
       )}
     </div>

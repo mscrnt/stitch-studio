@@ -302,6 +302,49 @@ class Publishing(sharing_scenarios.Sharing):
         copy = self.ok(self.ben.post("/api/community/adoptions", json={"operation_id": new_id(), "entry_id": entry, "version": 1}))["recipe_id"]
         self.assertEqual(self.ok(self.ben.get(f"/api/recipes/{copy}"))["file_type"], "images")
 
+    def test_a_card_shows_the_first_page_or_picture_of_a_file_pattern_to_its_audience(self):
+        """ST-179: the list says which patterns have a picture and the day each was added; the picture is the first page
+        of the PDF or the first picture, as a JPEG, with the same checks as the files themselves."""
+        import io
+        from PIL import Image
+        listed = lambda entry: next(item for item in self.ok(self.ben.get("/api/community"))["entries"] if item["id"] == entry)
+        today = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).date().isoformat()
+        pdf = self.pattern(("cover.pdf", tiny_pdf("Invented cover round"), "application/pdf"), title="Cover ball")
+        entry = self.ok(self.decide(self.send(self.ana, pdf, basis="own_work")["id"], "approve", feedback=""))["entry_id"]
+        self.assertEqual((listed(entry)["cover"], listed(entry)["shared"]), (True, today))
+        self.assertEqual(self.ok(self.ben.get(f"/api/community/entries/{entry}"))["cover"], True)
+        answer = self.ben.get(f"/api/community/covers/{entry}")
+        self.assertEqual((answer.status_code, answer.headers["content-type"], answer.headers["cache-control"]), (200, "image/jpeg", "private, no-cache"))
+        self.assertEqual(Image.open(io.BytesIO(answer.content)).format, "JPEG")
+        self.assertLessEqual(Image.open(io.BytesIO(answer.content)).width, 640)
+        tag = answer.headers["etag"]
+        self.assertEqual(self.ben.get(f"/api/community/covers/{entry}", headers={"If-None-Match": tag}).status_code, 304)
+        from app.community import catalog
+        with database() as conn:
+            blob = conn.execute("SELECT sha256 FROM community_version_media WHERE entry_id=? AND position=0", (entry,)).fetchone()[0]
+        self.assertIn(blob, catalog._covers)   # made once and kept, by the file it was made of
+        self.assertEqual(self.ben.get(f"/api/community/covers/{entry}").content, answer.content)
+        self.refused(self.guest.get(f"/api/public/community/covers/{entry}", headers={"If-None-Match": tag}), 403, "community_not_public")
+        self.guests(True, True)
+        try:
+            self.assertEqual(self.guest.get(f"/api/public/community/covers/{entry}").content, answer.content)
+            guest_list = self.ok(self.guest.get("/api/public/community"))["entries"]
+            self.assertEqual(next(item for item in guest_list if item["id"] == entry)["cover"], True)
+            state = self.ok(self.admin.get(f"/api/admin/community/entries/{entry}"))
+            self.ok(self.admin.put(f"/api/admin/community/state/{entry}", json={"revision": state["revision"], "action": "archive"}))
+            for client, prefix in ((self.guest, "/api/public/community"), (self.ben, "/api/community")):
+                self.refused(client.get(f"{prefix}/covers/{entry}", headers={"If-None-Match": tag}), 404, "community_not_found")
+        finally:
+            self.guests(False, False)
+        pictures = self.pattern(("1.png", picture("red"), "image/png"), ("2.png", picture("blue"), "image/png"), title="Cover square")
+        entry = self.ok(self.decide(self.send(self.ana, pictures, basis="own_work")["id"], "approve", feedback=""))["entry_id"]
+        shown = Image.open(io.BytesIO(self.ben.get(f"/api/community/covers/{entry}").content)).convert("RGB")
+        red, green, blue = shown.getpixel((shown.width // 2, shown.height // 2))
+        self.assertGreater(red, 200); self.assertLess(blue, 60)   # the first picture, not the second
+        words = self.ok(self.decide(self.send(self.ana, self.text_pattern(title="Cover words"), basis="own_work")["id"], "approve", feedback=""))["entry_id"]
+        self.assertEqual(listed(words)["cover"], False)
+        self.refused(self.ben.get(f"/api/community/covers/{words}"), 404, "community_not_found")
+
     def test_only_its_contributor_updates_an_entry_and_withdrawing_it_stops_new_readers(self):
         recipe = self.text_pattern(title="Updated lace")
         entry = self.ok(self.decide(self.send(self.ana, recipe, basis="own_work")["id"], "approve", feedback=""))["entry_id"]

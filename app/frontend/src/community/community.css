@@ -17,6 +17,19 @@
 @media (max-width: 400px) { .community-filters .project-field > span { font-size: 14px; } }
 @media (hover: hover) { .community-card:hover { border-color: var(--accent); } }
 
+/* ST-179: a card as a Ravelry pattern's: its picture first (the top of its first page), where it is from and its craft,
+   the name, whose it is, and a few facts as chips. The picture's box is there from the start, so nothing moves. */
+.community-cover { display: block; align-self: stretch; aspect-ratio: 1 / 1; max-height: 360px; overflow: hidden; border-radius: 10px;
+  background: color-mix(in srgb, var(--craft-tone, var(--accent, #7a5c99)) 12%, var(--surface-sunken, #f1eee9)); }
+.community-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.community-source { display: flex; flex-wrap: wrap; gap: 6px; }
+.community-credit { font-size: 14px; }
+.community-summary { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.community-fact { padding: 2px 8px; border: 1px solid var(--border, #ddd); border-radius: 999px; color: var(--text-secondary); }
+.community-hero { display: flex; justify-content: center; margin: 0 0 16px; overflow: hidden; border-radius: 10px;
+  background: var(--surface-sunken, rgba(0, 0, 0, .05)); }
+.community-hero img { display: block; max-width: 100%; max-height: min(60vh, 520px); object-fit: contain; }
+
 .community-untested { display: flex; align-items: flex-start; gap: 10px; }
 .community-untested svg { flex: none; margin-top: 2px; }
 .project-dialog-body .project-note:not(.community-untested) > svg, .project-dialog-body .project-hint > svg { display: inline; vertical-align: -3px; }

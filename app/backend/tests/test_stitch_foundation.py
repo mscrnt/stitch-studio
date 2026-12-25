@@ -54,6 +54,7 @@ PUBLIC = {
     ("POST", "/api/auth/recovery/check"), ("POST", "/api/auth/recovery/complete"),   # each needs a link that went to a mailbox
     ("GET", "/api/public/community"), ("GET", "/api/public/community/entries/{entry_id:path}"),   # they refuse until an administrator opens them
     ("GET", "/api/public/community/files/{position}/{entry_id:path}"), ("GET", "/api/public/community/native/{entry_id:path}"),
+    ("GET", "/api/public/community/covers/{entry_id:path}"),   # ST-179: a card's picture, refused the same way
     ('GET', '/api/public/community/charts/{chart_position}/{entry_id:path}'),
     ('GET', '/api/public/community/chart-previews/{chart_position}/{entry_id:path}'),
     ("POST", "/api/public/community/page"),   # ST-167: the same list a page at a time, and refused the same way
