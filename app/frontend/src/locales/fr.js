@@ -2709,6 +2709,8 @@ const fr = {
     socialGravatarStatus_own_picture: "Votre propre image est montrée. Retirez-la pour montrer de nouveau votre image Gravatar.",
     socialGravatarStatus_needs_address: "Pour cela, confirmez une adresse e-mail sous Compte.",
     socialMorePictures: "{count} images de plus",
+    socialShowMore: "Afficher plus",
+    socialShowLess: "Afficher moins",
     socialAvatarStyle: "Image en attendant la vôtre",
     socialAvatarStyleText: "Gravatar les dessine à partir d'un code aléatoire, jamais de votre adresse e-mail. C'est ce serveur qui les demande à Gravatar, pas votre navigateur.",
     socialAvatarStyle_identicon: "Motif",

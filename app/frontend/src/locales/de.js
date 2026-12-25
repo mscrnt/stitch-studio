@@ -2709,6 +2709,8 @@ const de = {
     socialGravatarStatus_own_picture: "Ihr eigenes Bild wird gezeigt. Entfernen Sie es, um wieder Ihr Gravatar-Bild zu zeigen.",
     socialGravatarStatus_needs_address: "Bestätigen Sie dafür unter Konto eine E-Mail-Adresse.",
     socialMorePictures: "{count} weitere Bilder",
+    socialShowMore: "Mehr anzeigen",
+    socialShowLess: "Weniger anzeigen",
     socialAvatarStyle: "Bild, bis Sie ein eigenes hinzufügen",
     socialAvatarStyleText: "Gravatar zeichnet diese aus einem zufälligen Code, nie aus Ihrer E-Mail-Adresse. Dieser Server fragt Gravatar danach, nicht Ihr Browser.",
     socialAvatarStyle_identicon: "Muster",

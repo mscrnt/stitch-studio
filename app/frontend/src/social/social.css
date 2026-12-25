@@ -21,6 +21,13 @@
 }
 .social-audience { display: inline-flex; gap: 4px; align-items: center; }
 .social-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+/* ST-183: in a list, long words stop after six lines; the button under them shows the rest (Words in parts.tsx). */
+.social-words { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.social-words > .social-body { justify-self: stretch; }
+.social-body--cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+.social-more-words { padding: 2px 0; border: 0; background: none; color: var(--accent, #6b4fbb); font: inherit; font-weight: 600; cursor: pointer; }
+.social-more-words:hover { text-decoration: underline; }
+.social-more-words:focus-visible { outline: 2px solid var(--accent, #6b4fbb); outline-offset: 2px; border-radius: 4px; }
 .social-pictures { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .social-pictures--1 { grid-template-columns: minmax(0, 1fr); }
 .social-pictures img, .social-pictures button img {

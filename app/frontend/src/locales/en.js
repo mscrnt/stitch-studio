@@ -2744,6 +2744,8 @@ const en = {
     socialGravatarStatus_own_picture: "Your own picture is shown. Remove it to show your Gravatar picture again.",
     socialGravatarStatus_needs_address: "Confirm an email address under Account to use this.",
     socialMorePictures: "{count} more pictures",
+    socialShowMore: "Show more",
+    socialShowLess: "Show less",
     socialAvatarStyle: "Picture until you add your own",
     socialAvatarStyleText: "Gravatar draws these from a random code, never from your email address. This server asks Gravatar for them, not your browser.",
     socialAvatarStyle_identicon: "Pattern",

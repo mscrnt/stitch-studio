@@ -2743,6 +2743,8 @@ const no = {
     socialGravatarStatus_own_picture: "Ditt eget bilde vises. Fjern det for å vise Gravatar-bildet ditt igjen.",
     socialGravatarStatus_needs_address: "Bekreft en e-postadresse under Konto for å bruke dette.",
     socialMorePictures: "{count} bilder til",
+    socialShowMore: "Vis mer",
+    socialShowLess: "Vis mindre",
     socialAvatarStyle: "Bilde til du legger til ditt eget",
     socialAvatarStyleText: "Gravatar tegner disse ut fra en tilfeldig kode, aldri ut fra e-postadressen din. Denne serveren ber Gravatar om dem, ikke nettleseren din.",
     socialAvatarStyle_identicon: "Mønster",

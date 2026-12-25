@@ -2754,6 +2754,8 @@ const hu = {
     socialGravatarStatus_own_picture: "A saját képed látszik. Távolítsd el, ha újra a Gravatar-képedet szeretnéd mutatni.",
     socialGravatarStatus_needs_address: "Ehhez erősíts meg egy e-mail-címet a Fiók alatt.",
     socialMorePictures: "további {count} kép",
+    socialShowMore: "Több mutatása",
+    socialShowLess: "Kevesebb mutatása",
     socialAvatarStyle: "Kép, amíg sajátot nem adsz hozzá",
     socialAvatarStyleText: "A Gravatar ezeket egy véletlen kódból rajzolja, sosem az e-mail-címedből. Ez a szerver kéri le őket a Gravatartól, nem a böngésződ.",
     socialAvatarStyle_identicon: "Minta",

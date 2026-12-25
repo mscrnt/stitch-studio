@@ -1,5 +1,5 @@
 /** Small pieces that every social page uses: a person's name and picture, a post in a list, its pictures and audience. */
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Globe2, Heart, Lock, MessageCircle, UserCheck, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import PostPatterns from './PostPatterns.tsx';
@@ -56,6 +56,33 @@ export function Pictures({ media, guest = false, full = false }: { media: Pictur
   );
 }
 
+/** A post's words in a list: at most six lines (social.css), and when that cuts them, a button that shows the rest in
+ * place and hides it again (ST-183). Whether they are cut is measured, so short words get no button at any width. */
+export function Words({ body }: { body: string }) {
+  const { t } = useApp();
+  const id = useId();
+  const words = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = words.current;
+    if (!element || open) return;
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(element);
+    void document.fonts?.ready.then(measure);
+    return () => watcher.disconnect();
+  }, [body, open]);
+  return (
+    <div className="social-words">
+      <p ref={words} id={id} className={`social-body${open ? '' : ' social-body--cut'}`} data-words={open ? 'open' : cut ? 'cut' : 'whole'}>{body}</p>
+      {(cut || open) && <button type="button" className="social-more-words" aria-expanded={open} aria-controls={id}
+        onClick={() => setOpen(!open)} data-more-words>{t(open ? 'socialShowLess' : 'socialShowMore')}</button>}
+    </div>
+  );
+}
+
 /** One post in a list. Opening it shows its comments. */
 export function PostCard({ post, guest = false, onOpen, onPerson }: { post: Post; guest?: boolean; onOpen: () => void; onPerson?: () => void }) {
   const { t, language } = useApp();
@@ -69,7 +96,7 @@ export function PostCard({ post, guest = false, onOpen, onPerson }: { post: Post
           {post.edited_at && <> · <span data-edited>{t('socialEdited')}</span></>}
           {post.state === 'withdrawn' && <> · <span className="project-badge" data-withdrawn>{t('socialWithdrawn')}</span></>}</span>
       </header>
-      {post.body && <p className="social-body">{post.body}</p>}
+      {post.body && <Words body={post.body} />}
       <Pictures media={post.media} guest={guest} />
       <PostPatterns post={post.id} patterns={post.patterns} guest={guest}/>
       <footer className="social-post-foot">
