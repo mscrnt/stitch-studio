@@ -4,7 +4,7 @@ A private, self-hosted crochet studio: keep your patterns, start projects and
 count rounds. It runs as one container with one SQLite database, and needs no
 cloud account, AI service or GPU.
 
-**Status: 0.2.0, published on 2026-12-24.** The [changelog](CHANGELOG.md) says what it does, and
+**Status: 0.2.3, published on 2026-12-24.** The [changelog](CHANGELOG.md) says what it does, and
 [RELEASING.md](docs/RELEASING.md) how a version is made and named. Use a published version by its digest, as
 [DEPLOYMENT.md](docs/DEPLOYMENT.md) shows. Each person has a [library of their own](#people). See
 [what is ready and what is not](docs/RELEASE_READINESS.md), the [walkthrough](docs/OWNER_WALKTHROUGH.md) to try it,

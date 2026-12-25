@@ -1,7 +1,8 @@
 # Roadmap
 
-Current release: **0.2.0**, published on 2026-12-24: an optional Ravelry
-connection, discovery and imports from each member's own Ravelry library. See
+Current release: **0.2.3**, published on 2026-12-24. 0.2.0 brought an optional
+Ravelry connection, discovery and imports from each member's own Ravelry
+library; 0.2.1 to 0.2.3 are smaller updates on the same database version. See
 [CHANGELOG.md](CHANGELOG.md) for the delivered behavior.
 
 The [0.2.0 notes](docs/RELEASE_0_2_0.md) record its permission boundaries,
