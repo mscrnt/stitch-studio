@@ -1,12 +1,12 @@
 /** ST-188: a pattern someone shared with this person, opened. The pattern itself first: its cover and pages, who shared
  * it, what one may do with it as small pictures, and one clear button. What the owner said about it, and the rarer
  * actions (report, block, remove), are a click away instead of in the way. */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { BookOpen, Check, Copy, Eye, FileText, Folder, Globe, Info, MoreHorizontal, PenLine, Share2, X } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
-import { Dialog } from '../components/dialog.tsx';
+import { Dialog, useDialog } from '../components/dialog.tsx';
 import type { PatternFolder } from '../library/folders.ts';
 import { fileAddress, RIGHTS, type Received, type Shown, type ShownPattern } from './api.ts';
 import { PatternAbout, PatternBody, patternPictures } from './Shown.tsx';
@@ -28,9 +28,12 @@ export default function SharedPatternSheet({ item, shown, pattern, state, onAdd,
   const { online } = useStatus();
   const id = useId();
   const [more, setMore] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  // A small menu: Escape, a click elsewhere or leaving it closes the menu, not the window.
+  useDialog(menu, { open: more, onClose: () => setMore(false), modal: false });
   const { busy, unsure, error, added, withNative, folders, folder } = state;
   const pictures = pattern ? patternPictures(pattern) : [];
-  const cover = pictures[0];
+  const cover = pictures[0] ?? pattern?.files.find(file => file.role === 'thumbnail');
   const pdf = pattern?.files.find(file => file.role === 'pdf');
   const rights = shown?.rights ?? { view: true, copy: false, derive: false, republish: false, publish: false };
   const allowed = (['view', ...RIGHTS.filter(right => rights[right])] as (keyof typeof RIGHT_ICONS)[]);
@@ -50,12 +53,12 @@ export default function SharedPatternSheet({ item, shown, pattern, state, onAdd,
           <header className="shared-sheet-tools">
             <button type="button" className="project-icon-button" onClick={close} disabled={busy} aria-label={t('close')}><X size={20} /></button>
             <div className="shared-sheet-more" data-share-more>
-              <button type="button" className="project-icon-button" aria-haspopup="menu" aria-expanded={more} aria-label={t('sharedMore')}
+              <button type="button" className="project-icon-button" aria-expanded={more} aria-label={t('sharedMore')}
                 onClick={() => setMore(now => !now)} data-share-more-button><MoreHorizontal size={20} /></button>
-              {more && <div className="shared-sheet-menu" role="menu" onClick={() => setMore(false)}>
-                <button type="button" role="menuitem" onClick={onReport} data-report>{t('reportDo')}</button>
-                <button type="button" role="menuitem" onClick={onBlock} data-block>{t('blockDo')}</button>
-                <button type="button" role="menuitem" className="shared-sheet-menu-danger" onClick={onRemove} disabled={busy} data-remove>{t('shareRemove')}</button>
+              {more && <div className="shared-sheet-menu" ref={menu} role="group" aria-label={t('sharedMore')} tabIndex={-1} onClick={() => setMore(false)}>
+                <button type="button" onClick={onReport} data-report>{t('reportDo')}</button>
+                <button type="button" onClick={onBlock} data-block>{t('blockDo')}</button>
+                <button type="button" className="shared-sheet-menu-danger" onClick={onRemove} disabled={busy} data-remove>{t('shareRemove')}</button>
               </div>}
             </div>
           </header>

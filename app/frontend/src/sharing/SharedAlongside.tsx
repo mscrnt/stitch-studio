@@ -48,7 +48,7 @@ export function SharedAlongside({ query, folder, hidden, refreshKey, gridClass, 
     onClose={() => setOpened(null)} onGone={onChanged} onFiled={onChanged} />;   // onChanged asks for the list again
   if (!shown.length) return viewer || null;
   return (
-    <section className="ravelry-group shared-alongside" data-shared-alongside aria-labelledby="shared-alongside-title">
+    <section className="shared-alongside" data-shared-alongside aria-labelledby="shared-alongside-title">
       <h2 id="shared-alongside-title">{t('sharedWithYouTitle')} <span className="shared-alongside-count">({shown.length})</span></h2>
       {/* The same cards, in the same grid and size, as one's own patterns above. */}
       <div className={`recipe-grid ${gridClass}`}>

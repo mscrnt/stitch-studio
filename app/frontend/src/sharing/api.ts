@@ -48,6 +48,8 @@ export interface Received {
   id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights;
   /** ST-187: a pattern's picture (a file of the shared version), and the folder of one's own it was put in. */
   cover?: string | null; folder_id?: string | null;
+  /** ST-188: what a shared pattern is made of, for its card's badge. */
+  file_type?: 'pdf' | 'images' | 'text' | null;
 }
 export interface Made {
   id: string; kind: 'item' | 'pattern'; title: string; to: string; state: 'active' | 'ended'; ended_by: string; created_at: string; ended_at: string | null;

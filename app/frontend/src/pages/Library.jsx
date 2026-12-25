@@ -330,6 +330,8 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
   const clearFilters = () => { setSearch(''); setCategory(''); setActiveTags([]); setStatusFilter(''); setFavorites(false); };
   const hasActiveFilters = search || category || activeTags.length > 0 || statusFilter || favorites;
+  // ST-190: none of one's own to show, but patterns shared with one: the shared ones come straight under the folders.
+  const onlyShared = !loading && !error && recipes.length === 0 && sharedCount > 0;
 
   const recipeCountLabel = () => {
     if (totalCount === 0) return t('recipeCount_zero');
@@ -618,9 +620,9 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
       <FolderTools active={folder} onOpen={setFolder} selected={selectedIds} onSelection={ids=>{setSelectedIds(ids);setSelectionModeActive(ids.size>0);}}
         onChanged={()=>setFolderRefresh(value=>value+1)} onShare={setShareMode} refreshKey={`${refreshKey}:${folderRefresh}`}/>
 
-      {/* ── Meta row: recipe count + selection controls ── */}
-      <div className="library-meta">
-        {!loading && !(totalCount === 0 && sharedCount > 0) && <p className="recipe-count">{recipeCountLabel()}</p>}
+      {/* ── Meta row: recipe count + selection controls ── (none when there are only shared patterns to show) */}
+      {!onlyShared && <div className="library-meta">
+        {!loading && <p className="recipe-count">{recipeCountLabel()}</p>}
         {!loading && recipes.length > 0 && (
           <div className="meta-selection-btns">
             {/* ST-165: every card has its own checkbox, so there is no Select mode to turn on: once one is ticked,
@@ -640,10 +642,10 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ── Recipe grid ── */}
-      <div className={`recipe-grid ${GRID_SIZES[gridSize].cols}`}>
+      {!onlyShared && <div className={`recipe-grid ${GRID_SIZES[gridSize].cols}`}>
         {loading ? (
           Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="recipe-card-skeleton">
@@ -659,7 +661,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
             <p className="library-empty-title">{error}</p>
             <button className="library-empty-btn" onClick={loadRecipes}>{t('saveRetryNow')}</button>
           </div>
-        ) : recipes.length === 0 && sharedCount > 0 ? null : recipes.length === 0 ? (
+        ) : recipes.length === 0 ? (
           <div className="library-empty">
             <p className="library-empty-icon">🧶</p>
             {user.records_waiting && !hasActiveFilters && <p className="project-note">{t('recordsWaiting')}</p>}
@@ -699,7 +701,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
             />
           ))
         )}
-      </div>
+      </div>}
 
       {/* ── Load more ── */}
       {!loading && !error && currentPage < totalPages && (

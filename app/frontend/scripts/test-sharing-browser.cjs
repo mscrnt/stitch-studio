@@ -320,8 +320,22 @@ async function before(browser) {
     const size = page.viewportSize();   // ST-188: how it looks on a desktop too
     await page.setViewportSize({ width: 1280, height: 860 });
     await shot(page, 'shared-in-library-desktop');
+    // ST-190: as many columns as his own patterns would have at this width, straight under the folders.
+    const columns = await group.locator('.recipe-grid').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+    assert(columns >= 3, `the shared grid uses the width: ${columns} columns at 1280px (two when it stopped at 760px)`);
     await card.click();
     await dialog(page).locator('.shared-thing').waitFor();
+    // The More menu is a small menu: Escape closes it and leaves the window open.
+    await dialog(page).locator('[data-share-more-button]').click();
+    await dialog(page).locator('[data-report]').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog(page).locator('[data-report]').waitFor({ state: 'detached' });
+    assert.equal(await dialog(page).locator('.shared-thing').count(), 1, 'Escape closed only the menu');
+    await dialog(page).locator('[data-share-more-button]').click();
+    await dialog(page).locator('[data-report]').waitFor();
+    await dialog(page).locator('.shared-title').click();
+    await dialog(page).locator('[data-report]').waitFor({ state: 'detached' });
+    assert.equal(await card.getAttribute('aria-describedby') !== null, true, 'the card says who shared it to a screen reader too');
     await poll(() => dialog(page).locator('.shared-sheet-cover img').evaluate(image => image.complete && image.naturalWidth > 0), 'its cover');
     await shot(page, 'shared-sheet-desktop');
     await page.setViewportSize(size);
@@ -342,6 +356,7 @@ async function before(browser) {
     await choose(folder.id, 'Gifts from ana');
     await card.waitFor();
     assert.equal(await page.locator('.recipe-count').count(), 0, 'no "No patterns found" above what is shared');
+    assert.equal(await page.locator('.library-meta').count() + await page.locator('.recipe-grid').count(), 1, 'no empty row or grid above what is shared (ST-190)');
     await choose('@unfiled', 'Unfiled');
     await card.waitFor({ state: 'detached' });
     await choose('', 'All');

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Play, CheckCircle, FileText, Heart } from 'lucide-react';
 import { thumbnailUrl } from '../utils/api';
 import { useApp } from '../utils/AppContext';
@@ -11,6 +11,7 @@ import '../library/library.css';
 export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card', picture, byline, cardProps }) {
   const { t } = useApp();
   const [imgError, setImgError] = useState(false);
+  const bylineId = useId();
   const status = recipe.project_status || 'none';
   const categories = recipe.categories ?? [], tags = recipe.tags ?? [];
   const src = picture ?? (recipe.thumbnail_path ? thumbnailUrl(recipe.id, recipe.thumbnail_version) : null);
@@ -40,6 +41,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
       style={style}
       aria-label={[recipe.title, statusLabel, recipe.favorite && t('favorite')].filter(Boolean).join(', ')}
       aria-pressed={selectionMode ? Boolean(selected) : undefined}
+      aria-describedby={byline ? bylineId : undefined}
       {...cardProps}
     >
       <div className="recipe-card-thumb">
@@ -89,7 +91,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
 
       <div className="recipe-card-info">
         <h3 className="recipe-card-title">{recipe.title}</h3>
-        {byline && <p className="recipe-card-byline">{byline}</p>}
+        {byline && <p className="recipe-card-byline" id={bylineId}>{byline}</p>}
         {/* In a list the picture stays clear: how far the project is stands under the title (ST-165). */}
         {statusLabel && variant === 'list' && (
           <span className={`recipe-status-badge recipe-status-badge--${status} recipe-status-badge--inline`} data-card-status={status}>
