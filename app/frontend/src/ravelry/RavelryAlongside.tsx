@@ -50,7 +50,7 @@ export const searchWords = (query: string) => {
 };
 
 /** The From Ravelry group under the library's results, with pages of its own. */
-export function RavelryAlongside({ query, on }: { query: string; on: boolean }) {
+export function RavelryAlongside({ query, on, gridClass = 'grid-medium' }: { query: string; on: boolean; gridClass?: string }) {
   const { t, visit } = useApp();
   const words = on ? searchWords(query) : '';
   const [result, setResult] = useState<Result | null>(null);
@@ -93,7 +93,7 @@ export function RavelryAlongside({ query, on }: { query: string; on: boolean }) 
       {busy && <p className="loading-line" role="status" data-ravelry-loading>{t('ravelryLoadingMore')}</p>}
       {error && <p className="project-hint" role="alert" data-ravelry-error>{error}</p>}
       {result && !busy && !found.length && <p className="project-hint" data-ravelry-none>{t('noResults')}</p>}
-      {found.length > 0 && <div className="ravelry-items">{found.map(item => <RavelryCard key={item.id} item={item} />)}</div>}
+      {found.length > 0 && <div className={`ravelry-items recipe-grid ${gridClass}`}>{found.map(item => <RavelryCard key={item.id} item={item} />)}</div>}
       {result && result.pages > 1 && (
         <nav className="ravelry-pages" aria-label={t('ravelryPages')}>
           <button type="button" className="project-button" disabled={busy || result.page <= 1} onClick={() => void ask(result.page - 1)}>{t('previousPage')}</button>

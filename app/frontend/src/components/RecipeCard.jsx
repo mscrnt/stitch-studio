@@ -7,8 +7,15 @@ import './RecipeCard.css';
 import '../library/library.css';
 
 /** One pattern among one's own. ST-187: a pattern shared with this person is drawn the same way, with its own picture
- * address (picture) and who shared it (byline), and without what only one's own patterns have. */
-export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card', picture, byline, cardProps }) {
+ * address (picture) and who shared it (byline), and without what only one's own patterns have.
+ * ST-191: Community and Ravelry patterns too, so every pattern page has one card. For them: `thumb` (their own picture,
+ * in place of the image), `placeholder` (what stands there without one), `badge` (where it is from, in place of PDF),
+ * `chips` (a few facts), `extra` (under the facts), `href` (a card that is a link, in a new tab), `className` and
+ * `wrapProps` (their own names and data on the card and around it), and `after` (a control of its own beside the card,
+ * such as Open on Ravelry, which cannot sit inside the card's button). `fade` false: a card of a list that changes as it
+ * loads (Community, Ravelry) is there at once rather than fading in each time. */
+export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card', picture, byline, cardProps,
+  thumb, placeholder, badge, chips = [], extra, href, className = '', wrapProps, after, titleLang, fade = true }) {
   const { t } = useApp();
   const [imgError, setImgError] = useState(false);
   const bylineId = useId();
@@ -28,15 +35,17 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
   const statusLabel = status === 'none' ? '' : t(`project_${status}`);
 
   return (
-    <div className={`recipe-card-wrap${variant === 'list' ? ' recipe-card-wrap--list' : ''}${onToggleSelect ? ' recipe-card-wrap--selectable' : ''}`}>
-    <button
+    <div {...wrapProps} className={`recipe-card-wrap${variant === 'list' ? ' recipe-card-wrap--list' : ''}${onToggleSelect ? ' recipe-card-wrap--selectable' : ''}${after ? ' recipe-card-wrap--after' : ''}${wrapProps?.className ? ` ${wrapProps.className}` : ''}`}>
+    <Shell
+      href={href}
       className={[
-        'recipe-card fade-in',
+        fade ? 'recipe-card fade-in' : 'recipe-card',
         variant === 'list' ? 'recipe-card--list' : '',
         status !== 'none' ? `recipe-card--${status}` : '',
         selectionMode ? 'recipe-card--selectable' : '',
         selected       ? 'recipe-card--selected'   : '',
-      ].join(' ')}
+        className,
+      ].filter(Boolean).join(' ')}
       onClick={handleCardClick}
       style={style}
       aria-label={[recipe.title, statusLabel, recipe.favorite && t('favorite')].filter(Boolean).join(', ')}
@@ -45,7 +54,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
       {...cardProps}
     >
       <div className="recipe-card-thumb">
-        {src && !imgError ? (
+        {thumb ? thumb : src && !imgError ? (
           <img
             src={src}
             alt=""
@@ -54,7 +63,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
           />
         ) : (
           <div className="recipe-card-placeholder">
-            <span>{recipe.file_type === 'text' ? <FileText size={44} aria-hidden="true" /> : recipe.file_type === 'pdf' ? '📄' : '🖼️'}</span>
+            <span>{placeholder ?? (recipe.file_type === 'text' ? <FileText size={44} aria-hidden="true" /> : recipe.file_type === 'pdf' ? '📄' : '🖼️')}</span>
           </div>
         )}
 
@@ -73,8 +82,8 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
           }
         </span>
 
-        <span className="recipe-type-badge">
-          {{ pdf: 'PDF', text: 'TXT' }[recipe.file_type] || 'IMG'}
+        <span className={`recipe-type-badge${badge ? ' recipe-type-badge--from' : ''}`}>
+          {badge ?? ({ pdf: 'PDF', text: 'TXT' }[recipe.file_type] || 'IMG')}
         </span>
         {recipe.favorite && <span className="recipe-favorite-badge"><Heart size={14} fill="currentColor" /></span>}
         {statusLabel && variant !== 'list' && (
@@ -90,7 +99,7 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
       </div>
 
       <div className="recipe-card-info">
-        <h3 className="recipe-card-title">{recipe.title}</h3>
+        <h3 className="recipe-card-title" lang={titleLang}>{recipe.title}</h3>
         {byline && <p className="recipe-card-byline" id={bylineId}>{byline}</p>}
         {/* In a list the picture stays clear: how far the project is stands under the title (ST-165). */}
         {statusLabel && variant === 'list' && (
@@ -114,11 +123,27 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
             )}
           </div>
         )}
+        {chips.length > 0 && (
+          <ul className="recipe-card-tags recipe-card-chips">
+            {chips.map(chip => <li key={chip} className="recipe-tag">{chip}</li>)}
+          </ul>
+        )}
+        {extra}
       </div>
-    </button>
+    </Shell>
+    {after}
     {onToggleSelect&&<label className="recipe-card-check">
       <input type="checkbox" aria-label={fill(t('folderSelect'),{name:recipe.title})} checked={!!selected} onChange={()=>onToggleSelect(recipe.id)}/>
     </label>}
     </div>
   );
+}
+
+/** The card itself: a button, or a link that opens in a new tab when the card only leads elsewhere (ST-191). */
+function Shell({ href, children, onClick, ...props }) {
+  if (href) {
+    const { 'aria-pressed': _pressed, ...rest } = props;
+    return <a href={href} target="_blank" rel="noreferrer" {...rest}>{children}</a>;
+  }
+  return <button type="button" onClick={onClick} {...props}>{children}</button>;
 }

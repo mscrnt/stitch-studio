@@ -118,7 +118,7 @@ const layout = (page, cards) => page.evaluate(selector => {
   const boxes = shown.map(card => {
     const box = card.getBoundingClientRect(), style = getComputedStyle(card), cover = card.querySelector('.ravelry-cover');
     const inner = cover?.getBoundingClientRect();
-    return { kind: card.matches('.ravelry-item') ? 'ravelry' : card.matches('.community-card') ? 'community' : 'post',
+    return { kind: card.matches('.ravelry-item, .ravelry-card-wrap') ? 'ravelry' : card.matches('.community-card') ? 'community' : 'post',
       left: round(box.left), right: round(innerWidth - box.right), top: round(box.top), bottom: round(box.bottom), width: round(box.width),
       padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat),
       edge: parseFloat(style.borderLeftWidth),
@@ -311,7 +311,7 @@ async function picture(page, colour) {
         await page.locator('.community-page [data-ravelry-from] [data-ravelry-item]').first().waitFor().catch(() => {});
         await page.waitForTimeout(500);
         await shot(page, `community-top-${name}`);
-        seen.communityTop = await layout(page, '.community-list .community-card, .community-page .ravelry-item');
+        seen.communityTop = await layout(page, '.community-list .community-card, .community-page .ravelry-card-wrap');
         seen.communityFirst = await page.evaluate(() => Math.round(document.querySelector('.community-list [data-entry]').getBoundingClientRect().top));
         seen.communityColumns = await page.locator('.community-list').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
         await page.locator('[data-filters]').click();
@@ -332,10 +332,10 @@ async function picture(page, colour) {
         await page.waitForTimeout(700);
         check(seen.communityTop.wider <= 0, `${name}: Community is wider than the screen`);
         if (size !== 'desktop') {
-          await page.locator('.community-page [data-ravelry-from] .ravelry-item').first().scrollIntoViewIfNeeded().catch(() => {});
+          await page.locator('.community-page [data-ravelry-from] [data-ravelry-item]').first().scrollIntoViewIfNeeded().catch(() => {});
           await page.waitForTimeout(400);
           await shot(page, `community-ravelry-${name}`);
-          seen.communityRavelry = await layout(page, '.community-list .community-card, .community-page .ravelry-item');
+          seen.communityRavelry = await layout(page, '.community-list .community-card, .community-page .ravelry-card-wrap');
           seen.communityEnd = await ends(page, `community-${name}`, '.community-page');
         }
         await page.context().close();

@@ -218,7 +218,7 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
         {online && posts && (feed.length ? (
           <div className="social-list" data-timeline={view} data-sort={sort}>
             {feed.map(entry => entry.kind === 'post' ? <PostCard key={`post:${entry.item.id}`} post={entry.item} onOpen={() => setOpen(entry.item.id)} onPerson={() => setWho(entry.item.author)} />
-              : entry.kind === 'ravelry' ? <RavelryCard key={entry.key} item={entry.item} /> : <FriendCard key={entry.key} item={entry.item} />)}
+              : entry.kind === 'ravelry' ? <RavelryCard key={entry.key} item={entry.item} look="feed" /> : <FriendCard key={entry.key} item={entry.item} />)}
             {moreButton}
           </div>
         ) : chosenCraft ? ((!craftShown || next) && (
@@ -233,7 +233,7 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
         </>)}
         {view === 'all' && online && (byDate
           ? <RavelryInFeed found={posts === null ? { ...ravelry, loading: false } : ravelry} by={{ craft: chosenCraft }} />   /* one turning line at a time */
-          : posts !== null && <RavelryFrom found={ravelry} by={{ craft: chosenCraft }} />)}
+          : posts !== null && <RavelryFrom found={ravelry} by={{ craft: chosenCraft }} look="feed" />)}
         {ravelryGroupLast && endBlock}
         {view === 'following' && online && posts !== null && (byDate ? <FriendsQuiet found={friends.found} /> : (
           friends.found.activities.length > 0 || friends.more ? (

@@ -19,6 +19,7 @@ import { folders as listFolders, moveShared, type PatternFolder } from '../libra
 import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './sharing.css';
+import '../library/frame.css';
 
 /** One share, read only. `waiting`: copy requests that nobody answered, so that a second try is the same request. */
 export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose, onFiled }: {
@@ -157,7 +158,7 @@ export default function SharedPage({ onOpenRecipe, embedded=false, library=false
   const active = byMe?.filter(share => share.state === 'active') ?? [];
   const ended = byMe?.filter(share => share.state === 'ended') ?? [];
   return (
-    <div className="projects-page shared-page" data-shared-patterns={library ? '' : undefined}>
+    <div className={`projects-page shared-page${library ? ' library-frame' : ''}`} data-shared-patterns={library ? '' : undefined}>
       <header className="projects-head">
         <div>{embedded?<h2>{t('shareTitlePage')}</h2>:library ? <LibraryHeading>{t('navShared')}</LibraryHeading> : <h1>{t('shareTitlePage')}</h1>}<p>{t('shareIntro')}</p></div>
         {library && online && <div className="household-actions">
@@ -179,7 +180,7 @@ export default function SharedPage({ onOpenRecipe, embedded=false, library=false
         <div className="shared-with-me" data-with-me>
           {/* ST-188: patterns as the same cards as in My patterns, with their pictures; yarn and supplies as a short list */}
           {withMe.some(item => item.kind === 'pattern') && <div className="recipe-grid grid-medium">{withMe.filter(item => item.kind === 'pattern').map(item => (
-            <RecipeCard key={item.id} recipe={{ id: item.id, title: item.title, file_type: item.file_type }}
+            <RecipeCard key={item.id} fade={false} recipe={{ id: item.id, title: item.title, file_type: item.file_type }}
               picture={item.cover ? fileAddress(item.id, item.cover) : undefined}
               byline={<><Users size={13} aria-hidden="true" /> {fill(t('shareFrom'), { name: item.from })}</>}
               onClick={() => setOpen(item)} cardProps={{ 'data-share': item.id, 'aria-haspopup': 'dialog' }} />

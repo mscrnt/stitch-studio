@@ -342,7 +342,7 @@ async function before(browser) {
     await poll(async () => (await crafts()).every(craft => craft === 'crochet'), 'only crochet patterns from Ravelry under Crochet');
     assert.deepEqual(await crafts(), Array(6).fill('crochet'), 'six crochet patterns from Ravelry, and no knitting one');
     assert.deepEqual([...new Set(await natives())], ['crochet'], 'the Community patterns under Crochet');
-    assert.equal(await page.locator('[data-ravelry-from] .craft-card--crochet').count(), 6, 'their own quiet colour');
+    assert.equal(await page.locator('[data-ravelry-from] [data-ravelry-item][data-craft=crochet]').count(), 6, 'ST-191: each says its craft');
     await page.locator('[data-filter=craft]').selectOption('knitting');
     await poll(async () => (await crafts()).length === 6 && (await crafts()).every(craft => craft === 'knitting'), 'only knitting from Ravelry under Knitting');
     assert.equal(await page.locator('.community-card').count(), 0, 'no Community pattern is knitting');
@@ -376,7 +376,7 @@ async function before(browser) {
     assert.deepEqual(asked, [], 'choosing asked Ravelry, or this server, for anything');
     // The price a pattern is listed at, when Ravelry says it; a free one says Free and nothing else. ST-165: a card's facts
     // are its chips.
-    const told = await from.evaluateAll(all => all.map(one => [one.dataset.price ?? '', one.querySelector('.ravelry-chips')?.textContent ?? '']));
+    const told = await from.evaluateAll(all => all.map(one => [one.dataset.price ?? '', one.querySelector('.recipe-card-chips')?.textContent ?? '']));
     assert.equal(told.filter(([price]) => price === '5.00').length, 10, JSON.stringify(told));
     assert(told.every(([price, text]) => (price ? text.includes('Listed at $5.00') && !text.includes('Free') : text.includes('Free'))), JSON.stringify(told));
     await page.locator('[data-filters]').click();   // closed again, as the rest of this run expects

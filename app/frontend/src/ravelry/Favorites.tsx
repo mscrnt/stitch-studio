@@ -19,6 +19,7 @@ import { connectionsWanted } from './returned.ts';
 import { favoritesAnswered, favoritesHaveMore, favoritesPaged, NO_FAVORITES, savedOn, type Favorites } from './favoritesAnswer.ts';
 import '../social/social.css';
 import './ravelry.css';
+import '../library/frame.css';
 
 /** The member's favourites, a page at a time. A later page answers whether it came, and a refusal of it reaches the
  * endless loader, so it is asked once more or waits for Try now, keeping the patterns shown so far (favoritesPaged). */
@@ -94,13 +95,13 @@ export default function FavoritesPage() {
   const busy = going.state === 'loading' || going.state === 'waiting';
   return (
     <OpenRavelryDetails.Provider value={setOpen}>
-      <div className="projects-page ravelry-favorites" data-ravelry-favorites>
+      <div className="projects-page ravelry-favorites library-frame" data-ravelry-favorites>
         <header className="projects-head">
           <div><LibraryHeading>{t('ravelrySavedTitle')}</LibraryHeading><p>{t('ravelrySavedIntro')}</p></div>
         </header>
         {!online ? <p className="project-hint" data-favorites-quiet="offline">{t('ravelrySavedOffline')}</p> : <>
           {found.total ? <p className="project-hint" data-favorites-total={found.total}>{fill(t('ravelrySavedCount'), { count: String(found.total) })}</p> : null}
-          {found.items.length > 0 && <div className="ravelry-items" data-favorites-list>
+          {found.items.length > 0 && <div className="ravelry-items recipe-grid grid-medium" data-favorites-list>
             {found.items.map(item => <RavelryCard key={item.id} item={item}
               saved={item.saved ? fill(t('ravelrySavedOn'), { date: savedOn(item.saved, language) }) : ''} />)}
           </div>}

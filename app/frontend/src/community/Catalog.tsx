@@ -1,13 +1,14 @@
 /** The list of Community patterns with its search, the same for members and for guests. */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { BookOpen, GitFork, SlidersHorizontal, Users } from 'lucide-react';
+import { BookOpen, SlidersHorizontal, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field } from '../stash/parts.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import type { Facts } from './api.ts';
-import { craftOf, day, type Narrowing } from '../ravelry/discovery.ts';
+import { craftOf, type Narrowing } from '../ravelry/discovery.ts';
 import { languageName } from './Pattern.tsx';
+import RecipeCard from '../components/RecipeCard.jsx';
 import '../components/CollectionToolbar.css';
 import '../ravelry/ravelry.css';   // ST-179: the same chips and craft tones as a Ravelry card, for guests too
 import './community.css';
@@ -25,15 +26,6 @@ export const ravelryNarrowing = ({ search, chosen }: Choice): Narrowing => ({
   unknownToRavelry: Boolean(chosen.difficulty || chosen.language || chosen.terminology || (chosen.craft && !craftOf(chosen.craft))),
 });
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-
-/** ST-179: the picture at the top of a card. Its box is there from the start, so the card does not move when the picture
- * comes; one that cannot be had takes its box away. The card's words name it, so the picture itself says nothing. */
-/** ST-183: every card has the same square, so every card is the same size: the pattern's picture, or a quiet box. */
-function Cover({ src }: { src?: string }) {
-  const [gone, setGone] = useState(false);
-  if (!src || gone) return <span className="community-cover community-cover--none" aria-hidden="true" data-cover-none><BookOpen size={44} strokeWidth={1.5} /></span>;
-  return <span className="community-cover"><img src={src} alt="" loading="lazy" decoding="async" onError={() => setGone(true)} /></span>;
-}
 
 export function Catalog<Item extends Omit<Facts, 'version'> & { id: string }>({ entries, failed, online = true, onRetry, onOpen, mark, leading, choice: given, onChoice, offered, beside = 0, cover }: {
   entries: Item[] | null; failed: string; online?: boolean; onRetry: () => void; onOpen: (entry: Item) => void;
@@ -113,31 +105,22 @@ export function Catalog<Item extends Omit<Facts, 'version'> & { id: string }>({ 
           {filtered && <button type="button" className="project-button" data-clear-filters onClick={() => choose(NO_CHOICE)}>{t('clearFiltersBtn')}</button>}
         </div>
       ))}
-      <ul className="projects-grid community-list">
+      {/* ST-191: the same cards, in the same grid, as My patterns: the picture, Community where the file type would be, the
+        * name, whose it is, and its craft and difficulty as chips. The rest is in the pattern, a click away. */}
+      <ul className="recipe-grid grid-medium community-list">
         {shown?.map(entry => {
-          // ST-179: as a Ravelry pattern's card: its picture, where it is from and its craft, the name, whose it is, and
-          // a few facts. The whole card stays one button that opens the pattern.
-          const facts = [entry.shared ? fill(t('communityAddedOn'), { date: day(entry.shared, language) }) : '',
-            entry.difficulty ? t(`difficulty_${entry.difficulty}`) : '', languageName(entry.language, language),
-            entry.terminology ? t(`terminology_${entry.terminology}`) : ''].filter(Boolean);
           const pictured = Boolean(entry.cover && cover);
+          const chips = [t(`craft_${entry.craft}`), entry.difficulty ? t(`difficulty_${entry.difficulty}`) : '',
+            entry.remix_of ? t('lineageKind_remix') : '', entry.tested ? '' : t('communityUntested')].filter(Boolean);
           return (
             <li key={entry.id}>
-              <button type="button" className={`community-card${entry.craft === 'crochet' || entry.craft === 'knitting' ? ` craft-card craft-card--${entry.craft}` : ''}${pictured ? ' community-card--cover' : ''}`}
-                data-entry={entry.id} data-craft={entry.craft} data-cover={pictured || undefined} onClick={() => onOpen(entry)}>
-                <Cover src={pictured && cover ? cover(entry) : undefined} />
-                <span className="community-source">
-                  <span className="ravelry-chip"><Users size={14} aria-hidden="true" /> {t('communitySource')}</span>
-                  <span className="ravelry-chip ravelry-chip--craft">{t(`craft_${entry.craft}`)}</span>
-                  {entry.remix_of && <span className="ravelry-chip" data-remix-badge><GitFork size={13} aria-hidden="true" /> {t('lineageKind_remix')}</span>}
-                </span>
-                <strong lang={entry.language}>{entry.title}</strong>
-                <span className="community-credit">{entry.attribution ? fill(t('communityBy'), { name: entry.attribution }) : ''}</span>
-                <span className="community-summary" lang={entry.language}>{entry.summary}</span>
-                <span className="community-badges">{facts.map(fact => <span key={fact} className="community-fact">{fact}</span>)}
-                  {!entry.tested && <small className="community-fact" data-untested>{t('communityUntested')}</small>}</span>
-                {mark?.(entry)}
-              </button>
+              <RecipeCard recipe={{ id: entry.id, title: entry.title }} titleLang={entry.language}
+                picture={pictured && cover ? cover(entry) : undefined}
+                placeholder={<BookOpen size={40} strokeWidth={1.5} aria-hidden="true" />}
+                badge={<><Users size={12} aria-hidden="true" /> {t('communitySource')}</>}
+                byline={entry.attribution ? fill(t('communityBy'), { name: entry.attribution }) : undefined}
+                chips={chips} extra={mark?.(entry)} className="community-card" fade={false} onClick={() => onOpen(entry)}
+                cardProps={{ 'data-entry': entry.id, 'data-craft': entry.craft, 'data-cover': pictured || undefined }} />
             </li>
           );
         })}

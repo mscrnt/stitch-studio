@@ -26,6 +26,7 @@ import RemixDialog from '../publishing/RemixDialog.tsx';
 import '../components/chrome.css';
 import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './community.css';
+import '../library/frame.css';
 
 /** `waiting`: the requests of this page that nobody has answered. They outlive the dialog, so that a second try is the same request. */
 function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix, onClose }: {
@@ -150,7 +151,7 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
 
   return (
     <OpenRavelryDetails.Provider value={setRavelryOpen}>
-    <div className="projects-page community-page">
+    <div className="projects-page community-page library-frame">
       {/* The name of the page, with looking after the catalog beside it as an icon; the sentence under it is for
         * screens with room to spare. */}
       <header className="projects-head community-head">

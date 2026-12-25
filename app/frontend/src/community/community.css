@@ -1,21 +1,22 @@
-/* Community patterns. Page, buttons, fields and dialogs come from projects.css and stash.css. */
+/* Community patterns. Page, buttons, fields and dialogs come from projects.css and stash.css.
+   ST-191: the catalog draws its cards with RecipeCard; these .community-card rules are for the curation list. */
 .community-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 12px; margin: 20px 0; }
 .community-filters > :first-child { grid-column: 1 / -1; }
 .community-page > .project-error { margin-bottom: 14px; }
 .community-list { margin: 14px 0 0; padding: 0; list-style: none; }
 .community-list li { display: grid; min-width: 0; }
-.community-card {
+.community-card:not(.recipe-card) {
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--card-bg); color: var(--text-secondary); box-shadow: var(--shadow-sm); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer;
 }
-.community-card strong { color: var(--text-primary); font: 600 20px/1.25 'Playfair Display', Georgia, serif; }
-.community-card small { font-size: 14px; }
+.community-card:not(.recipe-card) strong { color: var(--text-primary); font: 600 20px/1.25 'Playfair Display', Georgia, serif; }
+.community-card:not(.recipe-card) small { font-size: 14px; }
 .community-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; font-size: 13px; }
 .community-mine { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; }
 .community-new { margin-top: 20px; }
 @media (max-width: 899px) { .community-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 400px) { .community-filters .project-field > span { font-size: 14px; } }
-@media (hover: hover) { .community-card:hover { border-color: var(--accent); } }
+@media (hover: hover) { .community-card:not(.recipe-card):hover { border-color: var(--accent); } }
 
 /* ST-179: a card as a Ravelry pattern's: its picture first (the top of its first page), where it is from and its craft,
    the name, whose it is, and a few facts as chips. The picture's box is there from the start, so nothing moves. */
@@ -27,12 +28,12 @@
 /* ST-183: every card the same size, as on Instagram: the same square, two lines of name, one of credit, three of summary
    and room for two rows of facts, whatever the pattern has of each; opening it shows everything. A card with more facts
    than that grows, and the cards beside it with it, rather than cutting one off. */
-.community-card strong, .community-card .community-summary { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; align-self: stretch; }
-.community-card strong { -webkit-line-clamp: 2; line-clamp: 2; min-height: calc(2em * 1.25); }
-.community-card .community-credit { align-self: stretch; min-height: 1.45em; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.community-card .community-summary { min-height: calc(3em * 1.45); line-height: 1.45; }
-.community-card .community-badges { align-self: stretch; align-content: flex-end; min-height: calc(2 * 1.9em + 6px); }
-.community-card .community-fact[data-untested] { font-size: inherit; }
+.community-card:not(.recipe-card) strong, .community-card:not(.recipe-card) .community-summary { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; align-self: stretch; }
+.community-card:not(.recipe-card) strong { -webkit-line-clamp: 2; line-clamp: 2; min-height: calc(2em * 1.25); }
+.community-card:not(.recipe-card) .community-credit { align-self: stretch; min-height: 1.45em; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.community-card:not(.recipe-card) .community-summary { min-height: calc(3em * 1.45); line-height: 1.45; }
+.community-card:not(.recipe-card) .community-badges { align-self: stretch; align-content: flex-end; min-height: calc(2 * 1.9em + 6px); }
+.community-card:not(.recipe-card) .community-fact[data-untested] { font-size: inherit; }
 .community-source { display: flex; flex-wrap: wrap; gap: 6px; }
 .community-credit { font-size: 14px; }
 .community-summary { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -80,8 +81,8 @@
 }
 @media (max-width: 600px) {
   .community-page { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
-  .community-card { gap: 8px; padding: 14px; }
-  .community-card strong { font-size: 18px; }
+  .community-card:not(.recipe-card) { gap: 8px; padding: 14px; }
+  .community-card:not(.recipe-card) strong { font-size: 18px; }
   .community-page .projects-head h1 { font-size: 24px; }
   .community-intro { display: none; }
   .community-search { gap: 8px; }

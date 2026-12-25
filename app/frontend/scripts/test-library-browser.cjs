@@ -381,7 +381,7 @@ async function before(browser) {
       const at = body.page;
       return route.fulfill({ json: { items: [row(at * 10 + 1, `Invented ${body.query} ${at}a`), row(at * 10 + 2, `Invented ${body.query} ${at}b`)], page: at, pages: 3, total: 6 } });
     };
-    const natives = () => page.evaluate(() => [...document.querySelectorAll('.recipe-card-title')].map(item => item.textContent));
+    const natives = () => page.evaluate(() => [...document.querySelectorAll('.recipe-card-title')].filter(item => !item.closest('[data-ravelry-item]')).map(item => item.textContent));   // ST-191: Ravelry cards are drawn alike
     const soon = async (done, what) => { for (let i = 0; i < 60 && !done(); i += 1) await page.waitForTimeout(100); assert(done(), what); };
     await page.route('**/api/integrations/ravelry', enabled);
     await page.route('**/api/integrations/ravelry/search', search);

@@ -23,6 +23,7 @@ import { filesAnswered, importAgain, importAnswered, importProblem, libraryAnswe
   type Attachment, type Files, type Imported, type Library, type PdfState, type Volume } from './libraryAnswer.ts';
 import '../social/social.css';
 import './ravelry.css';
+import '../library/frame.css';
 
 const LIBRARY = '/integrations/ravelry/library';
 
@@ -318,7 +319,7 @@ export default function LibraryPage({ onReview, onOpenRecipe }: { onReview: () =
   const going = useEndless(steps, `library:${again}:${visit.user ?? ''}:${visit.person}:${found.connection ?? ''}`);   // a new source starts its own
   const busy = going.state === 'loading' || going.state === 'waiting';
   return (
-    <div className="projects-page ravelry-favorites ravelry-library" data-ravelry-library>
+    <div className="projects-page ravelry-favorites ravelry-library library-frame" data-ravelry-library>
       <header className="projects-head">
         <div><LibraryHeading>{t('ravelryLibraryTitle')}</LibraryHeading><p>{t('ravelryLibraryIntro')}</p></div>
       </header>

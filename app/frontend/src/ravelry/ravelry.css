@@ -12,7 +12,7 @@
 .ravelry-reconnect p {margin:0;}
 .ravelry-group > h2,.ravelry-group > h3 {margin:0;}
 .ravelry-group > p {margin:0;}
-.ravelry-items {display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));min-width:0;}   /* ST-168: as between posts and Community cards */
+.ravelry-items:not(.recipe-grid) {display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));min-width:0;}   /* ST-168: as between posts and Community cards */
 /* In a feed they read as the feed does, one under another; Community keeps them side by side. */
 [data-ravelry-suggestions] .ravelry-items {grid-template-columns:minmax(0,1fr);}
 .ravelry-item {display:grid;gap:.35rem;align-content:start;min-width:0;overflow-wrap:anywhere;padding:14px;
@@ -117,3 +117,6 @@
 .ravelry-pdf-line {margin-top:.75rem;}
 .ravelry-pdf-line p {margin:0 0 .5rem;}
 .ravelry-file .status-success {color:var(--text-primary);}   /* as in Connections: readable on the card */
+/* ST-191: where Ravelry patterns are cards as one's own patterns are, they use the whole width of the page, and the
+   grid's columns are the pattern grid's (.recipe-grid), not the feed's. */
+.ravelry-group--cards, .ravelry-alongside {max-width:none;}

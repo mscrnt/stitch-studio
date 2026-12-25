@@ -9,6 +9,7 @@ import { answered, coverPath, craftOf, day, discoveryPaged, listed, listedPrice,
 import { covers, type Covers } from './covers.ts';
 import { connectionsWanted } from './returned.ts';
 import { useOpenRavelryDetails } from './PatternDetails.tsx';
+import RecipeCard from '../components/RecipeCard.jsx';
 import './ravelry.css';
 
 /** What a page has of the seeded list, and (ST-167) `more`: the next page, for endless loading (useEndless), while
@@ -110,14 +111,34 @@ function Looking({ found }: { found: Discovery }) {
  * ST-165: the source and craft above, the name and designer under them, then the facts as small chips. Where the page
  * offers the pattern's details (OpenRavelryDetails), the whole card opens them through its name, a real button; Open
  * on Ravelry stays a link of its own, in a new tab. The designer is credited as such, never as somebody who posted.
- * `saved`: in My Library's Ravelry favourites, the words for when the member saved it, as the first fact. */
-export function RavelryCard({ item, saved = '' }: { item: Found; saved?: string }) {
+ * `saved`: in My Library's Ravelry favourites, the words for when the member saved it, as the first fact.
+ * ST-191: `look` 'card' (the default) draws it as every other pattern is drawn on a pattern page (RecipeCard): its
+ * picture, Ravelry where the file type would be, the name, the designer and the facts as chips. A card that opens the
+ * details does so from anywhere on it, and Open on Ravelry is a small round link of its own in its corner; one that
+ * cannot is itself the link to Ravelry. 'feed' keeps the card the Social feed reads as one of its posts. */
+export function RavelryCard({ item, saved = '', look = 'card' }: { item: Found; saved?: string; look?: 'card' | 'feed' }) {
   const { t, language } = useApp();
   const open = useOpenRavelryDetails();
   const craft = craftOf(item.craft);
   const price = listedPrice(item, language);
   const facts = [saved, item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
     item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean);
+  if (look === 'card') return (
+    <RecipeCard recipe={{ id: String(item.id), title: item.name }}
+      thumb={item.cover ? <RavelryCover cover={item.cover} item={item.id} name={item.name} /> : undefined}
+      placeholder={<BookMarked size={40} strokeWidth={1.5} aria-hidden="true" />}
+      badge={<><BookMarked size={12} aria-hidden="true" /> {t('ravelrySource')}</>}
+      byline={item.credit ? fill(t('ravelryDesignedBy'), { name: item.credit }) : undefined}
+      chips={[craft ? t(`craft_${craft}`) : '', ...facts].filter(Boolean)}
+      className="ravelry-card" fade={false}
+      wrapProps={{ className: 'ravelry-card-wrap', 'data-ravelry-item': item.id, 'data-source': 'ravelry', 'data-published': item.published ?? '',
+        'data-craft': craft || undefined, 'data-price': price ? item.price ?? '' : undefined }}
+      href={open ? undefined : item.url}
+      onClick={open ? () => open({ id: item.id, name: item.name, url: item.url }) : undefined}
+      cardProps={open ? { 'data-ravelry-details-of': item.id, 'aria-haspopup': 'dialog' } : { 'aria-label': fill(t('ravelryOpenNamed'), { name: item.name }) }}
+      after={open && <a className="ravelry-item-link recipe-card-corner" href={item.url} target="_blank" rel="noreferrer"
+        aria-label={fill(t('ravelryOpenNamed'), { name: item.name })} title={t('ravelryOpen')}><ExternalLink size={17} aria-hidden="true" /></a>} />
+  );
   return (
     <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}${open ? ' ravelry-item--opens' : ''}${item.cover ? ' ravelry-item--cover' : ''}`} data-ravelry-item={item.id} data-source="ravelry"
       data-published={item.published ?? ''} data-craft={craft || undefined} data-price={price ? item.price ?? '' : undefined}>
@@ -163,7 +184,7 @@ export function RavelryInFeed({ found, by = { craft: '' } }: { found: Discovery;
       {items.length > 0 && (
         <section className="ravelry-group" data-ravelry-suggestions>
           <h3>{t('ravelrySuggestions')}</h3>
-          <div className="ravelry-items">{items.map(item => <RavelryCard key={item.id} item={item} />)}</div>
+          <div className="ravelry-items">{items.map(item => <RavelryCard key={item.id} item={item} look="feed" />)}</div>
         </section>
       )}
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
@@ -171,8 +192,9 @@ export function RavelryInFeed({ found, by = { craft: '' } }: { found: Discovery;
   );
 }
 
-/** The whole seeded list, for a page that keeps the two sources next to each other: Community. */
-export function RavelryFrom({ found, by = { craft: '' } }: { found: Discovery; by?: Narrowing }) {
+/** The whole seeded list, for a page that keeps the two sources next to each other: Community (cards, as its own
+ * patterns), and Social (look 'feed'). */
+export function RavelryFrom({ found, by = { craft: '' }, look = 'card' }: { found: Discovery; by?: Narrowing; look?: 'card' | 'feed' }) {
   const { t } = useApp();
   if (found.loading) return <Looking found={found} />;
   if (!found.enabled || !found.items.length) return <Quiet found={found} />;
@@ -180,9 +202,9 @@ export function RavelryFrom({ found, by = { craft: '' } }: { found: Discovery; b
   const items = narrowed(found.items, by);
   if (!items.length) return null;
   return (
-    <section className="ravelry-group" data-ravelry-from>
+    <section className={`ravelry-group${look === 'card' ? ' ravelry-group--cards' : ''}`} data-ravelry-from>
       <h2>{t('ravelryFromRavelry')}</h2>
-      <div className="ravelry-items">{items.map(item => <RavelryCard key={item.id} item={item} />)}</div>
+      <div className={look === 'card' ? 'ravelry-items recipe-grid grid-medium' : 'ravelry-items'}>{items.map(item => <RavelryCard key={item.id} item={item} look={look} />)}</div>
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
     </section>
   );

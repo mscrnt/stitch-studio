@@ -323,6 +323,17 @@ async function before(browser) {
     // ST-190: as many columns as his own patterns would have at this width, straight under the folders.
     const columns = await group.locator('.recipe-grid').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
     assert(columns >= 3, `the shared grid uses the width: ${columns} columns at 1280px (two when it stopped at 760px)`);
+    // ST-191: every page of My Library stands in the frame of My patterns: its band at the top as wide and as far left.
+    const band = () => page.evaluate(() => { const box = document.querySelector('.collection-toolbar, .library-frame > .projects-head').getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right)]; });
+    const mine = await band();
+    for (const view of ['sharedPatterns', 'community']) {
+      await show(page, facts.ben, view);
+      await page.locator('.library-frame > .projects-head').waitFor();
+      assert.deepEqual(await band(), mine, `${view} stands in the frame of My patterns`);
+      await shot(page, `frame-${view}-desktop`);
+    }
+    await show(page, facts.ben, 'recipes');
+    await card.waitFor();
     await card.click();
     await dialog(page).locator('.shared-thing').waitFor();
     // The More menu is a small menu: Escape closes it and leaves the window open.

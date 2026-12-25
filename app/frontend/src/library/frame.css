@@ -1,0 +1,26 @@
+/* ST-191: every page of My Library (My patterns, Shared, Community, the Ravelry pages) stands in the frame of My
+   patterns: as wide as the screen allows, the same gutters, and the page's name, words and main action in the same
+   band at the top. My patterns draws its band with CollectionToolbar inside .library; these pages draw theirs with
+   .projects-head, so the gutters and the band's reach below are those of .library (Library.css) and
+   .collection-toolbar (CollectionToolbar.css), step for step. */
+.projects-page.library-frame { max-width: 2560px; width: 100%; padding: 12px 12px 80px; }
+.library-frame > .projects-head { margin: 0 -12px 14px; padding: 12px 14px; background: var(--bg-primary); border-bottom: 1px solid var(--border); }
+.library-frame > .projects-head h1 { font-size: clamp(22px, 3.8vw, 32px); font-weight: 800; line-height: 1.05; }
+.library-frame > .projects-head p { margin-top: 2px; font-size: 13px; font-weight: 600; line-height: 1.3; }
+/* Community's search bar belongs to the same band, straight under the name. */
+.library-frame.community-page > .projects-head { margin-bottom: 0; border-bottom: 0; }
+.library-frame.community-page .community-chrome { margin: 0 -12px 0; }
+.library-frame.community-page .community-chrome .scroll-chrome { padding-inline: 14px; background: var(--bg-primary); }
+@media (min-width: 641px) {
+  .projects-page.library-frame { padding: 18px 24px 80px; }
+  .library-frame > .projects-head { margin: 0 -24px 18px; padding: 12px 26px; }
+  .library-frame.community-page > .projects-head { margin-bottom: 0; }
+  .library-frame.community-page .community-chrome { margin: 0 -24px 0; }
+  .library-frame.community-page .community-chrome .scroll-chrome { padding-inline: 26px; }
+}
+@media (min-width: 900px) {
+  .projects-page.library-frame { padding: 22px clamp(28px, 2.4vw, 56px) 80px; }
+}
+@media (min-width: 1800px) {
+  .projects-page.library-frame { padding-inline: clamp(40px, 3vw, 72px); }
+}

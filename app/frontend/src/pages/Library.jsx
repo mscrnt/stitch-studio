@@ -720,7 +720,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
         refreshKey={`${refreshKey}:${folderRefresh}`} gridClass={GRID_SIZES[gridSize].cols} variant={gridSize === 'list' ? 'list' : 'card'} onCount={setSharedCount} onChanged={()=>setFolderRefresh(value=>value+1)}
         onOpenRecipe={id => handleRecipeClick(id)} />
 
-      <RavelryAlongside query={search} on={ravelryOn && withRavelry} />
+      <RavelryAlongside query={search} on={ravelryOn && withRavelry} gridClass={GRID_SIZES[gridSize].cols} />
 
       {/* ── Floating selection toolbar — appears when ≥1 card is selected ── */}
       {selectionMode && (

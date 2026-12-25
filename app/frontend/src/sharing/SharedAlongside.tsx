@@ -53,7 +53,7 @@ export function SharedAlongside({ query, folder, hidden, refreshKey, gridClass, 
       {/* The same cards, in the same grid and size, as one's own patterns above. */}
       <div className={`recipe-grid ${gridClass}`}>
         {shown.map(item => (
-          <RecipeCard key={item.id} recipe={{ id: item.id, title: item.title, file_type: item.file_type }} variant={variant}
+          <RecipeCard key={item.id} fade={false} recipe={{ id: item.id, title: item.title, file_type: item.file_type }} variant={variant}
             picture={item.cover ? fileAddress(item.id, item.cover) : undefined}
             byline={<><Users size={13} aria-hidden="true" /> {fill(t('shareFrom'), { name: item.from })}</>}
             onClick={() => setOpened(item)} cardProps={{ 'data-shared-pattern': item.id, 'aria-haspopup': 'dialog' }} />

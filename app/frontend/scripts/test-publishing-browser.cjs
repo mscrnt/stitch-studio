@@ -302,11 +302,11 @@ async function before(browser) {
     const card = reader.locator(`.community-card[data-entry="${entry}"]`);
     await card.waitFor();
     const loaded = selector => reader.waitForFunction(found => { const image = document.querySelector(found); return Boolean(image?.complete && image.naturalWidth > 0); }, selector);
-    await loaded(`.community-card[data-entry="${entry}"] .community-cover img`);
+    await loaded(`.community-card[data-entry="${entry}"] .recipe-card-thumb img`);
     assert.match(await card.innerText(), /Cara Invented Designs/);
-    // ST-183: a text pattern has no picture, only the same quiet square as every card, so that every card is the same size.
-    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .community-cover img`).count(), 0, 'a text pattern has no picture');
-    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] [data-cover-none]`).count(), 1, 'a text pattern has no quiet square');
+    // ST-183: a text pattern has no picture, only the same quiet box as every card, so that every card is the same size.
+    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .recipe-card-thumb img`).count(), 0, 'a text pattern has no picture');
+    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .recipe-card-placeholder`).count(), 1, 'a text pattern has no quiet square (ST-191: the card\'s own placeholder)');
     await card.click();
     const box = dialog(reader);
     await loaded('[data-community-cover] img');
