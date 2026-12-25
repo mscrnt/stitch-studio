@@ -38,7 +38,10 @@ ABOUT_THE_SERVER = re.compile(r"/api/(admin|setup|auth|announcements|branding|he
 ALSO_FINE = {("DELETE", "/api/shopping/{entry_id}"), ("DELETE", "/api/projects/{project_id}/needs/{need_id}"), ("GET", "/api/yarns/{yarn_id}/colours"),
              ("DELETE", "/api/social/uploads/{upload_id}"), ("DELETE", "/api/social/posts/{post_id}"), ("DELETE", "/api/social/comments/{comment_id}"),
              ("DELETE", "/api/social/blocks/{handle}")}
-NO_IDS = {"page_key": "p1", "side": "small", "key": "row", "asset_path": "a/b.png", "position": "0", "chart_position": "0", "number": "1"}
+# A preview of one's own random picture is drawn by Gravatar from one's own profile (ST-183): it lists nothing and holds
+# nobody's belongings, and answers 404 to somebody without a profile. Who sees which picture is gravatar_scenarios.py's.
+OWN_PICTURES = {"/api/social/me/random-pictures/{style}"}
+NO_IDS = {"page_key": "p1", "side": "small", "style": "identicon", "key": "row", "asset_path": "a/b.png", "position": "0", "chart_position": "0", "number": "1"}
 # Posts, profiles, blocks and reports are made to be seen by others, or are nobody's belongings: they have rules of their own,
 # in social_scenarios.py and moderation_scenarios.py. Here nobody has any, so asking with somebody's ids must answer as for nobody's.
 SOCIAL_IDS = ("upload_id", "post_id", "comment_id", "media_id", "public_id", "request_id", "report_id", "hold_id", "handle", "attachment_id")
@@ -339,7 +342,7 @@ class Privacy(Household):
         client = self.people[name]
         get = lambda path, **params: client.get(path, params=params)
         needs = {"/api/inventory/barcode": {"barcode": BARCODE}, "/api/yarns/autocomplete": {"field": "name"}}
-        seen = {f"GET {route.path}": get(route.path, **needs.get(route.path, {})) for method, route, names in self.routes() if method == "GET" and not names}
+        seen = {f"GET {route.path}": get(route.path, **needs.get(route.path, {})) for method, route, names in self.routes() if method == "GET" and not names and route.path not in OWN_PICTURES}
         seen |= {f"patterns by {key}": get("/api/recipes", per_page=200, **{key: value}) for key, value in
                  (("search", word), ("category", f"{word} category"), ("tags", f"{word}-tag"), ("favorites", "true"), ("status", "active"))}
         seen |= {"lots that are put away": get("/api/inventory", state="archived"), "all labels": get("/api/tags", all="true", details="true"), "all categories": get("/api/categories", all="true", details="true"),

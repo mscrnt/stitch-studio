@@ -186,7 +186,7 @@ class StorageCase(unittest.TestCase):
     # What later upgrades add to every row of an older table.
     ADDED = {"users": {"disabled_at": None, "temporary_until": None, "totp_pending": None, "admission": "active"}, "sessions": {"failures": 0}, "recipes": {"deleted_at": None},
              "yarns": {"owner_id": None}, "inventory_items": {"owner_id": None}, "shopping_items": {"owner_id": None}, "recipe_pdf_migration_jobs": {"user_id": ""},
-             "project_positions": {"cue": "", "native": "", "chart": ""}, "social_profiles": {"gravatar": 0}}   # v0047, ST-172: the Gravatar choice, off
+             "project_positions": {"cue": "", "native": "", "chart": ""}, "social_profiles": {"gravatar": 0, "avatar_style": "identicon"}}   # v0047, ST-172: the Gravatar choice, off; v0048, ST-183: the random picture's kind
 
     def new_profiles(self, after, before):
         """Schema 38 gives every account that had no profile its default one. Checked here; returned without those rows, so

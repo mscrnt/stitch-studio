@@ -34,10 +34,12 @@ with database(write=True) as conn:
         conn.execute(f'CREATE TABLE {table} {columns}')
     released = conn.execute("SELECT sql FROM sqlite_master WHERE name='social_profiles'").fetchone()[0]
     conn.execute('ALTER TABLE social_profiles ADD COLUMN gravatar INTEGER NOT NULL DEFAULT 0')   # v0047, ST-172: off for all
+    conn.execute("ALTER TABLE social_profiles ADD COLUMN avatar_style TEXT NOT NULL DEFAULT 'identicon'")   # v0048, ST-183
 """ + SHARED + SOCIAL + """
 with database(write=True) as conn:
     for table in LATER:
         conn.execute(f'DROP TABLE {table}')
+    conn.execute('ALTER TABLE social_profiles DROP COLUMN avatar_style')
     conn.execute('ALTER TABLE social_profiles DROP COLUMN gravatar')
     assert conn.execute("SELECT sql FROM sqlite_master WHERE name='social_profiles'").fetchone()[0] == released   # version 12's own table again
     assert [row[0] for row in conn.execute('SELECT version FROM schema_migrations')] == list(range(1, 13))

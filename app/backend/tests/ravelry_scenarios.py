@@ -67,20 +67,25 @@ class Scenarios(Household):
         upgrade.start(foundation.init_db)
         with database() as conn:
             after = fingerprint(conn)
-            # Two later upgrades add one column at the end of an older table on purpose: v0046 the key an account signs in
-            # with in any case (the app's own fold), v0047 the Gravatar choice, off for everybody. The definition must be the
-            # old one with exactly that column, every row must hold exactly its value, and without it every row stays as it was.
+            # Later upgrades add columns at the end of older tables on purpose: v0046 the key an account signs in with in
+            # any case (the app's own fold), v0047 the Gravatar choice, off for everybody, v0048 the kind of random picture,
+            # Gravatar's pattern for everybody. The definition must be the old one with exactly those columns, every row must
+            # hold exactly their values, and without them every row stays as it was.
             # SQLite writes an added column after the last column of the definition, before a CHECK of the table's own.
-            for name, last, column, value in (
-                    ('users', "admission IN ('active', 'pending', 'rejected'))", ', username_key TEXT', lambda row, names: username_key(row[names.index('username')])),
-                    ('social_profiles', 'updated_at    TEXT NOT NULL', ', gravatar INTEGER NOT NULL DEFAULT 0 CHECK (gravatar IN (0, 1))', lambda row, names: 0)):
+            for name, last, added in (
+                    ('users', "admission IN ('active', 'pending', 'rejected'))", [(', username_key TEXT', lambda row, names: username_key(row[names.index('username')]))]),
+                    ('social_profiles', 'updated_at    TEXT NOT NULL', [
+                        (', gravatar INTEGER NOT NULL DEFAULT 0 CHECK (gravatar IN (0, 1))', lambda row, names: 0),
+                        (", avatar_style TEXT NOT NULL DEFAULT 'identicon'\n  CHECK (avatar_style IN ('letter', 'identicon', 'retro', 'monsterid', 'robohash', 'wavatar'))",
+                         lambda row, names: 'identicon')])):
                 names = [info[1] for info in conn.execute(f'PRAGMA table_info("{name}")')]
-                assert names[-1] == column.split()[1], name
+                old = len(names) - len(added)
+                assert names[old:] == [column.split()[1] for column, _ in added], name
                 sql, rows = after[name]
                 assert before[name][0].count(last) == 1, name
-                assert sql == before[name][0].replace(last, last + column), name
-                assert rows and all(row[-1] == value(row, names) for row in rows), name
-                after[name] = (before[name][0], sorted(row[:-1] for row in rows))
+                assert sql == before[name][0].replace(last, last + ''.join(column for column, _ in added)), name
+                assert rows and all(row[old + at] == value(row, names) for at, (_, value) in enumerate(added) for row in rows), name
+                after[name] = (before[name][0], sorted(row[:old] for row in rows))
             # v0044 widens user_preferences' start-page check: its definition changes on purpose, its rows do not.
             kept = lambda found: {name: (None if name == 'user_preferences' else sql, rows) for name, (sql, rows) in found.items()}
             assert {name: value for name, value in kept(after).items() if name in before} == kept(before), 'old records or tables changed'

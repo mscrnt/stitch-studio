@@ -8,18 +8,20 @@ from test_projects import BACKEND, FIXTURE, PRELUDE, StorageCase, as_upgraded
 
 # What an upgrade after the one under test adds to an older table's rows: v0047 (ST-172) the Gravatar choice, off for
 # everybody. (v0046's sign-in key is checked against the app's own fold and set aside by StorageCase.keys_checked.)
-LATER = {"social_profiles": {"gravatar": 0}}
+LATER = {"social_profiles": {"gravatar": 0, "avatar_style": "identicon"}}   # v0047 and v0048 (ST-183)
 # SQLite writes an added column into the definition after the last column, before the table's own CHECK.
 LAST_PROFILE_COLUMN = "updated_at    TEXT NOT NULL"
 GRAVATAR = ", gravatar INTEGER NOT NULL DEFAULT 0 CHECK (gravatar IN (0, 1))"
+AVATAR_STYLE = ", avatar_style TEXT NOT NULL DEFAULT 'identicon'\n  CHECK (avatar_style IN ('letter', 'identicon', 'retro', 'monsterid', 'robohash', 'wavatar'))"
 
 
 def as_now(name, sql):
-    """An older definition once today's upgrades ran: as_upgraded, and v0047's column in social_profiles."""
+    """An older definition once today's upgrades ran: as_upgraded, and v0047's and v0048's columns in social_profiles."""
     sql = as_upgraded(name, sql)
-    if name == "social_profiles" and "gravatar" not in sql:
-        assert sql.count(LAST_PROFILE_COLUMN) == 1, sql
-        return sql.replace(LAST_PROFILE_COLUMN, LAST_PROFILE_COLUMN + GRAVATAR)
+    if name == "social_profiles" and "avatar_style" not in sql:
+        last = LAST_PROFILE_COLUMN + (GRAVATAR if "gravatar" in sql else "")
+        assert sql.count(last) == 1, sql
+        return sql.replace(last, LAST_PROFILE_COLUMN + GRAVATAR + AVATAR_STYLE)
     return sql
 
 
