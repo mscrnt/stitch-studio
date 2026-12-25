@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.6, shared patterns that look like patterns
+
+Database version 49, as in 0.2.5: nothing changes on update.
+
+- Patterns shared with you are the same cards as your own, with their covers,
+  in **My patterns** and under **Shared with me**, in the same grid size or
+  list. One without a thumbnail shows its first picture or page.
+- An opened shared pattern leads with its cover and pages. Beside them: who
+  shared it, small icons for what you may do with it, one button to add it to
+  your library, and the folder it is in. What the owner wrote about it waits
+  under **About this share**, and Report, Block and Remove are in the **...**
+  menu.
+- Pictures and pages of shared patterns show in an administrator's preview of a
+  member, as every other picture does; before, they stayed empty there.
+- The image's backend tests run four modules at a time, so a release is ready
+  sooner.
+
 ## 0.2.5, shared patterns among your own, and one file for the same bytes
 
 Database version 49. An update from 0.2.4 raises it from 48 on the first start,
