@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.7, shared patterns across the whole page
+
+Database version 49, as in 0.2.6: nothing changes on update.
+
+- On a wide screen, patterns shared with you fill as many columns as your own
+  do; before, they stopped at two.
+- With none of your own patterns to show, the shared ones come straight under
+  your folders, without an empty gap.
+- The **...** menu of a shared pattern closes on Escape or a click elsewhere,
+  and leaves the pattern open.
+- A screen reader reads who shared a pattern on its card.
+
 ## 0.2.6, shared patterns that look like patterns
 
 Database version 49, as in 0.2.5: nothing changes on update.
