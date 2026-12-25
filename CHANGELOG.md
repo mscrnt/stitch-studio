@@ -15,7 +15,7 @@ needs the data from before the update. See
   nothing.
 - Posts in the feed are the same width, their pictures fill one square (at
   most four, with a count of the rest), and long text stops after six lines
-  with **Show more**.
+  with **Read more**.
 - Every Community card has a square cover, with a book when the pattern has no
   picture, and the same room for its title and details. Ravelry covers are
   square too.
