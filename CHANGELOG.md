@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2, Community at a glance
+
+Database version 47, as in 0.2.0: nothing changes on update.
+
+- Community patterns look like the Ravelry posts on Social: a card shows the
+  first page of a PDF pattern, or its picture, with who shared it, a short
+  summary and when it was added.
+- An opened Community pattern shows its picture first, then its facts, then
+  its files.
+
 ## 0.2.1, a steady preview
 
 Database version 47, as in 0.2.0: nothing changes on update.
