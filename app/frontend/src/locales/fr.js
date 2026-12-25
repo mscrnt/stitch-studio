@@ -2005,6 +2005,7 @@ const fr = {
     communityAddedOn: "Ajouté le {date}",
     communityAdded: "Ajouté",
     communityCoverOf: "Première page de {title}",
+    communityCopyLink: "Copier le lien",
     communityUntestedText: "Personne n’a encore confirmé l’avoir réalisé à partir de ce texte. La taille dépend de votre fil, de votre crochet et de votre échantillon.",
     communityTested: "Quelqu’un l’a réalisé à partir de ce texte",
     communityOtherLanguage: "Ce modèle n’est pas traduit. Sa langue : {language}.",

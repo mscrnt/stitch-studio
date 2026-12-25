@@ -345,6 +345,57 @@ class Publishing(sharing_scenarios.Sharing):
         self.assertEqual(listed(words)["cover"], False)
         self.refused(self.ben.get(f"/api/community/covers/{words}"), 404, "community_not_found")
 
+    def test_a_shared_link_shows_a_guest_s_view_of_the_pattern_where_it_is_pasted(self):
+        """ST-181: every page names the app; a link to a pattern tells its title, summary and cover only while guests may see
+        Community, with whole addresses only from an address an administrator stated, never from the request."""
+        import html
+        from app.core.paths import STATIC_DIR
+        if not (STATIC_DIR / "index.html").is_file():
+            self.skipTest("no frontend build in this environment")
+        meta = lambda page, key: next((html.unescape(found) for found in __import__("re").findall(rf'<meta (?:property|name)="{key}" content="([^"]*)"', page)), None)
+        pdf = self.pattern(("cover.pdf", tiny_pdf("Invented link round"), "application/pdf"), title='Linked "tapir" <ball>')
+        entry = self.ok(self.decide(self.send(self.ana, pdf, basis="own_work", summary="An invented summary to paste")["id"], "approve", feedback=""))["entry_id"]
+        link = f"/community/patterns/{entry}"
+        with database() as conn:   # what this test starts from; another may have left an address or guests in
+            kept = conn.execute("SELECT value FROM app_settings WHERE key='mail_origin'").fetchone()
+        with database(write=True) as conn:
+            conn.execute("DELETE FROM app_settings WHERE key='mail_origin'")
+        self.guests(False, False)
+        home = self.guest.get("/")
+        self.assertEqual(self.guest.get("/", headers={"If-None-Match": home.headers["etag"]}).status_code, 304)
+        self.assertEqual(self.guest.get("/index.html").content, (STATIC_DIR / "index.html").read_bytes(), "the offline worker checks this file by its hash")
+        self.assertEqual((home.status_code, meta(home.text, "og:title"), meta(home.text, "og:site_name")), (200, "Stitch Studio", "Stitch Studio"))
+        self.assertIsNone(meta(home.text, "og:image"), "no whole address is guessed from the request")
+        closed = self.guest.get(link)
+        self.assertEqual((closed.status_code, meta(closed.text, "og:title")), (200, "Stitch Studio"))
+        self.assertNotIn("tapir", closed.text); self.assertNotIn("invented summary", closed.text)
+        self.assertIn('<div id="root">', closed.text)   # the app itself, which opens the pattern
+        with database(write=True) as conn:
+            conn.execute("INSERT INTO app_settings (key,value) VALUES ('mail_origin','https://stitch.example.test')")
+        self.guests(True, True)
+        try:
+            shown = self.guest.get(link, headers={"Host": "evil.example.test"})
+            self.assertEqual(meta(shown.text, "og:title"), 'Linked "tapir" <ball>')
+            self.assertNotIn('<ball>', shown.text.split("</head>")[0].split("<title>")[1])   # escaped, never markup
+            self.assertEqual(meta(shown.text, "og:description"), "An invented summary to paste")
+            self.assertEqual(meta(shown.text, "og:image"), f"https://stitch.example.test/api/public/community/covers/{entry}")
+            self.assertEqual(meta(shown.text, "og:url"), f"https://stitch.example.test{link}")
+            self.assertEqual(meta(shown.text, "twitter:card"), "summary_large_image")
+            self.assertNotIn("evil.example.test", shown.text)
+            self.assertEqual(self.guest.get(f"/api/public/community/covers/{entry}").status_code, 200)   # what the site then fetches
+            self.assertEqual(meta(self.guest.get("/").text, "og:image"), "https://stitch.example.test/brand-logo.png")
+            self.assertEqual(meta(self.guest.get("/community/patterns/local/no.such.pattern").text, "og:title"), "Stitch Studio")
+            state = self.ok(self.admin.get(f"/api/admin/community/entries/{entry}"))
+            self.ok(self.admin.put(f"/api/admin/community/state/{entry}", json={"revision": state["revision"], "action": "archive"}))
+            gone = self.guest.get(link)
+            self.assertEqual(meta(gone.text, "og:title"), "Stitch Studio"); self.assertNotIn("tapir", gone.text)
+        finally:
+            self.guests(False, False)
+            with database(write=True) as conn:
+                conn.execute("DELETE FROM app_settings WHERE key='mail_origin'")
+                if kept:
+                    conn.execute("INSERT INTO app_settings (key,value) VALUES ('mail_origin',?)", (kept[0],))
+
     def test_only_its_contributor_updates_an_entry_and_withdrawing_it_stops_new_readers(self):
         recipe = self.text_pattern(title="Updated lace")
         entry = self.ok(self.decide(self.send(self.ana, recipe, basis="own_work")["id"], "approve", feedback=""))["entry_id"]

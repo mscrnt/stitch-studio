@@ -9,8 +9,11 @@ import { adopt, browse, browsePage, communityNative, explain, isUnsure, preview,
 import { Catalog, NO_CHOICE, ravelryNarrowing, type Choice } from './Catalog.tsx';
 import Curation from './Curation.tsx';
 import Pattern from './Pattern.tsx';
+import CopyLink from './CopyLink.tsx';
+import { forgetPattern, patternWanted } from './link.ts';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import { RavelryFrom, useDiscovery } from '../ravelry/Discovery.tsx';
+import { OpenRavelryDetails, RavelryPatternDialog, type Opening } from '../ravelry/PatternDetails.tsx';
 import { useEndless } from '../social/useEndless.ts';
 import { useCatalogPages } from './useCatalogPages.ts';
 import type { Step } from '../social/endless.ts';
@@ -72,7 +75,10 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
     <FormDialog title={shown?.title ?? entry.title} action={t(mine ? 'communityOpen' : busy ? 'communityAdding' : 'communityAdd')} t={t} wide busy={busy}
       done={Boolean(mine)} unsure={unsure && !mine} error={online ? (mine ? '' : error) : t('communityNeedsConnection')} disabled={!shown && !mine}
       onSubmit={() => { if (mine) onOpen(mine.recipe_id); else void add(); }} onClose={onClose}
-      footer={shown?.allows?.remix && <button type="button" className="project-button" data-remix disabled={busy || !online} onClick={() => onRemix(shown)}><GitFork size={16} aria-hidden="true" /> {t('remixAction')}</button>}>
+      footer={shown && <>
+        <CopyLink id={entry.id} />
+        {shown.allows?.remix && <button type="button" className="project-button" data-remix disabled={busy || !online} onClick={() => onRemix(shown)}><GitFork size={16} aria-hidden="true" /> {t('remixAction')}</button>}
+      </>}>
       {mine && <p ref={message} tabIndex={-1} className="project-note" role="status"><Check size={18} aria-hidden="true" /> {t(added ? 'communityDone' : 'communityHave')}
         {shown && mine.version !== shown.version && <> {fill(t('communityNewer'), { mine: mine.version, now: shown.version })}</>}</p>}
       {mine && withNative && <p className="project-hint" data-copied-native>{t('passCopyHasIt')}</p>}
@@ -87,6 +93,10 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   const [listed, setListed] = useState<Entry[] | null>(null);   // the whole list, for an administrator's preview
   const [listFailed, setListFailed] = useState('');
   const [open, setOpen] = useState<Entry | null>(null);
+  // A Ravelry pattern under the Community ones opens its details here, as it does on Social.
+  const [ravelryOpen, setRavelryOpen] = useState<Opening | null>(null);
+  // ST-181: a shared link to a pattern opens it here once; the address forgets it, so a reload does not open it again.
+  useEffect(() => { const id = patternWanted(window.location.hash); if (id) { forgetPattern(); setOpen({ id, title: '' } as Entry); } }, []);
   const [managing, setManaging] = useState(false);
   const [tab, setTab] = useState<'browse' | 'mine' | 'catalog' | 'queue'>('browse');
   const [remixing, setRemixing] = useState<Preview | null>(null);
@@ -139,6 +149,7 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
   );
 
   return (
+    <OpenRavelryDetails.Provider value={setRavelryOpen}>
     <div className="projects-page community-page">
       {/* The name of the page, with looking after the catalog beside it as an icon; the sentence under it is for
         * screens with room to spare. */}
@@ -179,6 +190,8 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
         <PreviewDialog key={open.id} entry={open} mine={mine} waiting={waiting} onStale={reload} onOpen={onOpenRecipe} onRemix={setRemixing} onClose={() => setOpen(null)}
           onMine={copy => setEntries(all => all?.map(entry => (entry.id === open.id ? { ...entry, mine: copy } : entry)) ?? null)} />
       )}
+      {ravelryOpen && !managing && tab !== 'mine' && <RavelryPatternDialog key={ravelryOpen.id} pattern={ravelryOpen} onClose={() => setRavelryOpen(null)} />}
     </div>
+    </OpenRavelryDetails.Provider>
   );
 }

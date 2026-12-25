@@ -7,6 +7,8 @@ import { LogIn } from 'lucide-react';
 import AppBrand from '../components/AppBrand.jsx';
 import { Catalog, NO_CHOICE, type Choice } from '../community/Catalog.tsx';
 import Pattern from '../community/Pattern.tsx';
+import CopyLink from '../community/CopyLink.tsx';
+import { forgetPattern, patternWanted } from '../community/link.ts';
 import { communityCover, communityFile } from '../publishing/api.ts';
 import { communityNative } from '../community/api.ts';
 import { useCatalogPages } from '../community/useCatalogPages.ts';
@@ -69,6 +71,8 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
       setProblem(t(gone ? 'communityError_community_not_found' : 'communityLoadFailed'));
     }
   }, [t, close, pages.reload]);
+  // ST-181: a shared link to one pattern opens it over the list; closed, the address is that of the list again.
+  useEffect(() => { const id = patternWanted(window.location.hash); if (id) void look({ id, title: '' } as PublicFacts); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const closedNow = useRef(closed);
   closedNow.current = closed;
   useEffect(() => {
@@ -104,7 +108,8 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
         </>}
       </main>
       {open && (
-        <FormDialog title={shown?.title ?? open.title} action={t('guestSignIn')} t={t} wide local done error={problem} onSubmit={onSignIn} onClose={() => void look(null)}>
+        <FormDialog title={shown?.title ?? open.title} action={t('guestSignIn')} t={t} wide local done error={problem} onSubmit={onSignIn} onClose={() => { forgetPattern('#community'); void look(null); }}
+          footer={shown && <CopyLink id={open.id} />}>
           {shown ? <Pattern entry={shown} file={position => communityFile(open.id, position, true)} native={communityNative(open.id, true)} nativeLoad={guestBytes} cover={communityCover(open.id, true)} /> : !problem && <p role="status">{t('loading')}</p>}
         </FormDialog>
       )}

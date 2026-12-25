@@ -342,6 +342,15 @@ async function throughRavelry(page, choice, outcome) {
           await from.locator('[data-ravelry-item]').first().waitFor();
           assert.ok(await tracks(from.locator('.ravelry-items')) >= 2, 'Community keeps its grid');
           await shot(page, 'community-ravelry-desktop');
+          // ST-181: in Community too, a Ravelry pattern opens its details here, as on Social, not only on Ravelry.
+          const card = from.locator('[data-ravelry-item]').first();
+          const id = await card.getAttribute('data-ravelry-item');
+          await card.locator('[data-ravelry-details-of]').click();
+          const details = page.locator(`[data-ravelry-details="${id}"][data-state=shown]`);
+          await details.waitFor();
+          await shot(page, 'community-ravelry-details-desktop');
+          await page.keyboard.press('Escape');
+          await details.waitFor({ state: 'detached' });
         }
         await page.context().close();
       }

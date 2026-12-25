@@ -297,6 +297,7 @@ async function before(browser) {
     const sent = (await api(sender, 'POST', '/api/publishing/submissions', { ...choices, op_id: randomUUID(), expect: seen.expect, confirm: true })).submission;
     const looked = await api(curator, 'GET', `/api/admin/submissions/${sent.id}`);
     const entry = (await api(curator, 'POST', `/api/admin/submissions/${sent.id}/decision`, { version: looked.version, round: looked.round, action: 'approve' })).entry_id;
+    facts.pictured = entry;
     await show(reader, facts.ben, 'community');
     const card = reader.locator(`.community-card[data-entry="${entry}"]`);
     await card.waitFor();
@@ -313,6 +314,52 @@ async function before(browser) {
     await shot(reader, 'community-pdf-cover');
     await reader.keyboard.press('Escape');
     await box.waitFor({ state: 'detached' });
+  });
+
+  // ST-181: a link to paste on Facebook or Discord. The page it leads to tells what a guest may see, and the app opens the pattern.
+  await step('a pattern\'s link: copied from its dialog, it opens the pattern for a member, and for a guest only while guests may see Community', async () => {
+    const entry = facts.pictured, reader = pages.ben, admin = pages.admin;
+    const link = `${base}/community/patterns/${entry.split('/').map(encodeURIComponent).join('/')}`;
+    await reader.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+    await show(reader, facts.ben, 'community');
+    await reader.locator(`.community-card[data-entry="${entry}"]`).click();
+    const box = dialog(reader);
+    await box.locator('[data-copy-link]').click();
+    await box.locator('[data-copy-link]', { hasText: 'Copied' }).waitFor();
+    assert.equal(await reader.evaluate(() => navigator.clipboard.readText()), link);
+    await reader.keyboard.press('Escape');
+    await box.waitFor({ state: 'detached' });
+    await reader.goto(link);
+    await reader.locator('.app-shell').waitFor();
+    await dialog(reader).locator('[data-community-cover] img').waitFor();
+    assert.match(await dialog(reader).innerText(), /Pictured tapir ball/);
+    assert.equal(new URL(reader.url()).pathname + new URL(reader.url()).hash, '/', 'the address forgets the pattern once it is open');
+    await reader.keyboard.press('Escape');
+    await dialog(reader).waitFor({ state: 'detached' });
+    await reader.reload();
+    await reader.locator('.app-shell').waitFor();
+    await reader.waitForLoadState('networkidle').catch(() => undefined);
+    assert.equal(await dialog(reader).count(), 0, 'a reload does not open it again');
+    const before = await api(admin, 'GET', '/api/admin/access');
+    const stranger = await open(browser, null);
+    const head = async () => (await (await stranger.request.get(link)).text()).split('</head>')[0];
+    try {
+      await stranger.goto(link);
+      await stranger.locator('.login-page #username').waitFor();
+      assert(!(await head()).includes('tapir'), 'nothing of the pattern while guests may not see Community');
+      await api(admin, 'PUT', '/api/admin/access', { revision: before.revision, registration_mode: before.registration_mode, allow_guest_browsing: true, community_visible_to_guests: true });
+      assert.match(await head(), /<meta property="og:title" content="Pictured tapir ball"/);
+      await stranger.goto(link);
+      const guestBox = dialog(stranger);
+      await guestBox.locator('[data-community-cover] img').waitFor();
+      assert.match(await guestBox.innerText(), /Pictured tapir ball/);
+      await shot(stranger, 'guest-pattern-link');
+    } finally {
+      const now = await api(admin, 'GET', '/api/admin/access');
+      await api(admin, 'PUT', '/api/admin/access', { revision: now.revision, registration_mode: before.registration_mode, allow_guest_browsing: before.allow_guest_browsing,
+        community_visible_to_guests: before.community_visible_to_guests });
+      await stranger.context().close();
+    }
   });
 
   await step('a share that allows publishing shows exactly what Community may show of it, and nothing of a private network', async () => {

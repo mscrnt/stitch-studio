@@ -2039,6 +2039,7 @@ const no = {
     communityAddedOn: "Lagt til {date}",
     communityAdded: "Lagt til",
     communityCoverOf: "Første side av {title}",
+    communityCopyLink: "Kopier lenke",
     communityUntestedText: "Ingen har ennå bekreftet at de har laget den etter denne teksten. Størrelsen avhenger av garnet, nålen og heklefastheten din.",
     communityTested: "Noen har laget den etter denne teksten",
     communityOtherLanguage: "Denne oppskriften er ikke oversatt. Språket er {language}.",

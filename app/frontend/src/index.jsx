@@ -6,6 +6,7 @@ import { startShell } from './offline/shell';
 import { invited } from './access/invite.ts';
 import { mailed } from './mail/link.ts';
 import { returned as ravelryReturned } from './ravelry/returned.ts';
+import { takePatternPath } from './community/link.ts';
 import './index.css';
 import './safeAreas.css';
 import './recipeSurface.css';
@@ -18,6 +19,7 @@ import '@fontsource/dm-sans/400.css';
 import '@fontsource/dm-sans/500.css';
 import '@fontsource/dm-sans/600.css';
 
+takePatternPath();   // ST-181: a shared link to a Community pattern
 startShell(import.meta.env.PROD);
 invited.watch();
 mailed.watch();

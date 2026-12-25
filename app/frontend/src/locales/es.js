@@ -2005,6 +2005,7 @@ const es = {
     communityAddedOn: "Añadido el {date}",
     communityAdded: "Añadido",
     communityCoverOf: "Primera página de {title}",
+    communityCopyLink: "Copiar enlace",
     communityUntestedText: "Nadie ha confirmado todavía haberlo hecho con este texto. El tamaño depende de tu hilo, tu ganchillo y tu tensión.",
     communityTested: "Alguien lo ha hecho con este texto",
     communityOtherLanguage: "Este patrón no está traducido. Su idioma: {language}.",

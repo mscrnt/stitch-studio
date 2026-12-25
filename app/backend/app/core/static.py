@@ -19,6 +19,21 @@ def _static_file(path, media_type=None) -> FileResponse:
     return response
 
 
+async def _page(request: Request) -> Response:
+    """index.html, with what a link to this address shows where it is pasted (ST-181, access/previews.py). Its own ETag,
+    since the tags can change with the settings, so that an unchanged page is answered with 304."""
+    from starlette.concurrency import run_in_threadpool
+    from app.access import previews
+    path = request.url.path
+    body = await run_in_threadpool(lambda: previews.page((STATIC_DIR.resolve() / "index.html").read_bytes(), path))
+    tag = '"page-' + hashlib.sha256(body).hexdigest()[:32] + '"'
+    response = Response(status_code=304) if request.headers.get("if-none-match") == tag else Response(body, media_type="text/html")
+    _apply_security_headers(response, is_html=True)
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["ETag"] = tag
+    return response
+
+
 async def spa_static_middleware(request: Request, call_next):
     path = request.url.path
 
@@ -35,12 +50,20 @@ async def spa_static_middleware(request: Request, call_next):
     if path.startswith("/api/") or path.startswith("/data/"):
         return await call_next(request)
 
+    # ST-181: a link to one Community pattern; the app opens it (index.jsx). An id may hold dots and slashes.
+    if path.startswith("/community/patterns/") and (STATIC_DIR / "index.html").is_file():
+        return await _page(request)
+
     # Try to serve as a static file
     if _static_app is not None:
         static_path = path.lstrip("/") or "index.html"
         candidate = (STATIC_DIR / static_path).resolve()
         if not candidate.is_relative_to(STATIC_DIR.resolve()):
             return await call_next(request)
+        # /index.html itself stays the exact file of the build: the offline worker keeps it only with its hash (worker.ts).
+        # A page address, which is what a pasted link is, gets the preview (ST-181).
+        if path != "/index.html" and candidate == (STATIC_DIR / "index.html").resolve() and candidate.is_file():
+            return await _page(request)
         if candidate.is_file():
             return _static_file(candidate)
 
@@ -51,7 +74,7 @@ async def spa_static_middleware(request: Request, call_next):
     # SPA fallback: return index.html for all other paths (React Router handles routing)
     index = STATIC_DIR.resolve() / "index.html"
     if index.exists():
-        return _static_file(index, "text/html")
+        return await _page(request)
 
     return await call_next(request)
 

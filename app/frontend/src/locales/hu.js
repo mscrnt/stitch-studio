@@ -2045,6 +2045,7 @@ const hu = {
     communityAddedOn: "Hozzáadva: {date}",
     communityAdded: "Hozzáadva",
     communityCoverOf: "{title} első oldala",
+    communityCopyLink: "Link másolása",
     communityUntestedText: "Még senki nem erősítette meg, hogy e szöveg alapján elkészítette. A méret a fonaladtól, a tűdtől és a szempróbádtól függ.",
     communityTested: "Valaki már elkészítette e szöveg alapján",
     communityOtherLanguage: "Ez a minta nincs lefordítva. A nyelve: {language}.",

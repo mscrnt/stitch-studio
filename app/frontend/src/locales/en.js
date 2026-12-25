@@ -2040,6 +2040,7 @@ const en = {
     communityAddedOn: "Added {date}",
     communityAdded: "Added",
     communityCoverOf: "First page of {title}",
+    communityCopyLink: "Copy link",
     communityUntestedText: "This pattern hasn't been confirmed by making it yet. Your yarn, hook and gauge will affect the finished size.",
     communityTested: "Somebody has made it from this text",
     communityOtherLanguage: "This pattern is not translated. Its language: {language}.",

@@ -9,6 +9,7 @@ import {browserStorage} from '../utils/preview.mjs';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import GuestPage from '../access/GuestPage.tsx';
 import GuestTimeline, { guestTarget } from '../social/GuestTimeline.tsx';
+import { patternWanted } from '../community/link.ts';
 import Join, { CodeCard, WaitingCard, standing, type Applicant } from '../access/Join.tsx';
 import { access, type Access } from '../access/api.ts';
 import { invited } from '../access/invite.ts';
@@ -58,6 +59,7 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
   useEffect(() => { if (signInNote.reason === 'change_password') setStep('change'); }, [signInNote]);   // found out only after this page was open
 
   const [offered, setOffered] = useState<Access | null>(null);
+  const patternShown = useRef(false);
   const [applicant, setApplicant] = useState<Applicant | null>(null);
   const { code: opened } = useSyncExternalStore(invited.subscribe, invited.get);
   const [invitation, setInvitation] = useState('');
@@ -70,6 +72,11 @@ export default function LoginPage({ overlay = false }: { overlay?: boolean }) {
       if (!current) return;
       setOffered(found);
       if (!overlay && window.location.hash === GUESTS) setStep(before => (before === 'password' ? 'guest' : before));
+      // ST-181: a shared pattern, once. Signing in from there keeps its address, so the pattern opens for the member (App.jsx).
+      if (!overlay && found.community && patternWanted(window.location.hash) && !patternShown.current) {
+        patternShown.current = true;
+        setStep(before => (before === 'password' ? 'guest' : before));
+      }
       if (!overlay && found.social && guestTarget(window.location.hash)) setStep(before => (before === 'password' ? 'social' : before));
     }, () => undefined);   // signing in works all the same
     void look();

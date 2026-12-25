@@ -2005,6 +2005,7 @@ const de = {
     communityAddedOn: "Hinzugefügt am {date}",
     communityAdded: "Hinzugefügt",
     communityCoverOf: "Erste Seite von {title}",
+    communityCopyLink: "Link kopieren",
     communityUntestedText: "Noch niemand hat bestätigt, sie nach diesem Text angefertigt zu haben. Die Größe hängt von Garn, Nadel und Maschenprobe ab.",
     communityTested: "Jemand hat sie nach diesem Text angefertigt",
     communityOtherLanguage: "Diese Anleitung ist nicht übersetzt. Ihre Sprache: {language}.",

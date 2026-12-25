@@ -21,6 +21,7 @@ import { LibraryPlace, StudioNav, StudioPlace } from './projects/WorkshopNav.tsx
 import PatternEditor from './projects/PatternEditor.tsx';
 import { STUDIO_ENTRY, patternOrigin, placeOf, primarySection, resolveNavigation, startView } from './projects/navigationModel.ts';
 import { guestTarget } from './social/GuestTimeline.tsx';
+import { patternWanted } from './community/link.ts';
 import { invited } from './access/invite.ts';
 import { ConfirmDialog, WelcomeDialog, WelcomeNote } from './mail/EmailPanel.tsx';
 import { mailed, purposeOf } from './mail/link.ts';
@@ -350,6 +351,8 @@ function AppInner() {
 
   // A link to a post or a person opens it on the timeline, also for somebody who is signed in.
   useEffect(() => { if (user && guestTarget(window.location.hash)) navigateApp('timeline'); }, [user]);
+  // ST-181: so does a link to a Community pattern, on the Community page (CommunityPage opens it).
+  useEffect(() => { if (user && patternWanted(window.location.hash)) navigateApp('community'); }, [user]);
 
   useEffect(() => {
     if (!user || resumeCheckedRef.current) return;
