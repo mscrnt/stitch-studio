@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.5, shared patterns among your own, and one file for the same bytes
+
+Database version 49. An update from 0.2.4 raises it from 48 on the first start,
+adding one table, and keeps a recovery snapshot first; going back to 0.2.4 also
+needs the data from before the update. See
+[DEPLOYMENT.md](docs/DEPLOYMENT.md#3-update-and-go-back).
+
+- Patterns shared with you show in **My patterns**, under your own, with their
+  covers, following the folder and the words you choose. Each opens as a share
+  does, and you can put it in one of your own folders; the person who shared it
+  never sees where. Folder counts include them, and someone with only shared
+  patterns no longer sees "no patterns yet".
+- Sharing a pattern gives access to it and never makes a copy. Making your own
+  copy is still your choice, where the person who shared it allows that.
+- Files with the same bytes are one file on disk: an upload and its stored
+  original, the same PDF in two people's libraries, a copy and the pattern it
+  came from. Turning, cropping or adjusting a picture writes a new file, so the
+  original and everyone else's stay as they were. Files from before this
+  version are linked in the background after the first start. Where the disk
+  has no hard links, files stay copies. Backups are as large as before.
+
 ## 0.2.4, a picture for everyone and an even feed
 
 Database version 48. An update from 0.2.3 raises it from 47 on the first start,
