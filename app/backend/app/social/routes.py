@@ -16,6 +16,7 @@ router.add_api_route("/api/social/me/avatar", profiles.set_avatar, methods=["POS
 router.add_api_route("/api/social/me/avatar", profiles.remove_avatar, methods=["DELETE"])
 router.add_api_route("/api/social/me/state", profiles.set_state, methods=["PUT"])
 router.add_api_route("/api/social/me/gravatar", profiles.set_gravatar, methods=["PUT"])
+router.add_api_route("/api/social/me/random-pictures/{style}", media.own_style, methods=["GET"])   # ST-183
 router.add_api_route("/api/social/me/delete", profiles.leave, methods=["POST"])
 router.add_api_route("/api/social/me/export", exports.export, methods=["GET"])
 router.add_api_route("/api/social/timeline", posts.timeline, methods=["GET"])

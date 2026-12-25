@@ -98,6 +98,7 @@ image, and would try to download one that it does not recognise.
 | `--user=99:100` under **Extra Parameters** | The user it really runs as. To change it, change this and the owner of the folder together. `PUID` and `PGID` do nothing |
 | Time zone | Unraid passes its own. Do not add an empty `TZ` field: it would win, and mean UTC |
 | Trusted proxies | Only for [section 4](#4-an-https-address) |
+| `STITCH_GRAVATAR` | Not in the template: on unless a variable says `off`. On, the server asks Gravatar for members' random pictures, and for the Gravatar picture of an address when a member chooses it. Off, it asks Gravatar for nothing and shows members' first letters |
 
 If the container stops again at once, read its log. It says what is wrong, for example which folder
 belongs to somebody else. It never changes the owner of your files itself.

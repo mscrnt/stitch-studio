@@ -254,7 +254,7 @@ def main():
     output = (options.output or work / "output").resolve()
     output.mkdir(parents=True, exist_ok=True)
 
-    (work / "smoke.env").write_text(f"STITCH_PORT={options.port}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+    (work / "smoke.env").write_text(f"STITCH_PORT={options.port}\nSTITCH_BIND=127.0.0.1\nSTITCH_GRAVATAR=off\n", encoding="utf-8")
     (work / "pattern.pdf").write_bytes(tiny_pdf(
         "Round 1: 6 sc in magic ring", "Round 2: 2 sc in each st", "Round 3: sc, inc, repeat", "Border: sc around"))
     # Shell variables would override the file, so drop any that Compose reads.
@@ -391,7 +391,7 @@ def main():
     def restore_anew():
         """The backup that the browser took away, in a volume that was empty."""
         saved = output / f"{options.suite}-backup.zip"
-        (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+        (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\nSTITCH_GRAVATAR=off\n", encoding="utf-8")
         second = ["docker", "compose", "--env-file", str(work / "restored.env"), "-p", f"{project}-restored", *compose[compose.index("-f"):]]
         try:
             evidence["restore"] = restore_into(second, saved)
@@ -423,7 +423,7 @@ def main():
     def restore_elsewhere():
         """The steps of the README, with the file that the browser downloaded. The second project name gives a second, empty volume."""
         other, saved, damaged = f"{project}-restored", output / "household-backup.zip", output / "damaged-backup.zip"
-        (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+        (work / "restored.env").write_text(f"STITCH_PORT={options.port + 1}\nSTITCH_BIND=127.0.0.1\nSTITCH_GRAVATAR=off\n", encoding="utf-8")
         second, third = (["docker", "compose", "--env-file", str(work / "restored.env"), "-p", name, *compose[compose.index("-f"):]] for name in (other, f"{other}-again"))
 
         def written(name):
@@ -458,7 +458,7 @@ def main():
             browser("later")
             logs = written(container)
             run(*compose, "stop", "app", env=clean)
-            (work / "restored.env").write_text(f"STITCH_PORT={options.port}\nSTITCH_BIND=127.0.0.1\n", encoding="utf-8")
+            (work / "restored.env").write_text(f"STITCH_PORT={options.port}\nSTITCH_BIND=127.0.0.1\nSTITCH_GRAVATAR=off\n", encoding="utf-8")
             run(*second, "up", "-d", "--no-build", "--wait", env=clean)
             browser("moved")
             logs += written(f"{other}-app-1")

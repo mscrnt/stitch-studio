@@ -24,10 +24,21 @@ address, or an upload takes effect at the next display. One lookup at a time, fo
 way, any other is skipped, not queued, and asked for again at that member's next visit. An answer is kept only if,
 after it came, the database still says the same and nothing ended the choice meanwhile. A restart forgets everything:
 until the member's own next visit their letter is shown. Gravatar sees this server's request and the identifier; this is
-not a promise that it records nothing."""
+not a promise that it records nothing.
+
+ST-183: a member with no picture of their own, and no Gravatar picture of their address shown, gets a random one that
+Gravatar draws: https://gravatar.com/avatar/<code>?s=256&r=g&d=<style>&f=y, where the code is a SHA-256 of the profile's
+public id under a fixed prefix, so it says nothing about the member, their address or this server's accounts, and f=y
+makes Gravatar draw the kind they chose (STYLES) instead of looking anything up. The member picks the kind, or their
+first letter, in My Account (social_profiles.avatar_style); every profile starts with the pattern. These pictures are
+nobody's own, so any request that may see the member may ask for one: when it is shown, never in advance. They are
+kept in memory only, like the others, for a week, and a failure is tried again after a quarter of an hour. At most four
+are asked for at a time; a request that finds them all under way waits a second and is then shown the letter, and one
+that finds its own picture under way waits for that answer. STITCH_GRAVATAR=off in the server's environment asks Gravatar for nothing, of either kind: the letter is shown."""
 import hashlib
 import http.client
 import logging
+import os
 import threading
 import time
 from collections import OrderedDict
@@ -48,6 +59,13 @@ RETRY = 15 * 60            # a failure is tried again after a quarter of an hour
 MOST_ENTRIES = 1000
 MOST_CACHED = 16 * 1024 * 1024
 BACKGROUND = True          # a refresh from the member's own page runs beside it; tests run it inline
+STYLES = ("identicon", "retro", "monsterid", "robohash", "wavatar")   # ST-183: what Gravatar draws from a random code
+CHOICES = ("letter", *STYLES)
+MADE_FRESH = 7 * 24 * 3600 # a drawn picture is asked for again after a week
+MOST_MADE = 2000
+MOST_MADE_BYTES = 16 * 1024 * 1024
+MAKING = 4                 # drawn pictures asked for at a time
+WAIT = 1                   # seconds a request waits for one of them to be free, before the letter is shown
 
 _now = time.monotonic
 _lock = threading.Lock()
@@ -55,6 +73,16 @@ _entries: "OrderedDict[str, _Entry]" = OrderedDict()
 _flight: dict = {"user": None, "ended": False}   # the one lookup under way, and whether its member's choice ended meanwhile
 _log = logging.getLogger(__name__)
 _told: set[str] = set()
+_made: "OrderedDict[tuple[str, str], tuple[bytes, str, float]]" = OrderedDict()   # (code, style): (JPEG, tag, fetched)
+_unmade: dict[tuple[str, str], float] = {}                                         # (code, style): when it failed
+_making = threading.BoundedSemaphore(MAKING)
+_asking: dict[tuple[str, str], threading.Event] = {}   # (code, style): the request asking for it now
+_made_bytes = 0
+
+
+def offered() -> bool:
+    """Whether this server asks Gravatar for anything at all (STITCH_GRAVATAR, on unless it says off)."""
+    return os.environ.get("STITCH_GRAVATAR", "on").strip().lower() != "off"
 
 
 class _Entry:
@@ -206,6 +234,8 @@ def refresh(user_id: str, wait: bool = False) -> bool:
     """Asks Gravatar again for this member, if they are eligible, unless a lookup is under way already, for anybody: then
     nothing is asked and False is answered. Only from the member's own request: turning the choice on, removing their
     own picture, or their own page finding the picture due. With wait, the answer is there when this returns."""
+    if not offered():
+        return False
     with _lock:
         if _flight["user"] is not None:
             return False
@@ -257,7 +287,7 @@ def _expire(entry: "_Entry") -> None:
 def shown(user_id: str | None, on, stamp: str | None) -> "tuple[bytes, str] | None":
     """(JPEG, its tag) to show for this member now, or None. The caller has checked who may see them, and that they have
     no picture of their own; `on` and `stamp` are the member's choice and verified_at as the database says now."""
-    if not user_id:
+    if not user_id or not offered():
         return None
     with _lock:
         entry = _current(user_id, on and stamp, stamp)
@@ -271,7 +301,7 @@ def status(user_id: str, on, stamp: str | None, own_picture: bool) -> str:
     """What the member is told about their choice. Words, never the address or the identifier."""
     if not stamp:
         return "needs_address"
-    if not on:
+    if not on or not offered():   # ST-183: a server that asks Gravatar nothing shows the letter
         return "off"
     if own_picture:
         return "own_picture"
@@ -282,9 +312,99 @@ def status(user_id: str, on, stamp: str | None, own_picture: bool) -> str:
         return "shown" if entry.picture() else "none" if entry.none else "unavailable" if entry.failed else "pending"
 
 
+# ── ST-183: a random picture, drawn by Gravatar ───────────────────────────────
+
+def code(public_id: str) -> str:
+    """The code Gravatar draws a member's random picture from: their profile's public id, never anything else of theirs."""
+    return hashlib.sha256(b"stitch-studio random picture\0" + public_id.encode("utf-8")).hexdigest()
+
+
+def drawn(style) -> bool:
+    """Whether a random picture of this kind stands in for a missing one on this server."""
+    return style in STYLES and offered()
+
+
+def made(public_id: str | None, style) -> "tuple[bytes, str] | None":
+    """(JPEG, its tag) of the random picture of this kind for this profile, asked for now if it is not kept, or None:
+    the letter is shown. The caller has checked who may see the member. A request never waits long for one: when the
+    same picture is under way it waits for that answer, when MAKING others are it waits at most WAIT, and a picture
+    that failed is not asked for again before RETRY."""
+    if not public_id or not drawn(style):
+        return None
+    key = (code(public_id), style)
+    with _lock:
+        found = _kept(key)
+        if found or (key in _unmade and _now() - _unmade[key] < RETRY):
+            return found
+        under_way = _asking.get(key)
+        if under_way is None:
+            under_way = _asking[key] = threading.Event()
+            mine = True
+        else:
+            mine = False
+    if not mine:   # the same picture is being asked for: its answer, once it came, or the letter
+        under_way.wait(SECONDS)
+        with _lock:
+            return _kept(key)
+    try:
+        if not _making.acquire(timeout=WAIT):
+            return None
+        try:
+            status, body = _fetch(f"/avatar/{key[0]}?s={SIDE}&r=g&d={style}&f=y")
+        finally:
+            _making.release()
+        data = _drawn(body) if status == 200 else None
+        with _lock:
+            if data is None:
+                _unmade[key] = _now()
+                while len(_unmade) > MOST_MADE:
+                    _unmade.pop(next(iter(_unmade)))
+            else:
+                _unmade.pop(key, None)
+                _keep(key, data)
+            found = _kept(key)
+        if data is None:
+            _tell("unreadable" if status in (-1, 200) else "unavailable" if status == 0 else "refused")
+        return found
+    finally:
+        with _lock:
+            _asking.pop(key, None)
+        under_way.set()
+
+
+def _keep(key, data: bytes) -> None:
+    """Hold _lock. Keeps a drawn picture, the least recently shown going first past MOST_MADE or MOST_MADE_BYTES."""
+    global _made_bytes
+    old = _made.pop(key, None)
+    if old:
+        _made_bytes -= len(old[0])
+    _made[key] = (data, hashlib.sha256(data).hexdigest(), _now())
+    _made_bytes += len(data)
+    while _made and (len(_made) > MOST_MADE or _made_bytes > MOST_MADE_BYTES):
+        _made_bytes -= len(_made.popitem(last=False)[1][0])
+
+
+def _kept(key) -> "tuple[bytes, str] | None":
+    """Hold _lock. The drawn picture kept for this key while it is fresh."""
+    global _made_bytes
+    item = _made.get(key)
+    if item is None:
+        return None
+    if _now() - item[2] >= MADE_FRESH:
+        _made_bytes -= len(_made.pop(key)[0])
+        return None
+    _made.move_to_end(key)
+    return item[0], item[1]
+
+
 def reset() -> None:
     """For tests: nothing kept, nothing under way."""
     with _lock:
         _entries.clear()
         _flight.update(user=None, ended=False)
         _told.clear()
+        _made.clear()
+        _unmade.clear()
+        _asking.clear()
+    global _made_bytes
+    _made_bytes = 0

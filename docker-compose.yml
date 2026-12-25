@@ -17,6 +17,8 @@ services:
     environment:
       - TZ=${TZ:-UTC}
       - STITCH_AI_ENABLED=${STITCH_AI_ENABLED:-false}
+      # off: never ask Gravatar for a picture, random or of a member's address; their letter is shown instead.
+      - STITCH_GRAVATAR=${STITCH_GRAVATAR:-on}
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
     volumes:

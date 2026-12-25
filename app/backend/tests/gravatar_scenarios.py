@@ -57,7 +57,195 @@ class Clock:
         return self.at
 
 
-class Gravatar(Household):
+class RandomPicturesTests:
+    """ST-183: a member with no picture of their own, and none of their address shown, gets a random one that Gravatar
+    draws from a code of their profile's public id, of the kind they chose, or their letter. Part of Gravatar below, which
+    gives every profile the letter first: each of these gives them the pattern every profile starts with."""
+
+    def patterns(self):
+        with database(write=True) as conn:
+            conn.execute("UPDATE social_profiles SET avatar_style='identicon'")
+
+    def target(self, style="identicon", public_id=None):
+        code = hashlib.sha256(b"stitch-studio random picture\0" + (public_id or self.ana_id).encode()).hexdigest()
+        return f"/avatar/{code}?s=256&r=g&d={style}&f=y"
+
+    def save(self, client=None, **more):
+        profile = self.me(client)
+        body = {"version": profile["version"], "preferred_name": profile["preferred_name"], "bio": profile["bio"], "visibility": profile["visibility"], **more}
+        return (client or self.ana).put("/api/social/me", json=body)
+
+    def test_every_profile_starts_with_a_pattern_drawn_from_a_code_of_its_public_id(self):
+        self.patterns()
+        profile = self.me()
+        self.assertEqual((profile["avatar_style"], profile["own_avatar"], profile["avatar"], profile["gravatar"]["offered"]),
+                         ("identicon", False, profile["version"], True))
+        self.assertEqual(self.provider.asked, [])   # nothing is asked before a picture is shown
+        self.seen_by_others()
+        answer = self.picture_for(self.ben)
+        self.assertEqual((answer.status_code, answer.headers["content-type"], answer.content[:3]), (200, "image/jpeg", b"\xff\xd8\xff"))
+        self.assertEqual(self.provider.asked, [self.target()])
+        for secret in (self.ana_user["id"], self.ana_id, "ana"):
+            self.assertNotIn(secret, self.provider.asked[0])
+        self.nothing_tells(answer.content.decode("latin-1"))   # drawn anew: nothing the file carried comes out
+        # Kept: asked once, then shown from memory, to members and to guests who may see her.
+        again = self.ben.get(f"/api/social/people/{self.ana_id}/avatar", headers={"If-None-Match": answer.headers["etag"]})
+        self.assertEqual(again.status_code, 304)
+        self.assertEqual(self.picture_for(self.guest).content, answer.content)
+        self.assertEqual(len(self.provider.asked), 1)
+        # And her identity says she has a picture wherever she is shown.
+        post = self.ok(self.ben.get("/api/social/timeline"))["posts"][0]
+        self.assertEqual(post["author"]["avatar"], self.me()["version"])
+        # A week later it is asked for again.
+        self.clock.at += gravatar.MADE_FRESH
+        self.assertEqual(self.picture_for(self.ben).status_code, 200)
+        self.assertEqual(self.provider.asked, [self.target()] * 2)
+
+    def test_she_can_choose_another_kind_or_her_letter(self):
+        self.patterns()
+        self.seen_by_others()
+        before = self.me()["version"]
+        self.assertEqual(self.ok(self.save(avatar_style="retro"))["profile"]["avatar_style"], "retro")
+        self.assertEqual(self.me()["version"], before + 1)   # the picture's address changes with it
+        self.assertEqual(self.picture_for(self.ben).status_code, 200)
+        self.assertEqual(self.provider.asked, [self.target("retro")])
+        # She sees each kind before choosing it; only her own, and only real kinds.
+        for style in gravatar.STYLES:
+            self.assertEqual(self.ana.get(f"/api/social/me/random-pictures/{style}").status_code, 200)
+        self.assertEqual(self.provider.asked, [self.target("retro"), *(self.target(style) for style in gravatar.STYLES if style != "retro")])
+        for style in ("letter", "mp", "404", "identicon&f=n"):
+            self.assertEqual(self.ana.get(f"/api/social/me/random-pictures/{style}").status_code, 404, style)
+        self.assertEqual(self.guest.get("/api/social/me/random-pictures/retro").status_code, 401)
+        # An app that does not send a kind keeps hers; one that is not a kind is refused.
+        self.ok(self.save(bio="Invented again"))
+        self.assertEqual(self.me()["avatar_style"], "retro")
+        self.refused(self.save(avatar_style="mp"), 400, "invalid_request")
+        # The letter: nothing is asked for, and nobody is shown a picture.
+        asked = len(self.provider.asked)
+        self.assertEqual(self.ok(self.save(avatar_style="letter"))["profile"]["avatar"], None)
+        self.assertEqual(self.picture_for(self.ben).status_code, 404)
+        self.assertEqual(self.ok(self.ben.get("/api/social/timeline"))["posts"][0]["author"]["avatar"], None)
+        self.assertEqual(len(self.provider.asked), asked)
+        data = json.loads(zipfile.ZipFile(io.BytesIO(self.ana.get("/api/social/me/export").content)).read("social.json"))
+        self.assertEqual(data["profile"]["avatar_style"], "letter")
+
+    def test_her_own_picture_then_her_address_come_first_and_a_missing_one_falls_back(self):
+        self.patterns()
+        self.seen_by_others()
+        self.verified()
+        self.provider.answers = [(200, drawn("purple"))]
+        self.ok(self.choose(True))
+        self.assertEqual(self.provider.asked, [TARGET])
+        address = self.picture_for(self.ben).content
+        self.assertEqual(len(self.provider.asked), 1)   # her address's picture, from memory
+        # Gravatar has nothing for her address: the random one stands in.
+        gravatar.reset()
+        self.provider.asked.clear()
+        self.provider.answers = [(404, b"")]
+        self.assertEqual(self.ok(self.choose(True))["profile"]["gravatar"]["status"], "none")
+        random = self.picture_for(self.ben)
+        self.assertEqual((random.status_code, self.provider.asked), (200, [TARGET, self.target()]))
+        self.assertNotEqual(random.content, address)
+        # Her own picture always wins, and nothing more is asked.
+        self.ok(self.ana.post("/api/social/me/avatar", files={"file": ("a.png", drawn("navy", secret=False), "image/png")}))
+        own = self.picture_for(self.ben)
+        self.assertTrue(revisions.blob_path(hashlib.sha256(own.content).hexdigest()).exists())
+        self.assertEqual(len(self.provider.asked), 2)
+
+    def test_a_failure_shows_the_letter_and_is_tried_again_a_little_later(self):
+        self.patterns()
+        self.seen_by_others()
+        for answer in ((0, b""), (500, b""), (200, b"not a picture")):
+            with self.subTest(answer=answer[0]):
+                gravatar.reset()
+                self.provider.asked.clear()
+                self.provider.answers = [answer]
+                self.assertEqual(self.picture_for(self.ben).status_code, 404)
+                self.assertEqual(self.picture_for(self.ben).status_code, 404)
+                self.assertEqual(len(self.provider.asked), 1)   # not asked again at once
+                self.clock.at += gravatar.RETRY
+                self.assertEqual(self.picture_for(self.ben).status_code, 200)
+                self.assertEqual(len(self.provider.asked), 2)
+
+    def test_only_so_many_are_asked_at_a_time_nobody_waits_long_and_memory_has_bounds(self):
+        self.patterns()
+        self.seen_by_others()
+        real = gravatar.WAIT
+        gravatar.WAIT = 0.05
+        self.addCleanup(setattr, gravatar, "WAIT", real)
+        for _ in range(gravatar.MAKING):
+            gravatar._making.acquire()
+        try:
+            self.assertEqual(self.picture_for(self.ben).status_code, 404)   # all under way: the letter at once, nothing queued
+        finally:
+            for _ in range(gravatar.MAKING):
+                gravatar._making.release()
+        self.assertEqual(self.provider.asked, [])
+        real_most = gravatar.MOST_MADE
+        gravatar.MOST_MADE = 1
+        self.addCleanup(setattr, gravatar, "MOST_MADE", real_most)
+        self.assertEqual(self.picture_for(self.ben).status_code, 200)
+        self.assertEqual(self.ana.get("/api/social/me/random-pictures/retro").status_code, 200)
+        self.assertEqual(list(gravatar._made), [(self.target().split("/")[2].split("?")[0], "retro")])
+        real_bytes = gravatar.MOST_MADE_BYTES
+        gravatar.MOST_MADE = real_most
+        gravatar.MOST_MADE_BYTES = len(gravatar._made[next(iter(gravatar._made))][0]) + 1
+        self.addCleanup(setattr, gravatar, "MOST_MADE_BYTES", real_bytes)
+        self.assertEqual(self.ana.get("/api/social/me/random-pictures/robohash").status_code, 200)
+        self.assertEqual([key[1] for key in gravatar._made], ["robohash"])
+        self.assertEqual(gravatar._made_bytes, len(gravatar._made[next(iter(gravatar._made))][0]))
+
+    def test_one_picture_is_asked_for_once_however_many_want_it_at_once(self):
+        self.patterns()
+        self.seen_by_others()
+        import threading
+        answers, started = [], threading.Event()
+
+        def slow(target):
+            started.set()
+            threading.Event().wait(0.3)
+            return self.provider(target)
+        gravatar._fetch = slow
+        others = [threading.Thread(target=lambda: answers.append(gravatar.made(self.ana_id, "identicon"))) for _ in range(3)]
+        first = threading.Thread(target=lambda: answers.append(gravatar.made(self.ana_id, "identicon")))
+        first.start()
+        started.wait(2)
+        for thread in others:
+            thread.start()
+        for thread in (first, *others):
+            thread.join(5)
+        self.assertEqual(len(self.provider.asked), 1)
+        self.assertEqual(len(answers), 4)
+        self.assertTrue(all(answer and answer[0][:3] == b"\xff\xd8\xff" for answer in answers))
+
+    def test_a_deleted_profile_is_drawn_no_picture(self):
+        self.patterns()
+        self.seen_by_others()
+        left = self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"]
+        self.assertEqual((left["avatar"], left["avatar_style"]), (None, "letter"))
+        self.assertEqual(self.picture_for(self.ben).status_code, 404)
+        self.assertEqual(self.ana.get(f"/api/social/people/{self.ana_id}/avatar").status_code, 404)
+        self.assertEqual(self.provider.asked, [])
+
+    def test_a_server_that_says_off_asks_gravatar_for_nothing(self):
+        self.patterns()
+        import os
+        real = os.environ.get("STITCH_GRAVATAR")
+        os.environ["STITCH_GRAVATAR"] = "off"
+        self.addCleanup(lambda: os.environ.pop("STITCH_GRAVATAR") if real is None else os.environ.__setitem__("STITCH_GRAVATAR", real))
+        self.seen_by_others()
+        self.verified()
+        profile = self.me()
+        self.assertEqual((profile["avatar"], profile["gravatar"]["offered"]), (None, False))
+        self.ok(self.choose(True))
+        self.me()
+        self.assertEqual(self.picture_for(self.ben).status_code, 404)
+        self.assertEqual(self.ana.get("/api/social/me/random-pictures/identicon").status_code, 404)
+        self.assertEqual(self.ok(self.ben.get("/api/social/timeline"))["posts"][0]["author"]["avatar"], None)
+        self.assertEqual(self.provider.asked, [])
+
+
+class Gravatar(RandomPicturesTests, Household):
     maxDiff = None
 
     @classmethod
@@ -75,6 +263,7 @@ class Gravatar(Household):
         self.addCleanup(self.tidy)
         gravatar.reset()
         self.guests(False, False)
+        self.letters()   # ST-183: these are about the picture of an address, so nobody has a random one in its place
         self.ana_id = self.ok(self.ana.get("/api/social/me"))["profile"]["id"]
 
     def tidy(self):
@@ -86,6 +275,10 @@ class Gravatar(Household):
             conn.execute(DEFAULT_PROFILES)
 
     # ── helpers ──
+    def letters(self):
+        with database(write=True) as conn:
+            conn.execute("UPDATE social_profiles SET avatar_style='letter'")
+
     def guests(self, browse, community):
         policy = self.ok(self.admin.get("/api/admin/access"))
         policy.pop("effective")
@@ -122,14 +315,14 @@ class Gravatar(Household):
     def test_it_is_off_for_everybody_and_needs_an_address_this_server_verified(self):
         profile = self.me()
         self.assertEqual((profile["own_avatar"], profile["gravatar"], profile["avatar"]),
-                         (False, {"enabled": False, "available": False, "status": "needs_address"}, None))
+                         (False, {"enabled": False, "available": False, "offered": True, "status": "needs_address"}, None))
         self.refused(self.choose(True), 409, "verified_email_needed")
         # An address only typed in is not one this server verified.
         with database(write=True) as conn:
             conn.execute("UPDATE users SET email=? WHERE id=?", (ADDRESS.strip(), self.ana_user["id"]))
         self.refused(self.choose(True), 409, "verified_email_needed")
         self.verified()
-        self.assertEqual(self.me()["gravatar"], {"enabled": False, "available": True, "status": "off"})
+        self.assertEqual(self.me()["gravatar"], {"enabled": False, "available": True, "offered": True, "status": "off"})
         self.assertEqual(self.provider.asked, [])   # nobody was asked about anybody
         self.refused(self.ana.put("/api/social/me/gravatar", json={"enabled": "yes", "version": 1}), 400, "invalid_request")
         self.refused(self.ana.put("/api/social/me/gravatar", json={"enabled": True, "version": 1, "url": "https://elsewhere.invalid/"}), 400, "invalid_request")
@@ -143,7 +336,7 @@ class Gravatar(Household):
         self.refused(self.ana.put("/api/social/me/gravatar", json={"enabled": True, "version": before - 1}), 409, "stale")
         profile = self.ok(self.choose(True))["profile"]
         self.assertEqual((profile["gravatar"], profile["own_avatar"], profile["version"]),
-                         ({"enabled": True, "available": True, "status": "shown"}, False, before + 1))
+                         ({"enabled": True, "available": True, "offered": True, "status": "shown"}, False, before + 1))
         self.assertEqual(profile["avatar"], profile["version"])
         self.assertEqual(self.provider.asked, [TARGET])   # host, size, rating and "no default" are the server's own
         self.assertEqual(self.ok(self.choose(True))["profile"]["version"], before + 1)   # the same again changes nothing
@@ -301,7 +494,7 @@ class Gravatar(Household):
         self.seen_by_others()
         self.ok(self.choose(True))
         off = self.ok(self.choose(False))["profile"]
-        self.assertEqual((off["gravatar"], off["avatar"]), ({"enabled": False, "available": True, "status": "off"}, None))
+        self.assertEqual((off["gravatar"], off["avatar"]), ({"enabled": False, "available": True, "offered": True, "status": "off"}, None))
         self.refused(self.picture_for(self.ben), 404, "social_person_not_found")
         self.assertNotIn(self.ana_user["id"], gravatar._entries)
         self.ok(self.choose(True))
@@ -312,7 +505,7 @@ class Gravatar(Household):
             conn.execute("DELETE FROM mail_identities WHERE user_id=?", (self.ana_user["id"],))
         gone = self.me()
         self.assertEqual((gone["gravatar"], gone["avatar"], gone["version"]),
-                         ({"enabled": False, "available": False, "status": "needs_address"}, None, version + 1))
+                         ({"enabled": False, "available": False, "offered": True, "status": "needs_address"}, None, version + 1))
         self.refused(self.picture_for(self.ben), 404, "social_person_not_found")
         self.verified()
         self.assertEqual(self.me()["gravatar"]["status"], "off")
@@ -340,6 +533,7 @@ class Gravatar(Household):
                        lambda: self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))):
             with self.subTest(change=len(self.provider.asked)):
                 self.tidy()
+                self.letters()
                 self.ana_id = self.me()["id"]
                 self.verified()
                 self.seen_by_others()

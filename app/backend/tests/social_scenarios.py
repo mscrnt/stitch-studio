@@ -4,6 +4,7 @@ Ana posts. Ben follows her, Cara asked to and waits, Dan is somebody Ana chooses
 with, admin is an administrator and a guest has no account. Everybody and every picture is invented."""
 import hashlib
 import io
+import os
 import json
 import unittest
 import zipfile
@@ -149,6 +150,10 @@ class Social(Household):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # ST-183: these never reach a real Gravatar. Its random pictures are tried with an invented one (gravatar_scenarios.py).
+        before = os.environ.get("STITCH_GRAVATAR")
+        os.environ["STITCH_GRAVATAR"] = "off"
+        cls.addClassCleanup(lambda: os.environ.pop("STITCH_GRAVATAR", None) if before is None else os.environ.__setitem__("STITCH_GRAVATAR", before))
         for name in ("cara", "dan", "eve"):
             assert cls.admin.post("/api/admin/users", json={"username": name, "password": PASSWORD}).status_code == 200
         cls.cara, cls.dan, cls.eve = (cls.sign_in("/api/auth/login", name) for name in ("cara", "dan", "eve"))
@@ -222,8 +227,8 @@ class Social(Household):
         me = self.ok(self.ana.get("/api/social/me"))
         self.assertEqual({key: value for key, value in me["profile"].items() if key != "id"},
                          {"username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "members", "state": "on", "avatar": None,
-                          "version": 1, "own_avatar": False,
-                          "gravatar": {"enabled": False, "available": False, "status": "needs_address"}})   # ST-172: off, and no address yet
+                          "version": 1, "own_avatar": False, "avatar_style": "identicon",   # ST-183: Gravatar's pattern, here on a server that says off
+                          "gravatar": {"enabled": False, "available": False, "offered": False, "status": "needs_address"}})   # ST-172: off, and no address yet
         self.assertEqual((len(me["profile"]["id"]), me["counts"]["posts"], me["held"]), (22, 0, False))   # nothing is posted for her
         self.assertEqual(self.ok(self.ben.get("/api/social/timeline"))["posts"], [])
         # She posts straight away, under her username: the same name she shares under.
@@ -748,7 +753,7 @@ class Social(Household):
             files = [sha for row in conn.execute("SELECT sha256, thumb_sha256 FROM social_media") for sha in row]
         self.refused(self.ana.post("/api/social/me/delete", json={"id": "x" * 22}), 409, "stale")
         closed = {"id": self.ana_id, "username": "ana", "name": "ana", "preferred_name": None, "bio": "", "visibility": "private", "state": "off", "avatar": None,
-                  "own_avatar": False, "gravatar": {"enabled": False, "available": False, "status": "needs_address"}}
+                  "own_avatar": False, "avatar_style": "letter", "gravatar": {"enabled": False, "available": False, "offered": False, "status": "needs_address"}}
         left = self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"]
         self.assertEqual({key: value for key, value in left.items() if key != "version"}, closed)
         self.assertEqual(self.ok(self.ana.post("/api/social/me/delete", json={"id": self.ana_id}))["profile"], left)   # the same answer again

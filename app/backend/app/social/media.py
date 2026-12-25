@@ -165,8 +165,9 @@ def guest_post_picture(media_id: str, side: str, request: Request):
         return _post_picture(conn, policy.guest(conn), media_id, side, request)
 
 
-def _avatar(conn, seen: dict, public_id: str, request: Request) -> Response:
-    row = conn.execute(f"SELECT sp.user_id, sp.avatar_sha256, sp.avatar_size, sp.gravatar, "
+def _avatar(conn, seen: dict, public_id: str, request: Request):
+    """The picture to answer with, or (public id, kind) of a random one still to be asked for, once the database is closed."""
+    row = conn.execute(f"SELECT sp.user_id, sp.public_id, sp.avatar_sha256, sp.avatar_size, sp.gravatar, sp.avatar_style, "
                        f"(SELECT m.verified_at FROM mail_identities m WHERE m.user_id=sp.user_id) AS verified "
                        f"FROM social_profiles sp WHERE sp.public_id=:person AND {policy.identity_seen('sp.user_id')}",
                        {**seen, "person": public_id}).fetchone()
@@ -174,8 +175,15 @@ def _avatar(conn, seen: dict, public_id: str, request: Request) -> Response:
         return answer(request, row["avatar_sha256"], row["avatar_size"])
     # ST-172: the member's own picture wins; else the Gravatar picture they chose, checked again now, from memory only.
     found = gravatar.shown(row["user_id"], row["gravatar"], row["verified"]) if row else None
-    if not found:
+    if found:
+        return _image(request, found)
+    # ST-183: else the random picture of the kind they chose, drawn by Gravatar; else the letter.
+    if not row or not gravatar.drawn(row["avatar_style"]):
         fail(404, "social_person_not_found", "Nobody can be found here")
+    return row["public_id"], row["avatar_style"]
+
+
+def _image(request: Request, found: tuple[bytes, str]) -> Response:
     data, tag = found
     headers = {"ETag": f'"{tag}"', **AGAIN}
     if request.headers.get("if-none-match") == headers["ETag"]:
@@ -183,14 +191,35 @@ def _avatar(conn, seen: dict, public_id: str, request: Request) -> Response:
     return Response(data, media_type="image/jpeg", headers=headers)
 
 
+def _shown(request: Request, kept) -> Response:
+    if isinstance(kept, Response):
+        return kept
+    found = gravatar.made(*kept)   # with no database connection open while Gravatar is asked
+    if not found:
+        fail(404, "social_person_not_found", "Nobody can be found here")
+    return _image(request, found)
+
+
 def avatar(public_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        return _avatar(conn, policy.member(conn, current_user), public_id, request)
+        kept = _avatar(conn, policy.member(conn, current_user), public_id, request)
+    return _shown(request, kept)
 
 
 def guest_avatar(public_id: str, request: Request):
     with database() as conn:
-        return _avatar(conn, policy.guest(conn), public_id, request)
+        kept = _avatar(conn, policy.guest(conn), public_id, request)
+    return _shown(request, kept)
+
+
+def own_style(style: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """ST-183: the random picture of one kind for the member's own profile, so they can see it before choosing it."""
+    with database() as conn:
+        policy.member(conn, current_user)
+        row = conn.execute("SELECT public_id FROM social_profiles WHERE user_id=?", (current_user["id"],)).fetchone()
+    if not row or not gravatar.drawn(style):
+        fail(404, "social_person_not_found", "Nobody can be found here")
+    return _shown(request, (row["public_id"], style))
 
 
 def drawn_avatar(file: UploadFile) -> tuple[bytes, int]:

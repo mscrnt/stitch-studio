@@ -35,14 +35,23 @@ export function when(value: string, language: string): string {
   try { return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); } catch { return value.slice(0, 16); }
 }
 
+/** A post's pictures. Opened, each whole in its own shape. ST-183: in a list, as on Instagram, one square whatever their
+ * sizes: one picture fills it, two share it, three as one large and two small, four or more as four, the last saying how
+ * many more there are; opening the post shows them all. */
 export function Pictures({ media, guest = false, full = false }: { media: Picture[]; guest?: boolean; full?: boolean }) {
+  const { t } = useApp();
   if (!media.length) return null;
+  const shown = full ? media : media.slice(0, 4);
+  const more = media.length - shown.length;
   return (
-    <div className={`social-pictures social-pictures--${Math.min(media.length, 4)}${full ? ' social-pictures--full' : ''}`}>
-      {media.map(picture => (
-        <img key={picture.id} src={mediaAddress(picture.id, full ? 'full' : 'small', guest)} alt={picture.alt} loading="lazy"
-          width={picture.width} height={picture.height} data-media={picture.id} />
-      ))}
+    <div className={`social-pictures social-pictures--${Math.min(media.length, 4)}${full ? ' social-pictures--full' : ' social-pictures--feed'}`} data-pictures={media.length}>
+      {shown.map((picture, index) => {
+        const image = <img key={picture.id} src={mediaAddress(picture.id, full ? 'full' : 'small', guest)} alt={picture.alt} loading="lazy"
+          width={picture.width} height={picture.height} data-media={picture.id} />;
+        return more > 0 && index === shown.length - 1
+          ? <span key={picture.id} className="social-pictures-more">{image}<span role="img" aria-label={fill(t('socialMorePictures'), { count: more })}>+{more}</span></span>
+          : image;
+      })}
     </div>
   );
 }

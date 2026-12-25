@@ -687,7 +687,7 @@ async function throughRavelry(page, choice, outcome) {
     flag('st167', true);
     await fresh();
 
-    await step('ST-167: covers come only near the screen, in their own shape, and only with the member\'s own connection', async () => {
+    await step('ST-167: covers come only near the screen, square (ST-183), and only with the member\'s own connection', async () => {
       {   // Without a connection: no picture, and nothing asked for one.
         const page = await open(browser, 'narrow', ben);
         const asked = coverAsks(page);
@@ -717,11 +717,12 @@ async function throughRavelry(page, choice, outcome) {
           const far = now.filter(box => box.top > height + 400 + 300 && !asked.some(one => one.photo === box.photo));
           assert.ok(far.length > 0, `320: a cover far below waits until it comes near (${asked.length} asked of ${now.length}): ${JSON.stringify(now)}`);
         }
-        // Its box has the photo's shape before the picture comes: the card does not move when it does.
+        // Its box is there before the picture comes, so the card does not move when it does. ST-183: square, whatever the
+        // photo's own shape (these are 4:5 and 3:2), as every picture of a feed and every card.
         const first = now.find(entry => entry.state === 'shown');
         const card = page.locator(`[data-cover="${first.photo}"]`);
         const shape = await card.evaluate(box => box.getBoundingClientRect().width / box.getBoundingClientRect().height);
-        assert.ok(Math.abs(shape - 0.8) < 0.02 || Math.abs(shape - 1.5) < 0.02, `the shape Ravelry gives: ${shape}`);
+        assert.ok(Math.abs(shape - 1) < 0.02, `not square: ${shape}`);
         assert.match(await card.locator('img').getAttribute('src'), /^blob:/, 'shown from this browser\'s memory, never a Ravelry address');
         assert.equal(await card.locator('img').getAttribute('alt'), `Photo of ${await page.locator(`[data-ravelry-item]:has([data-cover="${first.photo}"]) [data-ravelry-details-of]`).innerText()}`);
         if (first.photo === 3010) assert.match(await card.locator('figcaption').innerText(), /Photo: Invented photographer 301/);

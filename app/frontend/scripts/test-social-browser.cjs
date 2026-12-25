@@ -287,6 +287,16 @@ async function before(browser) {
     await shot(page, 'post');
     await page.keyboard.press('Escape');
     await page.locator(`[data-post="${facts.public}"]`).waitFor();
+    // ST-183: in the feed, as on Instagram, a post's pictures fill one square whatever their own shape (these are 4:3),
+    // here two side by side, each as tall as the square; opened, above, each is whole.
+    const square = page.locator(`[data-post="${facts.public}"] .social-pictures--feed`);
+    await square.scrollIntoViewIfNeeded();
+    const sizes = await square.evaluate(box => ({ box: box.getBoundingClientRect().toJSON(), pictures: [...box.querySelectorAll('img')].map(image => image.getBoundingClientRect().toJSON()) }));
+    assert(Math.abs(sizes.box.width - sizes.box.height) < 2, `not square: ${JSON.stringify(sizes.box)}`);
+    assert.equal(sizes.pictures.length, 2);
+    for (const picture of sizes.pictures) assert(Math.abs(picture.height - sizes.box.height) < 2, `a picture is not as tall as the square: ${JSON.stringify(picture)}`);
+    assert(sizes.box.width <= 560 - 28 + 2, `the feed is wider than one column: ${sizes.box.width}`);
+    await shot(page, 'feed-square');
   });
 
   // ST-157: a pattern or a project can be added where the post is written, without leaving for the library first.

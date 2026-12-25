@@ -24,12 +24,13 @@ VISIBILITY = ("private", "members", "public")
 def _own(row, username: str, verified: str | None = None) -> dict:
     # name stays text for apps opened before schema 38, which draw its first letter: the preferred name, else the username.
     # ST-172: gravatar says whether the member chose their Gravatar picture and what came of it, never the address.
-    fallback = not row["avatar_sha256"] and gravatar.shown(row["user_id"], row["gravatar"], verified)
+    # ST-183: avatar_style is the kind of random picture Gravatar draws for a missing one, or the letter.
+    fallback = not row["avatar_sha256"] and (gravatar.drawn(row["avatar_style"]) or gravatar.shown(row["user_id"], row["gravatar"], verified))
     return {"id": row["public_id"], "username": username, "name": row["display_name"] or username, "preferred_name": row["display_name"],
             "bio": row["bio"], "visibility": row["visibility"], "state": row["state"],
             "avatar": row["version"] if row["avatar_sha256"] or fallback else None, "version": row["version"],
-            "own_avatar": bool(row["avatar_sha256"]),
-            "gravatar": {"enabled": bool(row["gravatar"]), "available": bool(verified),
+            "own_avatar": bool(row["avatar_sha256"]), "avatar_style": row["avatar_style"],
+            "gravatar": {"enabled": bool(row["gravatar"]), "available": bool(verified), "offered": gravatar.offered(),
                          "status": gravatar.status(row["user_id"], row["gravatar"], verified, bool(row["avatar_sha256"]))}}
 
 
@@ -121,26 +122,31 @@ def _verified_now(user_id: str) -> str | None:
 
 
 def save(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    """Body: version, preferred_name (text; empty or null for none; or name from an earlier app), bio, visibility."""
-    _fields(body, {"version", "preferred_name", "name", "bio", "visibility"})
+    """Body: version, preferred_name (text; empty or null for none; or name from an earlier app), bio, visibility, and
+    ST-183's avatar_style (one of gravatar.CHOICES; an app that does not send it keeps the one there is)."""
+    _fields(body, {"version", "preferred_name", "name", "bio", "visibility", "avatar_style"})
     version = _integer(body.get("version"), "version", 0, 2**53)
     name = _preferred(body, current_user["username"])
     bio = _text(body.get("bio", ""), "bio", 500).strip()
     if body.get("visibility") not in VISIBILITY:
         fail(400, "invalid_request", "visibility must be one of " + ", ".join(VISIBILITY))
+    style = body.get("avatar_style")
+    if style is not None and style not in gravatar.CHOICES:
+        fail(400, "invalid_request", "avatar_style must be one of " + ", ".join(gravatar.CHOICES))
     with database(write=True) as conn:
         policy.member(conn, current_user)
         row = conn.execute("SELECT * FROM social_profiles WHERE user_id=?", (current_user["id"],)).fetchone()
-        wanted = (name, bio, body["visibility"])
-        if row and (row["display_name"], row["bio"], row["visibility"]) == wanted:
+        style = style or (row["avatar_style"] if row else gravatar.STYLES[0])
+        wanted = (name, bio, body["visibility"], style)
+        if row and (row["display_name"], row["bio"], row["visibility"], row["avatar_style"]) == wanted:
             return _mine(conn, current_user)   # done already, and the answer got lost
         if (row["version"] if row else 0) != version:
             fail(409, "stale", "Your profile was changed somewhere else", current=_mine(conn, current_user))
         if row:
-            conn.execute("UPDATE social_profiles SET display_name=?, bio=?, visibility=?, version=version+1, updated_at=? WHERE user_id=?",
+            conn.execute("UPDATE social_profiles SET display_name=?, bio=?, visibility=?, avatar_style=?, version=version+1, updated_at=? WHERE user_id=?",
                          (*wanted, now(), current_user["id"]))
         else:
-            conn.execute("INSERT INTO social_profiles (user_id, public_id, display_name, bio, visibility, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+            conn.execute("INSERT INTO social_profiles (user_id, public_id, display_name, bio, visibility, avatar_style, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
                          (current_user["id"], shown.new_id(), *wanted, now(), now()))
         _log_user_action(conn, current_user, "social_profile_saved", metadata={"made": not row})
         return _mine(conn, current_user)
@@ -216,13 +222,15 @@ def leave(body: dict = Body(...), current_user: dict = Depends(get_current_user)
                 return _mine(conn, current_user)   # gone with the account
             if body.get("id") != row["public_id"]:
                 fail(409, "stale", "This is not your current profile")
-            closed = (row["state"], row["visibility"], row["display_name"], row["bio"], row["avatar_sha256"], row["gravatar"]) == ("off", "private", None, "", None, 0)
+            closed = (row["state"], row["visibility"], row["display_name"], row["bio"], row["avatar_sha256"], row["gravatar"], row["avatar_style"]) \
+                == ("off", "private", None, "", None, 0, "letter")
             if closed and not any(_counts(conn, current_user["id"]).values()):
                 return _mine(conn, current_user)   # left already, and the answer got lost
             gone = media.hashes_of_user(conn, current_user["id"])
             forget(conn, current_user["id"])
-            conn.execute("INSERT INTO social_profiles (user_id, public_id, display_name, bio, visibility, state, version, created_at, updated_at) "
-                         "VALUES (?,?,NULL,'','private','off',?,?,?)", (current_user["id"], row["public_id"], row["version"] + 1, now(), now()))
+            # ST-183: a deleted profile holds nothing, a random picture neither: the letter, until its member chooses again.
+            conn.execute("INSERT INTO social_profiles (user_id, public_id, display_name, bio, visibility, state, version, avatar_style, created_at, updated_at) "
+                         "VALUES (?,?,NULL,'','private','off',?,'letter',?,?)", (current_user["id"], row["public_id"], row["version"] + 1, now(), now()))
             _log_user_action(conn, current_user, "social_profile_deleted", metadata={})
             answer = _mine(conn, current_user)
         media.discard(gone)

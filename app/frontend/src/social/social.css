@@ -1,5 +1,6 @@
 /* Timeline, posts, people and the social profile. Built on the project, stash and sharing styles; light and dark come from their variables. */
-.social-list { display: grid; gap: 14px; max-width: 760px; }
+/* ST-183: a feed as Instagram's: one column, every card in it as wide as the others. */
+.social-list { display: grid; gap: 14px; max-width: 560px; }
 .social-post {
   display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border, #ddd); border-radius: 14px;
   background: var(--surface, #fff); color: inherit;
@@ -26,6 +27,17 @@
   width: 100%; height: auto; max-height: 420px; object-fit: cover; border-radius: 10px; background: var(--surface-muted, #eee); display: block;
 }
 .social-pictures--full img { max-height: 70vh; object-fit: contain; }
+/* ST-183: in a list, a post's pictures always fill one square, whatever their own sizes (Pictures in parts.tsx). */
+.social-pictures--feed { aspect-ratio: 1 / 1; grid-auto-rows: minmax(0, 1fr); overflow: hidden; border-radius: 10px; }
+.social-pictures--feed.social-pictures--1 { grid-template-rows: minmax(0, 1fr); }
+.social-pictures--feed.social-pictures--2 { grid-template-rows: minmax(0, 1fr); }
+.social-pictures--feed.social-pictures--3 { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.social-pictures--feed.social-pictures--3 > :first-child { grid-row: 1 / span 2; }
+.social-pictures--feed.social-pictures--4 { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.social-pictures--feed img { height: 100%; max-height: none; min-height: 0; border-radius: 4px; }
+.social-pictures-more { position: relative; display: block; min-height: 0; }
+.social-pictures-more > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 1.6rem; font-weight: 700; }
 .social-pictures button { padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
 .social-pictures button:disabled { opacity: 0.45; cursor: default; }
 .social-pictures button:focus-visible { border-color: var(--accent, #6b4fbb); }
@@ -42,6 +54,14 @@
 .social-choice legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
 .social-choice label { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; min-width: 0; min-height: 44px; padding: 4px 0; box-sizing: border-box; }
 .social-choice label .project-hint { grid-column: 2; overflow-wrap: anywhere; }
+/* ST-183: the kinds of random picture, each shown as it would be, in a row that wraps. */
+.social-styles-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.social-choice label.social-style { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 4px; padding: 8px 4px;
+  border: 1px solid var(--border, #ddd); border-radius: 10px; cursor: pointer; }
+.social-style input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.social-style:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.social-style:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.social-style span:not(.social-avatar) { font-size: 0.85rem; overflow-wrap: anywhere; }
 .social-picked { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .social-picked figure { position: relative; margin: 0; display: grid; gap: 4px; min-width: 0; }
 .social-picked img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface-muted, #eee); }

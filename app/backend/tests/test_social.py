@@ -88,6 +88,7 @@ with database(write=True) as conn:
     # Today's profile answers ask about the Gravatar choice (v0047), which version 37 did not have: off while it is made, and gone after.
     released = conn.execute("SELECT sql FROM sqlite_master WHERE name='social_profiles'").fetchone()[0]
     conn.execute('ALTER TABLE social_profiles ADD COLUMN gravatar INTEGER NOT NULL DEFAULT 0')
+    conn.execute("ALTER TABLE social_profiles ADD COLUMN avatar_style TEXT NOT NULL DEFAULT 'identicon'")   # and v0048's kind of picture
     ids = dict(conn.execute('SELECT username, id FROM users').fetchall())
     for name, public, shown, visibility, state in (('ana', 'A' * 22, 'Ana Invented', 'public', 'on'), ('ben', 'B' * 22, 'Ben', 'members', 'off'),
                                                    ('dan', 'D' * 22, 'Dan Anew', 'private', 'on')):
@@ -114,6 +115,7 @@ with database(write=True) as conn:
     conn.execute('INSERT INTO blocks (blocker_id, blocked_id, handle, label, created_at) VALUES (?,?,?,?,?)', (ids['ben'], ids['ana'], 'H' * 22, 'ana', at))
     conn.execute("INSERT INTO social_holds (id, kind, subject_id, subject_user_id, created_at) VALUES (?,'profile',?,?,?)", ('S' * 22, ids['ana'], ids['ana'], at))
     conn.execute('ALTER TABLE social_profiles DROP COLUMN gravatar')
+    conn.execute('ALTER TABLE social_profiles DROP COLUMN avatar_style')
     assert conn.execute("SELECT sql FROM sqlite_master WHERE name='social_profiles'").fetchone()[0] == released   # version 37's own table again
 print(json.dumps(ids))
 """
@@ -238,9 +240,10 @@ class SocialTests(StorageCase):
             self.assertEqual(self.everything(snapshot), (schema, before), snapshot.name)
         with closing(sqlite3.connect(snapshot)) as old, closing(sqlite3.connect(self.db)) as new:
             shape = lambda conn, pragma: conn.execute(f"PRAGMA {pragma}(social_profiles)").fetchall()
-            # v0047 (ST-172) adds the Gravatar choice at the end, off by default.
-            self.assertEqual([row for row in shape(new, "table_info") if row[1] not in ("display_name", "gravatar")], [row for row in shape(old, "table_info") if row[1] != "display_name"])
+            # v0047 (ST-172) adds the Gravatar choice at the end, off by default, and v0048 (ST-183) the kind of random picture.
+            self.assertEqual([row for row in shape(new, "table_info") if row[1] not in ("display_name", "gravatar", "avatar_style")], [row for row in shape(old, "table_info") if row[1] != "display_name"])
             self.assertEqual([row[2:] for row in shape(new, "table_info") if row[1] == "gravatar"], [("INTEGER", 1, "0", 0)])
+            self.assertEqual([row[2:] for row in shape(new, "table_info") if row[1] == "avatar_style"], [("TEXT", 1, "'identicon'", 0)])
             for pragma in ("index_list", "foreign_key_list"):
                 self.assertEqual(shape(new, pragma), shape(old, pragma), pragma)
             self.assertEqual((new.execute("PRAGMA foreign_key_check").fetchall(), new.execute("PRAGMA integrity_check").fetchone()[0]), ([], "ok"))
@@ -268,7 +271,8 @@ class SocialTests(StorageCase):
                          ({"social_profiles"}, {"social_profiles", "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"}))
         for table in set(before) - {"schema_migrations", "social_profiles"}:
             self.assertEqual(after[table], before[table], table)
-        self.assertEqual([{**row, "gravatar": 0} for row in before["social_profiles"]], after["social_profiles"])
+        # v0048 (ST-183) comes with it: the pattern for everybody (test_v48_... below).
+        self.assertEqual([{**row, "gravatar": 0, "avatar_style": "identicon"} for row in before["social_profiles"]], after["social_profiles"])
         self.assertEqual(after["schema_migrations"][:46], before["schema_migrations"])   # versions 1 to 46 as they were installed
         made = after["schema_migrations"][46]
         files = BACKEND / "app" / "db" / "versions" / "v0047_gravatar_choice"
@@ -294,6 +298,30 @@ class SocialTests(StorageCase):
                 conn.execute(change, (ids["ana"],))
                 self.assertEqual(ana(), (chosen[0] + 1, 0) if ends else chosen, change)
             self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+    def test_v48_gives_everybody_the_pattern_and_keeps_the_letter_out_of_nothing_else(self):
+        self.run_step(FORTY_SIX)
+        schema, before = self.everything()
+        for failure in ("migration", "crash"):   # it fails, or the server stops in the middle: everything is as it was
+            self.fail_to_start(failure, "v0048_avatar_style")
+            self.assertEqual(self.everything(), (schema, before), failure)
+        self.start()
+        after_schema, after = self.everything()
+        for table in set(before) - {"schema_migrations", "social_profiles"}:
+            self.assertEqual(after[table], before[table], table)
+        self.assertEqual([{**row, "gravatar": 0, "avatar_style": "identicon"} for row in before["social_profiles"]], after["social_profiles"])
+        made = after["schema_migrations"][47]
+        files = BACKEND / "app" / "db" / "versions" / "v0048_avatar_style"
+        self.assertEqual((made["version"], made["name"], json.loads(made["report_json"]), made["checksum"]),
+                         (48, "v0048_avatar_style", {"profiles": len(after["social_profiles"])},
+                          hashlib.sha256(files.with_suffix(".sql").read_bytes() + b"\0" + files.with_suffix(".py").read_bytes()).hexdigest()))
+        with closing(sqlite3.connect(self.db)) as conn:
+            for style in ("letter", "identicon", "retro", "monsterid", "robohash", "wavatar"):
+                conn.execute("UPDATE social_profiles SET avatar_style=?", (style,))
+            for wrong in ("mp", "", None, "Identicon"):
+                with self.assertRaises(sqlite3.IntegrityError, msg=wrong):
+                    conn.execute("UPDATE social_profiles SET avatar_style=?", (wrong,))
+            conn.rollback()
 
     def test_posts_outlast_a_restart_and_a_restore(self):
         self.start("owner = setup()\nfor name in ('ana', 'ben'):\n    assert owner.post('/api/admin/users', json={'username': name, 'password': PASSWORD}).status_code == 200\n")

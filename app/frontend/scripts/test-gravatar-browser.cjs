@@ -35,8 +35,11 @@ function run(command, ...more) {
   assert.equal(done.status, 0, `${command[0]}: ${done.stderr}`);
   return `${done.stdout}${done.stderr}`;
 }
-/** What the invented Gravatar was asked so far, in order. */
-const asked = () => run(LOGS).split(/\r?\n/).filter(line => line.startsWith('FAKE-GRAVATAR asked ')).map(line => line.slice('FAKE-GRAVATAR asked '.length));
+/** What the invented Gravatar was asked so far about an address, in order; ST-183: drawnAsked, the random pictures (f=y). */
+const everything = () => run(LOGS).split(/\r?\n/).filter(line => line.startsWith('FAKE-GRAVATAR asked ')).map(line => line.slice('FAKE-GRAVATAR asked '.length));
+const asked = () => everything().filter(line => !/[?&=]f=y\b|&f=y /.test(line));
+const drawnAsked = () => everything().filter(line => /&f=y /.test(line));
+const dialog = page => page.locator('.project-dialog[role=dialog]').last();
 async function open(browser, who, size = 'desktop') {
   const small = size !== 'desktop';
   const context = await browser.newContext({ viewport: SIZES[size], isMobile: small, hasTouch: small, reducedMotion: 'reduce' });
@@ -126,6 +129,46 @@ async function main() {
       pages.owner = first;
       pages.ana = await open(browser, ana);
       pages.ben = await open(browser, ben, 'phone-412');
+    });
+
+    await step('ST-183: every member starts with a random pattern that Gravatar draws; Ana sees each kind and keeps her letter', async () => {
+      await profile(pages.ana);
+      const head = pages.ana.locator('[data-social-profile] .social-who img.social-avatar');
+      assert.equal(await drawn(head), 256, 'the pattern is drawn anew at 256 pixels');
+      assert(drawnAsked().some(line => line.startsWith('query=s=256&r=g&d=identicon&f=y ')), `the pattern was not asked for: ${drawnAsked()}`);
+      assert.deepEqual(asked(), [], 'the picture of an address was asked for');
+      await pages.ana.locator('[data-profile-edit]').click();
+      const box = dialog(pages.ana);
+      assert.equal(await box.locator('[data-avatar-style-choice] [data-avatar-style]').count(), 6);
+      assert.equal(await box.locator('[data-avatar-style=identicon] input').isChecked(), true);
+      for (const kind of ['identicon', 'retro', 'monsterid', 'robohash', 'wavatar']) assert.equal(await drawn(box.locator(`[data-avatar-style=${kind}] img`)), 256, kind);
+      assert.equal(await box.locator('[data-avatar-style=letter] .social-avatar--letter').innerText(), 'A');
+      await shot(pages.ana, 'kinds-desktop');
+      const before = await head.getAttribute('src');
+      await box.locator('[data-avatar-style=retro]').click();
+      assert.equal(await box.locator('[data-avatar-style=retro] input').isChecked(), true);
+      await box.locator('footer button[type=submit]').click();
+      await box.waitFor({ state: 'detached' });
+      await pages.ana.waitForFunction(([was]) => document.querySelector('[data-social-profile] .social-who img.social-avatar')?.getAttribute('src') !== was, [before]);
+      assert.equal(await drawn(head), 256);
+      assert.equal((await api(pages.ana, 'GET', '/api/social/me')).profile.avatar_style, 'retro');
+      assert(drawnAsked().some(line => line.startsWith('query=s=256&r=g&d=retro&f=y ')), 'the chosen kind was asked for');
+      await pages.ana.locator('[data-profile-edit]').click();
+      await dialog(pages.ana).locator('[data-avatar-style=letter]').click();
+      await dialog(pages.ana).locator('footer button[type=submit]').click();
+      await dialog(pages.ana).waitFor({ state: 'detached' });
+      await pages.ana.locator('[data-social-profile] .social-who .social-avatar--letter').waitFor();
+      // On a phone the six kinds fit the dialog, without anything wider than the screen.
+      await profile(pages.ben);
+      await pages.ben.locator('[data-profile-edit]').click();
+      for (const kind of ['identicon', 'retro', 'monsterid', 'robohash', 'wavatar']) assert.equal(await drawn(dialog(pages.ben).locator(`[data-avatar-style=${kind}] img`)), 256, kind);
+      assert(await dialog(pages.ben).evaluate(box => box.scrollWidth <= box.clientWidth + 1), 'the choice is wider than the dialog');
+      assert(await pages.ben.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the page is wider than the screen');
+      await dialog(pages.ben).locator('[data-avatar-style=identicon] img').scrollIntoViewIfNeeded();
+      await shot(pages.ben, 'kinds-phone-412');
+      await pages.ben.keyboard.press('Escape');
+      await dialog(pages.ben).waitFor({ state: 'detached' });
+      await nothingOf(pages.ana, [ADDRESS, identifier, 'gravatar.com/avatar'], 'the kinds');
     });
 
     await step('off for Ana, and not available without an address this server confirmed', async () => {

@@ -21,7 +21,7 @@
 .ravelry-item p {margin:0;}
 .ravelry-item .ravelry-source {display:inline-flex;align-items:center;gap:.3rem;font-size:.8rem;}
 .ravelry-item a {display:inline-flex;align-items:center;gap:.35rem;min-height:44px;}
-.social-list .ravelry-item {max-width:760px;}
+.social-list .ravelry-item {max-width:none;}   /* ST-183: as wide as every other card of the feed */
 .ravelry-about p {margin:.5rem 0 0;}
 .ravelry-remove {margin-top:.75rem;}
 .ravelry-remove p {margin:0 0 .5rem;}
@@ -88,13 +88,19 @@
    than most of the screen. Its box is there from
    the start, so the card does not move when the picture comes; a photo that cannot be had leaves a quiet box. The
    name above the facts stays the card's one button, over the picture too. */
-.ravelry-cover {margin:0 0 .3rem;max-height:min(78vh, 680px);overflow:hidden;border-radius:10px;
+/* ST-183: square, whatever the photo's own shape, as every picture of a feed and every Community card. */
+.ravelry-cover {margin:0 0 .3rem;aspect-ratio:1 / 1;overflow:hidden;border-radius:10px;
   background:color-mix(in srgb, var(--craft-tone, var(--accent, #7a5c99)) 12%, var(--surface-sunken, #f1eee9));position:relative;}
 .ravelry-cover img, .ravelry-cover .ravelry-cover-wait {display:block;width:100%;height:100%;object-fit:cover;}
+/* ST-183: in a list of cards, every Ravelry card the size of every other and of a Community card: the same square, a quiet
+   one without a photo, and two lines of name. Not among the few suggestions beside a page, which stay small. */
+.ravelry-items .ravelry-item:not(.ravelry-item--cover)::before {content:"";display:block;aspect-ratio:1 / 1;margin:0 0 .3rem;border-radius:10px;
+  background:color-mix(in srgb, var(--craft-tone, var(--accent, #7a5c99)) 12%, var(--surface-sunken, #f1eee9));}
+[data-ravelry-suggestions] .ravelry-items .ravelry-item::before {display:none;}
+.ravelry-items .ravelry-item h3 {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;min-height:calc(2em * 1.25);}
 .ravelry-cover .ravelry-cover-wait {display:flex;align-items:center;justify-content:center;padding:.75rem;text-align:center;font-size:.82rem;color:var(--text-secondary);}
 .ravelry-cover figcaption {position:absolute;left:0;right:0;bottom:0;padding:.35rem .6rem;font-size:.75rem;line-height:1.3;
   color:#fff;background:linear-gradient(transparent, rgba(0,0,0,.62));text-shadow:0 1px 2px rgba(0,0,0,.6);}
-.social-list .ravelry-item--cover {max-width:560px;}
 /* ST-169: My Library, Ravelry library PDFs. The permission PDF downloads need stands above the cards; a card's files open
    under it, each with its own Import (44px, as every control), its progress and Cancel. */
 .ravelry-pdf-permission {display:grid;gap:.5rem;justify-items:start;margin:0 0 1rem;max-width:760px;padding:12px 14px;

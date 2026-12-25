@@ -90,8 +90,7 @@ export function RavelryCover({ cover, item, name }: { cover: Cover; item: number
   const label = fill(t('ravelryCoverOf'), { name });
   const shown = state !== 'waiting' && state !== 'failed';
   return (
-    <figure ref={box} className="ravelry-cover" data-cover={cover.id} data-cover-state={shown ? 'shown' : state}
-      style={{ aspectRatio: String(cover.ratio ?? 1) }}>
+    <figure ref={box} className="ravelry-cover" data-cover={cover.id} data-cover-state={shown ? 'shown' : state}>
       {shown ? <img src={state} alt={label} decoding="async" />
         : <div className="ravelry-cover-wait" role="img" aria-label={label} aria-busy={state === 'waiting'}>
           {state === 'failed' && <span>{t('ravelryPhotoUnavailable')}</span>}</div>}

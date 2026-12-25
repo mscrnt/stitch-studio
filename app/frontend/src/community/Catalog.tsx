@@ -1,6 +1,6 @@
 /** The list of Community patterns with its search, the same for members and for guests. */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { GitFork, SlidersHorizontal, Users } from 'lucide-react';
+import { BookOpen, GitFork, SlidersHorizontal, Users } from 'lucide-react';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field } from '../stash/parts.tsx';
@@ -28,9 +28,10 @@ const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toL
 
 /** ST-179: the picture at the top of a card. Its box is there from the start, so the card does not move when the picture
  * comes; one that cannot be had takes its box away. The card's words name it, so the picture itself says nothing. */
-function Cover({ src }: { src: string }) {
+/** ST-183: every card has the same square, so every card is the same size: the pattern's picture, or a quiet box. */
+function Cover({ src }: { src?: string }) {
   const [gone, setGone] = useState(false);
-  if (gone) return null;
+  if (!src || gone) return <span className="community-cover community-cover--none" aria-hidden="true" data-cover-none><BookOpen size={44} strokeWidth={1.5} /></span>;
   return <span className="community-cover"><img src={src} alt="" loading="lazy" decoding="async" onError={() => setGone(true)} /></span>;
 }
 
@@ -124,17 +125,17 @@ export function Catalog<Item extends Omit<Facts, 'version'> & { id: string }>({ 
             <li key={entry.id}>
               <button type="button" className={`community-card${entry.craft === 'crochet' || entry.craft === 'knitting' ? ` craft-card craft-card--${entry.craft}` : ''}${pictured ? ' community-card--cover' : ''}`}
                 data-entry={entry.id} data-craft={entry.craft} data-cover={pictured || undefined} onClick={() => onOpen(entry)}>
-                {pictured && cover && <Cover src={cover(entry)} />}
+                <Cover src={pictured && cover ? cover(entry) : undefined} />
                 <span className="community-source">
                   <span className="ravelry-chip"><Users size={14} aria-hidden="true" /> {t('communitySource')}</span>
                   <span className="ravelry-chip ravelry-chip--craft">{t(`craft_${entry.craft}`)}</span>
                   {entry.remix_of && <span className="ravelry-chip" data-remix-badge><GitFork size={13} aria-hidden="true" /> {t('lineageKind_remix')}</span>}
                 </span>
                 <strong lang={entry.language}>{entry.title}</strong>
-                {entry.attribution && <span className="community-credit">{fill(t('communityBy'), { name: entry.attribution })}</span>}
+                <span className="community-credit">{entry.attribution ? fill(t('communityBy'), { name: entry.attribution }) : ''}</span>
                 <span className="community-summary" lang={entry.language}>{entry.summary}</span>
-                {facts.length > 0 && <span className="community-badges">{facts.map(fact => <span key={fact} className="community-fact">{fact}</span>)}</span>}
-                {!entry.tested && <small>{t('communityUntested')}</small>}
+                <span className="community-badges">{facts.map(fact => <span key={fact} className="community-fact">{fact}</span>)}
+                  {!entry.tested && <small className="community-fact" data-untested>{t('communityUntested')}</small>}</span>
                 {mark?.(entry)}
               </button>
             </li>

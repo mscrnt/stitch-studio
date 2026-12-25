@@ -35,10 +35,15 @@ export interface Full extends Post { thread: Comment[] }
 export interface Page { posts: Post[]; next: string | null }
 /** ST-172: whether the profile shows the Gravatar picture of the verified address until a picture of one's own is added. */
 export type GravatarStatus = 'off' | 'shown' | 'none' | 'unavailable' | 'pending' | 'own_picture' | 'needs_address';
-export interface Gravatar { enabled: boolean; available: boolean; status: GravatarStatus }
+export interface Gravatar { enabled: boolean; available: boolean; status: GravatarStatus;
+  /** ST-183: false when this server asks Gravatar for nothing; then only the letter stands in. */
+  offered?: boolean }
+/** ST-183: what stands in for a missing picture: a random one that Gravatar draws, of one of these kinds, or the first letter. */
+export type AvatarStyle = 'identicon' | 'retro' | 'monsterid' | 'robohash' | 'wavatar' | 'letter';
+export const AVATAR_STYLES: AvatarStyle[] = ['identicon', 'retro', 'monsterid', 'robohash', 'wavatar', 'letter'];
 export interface Profile { id: string; username: string; name: string; preferred_name: string | null; bio: string; visibility: Visibility; state: 'on' | 'off'; avatar: number | null; version: number;
   /** A picture of one's own; `avatar` is also set while a Gravatar picture stands in for it. */
-  own_avatar?: boolean; gravatar?: Gravatar }
+  own_avatar?: boolean; gravatar?: Gravatar; avatar_style?: AvatarStyle }
 export interface Counts { posts: number; published: number; pictures: number; comments: number; likes: number; followers: number; following: number; requests: number; waiting: number }
 export interface Mine { profile: Profile | null; counts: Counts | null; held?: boolean; limits: { body: number; pictures: number; comment: number; bio: number; name: number } }
 export interface PersonPage extends Page { person: Person; open: boolean; mine: boolean; bio?: string; following?: 'none' | 'pending' | 'approved' }
@@ -51,7 +56,7 @@ export type Source = ({ upload: string } | { project_photo: [string, string] } |
 
 const at = encodeURIComponent;
 export const mine = () => request<Mine>('GET', '/social/me');
-export const saveProfile = (body: { version: number; preferred_name: string | null; bio: string; visibility: Visibility }) => request<Mine>('PUT', '/social/me', body);
+export const saveProfile = (body: { version: number; preferred_name: string | null; bio: string; visibility: Visibility; avatar_style?: AvatarStyle }) => request<Mine>('PUT', '/social/me', body);
 export const setState = (state: 'on' | 'off') => request<Mine>('PUT', '/social/me/state', { state });
 export const leave = (id: string) => request<Mine>('POST', '/social/me/delete', { id });
 export function setAvatar(file: Blob): Promise<Mine> {
@@ -108,6 +113,8 @@ export const projectPhotos = () => request<{ photos: ProjectPhoto[] }>('GET', '/
 
 // Addresses of pictures. Each is checked by the server every time, also when the browser has it already.
 export const mediaAddress = (id: string, side: 'full' | 'small', guest = false) => previewUrl(`/api/${guest ? 'public/' : ''}social/media/${at(id)}/${side}`);
+/** ST-183: one's own random picture of one kind, to see it before choosing it. */
+export const randomPictureAddress = (style: AvatarStyle) => previewUrl(`/api/social/me/random-pictures/${style}`);
 export const avatarAddress = (who: Person, guest = false) => previewUrl(`/api/${guest ? 'public/' : ''}social/people/${at(who.id)}/avatar?v=${who.avatar}`);
 export const waitingAddress = (id: string) => previewUrl(`/api/social/uploads/${at(id)}/small`);
 export const projectPhotoAddress = (photo: ProjectPhoto) => previewUrl(`/api/projects/${at(photo.project_id)}/photos/${at(photo.photo_id)}/small`);

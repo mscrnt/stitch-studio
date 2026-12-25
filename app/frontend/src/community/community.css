@@ -22,6 +22,17 @@
 .community-cover { display: block; align-self: stretch; aspect-ratio: 1 / 1; max-height: 360px; overflow: hidden; border-radius: 10px;
   background: color-mix(in srgb, var(--craft-tone, var(--accent, #7a5c99)) 12%, var(--surface-sunken, #f1eee9)); }
 .community-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.community-cover--none { display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+.community-cover--none svg { opacity: 0.45; }
+/* ST-183: every card the same size, as on Instagram: the same square, two lines of name, one of credit, three of summary
+   and room for two rows of facts, whatever the pattern has of each; opening it shows everything. A card with more facts
+   than that grows, and the cards beside it with it, rather than cutting one off. */
+.community-card strong, .community-card .community-summary { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; align-self: stretch; }
+.community-card strong { -webkit-line-clamp: 2; line-clamp: 2; min-height: calc(2em * 1.25); }
+.community-card .community-credit { align-self: stretch; min-height: 1.45em; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.community-card .community-summary { min-height: calc(3em * 1.45); line-height: 1.45; }
+.community-card .community-badges { align-self: stretch; align-content: flex-end; min-height: calc(2 * 1.9em + 6px); }
+.community-card .community-fact[data-untested] { font-size: inherit; }
 .community-source { display: flex; flex-wrap: wrap; gap: 6px; }
 .community-credit { font-size: 14px; }
 .community-summary { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

@@ -304,7 +304,9 @@ async function before(browser) {
     const loaded = selector => reader.waitForFunction(found => { const image = document.querySelector(found); return Boolean(image?.complete && image.naturalWidth > 0); }, selector);
     await loaded(`.community-card[data-entry="${entry}"] .community-cover img`);
     assert.match(await card.innerText(), /Cara Invented Designs/);
-    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .community-cover`).count(), 0, 'a text pattern has no picture');
+    // ST-183: a text pattern has no picture, only the same quiet square as every card, so that every card is the same size.
+    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .community-cover img`).count(), 0, 'a text pattern has no picture');
+    assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] [data-cover-none]`).count(), 1, 'a text pattern has no quiet square');
     await card.click();
     const box = dialog(reader);
     await loaded('[data-community-cover] img');

@@ -8,7 +8,7 @@ import { fetchFile } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { Field, FormDialog } from '../stash/parts.tsx';
-import { explain, leave, mine as loadMine, named, nicknamed, removeAvatar, saveProfile, setAvatar, setGravatar, setState, VISIBILITIES, type Mine, type Visibility } from './api.ts';
+import { AVATAR_STYLES, explain, leave, mine as loadMine, named, nicknamed, randomPictureAddress, removeAvatar, saveProfile, setAvatar, setGravatar, setState, VISIBILITIES, type AvatarStyle, type Mine, type Visibility } from './api.ts';
 import { Avatar } from './parts.tsx';
 import './social.css';
 
@@ -22,6 +22,8 @@ export default function ProfileSection() {
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [visibility, setVisibility] = useState<Visibility | ''>('');
+  const [style, setStyle] = useState<AvatarStyle>('identicon');
+  const [unseen, setUnseen] = useState<AvatarStyle[]>([]);   // kinds whose preview could not be had just now
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null);
@@ -32,7 +34,7 @@ export default function ProfileSection() {
   const begin = (next: Open) => {
     setOpen(next);
     setError('');
-    if (next === 'edit') { setName(profile?.preferred_name ?? ''); setBio(profile?.bio ?? ''); setVisibility(profile?.visibility ?? ''); }
+    if (next === 'edit') { setName(profile?.preferred_name ?? ''); setBio(profile?.bio ?? ''); setVisibility(profile?.visibility ?? ''); setStyle(profile?.avatar_style ?? 'identicon'); setUnseen([]); }
   };
   const run = async (work: () => Promise<Mine>, close = true) => {
     setBusy(true);
@@ -41,7 +43,8 @@ export default function ProfileSection() {
     setBusy(false);
   };
   const submit = () => {
-    if (open === 'edit' && visibility) void run(() => saveProfile({ version: profile?.version ?? 0, preferred_name: name.trim() || null, bio: bio.trim(), visibility }));
+    if (open === 'edit' && visibility) void run(() => saveProfile({ version: profile?.version ?? 0, preferred_name: name.trim() || null, bio: bio.trim(), visibility,
+      ...(profile?.avatar_style && styles ? { avatar_style: style } : {}) }));
     if (open === 'off') void run(() => setState('off'));
     if (open === 'delete' && profile) void run(() => leave(profile.id));
   };
@@ -59,6 +62,10 @@ export default function ProfileSection() {
   // ST-172: a Gravatar picture may stand in for a missing one; only one's own can be changed or removed here.
   const ownPicture = profile ? profile.own_avatar ?? profile.avatar !== null : false;
   const gravatar = profile?.gravatar;
+  // ST-183: a random picture of the chosen kind stands in for a missing one, where this server asks Gravatar at all.
+  const styles = Boolean(profile?.avatar_style && gravatar?.offered !== false);
+  const drawn = styles && profile?.avatar_style !== 'letter';
+  const statusKey = gravatar ? `socialGravatarStatus_${gravatar.status}${drawn && (gravatar.status === 'off' || gravatar.status === 'none') ? '_made' : ''}` : '';
   return (
     <section className="social-profile" data-social-profile>
       <h4 className="subsection-heading">{t('socialProfile')}</h4>
@@ -82,13 +89,13 @@ export default function ProfileSection() {
           <button type="button" className="project-button" onClick={() => void download()} data-social-export><Download size={16} /> {t('socialExport')}</button>
           <button type="button" className="project-button" onClick={() => begin('delete')} data-profile-delete>{t('socialProfileDelete')}</button>
         </div>
-        {gravatar && <div className="social-gravatar" data-gravatar={gravatar.status}>
+        {gravatar && gravatar.offered !== false && <div className="social-gravatar" data-gravatar={gravatar.status}>
           <label className="social-gravatar-choice">
             <input type="checkbox" checked={gravatar.enabled} disabled={busy || (!gravatar.available && !gravatar.enabled)} data-gravatar-choice
               onChange={event => { const on = event.target.checked; void run(() => setGravatar(on, profile.version), false); }} />
             <span>{t('socialGravatar')}</span>
           </label>
-          <p className="social-gravatar-status" role="status" data-gravatar-status>{t(`socialGravatarStatus_${gravatar.status}`)}</p>
+          <p className="social-gravatar-status" role="status" data-gravatar-status>{t(statusKey)}</p>
           <p className="project-hint">{t('socialGravatarText')}</p>
         </div>}
       </> : <>
@@ -98,7 +105,8 @@ export default function ProfileSection() {
       {open && own && (
         <FormDialog title={t(open === 'edit' ? 'socialProfileEdit' : open === 'off' ? 'socialTurnOff' : 'socialProfileDelete')}
           action={t(open === 'edit' ? 'save' : open === 'off' ? 'socialTurnOff' : 'socialProfileDeleteDo')} t={t} busy={busy} error={error}
-          dirty={open === 'edit' && (name !== (profile?.preferred_name ?? '') || bio !== (profile?.bio ?? '') || visibility !== (profile?.visibility ?? ''))}
+          dirty={open === 'edit' && (name !== (profile?.preferred_name ?? '') || bio !== (profile?.bio ?? '') || visibility !== (profile?.visibility ?? '')
+            || (styles && style !== profile?.avatar_style))}
           disabled={open === 'edit' && !visibility} onSubmit={submit} onClose={() => setOpen(null)}>
           {open === 'edit' ? <>
             <p>{fill(t('socialSetUpText'), { name: profile?.username ?? '' })}</p>
@@ -108,6 +116,22 @@ export default function ProfileSection() {
             <Field label={t('socialBio')} hint={fill(t('socialCharsLeft'), { count: own.limits.bio - bio.length })}>
               <textarea value={bio} maxLength={own.limits.bio} rows={3} onChange={event => setBio(event.target.value)} data-profile-bio />
             </Field>
+            {styles && profile && <fieldset className="social-choice social-styles" data-avatar-style-choice>
+              <legend>{t('socialAvatarStyle')}</legend>
+              <div className="social-styles-list">
+                {AVATAR_STYLES.map(value => (
+                  <label key={value} className="social-style" data-avatar-style={value}>
+                    <input type="radio" name="avatar-style" value={value} checked={style === value} onChange={() => setStyle(value)} />
+                    {value === 'letter' || unseen.includes(value)
+                      ? <span className="social-avatar social-avatar--letter" style={{ width: 48, height: 48 }} aria-hidden="true">{[...named(profile)][0]?.toUpperCase() ?? ''}</span>
+                      : <img className="social-avatar" src={randomPictureAddress(value)} alt="" width={48} height={48}
+                          onError={() => setUnseen(gone => [...gone, value])} />}
+                    <span>{t(`socialAvatarStyle_${value}`)}</span>
+                  </label>
+                ))}
+              </div>
+              <span className="project-hint">{t('socialAvatarStyleText')}</span>
+            </fieldset>}
             <fieldset className="social-choice" data-visibility-choice>
               <legend>{t('socialVisibility')}</legend>
               {VISIBILITIES.map(value => (
