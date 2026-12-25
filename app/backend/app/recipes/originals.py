@@ -1,7 +1,8 @@
 """The files of a pattern exactly as they arrived.
 
 Their bytes are in the revision store, where nothing is ever overwritten. The pattern's
-own folder holds working copies, which people crop, turn and reorder.
+own folder holds working copies, which people crop, turn and reorder. ST-187: until it is changed, a working copy is a
+link to the stored file (revisions.link), and a change puts a new file in its place.
 """
 import hashlib
 import uuid
@@ -29,6 +30,8 @@ def add(conn, recipe_id: str, incoming: list[dict], origin: str, source_url: str
             "source_url, added_by, added_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), recipe_id, position, item["kind"], item["filename"], item["media_type"], sha256, size,
              item.get("stored_as", ""), origin, source_url, user_id, revisions.now()))
+        if item.get("stored_as"):
+            revisions.link(DATA_DIR / recipe_id / item["stored_as"], sha256, blob_checked=True)
     return listed(conn, recipe_id)
 
 

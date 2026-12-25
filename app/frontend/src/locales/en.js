@@ -2545,6 +2545,7 @@ const en = {
     shareToSettings: "Open settings",
     shareYourName: "Your username: {name}",
     shareWithMe: "Shared with me",
+    sharedWithYouTitle: "Shared with you",
     shareByMe: "Shared by me",
     shareNothingWithMe: "Patterns and items shared with you will appear here.",
     shareNothingByMe: "You haven't shared anything yet. Start from a pattern or stash item when you're ready.",

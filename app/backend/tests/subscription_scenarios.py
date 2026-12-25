@@ -4,6 +4,7 @@ import contextlib
 import importlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -163,7 +164,9 @@ class SubscriptionScenarios(unittest.TestCase):
     def test_source_change_invalidates_existing_approval(self):
         job = self.enqueue(self.owner)
         path = self.root / 'recipes' / self.recipe_id / 'first.png'
-        Image.new('RGB', (70, 90), 'blue').save(path)
+        staged = path.with_name('.changed.tmp')   # a changed picture is a new file put in place, as the app does (ST-187)
+        Image.new('RGB', (70, 90), 'blue').save(staged, format='PNG')
+        os.replace(staged, path)
         request = self.run_job(job['id'])
         request.assert_not_called()
         self.assertEqual(self.row(job['id'])['status'], 'awaiting_approval')

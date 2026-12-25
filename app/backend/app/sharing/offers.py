@@ -237,6 +237,8 @@ def _make(conn, body: dict, user: dict, operation: str, kind: str, resource: str
         fail(409, "share_exists", "This is already shared with this person. Change that share instead", share_id=earlier["id"])
     share = {**made["share"], "id": str(uuid.uuid4()), "replaces": replaces}
     conn.execute(f"INSERT INTO shares ({', '.join(share)}) VALUES ({','.join('?' * len(share))})", tuple(share.values()))
+    if replaces:   # ST-187: the same pattern to the same person, so it stays where they filed it
+        conn.execute("UPDATE share_folder_members SET share_id=? WHERE share_id=?", (share["id"], replaces))
     if made["picked"]:
         conn.execute("INSERT INTO share_native (share_id, revision_id, source_revision_id, transfer_sha256, created_at) VALUES (?,?,?,?,?)",
                      (share["id"], made["picked"]["revision_id"], made["picked"]["source_revision_id"], kept.register(conn), now()))

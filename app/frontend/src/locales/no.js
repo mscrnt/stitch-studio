@@ -2544,6 +2544,7 @@ const no = {
     shareToSettings: "Åpne innstillinger",
     shareYourName: "Brukernavnet ditt: {name}",
     shareWithMe: "Delt med meg",
+    sharedWithYouTitle: "Delt med deg",
     shareByMe: "Delt av meg",
     shareNothingWithMe: "Ingenting er delt med deg.",
     shareNothingByMe: "Du deler ingenting.",

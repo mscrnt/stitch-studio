@@ -133,6 +133,7 @@ def build_parser() -> argparse.ArgumentParser:
     assign = subparsers.add_parser("assign-ownership", help="give these records to accounts, as a mapping file says")
     assign.add_argument("mapping", help="a JSON file, or - to read it from standard input")
     assign.add_argument("--apply", action="store_true", help="do it. Without this the mapping is only checked")
+    subparsers.add_parser("link-files", help="with the app stopped: let pattern files with the same bytes as a stored copy share it on disk (ST-187); a running app does this at every start")
     subparsers.add_parser('ocr-languages', help='show optional OCR language data, licences and installation status')
     ocr = subparsers.add_parser('ocr-install', help='explicitly install one verified OCR language pack for local imports')
     ocr.add_argument('language', choices=('en', 'de', 'fr', 'es', 'hu', 'no'))
@@ -153,6 +154,10 @@ def main(argv: list[str] | None = None) -> int:
         except (models.Unavailable, OSError) as exc:
             print(f'OCR: {exc}', file=sys.stderr)
             return 1
+    if args.command == "link-files":
+        from app.projects import revisions
+        print(json.dumps(revisions.link_library()))
+        return 0
     if args.command in ("ownership-report", "assign-ownership"):
         from app import ownership
         return ownership.command(args)

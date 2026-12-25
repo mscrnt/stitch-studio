@@ -19,18 +19,24 @@ from app.sharing import access
 AGAIN = "private, no-cache"
 
 
-def _summary(conn, share) -> dict:
+def _summary(conn, share, filed=None) -> dict:
     common = {"id": share["id"], "kind": share["kind"], "from": access.name_seen(conn, share["recipient_id"], share["owner_id"]), "shared_at": share["created_at"]}
     if share["kind"] == "item":
         item = access.item_of(conn, share)
         return {**common, "title": item["name"], "type": item["type"]}
     revision = conn.execute("SELECT title, number FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone()
-    return {**common, "title": revision["title"], "version": revision["number"], "rights": access.rights_of(share)}
+    # ST-187: shown among one's own patterns, with its picture and in the folder one put it in
+    cover = conn.execute("SELECT id FROM pattern_revision_assets WHERE revision_id=? AND role='thumbnail' ORDER BY position LIMIT 1",
+                         (share["revision_id"],)).fetchone()
+    return {**common, "title": revision["title"], "version": revision["number"], "rights": access.rights_of(share),
+            "cover": cover["id"] if cover else None, "folder_id": (filed or {}).get(share["id"])}
 
 
 def listing(current_user: dict = Depends(get_current_user)):
     with database() as conn:
-        return {"shared": [_summary(conn, row) for row in access.all_received(conn, current_user)]}
+        from app.recipes import folders   # which needs sharing
+        filed = folders.filed_shares(conn, current_user)
+        return {"shared": [_summary(conn, row, filed) for row in access.all_received(conn, current_user)]}
 
 
 def detail(share_id: str, current_user: dict = Depends(get_current_user)):

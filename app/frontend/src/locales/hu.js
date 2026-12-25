@@ -2555,6 +2555,7 @@ const hu = {
     shareToSettings: "Beállítások megnyitása",
     shareYourName: "A felhasználóneved: {name}",
     shareWithMe: "Velem megosztva",
+    sharedWithYouTitle: "Veled megosztva",
     shareByMe: "Általam megosztva",
     shareNothingWithMe: "Veled semmi sincs megosztva.",
     shareNothingByMe: "Nem osztasz meg semmit.",

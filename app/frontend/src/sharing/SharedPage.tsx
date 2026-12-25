@@ -12,13 +12,16 @@ import ShareDialog from './ShareDialog.tsx';
 import ShareChooser from './ShareChooser.tsx';
 import { isCurrent } from '../offline/visit.ts';
 import ShownThing from './Shown.tsx';
+import { folders as listFolders, moveShared, type PatternFolder } from '../library/folders.ts';
 import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './sharing.css';
 
 /** One share, read only. `waiting`: copy requests that nobody answered, so that a second try is the same request. */
-export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
+export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose, onFiled }: {
   item: Received; waiting: Map<string, string>; onGone: () => void; onOpenRecipe: (recipe: string) => void; onClose: () => void;
+  /** ST-187: after it was put in another of one's own folders. */
+  onFiled?: () => void;
 }) {
   const { t } = useApp();
   const { online } = useStatus();
@@ -32,6 +35,16 @@ export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
   const [blocked, setBlocked] = useState(false);
   const load = useCallback(() => openShare(item.id).then(setShown, problem => { setError(explain(problem, t, 'shareLoadFailed')); }), [item.id]);
   useEffect(() => { if (online) void load(); }, [online, load]);
+  // ST-187: a shared pattern can be put in one of one's own folders, beside one's own patterns.
+  const [folders, setFolders] = useState<PatternFolder[] | null>(null);
+  const [folder, setFolder] = useState(item.folder_id ?? '');
+  useEffect(() => { if (online && item.kind === 'pattern') listFolders().then(setFolders, () => setFolders(null)); }, [online, item.kind]);
+  const file = async (to: string) => {
+    const before = folder;
+    setFolder(to);
+    setError('');
+    try { await moveShared([item.id], to || null); onFiled?.(); } catch (problem) { setFolder(before); setError(explain(problem, t)); }
+  };
 
   const add = async () => {
     const operation = waiting.get(item.id) ?? newId();
@@ -70,6 +83,15 @@ export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose }: {
       {shown?.copy && withNative && <p className="project-hint" data-copied-native>{t('passCopyHasIt')}</p>}
       {shown ? <ShownThing shown={shown} /> : !error && <p role="status">{t('loading')}</p>}
       {shown?.kind === 'pattern' && !canCopy && <p className="project-hint" data-view-only>{t('shareViewOnly')}</p>}
+      {shown?.kind === 'pattern' && folders && folders.length > 0 && (
+        <label className="project-field shared-folder" data-shared-folder>
+          <span>{t('folderChoose')}</span>
+          <select value={folder} disabled={busy || !online} onChange={event => void file(event.target.value)}>
+            <option value="">{t('folderUnfiled')}</option>
+            {folders.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
+          </select>
+        </label>
+      )}
       <p className="project-hint">{t('shareOnlineOnly')}</p>
       {safety === 'report' && <ReportDialog kind="share" subject={item.id} onClose={() => setSafety(null)} />}
       {safety === 'block' && <BlockDialog target={{ share: item.id }} name={item.from} onDone={() => setBlocked(true)}
@@ -168,7 +190,7 @@ export default function SharedPage({ onOpenRecipe, embedded=false, library=false
         <p className="project-hint"><BookCopy size={15} aria-hidden="true" /> {t('shareLimits')}</p>
       </>}
       {open && <SharedViewer key={open.id} item={open} waiting={waiting} onGone={() => { setWithMe(now => now?.filter(item => item.id !== open.id) ?? now); load(); }}
-        onOpenRecipe={onOpenRecipe} onClose={() => setOpen(null)} />}
+        onOpenRecipe={onOpenRecipe} onClose={() => setOpen(null)} onFiled={load} />}
       {choosing && <ShareChooser onClose={() => setChoosing(false)} onShared={() => { setTab('by'); load(); }} />}
       {changing && <ShareDialog kind={changing.kind} id={(changing.item_id ?? changing.recipe_id)!} title={changing.title} changing={changing}
         fixedBasis={changing.basis === 'community' || changing.basis === 'shared_copy' ? changing.basis : undefined}

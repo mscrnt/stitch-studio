@@ -2510,6 +2510,7 @@ const es = {
     shareToSettings: "Abrir ajustes",
     shareYourName: "Tu nombre de usuario: {name}",
     shareWithMe: "Compartido conmigo",
+    sharedWithYouTitle: "Compartido contigo",
     shareByMe: "Compartido por mí",
     shareNothingWithMe: "Nadie comparte nada contigo.",
     shareNothingByMe: "No compartes nada.",

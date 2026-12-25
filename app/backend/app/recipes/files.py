@@ -902,7 +902,7 @@ def rotate_image(recipe_id: str, data: dict = Body(...), current_user: dict = De
             img = img.transpose(PILImage.ROTATE_270)
         else:
             img = img.transpose(PILImage.ROTATE_90)
-        img.save(str(img_path), "JPEG", quality=95)
+        _save_jpeg(img, img_path)
         pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Rotation failed: {e}")
@@ -972,7 +972,7 @@ def crop_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), cur
         # data order for QUAD: upper-left, lower-left, lower-right, upper-right (src coords)
         quad_data = (tl[0], tl[1], bl[0], bl[1], br[0], br[1], tr[0], tr[1])
         result = img.transform((out_w, out_h), PILImage.QUAD, quad_data, PILImage.BICUBIC)
-        result.save(str(img_path), "JPEG", quality=95)
+        _save_jpeg(result, img_path)
         pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Crop failed: {e}")
@@ -1044,7 +1044,7 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
             inv = 1 / gamma
             table = [max(0, min(255, int(((i / 255) ** inv) * 255))) for i in range(256)]
             img = img.point(table * 3)
-        img.save(str(img_path), "JPEG", quality=95)
+        _save_jpeg(img, img_path)
         pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
     except Exception as e:
         conn.close()
@@ -1054,6 +1054,14 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
     conn.commit()
     conn.close()
     return {"status": "adjusted", "filename": safe_name, "thumbnail_version": new_version, "has_original": True, "pdf_invalidated": pdf_invalidated}
+
+
+def _save_jpeg(img, path: Path) -> None:
+    """An edited picture replaces the file: never written into it, which may be the stored original as well (ST-187)."""
+    import io
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=95)
+    assets.replace(path, out.getvalue())
 
 
 @_serialized_recipe_source_mutation
@@ -1068,7 +1076,7 @@ def restore_original_recipe_image(recipe_id: str, filename: str, current_user: d
         original = originals.restore(conn, recipe_id, safe_name)
         if original is None:
             raise HTTPException(status_code=404, detail="Original backup not found")
-        img_path.write_bytes(original)
+        assets.replace(img_path, original)   # a new file in its place: never a write into one (ST-187)
         conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
         pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
         new_version = _bump_recipe_thumbnail(conn, recipe_id)

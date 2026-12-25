@@ -21,6 +21,7 @@ import FolderTools from '../library/FolderTools.tsx';
 import BulkPatternShare from '../library/BulkPatternShare.tsx';
 import BulkCommunityDialog from '../publishing/BulkCommunityDialog.tsx';
 import { IncludeRavelry, RavelryAlongside, useRavelryOn } from '../ravelry/RavelryAlongside.tsx';
+import { SharedAlongside } from '../sharing/SharedAlongside.tsx';
 import { LibraryHeading } from '../projects/WorkshopNav.tsx';
 import './Library.css';
 
@@ -82,6 +83,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
   const [withRavelry, setWithRavelry] = useState(false);
   const [folder,setFolder]=useState(()=>returnState?.folder||'');
   const [folderRefresh,setFolderRefresh]=useState(0),[shareMode,setShareMode]=useState(null);
+  const [sharedCount,setSharedCount]=useState(0);   // ST-187: patterns shared with this person, shown below their own
   const [category, setCategory]       = useState(() => returnState?.category || '');
   const [activeTags, setActiveTags]   = useState(() => returnState?.activeTags || []);
   const [statusFilter, setStatusFilter] = useState(() => returnState?.statusFilter || '');
@@ -618,7 +620,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
 
       {/* ── Meta row: recipe count + selection controls ── */}
       <div className="library-meta">
-        {!loading && <p className="recipe-count">{recipeCountLabel()}</p>}
+        {!loading && !(totalCount === 0 && sharedCount > 0) && <p className="recipe-count">{recipeCountLabel()}</p>}
         {!loading && recipes.length > 0 && (
           <div className="meta-selection-btns">
             {/* ST-165: every card has its own checkbox, so there is no Select mode to turn on: once one is ticked,
@@ -657,7 +659,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
             <p className="library-empty-title">{error}</p>
             <button className="library-empty-btn" onClick={loadRecipes}>{t('saveRetryNow')}</button>
           </div>
-        ) : recipes.length === 0 ? (
+        ) : recipes.length === 0 && sharedCount > 0 ? null : recipes.length === 0 ? (
           <div className="library-empty">
             <p className="library-empty-icon">🧶</p>
             {user.records_waiting && !hasActiveFilters && <p className="project-note">{t('recordsWaiting')}</p>}
@@ -711,6 +713,10 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
           </button>
         </div>
       )}
+
+      <SharedAlongside query={search} folder={folder} hidden={Boolean(category || activeTags.length || statusFilter || favorites)}
+        refreshKey={`${refreshKey}:${folderRefresh}`} onCount={setSharedCount} onChanged={()=>setFolderRefresh(value=>value+1)}
+        onOpenRecipe={id => handleRecipeClick(id)} />
 
       <RavelryAlongside query={search} on={ravelryOn && withRavelry} />
 

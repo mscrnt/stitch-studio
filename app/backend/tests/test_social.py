@@ -212,9 +212,9 @@ class SocialTests(StorageCase):
         after_schema, after = self.everything()
         # Only the documented change: social_profiles again with the same columns, keys and checks, but a preferred name that may
         # be missing, and the trigger that gives each new account its profile. Every other table, row and file is as it was.
-        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0047, each with its own tables, index or triggers
+        later = {row[1] for row in set(after_schema) - set(schema)   # v0039 to v0049, each with its own tables, index or triggers
                  if row[1].removeprefix("sqlite_autoindex_").startswith(("ravelry_", "pattern_notes", "pattern_provider", "project_pattern", "users_username_key",
-                                                                         "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"))}
+                                                                         "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar", "share_folder_members"))}
         self.assertEqual(later, {"ravelry_settings", "ravelry_metadata_cache", "ravelry_cache_checked", "sqlite_autoindex_ravelry_metadata_cache_1",
                                  "pattern_notes", "pattern_notes_user", "sqlite_autoindex_pattern_notes_1",
                                  "project_patterns", "project_patterns_recipe", "project_patterns_revision", "project_pattern_is_ones_own",
@@ -229,7 +229,8 @@ class SocialTests(StorageCase):
                                  "sqlite_autoindex_ravelry_library_imports_1", "pattern_provider_origins",
                                  "pattern_provider_origins_are_immutable", "sqlite_autoindex_pattern_provider_origins_1",
                                  "users_username_key", "users_username_key_insert", "users_username_key_update",   # v0046, ST-170
-                                 "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"})   # v0047, ST-172
+                                 "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar",   # v0047, ST-172
+                                 "share_folder_members", "share_folder_members_folder", "sqlite_autoindex_share_folder_members_1"})   # v0049, ST-187
         # v0044 rebuilds user_preferences so that the start page defaults to My Library: the same columns, a wider check.
         # v0046 adds the sign-in key to users, which SQLite writes into the table's definition.
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)} - later),
@@ -268,10 +269,12 @@ class SocialTests(StorageCase):
         after_schema, after = self.everything()
         # Only the documented change: the choice added to social_profiles, and the two triggers that end it with the address.
         self.assertEqual(({row[1] for row in set(schema) - set(after_schema)}, {row[1] for row in set(after_schema) - set(schema)}),
-                         ({"social_profiles"}, {"social_profiles", "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar"}))
+                         ({"social_profiles"}, {"social_profiles", "removed_mailbox_ends_gravatar", "replaced_mailbox_ends_gravatar",
+                                                "share_folder_members", "share_folder_members_folder", "sqlite_autoindex_share_folder_members_1"}))
         for table in set(before) - {"schema_migrations", "social_profiles"}:
             self.assertEqual(after[table], before[table], table)
-        # v0048 (ST-183) comes with it: the pattern for everybody (test_v48_... below).
+        # v0048 (ST-183) comes with it: the pattern for everybody (test_v48_... below); and v0049 (ST-187), the table that
+        # files a shared pattern in one's own folder, empty.
         self.assertEqual([{**row, "gravatar": 0, "avatar_style": "identicon"} for row in before["social_profiles"]], after["social_profiles"])
         self.assertEqual(after["schema_migrations"][:46], before["schema_migrations"])   # versions 1 to 46 as they were installed
         made = after["schema_migrations"][46]

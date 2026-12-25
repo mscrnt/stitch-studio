@@ -32,7 +32,17 @@ def listing(current_user: dict = Depends(get_current_user)):
         rows = conn.execute('SELECT f.id,f.name,f.version,COUNT(m.recipe_id) AS count FROM pattern_folders f '
                             'LEFT JOIN pattern_folder_members m ON m.folder_id=f.id WHERE f.owner_id=? '
                             'GROUP BY f.id ORDER BY f.name_key,f.id', (current_user['id'],)).fetchall()
-        return {'folders': [dict(row) for row in rows]}
+        shared = filed_shares(conn, current_user)
+        # ST-187: what others share with this person and they filed counts too, as long as it is shared
+        return {'folders': [{**dict(row), 'count': row['count'] + sum(1 for folder in shared.values() if folder == row['id'])} for row in rows]}
+
+
+def filed_shares(conn, user) -> dict:
+    """share id -> folder id, for the patterns shared with this person right now that they put in one of their folders."""
+    return {row['share_id']: row['folder_id'] for row in conn.execute(
+        f"SELECT sf.share_id, sf.folder_id FROM share_folder_members sf JOIN shares s ON s.id=sf.share_id "
+        f"JOIN pattern_folders f ON f.id=sf.folder_id AND f.owner_id=s.recipient_id WHERE s.recipient_id=? AND s.kind='pattern' AND {access.LIVE}",
+        (user['id'],))}
 
 
 def create(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
@@ -86,7 +96,12 @@ def remove(folder_id: str, body: dict = Body(...), current_user: dict = Depends(
 
 
 def move(body: dict = Body(...), current_user: dict = Depends(get_current_user)):
-    _fields(body, {'folder_id', 'recipe_ids'})
+    """Body: folder_id (or null for none), and recipe_ids (one's own patterns) or share_ids (patterns shared with one, ST-187)."""
+    _fields(body, {'folder_id', 'recipe_ids', 'share_ids'})
+    if 'share_ids' in body:
+        if 'recipe_ids' in body:
+            fail(400, 'invalid_request', 'Move own patterns and shared ones apart')
+        return _move_shared(body, current_user)
     ids = body.get('recipe_ids')
     if not isinstance(ids, list) or not 1 <= len(ids) <= 200 or any(not isinstance(item, str) or not item or len(item) > 300 for item in ids):
         fail(400, 'invalid_request', 'Choose between 1 and 200 patterns')
@@ -102,6 +117,27 @@ def move(body: dict = Body(...), current_user: dict = Depends(get_current_user))
         conn.executemany('DELETE FROM pattern_folder_members WHERE recipe_id=?', [(item,) for item in ids])
         if folder_id is not None:
             conn.executemany('INSERT INTO pattern_folder_members(recipe_id,folder_id) VALUES (?,?)', [(item, folder_id) for item in ids])
+        return {'moved': len(ids), 'folder_id': folder_id}
+
+
+def _move_shared(body: dict, current_user: dict) -> dict:
+    ids = body.get('share_ids')
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 200 or any(not isinstance(item, str) or not item or len(item) > 300 for item in ids):
+        fail(400, 'invalid_request', 'Choose between 1 and 200 patterns')
+    ids = sorted(set(ids))
+    folder_id = body.get('folder_id')
+    if folder_id is not None:
+        folder_id = _identifier(folder_id, 'folder_id')
+    with database(write=True) as conn:
+        access.member_now(conn, current_user)
+        for share_id in ids:   # the same answer as for a share that never was, for anything not shared with this person now
+            if access.received(conn, share_id, current_user)['kind'] != 'pattern':
+                fail(404, 'share_not_found', 'Nothing is shared with you under this address')
+        if folder_id is not None:
+            _folder(conn, current_user, folder_id)
+        conn.executemany('DELETE FROM share_folder_members WHERE share_id=?', [(item,) for item in ids])
+        if folder_id is not None:
+            conn.executemany('INSERT INTO share_folder_members(share_id,folder_id) VALUES (?,?)', [(item, folder_id) for item in ids])
         return {'moved': len(ids), 'folder_id': folder_id}
 
 

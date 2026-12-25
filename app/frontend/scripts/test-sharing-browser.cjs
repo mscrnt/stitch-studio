@@ -298,6 +298,45 @@ async function before(browser) {
     assert(said.includes('Worked in rounds') && !said.includes('longer') && !said.includes('Now in rows'), 'ben sees the changed pattern');
   });
 
+  await step('ST-187: ben finds the pattern among his own patterns, and puts it in a folder of his', async () => {
+    const page = pages.ben;
+    const folder = await api(page, 'POST', '/api/pattern-folders', { id: id(), name: 'Gifts from ana' });
+    await show(page, facts.ben, 'recipes');
+    const group = page.locator('[data-shared-alongside]');
+    const card = group.locator(`[data-shared-pattern="${facts.patternShare}"]`);
+    await card.waitFor();
+    assert.equal(await group.locator('[data-shared-pattern]').count(), 1, 'the pattern, not the yarn');
+    assert.match(await card.innerText(), /Shared by ana/);
+    assert.equal(await page.locator('.library-empty').count(), 0, 'no "nothing here yet" while something is shared with him');
+    await poll(() => card.locator('img').evaluate(image => image.complete && image.naturalWidth > 0), 'its picture');
+    await measured(page, 'ben, shared among his patterns');
+    await shot(page, 'shared-in-library');
+    await card.locator('button').click();
+    await dialog(page).locator('.shared-thing').waitFor();
+    await dialog(page).locator('[data-shared-folder] select').selectOption(folder.id);
+    await poll(async () => (await api(page, 'GET', '/api/shared')).shared.find(item => item.id === facts.patternShare)?.folder_id === folder.id, 'filed');
+    await page.keyboard.press('Escape');
+    await dialog(page).waitFor({ state: 'detached' });
+    // A phone chooses the folder in one list, a wider screen with the folder buttons.
+    const select = page.locator('[data-folder-select]');
+    const phone = await select.isVisible();
+    const choose = async (value, label) => {
+      if (phone) await select.selectOption(value);
+      else await page.locator(value && value !== '@unfiled' ? '.pattern-folder button' : '.pattern-folder-toolbar button', { hasText: label }).click();
+    };
+    if (phone) await poll(async () => /\b1\b/.test(await select.locator(`option[value="${folder.id}"]`).innerText()), 'the folder counts it');
+    else await poll(async () => (await page.locator('.pattern-folder button', { hasText: 'Gifts from ana' }).locator('small').innerText()) === '1', 'the folder counts it');
+    await choose(folder.id, 'Gifts from ana');
+    await card.waitFor();
+    assert.equal(await page.locator('.recipe-count').count(), 0, 'no "No patterns found" above what is shared');
+    await choose('@unfiled', 'Unfiled');
+    await card.waitFor({ state: 'detached' });
+    await choose('', 'All');
+    await card.waitFor();
+    await api(page, 'POST', '/api/pattern-folders/move', { share_ids: [facts.patternShare], folder_id: null });
+    await api(page, 'DELETE', `/api/pattern-folders/${folder.id}`, { version: folder.version });
+  });
+
   await step('ben adds the pattern to his library once, and the copy says where it comes from', async () => {
     const page = pages.ben;
     await viewer(page, facts.ben, facts.patternShare);

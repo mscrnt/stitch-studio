@@ -1,8 +1,12 @@
 """Immutable pattern revisions: what a pattern looked like when a project began.
 
-Asset bytes are copied (never linked) into files named by their SHA-256 under
-/data/revisions, so editing or replacing a library file cannot reach them.
+Asset bytes are kept in files named by their SHA-256 under /data/revisions. ST-187: a pattern's own PDF or picture in
+/data/recipes is a hard link to the stored file with the same bytes, so one file on disk serves both, and every pattern
+with those bytes. That stays safe because nothing ever writes into a library file: a change writes a new file and puts
+it in place (core/assets.replace), which leaves the stored one as it was, and a stored file is read-only (0o440), so a
+write into it is refused. Where a link cannot be made (another file system), the library file stays a copy.
 """
+import errno
 import hashlib
 import io
 import json
@@ -35,7 +39,36 @@ def blob_path(sha256: str) -> Path:
     return REVISION_DIR / "blobs" / sha256[:2] / sha256
 
 
+def _hash(path: Path) -> tuple[str, int]:
+    digest, size = hashlib.sha256(), 0
+    with path.open("rb") as reader:
+        while chunk := reader.read(1024 * 1024):
+            digest.update(chunk)
+            size += len(chunk)
+    return digest.hexdigest(), size
+
+
+def _same(a: Path, b: Path) -> bool:
+    try:
+        one, other = a.stat(), b.stat()
+    except OSError:
+        return False
+    return (one.st_dev, one.st_ino) == (other.st_dev, other.st_ino)
+
+
+def _sound(final: Path, sha256: str, size: int) -> bool:
+    """Whether the stored file has exactly these bytes, so that it can be kept (and the links to it with it)."""
+    try:
+        return final.stat().st_size == size and _hash(final) == (sha256, size)
+    except OSError:
+        return False
+
+
 def store(source: Path | bytes) -> tuple[str, int]:
+    if isinstance(source, Path) and source.stat().st_nlink > 1:   # very likely a library file linked already: no copy at all
+        sha256, size = _hash(source)
+        if _same(source, blob_path(sha256)):
+            return sha256, size
     _STAGING.mkdir(parents=True, exist_ok=True)
     staged = _STAGING / uuid.uuid4().hex
     digest, size = hashlib.sha256(), 0
@@ -50,14 +83,144 @@ def store(source: Path | bytes) -> tuple[str, int]:
         os.chmod(staged, 0o440)
         final = blob_path(digest.hexdigest())
         final.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(staged, final)   # the same name always means the same bytes
+        # The same name always means the same bytes. One that has them stays, with every library file linked to it; one
+        # that does not (damaged on disk) is put right.
+        if not _sound(final, digest.hexdigest(), size):
+            os.replace(staged, final)
         return digest.hexdigest(), size
     finally:
         staged.unlink(missing_ok=True)
 
 
+_NO_LINKS = False   # set when the file system refuses hard links as such: then linking stops until the next start
+_NOT_HERE = {errno.EXDEV, errno.ENOTSUP, errno.EOPNOTSUPP}
+_TRIED = DATA_ROOT / ".links-tried.json"   # files no link could be made for, so that a start does not read them again
+
+
+def link(path: Path, sha256: str, *, path_checked: bool = False, blob_checked: bool = False) -> bool:
+    """ST-187: the library file `path` becomes a hard link to the stored file with these bytes. Only after checking that
+    both have them (the caller may just have done either); otherwise, or where no link can be made, nothing changes.
+
+    A picture keeps its time of change, which tells that a pattern's pictures changed (repository._source_fingerprint):
+    the stored file takes that time when nothing else is linked to it yet, and a picture whose time differs from that of
+    a stored file in use stays a copy. Hold SOURCE_LOCK."""
+    global _NO_LINKS
+    final = blob_path(sha256)
+    try:
+        if _same(path, final):
+            return True
+        if _NO_LINKS or not path.is_file() or DATA_DIR.resolve() not in path.resolve().parents:
+            return False
+        here = path.stat()
+        if not path_checked and _hash(path) != (sha256, here.st_size):
+            return False
+        if not blob_checked and not _sound(final, sha256, here.st_size):
+            return False
+        there = final.stat()
+        if there.st_size != here.st_size:
+            return False
+        if int(there.st_mtime) != int(here.st_mtime):
+            if there.st_nlink == 1:
+                os.utime(final, ns=(there.st_atime_ns, here.st_mtime_ns))
+            elif path.name != "recipe.pdf":   # nothing tells by a PDF's time
+                return False
+    except OSError:
+        return False
+    staged = path.with_name(f".{uuid.uuid4().hex}.tmp")   # what a crash leaves is a .tmp file, which backups pass over
+    try:
+        os.link(final, staged)
+        os.replace(staged, path)   # the file or the link, never neither
+        return True
+    except OSError as problem:
+        if problem.errno in _NOT_HERE:
+            _NO_LINKS = True
+        return False
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def link_library() -> dict:
+    """ST-187: every pattern's own PDF and pictures that have the same bytes as a stored file become links to it: what was
+    there before this version, a restored library, anything a link could not be made for at the time. One pattern at a
+    time under SOURCE_LOCK, so nothing waits long. A file linked already is only looked at, and one no link could be made
+    for is read again only once it has changed. Counts only."""
+    from app.core.database import database
+
+    counts = {"patterns": 0, "files": 0, "linked": 0, "already": 0, "unchanged": 0, "bytes_freed": 0}
+    try:
+        tried = json.loads(_TRIED.read_text(encoding="utf-8"))
+        tried = tried if isinstance(tried, dict) else {}
+    except (OSError, ValueError):
+        tried = {}
+    still: dict[str, list] = {}
+    with database() as conn:
+        rows = [dict(row) for row in conn.execute("SELECT id, file_type, image_order FROM recipes WHERE deleted_at IS NULL")]
+    for recipe in rows:
+        if _NO_LINKS:
+            break
+        folder = DATA_DIR / recipe["id"]
+        with SOURCE_LOCK:
+            if not folder.is_dir():
+                continue
+            counts["patterns"] += 1
+            names = library._source_image_names(folder, recipe["image_order"] or "") if recipe["file_type"] == "images" else []
+            paths = [folder / name for name in names]
+            if (folder / "recipe.pdf").is_file() and not library._pdf_is_app_generated(folder):
+                paths.append(folder / "recipe.pdf")
+            for path in paths:
+                try:
+                    state = path.stat()
+                except OSError:
+                    continue
+                counts["files"] += 1
+                if state.st_nlink > 1:   # library files are never linked to anything but a stored file
+                    counts["already"] += 1
+                    continue
+                key, mark = f"{recipe['id']}/{path.name}", [state.st_ino, state.st_size, state.st_mtime_ns]
+                if tried.get(key) == mark:
+                    counts["unchanged"] += 1
+                    still[key] = mark
+                    continue
+                try:
+                    sha256, size = _hash(path)
+                except OSError:
+                    continue
+                if blob_path(sha256).is_file() and link(path, sha256, path_checked=True):
+                    counts["linked"] += 1
+                    counts["bytes_freed"] += size
+                else:
+                    still[key] = mark
+    if still != tried:
+        try:
+            staged = _TRIED.with_name(f".{uuid.uuid4().hex}.tmp")
+            staged.write_text(json.dumps(still), encoding="utf-8")
+            os.replace(staged, _TRIED)
+        except OSError:
+            pass
+    return counts
+
+
+def start_linking() -> None:
+    import threading
+
+    def run():
+        try:
+            counts = link_library()
+            if counts["linked"]:
+                print(f"Library files linked to their stored copies: {counts['linked']}, {counts['bytes_freed']} bytes freed", flush=True)
+        except Exception as problem:   # never in the way of starting: the next start tries again
+            print(f"Linking library files stopped: {type(problem).__name__}", flush=True)
+
+    threading.Thread(target=run, name="library-links", daemon=True).start()
+
+
+LINKED_ROLES = ("pdf", "image")   # a pattern's own files; never pages or thumbnails, which are drawn again in place
+
+
 def _asset(role: str, position: int, path: Path, data: bytes | None = None) -> dict:
     sha256, size = store(path if data is None else data)
+    if data is None and role in LINKED_ROLES:
+        link(path, sha256, path_checked=True, blob_checked=True)   # store has just read both
     return {"role": role, "position": position, "filename": path.name, "sha256": sha256, "size": size,
             "media_type": MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")}
 

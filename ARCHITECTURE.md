@@ -2241,3 +2241,35 @@ within the existing report limits; current post attachments are included in
 personal social exports. Backups already reference their revision files. The
 existing post rules for audience narrowing, withdrawal, blocks, holds and account
 state apply equally to the files. No per-recipient materialised grants are made.
+
+## ADR-059: One file for the same bytes, and shared patterns among one's own
+
+ST-187, owner-directed while Codex was unavailable. A pattern's own PDF and pictures
+in /data/recipes are hard links to the read-only (0o440) revision blob with the
+same SHA-256, also across people and copies; where no link can be made (another
+file system) they stay copies. Linking happens when an original is stored, when a
+version is recorded, and once at every start for what is already there
+(`python -m app.cli link-files` runs it by hand, with the app stopped: the
+library lock is the app's own). Nothing writes into a library
+file: an edit writes a new file and replaces it (core/assets.replace), so the
+stored blob and every other link keep their bytes; a write into a linked file is
+refused by its mode. The store keeps a sound existing blob, with its links,
+instead of replacing it, and replaces one whose bytes no longer match its name.
+Remixes and edited files are new files. A picture keeps its time of change,
+which says whether a pattern's pictures changed (the source fingerprint behind
+outdated text, AI jobs and review): a blob with no link yet takes the picture's
+time, and a picture whose time differs from a blob already in use stays a copy.
+A PDF links whatever its time. The start pass only looks at files linked already,
+remembers the files it could not link (/data/.links-tried.json, by inode, size
+and time) so that it does not read them again, and stops for good at the first
+sign that the file system has no hard links. Trade-off: a file damaged on disk
+is damaged for every pattern that shares it, where a copy used to be a second
+copy; backups are that copy. Backups are unchanged: they hold both names, and a
+restore writes copies that the next start links again.
+
+Sharing a pattern gives access, never a copy; a copy is still the recipient's
+own choice where the owner allows it. Patterns shared with a member are shown in
+My patterns, under their own patterns, following the same folder and words, and
+open as a share. A member may file a share in one of their own folders
+(share_folder_members, v49): one folder per share, kept when the owner changes
+the share, gone with the share or the folder, never seen by the owner.

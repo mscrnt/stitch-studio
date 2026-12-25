@@ -43,7 +43,11 @@ export interface Shown {
   charts?: PassedChart[];
 }
 export interface PublicReference { title?: string; designer?: string; source_name?: string; source_url?: string; conditions?: string }
-export interface Received { id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights }
+export interface Received {
+  id: string; kind: 'item' | 'pattern'; from: string; shared_at: string; title: string; type?: string; version?: number; rights?: Rights;
+  /** ST-187: a pattern's picture (a file of the shared version), and the folder of one's own it was put in. */
+  cover?: string | null; folder_id?: string | null;
+}
 export interface Made {
   id: string; kind: 'item' | 'pattern'; title: string; to: string; state: 'active' | 'ended'; ended_by: string; created_at: string; ended_at: string | null;
   replaces: string | null; item_id?: string; fields?: ItemField[]; recipe_id?: string; version?: number; rights?: Rights; basis?: Basis; statement?: string;

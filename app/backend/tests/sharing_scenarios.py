@@ -153,6 +153,45 @@ class Sharing(Household):
         self.refused(self.ben.post(f"/api/shared/{share['id']}/copy", json={"operation_id": new_id()}), 404, "share_not_found")
         self.assertEqual(self.ok(self.ana.post(f"/api/shares/{share['id']}/end"))["state"], "ended")
 
+    def test_a_shared_pattern_can_be_filed_in_ones_own_folder(self):
+        """ST-187: among one's own patterns, with its picture, in a folder of one's own; only by the person it is shared with."""
+        recipe = self.pattern(title="Filed ball")
+        _, share = self.offer("pattern", recipe)
+        mine = lambda: {row["id"]: row for row in self.ok(self.ben.get("/api/shared"))["shared"]}
+        listed = mine()[share["id"]]
+        self.assertIsNone(listed["folder_id"])
+        cover = self.ben.get(f"/api/shared/{share['id']}/files/{listed['cover']}")   # the picture it is shown with
+        self.assertEqual((cover.status_code, cover.headers["content-type"]), (200, "image/jpeg"))
+        folder = self.ok(self.ben.post("/api/pattern-folders", json={"id": new_id(), "name": f"Gifts {new_id()[:6]}"}))
+        theirs = self.ok(self.ana.post("/api/pattern-folders", json={"id": new_id(), "name": f"Ana {new_id()[:6]}"}))
+        counted = lambda client=self.ben: {row["id"]: row["count"] for row in self.ok(client.get("/api/pattern-folders"))["folders"]}
+        self.assertEqual(self.ok(self.ben.post("/api/pattern-folders/move", json={"share_ids": [share["id"]], "folder_id": folder["id"]})),
+                         {"moved": 1, "folder_id": folder["id"]})
+        self.assertEqual((mine()[share["id"]]["folder_id"], counted()[folder["id"]]), (folder["id"], 1))
+        # Only Ben files it, and only in a folder of his: everybody else gets what a share that never was gets.
+        for client in (self.ana, self.cara, self.admin):
+            self.refused(client.post("/api/pattern-folders/move", json={"share_ids": [share["id"]], "folder_id": None}), 404, "share_not_found")
+        self.refused(self.ben.post("/api/pattern-folders/move", json={"share_ids": [share["id"]], "folder_id": theirs["id"]}), 404, "folder_not_found")
+        self.refused(self.ben.post("/api/pattern-folders/move", json={"share_ids": [share["id"]], "recipe_ids": [recipe], "folder_id": None}), 400, "invalid_request")
+        self.assertEqual(counted(self.ana)[theirs["id"]], 0, "Ana's folders never count what she shares")
+        # Changed by Ana, it is the same pattern for Ben, where he put it.
+        seen = self.ok(self.ana.post("/api/sharing/preview", json={"kind": "pattern", "id": recipe, "recipient": "ben"}))
+        replaced = self.ok(self.ana.post(f"/api/shares/{share['id']}/replace", json={"operation_id": new_id(), "expect": seen["expect"]}))["share"]
+        self.assertEqual((mine()[replaced["id"]]["folder_id"], counted()[folder["id"]]), (folder["id"], 1))
+        self.ok(self.ben.post("/api/pattern-folders/move", json={"share_ids": [replaced["id"]], "folder_id": None}))
+        self.assertEqual((mine()[replaced["id"]]["folder_id"], counted()[folder["id"]]), (None, 0))
+        self.ok(self.ben.post("/api/pattern-folders/move", json={"share_ids": [replaced["id"]], "folder_id": folder["id"]}))
+        # Ended, it is in no folder and counts nowhere; a deleted folder takes its filing along.
+        self.ok(self.ana.post(f"/api/shares/{replaced['id']}/end"))
+        self.assertEqual(counted()[folder["id"]], 0)
+        self.refused(self.ben.post("/api/pattern-folders/move", json={"share_ids": [replaced["id"]], "folder_id": None}), 404, "share_not_found")
+        _, again = self.offer("pattern", recipe)
+        self.ok(self.ben.post("/api/pattern-folders/move", json={"share_ids": [again["id"]], "folder_id": folder["id"]}))
+        self.ok(self.ben.request("DELETE", f"/api/pattern-folders/{folder['id']}", json={"version": folder["version"]}))
+        self.assertIsNone(mine()[again["id"]]["folder_id"])
+        with database() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM share_folder_members WHERE folder_id=?", (folder["id"],)).fetchone()[0], 0)
+
     def test_only_the_files_of_the_shared_version(self):
         recipe = self.pattern(title="Files")
         _, share = self.offer("pattern", recipe)

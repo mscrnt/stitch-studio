@@ -1,6 +1,7 @@
 """Project workbench rules, run by test_projects.py in a fresh process with disposable storage."""
 import hashlib
 import io
+import os
 import sqlite3
 import threading
 import time
@@ -31,6 +32,14 @@ def picture(colour, kind="PNG", size=(60, 80)):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def put_in_place(path, data):
+    """A changed library file as the app makes one (core/assets.replace): a new file put in place. ST-187: the old one may
+    be a read-only link to a stored file, which is never written into."""
+    staged = path.with_name(f".{uuid.uuid4().hex}.tmp")
+    staged.write_bytes(data)
+    os.replace(staged, path)
 
 
 def new_id():
@@ -213,11 +222,11 @@ class ProjectScenarios(Household):
         library = DATA_DIR / recipe / "recipe.pdf"
         asset = old["revision"]["sources"][0]["original"]
         stored = revisions.blob_path(asset["sha256"])
+        self.assertTrue(stored.samefile(library), "ST-187: one file on disk for the same bytes")
+        with self.assertRaises(PermissionError, msg="read only: nothing can write into what a project keeps"):
+            library.open("r+b")
+        put_in_place(library, changed)
         self.assertFalse(stored.samefile(library))
-        self.assertEqual(stored.stat().st_nlink, 1)
-        with library.open("r+b") as handle:   # change the same file in place, as a hard link would share
-            handle.truncate(0)
-            handle.write(changed)
         self.ok(self.ana.put(f"/api/recipes/{recipe}", data={"title": "Bear, second edition"}))
 
         url = f"/api/projects/{old['id']}/assets/{asset['id']}"
@@ -279,7 +288,7 @@ class ProjectScenarios(Household):
     def test_pages_are_rendered_from_the_pinned_pdf(self):
         recipe = self.pattern()
         project = self.project(recipe)
-        (DATA_DIR / recipe / "recipe.pdf").write_bytes(tiny_pdf("not this one"))
+        put_in_place(DATA_DIR / recipe / "recipe.pdf", tiny_pdf("not this one"))
         first = self.ok(self.ana.post(f"/api/projects/{project['id']}/render-pages"))["revision"]["sources"][0]["pages"]
         self.assertEqual(len(first), 1)
         self.assertEqual(self.ana.get(f"/api/projects/{project['id']}/assets/{first[0]['id']}").status_code, 200)
@@ -744,10 +753,7 @@ class ProjectScenarios(Household):
         own, other = self.pattern(title="Shawl"), self.pattern(("edging.pdf", original, "application/pdf"), title="Edging")
         first, second = self.project(own), self.project(own)
         early = self.add(first["id"], other)["pattern"]
-        library = DATA_DIR / other / "recipe.pdf"
-        with library.open("r+b") as handle:
-            handle.truncate(0)
-            handle.write(changed)
+        put_in_place(DATA_DIR / other / "recipe.pdf", changed)
         self.ok(self.ana.put(f"/api/recipes/{other}", data={"title": "Edging, second edition"}))
         late = self.add(second["id"], other)["pattern"]
         self.assertEqual((early["number"], late["number"], early["title"], late["title"]), (1, 2, "Edging", "Edging, second edition"))
