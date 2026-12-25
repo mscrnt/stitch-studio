@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3, links worth sharing
+
+Database version 47, as in 0.2.0: nothing changes on update.
+
+- A link to Stitch Studio pasted on Facebook, Discord or similar sites shows
+  the app's name, a short description and its logo.
+- An opened Community pattern has a Copy link button. Where guests may browse
+  Community, the pasted link shows the pattern's title, summary and cover, and
+  opening it shows the pattern: to a member in Community, to a visitor as a
+  guest or after signing in.
+- A Ravelry pattern in Community opens its details, as it does on Social.
+
 ## 0.2.2, Community at a glance
 
 Database version 47, as in 0.2.0: nothing changes on update.
