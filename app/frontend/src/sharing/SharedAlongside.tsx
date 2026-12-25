@@ -1,5 +1,5 @@
 /** ST-187: what others share with this person, among their own patterns in My patterns: so that they know it is there.
- * The same folder, words and nothing else as the patterns above; each opens as a share does, read only, where it can be
+ * Drawn as they are, with the same folder and words; each opens as a share does, read only, where it can be
  * copied if the person who shared it allows that, and put in one of one's own folders. Online only, as every share. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
@@ -9,15 +9,17 @@ import { useStatus } from '../offline/Offline.tsx';
 import { isCurrent } from '../offline/visit.ts';
 import { fileAddress, received, type Received } from './api.ts';
 import { SharedViewer } from './SharedPage.tsx';
+import RecipeCard from '../components/RecipeCard';
 import { searchWords } from '../ravelry/RavelryAlongside.tsx';
 import '../ravelry/ravelry.css';
+import '../pages/Library.css';
 
 const fold = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** folder: '' for all, '@unfiled' for none, or a folder's id. hidden: other choices are on that a share has no answer to. */
-export function SharedAlongside({ query, folder, hidden, refreshKey, onCount, onChanged, onOpenRecipe }: {
-  query: string; folder: string; hidden: boolean; refreshKey: string; onCount: (count: number) => void; onChanged: () => void;
-  onOpenRecipe: (recipe: string) => void;
+export function SharedAlongside({ query, folder, hidden, refreshKey, gridClass, variant, onCount, onChanged, onOpenRecipe }: {
+  query: string; folder: string; hidden: boolean; refreshKey: string; gridClass: string; variant: 'card' | 'list';
+  onCount: (count: number) => void; onChanged: () => void; onOpenRecipe: (recipe: string) => void;
 }) {
   const { t, visit } = useApp();
   const { online } = useStatus();
@@ -48,13 +50,13 @@ export function SharedAlongside({ query, folder, hidden, refreshKey, onCount, on
   return (
     <section className="ravelry-group shared-alongside" data-shared-alongside aria-labelledby="shared-alongside-title">
       <h2 id="shared-alongside-title">{t('sharedWithYouTitle')} <span className="shared-alongside-count">({shown.length})</span></h2>
-      <div className="ravelry-items">
+      {/* The same cards, in the same grid and size, as one's own patterns above. */}
+      <div className={`recipe-grid ${gridClass}`}>
         {shown.map(item => (
-          <article key={item.id} className={`ravelry-item ravelry-item--opens${item.cover ? ' ravelry-item--cover' : ''}`} data-shared-pattern={item.id}>
-            {item.cover && <div className="ravelry-cover"><img src={fileAddress(item.id, item.cover)} alt="" loading="lazy" /></div>}
-            <p className="ravelry-source"><span className="ravelry-chip"><Users size={14} aria-hidden="true" /> {fill(t('shareFrom'), { name: item.from })}</span></p>
-            <h3><button type="button" className="ravelry-item-open" aria-haspopup="dialog" onClick={() => setOpened(item)}>{item.title}</button></h3>
-          </article>
+          <RecipeCard key={item.id} recipe={{ id: item.id, title: item.title, file_type: item.file_type }} variant={variant}
+            picture={item.cover ? fileAddress(item.id, item.cover) : undefined}
+            byline={<><Users size={13} aria-hidden="true" /> {fill(t('shareFrom'), { name: item.from })}</>}
+            onClick={() => setOpened(item)} cardProps={{ 'data-shared-pattern': item.id, 'aria-haspopup': 'dialog' }} />
         ))}
       </div>
       {viewer}

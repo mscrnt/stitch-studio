@@ -1,6 +1,7 @@
 /** Sharing a stock item or one version of a pattern with one person, read only. Online only: nothing of it is kept in this browser. */
 import { ApiError, fetchFile, isOver, isUnreachable, request } from '../projects/api.ts';
 import { fill, type Translate } from '../projects/text.ts';
+import { previewUrl } from '../utils/preview.mjs';
 import type { LineageStep } from '../publishing/api.ts';
 import { nativeProblem } from '../library/native.ts';
 import type { PassedOn } from '../library/PassedOn.tsx';
@@ -83,12 +84,15 @@ export const remove = (id: string) => request<{ removed: string }>('POST', `/sha
 export const copy = (id: string, operation_id: string) =>
   request<{ recipe_id: string; share_id: string; created: boolean; native_revision_id?: string | null; content_revision_id?: string }>('POST', `/shared/${encodeURIComponent(id)}/copy`, { operation_id }, 120_000);
 
-export const fileAddress = (share: string, file: string) => `/api/shared/${encodeURIComponent(share)}/files/${encodeURIComponent(file)}`;
+const filePath = (share: string, file: string) => `/shared/${encodeURIComponent(share)}/files/${encodeURIComponent(file)}`;
+/** For an <img> or a link. In an administrator's preview the browser's own session is the administrator's, so the
+ * address carries the preview, as every other picture's does (ST-188). */
+export const fileAddress = (share: string, file: string) => previewUrl(`/api${filePath(share, file)}`);
 /** The written pattern that went with a share, below /api. */
 export const nativeAddress = (share: string) => `/shared/${encodeURIComponent(share)}/native`;
-export const pictureAddress = (share: string) => `/api/shared/${encodeURIComponent(share)}/picture`;
+export const pictureAddress = (share: string) => previewUrl(`/api/shared/${encodeURIComponent(share)}/picture`);
 /** The words of a shared version. Asked with the same visit as everything else, so that an answer for somebody before is dropped. */
-export const fileText = (share: string, file: string) => fetchFile(fileAddress(share, file).slice('/api'.length)).then(found => found.data.text());
+export const fileText = (share: string, file: string) => fetchFile(filePath(share, file)).then(found => found.data.text());
 
 /** Nobody knows whether the server did it. Asking again with the same request is safe. */
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);

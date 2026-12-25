@@ -117,6 +117,18 @@
   text-overflow: ellipsis;
 }
 
+/* ST-187: who shared a pattern drawn among one's own */
+.recipe-card-byline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .recipe-card-tags {
   display: flex;
   flex-wrap: wrap;

@@ -160,6 +160,7 @@ class Sharing(Household):
         mine = lambda: {row["id"]: row for row in self.ok(self.ben.get("/api/shared"))["shared"]}
         listed = mine()[share["id"]]
         self.assertIsNone(listed["folder_id"])
+        self.assertEqual(listed["file_type"], "pdf")   # shown as one of his own patterns: its kind of file
         cover = self.ben.get(f"/api/shared/{share['id']}/files/{listed['cover']}")   # the picture it is shown with
         self.assertEqual((cover.status_code, cover.headers["content-type"]), (200, "image/jpeg"))
         folder = self.ok(self.ben.post("/api/pattern-folders", json={"id": new_id(), "name": f"Gifts {new_id()[:6]}"}))

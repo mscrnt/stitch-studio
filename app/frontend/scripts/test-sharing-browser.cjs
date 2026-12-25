@@ -227,8 +227,13 @@ async function before(browser) {
     await poll(() => dialog(page).locator('img.shared-picture').evaluate(image => image.complete && image.naturalWidth > 0), 'the picture');
     await shot(page, 'item-ben');
     await viewer(page, facts.ben, facts.patternShare);
+    // ST-188: the pattern first; what the owner said about it is one click away
+    await poll(() => dialog(page).locator('.shared-sheet-cover img').evaluate(image => image.complete && image.naturalWidth > 0), 'its cover');
+    assert.deepEqual(await dialog(page).locator('[data-rights] [data-right]').evaluateAll(list => list.map(item => item.dataset.right)), ['view', 'copy', 'republish']);
+    assert.equal(await dialog(page).locator('[data-basis]').isVisible(), false, 'the owner\'s words wait behind About');
+    await dialog(page).locator('[data-share-about] > summary').click();
     await dialog(page).locator('[data-basis=permitted]').waitFor();
-    const pdf = await dialog(page).locator('a[href*="/files/"]').getAttribute('href');
+    const pdf = await dialog(page).locator('a[data-share-pdf]').getAttribute('href');
     const file = await page.request.get(base + pdf);
     assert.equal(file.status(), 200);
     assert.match(file.headers()['content-type'], /pdf/);
@@ -311,8 +316,16 @@ async function before(browser) {
     await poll(() => card.locator('img').evaluate(image => image.complete && image.naturalWidth > 0), 'its picture');
     await measured(page, 'ben, shared among his patterns');
     await shot(page, 'shared-in-library');
-    await card.locator('button').click();
+    assert.equal(await card.evaluate(node => node.classList.contains('recipe-card')), true, 'drawn as his own patterns are');
+    const size = page.viewportSize();   // ST-188: how it looks on a desktop too
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await shot(page, 'shared-in-library-desktop');
+    await card.click();
     await dialog(page).locator('.shared-thing').waitFor();
+    await poll(() => dialog(page).locator('.shared-sheet-cover img').evaluate(image => image.complete && image.naturalWidth > 0), 'its cover');
+    await shot(page, 'shared-sheet-desktop');
+    await page.setViewportSize(size);
+    await shot(page, 'shared-sheet-phone');
     await dialog(page).locator('[data-shared-folder] select').selectOption(folder.id);
     await poll(async () => (await api(page, 'GET', '/api/shared')).shared.find(item => item.id === facts.patternShare)?.folder_id === folder.id, 'filed');
     await page.keyboard.press('Escape');
@@ -372,8 +385,9 @@ async function before(browser) {
     facts.onward = (await api(page, 'GET', '/api/shares')).shares.find(item => item.state === 'active').id;
     await page.context().close();
     await viewer(pages.cara, facts.cara, facts.onward);
+    assert.deepEqual(await dialog(pages.cara).locator('[data-rights] [data-right]').evaluateAll(list => list.map(item => item.dataset.right)), ['view', 'copy']);
+    await dialog(pages.cara).locator('[data-share-about] > summary').click();
     await dialog(pages.cara).locator('[data-inherited] [data-earlier="ana"]', { hasText: PERMISSION }).waitFor();
-    assert.match(await dialog(pages.cara).locator('[data-rights]').innerText(), /^Look at it, Keep their own copy$/);
     await shot(pages.cara, 'onward-cara');
   });
 

@@ -59,9 +59,53 @@ function Words({ share, pattern }: { share: string; pattern: ShownPattern }) {
     : <div className="community-text"><PatternText content={text} format={(pattern.text_format || 'plain') as TextFormat} prefix="shared" below={2} /></div>;
 }
 
+/** The pages and pictures of a shared version, the first one first. */
+export function patternPictures(pattern: ShownPattern) {
+  return pattern.files.filter(item => item.role === 'page' || item.role === 'image')
+    .sort((a, b) => (a.role === b.role ? a.position - b.position : a.role === 'image' ? -1 : 1));
+}
+
+/** What a shared pattern is made of besides its pages: its words, written pattern, charts and details. */
+export function PatternBody({ shown, pattern, share }: { shown: Shown; pattern: ShownPattern; share: string | null }) {
+  return (
+    <>
+      {pattern.description && <p className="shared-description">{pattern.description}</p>}
+      {share && <Words share={share} pattern={pattern} />}
+      <DetailsList value={pattern.details as Details} />
+      {shown.native && <PassedOnReader native={shown.native} address={share ? nativeAddress(share) : undefined} />}
+      <PassedCharts charts={shown.charts} address={share ? position => `/shared/${encodeURIComponent(share)}/charts/${position}` : undefined}
+        cropAddress={share ? position => `/shared/${encodeURIComponent(share)}/charts/${position}/preview` : undefined} />
+    </>
+  );
+}
+
+/** What was said about a shared pattern: which version, what one may do, where it comes from. Nobody checked it. */
+export function PatternAbout({ shown, pattern }: { shown: Shown; pattern: ShownPattern }) {
+  const { t } = useApp();
+  const rights = shown.rights ?? { view: true, copy: false, derive: false, republish: false, publish: false };
+  return (
+    <>
+      <dl className="lot-facts">
+        <div><dt>{t('shareVersion')}</dt><dd>{pattern.version}</dd></div>
+        <div><dt>{t('shareAllowed')}</dt><dd data-rights-said>{[t('shareRight_view'), ...RIGHTS.filter(right => rights[right]).map(right => t(`shareRight_${right}`))].join(', ')}</dd></div>
+      </dl>
+      <Terms basis={shown.basis ?? 'unknown'} statement={shown.statement ?? ''} />
+      {shown.public_credit && <p className="project-hint" data-public-credit>{fill(t('sharePublicCreditShown'), { credit: shown.public_credit })}</p>}
+      {shown.public_credit && shown.public_reference && <p className="project-hint" data-public-reference>{fill(t('sharePublicReferenceShown'), {
+        reference: [shown.public_reference.title, shown.public_reference.designer, shown.public_reference.source_name, shown.public_reference.source_url].filter(Boolean).join(' · '),
+      })}</p>}
+      {shown.public_credit && shown.public_reference?.conditions && <p className="project-hint" data-public-conditions>
+        {fill(t('sharePublicConditionsShown'), { conditions: shown.public_reference.conditions })}</p>}
+      <History community={shown.inherited?.community ?? null} earlier={shown.inherited?.earlier ?? null} />
+      {shown.inherited?.remix && <Lineage steps={shown.inherited.remix} />}
+    </>
+  );
+}
+
+/** The owner's preview, before there is a share: what the other person will be shown, and which files go with it. */
 function Pattern({ shown, pattern, share }: { shown: Shown; pattern: ShownPattern; share: string | null }) {
   const { t } = useApp();
-  const pictures = pattern.files.filter(item => item.role === 'page' || item.role === 'image').sort((a, b) => (a.role === b.role ? a.position - b.position : a.role === 'image' ? -1 : 1));
+  const pictures = patternPictures(pattern);
   const pdf = pattern.files.find(item => item.role === 'pdf');
   const rights = shown.rights ?? { view: true, copy: false, derive: false, republish: false, publish: false };
   return (

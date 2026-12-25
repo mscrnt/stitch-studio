@@ -309,7 +309,9 @@ async function before(browser) {
     const page = pages.cara;
     await show(page, facts.cara, 'shared');
     await page.locator(`[data-share="${facts.share_cara}"]`).click();
-    await dialog(page).locator('footer [data-block]').click();
+    // ST-188: an opened pattern keeps the rarer actions in its More menu
+    if (await dialog(page).locator('[data-share-more-button]').count()) await dialog(page).locator('[data-share-more-button]').click();
+    await dialog(page).locator('[data-block]').click();
     await dialog(page).locator('[data-block-dialog]').waitFor();
     await submit(page);
     await dialog(page).locator('[data-blocked]').waitFor();

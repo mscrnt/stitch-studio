@@ -715,7 +715,7 @@ export default function Library({ refreshKey, onRecipeClick, onUploadClick, onCo
       )}
 
       <SharedAlongside query={search} folder={folder} hidden={Boolean(category || activeTags.length || statusFilter || favorites)}
-        refreshKey={`${refreshKey}:${folderRefresh}`} onCount={setSharedCount} onChanged={()=>setFolderRefresh(value=>value+1)}
+        refreshKey={`${refreshKey}:${folderRefresh}`} gridClass={GRID_SIZES[gridSize].cols} variant={gridSize === 'list' ? 'list' : 'card'} onCount={setSharedCount} onChanged={()=>setFolderRefresh(value=>value+1)}
         onOpenRecipe={id => handleRecipeClick(id)} />
 
       <RavelryAlongside query={search} on={ravelryOn && withRavelry} />

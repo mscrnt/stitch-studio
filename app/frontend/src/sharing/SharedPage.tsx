@@ -1,17 +1,20 @@
 /** What others share with this person, and what this person shares. Online only: a share can end at any moment, so nothing is kept.
  * ST-164: this is My Library > Shared (`library`), with Share to start a new one. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookCopy, Check, RefreshCw, Share2, Trash2 } from 'lucide-react';
+import { BookCopy, Check, RefreshCw, Share2, Trash2, Users } from 'lucide-react';
 import { newId } from '../projects/api.ts';
 import { useApp } from '../projects/app.ts';
 import { fill } from '../projects/text.ts';
 import { useStatus } from '../offline/Offline.tsx';
 import { FormDialog } from '../stash/parts.tsx';
-import { copy, end, explain, isUnsure, made as listMade, mine, open as openShare, received, remove, type Made, type Received, type Shown } from './api.ts';
+import { copy, end, explain, fileAddress, isUnsure, made as listMade, mine, open as openShare, received, remove, type Made, type Received, type Shown } from './api.ts';
 import ShareDialog from './ShareDialog.tsx';
 import ShareChooser from './ShareChooser.tsx';
 import { isCurrent } from '../offline/visit.ts';
 import ShownThing from './Shown.tsx';
+import SharedPatternSheet from './SharedPatternSheet.tsx';
+import RecipeCard from '../components/RecipeCard';
+import '../pages/Library.css';
 import { folders as listFolders, moveShared, type PatternFolder } from '../library/folders.ts';
 import { BlockDialog, ReportDialog, SafetyButtons } from '../moderation/Dialogs.tsx';
 import { LibraryHeading } from '../projects/WorkshopNav.tsx';
@@ -72,6 +75,19 @@ export function SharedViewer({ item, waiting, onGone, onOpenRecipe, onClose, onF
     setBusy(false);
   };
   const canCopy = Boolean(shown?.rights?.copy);
+  const safetyDialogs = <>
+    {safety === 'report' && <ReportDialog kind="share" subject={item.id} onClose={() => setSafety(null)} />}
+    {safety === 'block' && <BlockDialog target={{ share: item.id }} name={item.from} onDone={() => setBlocked(true)}
+      onClose={() => { setSafety(null); if (blocked) { onGone(); onClose(); } }} />}
+  </>;
+  // ST-188: a pattern opens as itself, with its pages first; a shared yarn keeps the simple form.
+  if (item.kind === 'pattern') return <>
+    <SharedPatternSheet item={item} shown={shown} pattern={shown?.pattern ?? null}
+      state={{ busy, unsure: unsure && !shown?.copy, error, added, withNative, folders, folder }}
+      onAdd={() => void add()} onOpenCopy={onOpenRecipe} onFile={to => void file(to)} onReport={() => setSafety('report')}
+      onBlock={() => setSafety('block')} onRemove={() => void leave()} onClose={onClose} />
+    {safetyDialogs}
+  </>;
   return (
     <FormDialog title={item.title} t={t} wide busy={busy} unsure={unsure && !shown?.copy} error={online ? error : t('shareNeedsConnection')} done={Boolean(shown?.copy)}
       action={t(shown?.copy ? 'shareOpenCopy' : 'shareAddCopy')} onSubmit={canCopy ? () => { if (shown?.copy) onOpenRecipe(shown.copy); else void add(); } : undefined}
@@ -160,15 +176,23 @@ export default function SharedPage({ onOpenRecipe, embedded=false, library=false
       {failed && <p className="project-error" role="alert">{failed} <button type="button" className="project-button" onClick={load}>{t('saveRetryNow')}</button></p>}
       {online && !failed && (tab === 'with' ? !withMe : !byMe) && <p role="status">{t('loading')}</p>}
       {tab === 'with' && withMe && (withMe.length ? (
-        <ul className="shared-list" data-with-me>{withMe.map(item => (
-          <li key={item.id}>
-            <button type="button" className="shared-entry" onClick={() => setOpen(item)} data-share={item.id}>
-              <strong>{item.title}</strong>
-              <span>{fill(t('shareFrom'), { name: item.from })} · {item.kind === 'item' ? t(`shareType_${item.type}`) : fill(t('shareVersionOf'), { version: item.version ?? '' })}</span>
-              {item.kind === 'pattern' && <span>{t(item.rights?.copy ? 'sharedPatternMayAdd' : 'shareViewOnly')}</span>}
-            </button>
-          </li>
-        ))}</ul>
+        <div className="shared-with-me" data-with-me>
+          {/* ST-188: patterns as the same cards as in My patterns, with their pictures; yarn and supplies as a short list */}
+          {withMe.some(item => item.kind === 'pattern') && <div className="recipe-grid grid-medium">{withMe.filter(item => item.kind === 'pattern').map(item => (
+            <RecipeCard key={item.id} recipe={{ id: item.id, title: item.title, file_type: item.file_type }}
+              picture={item.cover ? fileAddress(item.id, item.cover) : undefined}
+              byline={<><Users size={13} aria-hidden="true" /> {fill(t('shareFrom'), { name: item.from })}</>}
+              onClick={() => setOpen(item)} cardProps={{ 'data-share': item.id, 'aria-haspopup': 'dialog' }} />
+          ))}</div>}
+          {withMe.some(item => item.kind === 'item') && <ul className="shared-list">{withMe.filter(item => item.kind === 'item').map(item => (
+            <li key={item.id}>
+              <button type="button" className="shared-entry" onClick={() => setOpen(item)} data-share={item.id}>
+                <strong>{item.title}</strong>
+                <span>{fill(t('shareFrom'), { name: item.from })} · {t(`shareType_${item.type}`)}</span>
+              </button>
+            </li>
+          ))}</ul>}
+        </div>
       ) : <p className="project-hint" data-empty>{t('shareNothingWithMe')}</p>)}
       {tab === 'by' && byMe && <>
         {active.length ? <ul className="shared-list" data-by-me>{active.map(share => (

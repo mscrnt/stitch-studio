@@ -40,3 +40,53 @@
   .shared-patterns .projects-head p { display: none; }
   .shared-patterns .shared-pattern-list { margin-top: 10px; }
 }
+
+/* ST-188: a shared pattern, opened. Its cover beside who shared it and the one thing to do; its pages below. */
+.shared-sheet { width: min(100%, 980px); padding: 0; overflow: auto; }
+.shared-sheet-form { display: grid; gap: 22px; padding: 18px 26px 26px; position: relative; }
+.shared-sheet .shared-sheet-tools { position: absolute; top: 12px; right: 14px; display: flex; flex-direction: row-reverse; gap: 4px; z-index: 2; padding: 0; border: 0; background: none; }
+.shared-sheet-more { position: relative; }
+.shared-sheet-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 210px; display: grid; padding: 6px; background: var(--card-bg);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-md); }
+.shared-sheet-menu button { text-align: left; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; cursor: pointer; }
+.shared-sheet-menu button:hover, .shared-sheet-menu button:focus-visible { background: var(--bg-hover); }
+.shared-sheet-menu .shared-sheet-menu-danger { color: var(--danger); }
+.shared-sheet-top { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px; align-items: start; padding-top: 22px; }
+.shared-sheet-cover { margin: 0; aspect-ratio: 3 / 4; border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-secondary); box-shadow: var(--shadow-md); }
+.shared-sheet-cover a, .shared-sheet-cover img { display: block; width: 100%; height: 100%; }
+.shared-sheet-cover img { object-fit: cover; object-position: top; background: #fff; }
+.shared-sheet-cover-empty { display: grid; place-items: center; height: 100%; color: var(--sage); }
+.shared-sheet-side { display: grid; gap: 16px; align-content: start; min-width: 0; padding-right: 64px; }
+.shared-sheet-side h2 { margin: 0; font-family: var(--font-display, 'Playfair Display', serif); font-size: clamp(24px, 3vw, 34px); line-height: 1.15; overflow-wrap: anywhere; }
+.shared-sheet-from { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text-secondary); }
+.shared-sheet-initial { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--accent-muted); color: var(--accent); font-weight: 700; }
+.shared-sheet-rights { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.shared-sheet-rights li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; }
+.shared-sheet-rights svg { color: var(--accent); }
+.shared-sheet-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: var(--radius); background: var(--accent-muted); color: var(--accent); font-weight: 600; }
+.shared-sheet-quiet { margin: 0; color: var(--text-muted); }
+.shared-sheet .shared-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; padding: 0; border: 0; }
+.shared-sheet-actions .project-button--main { padding-inline: 22px; }
+.shared-sheet-folder { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 4px 6px 4px 12px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--card-bg); color: var(--text-secondary); }
+.shared-sheet-folder select { border: 0; background: transparent; font: inherit; color: var(--text); padding: 6px 4px; max-width: 260px; min-height: 0; }
+.shared-sheet-pages h3, .shared-sheet-body h3 { margin: 0 0 12px; font-size: 18px; }
+.shared-sheet-page-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.shared-sheet-page-grid a { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: var(--radius); overflow: hidden; background: #fff; border: 1px solid var(--border); box-shadow: var(--shadow-sm); transition: var(--transition); }
+.shared-sheet-page-grid a:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.shared-sheet-page-grid img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.shared-sheet-page-grid span { position: absolute; left: 8px; bottom: 8px; min-width: 24px; padding: 2px 7px; border-radius: 999px; background: rgba(47,51,41,.72); color: #fff; font-size: 12px; text-align: center; }
+.shared-sheet-body { display: grid; gap: 14px; min-width: 0; }
+.shared-sheet-body:empty { display: none; }
+.shared-sheet-about { border-top: 1px solid var(--border); padding-top: 12px; color: var(--text-muted); }
+.shared-sheet-about summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 14px; }
+.shared-sheet-about-body { display: grid; gap: 10px; margin-top: 12px; color: var(--text-secondary); }
+@media (max-width: 720px) {
+  .shared-sheet-form { padding: 14px 16px 20px; gap: 18px; }
+  .shared-sheet-top { grid-template-columns: 1fr; gap: 18px; padding-top: 40px; }
+  .shared-sheet-cover { max-height: 52vh; aspect-ratio: auto; height: 52vh; }
+  .shared-sheet-side { padding-right: 0; }
+  .shared-sheet .shared-sheet-actions > * { flex: 1 1 100%; justify-content: center; }
+  .shared-sheet-page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+.shared-with-me { display: grid; gap: 20px; }

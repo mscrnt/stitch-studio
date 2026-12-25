@@ -25,11 +25,15 @@ def _summary(conn, share, filed=None) -> dict:
         item = access.item_of(conn, share)
         return {**common, "title": item["name"], "type": item["type"]}
     revision = conn.execute("SELECT title, number FROM pattern_revisions WHERE id=?", (share["revision_id"],)).fetchone()
-    # ST-187: shown among one's own patterns, with its picture and in the folder one put it in
-    cover = conn.execute("SELECT id FROM pattern_revision_assets WHERE revision_id=? AND role='thumbnail' ORDER BY position LIMIT 1",
-                         (share["revision_id"],)).fetchone()
+    # ST-187: shown among one's own patterns as one of them, with its picture (its thumbnail, else its first picture or
+    # page), its kind of file, and in the folder one put it in
+    roles = {row["role"]: row["id"] for row in conn.execute(
+        "SELECT role, id FROM pattern_revision_assets WHERE revision_id=? AND role IN ('thumbnail','image','page','pdf','text') "
+        "ORDER BY position DESC", (share["revision_id"],))}   # the first of each role is the one kept
+    cover = roles.get("thumbnail") or roles.get("image") or roles.get("page")
+    kind = "pdf" if "pdf" in roles else "images" if "image" in roles else "text" if "text" in roles else None
     return {**common, "title": revision["title"], "version": revision["number"], "rights": access.rights_of(share),
-            "cover": cover["id"] if cover else None, "folder_id": (filed or {}).get(share["id"])}
+            "cover": cover, "file_type": kind, "folder_id": (filed or {}).get(share["id"])}
 
 
 def listing(current_user: dict = Depends(get_current_user)):

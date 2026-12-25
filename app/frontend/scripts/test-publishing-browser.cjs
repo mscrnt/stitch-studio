@@ -381,13 +381,14 @@ async function before(browser) {
     const shared = (await api(owner, 'POST', '/api/shares', { ...body, operation_id: randomUUID(), expect: preview.expect })).share;
     await show(reader, facts.ben, 'shared');
     await reader.locator(`[data-share="${shared.id}"]`).click();
+    await dialog(reader).locator('[data-share-about] > summary').click();   // ST-188: behind About this share
     const line = dialog(reader).locator('[data-public-reference]');
     await line.waitFor();
     for (const word of ['Shared tapir lace', 'Ida Invented', 'patterns.example.org/tapir']) assert((await line.innerText()).includes(word), `the line names ${word}`);
     assert((await dialog(reader).locator('[data-public-conditions]').innerText()).includes('Invented condition: credit Ida Invented'), 'the conditions are shown');
     await sizes(reader, 'en share with its public reference');
     await shot(reader, 'public-reference');
-    await dialog(reader).locator('header button').click();
+    await dialog(reader).locator('header button').first().click();   // close (ST-188: More is beside it)
   });
 
   await step('an update sent before ana withdrew her entry cannot offer it again, and the reviewer is told why', async () => {

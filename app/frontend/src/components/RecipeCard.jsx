@@ -6,10 +6,14 @@ import {fill} from '../projects/text.ts';
 import './RecipeCard.css';
 import '../library/library.css';
 
-export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card' }) {
+/** One pattern among one's own. ST-187: a pattern shared with this person is drawn the same way, with its own picture
+ * address (picture) and who shared it (byline), and without what only one's own patterns have. */
+export default function RecipeCard({ recipe, onClick, style, selectionMode, selected, onToggleSelect, variant = 'card', picture, byline, cardProps }) {
   const { t } = useApp();
   const [imgError, setImgError] = useState(false);
   const status = recipe.project_status || 'none';
+  const categories = recipe.categories ?? [], tags = recipe.tags ?? [];
+  const src = picture ?? (recipe.thumbnail_path ? thumbnailUrl(recipe.id, recipe.thumbnail_version) : null);
 
   const handleCardClick = () => {
     if (selectionMode) {
@@ -36,11 +40,12 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
       style={style}
       aria-label={[recipe.title, statusLabel, recipe.favorite && t('favorite')].filter(Boolean).join(', ')}
       aria-pressed={selectionMode ? Boolean(selected) : undefined}
+      {...cardProps}
     >
       <div className="recipe-card-thumb">
-        {recipe.thumbnail_path && !imgError ? (
+        {src && !imgError ? (
           <img
-            src={thumbnailUrl(recipe.id, recipe.thumbnail_version)}
+            src={src}
             alt=""
             loading="lazy"
             onError={() => setImgError(true)}
@@ -84,25 +89,26 @@ export default function RecipeCard({ recipe, onClick, style, selectionMode, sele
 
       <div className="recipe-card-info">
         <h3 className="recipe-card-title">{recipe.title}</h3>
+        {byline && <p className="recipe-card-byline">{byline}</p>}
         {/* In a list the picture stays clear: how far the project is stands under the title (ST-165). */}
         {statusLabel && variant === 'list' && (
           <span className={`recipe-status-badge recipe-status-badge--${status} recipe-status-badge--inline`} data-card-status={status}>
             {status === 'completed' ? <CheckCircle size={12} /> : status === 'active' ? <Play size={12} /> : null} {statusLabel}
           </span>
         )}
-        {recipe.categories.length > 0 && (
+        {categories.length > 0 && (
           <p className="recipe-card-categories">
-            {recipe.categories.join(' · ')}
+            {categories.join(' · ')}
           </p>
         )}
         {recipe.found_in_text && <p className="recipe-card-found">{recipe.found_in_text}</p>}
-        {recipe.tags.length > 0 && (
+        {tags.length > 0 && (
           <div className="recipe-card-tags">
-            {recipe.tags.slice(0, 3).map(tag => (
+            {tags.slice(0, 3).map(tag => (
               <span key={tag} className="recipe-tag">{tag}</span>
             ))}
-            {recipe.tags.length > 3 && (
-              <span className="recipe-tag-more">+{recipe.tags.length - 3}</span>
+            {tags.length > 3 && (
+              <span className="recipe-tag-more">+{tags.length - 3}</span>
             )}
           </div>
         )}
