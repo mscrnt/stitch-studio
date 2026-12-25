@@ -1,9 +1,15 @@
 # Changelog
 
-## 0.2.7, shared patterns across the whole page
+## 0.2.7, one look for every pattern page
 
 Database version 49, as in 0.2.6: nothing changes on update.
 
+- Community and Ravelry patterns are the same cards as your own: the picture,
+  where it is from, the name, who made it and a few facts as small chips. A
+  Ravelry card opens its details, with **Open on Ravelry** as a small round
+  button in its corner. In the Social feed they keep the feed's own look.
+- **Shared**, **Community** and the Ravelry pages stand in the same frame as
+  **My patterns**: as wide, and with the same band at the top.
 - On a wide screen, patterns shared with you fill as many columns as your own
   do; before, they stopped at two.
 - With none of your own patterns to show, the shared ones come straight under
