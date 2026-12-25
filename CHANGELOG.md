@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.4, a picture for everyone and an even feed
+
+Database version 48. An update from 0.2.3 raises it from 47 on the first start,
+adding one column, and keeps a recovery snapshot first; going back to 0.2.3 also
+needs the data from before the update. See
+[DEPLOYMENT.md](docs/DEPLOYMENT.md#3-update-and-go-back).
+
+- Every member without a picture of their own gets a random pattern from
+  Gravatar, drawn from a code for their profile and never from their email
+  address. Under **Edit profile** they choose one of five kinds, or their
+  letter. A picture they upload, or their own address's Gravatar when they
+  turn it on, still comes first. `STITCH_GRAVATAR=off` asks Gravatar for
+  nothing.
+- Posts in the feed are the same width, their pictures fill one square (at
+  most four, with a count of the rest), and long text stops after six lines
+  with **Show more**.
+- Every Community card has a square cover, with a book when the pattern has no
+  picture, and the same room for its title and details. Ravelry covers are
+  square too.
+
 ## 0.2.3, links worth sharing
 
 Database version 47, as in 0.2.0: nothing changes on update.
