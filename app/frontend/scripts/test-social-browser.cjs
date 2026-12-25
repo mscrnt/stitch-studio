@@ -731,11 +731,13 @@ async function before(browser) {
   });
 
   // ST-183: in the feed a long post stops after six lines, with a button that shows the rest in place and hides it again;
-  // a short one has no button. Private to ana, so nobody else's feed changes.
-  await step('a long post stops after six lines in the feed, and Show more opens it where it is', async () => {
+  // a short one has no button, and one that fits a desktop is cut on a narrow phone. Closing a long post read to its end
+  // brings its button back into view. Private to ana, so nobody else's feed changes.
+  await step('a long post stops after six lines in the feed, and Read more opens it where it is', async () => {
     const page = pages.ana;
     const rows = Array.from({ length: 20 }, (_, row) => `Row ${row + 1}: two double crochet in each stitch around`).join('\n');
     facts.long = (await post(page, 'private', { body: rows })).id;
+    facts.four = (await post(page, 'private', { body: rows.split('\n').slice(0, 4).join('\n') })).id;
     await page.setViewportSize(SIZES.desktop);
     await show(page, facts.ana, 'timeline');
     const card = page.locator(`[data-post="${facts.long}"]`);
@@ -747,16 +749,29 @@ async function before(browser) {
       await poll(async () => await words.getAttribute('data-words') === 'cut', `${size.width}: the long words are cut`);
       const cut = await words.evaluate(element => ({ height: element.clientHeight, whole: element.scrollHeight, line: parseFloat(getComputedStyle(element).lineHeight) }));
       assert(Math.abs(cut.height - 6 * cut.line) < 3 && cut.whole > cut.height + cut.line, `${size.width}: not six lines of more: ${JSON.stringify(cut)}`);
-      assert.deepEqual([(await more.innerText()).trim(), await more.getAttribute('aria-expanded'), await more.getAttribute('aria-controls') === await words.getAttribute('id')], ['Show more', 'false', true]);
-      if (size === SIZES.narrow) await shot(page, 'long-post-cut');
+      assert.deepEqual([(await more.innerText()).trim(), await more.getAttribute('aria-expanded'), await more.getAttribute('aria-controls') === await words.getAttribute('id')], ['Read more', 'false', true]);
+      if (size === SIZES.narrow) { await shot(page, 'long-post-cut'); await measured(page, 'narrow long post, cut'); }
       await more.click();
       await poll(async () => await words.getAttribute('data-words') === 'open', `${size.width}: opened`);
       const open = await words.evaluate(element => ({ height: element.clientHeight, whole: element.scrollHeight }));
       assert(open.height >= open.whole - 1 && open.height > cut.height, `${size.width}: not all shown: ${JSON.stringify(open)}`);
-      assert.deepEqual([(await more.innerText()).trim(), await more.getAttribute('aria-expanded')], ['Show less', 'true']);
-      if (size === SIZES.narrow) await shot(page, 'long-post-open');
+      assert.deepEqual([(await more.innerText()).trim(), await more.getAttribute('aria-expanded')], ['Read less', 'true']);
+      if (size === SIZES.narrow) {
+        await shot(page, 'long-post-open'); await measured(page, 'narrow long post, open');
+        await more.scrollIntoViewIfNeeded();   // read to its end: the top of the post is far above
+        assert(await words.evaluate(element => element.getBoundingClientRect().top < -200), 'the open post fits the screen');
+      }
       await more.click();
       await poll(async () => await words.getAttribute('data-words') === 'cut', `${size.width}: closed again`);
+      await poll(async () => await more.evaluate(button => { const box = button.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), `${size.width}: the button is in view after closing`);
+    }
+    // Four rows fit a desktop column whole, and a narrow phone cuts them: the button follows the width.
+    const four = page.locator(`[data-post="${facts.four}"]`);
+    for (const [size, state, buttons] of [[SIZES.desktop, 'whole', 0], [SIZES.narrow, 'cut', 1], [SIZES.desktop, 'whole', 0]]) {
+      await page.setViewportSize(size);
+      await four.scrollIntoViewIfNeeded();
+      await poll(async () => await four.locator('[data-words]').getAttribute('data-words') === state, `${size.width}: four rows ${state}`);
+      assert.equal(await four.locator('[data-more-words]').count(), buttons, `${size.width}: four rows, buttons`);
     }
     const short = page.locator(`[data-post="${facts.public}"]`);
     await short.scrollIntoViewIfNeeded();
@@ -785,7 +800,7 @@ async function before(browser) {
 async function after(browser, facts) {
   await step('profiles, posts, follows and comments are the same in the new container', async () => {
     const [author, reader] = [await open(browser, ana), await open(browser, ben, 'narrow')];
-    assert.deepEqual(await seen(author), [facts.public, facts.followers, facts.selected, facts.private, facts.wider, facts.more, facts.long].sort());
+    assert.deepEqual(await seen(author), [facts.public, facts.followers, facts.selected, facts.private, facts.wider, facts.more, facts.long, facts.four].sort());
     assert.deepEqual(await seen(reader), [facts.public, facts.followers, facts.selected, facts.more, facts.benOwn].sort());
     assert.equal((await api(author, 'GET', `/api/social/posts/${facts.public}`)).body, 'Okapi cowl, finished and blocked');
     assert.equal((await api(author, 'GET', `/api/social/posts/${facts.wider}`)).state, 'withdrawn');

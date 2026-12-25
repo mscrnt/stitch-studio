@@ -57,13 +57,27 @@ export function Pictures({ media, guest = false, full = false }: { media: Pictur
 }
 
 /** A post's words in a list: at most six lines (social.css), and when that cuts them, a button that shows the rest in
- * place and hides it again (ST-183). Whether they are cut is measured, so short words get no button at any width. */
+ * place and hides it again (ST-183). Whether they are cut is measured, so short words get no button at any width. Words
+ * that change (an edit pushed from elsewhere) start closed again. Closing long words that were read to their end brings
+ * the button back into view, so the reader stays at this post and not among later ones. */
 export function Words({ body }: { body: string }) {
   const { t } = useApp();
   const id = useId();
   const words = useRef<HTMLParagraphElement>(null);
-  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+  const [openWords, setOpenWords] = useState<string | null>(null);
+  const open = openWords === body;
   const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    if (open || !closing.current) return;
+    closing.current = false;
+    const button = toggle.current;
+    if (button && button.getBoundingClientRect().top < 0) {
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      button.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+    }
+  }, [open]);
   useLayoutEffect(() => {
     const element = words.current;
     if (!element || open) return;
@@ -77,8 +91,8 @@ export function Words({ body }: { body: string }) {
   return (
     <div className="social-words">
       <p ref={words} id={id} className={`social-body${open ? '' : ' social-body--cut'}`} data-words={open ? 'open' : cut ? 'cut' : 'whole'}>{body}</p>
-      {(cut || open) && <button type="button" className="social-more-words" aria-expanded={open} aria-controls={id}
-        onClick={() => setOpen(!open)} data-more-words>{t(open ? 'socialShowLess' : 'socialShowMore')}</button>}
+      {(cut || open) && <button ref={toggle} type="button" className="social-more-words" aria-expanded={open} aria-controls={id}
+        onClick={() => { closing.current = open; setOpenWords(open ? null : body); }} data-more-words>{t(open ? 'socialReadLess' : 'socialReadMore')}</button>}
     </div>
   );
 }
