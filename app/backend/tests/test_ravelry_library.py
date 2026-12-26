@@ -324,6 +324,56 @@ class Shapes(unittest.TestCase):
                                        'square_image_url (usable x1)'], 'names and reasons only, once')
         self.assertNotIn('uploads', ''.join(told.output), 'never an address')
 
+    def test_a_library_photo_without_its_own_number(self):
+        """ST-199: as a real library page had it, a PDF's own photo with every address usable but no number of its own
+        is its cover under the volume's own number. A copy: the row stays as Ravelry gave it, and the note says why the
+        photo itself was not taken, by shape only. Its own valid number is kept; Pattern and Activity photos still need one."""
+        import copy
+        big = 'https://images4-b.ravelrycache.com/uploads/invented/m2.jpg'
+        sizes = {'medium2_url': big, 'small_url': 'https://images4-b.ravelrycache.com/uploads/invented/s.jpg',
+                 'thumbnail_url': 'https://images4-b.ravelrycache.com/uploads/invented/t.jpg'}
+        rows = [_volume_row(id=51, first_photo={**sizes, 'copyright_holder': ' Invented\u0000 holder ', 'aspect_ratio': 9.5},
+                            small_image_url='http://images4-b.ravelrycache.com/uploads/invented/own.jpg'),
+                _volume_row(id=52, first_photo={**sizes, 'id': 'invented-photo-number'}),
+                _volume_row(id=53, first_photo={**sizes, 'id': True}),
+                _volume_row(id=54, first_photo={**sizes, 'id': 0}),
+                _volume_row(id=55, first_photo={**sizes, 'id': 2**53}),
+                _volume_row(id=56, first_photo={**sizes, 'id': None}),
+                _volume_row(id=57, first_photo={**sizes, 'id': 12}),                                     # its own number
+                _volume_row(id=58, first_photo={'id': 13, 'medium_url': 'http://images4-b.ravelrycache.com/uploads/invented/m.jpg'}),
+                _volume_row(id=59, first_photo={'medium_url': 'http://images4-b.ravelrycache.com/uploads/invented/m.jpg'}),
+                _volume_row(id=60, first_photo={'medium_url': 'https://images.invented/uploads/m.jpg'}),
+                _volume_row(id=61, first_photo={'copyright_holder': 'Invented'})]
+        given = copy.deepcopy(rows)
+        self.addCleanup(setattr, client, '_told_pictures', client._told_pictures)
+        client._told_pictures = False
+        with self.assertLogs('app.ravelry.client', 'WARNING') as told:
+            items = client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 11}})['items']
+        self.assertEqual(rows, given, 'the row Ravelry gave is not changed')
+        self.assertEqual(items[0]['cover'], {'id': 51, 'url': big, 'credit': 'Invented holder', 'ratio': client.COVER_RATIOS[1]})
+        self.assertEqual([item.get('cover', {}).get('id') for item in items], [51, 52, 53, 54, 55, 56, 12, None, None, None, None])
+        self.assertTrue(all(item['cover']['url'] == big for item in items[:7]), 'the largest size first')
+        # Four reasons a field at most, the first ones met: so the line stays short.
+        self.assertEqual(told.output, ['WARNING:app.ravelry.client:A Ravelry library page: picture fields '
+                                       'first_photo (no photo id x1, photo id bool x1, photo id out of range x2, photo id str x1), '
+                                       'first_photo.medium2_url (usable x7), first_photo.medium_url (host images.invented x1, http x2), '
+                                       'first_photo.small_url (usable x7), first_photo.thumbnail_url (usable x7), small_image_url (http x1)'])
+        for photo, why in (({**sizes}, 'no photo id'), ({**sizes, 'id': None}, 'photo id NoneType'), ({**sizes, 'id': 1.0}, 'photo id float'),
+                           ({**sizes, 'id': 12}, 'usable'), (rows[7]['first_photo'], 'not usable'), (rows[8]['first_photo'], 'not usable'),
+                           (rows[9]['first_photo'], 'not usable'), (rows[10]['first_photo'], 'not usable')):
+            with self.subTest(why=why):
+                self.assertEqual(client._photo_why(photo), why)
+        for secret in ('uploads', 'invented-photo-number', '9007199254740992'):
+            self.assertNotIn(secret, ''.join(told.output), 'never an address or a number')
+        # Elsewhere a photo still needs a number of its own.
+        for photo in ({**sizes}, {**sizes, 'id': '12'}, {**sizes, 'id': True}):
+            with self.subTest(photo=str(photo.get('id'))):
+                self.assertIsNone(client.cover(photo))
+                self.assertIsNone(client.cover(photo, client.VOLUME_PHOTO_SIZES))
+        self.assertIsNone(client._numberless({**sizes, 'id': 12}, 51), 'a valid number of its own is its own')
+        self.assertEqual(library._list_parts('invented_name', 1), ('library pdf 4', 'invented_name', 1, client.LIBRARY_PAGE),
+                         'a page kept before, without these covers, is never read again')
+
     def test_why_an_address_is_not_taken(self):
         """ST-198: the reason in a word or two, never the address; a host's name only when it is off the list."""
         from app.ravelry import pictures

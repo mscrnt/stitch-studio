@@ -68,7 +68,8 @@ function coversFor(who: string): Covers {
 
 /** ST-167: a card's large picture, for a member with their own Ravelry connection. Its box keeps the photo's shape
  * from the start, so nothing moves when it comes; it is asked for as the card comes near the screen, and let go far
- * from it (covers.ts). A photo that cannot be had leaves a quiet box in the same place. */
+ * from it (covers.ts). A photo that cannot be had leaves a quiet box in the same place. ST-199: its credit only with
+ * the photo itself, never over the box that waits for it. */
 export function RavelryCover({ cover, item, name, credit = true }: { cover: Cover; item: number; name: string; credit?: boolean }) {
   const { t, visit } = useApp();
   const box = useRef<HTMLElement>(null);
@@ -95,7 +96,7 @@ export function RavelryCover({ cover, item, name, credit = true }: { cover: Cove
       {shown ? <img src={state} alt={label} decoding="async" />
         : <div className="ravelry-cover-wait" role="img" aria-label={label} aria-busy={state === 'waiting'}>
           {state === 'failed' && <span>{t('ravelryPhotoUnavailable')}</span>}</div>}
-      {credit && cover.credit && <figcaption>{fill(t('ravelryPhotoBy'), { credit: cover.credit })}</figcaption>}
+      {credit && shown && cover.credit && <figcaption>{fill(t('ravelryPhotoBy'), { credit: cover.credit })}</figcaption>}
     </figure>
   );
 }

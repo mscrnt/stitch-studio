@@ -400,11 +400,37 @@ def _volume(row):
             'pattern_id': _count(row.get('pattern_id'), None) or None,
             'files': row['has_downloads'] if type(row.get('has_downloads')) is bool else None}
     item['name'] = item['name'] or str(row['id'])
-    if (shown := cover(row.get('first_photo'), VOLUME_PHOTO_SIZES)):
+    if (shown := cover(row.get('first_photo'), VOLUME_PHOTO_SIZES) or _numberless(row.get('first_photo'), row['id'])):
         item['cover'] = shown
     elif (url := next((one for one in (pictures.usable(row.get(name)) for name in VOLUME_PICTURES) if one), None)):
         item['cover'] = {'id': row['id'], 'url': url, 'credit': '', 'ratio': None}
     return item
+
+
+def _numberless(photo, number):
+    """ST-199: a library PDF's own photo that came without a number of its own (seen on a real library page: every
+    address usable, its id missing), taken under the volume's own number, as VOLUME_PICTURES are. A copy: the row
+    Ravelry gave stays as it came, for _tell_pictures. A photo with a valid number of its own keeps it, and is not
+    taken here when none of its sizes is usable; Pattern and Activity photos still need their own (cover)."""
+    if not isinstance(photo, dict) or _photo_number(photo.get('id')):
+        return None
+    return cover({**photo, 'id': number}, VOLUME_PHOTO_SIZES)
+
+
+def _photo_number(value):
+    return type(value) is int and 1 <= value <= 2**53 - 1
+
+
+def _photo_why(photo):
+    """ST-199: why a photo of its own was not taken, said by shape only: never its number or an address."""
+    if cover(photo, VOLUME_PHOTO_SIZES):
+        return 'usable'
+    if _photo_number(photo.get('id')) or not cover({**photo, 'id': 1}, VOLUME_PHOTO_SIZES):
+        return 'not usable'
+    if 'id' not in photo:
+        return 'no photo id'
+    kind = type(photo['id']).__name__
+    return 'photo id ' + (kind if kind in ('str', 'bool', 'float', 'NoneType', 'list', 'dict') else 'out of range' if kind == 'int' else 'other')
 
 
 _told_pictures = False
@@ -415,7 +441,8 @@ def _tell_pictures(rows):
     """ST-197: once, the names (never the values) of the picture fields a library page came with, so that the shape
     Ravelry really gives can be checked without anybody's data. ST-198: each with how many rows had it usable, or why
     not (pictures.why), and the same for the addresses inside a photo of its own. A short line: at most 24 fields, four
-    reasons each, and a host's name only when it is off the list and short."""
+    reasons each, and a host's name only when it is off the list and short. ST-199: a photo with usable addresses but
+    no number of its own says so (_photo_why)."""
     global _told_pictures
     with _told_lock:
         if _told_pictures or not rows:
@@ -437,7 +464,8 @@ def _tell_pictures(rows):
                     note(key, pictures.why(value) or 'usable')
                     continue
                 # ST-198: a photo of its own, with the name of each of its addresses and why that one is not taken.
-                note(key, 'usable' if cover(value, VOLUME_PHOTO_SIZES) else 'not usable')
+                # ST-199: said of the photo as Ravelry gave it, not of the copy a card takes under the volume's number.
+                note(key, _photo_why(value))
                 for inner, address in value.items():
                     if isinstance(inner, str) and named.fullmatch(inner) and (inner == 'url' or inner.endswith('_url')) and isinstance(address, str) and address:
                         note(f'{key}.{inner}', pictures.why(address) or 'usable')

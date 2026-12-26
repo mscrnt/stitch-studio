@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.15, library pictures without their own number
+
+Database version 49, as in 0.2.14: nothing changes on update.
+
+- A PDF in your Ravelry library shows its picture also when Ravelry sends
+  that picture without a number of its own.
+
 ## 0.2.14, large pictures in the Social feed
 
 Database version 49, as in 0.2.13: nothing changes on update.

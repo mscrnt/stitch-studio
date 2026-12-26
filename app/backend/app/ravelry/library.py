@@ -72,8 +72,8 @@ def _now() -> str:
 
 def _list_parts(name, number):
     # ST-197: named anew where the kept page gained covers, so a page kept before is never read for one; it ages out.
-    # ST-198: and again for the smaller sizes of a PDF's own photo.
-    return ('library pdf 3', name, number, client.LIBRARY_PAGE)
+    # ST-198: and again for the smaller sizes of a PDF's own photo. ST-199: and for a photo without its own number.
+    return ('library pdf 4', name, number, client.LIBRARY_PAGE)
 
 
 def _volume_parts(volume_id):

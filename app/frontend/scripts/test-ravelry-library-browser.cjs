@@ -239,6 +239,14 @@ const api = async (page, address) => { const answer = await page.request.get(`${
       assert.ok([3, 6].includes(await library.locator('[data-ravelry-volume]').count()), 'one page of three, or both as the list goes on');
       await library.locator('[data-pdf-permission="none"]').waitFor();
       await library.locator('[data-ravelry-volume] [data-cover-state="shown"]').first().waitFor();
+      // ST-199: a PDF's own photo that came without a number of its own is painted under its volume's number.
+      const numberless = library.locator('[data-ravelry-volume="8111"] [data-cover="8111"]');
+      await numberless.scrollIntoViewIfNeeded();
+      await numberless.locator('img').waitFor();
+      assert.equal(await numberless.getAttribute('data-cover-state'), 'shown');
+      assert.ok(await numberless.locator('img').evaluate(img => img.complete && img.naturalWidth > 0 && img.src.startsWith('blob:')),
+        'its picture is painted, from the local route');
+      await page.evaluate(() => window.scrollTo(0, 0));
       const first = library.locator('[data-ravelry-volume]').first();
       await first.locator('[data-files-of]').click();
       await first.locator('[data-ravelry-file]').nth(1).waitFor();

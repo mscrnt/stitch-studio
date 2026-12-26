@@ -44,6 +44,7 @@ class Library(Provider):
     def __init__(self):
         super().__init__()
         self.link, self.scope, self.links, self.signed, self.renewal_for_pdf, self.hold = 200, None, [], [], True, None
+        self.numberless = False   # ST-199: as a real library page had it, the first PDF's own photo comes without its id
 
     def approve(self, address, who=None):
         code, state = super().approve(address, who)
@@ -95,6 +96,9 @@ class Library(Provider):
                                              'medium_url': f'https://images4-f.ravelrycache.com/uploads/invented/v{page}{n}.jpg'}}
                             for n in (1, 2)],
                 'paginator': {'page': page, 'page_count': 2, 'results': 4}}
+        if self.numberless:
+            del body['volumes'][0]['first_photo']['id']
+            body['volumes'][1]['first_photo']['id'] += 500   # a number of its own, unlike its volume's
         answer = Answer(json.dumps(body).encode())
         answer.headers = {'Content-Type': 'application/json', 'Cache-Control': self.cache_control, 'ETag': f'"{owner}-{page}"'}
         return answer
@@ -280,6 +284,39 @@ class Scenarios(Helpers):
         # Its cover, through the same rules as the other lists: in that page's answer for this connection only.
         cover = first['items'][0]['cover']
         self.assertEqual(self.ben.get(f"/api/integrations/ravelry/covers/library/1/{first['items'][0]['id']}/{cover['id']}").status_code, 404)
+        self.nothing_leaked()
+
+    def test_st199_a_photo_without_its_own_number_is_shown_under_its_volumes(self):
+        """ST-199: a PDF's own photo that came without a number is fetched under its volume's number, through the same
+        rules as every cover: that page of this connection's own library, the item and the photo both matching."""
+        from PIL import Image
+        from app.ravelry import pictures
+        picture, downloads = io.BytesIO(), []
+        Image.new('RGB', (40, 50), (20, 120, 60)).save(picture, 'JPEG')
+        patch = mock.patch.object(pictures, '_download', lambda host, target: downloads.append((host, target)) or picture.getvalue())
+        patch.start()
+        self.addCleanup(patch.stop)
+        cover = lambda page, item, photo: f'/api/integrations/ravelry/covers/library/{page}/{item}/{photo}'
+        self.ravelry.numberless = True
+        self.ready()
+        self.assertEqual(self.connect(), 'connected')
+        self.assertEqual(self.connect(self.ben, as_={'id': 7777, 'username': 'invented_ravelry_ben'}), 'connected')
+        one, two = self.ok(self.keep(self.ana.get(LIBRARY)))['items']
+        self.assertEqual(one['cover'], {'id': one['id'], 'credit': '', 'ratio': 1.0, 'from': 'library', 'page': 1}, 'its volume\'s number')
+        self.assertEqual(two['cover']['id'], two['id'] + 500, 'a number of its own stays its own')
+        shown = self.ana.get(cover(1, one['id'], one['id']))
+        self.assertEqual(shown.status_code, 200, shown.text)
+        self.assertEqual((shown.headers['content-type'], shown.headers['cache-control'], shown.headers['x-content-type-options']),
+                         ('image/jpeg', 'private, no-store', 'nosniff'))
+        self.assertEqual(downloads, [('images4-f.ravelrycache.com', '/uploads/invented/v11.jpg')])
+        self.assertEqual(self.ana.get(cover(1, two['id'], two['id'] + 500)).status_code, 200)
+        # Only the item and photo the page gave together, on that page, for her own connection.
+        for page, item, photo in ((1, two['id'], two['id']), (1, one['id'], two['id'] + 500), (2, one['id'], one['id']),
+                                  (1, one['id'] + 1000, one['id'])):
+            with self.subTest(page=page, item=item, photo=photo):
+                self.refused(self.ana.get(cover(page, item, photo)), 404, 'ravelry_photo_missing')
+        self.assertEqual(self.ben.get(cover(1, one['id'], one['id'])).status_code, 404, 'never from her library for him')
+        self.assertEqual(len(downloads), 2, 'nothing fetched for a refused one')
         self.nothing_leaked()
 
     def test_a_volumes_files_only_for_a_volume_on_the_members_own_page(self):
