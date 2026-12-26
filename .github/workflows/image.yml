@@ -1,6 +1,8 @@
 # Builds the image of a commit on main, checks exactly that image, and publishes it together with the sources that belong to it.
 #
-#   build     makes the image, collects the notices and sources of what is really in it, and tests it. It can only read.
+#   build     makes the image and collects the notices and sources of what is really in it. It can only read.
+#   backend   the backend tests inside exactly that image, in three parts on three machines side by side. It can only read.
+#   checks    the image as a package, with updates from older versions, and every day in a browser. It can only read.
 #   sources   puts the sources, the inventory and their checksums into a release of this commit. From here on they are public.
 #   registry  pushes the tested image, compares it, and then lets the tag "tested" lead to it.
 #   record    adds the digest to the release.
@@ -52,6 +54,7 @@ jobs:
     outputs:
       config: ${{ steps.pack.outputs.config }}
       version: ${{ steps.pack.outputs.version }}
+      tar: ${{ steps.pack.outputs.tar }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,47 +116,20 @@ jobs:
           python3 -I scripts/third_party.py --check "$RUNNER_TEMP"/third-party-cache/corresponding-source-*.tar \
             --inventory "$RUNNER_TEMP/inventory.tsv" --licenses "$RUNNER_TEMP/licenses"
 
-      - name: Backend tests inside the image
-        run: |
-          # Explicit, pinned test data in disposable memory, never in the image,
-          # release artifacts or an operator's library. Real OCR cases must run.
-          # Four modules at a time, each in its own disposable container.
-          PARALLEL=4 sh scripts/backend_tests.sh stitch-studio:candidate app/backend "$RUNNER_TEMP/backend-tests"
-
-      - name: The image as a package, with updates from two older versions
-        run: |
-          git archive d7e26df8d094982a4de21627bea3c8e00ae6a6fd | docker build --tag stitch-studio:st005 -
-          git archive 55010702d06379e7d11b76517861211e0127c4da | docker build --tag stitch-studio:st006 -
-          python3 scripts/check_package.py stitch-studio:candidate --before stitch-studio:st005 --backup stitch-studio:st006 \
-            --licenses "$RUNNER_TEMP/licenses" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/package"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Every day, in a browser
-        run: |
-          (cd app/frontend && npm ci --legacy-peer-deps && npx playwright install --with-deps chromium)
-          python3 scripts/smoke_compose.py --no-build --image stitch-studio:candidate --output "$RUNNER_TEMP/smoke"
-
-      - name: Pack what was tested
+      - name: Save the image that every later job tests and publishes
         id: pack
         run: |
-          mkdir "$RUNNER_TEMP/image" "$RUNNER_TEMP/release"
+          mkdir "$RUNNER_TEMP/image" "$RUNNER_TEMP/parts"
           docker save --output "$RUNNER_TEMP/image/image.tar" stitch-studio:candidate
           config=$(tar -xOf "$RUNNER_TEMP/image/image.tar" manifest.json | jq -er '.[0].Config | capture("(?<hex>[0-9a-f]{64})").hex')
-          echo "config=sha256:$config" >> "$GITHUB_OUTPUT"
-          echo "version=$(python3 scripts/version.py check)" >> "$GITHUB_OUTPUT"
-          cd "$RUNNER_TEMP/release"
-          ln "$RUNNER_TEMP"/third-party-cache/corresponding-source-*.tar .
-          cp "$RUNNER_TEMP"/licenses/{sources,build-inputs,stated}.tsv "$RUNNER_TEMP/inventory.tsv" .
-          cp "$RUNNER_TEMP/package/package.json" checks.json
-          docker create --name notices stitch-studio:candidate > /dev/null
-          docker cp notices:/licenses - | gzip > notices.tar.gz
-          docker rm notices > /dev/null
-          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
-          mv "$RUNNER_TEMP/SHA256SUMS" .
-          ls -l
+          {
+            echo "config=sha256:$config"
+            echo "tar=$(sha256sum "$RUNNER_TEMP/image/image.tar" | cut -d ' ' -f 1)"
+            echo "version=$(python3 scripts/version.py check)"
+          } >> "$GITHUB_OUTPUT"
+          cp -r "$RUNNER_TEMP/licenses" "$RUNNER_TEMP/parts/licenses"
+          cp "$RUNNER_TEMP/inventory.tsv" "$RUNNER_TEMP/parts/"
+          ln "$RUNNER_TEMP"/third-party-cache/corresponding-source-*.tar "$RUNNER_TEMP/parts/"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -165,6 +141,110 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: parts
+          path: ${{ runner.temp }}/parts
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 5
+
+  backend:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      TAR: ${{ needs.build.outputs.tar }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+
+      - name: The image that was built, and no other
+        run: |
+          echo "$TAR  $RUNNER_TEMP/image/image.tar" | sha256sum --check
+          docker load --input "$RUNNER_TEMP/image/image.tar"
+
+      - name: Backend tests inside the image, part ${{ matrix.part }} of 3
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          # Explicit, pinned test data in disposable memory, never in the image,
+          # release artifacts or an operator's library. Real OCR cases must run.
+          # Four modules at a time, each in its own disposable container; every module is in exactly one part.
+          PARALLEL=4 SHARD="$PART/3" sh scripts/backend_tests.sh stitch-studio:candidate app/backend "$RUNNER_TEMP/backend-tests"
+
+  checks:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TAR: ${{ needs.build.outputs.tar }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the two older versions for the update tests are built from their commits
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: parts
+          path: ${{ runner.temp }}/parts
+
+      - name: The image that was built, and no other
+        run: |
+          echo "$TAR  $RUNNER_TEMP/image/image.tar" | sha256sum --check
+          docker load --input "$RUNNER_TEMP/image/image.tar"
+
+      - name: The image as a package, with updates from two older versions
+        run: |
+          git archive d7e26df8d094982a4de21627bea3c8e00ae6a6fd | docker build --tag stitch-studio:st005 -
+          git archive 55010702d06379e7d11b76517861211e0127c4da | docker build --tag stitch-studio:st006 -
+          python3 scripts/check_package.py stitch-studio:candidate --before stitch-studio:st005 --backup stitch-studio:st006 \
+            --licenses "$RUNNER_TEMP/parts/licenses" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/package"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Every day, in a browser
+        run: |
+          (cd app/frontend && npm ci --legacy-peer-deps && npx playwright install --with-deps chromium)
+          python3 scripts/smoke_compose.py --no-build --image stitch-studio:candidate --output "$RUNNER_TEMP/smoke"
+
+      - name: Pack what was tested
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          ln "$RUNNER_TEMP"/parts/corresponding-source-*.tar .
+          cp "$RUNNER_TEMP"/parts/licenses/{sources,build-inputs,stated}.tsv "$RUNNER_TEMP/parts/inventory.tsv" .
+          cp "$RUNNER_TEMP/package/package.json" checks.json
+          docker create --name notices stitch-studio:candidate > /dev/null
+          docker cp notices:/licenses - | gzip > notices.tar.gz
+          docker rm notices > /dev/null
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          ls -l
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
           name: release
           path: ${{ runner.temp }}/release
           if-no-files-found: error
@@ -173,7 +253,7 @@ jobs:
           retention-days: 5
 
   sources:
-    needs: build
+    needs: [build, backend, checks]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

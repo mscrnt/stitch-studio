@@ -1,6 +1,6 @@
 {
   "name": "knitting-library",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "private": true,
   "dependencies": {
     "@fontsource/dm-sans": "^5.0.0",

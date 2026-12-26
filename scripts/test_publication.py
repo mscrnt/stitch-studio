@@ -400,13 +400,15 @@ class Workflow(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in (ROOT / ".github/workflows").iterdir()), ["image.yml", "release.yml"])
         self.assertIn("\npermissions: {}\n", self.TEXT)
         jobs, rights = self.jobs(self.TEXT)
-        self.assertEqual(rights, {"build": {"contents": "read"}, "sources": {"contents": "write"}, "registry": {"packages": "write"}, "record": {"contents": "write"}})
+        self.assertEqual(rights, {"build": {"contents": "read"}, "backend": {"contents": "read"}, "checks": {"contents": "read"},
+                                  "sources": {"contents": "write"}, "registry": {"packages": "write"}, "record": {"contents": "write"}})
         self.assertIn("if: github.repository == 'mscrnt/stitch-studio' && github.ref == 'refs/heads/main'", jobs["build"])
         needs = {name: re.findall(r"\w+", re.search(r"^    needs: (.*)$", job, re.M)[1]) for name, job in jobs.items() if name != "build"}
-        self.assertEqual(needs, {"sources": ["build"], "registry": ["build", "sources"], "record": ["build", "registry"]}, "the sources are public before the image")
+        self.assertEqual(needs, {"backend": ["build"], "checks": ["build"], "sources": ["build", "backend", "checks"], "registry": ["build", "sources"],
+                                 "record": ["build", "registry"]}, "the sources are public before the image, and both only after every test")
         for name, job in jobs.items():
-            if name != "build":
-                self.assertNotIn("checkout", job, "only the job that cannot write runs code of the repository")
+            if rights[name] != {"contents": "read"}:
+                self.assertNotIn("checkout", job, "only jobs that cannot write run code of the repository")
         self.assertEqual(set(re.findall(r"runs-on: (.*)", self.TEXT)), {"ubuntu-24.04"})
 
     def test_a_name_needs_a_person(self):
