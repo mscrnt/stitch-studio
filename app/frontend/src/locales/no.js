@@ -4636,6 +4636,7 @@ const no = {
     ravelryCoverOf: "Bilde av {name}",
     ravelryPhotoBy: "Foto: {credit}",
     ravelryPhotoUnavailable: "Dette bildet kan ikke vises akkurat nå.",
+    ravelryConnectToSeePictures: "Koble til Ravelry for å se bilder",
     ravelryGaugeOver1: "1 tomme (2,5 cm)",
     ravelryGaugeOver2: "2 tommer (5 cm)",
     ravelryGaugeOver4: "4 tommer (10 cm)",

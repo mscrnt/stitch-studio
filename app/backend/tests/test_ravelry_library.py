@@ -300,20 +300,41 @@ class Shapes(unittest.TestCase):
                 _volume_row(id=42, square_image_url='https://images4-f.ravelrycache.com/uploads/invented/square.jpg', small_image_url=own,
                             cover_image_url='https://images4-a.ravelrycache.com/uploads/invented/cover.jpg'),
                 _volume_row(id=43, first_photo={'id': 7, 'medium_url': 'https://images4-d.ravelrycache.com/uploads/invented/m.jpg'}, small_image_url=own),
-                _volume_row(id=44, small_image_url='http://images4-f.ravelrycache.com/uploads/invented/small.jpg')]
+                _volume_row(id=44, small_image_url='http://images4-f.ravelrycache.com/uploads/invented/small.jpg'),
+                # ST-198: a photo of its own in the smaller sizes alone is its cover too, at the largest that can be had.
+                _volume_row(id=45, first_photo={'id': 8, 'medium_url': 'http://images4-g.ravelrycache.com/uploads/invented/m.jpg',
+                                                'square_url': 'https://images4-g.ravelrycache.com/uploads/invented/q.jpg',
+                                                'small_url': 'https://images4-g.ravelrycache.com/uploads/invented/s.jpg'})]
         rows[0]['image_count'] = 0   # not a picture
         self.addCleanup(setattr, client, '_told_pictures', client._told_pictures)
         client._told_pictures = False
         with self.assertLogs('app.ravelry.client', 'WARNING') as told:
-            items = client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 4}})['items']
-            client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 4}})
+            items = client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 5}})['items']
+            client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 5}})
         self.assertEqual([item.get('cover') for item in items], [
             {'id': 41, 'url': own, 'credit': '', 'ratio': None},
             {'id': 42, 'url': own, 'credit': '', 'ratio': None},   # the small one first
             {'id': 7, 'url': 'https://images4-d.ravelrycache.com/uploads/invented/m.jpg', 'credit': '', 'ratio': None},
-            None])
-        self.assertEqual(told.output, ['WARNING:app.ravelry.client:A Ravelry library page: picture fields cover_image_url (usable), '
-                                       'first_photo (usable), small_image_url (usable), square_image_url (usable)'], 'names only, once')
+            None,
+            {'id': 8, 'url': 'https://images4-g.ravelrycache.com/uploads/invented/s.jpg', 'credit': '', 'ratio': None}])
+        self.assertEqual(told.output, ['WARNING:app.ravelry.client:A Ravelry library page: picture fields '
+                                       'cover_image_url (host images.invented x1, usable x1), first_photo (usable x2), '
+                                       'first_photo.medium_url (http x1, usable x1), first_photo.small_url (usable x1), '
+                                       'first_photo.square_url (usable x1), small_image_url (http x1, usable x3), '
+                                       'square_image_url (usable x1)'], 'names and reasons only, once')
+        self.assertNotIn('uploads', ''.join(told.output), 'never an address')
+
+    def test_why_an_address_is_not_taken(self):
+        """ST-198: the reason in a word or two, never the address; a host's name only when it is off the list."""
+        from app.ravelry import pictures
+        for value, reason in (('https://images4-g.ravelrycache.com/a.jpg', ''), ('http://images4-g.ravelrycache.com/a.jpg', 'http'),
+                              ('/uploads/a.jpg', 'no scheme'), ('//images4-g.ravelrycache.com/a.jpg', 'no scheme'),
+                              ('https://images.invented/a.jpg', 'host images.invented'), ('https://images4-g.ravelrycache.com:8443/a.jpg', 'port'),
+                              ('https://images4-g.ravelrycache.com/a b.jpg', 'spaces or controls'), ('x' * 3000, 'too long'),
+                              ('gopher://images4-g.ravelrycache.com/a', 'other scheme'), (7, 'not text'), ('https://[::1', 'unreadable'),
+                              ('', 'empty'), (f"https://{'a' * 61}.invented/a.jpg", 'host (unreadable)')):
+            with self.subTest(value=str(value)[:40]):
+                self.assertEqual(pictures.why(value), reason)
 
     def test_a_volumes_files(self):
         from app.core.foundation import MAX_PDF_BYTES

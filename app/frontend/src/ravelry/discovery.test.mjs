@@ -2,7 +2,7 @@
 // and never by anything else.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { answered, coverOf, coverPath, craftOf, dated, day, discoveryPaged, keepsCraft, listed, listedPrice, mostFavourited, narrowed, newestFirst, undated } from './discovery.ts';
+import { answered, coverOf, coverPath, craftOf, dated, day, discoveryPaged, keepsCraft, listed, listedPrice, mostFavourited, narrowed, newestFirst, throughApp, undated } from './discovery.ts';
 
 const pattern = (id, published) => ({ id, name: `Invented ${id}`, credit: 'Invented designer', url: `https://www.ravelry.com/patterns/library/invented-${id}`, free: null, craft: 'crochet', published });
 
@@ -164,4 +164,10 @@ test('ST-167 R1: trouble of the same source keeps the list; trouble of a known n
   assert.deepEqual([off.found.items, off.found.enabled, off.restart], [[], false, undefined], 'off keeps nothing');
   const app = answered({ enabled: true, items: [found167(1)], next: '2.2', connection: 'app:cccccccccccccccccccc' });
   assert.equal(discoveryPaged(app, answered({ enabled: true, items: [found167(2)], next: '3.3', connection: 'app:dddddddddddddddddddd' }), '2.2').restart, true, 'new settings of the read-only app');
+});
+
+test('ST-198: only a list that came through the read-only app is told to connect for pictures', () => {
+  assert.equal(throughApp({ connection: `app:${'a'.repeat(20)}` }), true);
+  for (const connection of [`account:${'a'.repeat(20)}`, undefined, '', 'app:short', `app:${'A'.repeat(20)}`])
+    assert.equal(throughApp({ connection }), false, String(connection));
 });

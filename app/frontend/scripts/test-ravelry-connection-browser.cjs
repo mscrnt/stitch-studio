@@ -717,20 +717,19 @@ async function throughRavelry(page, choice, outcome) {
           const far = now.filter(box => box.top > height + 400 + 300 && !asked.some(one => one.photo === box.photo));
           assert.ok(far.length > 0, `320: a cover far below waits until it comes near (${asked.length} asked of ${now.length}): ${JSON.stringify(now)}`);
         }
-        // Its box is there before the picture comes, so the card does not move when it does. ST-192: the picture box of a
-        // pattern in My patterns' list (3:4, or taller with the card), whatever the photo's own shape (these are 4:5 and
-        // 3:2), and filled by it.
+        // Its box is there before the picture comes, so the card does not move when it does. ST-198: square over the card's
+        // whole width, as a post's own picture, whatever the photo's own shape (these are 4:5 and 3:2), and filled by it.
         const first = now.find(entry => entry.state === 'shown');
         const card = page.locator(`[data-cover="${first.photo}"]`);
         const [shape, fills] = await card.evaluate(box => { const own = box.getBoundingClientRect(), thumb = box.closest('.recipe-card-thumb')?.getBoundingClientRect();
           return [own.width / own.height, Boolean(thumb) && Math.abs(own.width - thumb.width) < 1 && Math.abs(own.height - thumb.height) < 1]; });
-        assert.ok(shape <= 0.78 && shape > 0.3, `not the card's picture box: ${shape}`);
+        assert.ok(Math.abs(shape - 1) < 0.02, `not the card's square picture box: ${shape}`);
         assert.ok(fills, 'the cover fills the card\'s picture box');
         assert.match(await card.locator('img').getAttribute('src'), /^blob:/, 'shown from this browser\'s memory, never a Ravelry address');
         assert.equal(await card.locator('img').getAttribute('alt'), `Photo of ${await page.locator(`[data-ravelry-item]:has([data-cover="${first.photo}"]) .recipe-card-title`).innerText()}`);
-        // ST-192: the photographer's credit stands under the facts, as the picture of a list card is too small to carry it.
-        if (first.photo === 3010) assert.match(await page.locator(`[data-ravelry-item]:has([data-cover="${first.photo}"]) .ravelry-photo-credit`).innerText(), /Photo: Invented photographer 301/);
-        assert.equal(await page.locator('.social-list [data-cover] figcaption').count(), 0, 'no credit over a list card\'s picture');
+        // ST-198: the picture is large again, so the photographer's credit stands on it, as on every Ravelry picture.
+        if (first.photo === 3010) assert.match(await card.locator('figcaption').innerText(), /Photo: Invented photographer 301/);
+        assert.equal(await page.locator('[data-ravelry-connect-picture]').count(), 0, 'with one\'s own connection, never the word to connect');
         for (const link of await page.locator('[data-ravelry-item] .ravelry-item-link').all()) {
           const box = await link.boundingBox();
           if (box) assert.ok(box.height >= 44, `Open on Ravelry is ${box.height}px tall`);

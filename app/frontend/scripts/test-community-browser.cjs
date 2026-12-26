@@ -237,6 +237,9 @@ async function before(browser) {
     assert.deepEqual([...order.slice(1)].sort().reverse(), order.slice(1), `by their own day, newest first: ${order.join(' ')}`);
     assert.equal(await feed.locator('[data-ravelry-item][data-source=ravelry]').count(), 10, 'each one says where it comes from');
     assert.equal(await feed.locator('[data-ravelry-item] img').count(), 0, 'a picture from Ravelry');
+    // ST-198: through the read-only app there are no pictures; each card says that connecting one's own Ravelry shows them.
+    assert.deepEqual([...new Set(await feed.locator('[data-ravelry-item] [data-ravelry-connect-picture]').allInnerTexts())], ['Connect Ravelry to see pictures']);
+    assert.equal(await feed.locator('[data-ravelry-item] [data-ravelry-connect-picture]').count(), 10, 'on every card');
     const suggestions = page.locator('[data-ravelry-suggestions]');
     await suggestions.locator('[data-ravelry-item]').first().waitFor();
     assert.equal(await suggestions.locator('[data-ravelry-item][data-published=""]').count(), 2, 'patterns without a day are suggestions, never dated activity');
@@ -258,7 +261,13 @@ async function before(browser) {
     await feed.locator(`[data-post="${own.id}"]`).waitFor({ state: 'detached' });
     assert.deepEqual(await feed.locator('[data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), Array(5).fill('knitting'), 'the dated knitting patterns');
     assert.deepEqual(await page.locator('[data-ravelry-suggestions] [data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), ['knitting']);
-    assert.equal(await feed.locator('.recipe-card--list').count(), 5, 'ST-192: each is a card of a list, as in My patterns');
+    // ST-198: each is a post's size, its picture square over the card's whole width and the words under it.
+    const shapes = await feed.locator('.ravelry-card--feed').evaluateAll(all => all.map(card => {
+      const own = card.getBoundingClientRect(), thumb = card.querySelector('.recipe-card-thumb').getBoundingClientRect(),
+        title = card.querySelector('.recipe-card-title').getBoundingClientRect(), style = getComputedStyle(card),
+        inner = own.width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      return [Math.round(thumb.width / thumb.height * 100) / 100, Math.abs(thumb.width - inner) < 1, title.top >= thumb.bottom - 1]; }));
+    assert.deepEqual(shapes, Array(5).fill([1, true, true]), JSON.stringify(shapes));
     // Posts have no known craft, so none is shown; the knitting patterns fill the list, and More stays there when there is more.
     assert.equal(await page.locator('[data-empty-craft]').count(), 0, 'the list is not empty, so it does not say so');
     for (const more of await page.locator(MORE).all()) assert(await more.isEnabled(), 'More stays usable');

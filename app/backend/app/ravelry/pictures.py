@@ -83,6 +83,32 @@ def usable(value):
     return value
 
 
+def why(value):
+    """ST-198: in a word or two, why `value` is no address usable() takes, or '' when it is one. For a note that names
+    the shape of Ravelry's answers (client._tell_pictures): never the address, only the name of a host off the list."""
+    if usable(value):
+        return ''
+    if not isinstance(value, str):
+        return 'not text'
+    if not value:
+        return 'empty'
+    if len(value) > MOST_URL:
+        return 'too long'
+    if any(ord(c) <= 32 or ord(c) == 127 for c in value):
+        return 'spaces or controls'
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return 'unreadable'
+    if parts.scheme != 'https':
+        return parts.scheme if parts.scheme in ('http', 'data', 'ftp') else 'no scheme' if not parts.scheme else 'other scheme'
+    host = parts.hostname or ''
+    if host not in HOSTS:
+        return 'host ' + (host if re.fullmatch(r'[a-z0-9.-]{1,60}', host) else '(unreadable)')   # a short note
+    return 'port' if port not in (None, 443) else 'authority or path'
+
+
 def _address(text):
     ip = ipaddress.ip_address(text.split('%', 1)[0])
     return ip.ipv4_mapped if ip.version == 6 and ip.ipv4_mapped else ip

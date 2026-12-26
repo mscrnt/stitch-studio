@@ -14,7 +14,7 @@ import { PostCard } from './parts.tsx';
 import PostView from './PostView.tsx';
 import ScrollChrome from '../components/ScrollChrome.tsx';
 import { RavelryCard, RavelryFrom, RavelryInFeed, useDiscovery } from '../ravelry/Discovery.tsx';
-import { CRAFTS, dated, keepsCraft, newestFirst, type Craft } from '../ravelry/discovery.ts';
+import { CRAFTS, dated, keepsCraft, newestFirst, throughApp, type Craft } from '../ravelry/discovery.ts';
 import { FriendCard, FriendsQuiet, useFriends } from '../ravelry/Friends.tsx';
 import Trending from './Trending.tsx';
 import { FormDialog } from '../stash/parts.tsx';
@@ -218,7 +218,7 @@ export default function TimelinePage({ onSettings, embedded=false, postSlot=null
         {online && posts && (feed.length ? (
           <div className="social-list" data-timeline={view} data-sort={sort}>
             {feed.map(entry => entry.kind === 'post' ? <PostCard key={`post:${entry.item.id}`} post={entry.item} onOpen={() => setOpen(entry.item.id)} onPerson={() => setWho(entry.item.author)} />
-              : entry.kind === 'ravelry' ? <RavelryCard key={entry.key} item={entry.item} look="feed" /> : <FriendCard key={entry.key} item={entry.item} />)}
+              : entry.kind === 'ravelry' ? <RavelryCard key={entry.key} item={entry.item} look="feed" connect={throughApp(ravelry)} /> : <FriendCard key={entry.key} item={entry.item} />)}
             {moreButton}
           </div>
         ) : chosenCraft ? ((!craftShown || next) && (

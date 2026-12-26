@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.14, large pictures in the Social feed
+
+Database version 49, as in 0.2.13: nothing changes on update.
+
+- Ravelry patterns in the Social feed are as large as a post again: the
+  picture square across the card, with the name and facts under it.
+- Without your own Ravelry connection, a Ravelry card says **Connect Ravelry
+  to see pictures** where its picture would be.
+- More PDFs in your Ravelry library show their pictures, also when Ravelry
+  only has small ones.
+
 ## 0.2.13, Ravelry pictures in order and in your library
 
 Database version 49, as in 0.2.12: nothing changes on update.

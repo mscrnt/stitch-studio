@@ -4602,6 +4602,7 @@ const fr = {
     ravelryCoverOf: "Photo de {name}",
     ravelryPhotoBy: "Photo : {credit}",
     ravelryPhotoUnavailable: "Cette photo ne peut pas être affichée pour le moment.",
+    ravelryConnectToSeePictures: "Connectez Ravelry pour voir les photos",
     ravelryGaugeOver1: "1 pouce (2,5 cm)",
     ravelryGaugeOver2: "2 pouces (5 cm)",
     ravelryGaugeOver4: "4 pouces (10 cm)",

@@ -385,6 +385,8 @@ def library(name, page, token, known_etag=None, *, size=LIBRARY_PAGE):
 
 
 # ST-197: a Volume's own, the small ones first: a cover is fetched once, within pictures.MOST_BYTES and MOST_SIDE.
+# ST-198: a library PDF's own photo may come in the smaller sizes alone; a card shows the largest of them there is.
+VOLUME_PHOTO_SIZES = (*pictures.SIZES, 'small_url', 'square_url')
 VOLUME_PICTURES = ('small_image_url', 'square_image_url', 'cover_image_url')
 
 
@@ -398,7 +400,7 @@ def _volume(row):
             'pattern_id': _count(row.get('pattern_id'), None) or None,
             'files': row['has_downloads'] if type(row.get('has_downloads')) is bool else None}
     item['name'] = item['name'] or str(row['id'])
-    if (shown := cover(row.get('first_photo'))):
+    if (shown := cover(row.get('first_photo'), VOLUME_PHOTO_SIZES)):
         item['cover'] = shown
     elif (url := next((one for one in (pictures.usable(row.get(name)) for name in VOLUME_PICTURES) if one), None)):
         item['cover'] = {'id': row['id'], 'url': url, 'credit': '', 'ratio': None}
@@ -410,21 +412,37 @@ _told_lock = threading.Lock()
 
 
 def _tell_pictures(rows):
-    """ST-197: once, the names (never the values) of the picture fields a library page came with, each with whether it
-    held an address this server may fetch, so that the shape Ravelry really gives can be checked without anybody's data."""
+    """ST-197: once, the names (never the values) of the picture fields a library page came with, so that the shape
+    Ravelry really gives can be checked without anybody's data. ST-198: each with how many rows had it usable, or why
+    not (pictures.why), and the same for the addresses inside a photo of its own. A short line: at most 24 fields, four
+    reasons each, and a host's name only when it is off the list and short."""
     global _told_pictures
     with _told_lock:
         if _told_pictures or not rows:
             return
         _told_pictures = True
-    found = {}
+    found: dict[str, dict[str, int]] = {}
+
+    def note(key, reason):
+        reasons = found.setdefault(key, {})
+        if reason in reasons or len(reasons) < 4:
+            reasons[reason] = reasons.get(reason, 0) + 1
+
+    named = re.compile(r'[a-z0-9_]{1,40}')
     for row in rows:
         for key, value in (row.items() if isinstance(row, dict) else ()):
-            if isinstance(key, str) and re.fullmatch(r'[a-z0-9_]{1,40}', key) and isinstance(value, (str, dict)) and value \
+            if isinstance(key, str) and named.fullmatch(key) and isinstance(value, (str, dict)) and value \
                     and any(word in key for word in ('photo', 'image', 'cover', 'picture', 'thumb')):
-                usable = bool(cover(value)) if isinstance(value, dict) else bool(pictures.usable(value))
-                found[key] = found.get(key, False) or usable
-    shown = [f"{key} ({'usable' if usable else 'not usable'})" for key, usable in sorted(found.items())[:20]]
+                if isinstance(value, str):
+                    note(key, pictures.why(value) or 'usable')
+                    continue
+                # ST-198: a photo of its own, with the name of each of its addresses and why that one is not taken.
+                note(key, 'usable' if cover(value, VOLUME_PHOTO_SIZES) else 'not usable')
+                for inner, address in value.items():
+                    if isinstance(inner, str) and named.fullmatch(inner) and (inner == 'url' or inner.endswith('_url')) and isinstance(address, str) and address:
+                        note(f'{key}.{inner}', pictures.why(address) or 'usable')
+    shown = [f"{key} ({', '.join(f'{reason} x{count}' for reason, count in sorted(reasons.items()))})"
+             for key, reasons in sorted(found.items())[:24]]
     import logging
     logging.getLogger(__name__).warning('A Ravelry library page: picture fields %s', ', '.join(shown) or '(none)')
 
@@ -547,7 +565,7 @@ def _count(value, default=0):
     return value if type(value) is int and 0 <= value <= 2**53 - 1 else default
 
 
-def cover(value):
+def cover(value, sizes=pictures.SIZES):
     """ST-167: the one photo a list row documents (Pattern (list) first_photo, Activity (list) photo), for a member's own
     view only: its number, its address on a reviewed image host (pictures.usable), the photo's own credit
     (copyright_holder, never the designer) and its shape (aspect_ratio, within what a card shows). The address stays on
@@ -558,7 +576,7 @@ def cover(value):
     number = value.get('id')
     if type(number) is not int or not 1 <= number <= 2**53 - 1:
         return None
-    url = next((one for one in (pictures.usable(value.get(size)) for size in pictures.SIZES) if one), None)
+    url = next((one for one in (pictures.usable(value.get(size)) for size in sizes) if one), None)
     if url is None:
         return None
     holder, ratio = value.get('copyright_holder'), value.get('aspect_ratio')

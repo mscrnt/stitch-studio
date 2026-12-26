@@ -5,7 +5,7 @@ import { useApp } from '../projects/app.ts';
 import { fetchPicture, request } from '../projects/api.ts';
 import { fill } from '../projects/text.ts';
 import { isCurrent } from '../offline/visit.ts';
-import { answered, coverPath, craftOf, day, discoveryPaged, listed, listedPrice, narrowed, newList, undated, NOTHING, type Cover, type Discovery, type Found, type Narrowing } from './discovery.ts';
+import { answered, coverPath, craftOf, day, discoveryPaged, listed, listedPrice, narrowed, newList, throughApp, undated, NOTHING, type Cover, type Discovery, type Found, type Narrowing } from './discovery.ts';
 import { covers, type Covers } from './covers.ts';
 import { connectionsWanted } from './returned.ts';
 import { useOpenRavelryDetails } from './PatternDetails.tsx';
@@ -113,10 +113,11 @@ function Looking({ found }: { found: Discovery }) {
  * ST-191: `look` 'card' (the default) draws it as every other pattern is drawn on a pattern page (RecipeCard): its
  * picture, Ravelry where the file type would be, the name, the designer and the facts as chips. A card that opens the
  * details does so from anywhere on it, and Open on Ravelry is a small round link of its own in its corner; one that
- * cannot is itself the link to Ravelry. 'feed': the same card as a pattern in a list of one's own (ST-192), for the
- * Social feed, which is one column. Its picture is too small to carry the photographer's credit, which stands under the
- * facts instead. */
-export function RavelryCard({ item, saved = '', look = 'card' }: { item: Found; saved?: string; look?: 'card' | 'feed' }) {
+ * cannot is itself the link to Ravelry. 'feed' (ST-198): the same card for the Social feed, which is one column: its
+ * picture large and square over the whole width, as a post's own, and the words under it.
+ * `connect`: the list came through the read-only app, which is given no pictures. A card without one then says that
+ * connecting one's own Ravelry account shows them, in place of the quiet book. */
+export function RavelryCard({ item, saved = '', look = 'card', connect = false }: { item: Found; saved?: string; look?: 'card' | 'feed'; connect?: boolean }) {
   const { t, language } = useApp();
   const open = useOpenRavelryDetails();
   const craft = craftOf(item.craft);
@@ -124,14 +125,16 @@ export function RavelryCard({ item, saved = '', look = 'card' }: { item: Found; 
   const facts = [saved, item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
     item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean);
   return (
-    <RecipeCard recipe={{ id: String(item.id), title: item.name }} variant={look === 'feed' ? 'list' : 'card'}
-      thumb={item.cover ? <RavelryCover cover={item.cover} item={item.id} name={item.name} credit={look !== 'feed'} /> : undefined}
-      placeholder={<BookMarked size={look === 'feed' ? 28 : 40} strokeWidth={1.5} aria-hidden="true" />}
+    <RecipeCard recipe={{ id: String(item.id), title: item.name }}
+      thumb={item.cover ? <RavelryCover cover={item.cover} item={item.id} name={item.name} /> : undefined}
+      placeholder={connect
+        ? <span className="ravelry-connect-picture" data-ravelry-connect-picture><BookMarked size={32} strokeWidth={1.5} aria-hidden="true" />
+          <span>{t('ravelryConnectToSeePictures')}</span></span>
+        : <BookMarked size={40} strokeWidth={1.5} aria-hidden="true" />}
       badge={<><BookMarked size={12} aria-hidden="true" /> {t('ravelrySource')}</>}
       byline={item.credit ? fill(t('ravelryDesignedBy'), { name: item.credit }) : undefined}
       chips={[craft ? t(`craft_${craft}`) : '', ...facts].filter(Boolean)}
-      extra={look === 'feed' && item.cover?.credit ? <span className="ravelry-photo-credit">{fill(t('ravelryPhotoBy'), { credit: item.cover.credit })}</span> : undefined}
-      className="ravelry-card" fade={false}
+      className={`ravelry-card${look === 'feed' ? ' ravelry-card--feed' : ''}`} fade={false}
       wrapProps={{ className: 'ravelry-card-wrap', 'data-ravelry-item': item.id, 'data-source': 'ravelry', 'data-published': item.published ?? '',
         'data-craft': craft || undefined, 'data-price': price ? item.price ?? '' : undefined }}
       href={open ? undefined : item.url}
@@ -169,7 +172,7 @@ export function RavelryInFeed({ found, by = { craft: '' } }: { found: Discovery;
       {items.length > 0 && (
         <section className="ravelry-group" data-ravelry-suggestions>
           <h3>{t('ravelrySuggestions')}</h3>
-          <div className="ravelry-items ravelry-items--list">{items.map(item => <RavelryCard key={item.id} item={item} look="feed" />)}</div>
+          <div className="ravelry-items ravelry-items--list">{items.map(item => <RavelryCard key={item.id} item={item} look="feed" connect={throughApp(found)} />)}</div>
         </section>
       )}
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
@@ -189,7 +192,7 @@ export function RavelryFrom({ found, by = { craft: '' }, look = 'card' }: { foun
   return (
     <section className={`ravelry-group${look === 'card' ? ' ravelry-group--cards' : ''}`} data-ravelry-from>
       <h2>{t('ravelryFromRavelry')}</h2>
-      <div className={look === 'card' ? 'ravelry-items recipe-grid grid-medium' : 'ravelry-items ravelry-items--list'}>{items.map(item => <RavelryCard key={item.id} item={item} look={look} />)}</div>
+      <div className={look === 'card' ? 'ravelry-items recipe-grid grid-medium' : 'ravelry-items ravelry-items--list'}>{items.map(item => <RavelryCard key={item.id} item={item} look={look} connect={throughApp(found)} />)}</div>
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
     </section>
   );

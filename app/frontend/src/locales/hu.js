@@ -4647,6 +4647,7 @@ const hu = {
     ravelryCoverOf: "Fotó: {name}",
     ravelryPhotoBy: "Fotó: {credit}",
     ravelryPhotoUnavailable: "Ezt a fotót most nem lehet megjeleníteni.",
+    ravelryConnectToSeePictures: "Kapcsold össze a Ravelryt a képekhez",
     ravelryGaugeOver1: "1 hüvelyk (2,5 cm)",
     ravelryGaugeOver2: "2 hüvelyk (5 cm)",
     ravelryGaugeOver4: "4 hüvelyk (10 cm)",

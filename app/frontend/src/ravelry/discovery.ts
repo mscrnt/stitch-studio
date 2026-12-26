@@ -104,6 +104,9 @@ export function day(value: string, language: string): string {
  * settings, or a digest of the member's own connection. */
 export const connectionOf = (value: unknown): string | undefined =>
   (typeof value === 'string' && /^(app|account):[0-9a-f]{20}$/.test(value) ? value : undefined);
+/** ST-198: whether a list came through the read-only app, which is given no pictures, rather than the member's own
+ * connection. */
+export const throughApp = (found: { connection?: string }): boolean => connectionOf(found.connection)?.startsWith('app:') === true;
 /** ST-167: whether a later page is known to come through another source than the list it would be added to (a
  * disconnect and a new connection in another tab between two pages, or new settings of the read-only app), also when
  * it met trouble of the moment: that trouble is the new source's, so nothing of the old list is kept and the list starts
