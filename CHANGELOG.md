@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.2.9, pictures that load from your browser
+## 0.2.10, pictures that load from your browser
 
-Database version 49, as in 0.2.8: nothing changes on update.
+Database version 49, as in 0.2.8: nothing changes on update. There is no 0.2.9:
+its build was ready, but could not be published.
 
 - Pictures load faster when you come back to a page. For a day, your browser
   keeps your pattern pictures, the pictures of patterns shared with you and
