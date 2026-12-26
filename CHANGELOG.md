@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.9, pictures that load from your browser
+
+Database version 49, as in 0.2.8: nothing changes on update.
+
+- Pictures load faster when you come back to a page. For a day, your browser
+  keeps your pattern pictures, the pictures of patterns shared with you and
+  Community covers, and shows them again without asking the server first. A
+  changed picture always gets a new address, so you never see an old one.
+
 ## 0.2.8, Ravelry cards in the Social feed
 
 Database version 49, as in 0.2.7: nothing changes on update.

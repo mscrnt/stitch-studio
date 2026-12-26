@@ -140,8 +140,11 @@ def public(version: dict, full: bool = True, conn=None) -> dict:
             from app.charts import passing
             shown['charts'] = [{'position': row['position'], **passing.described(row)} for row in charts] if full else len(charts)
         # ST-179: whether a card can show a picture of it (its first picture, or the first page of its PDF), and the day it was added.
-        shown["cover"] = conn.execute("SELECT 1 FROM community_version_media WHERE entry_id=? AND number=? AND role IN ('pdf', 'image') LIMIT 1",
-                                      (version["entry_id"], version["number"])).fetchone() is not None
+        # ST-193: with the picture's own mark (cover_tag), so that its address changes with it and the browser can keep it.
+        first = conn.execute("SELECT sha256 FROM community_version_media WHERE entry_id=? AND number=? AND role IN ('pdf', 'image') "
+                             "ORDER BY position LIMIT 1", (version["entry_id"], version["number"])).fetchone()
+        shown["cover"] = first is not None
+        shown["cover_tag"] = cover_tag(first["sha256"]) if first is not None else None
         entry = conn.execute("SELECT created_at FROM community_entries WHERE id=?", (version["entry_id"],)).fetchone()
         shown["shared"] = (entry["created_at"] if entry else version.get("created_at") or "")[:10]   # when the entry came, not its newest version
         shown.update(instructions=version.get("instructions") or "text", remix_of=bool(steps and steps.get("steps")),
@@ -435,9 +438,18 @@ def _cover_of(row) -> bytes:
     return made.getvalue()
 
 
+def cover_tag(sha256: str) -> str:
+    """ST-193: the short mark of a cover's file that its address carries (?v=)."""
+    return sha256[:20]
+
+
 def answer_cover(request: Request, row) -> Response:
-    """After every check: the cover, made once per file and kept in memory, or 304 when the browser has it."""
-    headers = {"ETag": f'"cover-{row["sha256"]}"', "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"}
+    """After every check: the cover, made once per file and kept in memory, or 304 when the browser has it. Asked for
+    under its own mark (ST-193), the browser keeps it a day without asking again: another picture has another mark. A
+    day, not a year: a pattern taken out of Community, or a change in how covers are drawn, reaches it by the next day."""
+    kept = request.query_params.get("v") == cover_tag(row["sha256"])
+    headers = {"ETag": f'"cover-{row["sha256"]}"', "Cache-Control": "private, max-age=86400" if kept else "private, no-cache",
+               "X-Content-Type-Options": "nosniff"}
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=304, headers=headers)
     with _covers_lock:

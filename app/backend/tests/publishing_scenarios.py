@@ -321,7 +321,12 @@ class Publishing(sharing_scenarios.Sharing):
         self.assertEqual(self.ben.get(f"/api/community/covers/{entry}", headers={"If-None-Match": tag}).status_code, 304)
         from app.community import catalog
         with database() as conn:
-            blob = conn.execute("SELECT sha256 FROM community_version_media WHERE entry_id=? AND position=0", (entry,)).fetchone()[0]
+            blob = conn.execute("SELECT sha256 FROM community_version_media WHERE entry_id=? AND number=1 AND role IN ('pdf', 'image') ORDER BY position LIMIT 1",
+                                (entry,)).fetchone()[0]
+        # ST-193: the list gives the cover's mark; asked for under it, the browser keeps the cover without asking again.
+        self.assertEqual((listed(entry)["cover_tag"], self.ok(self.ben.get(f"/api/community/entries/{entry}"))["cover_tag"]), (blob[:20], blob[:20]))
+        kept = lambda mark: self.ben.get(f"/api/community/covers/{entry}", params={"v": mark}).headers["cache-control"]
+        self.assertEqual((kept(blob[:20]), kept("0" * 20)), ("private, max-age=86400", "private, no-cache"))
         self.assertIn(blob, catalog._covers)   # made once and kept, by the file it was made of
         self.assertEqual(self.ben.get(f"/api/community/covers/{entry}").content, answer.content)
         self.refused(self.guest.get(f"/api/public/community/covers/{entry}", headers={"If-None-Match": tag}), 403, "community_not_public")
@@ -330,6 +335,9 @@ class Publishing(sharing_scenarios.Sharing):
             self.assertEqual(self.guest.get(f"/api/public/community/covers/{entry}").content, answer.content)
             guest_list = self.ok(self.guest.get("/api/public/community"))["entries"]
             self.assertEqual(next(item for item in guest_list if item["id"] == entry)["cover"], True)
+            self.assertEqual(next(item for item in guest_list if item["id"] == entry)["cover_tag"], blob[:20])
+            self.assertEqual(self.guest.get(f"/api/public/community/covers/{entry}", params={"v": blob[:20]}).headers["cache-control"],
+                             "private, max-age=86400")
             state = self.ok(self.admin.get(f"/api/admin/community/entries/{entry}"))
             self.ok(self.admin.put(f"/api/admin/community/state/{entry}", json={"revision": state["revision"], "action": "archive"}))
             for client, prefix in ((self.guest, "/api/public/community"), (self.ben, "/api/community")):

@@ -97,7 +97,7 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
         <header className="projects-head"><div><h1>{t('communityTitle')}</h1>{!closed && <p>{t('guestIntro')}</p>}</div></header>
         {closed ? <p className="project-note" role="status">{t('guestClosed')}</p> : <>
           <Catalog entries={entries} failed={failed} onRetry={pages.reload} onOpen={entry => void look(entry)}
-            choice={choice} onChoice={setChoice} offered={pages.facets} cover={entry => communityCover(entry.id, true)} />
+            choice={choice} onChoice={setChoice} offered={pages.facets} cover={entry => communityCover(entry.id, true, entry.cover_tag)} />
           {entries !== null && (entries.length > 0 || steps.length > 0) && <div className="social-end" data-feed-end={steps.length ? going.state : 'end'}>
             <div ref={going.end} className="social-end-watch" aria-hidden="true" />
             <p className="project-hint social-end-note" role="status" aria-live="polite">
@@ -110,7 +110,7 @@ export default function GuestPage({ onSignIn }: { onSignIn: () => void }) {
       {open && (
         <FormDialog title={shown?.title ?? open.title} action={t('guestSignIn')} t={t} wide local done error={problem} onSubmit={onSignIn} onClose={() => { forgetPattern('#community'); void look(null); }}
           footer={shown && <CopyLink id={open.id} />}>
-          {shown ? <Pattern entry={shown} file={position => communityFile(open.id, position, true)} native={communityNative(open.id, true)} nativeLoad={guestBytes} cover={communityCover(open.id, true)} /> : !problem && <p role="status">{t('loading')}</p>}
+          {shown ? <Pattern entry={shown} file={position => communityFile(open.id, position, true)} native={communityNative(open.id, true)} nativeLoad={guestBytes} cover={communityCover(open.id, true, shown.cover_tag)} /> : !problem && <p role="status">{t('loading')}</p>}
         </FormDialog>
       )}
     </div>

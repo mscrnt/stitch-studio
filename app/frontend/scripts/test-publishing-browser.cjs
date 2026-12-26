@@ -303,6 +303,11 @@ async function before(browser) {
     await card.waitFor();
     const loaded = selector => reader.waitForFunction(found => { const image = document.querySelector(found); return Boolean(image?.complete && image.naturalWidth > 0); }, selector);
     await loaded(`.community-card[data-entry="${entry}"] .recipe-card-thumb img`);
+    // ST-193: the cover is asked for under its own mark, and then kept by the browser for a day without asking again.
+    const coverAddress = await card.locator('.recipe-card-thumb img').getAttribute('src');
+    assert.match(coverAddress, /\/community\/covers\/.+\?v=[0-9a-f]{20}$/);
+    const coverAnswer = await reader.evaluate(async address => (await fetch(address)).headers.get('cache-control'), coverAddress);
+    assert.equal(coverAnswer, 'private, max-age=86400');
     assert.match(await card.innerText(), /Cara Invented Designs/);
     // ST-183: a text pattern has no picture, only the same quiet box as every card, so that every card is the same size.
     assert.equal(await reader.locator(`.community-card[data-entry="${STARTER}"] .recipe-card-thumb img`).count(), 0, 'a text pattern has no picture');

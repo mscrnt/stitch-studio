@@ -21,7 +21,7 @@ export interface Facts {
   native?: boolean | PassedOn | null;
   charts?: PassedChart[];
   /** ST-179: whether its card can show a picture (communityCover), and the day it was added to the catalog. */
-  cover?: boolean; shared?: string;
+  cover?: boolean; cover_tag?: string; shared?: string;
 }
 export interface Entry extends Facts { mine: Mine | null }
 /** A member's look also says whether a member contributed it. */

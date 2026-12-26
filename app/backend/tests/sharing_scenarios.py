@@ -163,6 +163,16 @@ class Sharing(Household):
         self.assertEqual(listed["file_type"], "pdf")   # shown as one of his own patterns: its kind of file
         cover = self.ben.get(f"/api/shared/{share['id']}/files/{listed['cover']}")   # the picture it is shown with
         self.assertEqual((cover.status_code, cover.headers["content-type"]), (200, "image/jpeg"))
+        # ST-193: a picture of the shared version is kept by his browser for a day without asking again (a version never
+        # changes); the PDF itself is still asked for every time (above).
+        self.assertEqual(cover.headers["cache-control"], "private, max-age=86400")
+        self.assertEqual(self.ben.get(f"/api/shared/{share['id']}/files/{listed['cover']}", headers={"If-None-Match": cover.headers["etag"]}).headers["cache-control"],
+                         "private, max-age=86400")
+        # The owner's own thumbnail: kept for a day when asked for under its current version, else asked again every time.
+        version = self.ok(self.ana.get(f"/api/recipes/{recipe}"))["thumbnail_version"]
+        thumbnail = lambda **params: self.ana.get(f"/api/recipes/{recipe}/thumbnail", params=params).headers["cache-control"]
+        self.assertEqual((thumbnail(v=str(version)), thumbnail(v=str(version + 1)), thumbnail(v="x"), thumbnail()),
+                         ("private, max-age=86400", "private, no-cache", "private, no-cache", "private, no-cache"))
         folder = self.ok(self.ben.post("/api/pattern-folders", json={"id": new_id(), "name": f"Gifts {new_id()[:6]}"}))
         theirs = self.ok(self.ana.post("/api/pattern-folders", json={"id": new_id(), "name": f"Ana {new_id()[:6]}"}))
         counted = lambda client=self.ben: {row["id"]: row["count"] for row in self.ok(client.get("/api/pattern-folders"))["folders"]}

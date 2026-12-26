@@ -95,8 +95,10 @@ export const snapshotFile = (id: string, round: number, position: number, admin 
 /** The written pattern of a round, for its contributor or for administrators: below /api. */
 export const snapshotNative = (id: string, round: number, admin = false) => `/${admin ? 'admin' : 'publishing'}/submissions/${at(id)}/native/${round}`;
 export const communityFile = (entry: string, position: number, guest = false) => `/api/${guest ? 'public/' : ''}community/files/${position}/${path(entry)}`;
-/** ST-179: the picture of a Community pattern's card: its first picture, or the first page of its PDF. */
-export const communityCover = (entry: string, guest = false) => previewUrl(`/api/${guest ? 'public/' : ''}community/covers/${path(entry)}`);   // an administrator's preview signs in as the member
+/** ST-179: the picture of a Community pattern's card: its first picture, or the first page of its PDF. ST-193: with the
+ * picture's own mark (cover_tag), the browser keeps it a day without asking again; another picture has another address. */
+export const communityCover = (entry: string, guest = false, tag?: string) =>
+  previewUrl(`/api/${guest ? 'public/' : ''}community/covers/${path(entry)}${tag ? `?v=${encodeURIComponent(tag)}` : ''}`);   // an administrator's preview signs in as the member
 
 export const isUnsure = (error: unknown) => isUnreachable(error) || isOver(error);
 const OWN = new Set([

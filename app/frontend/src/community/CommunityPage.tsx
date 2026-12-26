@@ -83,7 +83,7 @@ function PreviewDialog({ entry, mine, waiting, onMine, onStale, onOpen, onRemix,
       {mine && <p ref={message} tabIndex={-1} className="project-note" role="status"><Check size={18} aria-hidden="true" /> {t(added ? 'communityDone' : 'communityHave')}
         {shown && mine.version !== shown.version && <> {fill(t('communityNewer'), { mine: mine.version, now: shown.version })}</>}</p>}
       {mine && withNative && <p className="project-hint" data-copied-native>{t('passCopyHasIt')}</p>}
-      {shown ? <Pattern entry={shown} file={position => communityFile(entry.id, position)} native={communityNative(entry.id)} cover={communityCover(entry.id)} /> : !error && <p role="status">{t('loading')}</p>}
+      {shown ? <Pattern entry={shown} file={position => communityFile(entry.id, position)} native={communityNative(entry.id)} cover={communityCover(entry.id, false, shown.cover_tag ?? entry.cover_tag)} /> : !error && <p role="status">{t('loading')}</p>}
     </FormDialog>
   );
 }
@@ -171,7 +171,7 @@ export default function CommunityPage({ onOpenRecipe }: { onOpenRecipe: (recipe:
       {(managing || tab === 'mine') && <ScrollChrome className="community-chrome" label={t('communityTitle')}>{tabs}</ScrollChrome>}
       {managing ? (tab === 'queue' ? <Queue /> : <Curation />) : tab === 'mine' ? <MySubmissions /> : (
         <>
-          <Catalog entries={entries} failed={failed} online={online} onRetry={reload} onOpen={setOpen} leading={tabs} choice={choice} onChoice={setChoice} cover={entry => communityCover(entry.id)}
+          <Catalog entries={entries} failed={failed} online={online} onRetry={reload} onOpen={setOpen} leading={tabs} choice={choice} onChoice={setChoice} cover={entry => communityCover(entry.id, false, entry.cover_tag)}
             offered={{ ...facets, craft: [...(facets.craft ?? []), ...found.items.map(item => item.craft).filter(Boolean)] }}
             beside={found.loading || !found.enabled ? 0 : narrowed(found.items, ravelryNarrowing(choice)).length}
             mark={entry => entry.mine && <span className="project-badge project-badge--active community-mine"><Check size={14} aria-hidden="true" /> {t('communityMine')}</span>} />

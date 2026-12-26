@@ -15,8 +15,13 @@ from app.projects import revisions
 from app.projects.revisions import now
 from app.sharing import access
 
-# Ask again every time: a file must not be shown from a cache after the share ended or somebody else signed in.
+# Ask again every time: a file (other than a picture, below) must not be shown from a cache after the share ended.
 AGAIN = "private, no-cache"
+# ST-193: a picture of a shared version is kept by this browser for a day without asking again. A version's files never
+# change once written, so an address always means the same picture. The owner accepted that one already seen may show
+# from this browser's own copy for that day after the share ends (also by moderation or a block), or to whoever signs in
+# next on the same browser; a day, not a year, so that the server's refusal reaches it by the next day.
+KEPT = "private, max-age=86400"
 
 
 def _summary(conn, share, filed=None) -> dict:
@@ -51,8 +56,8 @@ def detail(share_id: str, current_user: dict = Depends(get_current_user)):
         return {**access.shown(conn, share), "copy": copied["recipe_id"] if copied else None}
 
 
-def _revalidated(request: Request, tag: str, data, media_type: str) -> Response:
-    headers = {"ETag": f'"{tag}"', "Cache-Control": AGAIN}
+def _revalidated(request: Request, tag: str, data, media_type: str, keep: bool = False) -> Response:
+    headers = {"ETag": f'"{tag}"', "Cache-Control": KEPT if keep else AGAIN}
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=304, headers=headers)
     if isinstance(data, Response):
@@ -69,9 +74,10 @@ def file(share_id: str, asset_id: str, request: Request, current_user: dict = De
                            (asset_id, share["revision_id"], *access.PATTERN_ROLES)).fetchone() if share["kind"] == "pattern" else None
     if not row:
         fail(404, "asset_not_found", "File not found")
+    keep = row["media_type"].startswith("image/")
     if request.headers.get("if-none-match") == f'"{row["sha256"]}"':
-        return _revalidated(request, row["sha256"], b"", row["media_type"])
-    return _revalidated(request, row["sha256"], revisions.read_asset(dict(row)), row["media_type"])
+        return _revalidated(request, row["sha256"], b"", row["media_type"], keep)
+    return _revalidated(request, row["sha256"], revisions.read_asset(dict(row)), row["media_type"], keep)
 
 
 def native(share_id: str, request: Request, current_user: dict = Depends(get_current_user)):

@@ -463,18 +463,30 @@ def _ensure_image_recipe(recipe_id: str, conn) -> sqlite3.Row:
 
 
 
-def get_thumbnail(recipe_id: str, request: Request, token: Optional[str] = None):
+# ST-193: a thumbnail asked for under its current version (?v=) is kept by the browser for a day without asking again.
+# Every change of the picture raises the version, after the new file is written, so a changed picture has a new
+# address. A day, not a year: a restored backup can bring an older version number back, and a day mends that.
+THUMBNAIL_KEPT = "private, max-age=86400"
+
+
+def get_thumbnail(recipe_id: str, request: Request, token: Optional[str] = None, v: Optional[str] = None):
     _verify_token_param(request, token)
     thumb = DATA_DIR / recipe_id / "thumbnail.jpg"
     if thumb.exists():
-        # no-cache: browser must revalidate with the server before using a
-        # cached copy. FileResponse already sends ETag/Last-Modified, so if
-        # the file hasn't changed the browser gets a fast 304 Not Modified.
-        # This ensures a newly set cover image is always picked up immediately.
+        # Otherwise no-cache: the browser revalidates first, and FileResponse's ETag/Last-Modified make that a fast 304
+        # when the file has not changed, so a newly set cover is picked up at once.
+        kept = False
+        if v is not None and v.isdigit():
+            conn = get_db()
+            try:
+                row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+            finally:
+                conn.close()
+            kept = bool(row) and str(row["thumbnail_version"]) == v
         return FileResponse(
             str(thumb),
             media_type="image/jpeg",
-            headers={"Cache-Control": "no-cache"},
+            headers={"Cache-Control": THUMBNAIL_KEPT if kept else "no-cache"},
         )
     raise HTTPException(status_code=404, detail="Thumbnail not found")
 

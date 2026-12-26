@@ -24,7 +24,7 @@ export default function ProjectsPage({ onOpen, onShopping }: { onOpen: (id: stri
   const { online } = useStatus();
   const [creating, setCreating] = useState(false);
   const [pattern, setPattern] = useState<{id:string;title:string}|undefined>();
-  const [patterns, setPatterns] = useState<{id:string;title:string;thumbnail_path?:string}[]>([]);
+  const [patterns, setPatterns] = useState<{id:string;title:string;thumbnail_path?:string;thumbnail_version?:number}[]>([]);
   const mounted = useRef(true);
 
   const load = useCallback(() => {
@@ -93,7 +93,7 @@ export default function ProjectsPage({ onOpen, onShopping }: { onOpen: (id: stri
         <p className="project-hint">{t('projectsPickPattern')}</p>
         <div className="project-pattern-grid">{patterns.map(item => <button type="button" key={item.id} className="project-pattern-pick"
           data-project-pattern={item.id} onClick={() => {setPattern(item);setCreating(true);}}>
-          {item.thumbnail_path ? <img src={thumbnailUrl(item.id)} alt="" loading="lazy"/> : <span className="project-pattern-placeholder" aria-hidden="true">🧶</span>}
+          {item.thumbnail_path ? <img src={thumbnailUrl(item.id, item.thumbnail_version)} alt="" loading="lazy"/> : <span className="project-pattern-placeholder" aria-hidden="true">🧶</span>}
           <span>{item.title.replace(/_/g, ' ')}</span>
         </button>)}</div>
       </section>}
