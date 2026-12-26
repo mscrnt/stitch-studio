@@ -475,11 +475,13 @@ class Gravatar(RandomPicturesTests, Household):
             hold.wait(10)
             return answer(target)
         gravatar._fetch = slow
-        threads = threading.active_count()
+        lookups = lambda: [thread.name for thread in threading.enumerate() if thread.name == "gravatar"]
+        self.assertEqual(lookups(), [])
         self.assertTrue(gravatar.refresh(uid))
         self.assertTrue(begun.wait(5))
         self.assertEqual([gravatar.refresh(uid), gravatar.refresh(ben)] + [self.me(client) is None for client in (self.ana, self.ben)], [False, False, False, False])
-        self.assertLessEqual(threading.active_count(), threads + 1)
+        # Only its own lookup threads count: a request may start a worker thread of the web framework's own (ST-192).
+        self.assertEqual(lookups(), ["gravatar"], [thread.name for thread in threading.enumerate()])
         hold.set()
         for _ in range(100):
             if gravatar._flight["user"] is None:
