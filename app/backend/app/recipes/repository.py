@@ -159,16 +159,8 @@ def _get_recipe_full(recipe_id: str, conn, current_user: Optional[dict] = None) 
 
 
 def _bump_recipe_thumbnail(conn, recipe_id: str) -> Optional[int]:
-    recipe_dir = DATA_DIR / recipe_id
-    thumb = _generate_thumbnail(recipe_dir, "images")
-    if not thumb:
-        return None
-    conn.execute(
-        "UPDATE recipes SET thumbnail_path=?, thumbnail_version=thumbnail_version+1 WHERE id=?",
-        (thumb, recipe_id)
-    )
-    row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-    return row["thumbnail_version"] if row else None
+    """Draws the cover again and commits what `conn` has open with it (recipes/files.py _store_cover)."""
+    return _store_cover(conn, recipe_id, _draw_thumbnail(DATA_DIR / recipe_id, "images"))
 
 
 def _clamped_float(value, default: float, minimum: float, maximum: float) -> float:

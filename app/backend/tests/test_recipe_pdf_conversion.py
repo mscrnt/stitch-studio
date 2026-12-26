@@ -220,7 +220,7 @@ class RecipePdfConversionTests(unittest.TestCase):
 
             class Connection:
                 def execute(self, sql, *_args):
-                    if sql.startswith("UPDATE recipes SET image_order") and not state["locked"]:
+                    if sql.startswith("UPDATE recipes") and not state["locked"]:   # the order and the cover
                         raise AssertionError("added images changed outside the PDF conversion lock")
                     return Result()
 
@@ -242,7 +242,7 @@ class RecipePdfConversionTests(unittest.TestCase):
                 patch.object(recipe_files, "DATA_DIR", data_dir),
                 patch.object(recipe_files, "get_db", return_value=Connection()),
                 patch.object(recipe_files, "IMAGE_PDF_CONVERSION_LOCK", Lock()),
-                patch.object(recipe_files, "_generate_thumbnail", return_value="thumbnail.jpg"),
+                patch.object(recipe_files, "_draw_thumbnail", return_value=b"cover"),
                 patch.object(recipe_files, "_remove_generated_pdf_unlocked", return_value=False),
                 patch("app.recipes.repository._get_recipe_full", return_value={"id": "recipe-1"}),
                 patch.object(recipe_files, "_keep_originals"),
@@ -354,7 +354,7 @@ class RecipePdfConversionTests(unittest.TestCase):
                     patch.object(recipe_files, "get_db", return_value=Connection()),
                     patch.object(recipe_files, "_validate_file_magic", return_value=True),
                     patch.object(recipe_files.pictures, "check"),
-                    patch.object(recipe_files, "_generate_thumbnail", return_value="thumbnail.jpg"),
+                    patch.object(recipe_files, "_draw_thumbnail", return_value=b"cover"),
                     patch.object(recipe_files, "_remove_generated_pdf_unlocked", return_value=False),
                     patch("app.recipes.repository._get_recipe_full", return_value={"id": "recipe-1"}),
                     patch.object(recipe_files, "_keep_originals"),

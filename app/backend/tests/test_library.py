@@ -310,7 +310,7 @@ with database(write=True) as conn:
         expected = {name: [(file, hashlib.sha256((folder / path).read_bytes()).hexdigest()) for file, path in
                            (("b.png", ".originals/b.png"), ("a.png", "a.png"), ("c.png", "c.png"))] for name, folder in folders.items()}
         pictures = lambda name: sorted(path.name for path in folders[name].glob("*.png"))
-        for name, place, left in (("before", "originals.revisions.store", ["a.png", "b.png", "c.png"]), ("after", "files._generate_thumbnail", ["a.png", "c.png"])):
+        for name, place, left in (("before", "originals.revisions.store", ["a.png", "b.png", "c.png"]), ("after", "files._draw_thumbnail", ["a.png", "c.png"])):
             stopped = self.python("-c", PRELUDE + textwrap.dedent(f"""
                 import os
                 from app.recipes import files, originals

@@ -407,8 +407,16 @@ def _rollback_generated_pdf_conversion(recipe_dir: Path, backup: Optional[Path])
     shutil.rmtree(recipe_dir / PDF_PAGES_DIR, ignore_errors=True)
 
 
-def _generate_thumbnail(recipe_dir: Path, file_type: str) -> str:
-    thumb = recipe_dir / "thumbnail.jpg"
+def _cover_jpeg(img, side: int, quality: int) -> bytes:
+    img = img.convert("RGB")             # strip alpha so JPEG save works
+    img.thumbnail((side, side))
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=quality)
+    return out.getvalue()
+
+
+def _draw_thumbnail(recipe_dir: Path, file_type: str) -> Optional[bytes]:
+    """The cover drawn from the first page or picture, in memory; None when there is nothing to draw it from."""
     try:
         if file_type == "pdf":
             from pdf2image import convert_from_path
@@ -416,10 +424,7 @@ def _generate_thumbnail(recipe_dir: Path, file_type: str) -> str:
             if pdf:
                 pages = convert_from_path(str(pdf), first_page=1, last_page=1, dpi=150)
                 if pages:
-                    page = pages[0].convert("RGB")
-                    page.thumbnail((400, 400))
-                    page.save(str(thumb), "JPEG", quality=85)
-                    return "thumbnail.jpg"
+                    return _cover_jpeg(pages[0], 400, 85)
         else:
             # Use iterdir + suffix.lower() so files with uppercase extensions
             # (e.g. .JPG, .PNG from cameras/scanners) are found on Linux where
@@ -433,13 +438,60 @@ def _generate_thumbnail(recipe_dir: Path, file_type: str) -> str:
                     from PIL import Image, ImageOps
                     img = Image.open(candidates[0])
                     img = ImageOps.exif_transpose(img)  # honour camera rotation metadata
-                    img = img.convert("RGB")             # strip alpha so JPEG save works
-                    img.thumbnail((400, 400))
-                    img.save(str(thumb), "JPEG", quality=85)
-                    return "thumbnail.jpg"
+                    return _cover_jpeg(img, 400, 85)
     except Exception as e:
         print(f"Thumbnail generation failed: {e}")
-    return ""
+    return None
+
+
+def _generate_thumbnail(recipe_dir: Path, file_type: str) -> str:
+    """The cover of a pattern being made. Nobody has seen it yet, so there is no version to raise (see _store_cover).
+
+    Its callers hold the source lock, not the library lock that assets.replace asks for: nobody else can reach a folder
+    that was only just made."""
+    picture = _draw_thumbnail(recipe_dir, file_type)
+    if picture is None:
+        return ""
+    assets.replace(recipe_dir / "thumbnail.jpg", picture)
+    return "thumbnail.jpg"
+
+
+# ST-195: a changed cover gets its new version saved before its file is replaced, never after. A version that could not
+# be saved leaves the old file, so no browser keeps an old picture under the current version; a file that could not be
+# written leaves a version too many, which costs one download. Between the two, the new version is not kept by browsers
+# (get_thumbnail), so the old picture is never kept under it. One server process (serve.py), so a set in memory is seen
+# by every request, and the library lock lets one change of a pattern's files run at a time.
+_COVERS_CHANGING: set[str] = set()
+
+
+def _store_cover(conn, recipe_id: str, picture: Optional[bytes], must: bool = False) -> Optional[int]:
+    """Make `picture` the cover, committing what `conn` has open with its new version. Without a picture, only commits.
+
+    Returns the new version. A file that could not be written is only printed, as before, unless `must`."""
+    if picture is None:
+        conn.commit()
+        return None
+    thumb = DATA_DIR / recipe_id / "thumbnail.jpg"
+    there = thumb.is_file()   # a cover recorded only once its file is there: else a card shows a broken picture
+    _COVERS_CHANGING.add(recipe_id)
+    try:
+        recorded = ", thumbnail_path='thumbnail.jpg'" if there else ""
+        conn.execute(f"UPDATE recipes SET thumbnail_version=thumbnail_version+1{recorded} WHERE id=?", (recipe_id,))
+        row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
+        conn.commit()
+        try:
+            assets.replace(thumb, picture)
+        except Exception as e:
+            if must:
+                raise
+            print(f"Thumbnail generation failed: {e}")
+        else:
+            if not there:
+                conn.execute("UPDATE recipes SET thumbnail_path='thumbnail.jpg' WHERE id=?", (recipe_id,))
+                conn.commit()
+    finally:
+        _COVERS_CHANGING.discard(recipe_id)
+    return row["thumbnail_version"] if row else None
 
 
 
@@ -464,8 +516,9 @@ def _ensure_image_recipe(recipe_id: str, conn) -> sqlite3.Row:
 
 
 # ST-193: a thumbnail asked for under its current version (?v=) is kept by the browser for a day without asking again.
-# Every change of the picture raises the version, after the new file is written, so a changed picture has a new
-# address. A day, not a year: a restored backup can bring an older version number back, and a day mends that.
+# Every change of the picture raises the version, before the new file is put in place (_store_cover), so a changed
+# picture has a new address. A day, not a year: a restored backup can bring an older version number back, and a day
+# mends that.
 THUMBNAIL_KEPT = "private, max-age=86400"
 
 
@@ -482,7 +535,8 @@ def get_thumbnail(recipe_id: str, request: Request, token: Optional[str] = None,
                 row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
             finally:
                 conn.close()
-            kept = bool(row) and str(row["thumbnail_version"]) == v
+            # The version first, then whether it is still changing: a new version is only seen once it is marked.
+            kept = bool(row) and str(row["thumbnail_version"]) == v and recipe_id not in _COVERS_CHANGING
         return FileResponse(
             str(thumb),
             media_type="image/jpeg",
@@ -693,25 +747,18 @@ def set_thumbnail(recipe_id: str, data: dict = Body(...), current_user: dict = D
         from PIL import Image, ImageOps
         img = Image.open(io.BytesIO(page_data) if page_data is not None else str(src_path))
         img = ImageOps.exif_transpose(img)  # honour camera rotation metadata
-        img = img.convert("RGB")
-        img.thumbnail((600, 600))
-        thumb_path = recipe_dir / "thumbnail.jpg"
-        img.save(str(thumb_path), "JPEG", quality=88)
+        picture = _cover_jpeg(img, 600, 88)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Thumbnail generation failed: {e}")
 
-    # Increment thumbnail_version so clients with a cached old thumbnail
-    # will see a different URL and fetch the new image.
+    # A new version first, then the file, so clients with a cached old thumbnail see a different URL (_store_cover).
     conn2 = get_db()
-    conn2.execute(
-        "UPDATE recipes SET thumbnail_version = thumbnail_version + 1 WHERE id = ?",
-        (recipe_id,)
-    )
-    conn2.commit()
-    new_version = conn2.execute(
-        "SELECT thumbnail_version FROM recipes WHERE id = ?", (recipe_id,)
-    ).fetchone()["thumbnail_version"]
-    conn2.close()
+    try:
+        new_version = _store_cover(conn2, recipe_id, picture, must=True)
+    except OSError as e:
+        raise HTTPException(status_code=500, detail=f"Thumbnail generation failed: {e}")
+    finally:
+        conn2.close()
 
     return {"message": "Thumbnail updated", "thumbnail_version": new_version}
 
@@ -766,11 +813,7 @@ def delete_recipe_image(recipe_id: str, filename: str, current_user: dict = Depe
         conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
 
         # Regenerate thumbnail from whatever images remain
-        new_version = None
-        if thumb := _generate_thumbnail(recipe_dir, "images"):
-            conn.execute("UPDATE recipes SET thumbnail_path=?, thumbnail_version=thumbnail_version+1 WHERE id=?", (thumb, recipe_id))
-            new_version = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()["thumbnail_version"]
-        conn.commit()
+        new_version = _store_cover(conn, recipe_id, _draw_thumbnail(recipe_dir, "images"))
     finally:
         conn.close()
     return {"status": "deleted", "filename": safe_name, "thumbnail_version": new_version, "pdf_invalidated": pdf_invalidated}
@@ -833,13 +876,9 @@ def _commit_added_images(recipe_id: str, uploads: list[tuple[str, bytes]], curre
 
             _remove_generated_pdf_unlocked(recipe_dir)
             new_order = existing_order + added
-            thumb = _generate_thumbnail(recipe_dir, "images")
-            new_version = (recipe.get("thumbnail_version") or 0) + 1
-            conn.execute(
-                "UPDATE recipes SET image_order=?, thumbnail_path=?, thumbnail_version=? WHERE id=?",
-                (json.dumps(new_order), thumb, new_version, recipe_id)
-            )
-            conn.commit()
+            picture = _draw_thumbnail(recipe_dir, "images")
+            conn.execute("UPDATE recipes SET image_order=? WHERE id=?", (json.dumps(new_order), recipe_id))
+            _store_cover(conn, recipe_id, picture)
             from app.recipes.repository import _get_recipe_full
             return _get_recipe_full(recipe_id, conn, current_user)
         finally:
@@ -920,21 +959,13 @@ def rotate_image(recipe_id: str, data: dict = Body(...), current_user: dict = De
         raise HTTPException(status_code=500, detail=f"Rotation failed: {e}")
 
     conn = get_db()
-    # Annotations for this image will be misaligned after rotation — clear them
-    conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, filename))
-    # Regenerate thumbnail (picks first image alphabetically; harmless if unchanged)
-    recipe_dir = DATA_DIR / recipe_id
-    thumb = _generate_thumbnail(recipe_dir, "images")
-    new_version = None
-    if thumb:
-        conn.execute(
-            "UPDATE recipes SET thumbnail_path=?, thumbnail_version=thumbnail_version+1 WHERE id=?",
-            (thumb, recipe_id)
-        )
-        row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-        new_version = row["thumbnail_version"] if row else None
-    conn.commit()
-    conn.close()
+    try:
+        # Annotations for this image will be misaligned after rotation — clear them
+        conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, filename))
+        # Regenerate thumbnail (picks first image alphabetically; harmless if unchanged)
+        new_version = _store_cover(conn, recipe_id, _draw_thumbnail(DATA_DIR / recipe_id, "images"))
+    finally:
+        conn.close()
     return {"status": "rotated", "filename": filename, "thumbnail_version": new_version, "pdf_invalidated": pdf_invalidated}
 
 
@@ -990,21 +1021,13 @@ def crop_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), cur
         raise HTTPException(status_code=500, detail=f"Crop failed: {e}")
 
     conn = get_db()
-    # Annotations for this image will be misaligned after crop — clear them
-    conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, filename))
-    # Regenerate thumbnail
-    recipe_dir = DATA_DIR / recipe_id
-    thumb = _generate_thumbnail(recipe_dir, "images")
-    new_version = None
-    if thumb:
-        conn.execute(
-            "UPDATE recipes SET thumbnail_path=?, thumbnail_version=thumbnail_version+1 WHERE id=?",
-            (thumb, recipe_id)
-        )
-        row = conn.execute("SELECT thumbnail_version FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-        new_version = row["thumbnail_version"] if row else None
-    conn.commit()
-    conn.close()
+    try:
+        # Annotations for this image will be misaligned after crop — clear them
+        conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, filename))
+        # Regenerate thumbnail
+        new_version = _store_cover(conn, recipe_id, _draw_thumbnail(DATA_DIR / recipe_id, "images"))
+    finally:
+        conn.close()
     return {"status": "cropped", "filename": filename, "thumbnail_version": new_version, "pdf_invalidated": pdf_invalidated}
 
 
@@ -1062,9 +1085,10 @@ def adjust_recipe_image(recipe_id: str, filename: str, data: dict = Body(...), c
         conn.close()
         raise HTTPException(status_code=500, detail=f"Image adjustment failed: {e}")
 
-    new_version = _bump_recipe_thumbnail(conn, recipe_id)
-    conn.commit()
-    conn.close()
+    try:
+        new_version = _bump_recipe_thumbnail(conn, recipe_id)   # commits
+    finally:
+        conn.close()
     return {"status": "adjusted", "filename": safe_name, "thumbnail_version": new_version, "has_original": True, "pdf_invalidated": pdf_invalidated}
 
 
@@ -1091,8 +1115,7 @@ def restore_original_recipe_image(recipe_id: str, filename: str, current_user: d
         assets.replace(img_path, original)   # a new file in its place: never a write into one (ST-187)
         conn.execute("DELETE FROM annotations WHERE recipe_id=? AND page_key=?", (recipe_id, safe_name))
         pdf_invalidated = _invalidate_generated_pdf(DATA_DIR / recipe_id)
-        new_version = _bump_recipe_thumbnail(conn, recipe_id)
-        conn.commit()
+        new_version = _bump_recipe_thumbnail(conn, recipe_id)   # commits
     finally:
         conn.close()
     return {"status": "restored", "filename": safe_name, "thumbnail_version": new_version, "pdf_invalidated": pdf_invalidated}

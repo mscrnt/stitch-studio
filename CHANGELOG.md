@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.11, covers that never go stale
+
+Database version 49, as in 0.2.10: nothing changes on update.
+
+- A pattern's cover is always the one you last set, even if saving it was
+  interrupted. Before, a save cut short halfway could leave your browser
+  showing the old cover for up to a day.
+
 ## 0.2.10, pictures that load from your browser
 
 Database version 49, as in 0.2.8: nothing changes on update. There is no 0.2.9:
