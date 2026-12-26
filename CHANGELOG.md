@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.12, project pages that open at once
+
+Database version 49, as in 0.2.11: nothing changes on update.
+
+- In a project, the pages and pictures of your pattern open at once when you
+  come back to them. Your browser keeps them for a day, as it already does for
+  pattern pictures.
+- Signing out now asks your browser to forget the pictures it kept, so the
+  next person on a shared computer does not see them.
+
 ## 0.2.11, covers that never go stale
 
 Database version 49, as in 0.2.10: nothing changes on update.

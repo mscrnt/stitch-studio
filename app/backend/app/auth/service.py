@@ -194,7 +194,9 @@ def logout(request: Request):
         conn.execute("DELETE FROM sessions WHERE token=?", (token,))
         conn.commit()
         conn.close()
-    response = JSONResponse({"message": "Logged out"})
+    # ST-196: and what the browser kept of this account for a day (pictures, covers, pinned pages), so that a shared
+    # browser shows none of it to whoever comes next. Browsers do this over HTTPS only.
+    response = JSONResponse({"message": "Logged out"}, headers={"Clear-Site-Data": '"cache"'})
     _clear_auth_cookies(response, request)
     return response
 

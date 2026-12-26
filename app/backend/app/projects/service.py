@@ -331,12 +331,19 @@ def pinned_file(conn, revision_id: str, asset_id: str):
 def send_pinned(row, request: Request):
     if not row:
         fail(404, "asset_not_found", "File not found in this project")
-    data = revisions.read_asset(dict(row))
-    # Revalidate every time: a shared browser must not show files after sign-out.
-    headers = {"ETag": f'"{row["sha256"]}"', "Cache-Control": "private, no-cache"}
+    # ST-196: a pinned picture the app made or keeps (a page, a picture, a thumbnail, a chart's preview, which has no
+    # role) is kept by the browser for a day without asking again: a pinned file never changes (its row by trigger, the
+    # others by their SHA-256 in the address). A file exactly as it arrived ('source') is not. As with shared pictures
+    # (sharing/received.py), a project deleted or an account stopped reaches a browser that kept them by the next day.
+    # A sign-out that reaches the server over HTTPS also asks the browser to clear them (auth.service.logout); over
+    # plain HTTP, offline or when a session runs out, they stay until the day is over. Everything else is asked for
+    # again every time, which the ETag makes a fast 304.
+    found = dict(row)
+    kept = str(found["media_type"]).startswith("image/") and found.get("role") in (None, "image", "page", "thumbnail")
+    headers = {"ETag": f'"{found["sha256"]}"', "Cache-Control": "private, max-age=86400" if kept else "private, no-cache"}
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=304, headers=headers)
-    return Response(data, media_type=row["media_type"], headers=headers)
+    return Response(revisions.read_asset(found), media_type=found["media_type"], headers=headers)
 
 
 # ── Creating and changing projects ───────────────────────────────────────────

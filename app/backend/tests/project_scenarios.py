@@ -748,6 +748,23 @@ class ProjectScenarios(Household):
             with self.assertRaisesRegex(sqlite3.IntegrityError, "keeps its version"):
                 conn.execute("UPDATE project_patterns SET revision_id=revision_id WHERE id=?", (link["id"],))
 
+    def test_a_pinned_picture_is_kept_for_a_day_and_signing_out_asks_to_clear_it(self):
+        """ST-196: a pinned file never changes, so its pictures need not be asked for again; signing out asks the browser
+        to clear them."""
+        project = self.project(self.pattern(("one.png", picture("teal"), "image/png"), title="Kept pictures"))
+        page = project["revision"]["sources"][0]["pages"][0]
+        url = f"/api/projects/{project['id']}/assets/{page['id']}"
+        answer = self.ana.get(url)
+        self.assertEqual(answer.status_code, 200)
+        self.assertTrue(answer.headers["content-type"].startswith("image/"), answer.headers["content-type"])
+        self.assertEqual(answer.headers["cache-control"], "private, max-age=86400")
+        again = self.ana.get(url, headers={"If-None-Match": answer.headers["etag"]})
+        self.assertEqual((again.status_code, again.headers["cache-control"]), (304, "private, max-age=86400"))
+        # The PDF of a pinned version is still asked for every time (test_a_project_keeps_its_files_when_the_pattern_changes).
+        other = self.sign_in("/api/auth/login", "ana")   # a session of its own, so that Ana's stays signed in
+        left = other.post("/api/auth/logout")
+        self.assertEqual((left.status_code, left.headers.get("clear-site-data")), (200, '"cache"'))
+
     def test_an_added_pattern_is_read_as_it_was_added_with_its_own_place(self):
         original, changed = tiny_pdf("Edging as added"), tiny_pdf("Edging rewritten")
         own, other = self.pattern(title="Shawl"), self.pattern(("edging.pdf", original, "application/pdf"), title="Edging")
