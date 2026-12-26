@@ -190,46 +190,83 @@ test('ST-167: a cover that cannot be had, or is not a picture, fails once and is
   assert.equal(asked.length, 3, 'a new list may ask again');
 });
 
-test('ST-167: when the server is busy a cover waits a moment and is asked again, three times in all, and no more', async () => {
+test('ST-167, ST-197: when the server is busy the line waits a moment and that cover is asked again first, five times in all', async () => {
   const { asked, ask } = server();
   const log = [];
   const pauses = [];
   const store = covers(ask, { ...made(), later: (then, ms) => pauses.push({ then, ms }) });
+  const paths = () => asked.map(one => one.path);
   store.want('a', '/covers/a', holder(log, 'a'));
   store.want('b', '/covers/b', holder(log, 'b'));
   store.want('c', '/covers/c', holder(log, 'c'));
   asked[0].busy();
   await tick();
-  assert.deepEqual(asked.map(one => one.path), ['/covers/a', '/covers/b', '/covers/c'], 'the next one takes its turn meanwhile');
+  assert.deepEqual(paths(), ['/covers/a', '/covers/b'], 'nothing behind it is asked meanwhile');
   assert.deepEqual(pauses.map(one => one.ms), [PAUSE]);
   assert.deepEqual(log, [], 'not failed: it waits');
-  assert.equal(store.stats().waiting, 1);
-  pauses.shift().then();
-  await tick();
-  assert.equal(asked.length, 3, 'its turn comes when one of the two on their way is done');
+  assert.equal(store.stats().waiting, 2);
   asked[1].answer();
   await tick();
-  assert.equal(asked[3].path, '/covers/a', 'asked again after the pause');
-  asked[3].busy();
-  await tick();
+  assert.equal(asked.length, 2, 'not even when a place comes free');
   pauses.shift().then();
-  asked[2].answer();
   await tick();
-  assert.equal(asked[4].path, '/covers/a');
-  assert.equal(MOST_TRIES, 3);
-  asked[4].busy();
+  assert.deepEqual(paths().slice(2), ['/covers/a', '/covers/c'], 'after the pause it first, then the one behind it');
+  asked[3].answer();
+  assert.equal(MOST_TRIES, 5);
+  let current = asked[2];
+  for (let tried = 2; tried < MOST_TRIES; tried += 1) {
+    current.busy();
+    await tick();
+    assert.equal(pauses.length, 1, `busy ${tried} times: a pause`);
+    pauses.shift().then();
+    await tick();
+    current = asked.at(-1);
+    assert.equal(current.path, '/covers/a', 'asked again first');
+  }
+  current.busy();
   await tick();
-  assert.deepEqual(pauses, [], 'the third time it fails');
+  assert.deepEqual(pauses, [], 'the fifth time it fails');
   assert.deepEqual(log.filter(([what]) => what === 'failed'), [['failed', 'a']]);
+  const before = asked.length;
   store.want('a', '/covers/a', holder(log, 'a'));
-  assert.equal(asked.length, 5, 'not asked again by itself');
-  // A pause that ends after a reset changes nothing.
+  assert.equal(asked.length, before, 'not asked again by itself');
+  // A pause that ends after a reset changes nothing, and a reset ends the pause.
   store.reset();
   store.want('d', '/covers/d', holder(log, 'd'));
-  asked[5].busy();
+  asked.at(-1).busy();
   await tick();
   store.reset();
+  store.want('e', '/covers/e', holder(log, 'e'));
+  assert.equal(asked.at(-1).path, '/covers/e', 'a reset ends the pause');
   pauses.shift().then();
   await tick();
-  assert.equal(asked.length, 6);
+  assert.equal(asked.at(-1).path, '/covers/e');
+});
+
+test('ST-197: two covers the server was busy for each wait their own pause, longer each time, and none behind goes first', async () => {
+  const { asked, ask } = server();
+  const log = [];
+  const pauses = [];
+  const store = covers(ask, { ...made(), later: (then, ms) => pauses.push({ then, ms }) });
+  for (const key of ['a', 'b', 'c']) store.want(key, `/covers/${key}`, holder(log, key));
+  asked[0].busy();
+  await tick();
+  asked[1].busy();
+  await tick();
+  assert.deepEqual(pauses.map(one => one.ms), [PAUSE, PAUSE]);
+  pauses[1].then();
+  await tick();
+  assert.equal(asked.length, 2, 'b waited its pause, but a, before it, still waits: nothing goes first');
+  pauses[0].then();
+  await tick();
+  assert.deepEqual(asked.slice(2).map(one => one.path), ['/covers/a', '/covers/b'], 'then in their order');
+  asked[2].busy();
+  await tick();
+  assert.equal(pauses.at(-1).ms, 2 * PAUSE, 'the second time a waits longer');
+  asked[3].answer();
+  await tick();
+  assert.equal(asked.length, 4, 'c waits behind a');
+  pauses.at(-1).then();
+  await tick();
+  assert.deepEqual(asked.slice(4).map(one => one.path), ['/covers/a', '/covers/c']);
 });

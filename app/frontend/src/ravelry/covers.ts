@@ -13,14 +13,17 @@
  * comes after it is thrown away. Nothing is written anywhere.
  *
  * The server works on a few covers at once only, also on those whose card went away meanwhile, and says it is busy
- * (ravelry_busy) rather than keep more waiting. A cover it was busy for waits `PAUSE` milliseconds and is asked again,
- * `MOST_TRIES` times in all; after that it fails as any other. */
+ * (ravelry_busy) rather than keep more waiting. The cover it was busy for waits, `PAUSE` milliseconds and longer each
+ * time, and is asked again, `MOST_TRIES` times in all; after that it fails as any other. ST-197: while it waits, nothing
+ * behind it in the line is asked, so a cover keeps its place and the cards at the top of a list do not wait for those
+ * below them. The server holds a place for a request the browser gave up until its work ends (up to some 12 seconds),
+ * which the waits together outlast. */
 
 export const AT_ONCE = 2;
 export const MOST_KEPT = 12;
 export const MOST_BYTES = 24 * 1024 * 1024;
-export const PAUSE = 1500;
-export const MOST_TRIES = 3;
+export const PAUSE = 800;
+export const MOST_TRIES = 5;
 const isBusy = (problem: unknown) => (problem as { code?: unknown } | null)?.code === 'ravelry_busy';
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -87,8 +90,8 @@ export function covers(ask: Ask, { atOnce = AT_ONCE, mostKept = MOST_KEPT, mostB
   };
   const next = () => {
     while (running < atOnce && !full) {
-      const job = line.find(one => !one.started && !one.resting);
-      if (!job) return;
+      const job = line.find(one => !one.started);
+      if (!job || job.resting) return;   // the first in line waits for the server: none behind it goes first
       // Whatever is on its way is to be kept: never more asked than the count has room for.
       if (kept.size + running >= mostKept) {
         const key = away();
@@ -110,11 +113,11 @@ export function covers(ask: Ask, { atOnce = AT_ONCE, mostKept = MOST_KEPT, mostB
       }, problem => {
         if (mine !== turn || job.control.signal.aborted || !line.includes(job)) return;
         const tried = (tries.get(job.key) ?? 0) + 1;
-        if (isBusy(problem) && tried < MOST_TRIES) {   // the server's places are taken: a pause, then once more
+        if (isBusy(problem) && tried < MOST_TRIES) {   // the server's places are taken: a pause, then this one first
           tries.set(job.key, tried);
           again = true;
           job.resting = true;
-          later(() => { if (mine !== turn) return; job.resting = false; next(); }, PAUSE);
+          later(() => { if (mine !== turn) return; job.resting = false; next(); }, PAUSE * tried);
           return;
         }
         failed.add(job.key);

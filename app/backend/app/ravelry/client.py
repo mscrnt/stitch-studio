@@ -16,6 +16,7 @@ import json
 import math
 import re
 import socket
+import threading
 import unicodedata
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -383,9 +384,15 @@ def library(name, page, token, known_etag=None, *, size=LIBRARY_PAGE):
                   + urlencode({'type': 'pdf', 'sort': 'added', 'page': page, 'page_size': size}), token, None, known_etag, volumes)
 
 
+# ST-197: a Volume's own, the small ones first: a cover is fetched once, within pictures.MOST_BYTES and MOST_SIDE.
+VOLUME_PICTURES = ('small_image_url', 'square_image_url', 'cover_image_url')
+
+
 def _volume(row):
     """A Volume (list or full) as a card shows it: its number, title, author, the pattern it is of and its cover.
-    Notes, prices, trade and sale flags, and the volume's own image addresses stay on Ravelry."""
+    Notes, prices, trade and sale flags stay on Ravelry. ST-197: the cover is its first_photo, or else its own picture
+    (VOLUME_PICTURES) on a reviewed image host, under the volume's own number: PDFs in a library came without a
+    first_photo, and their cards had no picture. As every cover, its address stays on the server (service.shown_cover)."""
     item = {'id': row['id'], 'name': text(row['title'], 300) if isinstance(row.get('title'), str) else '',
             'credit': text(row['author_name'], 200) if isinstance(row.get('author_name'), str) else '',
             'pattern_id': _count(row.get('pattern_id'), None) or None,
@@ -393,7 +400,33 @@ def _volume(row):
     item['name'] = item['name'] or str(row['id'])
     if (shown := cover(row.get('first_photo'))):
         item['cover'] = shown
+    elif (url := next((one for one in (pictures.usable(row.get(name)) for name in VOLUME_PICTURES) if one), None)):
+        item['cover'] = {'id': row['id'], 'url': url, 'credit': '', 'ratio': None}
     return item
+
+
+_told_pictures = False
+_told_lock = threading.Lock()
+
+
+def _tell_pictures(rows):
+    """ST-197: once, the names (never the values) of the picture fields a library page came with, each with whether it
+    held an address this server may fetch, so that the shape Ravelry really gives can be checked without anybody's data."""
+    global _told_pictures
+    with _told_lock:
+        if _told_pictures or not rows:
+            return
+        _told_pictures = True
+    found = {}
+    for row in rows:
+        for key, value in (row.items() if isinstance(row, dict) else ()):
+            if isinstance(key, str) and re.fullmatch(r'[a-z0-9_]{1,40}', key) and isinstance(value, (str, dict)) and value \
+                    and any(word in key for word in ('photo', 'image', 'cover', 'picture', 'thumb')):
+                usable = bool(cover(value)) if isinstance(value, dict) else bool(pictures.usable(value))
+                found[key] = found.get(key, False) or usable
+    shown = [f"{key} ({'usable' if usable else 'not usable'})" for key, usable in sorted(found.items())[:20]]
+    import logging
+    logging.getLogger(__name__).warning('A Ravelry library page: picture fields %s', ', '.join(shown) or '(none)')
 
 
 def volumes(data):
@@ -409,6 +442,7 @@ def volumes(data):
             continue
         seen.add(row['id'])
         items.append(_volume(row))
+    _tell_pictures(data['volumes'])
     paginator = data['paginator']
     pages = _count(paginator.get('page_count'))
     result = {'items': items, 'page': max(1, min(_count(paginator.get('page'), 1), max(pages, 1))), 'pages': pages,

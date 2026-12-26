@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.13, Ravelry pictures in order and in your library
+
+Database version 49, as in 0.2.12: nothing changes on update.
+
+- Ravelry pictures in the Social feed and on Ravelry pages now arrive from the
+  top down, so the first cards no longer wait for the ones below them.
+- The PDFs in your Ravelry library show their pictures.
+
 ## 0.2.12, project pages that open at once
 
 Database version 49, as in 0.2.11: nothing changes on update.

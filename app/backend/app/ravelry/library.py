@@ -71,7 +71,8 @@ def _now() -> str:
 
 
 def _list_parts(name, number):
-    return ('library pdf 1', name, number, client.LIBRARY_PAGE)
+    # ST-197: named anew where the kept page gained covers, so a page kept before is never read for one; it ages out.
+    return ('library pdf 2', name, number, client.LIBRARY_PAGE)
 
 
 def _volume_parts(volume_id):

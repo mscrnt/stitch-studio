@@ -293,6 +293,28 @@ class Shapes(unittest.TestCase):
             with self.subTest(bad=str(bad)[:60]), self.assertRaises(client.Unavailable):
                 client.volumes(bad)
 
+    def test_a_volume_without_a_first_photo_is_shown_with_its_own_picture(self):
+        """ST-197: a PDF in a library may come with no first_photo; its own picture, on a reviewed host, is its cover."""
+        own = 'https://images4-f.ravelrycache.com/uploads/invented/small.jpg'
+        rows = [_volume_row(id=41, small_image_url=own, cover_image_url='https://images.invented/big.jpg'),   # not reviewed
+                _volume_row(id=42, square_image_url='https://images4-f.ravelrycache.com/uploads/invented/square.jpg', small_image_url=own,
+                            cover_image_url='https://images4-a.ravelrycache.com/uploads/invented/cover.jpg'),
+                _volume_row(id=43, first_photo={'id': 7, 'medium_url': 'https://images4-d.ravelrycache.com/uploads/invented/m.jpg'}, small_image_url=own),
+                _volume_row(id=44, small_image_url='http://images4-f.ravelrycache.com/uploads/invented/small.jpg')]
+        rows[0]['image_count'] = 0   # not a picture
+        self.addCleanup(setattr, client, '_told_pictures', client._told_pictures)
+        client._told_pictures = False
+        with self.assertLogs('app.ravelry.client', 'WARNING') as told:
+            items = client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 4}})['items']
+            client.volumes({'volumes': rows, 'paginator': {'page': 1, 'page_count': 1, 'results': 4}})
+        self.assertEqual([item.get('cover') for item in items], [
+            {'id': 41, 'url': own, 'credit': '', 'ratio': None},
+            {'id': 42, 'url': own, 'credit': '', 'ratio': None},   # the small one first
+            {'id': 7, 'url': 'https://images4-d.ravelrycache.com/uploads/invented/m.jpg', 'credit': '', 'ratio': None},
+            None])
+        self.assertEqual(told.output, ['WARNING:app.ravelry.client:A Ravelry library page: picture fields cover_image_url (usable), '
+                                       'first_photo (usable), small_image_url (usable), square_image_url (usable)'], 'names only, once')
+
     def test_a_volumes_files(self):
         from app.core.foundation import MAX_PDF_BYTES
         files = [{'product_attachment_id': 51, 'filename': '../hat?.pdf', 'bytes': 1000, 'content_type': 'application/pdf', 'language_code': 'en',
