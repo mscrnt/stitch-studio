@@ -15,6 +15,10 @@
 .ravelry-items:not(.recipe-grid) {display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));min-width:0;}   /* ST-168: as between posts and Community cards */
 /* In a feed they read as the feed does, one under another; Community keeps them side by side. */
 [data-ravelry-suggestions] .ravelry-items {grid-template-columns:minmax(0,1fr);}
+/* ST-192: in the Social feed they are cards of a list, as one's own patterns are in My patterns' list, one under
+   another and as wide as the posts. */
+.ravelry-items.ravelry-items--list {grid-template-columns:minmax(0,1fr);max-width:560px;}
+.ravelry-group:has(> .ravelry-items--list) {max-width:560px;}   /* its heading and note as wide as its cards */
 .ravelry-item {display:grid;gap:.35rem;align-content:start;min-width:0;overflow-wrap:anywhere;padding:14px;
   border:1px solid var(--border,#ddd);border-radius:14px;background:var(--surface,#fff);color:inherit;}
 .ravelry-item h3 {margin:0;font-size:1rem;}

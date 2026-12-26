@@ -393,3 +393,10 @@ ul.recipe-card-chips { list-style: none; margin: 4px 0 0; padding: 0; }
 .recipe-card-corner:hover { color: var(--accent); border-color: var(--accent); }
 .recipe-card-corner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .recipe-card-wrap--after .recipe-card-info { padding-right: 58px; }
+/* ST-192: in a list card, beside its corner button, who made a pattern wraps rather than being cut mid-word. */
+.recipe-card--list .recipe-card-byline { white-space: normal; overflow-wrap: anywhere; }
+/* ST-192: a Ravelry photo's credit, under the facts of a list card whose picture is too small to carry it. */
+/* A Ravelry list card can be taller than one's own (wrapping facts, a credit): its picture goes all the way down. */
+.recipe-card--list.ravelry-card .recipe-card-thumb { height: auto; min-height: 116px; align-self: stretch; }
+@media (max-width: 420px) { .recipe-card--list.ravelry-card .recipe-card-thumb { min-height: 104px; } }
+.ravelry-photo-credit { display: block; margin: 2px 0 0; font-size: 11px; line-height: 1.3; color: var(--text-secondary); overflow-wrap: anywhere; }

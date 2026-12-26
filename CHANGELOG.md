@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.8, Ravelry cards in the Social feed
+
+Database version 49, as in 0.2.7: nothing changes on update.
+
+- In the Social feed, Ravelry patterns are the same cards as your own patterns
+  in the list view of **My patterns**: the picture at the side, where it is
+  from, the name, who designed it and a few facts as small chips. A card opens
+  the pattern's details, with **Open on Ravelry** as a small round button in
+  its corner.
+
 ## 0.2.7, one look for every pattern page
 
 Database version 49, as in 0.2.6: nothing changes on update.

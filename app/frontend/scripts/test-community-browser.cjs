@@ -258,7 +258,7 @@ async function before(browser) {
     await feed.locator(`[data-post="${own.id}"]`).waitFor({ state: 'detached' });
     assert.deepEqual(await feed.locator('[data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), Array(5).fill('knitting'), 'the dated knitting patterns');
     assert.deepEqual(await page.locator('[data-ravelry-suggestions] [data-ravelry-item]').evaluateAll(all => all.map(one => one.dataset.craft)), ['knitting']);
-    assert.equal(await feed.locator('.craft-card--knitting').count(), 5);
+    assert.equal(await feed.locator('.recipe-card--list').count(), 5, 'ST-192: each is a card of a list, as in My patterns');
     // Posts have no known craft, so none is shown; the knitting patterns fill the list, and More stays there when there is more.
     assert.equal(await page.locator('[data-empty-craft]').count(), 0, 'the list is not empty, so it does not say so');
     for (const more of await page.locator(MORE).all()) assert(await more.isEnabled(), 'More stays usable');

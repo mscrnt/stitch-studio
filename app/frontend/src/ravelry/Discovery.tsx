@@ -69,7 +69,7 @@ function coversFor(who: string): Covers {
 /** ST-167: a card's large picture, for a member with their own Ravelry connection. Its box keeps the photo's shape
  * from the start, so nothing moves when it comes; it is asked for as the card comes near the screen, and let go far
  * from it (covers.ts). A photo that cannot be had leaves a quiet box in the same place. */
-export function RavelryCover({ cover, item, name }: { cover: Cover; item: number; name: string }) {
+export function RavelryCover({ cover, item, name, credit = true }: { cover: Cover; item: number; name: string; credit?: boolean }) {
   const { t, visit } = useApp();
   const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<string>('waiting');   // 'waiting', 'failed' or the picture's object URL
@@ -95,7 +95,7 @@ export function RavelryCover({ cover, item, name }: { cover: Cover; item: number
       {shown ? <img src={state} alt={label} decoding="async" />
         : <div className="ravelry-cover-wait" role="img" aria-label={label} aria-busy={state === 'waiting'}>
           {state === 'failed' && <span>{t('ravelryPhotoUnavailable')}</span>}</div>}
-      {cover.credit && <figcaption>{fill(t('ravelryPhotoBy'), { credit: cover.credit })}</figcaption>}
+      {credit && cover.credit && <figcaption>{fill(t('ravelryPhotoBy'), { credit: cover.credit })}</figcaption>}
     </figure>
   );
 }
@@ -108,14 +108,14 @@ function Looking({ found }: { found: Discovery }) {
 
 /** One pattern on Ravelry: its name, its designer, the day Ravelry gives it, what it costs if that is known, and the
  * way there. A known craft gives the card its own quiet colour (ST-158); the source line always says Ravelry.
- * ST-165: the source and craft above, the name and designer under them, then the facts as small chips. Where the page
- * offers the pattern's details (OpenRavelryDetails), the whole card opens them through its name, a real button; Open
- * on Ravelry stays a link of its own, in a new tab. The designer is credited as such, never as somebody who posted.
+ * The designer is credited as such, never as somebody who posted.
  * `saved`: in My Library's Ravelry favourites, the words for when the member saved it, as the first fact.
  * ST-191: `look` 'card' (the default) draws it as every other pattern is drawn on a pattern page (RecipeCard): its
  * picture, Ravelry where the file type would be, the name, the designer and the facts as chips. A card that opens the
  * details does so from anywhere on it, and Open on Ravelry is a small round link of its own in its corner; one that
- * cannot is itself the link to Ravelry. 'feed' keeps the card the Social feed reads as one of its posts. */
+ * cannot is itself the link to Ravelry. 'feed': the same card as a pattern in a list of one's own (ST-192), for the
+ * Social feed, which is one column. Its picture is too small to carry the photographer's credit, which stands under the
+ * facts instead. */
 export function RavelryCard({ item, saved = '', look = 'card' }: { item: Found; saved?: string; look?: 'card' | 'feed' }) {
   const { t, language } = useApp();
   const open = useOpenRavelryDetails();
@@ -123,13 +123,14 @@ export function RavelryCard({ item, saved = '', look = 'card' }: { item: Found; 
   const price = listedPrice(item, language);
   const facts = [saved, item.published ? fill(t('ravelryPublishedOn'), { date: day(item.published, language) }) : '',
     item.free === true ? t('ravelryFree') : price ? fill(t('ravelryListedPrice'), { price }) : ''].filter(Boolean);
-  if (look === 'card') return (
-    <RecipeCard recipe={{ id: String(item.id), title: item.name }}
-      thumb={item.cover ? <RavelryCover cover={item.cover} item={item.id} name={item.name} /> : undefined}
-      placeholder={<BookMarked size={40} strokeWidth={1.5} aria-hidden="true" />}
+  return (
+    <RecipeCard recipe={{ id: String(item.id), title: item.name }} variant={look === 'feed' ? 'list' : 'card'}
+      thumb={item.cover ? <RavelryCover cover={item.cover} item={item.id} name={item.name} credit={look !== 'feed'} /> : undefined}
+      placeholder={<BookMarked size={look === 'feed' ? 28 : 40} strokeWidth={1.5} aria-hidden="true" />}
       badge={<><BookMarked size={12} aria-hidden="true" /> {t('ravelrySource')}</>}
       byline={item.credit ? fill(t('ravelryDesignedBy'), { name: item.credit }) : undefined}
       chips={[craft ? t(`craft_${craft}`) : '', ...facts].filter(Boolean)}
+      extra={look === 'feed' && item.cover?.credit ? <span className="ravelry-photo-credit">{fill(t('ravelryPhotoBy'), { credit: item.cover.credit })}</span> : undefined}
       className="ravelry-card" fade={false}
       wrapProps={{ className: 'ravelry-card-wrap', 'data-ravelry-item': item.id, 'data-source': 'ravelry', 'data-published': item.published ?? '',
         'data-craft': craft || undefined, 'data-price': price ? item.price ?? '' : undefined }}
@@ -138,22 +139,6 @@ export function RavelryCard({ item, saved = '', look = 'card' }: { item: Found; 
       cardProps={open ? { 'data-ravelry-details-of': item.id, 'aria-haspopup': 'dialog' } : { 'aria-label': fill(t('ravelryOpenNamed'), { name: item.name }) }}
       after={open && <a className="ravelry-item-link recipe-card-corner" href={item.url} target="_blank" rel="noreferrer"
         aria-label={fill(t('ravelryOpenNamed'), { name: item.name })} title={t('ravelryOpen')}><ExternalLink size={17} aria-hidden="true" /></a>} />
-  );
-  return (
-    <article className={`ravelry-item${craft ? ` craft-card craft-card--${craft}` : ''}${open ? ' ravelry-item--opens' : ''}${item.cover ? ' ravelry-item--cover' : ''}`} data-ravelry-item={item.id} data-source="ravelry"
-      data-published={item.published ?? ''} data-craft={craft || undefined} data-price={price ? item.price ?? '' : undefined}>
-      {item.cover && <RavelryCover cover={item.cover} item={item.id} name={item.name} />}
-      <p className="ravelry-source"><span className="ravelry-chip"><BookMarked size={14} aria-hidden="true" /> {t('ravelrySource')}</span>
-        {craft && <span className="ravelry-chip ravelry-chip--craft">{t(`craft_${craft}`)}</span>}</p>
-      <h3>{open
-        ? <button type="button" className="ravelry-item-open" onClick={() => open({ id: item.id, name: item.name, url: item.url })}
-            aria-haspopup="dialog" data-ravelry-details-of={item.id}>{item.name}</button>
-        : item.name}</h3>
-      {item.credit && <p className="ravelry-credit">{fill(t('ravelryDesignedBy'), { name: item.credit })}</p>}
-      {facts.length > 0 && <ul className="ravelry-chips">{facts.map(fact => <li key={fact}>{fact}</li>)}</ul>}
-      <a className="ravelry-item-link" href={item.url} target="_blank" rel="noreferrer" aria-label={fill(t('ravelryOpenNamed'), { name: item.name })}>
-        {t('ravelryOpen')}<ExternalLink size={16} aria-hidden="true" /></a>
-    </article>
   );
 }
 
@@ -184,7 +169,7 @@ export function RavelryInFeed({ found, by = { craft: '' } }: { found: Discovery;
       {items.length > 0 && (
         <section className="ravelry-group" data-ravelry-suggestions>
           <h3>{t('ravelrySuggestions')}</h3>
-          <div className="ravelry-items">{items.map(item => <RavelryCard key={item.id} item={item} look="feed" />)}</div>
+          <div className="ravelry-items ravelry-items--list">{items.map(item => <RavelryCard key={item.id} item={item} look="feed" />)}</div>
         </section>
       )}
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
@@ -204,7 +189,7 @@ export function RavelryFrom({ found, by = { craft: '' }, look = 'card' }: { foun
   return (
     <section className={`ravelry-group${look === 'card' ? ' ravelry-group--cards' : ''}`} data-ravelry-from>
       <h2>{t('ravelryFromRavelry')}</h2>
-      <div className={look === 'card' ? 'ravelry-items recipe-grid grid-medium' : 'ravelry-items'}>{items.map(item => <RavelryCard key={item.id} item={item} look={look} />)}</div>
+      <div className={look === 'card' ? 'ravelry-items recipe-grid grid-medium' : 'ravelry-items ravelry-items--list'}>{items.map(item => <RavelryCard key={item.id} item={item} look={look} />)}</div>
       <p className="ravelry-note project-hint" data-ravelry-note>{t('ravelryAttribution')}</p>
     </section>
   );

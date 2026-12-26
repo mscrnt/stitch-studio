@@ -295,12 +295,12 @@ async function picture(page, colour) {
         await page.locator('[data-ravelry-suggestions] [data-ravelry-item]').first().waitFor({ state: 'attached' });
         await page.waitForTimeout(500);
         await shot(page, `social-top-${name}`);
-        seen.socialTop = await layout(page, '.social-post, [data-ravelry-suggestions] .ravelry-item');
-        await page.locator('[data-ravelry-suggestions] .ravelry-item').first().scrollIntoViewIfNeeded();
+        seen.socialTop = await layout(page, '.social-post, [data-ravelry-suggestions] .ravelry-card-wrap');
+        await page.locator('[data-ravelry-suggestions] .ravelry-card-wrap').first().scrollIntoViewIfNeeded();
         await page.locator('[data-ravelry-suggestions] [data-cover-state=shown]').first().waitFor();   // covers come near the screen only
         await page.waitForTimeout(600);
         await shot(page, `social-ravelry-${name}`);
-        seen.socialRavelry = await layout(page, '.social-post, [data-ravelry-suggestions] .ravelry-item');
+        seen.socialRavelry = await layout(page, '.social-post, [data-ravelry-suggestions] .ravelry-card-wrap');
         check(seen.socialTop.wider <= 0 && seen.socialRavelry.wider <= 0, `${name}: Social is wider than the screen`);
         if (size !== 'desktop') {
           seen.socialEnd = await ends(page, `social-${name}`, '.home-feed');
